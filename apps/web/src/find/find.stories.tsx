@@ -1,6 +1,6 @@
 import type { Session } from "@loom/contract";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
@@ -425,9 +425,10 @@ export const InAPlan = meta.story({
 async function findFromTheMenu(
   canvas: Canvas,
   user: { click: (at: Element) => Promise<void> },
-  menu: string | RegExp,
+  /** The page's, unless said. */
+  more?: HTMLElement,
 ) {
-  await user.click(await canvas.findByRole("button", { name: menu }));
+  await user.click(more ?? (await cornerMore(canvas)));
   await user.click(await screen.findByRole("menuitem", { name: /^Find in Page/ }));
   const field = await screen.findByRole("textbox", { name: "Find in Page" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
@@ -440,7 +441,7 @@ export const OnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
-    await findFromTheMenu(canvas, userEvent, /^More for/);
+    await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("übergabe");
     await says("1 of 4");
     await isInSight(canvas.getByRole("main"));
@@ -455,7 +456,7 @@ async function chooseInTheMenu(
   user: { click: (at: Element) => Promise<void> },
   name: string,
 ) {
-  await user.click(await canvas.findByRole("button", { name: /^More for/ }));
+  await user.click(await cornerMore(canvas));
   await user.click(await screen.findByRole("menuitem", { name }));
 }
 /** What covers the Page is drawn over its bar. What is inert takes no press, so it is lifted to ask. */
@@ -477,7 +478,7 @@ export const WithTheHistoryBeside = meta.story({
     await chooseInTheMenu(canvas, userEvent, "History");
     const list = await canvas.findByRole("complementary", { name: "History" });
     await waitFor(() => expect(document.activeElement).toHaveTextContent("as it is now"));
-    await findFromTheMenu(canvas, userEvent, /^More for/);
+    await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("ubergabe{Enter}{Enter}");
     await says("3 of 4");
     const column = text.closest<HTMLElement>("[data-page-column]")!;
@@ -494,7 +495,7 @@ export const UnderAnOldVersion = meta.story({
     const text = await textOf(canvas);
     await chooseInTheMenu(canvas, userEvent, "History");
     const list = await canvas.findByRole("complementary", { name: "History" });
-    await findFromTheMenu(canvas, userEvent, /^More for/);
+    await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("ubergabe{Enter}{Enter}");
     await says("3 of 4");
     const older = within(list).getByRole("button", { name: /9:05 AM/ });
@@ -518,14 +519,14 @@ export const UnderTheHistoryOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
-    await findFromTheMenu(canvas, userEvent, /^More for/);
+    await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("übergabe");
     await says("1 of 4");
     await chooseInTheMenu(canvas, userEvent, "History");
     await canvas.findByRole("complementary", { name: "History" });
     await coversTheBar();
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    await userEvent.click(canvas.getByRole("button", { name: /^More for/ }));
+    await userEvent.click(await cornerMore(canvas));
     await expect(await screen.findByRole("menuitem", { name: "Close the history" })).toBeVisible();
     await expect(screen.queryByRole("menuitem", { name: /^Find in Page/ })).toBeNull();
   },
@@ -537,7 +538,7 @@ export const InTheMenuOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: /^More for/ }));
+    await userEvent.click(await cornerMore(canvas));
     await expect(await screen.findByRole("menuitem", { name: /^Find in Page/ })).toBeVisible();
   },
 });
@@ -548,7 +549,7 @@ export const BackFromTheMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     const text = await textOf(canvas);
     text.focus();
-    await findFromTheMenu(canvas, userEvent, /^More for/);
+    await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("ubergabe{Enter}{Enter}");
     await says("3 of 4");
     await userEvent.keyboard("{Escape}");
@@ -569,7 +570,11 @@ export const InAChatOverAFile = meta.story({
   play: async ({ canvas, userEvent }) => {
     const chat = await canvas.findByRole("complementary", { name: "Chat" });
     await transcriptIn(canvas);
-    await findFromTheMenu(within(chat), userEvent, "Chat actions");
+    await findFromTheMenu(
+      canvas,
+      userEvent,
+      within(chat).getByRole("button", { name: /^More for/ }),
+    );
     await expect(searchIn(chat)).toBeVisible();
     await userEvent.keyboard("nowhere");
     await says("No matches");
@@ -582,10 +587,10 @@ export const InAChatOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     const transcript = await transcriptIn(canvas);
-    await findFromTheMenu(canvas, userEvent, "Chat actions");
+    await findFromTheMenu(canvas, userEvent);
     await userEvent.click(bar().getByRole("button", { name: "Close Find" }));
     await expect(screen.queryByRole("search")).toBeNull();
-    await findFromTheMenu(canvas, userEvent, "Chat actions");
+    await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("übergabe");
     await says("3 of 3");
     await waitFor(() => expect(marks("find-current")).toEqual(["ÜBERGABE"]));
@@ -599,7 +604,7 @@ export const InAWorkspacesChat = meta.story({
   beforeEach: seeded(seedSampleWorkspace),
   play: async ({ canvas, userEvent }) => {
     await transcriptIn(canvas);
-    await findFromTheMenu(canvas, userEvent, "Workspace actions");
+    await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("nowhere");
     await says("No matches");
   },

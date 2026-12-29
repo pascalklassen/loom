@@ -23,11 +23,10 @@ import {
   typeNames,
 } from "@loom/databases";
 import type { Formula } from "@loom/formula";
-import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
+import { sayFailed } from "../failure.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { whyFailed } from "../rpc/connection.ts";
 import {
   aheadOf,
   atOnce,
@@ -76,7 +75,7 @@ export async function addProperty(
   try {
     ({ property, changes } = await call);
   } catch (error) {
-    toast.error("Couldn't add the Property", { description: `${lost}${whyFailed(error)}` });
+    sayFailed("add the Property", error, { before: lost });
     return null;
   }
   const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
@@ -156,7 +155,7 @@ export async function changeProperty(
 }
 
 /** What to say when a line that works can't be kept. */
-export const lostLine = ({ line }: Pick<Formula, "line">) => `“${line}” wasn't kept. `;
+export const lostLine = ({ line }: Pick<Formula, "line">) => `“${line}” wasn't kept.`;
 
 /** Another line for a Formula; a line says so and offers Undo. */
 export async function changeFormula(
@@ -215,7 +214,7 @@ export async function changeType(
       inTrash: kept,
     });
   } catch (error) {
-    toast.error(`Couldn't change ${name} to ${typeNames[type]}`, { description: whyFailed(error) });
+    sayFailed(`change ${name} to ${typeNames[type]}`, error);
   }
   return null;
 }
@@ -272,7 +271,7 @@ export async function addOption(
   try {
     ({ option } = await call);
   } catch (error) {
-    toast.error(`Couldn't make “${name}”`, { description: whyFailed(error) });
+    sayFailed(`make “${name}”`, error);
     return null;
   }
   change(queryClient, databaseId, (known) => {

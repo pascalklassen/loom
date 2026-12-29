@@ -158,8 +158,9 @@ export const CouldntBeMade = meta.story({
   play: async ({ canvas, userEvent }) => {
     const main = within(await canvas.findByRole("main"));
     await userEvent.click(await main.findByRole("button", { name: "New Page" }));
-    const told = await body().findByText("Couldn't make the Page: The disk is full.");
+    const told = await body().findByText("Couldn't make the Page");
     await waitFor(() => expect(told).toBeVisible());
+    await expect(body().getByText("The disk is full.")).toBeVisible();
     await expect(main.getByRole("heading", { level: 1, name: "loom-reimagined" })).toBeVisible();
   },
 });

@@ -21,6 +21,7 @@ import type { Device, SignInLink } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { Bell, Loader2, Pencil, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
+import { couldnt, sayFailed } from "../failure.ts";
 import {
   pushSupport,
   subscribeThisBrowser,
@@ -113,14 +114,14 @@ function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
       const { publicKey } = await client.device.pushKey();
       return client.device.subscribePush(await subscribeThisBrowser(publicKey));
     },
-    onError: (error) => toast.error(`Couldn't turn notifications on: ${error.message}`),
+    onError: (error) => sayFailed("turn notifications on", error),
   });
   const turnOff = useMutation({
     mutationFn: async () => {
       if (isSelf) await unsubscribeThisBrowser();
       return client.device.unsubscribePush({ id: device.id });
     },
-    onError: (error) => toast.error(`Couldn't turn notifications off: ${error.message}`),
+    onError: (error) => sayFailed("turn notifications off", error),
   });
   const test = useMutation({
     ...orpc.device.testPush.mutationOptions(),
@@ -128,7 +129,7 @@ function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
       delivered
         ? toast.success(`Test notification sent to ${device.name}`)
         : toast.error(`The push service didn't take the test for ${device.name}`),
-    onError: (error) => toast.error(`Couldn't send the test: ${error.message}`),
+    onError: (error) => sayFailed("send the test", error),
   });
 
   if (device.push) {
@@ -182,7 +183,7 @@ function RenameForm({ device, onDone }: { device: Device; onDone: () => void }) 
   const rename = useMutation({
     ...orpc.device.rename.mutationOptions(),
     onSuccess: onDone,
-    onError: (error) => toast.error(`Couldn't rename the device: ${error.message}`),
+    onError: (error) => sayFailed("rename the device", error),
   });
   const next = name.trim();
   return (
@@ -224,7 +225,7 @@ function RevokeButton({ device, isSelf }: { device: Device; isSelf: boolean }) {
       // This browser has just signed itself out.
       if (isSelf) location.reload();
     },
-    onError: (error) => toast.error(`Couldn't revoke the device: ${error.message}`),
+    onError: (error) => sayFailed("revoke the device", error),
   });
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -287,7 +288,7 @@ function SignInLinkButton() {
         {link.data ? (
           <LinkView link={link.data} onRenew={() => link.mutate(undefined)} />
         ) : link.isError ? (
-          <p className="text-row text-destructive">Couldn't make a link: {link.error.message}</p>
+          <p className="text-row text-destructive">{couldnt("make a link", link.error)}</p>
         ) : (
           <p aria-busy="true" className="flex items-center gap-2 text-row text-muted-foreground">
             <Loader2 className="animate-spin" />

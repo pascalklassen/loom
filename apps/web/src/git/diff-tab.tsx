@@ -13,6 +13,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useId } from "react";
 import type { HunkAction } from "../code/hunk-bars.tsx";
 import { ReviewDiff } from "../code/review-diff.tsx";
+import { couldnt } from "../failure.ts";
 import { openSectionHere } from "../workbench/open-tab.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
@@ -134,7 +135,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
       )}
       {staging.isError && (
         <p role="alert" className="px-3 py-2 text-row text-destructive">
-          Couldn't change what is staged. {staging.error.message}
+          {couldnt("change what is staged", staging.error)}
         </p>
       )}
       <div className="min-h-0 flex-1">
@@ -143,9 +144,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
             Reading the {side} change of {path}…
           </Note>
         ) : diff.isError ? (
-          <Note>
-            The diff of {path} couldn't be read. {diff.error.message}
-          </Note>
+          <Note>{couldnt(`read the diff of ${path}`, diff.error)}</Note>
         ) : diff.data.unshown === "binary" ? (
           <Note>{path} is a binary file, whose change isn't shown here.</Note>
         ) : diff.data.unshown === "too-large" ? (

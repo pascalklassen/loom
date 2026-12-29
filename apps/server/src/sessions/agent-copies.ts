@@ -2,7 +2,7 @@
 // by their path. The Attachments themselves are closed to every agent, since they are
 // those of all Projects (docs/adr/0007-agents-see-one-project.md). A Session's copies
 // lie in a folder of its own while its agent runs, and go with it. They are made again
-// at the same paths when it resumes, as the conversation goes on naming them; what is
+// at the same paths when it resumes, as the chat goes on naming them; what is
 // left by a crash goes when Loom starts.
 
 import { rmSync } from "node:fs";

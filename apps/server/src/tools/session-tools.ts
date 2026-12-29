@@ -2,6 +2,7 @@
 // Pages share: who makes the change, and that a call is done whole or not at all.
 
 import {
+  deletedName,
   linkAddressOf,
   type Day,
   pageAddressOf,
@@ -111,7 +112,7 @@ export const titlesFor =
   ({ pages }: Pick<SessionTools, "pages">): ((pageId: string) => string) =>
   (id) => {
     const page = pages.find(id);
-    return page ? pageTitle(page) : "Deleted Page";
+    return page ? pageTitle(page) : deletedName.page;
   };
 
 export const named = ({ id }: Pick<Page, "id">): string => pageAddressOf(id);

@@ -20,6 +20,7 @@ export {
   columnProperties,
   columnsFrom,
   columnsOf,
+  foldedOf,
   makesColumns,
   toldIn,
   valueInColumn,
@@ -27,7 +28,7 @@ export {
   type BoardColumn,
 } from "./boards.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
-export { oneCalled, sameName } from "@loom/formula";
+export { oneCalled, sameName, typeNames } from "@loom/formula";
 export { addDays, dayInWords, longDay, readDay } from "./days.ts";
 export {
   databasesRead,
@@ -56,7 +57,6 @@ export {
   newSetup,
   propertiesOf,
   shownIn,
-  typeNames,
   typeTrouble,
   type NewProperty,
 } from "./properties.ts";

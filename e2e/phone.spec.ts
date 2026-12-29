@@ -118,7 +118,9 @@ test("a phone answers a Waiting point from the Inbox, and goes around by the dra
 
     // Nothing is dragged: the file's menu opens the chat over the file, with the file on its composer.
     const chatOver = tab.getByRole("complementary", { name: "Chat" });
-    await tab.getByRole("button", { name: "File menu" }).tap();
+    await topBar(tab)
+      .getByRole("button", { name: /^More for/ })
+      .tap();
     await tab.getByRole("menuitem", { name: "Add to agent context" }).tap();
     await expect(tab.getByRole("list", { name: "Context" })).toContainText("notes.txt");
     await expect(chatOver.getByRole("heading", { name: "hang on" })).toBeVisible();

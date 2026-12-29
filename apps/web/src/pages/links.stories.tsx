@@ -495,11 +495,11 @@ export const NewPageWithoutAConnection = meta.story({
     // The browser knows it too.
     window.dispatchEvent(new Event("offline"));
     await userEvent.keyboard("@Winter jobs{Enter} first");
-    const told = await within(document.body).findByText(
-      "Couldn't make the Page: Loom can't be reached",
-    );
+    const told = await within(document.body).findByText("Couldn't make the Page");
     await waitFor(() => expect(told).toBeVisible());
-    await expect(within(document.body).getByText("What you typed is still there.")).toBeVisible();
+    await expect(
+      within(document.body).getByText("Loom can't be reached. What you typed is still there."),
+    ).toBeVisible();
     // It stays as long as the pointer is on it.
     await userEvent.hover(told);
     const text = await textOf(canvas);

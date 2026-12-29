@@ -21,6 +21,7 @@ import { useRouter } from "@tanstack/react-router";
 import { FileCode, FilePlus, Sparkles, SquareChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useComposerStore } from "../chats/composer-store.ts";
+import { couldnt } from "../failure.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { Marked } from "../marked.tsx";
 import { newPage } from "../pages/pages-query.ts";
@@ -228,7 +229,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
           Cancel
         </Button>
       </div>
-      {failure && <Said>Couldn't search: {failure.message}</Said>}
+      {failure && <Said>{couldnt("search", failure)}</Said>}
       {nothing && !failure && <Said>Nothing found for “{text}”.</Said>}
       {text === "" && results.length === 0 && (
         <Said>Finds Projects, Workspaces, Pages, chats, files and commands.</Said>

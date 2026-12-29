@@ -1,13 +1,18 @@
-// The chat beside the code: which one shows is in Code's address (`?chat=`), so
-// Back, a reload and a link work on it as on any place. Ask Claude opens it with
-// the open file, or the lines selected in it, on its message box.
+// The chat beside the code (../chats/chat-beside.ts). Ask Claude opens it with the open
+// file, or the lines selected in it, on its message box.
 
 import type { AnyRouter } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
-import { useComposerStore } from "../chats/composer-store.ts";
+import {
+  askBeside,
+  chatBeside,
+  closeBeside,
+  showBeside,
+  type WithChat,
+} from "../chats/chat-beside.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
-import { checkoutsChat, composerKeyOf, newChat } from "../chats/last-chat.ts";
+import { checkoutsChat, newChat } from "../chats/last-chat.ts";
 import { editorStatusOf } from "../code/editor-status.ts";
 import { checkoutOf, fileModelPath } from "../files/files-query.ts";
 import type { CodeSearch } from "../search.ts";
@@ -15,45 +20,30 @@ import { checkoutHere } from "../shell/here.ts";
 import { codeLink, type Checkout } from "../shell/links.ts";
 import { editsFile, tabParams } from "./panel-kinds.ts";
 
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    /** This step only opened the chat beside the code: closing it goes one back. */
-    openedChat?: boolean;
-  }
-}
-
 const searchOf = (router: AnyRouter): CodeSearch => router.state.location.search;
 
-/** Whether a chat shows beside the code. */
-export const chatIsBeside = (router: AnyRouter): boolean => searchOf(router).chat !== undefined;
+const codeWithChat =
+  (router: AnyRouter, checkout: Checkout): WithChat =>
+  (chat) =>
+    codeLink(checkout, { ...searchOf(router), chat });
 
-/** Shows a chat beside the code: a step Back can undo, unless a chat shows there already. */
+/** Shows a chat beside the code. */
 export function showChat(router: AnyRouter, chat: string): void {
   const checkout = checkoutHere(router);
-  if (!checkout) return;
-  const search = { ...searchOf(router), chat };
-  const replace = chatIsBeside(router);
-  void router.navigate({
-    ...codeLink(checkout, search),
-    replace,
-    state: replace ? true : { openedChat: true },
-  });
+  if (checkout) showBeside(router, codeWithChat(router, checkout), chat);
 }
 
-/** Closes the chat beside the code: Back, where that only undoes its opening. */
+/** Closes the chat beside the code. */
 export function closeChat(router: AnyRouter): void {
-  if (router.state.location.state.openedChat) router.history.back();
-  else void leaveChat(router);
+  const checkout = checkoutHere(router);
+  if (checkout) closeBeside(router, codeWithChat(router, checkout));
 }
 
 /** Takes the chat out of the address, where the person goes on to something else. */
 export async function leaveChat(router: AnyRouter): Promise<void> {
   const checkout = checkoutHere(router);
-  if (!checkout || !chatIsBeside(router)) return;
-  await router.navigate({
-    ...codeLink(checkout, { ...searchOf(router), chat: undefined }),
-    replace: true,
-  });
+  if (!checkout || chatBeside(router) === undefined) return;
+  await router.navigate({ ...codeWithChat(router, checkout)(undefined), replace: true });
 }
 
 /** Opens the checkout's chat beside the code, about what the person looks at there. */
@@ -70,8 +60,7 @@ export function askInNewChat(router: AnyRouter): void {
 
 function askIn(router: AnyRouter, checkout: Checkout, chat: string): void {
   const chip = shownChip(router.options.context.queryClient, checkout, searchOf(router).tab);
-  useComposerStore.getState().offer(composerKeyOf(checkout, chat), chip ? [chip] : []);
-  showChat(router, chat);
+  askBeside(router, codeWithChat(router, checkout), checkout, chat, chip ? [chip] : []);
 }
 
 /** The lines selected in the open file, or else the file, or the change a diff shows. */

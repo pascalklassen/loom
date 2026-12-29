@@ -13,12 +13,12 @@ import {
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
-import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation } from "@tanstack/react-query";
 import { Hand, MessageCircleQuestion } from "lucide-react";
 import { useRef, useState } from "react";
 import { Markdown } from "../code/markdown.tsx";
+import { sayFailed } from "../failure.ts";
 import { isText, notText } from "../find/drawn-text.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
@@ -32,21 +32,11 @@ import { useTranscriptRow } from "./transcript-store.ts";
 
 type WaitingRow = Extract<TranscriptRow, { kind: "waiting" }>;
 
-/** The server's answer on the wire: CONFLICT means someone answered first. */
-function errorCode(error: unknown): string | undefined {
-  return (error as { code?: string } | null)?.code;
-}
-
 function useAnswer(onAnswered?: () => void) {
   return useMutation({
     ...orpc.session.answer.mutationOptions(),
     onSuccess: () => onAnswered?.(),
-    onError: (error) =>
-      toast.error(
-        errorCode(error) === "CONFLICT"
-          ? `Not sent: ${(error as Error).message}`
-          : "Couldn't send the answer",
-      ),
+    onError: (error) => sayFailed("send the answer", error),
   });
 }
 

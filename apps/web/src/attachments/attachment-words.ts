@@ -1,6 +1,6 @@
-// What a Page says about a picture or a file it can't show.
+// What a Page or a message says about a picture or a file it can't show.
 
-import type { SendingTrouble } from "../attachments/sending.ts";
+import type { SendingTrouble } from "./sending.ts";
 
 /** Stands in its place, so that the person knows what is gone. */
 export const missingWords = (name: string): string => `${name} is missing. No backup has it.`;

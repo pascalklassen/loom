@@ -2,7 +2,7 @@
 
 import { cn } from "@loom/ui/lib/class-names";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 /** The arrow of what folds open: it points down while it is open. */
 export function FoldArrow({ open }: { open: boolean }) {
@@ -37,7 +37,6 @@ export function FoldRow({
   beside,
   end,
   fold: { open, fresh, toggle },
-  autoFocus = false,
   children,
 }: {
   icon: ReactNode;
@@ -50,16 +49,12 @@ export function FoldRow({
   /** What became of it, at the row's end. */
   end?: ReactNode;
   fold: { open: boolean; fresh: boolean; toggle: () => void };
-  autoFocus?: boolean;
   children: ReactNode;
 }) {
-  // Only as it appears: a row scrolled back to takes no focus.
-  const [focused] = useState(autoFocus);
   return (
     <li>
       <button
         type="button"
-        autoFocus={focused}
         aria-expanded={open}
         title={title}
         className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&>svg:first-child]:size-4 [&>svg:first-child]:shrink-0 [&>svg:first-child]:text-muted-foreground"

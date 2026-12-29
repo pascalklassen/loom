@@ -2,8 +2,8 @@
 // shows the same. A new one goes below the others.
 
 import { withFavourite } from "@loom/contract";
-import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { showSettings, useSettings } from "../settings/settings-query.ts";
 import { isThing } from "./things.tsx";
@@ -23,7 +23,7 @@ export function useFavourite(key: string | undefined): Favourite | null {
       showSettings(queryClient, { favourites: withFavourite(favourites ?? [], input) }),
     onError: (error, _input, takeBack) => {
       takeBack?.();
-      toast.error(`Couldn't change the favourites: ${error.message}`);
+      sayFailed("change the favourites", error);
     },
   });
   if (!favourites || key === undefined || !isThing(key)) return null;

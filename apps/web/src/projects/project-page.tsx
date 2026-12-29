@@ -6,9 +6,8 @@
 
 import { hasRepository, outsideTemplates, type Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Ellipsis, FolderGit2, GitPullRequestArrow } from "lucide-react";
+import { ChevronRight, FolderGit2, GitPullRequestArrow } from "lucide-react";
 import { ChatRows } from "../chats/chat-rows.tsx";
 import { NewChatComposer } from "../chats/composer.tsx";
 import { useProjectChats, useSessions } from "../chats/sessions-query.ts";
@@ -21,8 +20,8 @@ import { useNew } from "../shell/new-store.ts";
 import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
+import { CornerMenu } from "../shell/corner-menu.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
-import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { allChatsHash } from "../shell/tree-nodes.tsx";
 import { orderWorkspaces } from "../workspaces/workspace-order.ts";
 import { WorkspaceRows } from "../workspaces/workspace-rows.tsx";
@@ -54,14 +53,13 @@ function OpenProject({ project }: { project: Project }) {
     known !== undefined &&
     [live, closed, chats].every((each) => each.length === 0) &&
     !outsideTemplates(known).some(({ projectId }) => projectId === project.id);
+  const menu = useProjectMenu()(project);
   return (
     <Page title={project.name} icon={<ProjectMark project={project} size="page" />}>
       <TopBarEnd>
         <CodeButton checkout={{ projectId: project.id }} />
       </TopBarEnd>
-      <TopBarEnd corner>
-        <MoreButton project={project} />
-      </TopBarEnd>
+      <CornerMenu of={project.name} items={menu} />
       <NewChatComposer
         projectId={project.id}
         placeholder={`Ask about ${project.name}, or say what should change`}
@@ -79,8 +77,8 @@ function OpenProject({ project }: { project: Project }) {
         </div>
       )}
       {live.length > 0 && (
-        <PageSection title="In progress">
-          <WorkspaceRows workspaces={live} label="In progress" />
+        <PageSection title="Open Workspaces">
+          <WorkspaceRows workspaces={live} label="Open Workspaces" />
         </PageSection>
       )}
       {isEmpty && <StartWith projectId={project.id} />}
@@ -120,20 +118,5 @@ function WithoutRepository({ project }: { project: Project }) {
         Add a repository…
       </Button>
     </div>
-  );
-}
-
-/** The Project's "…" at the top bar's end: about the Project itself. */
-function MoreButton({ project }: { project: Project }) {
-  const menu = useProjectMenu()(project);
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`More for ${project.name}`}>
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
-      <TreeDropdownItems items={menu} />
-    </DropdownMenu>
   );
 }

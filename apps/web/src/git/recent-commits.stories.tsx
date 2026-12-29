@@ -82,7 +82,7 @@ export const ReadError = meta.story({
   ),
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText("The commits couldn't be read. The Workspace is closing."),
+      canvas.getByText("Couldn't read the commits: The Workspace is closing."),
     ).toBeVisible();
   },
 });

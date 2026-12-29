@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { SetupThen } from "../databases/setup-then.tsx";
 import { ValuesThen } from "../databases/values-then.tsx";
+import { couldnt } from "../failure.ts";
 import { Note } from "../shell/note.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
@@ -49,7 +50,7 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
     >
       <Bar page={page} version={version} />
       {error ? (
-        <Note>Couldn't load this Version: {error.message}</Note>
+        <Note>{couldnt("load this Version", error)}</Note>
       ) : !version ? (
         <Note busy>Loading the Version…</Note>
       ) : version.format !== pageFormat ? (

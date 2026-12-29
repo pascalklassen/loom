@@ -7,8 +7,6 @@
 
 import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
-import { toast } from "@loom/ui/components/sonner";
-import { cn } from "@loom/ui/lib/class-names";
 import {
   hasRepository,
   midTurn,
@@ -18,40 +16,24 @@ import {
 } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowUp,
-  FileDiff,
-  FileText,
-  Image as ImageIcon,
-  LoaderCircle,
-  Paperclip,
-  PauseCircle,
-  Play,
-  Square,
-  TextSelect,
-  X,
-} from "lucide-react";
-import { use, useEffect, useId, useRef, type ReactNode } from "react";
-import { AttachmentServerContext } from "../attachments/attachment-server.ts";
-import { tryAgain, useSending } from "../attachments/sending.ts";
+import { ArrowUp, LoaderCircle, PauseCircle, Play, Square } from "lucide-react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { AgentChoice } from "./agent-choice.tsx";
 import { ChatColumn } from "./chat-column.tsx";
+import { AttachFiles, ChipList } from "./chip-list.tsx";
 import {
   newChatComposerKey,
   newWorkspaceChatKey,
   useComposerStore,
   type SendsTo,
 } from "./composer-store.ts";
-import { attachmentsOf, chipKey, chipLabel, chipPlace, type ContextChip } from "./context-chips.ts";
 import { useContextDrop } from "./context-drop.ts";
-import { takeOff, useAddFiles, useOnceThere, type OnceThere } from "./message-files.ts";
-import { useTakesLong } from "../pages/attached-file-view.tsx";
-import { failedWords, unsentWords } from "../pages/attachment-words.ts";
-import { PageIcon } from "../pages/page-icon.tsx";
+import { useAddFiles, useOnceThere } from "./message-files.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { chatLink, newChatLink, type Checkout } from "../shell/links.ts";
@@ -248,173 +230,6 @@ export function OpensOthers({
   );
 }
 
-const chipIcons: Record<Exclude<ContextChip["kind"], "page">, typeof FileText> = {
-  file: FileText,
-  lines: TextSelect,
-  diff: FileDiff,
-  image: ImageIcon,
-  attachment: Paperclip,
-  outside: Paperclip,
-  words: TextSelect,
-};
-
-/** The chips of a composer, each removable before sending, and what its message still waits for. */
-export function ChipList({
-  composerKey,
-  chips,
-  onceThere,
-  label = "Context",
-  className,
-}: {
-  composerKey: string;
-  chips: readonly ContextChip[];
-  /** Of a message that can be sent before its files are there. */
-  onceThere?: OnceThere;
-  label?: string;
-  className?: string;
-}) {
-  const adding = useComposerStore((state) => state.adding[composerKey]) ?? [];
-  const waitsFor = onceThere?.waitsFor ?? null;
-  if (chips.length === 0 && adding.length === 0) return null;
-  return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      {chips.length > 0 && (
-        <ul aria-label={label} className="flex flex-wrap gap-1">
-          {chips.map((chip) => (
-            <Chip key={chipKey(chip)} composerKey={composerKey} chip={chip} />
-          ))}
-        </ul>
-      )}
-      {attachmentsOf(chips).map(({ id, name }) => (
-        <NotSent key={id} id={id} name={name} />
-      ))}
-      {(waitsFor !== null || adding.length > 0) && (
-        <p role="status" className="text-2xs wrap-anywhere text-muted-foreground">
-          {waitsFor === null
-            ? `Adding ${adding.map(({ name }) => name).join(", ")}…`
-            : waitsFor === ""
-              ? "Sends as soon as it can."
-              : `Sends once Loom has ${waitsFor}.`}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Under the chips, of one that isn't sent by itself: why, and the way to send it all the same. */
-function NotSent({ id, name }: { id: string; name: string }) {
-  const server = use(AttachmentServerContext);
-  const trouble = useSending(({ files }) => files[id]?.trouble);
-  if (!trouble) return null;
-  return (
-    <div role="status" className="flex flex-wrap items-center gap-x-1.5 text-2xs">
-      <span className="wrap-anywhere text-muted-foreground">
-        {name}: {failedWords[trouble]}
-      </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        aria-label={`Try again to send ${name}`}
-        onClick={() => tryAgain(server, id)}
-      >
-        Try again
-      </Button>
-    </div>
-  );
-}
-
-function Chip({ composerKey, chip }: { composerKey: string; chip: ContextChip }) {
-  const label = chipLabel(chip);
-  return (
-    <li
-      title={chipPlace(chip)}
-      className="flex max-w-full items-center gap-1 rounded-md bg-chip py-0.5 pr-0.5 pl-1.5 text-2xs text-foreground"
-    >
-      <ChipSign chip={chip} />
-      <span className="truncate">{label}</span>
-      {chip.kind === "attachment" && <HowFar id={chip.id} />}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Remove ${label}`}
-        onClick={() => takeOff(composerKey, chip)}
-      >
-        <X />
-      </Button>
-    </li>
-  );
-}
-
-/** How much of a file has arrived, once that takes longer than a moment. */
-function HowFar({ id }: { id: string }) {
-  const sending = useSending(({ files }) => files[id]);
-  const takesLong = useTakesLong(sending !== undefined && !sending.waits);
-  if (!sending || sending.trouble || !(sending.waits || takesLong)) return null;
-  const share = sending.file.size === 0 ? 1 : sending.sent / sending.file.size;
-  return (
-    <span className="shrink-0 text-muted-foreground tabular-nums">
-      {sending.waits ? unsentWords : `${Math.round(share * 100)}%`}
-    </span>
-  );
-}
-
-function ChipSign({ chip }: { chip: ContextChip }) {
-  const pages = usePages();
-  if (chip.kind === "page") {
-    return (
-      <span className="flex shrink-0 text-muted-foreground [&>svg]:size-3">
-        <PageIcon icon={pages?.find(({ id }) => id === chip.id)?.icon ?? null} />
-      </span>
-    );
-  }
-  const isPicture = chip.kind === "attachment" && chip.width !== undefined;
-  const Icon = isPicture ? ImageIcon : chipIcons[chip.kind];
-  return <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />;
-}
-
-/**
- * Files from the person's computer, picked rather than dropped: the keyboard's
- * way to what dropping a file does.
- */
-export function AttachFiles({
-  composerKey,
-  opensFiles = true,
-}: {
-  composerKey: string;
-  /** Whether the chat's agent opens files on this computer. */
-  opensFiles?: boolean;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const addFiles = useAddFiles(composerKey, opensFiles);
-  return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Attach files"
-        title="Attach files"
-        onClick={() => input.current?.click()}
-      >
-        <Paperclip />
-      </Button>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])];
-          event.target.value = "";
-          addFiles(files);
-        }}
-      />
-    </>
-  );
-}
-
 /**
  * Another chat works in the Worktree, and only one may at a time: it opens,
  * or stops, from here.
@@ -422,7 +237,7 @@ export function AttachFiles({
 export function AnotherChatWorking({ chat }: { chat: Session }) {
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: () => toast.error("Couldn't stop the other chat"),
+    onError: (error) => sayFailed("stop the other chat", error),
   });
   return (
     <div
@@ -489,11 +304,11 @@ export function ChatComposer({
   const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: () => toast.error("Couldn't stop the turn"),
+    onError: (error) => sayFailed("stop the turn", error),
   });
   const resume = useMutation({
     ...orpc.session.resume.mutationOptions(),
-    onError: () => toast.error("Couldn't resume the Chat"),
+    onError: (error) => sayFailed("resume the chat", error),
   });
   const running = midTurn(session?.state);
   const opensFiles = !session || session.toolSet === "everything";
@@ -508,7 +323,7 @@ export function ChatComposer({
         >
           <PauseCircle className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
-            Interrupted. Resume picks the conversation up where it left off.
+            Interrupted. Resume picks the chat up where it left off.
           </span>
           <Button
             size="sm"

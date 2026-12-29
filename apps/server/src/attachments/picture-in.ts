@@ -1,7 +1,7 @@
 // What a picture is and how large, out of its first bytes: the server has no
 // library that draws one (docs/adr/0008-pages-live-in-looms-database.md). It goes by
 // what is inside, never by the name: a model refuses a picture that isn't the kind
-// it is said to be, and with it the whole conversation.
+// it is said to be, and with it the whole chat.
 
 export interface PictureInside {
   /** As a media type. */

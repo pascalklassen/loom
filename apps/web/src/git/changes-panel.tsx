@@ -14,6 +14,7 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Minus, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
+import { couldnt } from "../failure.ts";
 import { FolderPath } from "../files/folder-path.tsx";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
@@ -87,7 +88,7 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
       )}
       {staging.isError && (
         <p role="alert" className="px-4 pb-2 text-row text-destructive">
-          Couldn't change what is staged. {staging.error.message}
+          {couldnt("change what is staged", staging.error)}
         </p>
       )}
       {/* Focusable, so the keyboard can scroll it when a short panel holds only a note. */}
@@ -98,7 +99,7 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
         {status.isPending ? (
           <Note busy>Reading the changes…</Note>
         ) : status.isError ? (
-          <Note>The changes couldn't be read. {status.error.message}</Note>
+          <Note>{couldnt("read the changes", status.error)}</Note>
         ) : isClean(status.data) ? (
           <Note>No changes: the Worktree matches its last commit.</Note>
         ) : (

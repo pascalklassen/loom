@@ -19,6 +19,7 @@ import type { LandingRoute, Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
 import { useState } from "react";
+import { whyFailed } from "../failure.ts";
 import { useDraftPaths } from "../files/drafts.ts";
 import { orpc } from "../rpc/client.ts";
 import { UnsavedFiles } from "./lost-files.tsx";
@@ -119,7 +120,7 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
         )}
         {land.isError && (
           <p role="alert" className="text-row text-destructive">
-            {land.error.message}
+            {whyFailed(land.error)}
           </p>
         )}
         <DialogFooter>

@@ -5,7 +5,7 @@
 import { keptWholeSince, pageTitle, type LeftAlone, type UndonePage } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
-import { toast } from "@loom/ui/components/sonner";
+import { sayFailed } from "../failure.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
@@ -87,10 +87,7 @@ export function UndoButton({
   const verb = undo.again ? "Redo" : "Undo";
   const take = useMutation(
     orpc.session.undoTurn.mutationOptions({
-      onError: (error) =>
-        toast.error(undo.again ? "Couldn't redo the changes" : "Couldn't undo the changes", {
-          description: error.message,
-        }),
+      onError: (error) => sayFailed(undo.again ? "redo the changes" : "undo the changes", error),
     }),
   );
   return (

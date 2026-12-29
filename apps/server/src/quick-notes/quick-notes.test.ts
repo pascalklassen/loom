@@ -48,8 +48,6 @@ beforeEach(async () => {
   quickNotes = new QuickNotes({ db, pages, projects, trash, dailyNotes, now });
 });
 afterEach(() => {
-  quickNotes.close();
-  dailyNotes.close();
   stores.close();
   rmSync(dataDir, { recursive: true, force: true });
 });

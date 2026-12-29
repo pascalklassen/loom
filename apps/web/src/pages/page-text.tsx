@@ -119,7 +119,13 @@ export function PageText({
     if (editor.isEditable === readOnly) editor.setEditable(!readOnly);
   }, [editor, readOnly]);
   useEffect(() => {
-    sync.attach({ state: () => editor.state, dispatch: (tr) => editor.view.dispatch(tr) });
+    sync.attach({
+      state: () => editor.state,
+      dispatch: (tr) => {
+        editor.view.dispatch(tr);
+        setCaretAnew(editor.view);
+      },
+    });
   }, [editor, sync]);
   const nothingWritten = useEditorState({
     editor,
@@ -207,6 +213,16 @@ function onFirstLine(view: EditorView): boolean {
     selection.$head.sameParent(Selection.atStart(doc).$head) &&
     view.endOfTextblock("up")
   );
+}
+
+/**
+ * Chrome types into what was put over the empty line the caret is in, though it says the
+ * caret is still in that line, until the caret is put there once more.
+ */
+function setCaretAnew({ dom, state: { selection } }: EditorView): void {
+  if (!selection.empty || selection.$head.parent.content.size > 0) return;
+  const caret = dom.ownerDocument.getSelection();
+  if (caret && dom.contains(caret.focusNode)) caret.collapse(caret.focusNode, caret.focusOffset);
 }
 
 /** Not Tiptap's own `focus`, which waits a frame: the next letter would be lost. */

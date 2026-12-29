@@ -16,6 +16,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { useRef, useState } from "react";
+import { whyFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
@@ -81,7 +82,7 @@ export function RestoreQuestion({
       <RestoreProgress pending={restore.isPending} />
       {restore.isError && (
         <p role="alert" className="wrap-anywhere text-destructive">
-          {restore.error.message}
+          {whyFailed(restore.error)}
         </p>
       )}
       <DialogFooter>

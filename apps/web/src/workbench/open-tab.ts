@@ -3,11 +3,12 @@
 // elsewhere; a wide workbench then takes them into its right sidebar.
 
 import type { AnyRouter } from "@tanstack/react-router";
+import { chatBeside } from "../chats/chat-beside.ts";
 import { focusSearchField } from "../files/code-search-store.ts";
 import { checkoutHere } from "../shell/here.ts";
 import { codeLink } from "../shell/links.ts";
 import type { CodeSearch } from "../search.ts";
-import { chatIsBeside, leaveChat } from "./ask-claude.ts";
+import { leaveChat } from "./ask-claude.ts";
 import { useDockApi } from "./dock-api.ts";
 import { focusRightSidebar, useRightSidebar, type SideSection } from "./right-sidebar-store.ts";
 
@@ -42,6 +43,6 @@ export function openSectionHere(router: AnyRouter, section: SideSection): void {
 /** Hides the right sidebar, or brings it back: from under a chat in its place, too. */
 export function toggleRightSidebar(router: AnyRouter): void {
   const { hidden, setHidden } = useRightSidebar.getState();
-  setHidden(!hidden && !chatIsBeside(router));
+  setHidden(!hidden && chatBeside(router) === undefined);
   void leaveChat(router);
 }

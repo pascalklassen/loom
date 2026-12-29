@@ -9,6 +9,7 @@ import { runGit } from "../apps/server/src/git/git-runner.ts";
 import {
   addProject,
   expect,
+  openBrowserTab,
   openCode,
   openSettings,
   sidebar,
@@ -170,4 +171,64 @@ test("code tabs load under the CSP and share their colours", async ({ window, re
 
   expect(await window.evaluate("globalThis.cspViolations")).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+const editor = (page: Page) => page.locator('[data-code-surface="file-view"] .view-lines');
+const draftOf = (page: Page, file: string) =>
+  page.getByRole("tab", { name: file, exact: true, description: "Unsaved changes" });
+
+test("two windows of a browser keep each other's Drafts", async ({ app, window, repo }) => {
+  const path = await repo("two-windows");
+  writeFileSync(join(path, "one.txt"), "one\n");
+  writeFileSync(join(path, "two.txt"), "two\n");
+  await runGit(["add", "."], { cwd: path, kind: "write" });
+  await runGit(
+    ["-c", "user.name=Loom Test", "-c", "user.email=test@loom.invalid", "commit", "-m", "Files"],
+    { cwd: path, kind: "write" },
+  );
+  await addProject(window, path);
+  await startWorkspace(window, "two-windows", "hello");
+  const { pathname } = new URL(window.url());
+
+  const { browser, tab: first } = await openBrowserTab(app);
+  try {
+    const second = await first.context().newPage();
+    const open = async (page: Page, file: string) => {
+      await page.goto(new URL(`${pathname}/code?tab=file:${file}`, first.url()).href);
+      await expect(editor(page)).toContainText(file.slice(0, 3));
+    };
+    const type = async (page: Page, text: string) => {
+      await page.bringToFront();
+      await editor(page).click();
+      await page.keyboard.press(`${mod}+End`);
+      await page.keyboard.type(text);
+      await expect(editor(page)).toContainText(text);
+    };
+
+    // Each its own file, opened before the other window had a Draft.
+    await open(first, "one.txt");
+    await open(second, "two.txt");
+    await type(first, "from the first");
+    await type(second, "from the second");
+    await first.reload();
+    await expect(editor(first)).toContainText("from the first");
+
+    // The other window's file, with its Draft; both go on in it.
+    await open(first, "two.txt");
+    await expect(editor(first)).toContainText("from the second");
+    await type(first, ", then the first");
+    await expect(editor(second)).toContainText("from the second, then the first");
+    await type(second, ", then the second");
+    await expect(editor(first)).toContainText("then the first, then the second");
+
+    // Saved in one, it is saved in both.
+    await expect(draftOf(first, "two.txt")).toBeVisible();
+    await second.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(draftOf(second, "two.txt")).toHaveCount(0);
+    await expect(draftOf(first, "two.txt")).toHaveCount(0);
+    await expect(editor(first)).toContainText("then the first, then the second");
+    await expect(first.getByRole("group", { name: "Changed on disk" })).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
 });

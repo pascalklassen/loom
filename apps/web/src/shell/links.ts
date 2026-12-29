@@ -90,3 +90,9 @@ export function codeLink({ projectId, workspaceId }: Checkout, search: CodeSearc
       } as const)
     : ({ to: "/projects/$projectId/code", params: { projectId }, search } as const);
 }
+
+/**
+ * Over a link to the Code that shows on a wide screen: the address as it is, with
+ * its tab and its chat, so it adds no step. On a phone the plain link leads to the list.
+ */
+export const sameCode = { search: true, state: true } as const;

@@ -343,6 +343,9 @@ status on top. Its further chats are pages of their own, without the bar.
   (`WorkspaceStage`): the setup, or what couldn't be made or closed.
 - Closing is in "…" at the top bar's end, and asks first. Landing and closing
   are dialogs of the page: ask for one from anywhere with `askForDialog`.
+- A further chat started in another window takes the page, but never from under
+  what the person writes: their chat then goes on as a page of its own, in place,
+  and says that the other one works.
 - Once it is over, a note on how it ended takes the message box's place.
 
 ## Search

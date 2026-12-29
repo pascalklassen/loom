@@ -16,7 +16,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useRouter, type AnyRouter } from "@tanstack/react-router";
 import {
   ArrowUp,
   FileDiff,
@@ -30,7 +30,7 @@ import {
   TextSelect,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
@@ -40,12 +40,7 @@ import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { AgentChoice, defaultAgentWay, type AgentWay } from "./agent-choice.tsx";
 import { ChatColumn } from "./chat-column.tsx";
-import {
-  newChatComposerKey,
-  newWorkspaceChatKey,
-  useComposerStore,
-  type Sent,
-} from "./composer-store.ts";
+import { newChatComposerKey, newWorkspaceChatKey, useComposerStore } from "./composer-store.ts";
 import {
   chipKey,
   chipLabel,
@@ -57,6 +52,7 @@ import {
 import { chipsOfContent, readIntoComposer } from "./content-chips.ts";
 import { chipsOfFiles, useContextDrop } from "./context-drop.ts";
 import { useProjects } from "../projects/projects-query.ts";
+import type { CodeSearch } from "../search.ts";
 import { chatLink, newChatLink, workspaceLink } from "../shell/links.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
 import { sessionsQuery, useWorkingChat } from "./sessions-query.ts";
@@ -96,8 +92,7 @@ function ComposerBox({
    * Ask Claude attaches one by itself.
    */
   stop?: { pending: boolean; onStop: () => void };
-  /** Called with the message and what made it, to put back if sending fails. */
-  onSend: (message: ComposerMessage, sent: Sent) => void;
+  onSend: (message: ComposerMessage) => void;
   /** Takes the focus when it appears: the person asked to write here. */
   autoFocus?: boolean;
   /**
@@ -124,8 +119,9 @@ function ComposerBox({
   const toRead = !opensFiles && chips.some((chip) => !bringsContent(chip));
   const sendable = message.text !== "" && !toRead && (!stop || text.trim() !== "");
   const send = () => {
-    if (sendable && !sending && !blocked) onSend(message, { words: text, chips });
+    if (sendable && !sending && !blocked) onSend(message);
   };
+  const field = useCaretKept(composerKey);
   const drop = useContextDrop(composerKey, opensFiles);
   useEffect(() => {
     if (toRead) void readIntoComposer(composerKey);
@@ -166,6 +162,7 @@ function ComposerBox({
             </div>
           )}
           <MessageBoxField
+            ref={field}
             aria-label="Message"
             placeholder={placeholder}
             value={text}
@@ -212,6 +209,31 @@ function ComposerBox({
       </form>
     </div>
   );
+}
+
+/** The message box that just went with the caret in it, and where that was. */
+let left: { key: string; start: number; end: number } | null = null;
+
+/**
+ * Keeps the caret where it is as a chat goes from one page to another under the
+ * person: the box that goes and the one in its place change in one step.
+ */
+function useCaretKept(composerKey: string) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = ref.current!;
+    if (left?.key === composerKey) {
+      field.focus();
+      field.setSelectionRange(left.start, left.end);
+    }
+    return () => {
+      if (document.activeElement !== field) return;
+      left = { key: composerKey, start: field.selectionStart, end: field.selectionEnd };
+      // A box that comes later isn't the same step.
+      queueMicrotask(() => (left = null));
+    };
+  }, [composerKey]);
+  return ref;
 }
 
 const noChips: ContextChip[] = [];
@@ -367,6 +389,37 @@ function NoFilesHere({ session }: { session: Session }) {
   );
 }
 
+/**
+ * Takes what a composer sends off it, and returns what then becomes of it. What the
+ * person writes there meanwhile is their next message, and stays theirs.
+ */
+function takeToSend(composerKey: string) {
+  const { take, restore } = useComposerStore.getState();
+  const sent = take(composerKey);
+  return { failed: () => restore(composerKey, sent) };
+}
+
+/** The page the person is at, and the chat beside it: another tab in Code is no other place. */
+const placeOf = ({ state: { location } }: AnyRouter) =>
+  `${location.pathname} ${(location.search as CodeSearch).chat ?? ""}`;
+
+/**
+ * As `takeToSend`, for a message that starts a chat. `started` says whether the
+ * person is still where they sent it, to be taken to the chat; what they wrote since
+ * goes along. Gone elsewhere, they aren't pulled back, and it stays where it is.
+ */
+function takeToStart(router: AnyRouter, composerKey: string) {
+  const place = placeOf(router);
+  const started = (chat: Session): boolean => {
+    const { words, chips, handOn, clearComposer } = useComposerStore.getState();
+    const stays = placeOf(router) === place;
+    if (stays) handOn(composerKey, chat.id);
+    else if (!words[composerKey] && !chips[composerKey]?.length) clearComposer(composerKey);
+    return stays;
+  };
+  return { ...takeToSend(composerKey), started };
+}
+
 /** The composer under an open chat, with Stop while a turn runs. */
 export function ChatComposer({
   sessionId,
@@ -385,11 +438,11 @@ export function ChatComposer({
   const barSays = bar !== undefined && workspace?.state === "landing";
   // A Workspace's chat waits while another works in its Worktree.
   const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
-  const clearComposer = useComposerStore((state) => state.clearComposer);
-  const restore = useComposerStore((state) => state.restore);
   const send = useMutation({
     ...orpc.session.send.mutationOptions(),
-    onError: (error) => {
+    onMutate: () => takeToSend(sessionId),
+    onError: (error, _message, composer) => {
+      composer?.failed();
       toast.error(
         refusalOf(error) === "another-session-working"
           ? error.message
@@ -454,14 +507,7 @@ export function ChatComposer({
         autoFocus={autoFocus}
         context
         opensFiles={opensFiles}
-        onSend={(message, sent) => {
-          clearComposer(sessionId);
-          send.mutate(
-            { sessionId, ...message },
-            // What was sent comes back to the composer when it can't be.
-            { onError: () => restore(sessionId, sent) },
-          );
-        }}
+        onSend={(message) => send.mutate({ sessionId, ...message })}
       />
     </ChatColumn>
   );
@@ -478,7 +524,7 @@ function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
   };
 }
 
-/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it. */
+/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it, or the person has gone elsewhere. */
 export function NewChatComposer({
   projectId,
   composerKey = newChatComposerKey(projectId),
@@ -498,19 +544,22 @@ export function NewChatComposer({
 }) {
   const { choice, onChange } = useAgentWay(composerKey);
   const project = useProjects()?.find(({ id }) => id === projectId);
-  const clearComposer = useComposerStore((state) => state.clearComposer);
-  const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const create = useMutation({
     ...orpc.session.create.mutationOptions(),
-    onSuccess: (session) => {
-      clearComposer(composerKey);
+    onMutate: () => takeToStart(router, composerKey),
+    onSuccess: (session, _message, composer) => {
       // The chat's page finds its Session in the list.
       addMade(queryClient, sessionsQuery, session);
+      if (!composer.started(session)) return;
       if (onStarted) onStarted(session);
-      else void navigate(chatLink(session));
+      else void router.navigate(chatLink(session));
     },
-    onError: () => toast.error("Couldn't start the Chat"),
+    onError: (_error, _message, composer) => {
+      composer?.failed();
+      toast.error("Couldn't start the Chat");
+    },
   });
   return (
     <ComposerBox
@@ -559,23 +608,25 @@ export function NewWorkspaceChatComposer({
     permissionMode: workspace?.permissionMode ?? defaultAgentWay.permissionMode,
   });
   const otherWorking = useWorkingChat(workspaceId);
-  const clearComposer = useComposerStore((state) => state.clearComposer);
-  const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const start = useMutation({
     ...orpc.workspace.startSession.mutationOptions(),
-    onSuccess: (session) => {
-      clearComposer(composerKey);
+    onMutate: () => takeToStart(router, composerKey),
+    onSuccess: (session, _message, composer) => {
       // The chat's page finds its Session in the list.
       addMade(queryClient, sessionsQuery, session);
+      if (!composer.started(session)) return;
       // The Workspace's page shows its current chat, which this one is now.
       if (onStarted) onStarted(session);
-      else void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
+      else void router.navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
     },
-    onError: (error) =>
+    onError: (error, _message, composer) => {
+      composer?.failed();
       toast.error(
         refusalOf(error) === "another-session-working" ? error.message : "Couldn't start the chat",
-      ),
+      );
+    },
   });
   if (workspace && workspaceStateFacts[workspace.state].ended) {
     return <EndedNote workspace={workspace} />;

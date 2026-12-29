@@ -146,18 +146,16 @@ function WorkspaceFile({
   const changedOnDisk = draft !== undefined && draft.base !== file.hash;
 
   const edit = (text: string) => {
-    const drafts = useDrafts.getState();
-    // Typed back to the file on disk: nothing is left to save.
-    if (text === file.content && (draft === undefined || draft.base === file.hash)) {
-      drafts.drop(key);
-      return;
-    }
     if (!draft) {
       // Starting to edit a preview tab keeps it open.
       const panel = api?.getPanel(panelId({ kind, path }));
       if (panel) keepTab(panel);
     }
-    drafts.edit(key, text, file.hash);
+    const { edit: record, drop } = useDrafts.getState();
+    record(key, text, file.hash);
+    // Typed back to the file on disk: nothing is left to save.
+    const { [key]: now } = useDrafts.getState().drafts;
+    if (now?.content === file.content && now.base === file.hash) drop(key);
   };
 
   const bar = changedOnDisk ? (

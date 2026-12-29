@@ -8,23 +8,10 @@ import {
   type PropertyType,
   type View,
 } from "@loom/contract";
+import { typeNames } from "@loom/formula";
 import { sameName } from "./names.ts";
 import { startOf } from "./options.ts";
 import { newView } from "./views.ts";
-
-/** What each type is called, and a Property of it that got no name. */
-export const typeNames: Record<PropertyType, string> = {
-  text: "Text",
-  number: "Number",
-  checkbox: "Checkbox",
-  date: "Date",
-  web: "Web address",
-  choice: "Choice",
-  tags: "Tags",
-  status: "Status",
-  pages: "Pages",
-  formula: "Formula",
-};
 
 /** What a Property is called that keeps the values of one that became another type: "Length (Text)". */
 export function nameOfOld({ name, type }: Pick<Property, "name" | "type">): string {

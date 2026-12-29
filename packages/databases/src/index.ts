@@ -28,6 +28,7 @@ export {
   type BoardColumn,
 } from "./boards.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
+export { typeNames } from "@loom/formula";
 export { sameName } from "./names.ts";
 export { addDays, dayInWords, longDay, readDay } from "./days.ts";
 export {
@@ -56,7 +57,6 @@ export {
   newSetup,
   propertiesOf,
   shownIn,
-  typeNames,
   typeTrouble,
   type NewProperty,
 } from "./properties.ts";

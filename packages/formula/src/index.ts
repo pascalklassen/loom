@@ -15,7 +15,13 @@ export {
   type Reads,
 } from "./formulas.ts";
 export { functions, type FunctionArgument, type FunctionHelp } from "./functions.ts";
-export type { DatabaseSetup, FormulaPlace, PropertySetup, PropertyType } from "./setup.ts";
+export {
+  typeNames,
+  type DatabaseSetup,
+  type FormulaPlace,
+  type PropertySetup,
+  type PropertyType,
+} from "./setup.ts";
 export type { Suggestion, Suggestions } from "./suggest.ts";
 export {
   dayAsText,

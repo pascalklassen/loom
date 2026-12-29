@@ -1234,7 +1234,7 @@ export class Pages {
   /** What a Page is called, also in the Trash. */
   #titleOf(pageId: string): string {
     const page = this.#db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", pageId);
-    return page ? pageTitle(page) : "Deleted Page";
+    return page ? pageTitle(page) : deletedName.page;
   }
 
   /**

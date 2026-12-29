@@ -3,7 +3,7 @@
 import { functionNamed, functions, type FunctionHelp } from "./functions.ts";
 import type { Named, Names } from "./names.ts";
 import type { PartKind } from "./parts.ts";
-import type { FormulaPlace, PropertyType } from "./setup.ts";
+import { typeNames, type FormulaPlace } from "./setup.ts";
 import { asWanted } from "./tied.ts";
 import { inBrackets, inQuotes, nameAt, tokensOf, wordEnd, type Token } from "./tokens.ts";
 import { folded } from "./values.ts";
@@ -27,19 +27,6 @@ export interface Suggestions {
   /** The function the caret is inside of, and which of its `arguments` it is at. */
   call?: { of: FunctionHelp; argument: number } | undefined;
 }
-
-const typeWords: Record<PropertyType, string> = {
-  text: "Text",
-  number: "Number",
-  checkbox: "Checkbox",
-  date: "Date",
-  web: "Web address",
-  choice: "Choice",
-  tags: "Tags",
-  status: "Status",
-  pages: "Pages",
-  formula: "Formula",
-};
 
 interface Around {
   names: Names;
@@ -116,7 +103,7 @@ export function completions(
           ? "Text"
           : meaning.is === "linked"
             ? `Pages, linked by ${property!.name}`
-            : typeWords[property!.type];
+            : typeNames[property!.type];
       return { is: "name", name, about, text, from, to, caret: text.length };
     });
   }

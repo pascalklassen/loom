@@ -10,11 +10,11 @@ import {
   type ViewLayout,
   type ViewSettings,
 } from "@loom/contract";
-import type { Formulas } from "@loom/formula";
+import { typeNames, type Formulas } from "@loom/formula";
 import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { lineOf } from "./formulas.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
-import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
+import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { lookNames } from "./values.ts";
 import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";

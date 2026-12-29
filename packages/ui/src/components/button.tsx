@@ -34,6 +34,10 @@ const buttonVariants = cva(
         // (apps/web/src/workbench/side-sections.tsx): the one that shows is filled.
         section:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
+        // Claude writes on the Page that shows, over it in the top bar
+        // (apps/web/src/pages/claude-is-editing.tsx).
+        working:
+          "bg-working text-working-foreground hover:bg-[color-mix(in_oklch,var(--working),var(--working-foreground)_8%)]",
         // The branch in Code's status line (apps/web/src/workbench/status-bar.tsx).
         status: "text-2xs font-normal hover:bg-accent hover:text-accent-foreground",
       },

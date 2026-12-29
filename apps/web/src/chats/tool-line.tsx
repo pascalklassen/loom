@@ -23,9 +23,10 @@ import {
 import type { ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { notText } from "../find/drawn-text.ts";
-import { FoldArrow, OpenFile, Unfolded } from "./changed-files.tsx";
+import { OpenFile } from "./changed-files.tsx";
 import { fileName } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
+import { FoldArrow, Unfolded } from "./fold-row.tsx";
 import { useFold } from "./folds.ts";
 import { LoomToolLine } from "./loom-tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";

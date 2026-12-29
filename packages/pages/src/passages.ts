@@ -1,0 +1,210 @@
+// An agent's change of a passage: the words it read, and what stands there
+// instead, both as Markdown. The passage is looked for in the text as the agent
+// knows it, and changed in the text as it is now, in the same place, by the
+// smallest steps. If it doesn't read as the agent knows it any more, nothing is
+// changed (docs/adr/0008-pages-live-in-looms-database.md).
+
+import type { Node } from "@tiptap/pm/model";
+import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
+import type { PageDoc } from "./format.ts";
+import { blocksMarkdown as markdownOf, docOf, readMarkdown } from "./markdown.ts";
+import { stepsBetween } from "./steps-between.ts";
+
+/**
+ * A link to a Page is that link by its address alone: its name may have been changed
+ * since, and an agent may have written others words for it.
+ */
+const linkWords = "Page";
+const blocksMarkdown = (blocks: readonly Node[]) => markdownOf(blocks, () => linkWords);
+const withLinkWords = (text: string) =>
+  text.replaceAll(/\[(?:\\.|[^\\[\]])*\](?=\(\/pages\/[\da-f-]{36}\))/gi, `[${linkWords}]`);
+
+export interface Passage {
+  /** As the agent read it; absent to add `new` at the end. */
+  old?: string | undefined;
+  new: string;
+}
+
+/** Why a passage isn't changed: it isn't there, stands there more than once, or can't be said in Markdown. */
+export type NotReplaced = "missing" | "several" | "changed" | "unsayable";
+export class PassageError extends Error {
+  readonly why: NotReplaced;
+
+  constructor(why: NotReplaced) {
+    super(`The passage is ${why}`);
+    this.why = why;
+  }
+}
+
+/** What a change of a passage did. */
+export interface ReplacedPassage {
+  steps: Step[];
+  /** The whole text with it. */
+  after: Node;
+  /** The blocks it touched, as they were and as they are, with little of what is around them. */
+  shown: { before: PageDoc[]; came: PageDoc[] };
+}
+
+/**
+ * Changes a passage in `now`, which the agent knows as `known`; answers with that,
+ * and with what the agent knows then. Throws `PassageError`.
+ */
+export function replacePassage(
+  known: Node,
+  now: Node,
+  { old, new: text }: Passage & { old: string },
+): { now: ReplacedPassage; known: Node } {
+  const place = placeOf(known, now, old);
+  const inKnown = replaced(known, place.known, place.words, text);
+  return { now: replaced(now, place.now, place.words, text), known: inKnown.after };
+}
+
+/** Adds blocks at the end, before an empty last line: someone may be about to write there. */
+export function addAtEnd(doc: Node, text: string): ReplacedPassage {
+  const blocks = [...doc.children];
+  const last = blocks.at(-1)!;
+  const endsEmpty = last.isTextblock && last.content.size === 0;
+  const kept = endsEmpty ? blocks.slice(0, -1) : blocks;
+  const added = readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""));
+  const after = docOf([...kept, ...added]);
+  return { steps: stepsBetween(doc, after), after, shown: changedPart([], added) };
+}
+
+/** Some of a text's blocks: from the first up to, but without, the second. */
+type Run = readonly [number, number];
+
+/** Where the passage stands in both texts, and how it is written there. */
+function placeOf(known: Node, now: Node, old: string): { known: Run; now: Run; words: string } {
+  // An agent may write "Q&A" where it read "Q&amp;A": as Loom writes it, then.
+  const asWritten = blocksMarkdown(readMarkdown(old)).join("\n\n");
+  const tries = [old, withLinkWords(old), asWritten].filter(Boolean);
+  const words = tries.find((each) => runsOf(known, each).length > 0);
+  if (words === undefined) throw new PassageError("missing");
+  const [run, ...more] = runsOf(known, words);
+  if (more.length > 0) throw new PassageError("several");
+  // The same blocks now, with whatever was put right beside them.
+  const mapping = new Mapping(stepsBetween(known, now).map((step) => step.getMap()));
+  const [start, end] = [placeAt(known, run![0]), placeAt(known, run![1])];
+  const there = blocksFrom(now, mapping.map(start, -1), mapping.map(end, 1));
+  const runs = runsOf(now, words, there);
+  if (runs.length !== 1) throw new PassageError("changed");
+  return { known: run!, now: runs[0]!, words };
+}
+
+/** The blocks each match of the words stands in, among those of `within`. */
+function runsOf(doc: Node, words: string, [first, last]: Run = [0, doc.childCount]): Run[] {
+  const { text, starts } = written(doc, [first, last]);
+  const runs: Run[] = [];
+  for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
+    const from = starts.findLastIndex((start) => start <= at);
+    // The next one starts after an empty line.
+    const next = starts.findIndex((start, index) => index > from && start - 2 >= at + words.length);
+    runs.push([first + from, next === -1 ? last : first + next]);
+  }
+  return runs;
+}
+
+/** These blocks as Markdown, and where in it each starts. */
+function written(doc: Node, [first, last]: Run): { text: string; starts: number[] } {
+  const parts = blocksMarkdown(doc.children.slice(first, last));
+  let at = 0;
+  const starts = parts.map((part) => {
+    const start = at;
+    at += part.length + 2;
+    return start;
+  });
+  return { text: parts.join("\n\n"), starts };
+}
+
+function replaced(doc: Node, run: Run, words: string, instead: string): ReplacedPassage {
+  const blocks = doc.children.slice(...run);
+  const { text } = written(doc, run);
+  const at = text.indexOf(words);
+  const put = words.endsWith("\n") ? instead : instead.replace(/\n+$/, "");
+  const before = docOf(readMarkdown(text));
+  const target = readMarkdown(text.slice(0, at) + put + text.slice(at + words.length));
+  // What Markdown can't say of these blocks, the steps between the two leave alone;
+  // but only if it says the blocks themselves.
+  if (!sameShape(before, docOf(blocks))) throw new PassageError("unsayable");
+  const all = [...doc.children];
+  const start = placeAt(doc, run[0]);
+  const steps =
+    target.length === 0
+      ? stepsBetween(doc, docOf(all.toSpliced(run[0], blocks.length)))
+      : stepsBetween(before, docOf(target)).map((step) => step.map(StepMap.offset(start))!);
+  let after = doc;
+  for (const step of steps) {
+    const { doc: next } = step.apply(after);
+    if (!next) throw new PassageError("unsayable");
+    after = next;
+  }
+  const count = after.childCount - (doc.childCount - blocks.length);
+  const came = after.children.slice(run[0], run[0] + count);
+  return { steps, after, shown: changedPart(blocks, target.length === 0 ? [] : came) };
+}
+
+/** Two runs of blocks without those at either end that stayed the same; of a list, its changed items. */
+function changedPart(before: readonly Node[], came: readonly Node[]): ReplacedPassage["shown"] {
+  const [went, now] = without(before, came, 0);
+  return { before: asJson(went), came: asJson(now) };
+}
+
+const asJson = (nodes: readonly Node[]) => nodes.map((node) => node.toJSON() as PageDoc);
+
+/** `atLeast` as many are left on both sides: a list can't be without items. */
+function without(
+  before: readonly Node[],
+  came: readonly Node[],
+  atLeast: 0 | 1,
+): [readonly Node[], readonly Node[]] {
+  const most = Math.min(before.length, came.length);
+  let start = 0;
+  while (start < most && before[start]!.eq(came[start]!)) start += 1;
+  let end = 0;
+  while (end < most - start && before.at(-1 - end)!.eq(came.at(-1 - end)!)) end += 1;
+  if (atLeast > most - start - end) {
+    if (start > 0) start -= 1;
+    else end -= 1;
+  }
+  const [went, now] = [before, came].map((nodes) => nodes.slice(start, nodes.length - end)) as [
+    Node[],
+    Node[],
+  ];
+  const [one, other] = [went[0], now[0]];
+  if (went.length !== 1 || now.length !== 1 || !one?.sameMarkup(other!)) return [went, now];
+  // Of an item, whose first line is a must, all of it stays; and of a table's row.
+  if (one.isTextblock || one.type.spec.content?.startsWith("paragraph ")) return [went, now];
+  if (one.type.name === "tableRow") return [went, now];
+  const [inOne, inOther] = without(one.children, other!.children, 1);
+  // The numbers of a list go on as they are in the Page.
+  const passed = inOne[0] ? one.children.indexOf(inOne[0]) : 0;
+  const count = one.attrs["start"];
+  const attrs = typeof count === "number" ? { ...one.attrs, start: count + passed } : one.attrs;
+  const cut = (nodes: readonly Node[]) => one.type.create(attrs, [...nodes], one.marks);
+  return [[cut(inOne)], [cut(inOther)]];
+}
+
+/** Whether two texts have the same blocks, and as many letters in each. */
+function sameShape(one: Node, other: Node): boolean {
+  return (
+    // Markdown has headings in a table's first row alone.
+    (one.type === other.type || (isCell(one) && isCell(other))) &&
+    one.nodeSize === other.nodeSize &&
+    (one.isTextblock ||
+      (one.childCount === other.childCount &&
+        one.children.every((child, index) => sameShape(child, other.child(index)))))
+  );
+}
+
+const isCell = ({ type }: Node): boolean =>
+  type.name === "tableCell" || type.name === "tableHeader";
+
+/** Where a block starts. */
+const placeAt = (doc: Node, index: number): number =>
+  doc.children.slice(0, index).reduce((at, { nodeSize }) => at + nodeSize, 0);
+
+/** The blocks between two places, whole. */
+function blocksFrom(doc: Node, from: number, to: number): Run {
+  const [first, last] = [doc.resolve(from), doc.resolve(to)];
+  return [first.index(0), last.depth > 0 ? last.indexAfter(0) : last.index(0)];
+}

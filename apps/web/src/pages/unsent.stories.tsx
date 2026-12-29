@@ -15,6 +15,8 @@ import {
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { keyboardUp } from "../../.storybook/touch.ts";
+import { chatsChangingPages } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
 import { useConnection } from "../rpc/connection.ts";
 import { seedHistory } from "./history-samples.ts";
 import {
@@ -138,6 +140,26 @@ export const NotSentYetOnAPhone = meta.story({
     await expect(notice.top).toBeGreaterThanOrEqual(
       canvas.getByRole("banner").getBoundingClientRect().bottom,
     );
+  },
+});
+
+/** Claude writes on it too, which on a phone gives way to what isn't sent: both hang in one place. */
+export const NotSentYetWhileClaudeIsEditingOnAPhone = meta.story({
+  ...written,
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    await othersAreSent();
+    const editing = { ...chatsChangingPages.changing.session, editing: [page.id] };
+    (loaded.queryClient as QueryClient).setQueryData(sessionsQuery.queryKey, (sessions = []) => [
+      ...sessions,
+      editing,
+    ]);
+    const claude = await canvas.findByRole("link", { name: "Claude is editing" });
+    await waitFor(() => expect(claude).toBeVisible(), { timeout: 8000 });
+    drop(loaded);
+    await typeAtTheEnd(canvas, userEvent.keyboard);
+    await saysNotSent(canvas);
+    await expect(claude).not.toBeVisible();
   },
 });
 

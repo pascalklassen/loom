@@ -172,6 +172,8 @@ export const versionReason = z.discriminatedUnion("type", [
   z.object({ type: z.literal("restored"), at: z.int().nonnegative() }),
   /** Loom did something, in the words the history shows: "Moved to Done". */
   z.object({ type: z.literal("did"), what: z.string() }),
+  /** The person typed on it too, while the Session's turn went on. */
+  z.object({ type: z.literal("together") }),
 ]);
 export type VersionReason = z.infer<typeof versionReason>;
 

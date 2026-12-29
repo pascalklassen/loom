@@ -15,7 +15,13 @@ import {
   workingChat,
 } from "../workspaces/workspace-samples.ts";
 import { ChatPage, NewChat, NewChatPage } from "./chat-page.tsx";
-import { chatsInStates, sampleSessions, sampleWaitingChat, tell } from "./chat-samples.ts";
+import {
+  chatsChangingPages,
+  chatsInStates,
+  sampleSessions,
+  sampleWaitingChat,
+  tell,
+} from "./chat-samples.ts";
 import { newChatComposerKey, useComposerStore } from "./composer-store.ts";
 import { sessionsQuery } from "./sessions-query.ts";
 
@@ -43,7 +49,7 @@ const meta = preview.meta({
       const undo = seedSampleWorkspace(queryClient);
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions = []) => [
         ...sessions,
-        ...Object.values(chatsInStates).map((chat) => chat.session),
+        ...Object.values({ ...chatsInStates, ...chatsChangingPages }).map((chat) => chat.session),
       ]);
       return undo;
     }),
@@ -708,6 +714,135 @@ export const AskedToReadAPage = meta.story({
   },
 });
 
+const wrote = chatsChangingPages;
+
+/**
+ * Claude changes Pages: a quiet line for each call, which folds open to what it
+ * did. Of several Pages it says how many, with a row for each behind it.
+ */
+export const ChangingPages = meta.story({
+  ...withPages,
+  args: { chatId: wrote.changing.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
+    const made = await transcript.findByRole("button", { name: "Made Boats this week" });
+    await userEvent.click(made);
+    const text = transcript.getByRole("region", { name: "What Boats this week said" });
+    await expect(await within(text).findByText("Tuesday")).toBeVisible();
+    await expect(transcript.getByRole("link", { name: "Open Page" })).toHaveAttribute(
+      "href",
+      `/pages/${pageIds.workspace}`,
+    );
+    await userEvent.click(made);
+    await userEvent.click(transcript.getByRole("button", { name: "Moved 2 Pages" }));
+    const both = within(transcript.getByRole("list", { name: "Changed Pages" }));
+    await expect(both.getAllByRole("listitem")).toHaveLength(2);
+    // Refused, since the person had changed the same words; then on its way again.
+    await expect(transcript.getByRole("button", { name: "Couldn't edit Landing" })).toBeVisible();
+    await expect(transcript.getByRole("link", { name: "Landing" }).closest("p")).toHaveTextContent(
+      /^EditingLanding$/,
+    );
+  },
+});
+
+/** What a turn changed in Pages and in files: the Pages first, each with what became of it. */
+export const ChangedPagesAndFiles = meta.story({
+  ...withPages,
+  args: { chatId: wrote.pagesAndFiles.session.id },
+  play: async ({ canvas }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(summary).toHaveTextContent(/^4 changed Pages2 changed files\+10−1/);
+    const [pages, files] = within(summary).getAllByRole("list");
+    await expect(pages).toHaveAccessibleName("Changed Pages");
+    await expect(
+      within(pages!)
+        .getAllByRole("button")
+        .map((row) => row.innerText.replaceAll(/\s+/g, " ").trim()),
+    ).toEqual([
+      "⚓ Landing",
+      "Boats this week loom-reimagined › Landing New",
+      "The quay in 2019 loom-reimagined › Landing › Old plans Moved",
+      "Ropes and fenders Deleted",
+    ]);
+    await expect(within(files!).getAllByRole("listitem")).toHaveLength(2);
+    await expect(canvas.queryByRole("button", { name: /^(Made|Moved|Edited|Deleted)/ })).toBeNull();
+  },
+});
+
+/** The words in a part of the chat that went or came, a piece for each place. */
+const wordsThat = (part: HTMLElement, tag: "ins" | "del") =>
+  [...part.querySelectorAll(tag)].map((each) => each.textContent);
+
+/** A changed Page folds open to its changed passages, as its history shows them. */
+export const AChangedPageFoldedOpen = meta.story({
+  ...withPages,
+  args: { chatId: wrote.pagesAndFiles.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = within(await canvas.findByRole("group", { name: summaryName }));
+    const row = summary.getByRole("button", { name: /Landing$/ });
+    row.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(row).toHaveAttribute("aria-expanded", "true");
+    const changed = summary.getByRole("region", { name: "What changed in Landing" });
+    await within(changed).findByText("Paint the bollards");
+    // A link in it leads to the Page, by the name that has now.
+    await expect(await within(changed).findByRole("link")).toHaveAttribute(
+      "href",
+      `/pages/${pageIds.long}`,
+    );
+    await expect(wordsThat(changed, "del")).toEqual([
+      " the boats",
+      "east",
+      "at",
+      "Tell the harbour master",
+    ]);
+    await expect(wordsThat(changed, "ins")).toEqual([
+      "west",
+      "two hours before",
+      "Tell the harbour master",
+      "Paint the bollards",
+    ]);
+    await expect(summary.getByRole("link", { name: "Open Page" })).toHaveAttribute(
+      "href",
+      `/pages/${pageIds.plan}`,
+    );
+  },
+});
+
+/** A new Page shows what it said, a moved one from where to where, a deleted one what went with it. */
+export const ANewAMovedAndADeletedPage = meta.story({
+  ...withPages,
+  args: { chatId: wrote.pagesAndFiles.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = within(await canvas.findByRole("group", { name: summaryName }));
+    for (const name of [/New$/, /Moved$/, /Deleted$/]) {
+      await userEvent.click(summary.getByRole("button", { name }));
+    }
+    const said = summary.getByRole("region", { name: "What Boats this week said" });
+    await expect(await within(said).findByText(/^The Anna comes in/)).toBeVisible();
+    await expect(said).toHaveTextContent("It goes on in the Page.");
+    await expect(wordsThat(said, "ins")).toEqual([]);
+    await expect(summary.getByText(/^From/)).toHaveTextContent(
+      "From loom-reimagined › Landing to loom-reimagined › Landing › Old plans",
+    );
+    await expect(
+      summary.getByText("Went into the Trash, with the 2 Pages inside it."),
+    ).toBeVisible();
+  },
+});
+
+/** The person's own rule has Claude ask before it edits: the card shows all it would change. */
+export const AskedToEditAPage = meta.story({
+  ...withPages,
+  args: { chatId: wrote.askedToEdit.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Edit this Page\?The quay wallNew title: The west wall/);
+    await expect(wordsThat(card, "ins")).toEqual(["Ropes need something to hold"]);
+    await expect(within(card).getByRole("button", { name: "Allow" })).toBeEnabled();
+  },
+});
+
 /** Words typed while Claude works bring Send back, beside Stop: they wait for the turn. */
 export const WritingWhileClaudeWorks = meta.story({
   args: { chatId: states.editing.session.id },
@@ -757,6 +892,20 @@ export const ReadingPagesOnAPhone = meta.story({
   args: { chatId: states.readingPages.session.id },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("link", { name: "The quay wall" })).toBeVisible();
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** What a turn changed on a phone, a Page folded open: names give way, what became of it stays. */
+export const ChangedPagesOnAPhone = meta.story({
+  ...onAPhone,
+  ...withPages,
+  args: { chatId: wrote.pagesAndFiles.session.id },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const summary = within(await canvas.findByRole("group", { name: summaryName }));
+    await userEvent.click(summary.getByRole("button", { name: /Landing$/ }));
+    await expect(await summary.findByText("Paint the bollards")).toBeVisible();
+    await expect(summary.getByText("Moved")).toBeVisible();
     await fitsThePhone(canvasElement);
   },
 });

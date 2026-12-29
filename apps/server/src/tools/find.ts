@@ -9,16 +9,21 @@ import {
   type Page,
   type ToolPage,
 } from "@loom/contract";
-import { loomTool, type AgentTool, type ToolAnswer } from "../agents/agent-tool.ts";
+import { loomTool, type AgentTool } from "../agents/agent-tool.ts";
 import type { Search } from "../search/search.ts";
 import { asContent, linkTo } from "./content.ts";
 import type { Places } from "./place.ts";
-import type { Sight } from "./sight.ts";
+import type { SessionTools } from "./session-tools.ts";
 
 /** How many lines a list of Pages has at once. */
 const listedAtOnce = 100;
 
-export function findTool(sight: Sight, search: Search, places: () => Places): AgentTool {
+export function findTool({
+  sight,
+  search,
+  places,
+  known,
+}: Pick<SessionTools, "sight" | "search" | "places" | "known">): AgentTool {
   return loomTool("find", {
     description:
       "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged. With `in` it looks only inside that one Page. Read a Page for all of its text.",
@@ -27,9 +32,12 @@ export function findTool(sight: Sight, search: Search, places: () => Places): Ag
       const seen = sight.pages();
       const parent = inside === undefined ? null : sight.page(inside);
       const pages = parent ? pagesUnder(seen, parent.id) : seen;
-      return words.trim() === ""
-        ? listed({ seen, pages, parent, after }, places())
-        : found({ seen, linked: sight.linked(), pages, parent, after }, words, search, places());
+      const { shown, ...answered } =
+        words.trim() === ""
+          ? listed({ seen, pages, parent, after }, places())
+          : found({ seen, linked: sight.linked(), pages, parent, after }, words, search, places());
+      for (const page of shown) known.saw(page);
+      return { ...answered, pages: shown.map(toolPage) };
     },
   });
 }
@@ -42,6 +50,12 @@ interface LookedThrough {
   parent: Page | null;
   /** Those the agent has already. */
   after: number;
+}
+
+/** What a look through the Pages gives: words for the agent, and the Pages they name. */
+interface Looked {
+  text: string;
+  shown: readonly Page[];
 }
 
 const toolPage = (page: Page): ToolPage => ({ id: page.id, title: pageTitle(page) });
@@ -61,11 +75,11 @@ function found(
   words: string,
   search: Search,
   places: Places,
-): ToolAnswer {
+): Looked {
   const results = search.findPages(words, pages, linked);
   if (results.length === 0) {
     const where = parent ? "inside that Page" : "of those this chat sees";
-    return { text: `No Page ${where} has all of these words.`, pages: [] };
+    return { text: `No Page ${where} has all of these words.`, shown: [] };
   }
   const shown = results.slice(after, after + resultsAtOnce);
   const lines = shown.map(({ page, passage }) => {
@@ -81,7 +95,7 @@ function found(
 }
 
 /** The Pages as the tree has them: by what holds them, each with those inside it under it. */
-function listed({ pages, parent, after }: LookedThrough, places: Places): ToolAnswer {
+function listed({ pages, parent, after }: LookedThrough, places: Places): Looked {
   const held = pagesByHolder(pages);
   const ids = new Set(pages.map(({ id }) => id));
   const lines: { page: Page; line: string }[] = [];
@@ -100,7 +114,7 @@ function listed({ pages, parent, after }: LookedThrough, places: Places): ToolAn
   if (lines.length === 0) {
     return {
       text: parent ? "There are no Pages inside that one." : "This chat sees no Pages yet.",
-      pages: [],
+      shown: [],
     };
   }
   const shown = lines.slice(after, after + listedAtOnce);
@@ -119,9 +133,9 @@ function answer(
   head: string,
   lines: readonly string[],
   { pages, left, next }: { pages: readonly Page[]; left: number; next: number },
-): ToolAnswer {
+): Looked {
   const text = [head];
   if (lines.length > 0) text.push(asContent(lines.join("\n")));
   if (left > 0) text.push(`${left} more: call find again with after: ${next}.`);
-  return { text: text.join("\n"), pages: pages.map(toolPage) };
+  return { text: text.join("\n"), shown: pages };
 }

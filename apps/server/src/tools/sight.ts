@@ -1,16 +1,27 @@
-// What a Session may see of Loom: the one place that decides it
+// What a Session may see of Loom, and what of it it may change: the one place that decides it
 // (docs/adr/0007-agents-see-one-project.md). Every tool of Loom's asks here and
 // has no rule of its own; what it isn't given here, it can't tell from what isn't
 // there. It is worked out anew for each call, since Pages move while a chat runs.
 
-import { pageIdFrom, type Page, type Session } from "@loom/contract";
+import {
+  insideOf,
+  pageIdFrom,
+  workspaceIdFrom,
+  workspaceStateFacts,
+  type Page,
+  type PagePlace,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import { ToolRefusal } from "../agents/agent-tool.ts";
+import { asContent } from "./content.ts";
 
 export interface SightOptions {
   /** The Session whose agent asks; undefined once it is gone. */
   session: () => Session | undefined;
   /** Every Page but those in the Trash. */
   pages: () => readonly Page[];
+  workspaces: () => readonly Workspace[];
 }
 
 export class Sight {
@@ -57,5 +68,43 @@ export class Sight {
       );
     }
     return page;
+  }
+
+  /** The same for a Page the Session wants to change. It may change all it sees so far. */
+  pageToChange(address: string): Page {
+    return this.page(address);
+  }
+
+  /**
+   * Where the Session may put a Page. Without words for it that is its own
+   * Workspace, or its Project when it has none.
+   */
+  place(where?: string): PagePlace {
+    const session = this.#has.session();
+    if (!session) throw new ToolRefusal("This chat is no longer in Loom.");
+    const { projectId, workspaceId: own = null } = session;
+    const directly = { projectId, workspaceId: null, parentId: null };
+    if (where === undefined) return { ...directly, workspaceId: own };
+    const word = where.trim().toLowerCase();
+    if (word === "project") return directly;
+    if (word === "workspace" && own !== null) return { ...directly, workspaceId: own };
+    if (pageIdFrom(where) !== null) return insideOf(this.pageToChange(where));
+
+    const open = this.#has
+      .workspaces()
+      .filter((each) => each.projectId === projectId && !workspaceStateFacts[each.state].ended);
+    const id = workspaceIdFrom(where);
+    const meant = open.filter((each) =>
+      id === null ? each.title.trim().toLowerCase() === word : each.id === id,
+    );
+    if (meant.length === 1) return { ...directly, workspaceId: meant[0]!.id };
+    const why =
+      meant.length > 1
+        ? "More than one open Workspace is called that."
+        : "There's no such place for a Page.";
+    const names = open.map((each) => `- ${each.title}: /workspaces/${each.id}`);
+    throw new ToolRefusal(
+      `${why} Name a Page by its address, “project”${own === null ? "" : ", “workspace”"}, or an open Workspace${names.length === 0 ? "; there are none now." : `:\n${asContent(names.join("\n"))}`}`,
+    );
   }
 }

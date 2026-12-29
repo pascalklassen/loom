@@ -16,17 +16,19 @@ export interface SavedPage {
   doc: Node;
   format: number;
   change: { at: number; by: PageAuthor; client: string | null; edit: PageEdit };
+  /** What it belongs to (`MadeBy`), if anything. */
+  turn: string | undefined;
 }
 
 /** Throwing takes the whole save back. */
 export type SaveStep = (tx: WriteTransaction, saved: SavedPage) => void;
 
 /** Keeps the change, with who made it and when. */
-const keepChange: SaveStep = (tx, { page, format, change: { at, by, client, edit } }) => {
+const keepChange: SaveStep = (tx, { page, format, turn, change: { at, by, client, edit } }) => {
   const { author, author_id } = authorColumns(by);
   tx.run(
-    `INSERT INTO page_changes (page_id, at, author, author_id, client, edit, format, version)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO page_changes (page_id, at, author, author_id, client, edit, format, version, turn)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     page.id,
     at,
     author,
@@ -35,6 +37,7 @@ const keepChange: SaveStep = (tx, { page, format, change: { at, by, client, edit
     JSON.stringify(edit),
     format,
     edit.type === "steps" ? edit.version : null,
+    turn ?? null,
   );
 };
 

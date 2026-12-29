@@ -294,11 +294,17 @@ message box, in `text-chat` (15 px at 1.6).
   to its diff, its command and output, or its plan.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
   "Read Landing". A search says how many it found, "nothing found" included, and
-  folds open to them.
+  folds open to them. One that changes Pages ("Made", "Edited", "Moved",
+  "Deleted") folds open to what it changed; of several it says "5 Pages", with a
+  row for each behind it.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
   icon before it and opens it in Loom.
-- A turn's end puts one summary (`ChangedFiles`) in place of its edits: three
-  files, then "Show N more". An edit that failed or was cut off keeps its line.
+- A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
+  Page, then three files and "Show N more". An edit that failed or was cut off
+  keeps its line.
+- A changed Page's row says where it was put and what became of it: "New",
+  "Moved", "Deleted". It folds open (`PageChanges`) to its passages in a message's
+  size, marked as an old Version marks them, and to "Open Page".
 - A diff is the same in a line, in the summary and on a card (`EditDiff`): line
   numbers, a 3 px edge, a soft fill. "Open file" leads to the file in Code.
 - What waits on the person is an amber card above the message box, and shows the
@@ -398,6 +404,9 @@ no Save button and nothing that says "saved".
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
   The caret and what the person sees around it stay where they are.
+- While Claude writes on it the top bar says "Claude is editing", in the colour of
+  work, until its turn ends; a press opens that chat. On a narrow bar it hangs
+  below it, as a lost connection does, and gives way to that, and to "Not sent yet".
 - Its icon stands over the title: a plain sign until the person picks an emoji
   (`EmojiPanel`, in a `Popover`). Lists, rows and the way in the top bar show it
   before the name, through `PageIcon`.
@@ -410,7 +419,8 @@ no Save button and nothing that says "saved".
 - The page of one that was deleted for good has its old name as long as this device
   holds words that didn't get into it.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
-  Version. One opens over the Page, which stays as it was under it, with a bar on
+  Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
+  the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.

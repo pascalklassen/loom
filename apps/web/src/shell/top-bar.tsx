@@ -81,24 +81,33 @@ export function TopBar({
 const lostAfterMs = 3000;
 
 /**
+ * What the bar says of the connection: that it is lost, or that something typed isn't
+ * sent, once either has been so for three seconds.
+ */
+export function useConnectionNotice(): "lost" | "unsent" | null {
+  const open = useConnection((state) => state.open);
+  const unsent = useUnsent(({ waiting }) => waiting.size > 0);
+  const lost = useAfter(!open, lostAfterMs);
+  // Also when the connection holds, as far as is known, and Loom doesn't answer.
+  const waits = useAfter(unsent, lostAfterMs) || (lost && unsent);
+  return waits ? "unsent" : lost ? "lost" : null;
+}
+
+/**
  * Says that the connection is lost, once it has been for three seconds, until
  * it is back; and when something typed waits for it here, until that is sent. It sits
  * in the bar where that has the room, else it hangs below it, so nothing moves. What
  * opens over a page there starts below it (`below-notice`).
  */
 function LostConnection() {
-  const open = useConnection((state) => state.open);
-  const unsent = useUnsent(({ waiting }) => waiting.size > 0);
+  const notice = useConnectionNotice();
   const trouble = useUnsent((state) => state.trouble);
-  const lost = useAfter(!open, lostAfterMs);
-  // Also when the connection holds, as far as is known, and Loom doesn't answer.
-  const waits = useAfter(unsent, lostAfterMs) || (lost && unsent);
   return (
     <div
       role="status"
       className="pointer-events-none absolute top-full right-3 z-10 @2xl/bar:static"
     >
-      {(lost || waits) && (
+      {notice && (
         <span
           data-notice={trouble ? undefined : ""}
           className={cn(
@@ -108,7 +117,7 @@ function LostConnection() {
           )}
         >
           <CloudOff aria-hidden className="size-3.5 shrink-0" />
-          {waits
+          {notice === "unsent"
             ? `Not sent yet${trouble?.why === "full" ? "" : ", kept on this device"}`
             : "Connection lost, trying again…"}
         </span>

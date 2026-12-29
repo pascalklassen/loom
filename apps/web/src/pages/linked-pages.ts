@@ -132,13 +132,24 @@ export interface PagesAround {
   make: (title: string) => Promise<Page | null>;
 }
 
-export function pagesAround(queryClient: QueryClient, pageId: string): PagesAround {
-  const pages = () => queryClient.getQueryData(pagesQuery.queryKey) ?? [];
+/** What is known of the Pages a text links to; all that one that is only read needs. */
+export function pagesLinked(queryClient: QueryClient): Pick<PagesAround, "nameOf" | "isPage"> {
   const linked = (id: string) =>
-    linkedPageOf(id, pages(), queryClient.getQueryData(trashQuery.queryKey));
+    linkedPageOf(
+      id,
+      queryClient.getQueryData(pagesQuery.queryKey) ?? [],
+      queryClient.getQueryData(trashQuery.queryKey),
+    );
   return {
     nameOf: (id) => linkName(linked(id)),
     isPage: (id) => linked(id).page !== undefined,
+  };
+}
+
+export function pagesAround(queryClient: QueryClient, pageId: string): PagesAround {
+  const pages = () => queryClient.getQueryData(pagesQuery.queryKey) ?? [];
+  return {
+    ...pagesLinked(queryClient),
     choices: (words) =>
       linkChoices(
         {

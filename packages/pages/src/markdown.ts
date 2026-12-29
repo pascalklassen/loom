@@ -1,33 +1,228 @@
-// A Page's text as Markdown, which is how an agent reads it. Each kind of block
-// says how it is written (`renderMarkdown` in Tiptap's extensions), so a new one
-// comes along by itself if it does. On an entry of its own: no window needs it.
+// A Page's text as Markdown, which is how an agent reads it and writes it. Each
+// kind of block says how it is written and read (`renderMarkdown` and
+// `parseMarkdown` in Tiptap's extensions), so a new one comes along by itself if
+// it does. Markdown a Page has no block for keeps its words. On an entry of its
+// own: no window needs it.
 
+import { pageAddressOf, pageIdFrom } from "@loom/contract";
+import { Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
-import type { JSONContent } from "@tiptap/core";
-import type { Node } from "@tiptap/pm/model";
-import { pageAddressOf } from "@loom/contract";
+import { Fragment, type Node, type NodeType } from "@tiptap/pm/model";
 import { pageBlocks } from "./blocks.ts";
+import { pageSchema } from "./format.ts";
 import { PageLink } from "./page-link.ts";
 
-const markdown = new MarkdownManager({ extensions: pageBlocks });
+/** Between two blocks; a paragraph without words is nothing between two of these. */
+const between = "\n\n";
 
-/** What a Page says, without its title; `nameOf` says what a link to a Page shows. */
-export function pageMarkdown(doc: Node, nameOf: (pageId: string) => string): string {
-  const written = withNames(doc.toJSON() as JSONContent, nameOf);
-  return markdown.serialize(written).replaceAll(/^\n+|\n+$/g, "");
-}
+const line = (text: string): JSONContent => ({
+  type: "paragraph",
+  content: [{ type: "text", text }],
+});
+const linesOf = (text: string) => text.replace(/\n+$/, "").split("\n").map(line);
 
 /**
- * The text with each link to a Page as words that lead to its address: so a name is
- * escaped as any words are, and bold words around it stay bold as one.
+ * What stands for a sign of Markdown's that no block or mark of a Page answers to,
+ * asked after all of those: the words of it, which would be dropped otherwise.
  */
-function withNames(node: JSONContent, nameOf: (pageId: string) => string): JSONContent {
+const asWords = (
+  [
+    ["def", ({ raw = "" }) => linesOf(raw)],
+    ["image", ({ raw = "" }) => ({ type: "text", text: raw })],
+    ["br", () => ({ type: "text", text: "\n" })],
+  ] satisfies [string, (token: { raw?: string; text?: string }) => JSONContent | JSONContent[]][]
+).map(([token, parseMarkdown]) =>
+  Extension.create({
+    name: `${token}-as-words`,
+    priority: 0,
+    markdownTokenName: token,
+    parseMarkdown,
+  }),
+);
+
+/** A paragraph's first signs that would make it a heading, a list or a line. */
+const startsBlock = /^( {0,3})(?:([-+]|#{1,6})(?=\s|$)|(-{3,})\s*$|(\d{1,9})([.)])(?=\s|$))/;
+
+/** The same words, so written that they stay a paragraph; far from the edge they would be code. */
+const asParagraph = (text: string): string =>
+  text
+    .replace(startsBlock, (_all, space, sign, rule, number, dot) =>
+      number === undefined ? `${space}\\${sign ?? rule}` : `${space}${number}\\${dot}`,
+    )
+    .replace(/^(?: (?= {3})|\t)/, "&nbsp;");
+
+/** How some blocks are written and read differs from how Tiptap has it. */
+const forPages: Record<string, (block: Extensions[number]) => Extensions[number]> = {
+  paragraph: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        return asParagraph(this.parent?.(node, helpers, context) ?? "");
+      },
+    }),
+  // To a Page, whatever its words are: what looks the same in all of them, the link does.
+  link: (mark) =>
+    mark.extend({
+      parseMarkdown(token, helpers) {
+        const id = pageAt(token["href"]);
+        if (id === null) return this.parent?.(token, helpers) ?? [];
+        const [first, ...others] = helpers.parseInline(token.tokens ?? []);
+        const marks = (first?.marks ?? []).filter(({ type }) =>
+          others.every((words) => words.marks?.some((other) => other.type === type)),
+        );
+        return { type: "text", text: "Page", marks: [...marks, pageMark(id)] };
+      },
+    }),
+  table: apartInItem,
+  horizontalRule: apartInItem,
+  orderedList: (block) => {
+    const tokenizer = block.config.markdownTokenizer;
+    return block.extend({
+      // Tiptap leaves a space before what is under an item's line, in code say.
+      markdownTokenizer: tokenizer && {
+        ...tokenizer,
+        tokenize: (text, tokens, lexer) =>
+          tokenizer.tokenize(text, tokens, {
+            ...lexer,
+            blockTokens: (inside) =>
+              lexer.blockTokens(
+                /\n(?![ \n]|$)/.test(inside) ? inside : inside.replaceAll("\n ", "\n"),
+              ),
+          }),
+      },
+    });
+  },
+};
+
+/** Right under an item's line it would be more of it, so an empty line comes first. */
+function apartInItem(block: Extensions[number]): Extensions[number] {
+  return block.extend({
+    renderMarkdown(node, helpers, context) {
+      const text = this.parent?.(node, helpers, context) ?? "";
+      return context.parentType?.endsWith("Item") ? `\n${text}` : text;
+    },
+  });
+}
+
+const markdown = new MarkdownManager({
+  extensions: [...pageBlocks.map((block) => forPages[block.name]?.(block) ?? block), ...asWords],
+});
+
+// An address without a sign stays words, as the Page it was read from has it.
+markdown.instance.use({ tokenizer: { url: () => undefined } });
+
+type NameOf = (pageId: string) => string;
+type MarkJson = NonNullable<JSONContent["marks"]>[number];
+
+/**
+ * The mark that stands for a link to a Page while it is words, which lead to its
+ * address: so a name is escaped as any words are, and bold words around it stay bold
+ * as one. Each is one of its own, or two beside each other would be read as one.
+ */
+const pageMark = (id: string): MarkJson => ({
+  type: "link",
+  attrs: { href: pageAddressOf(id), apart: Symbol("link") },
+});
+
+/** The Page a link leads to: by its address in Loom, not by one of a website. */
+const pageAt = (href: unknown): string | null =>
+  typeof href === "string" && href.startsWith(pageAddressOf("")) ? pageIdFrom(href) : null;
+
+/** The text with each link to a Page as words. */
+function withNames(node: JSONContent, nameOf: NameOf): JSONContent {
   if (node.type !== PageLink.name) {
     return node.content
       ? { ...node, content: node.content.map((inside) => withNames(inside, nameOf)) }
       : node;
   }
   const id = node.attrs?.["id"] as string;
-  const link = { type: "link", attrs: { href: pageAddressOf(id) } };
-  return { type: "text", text: nameOf(id), marks: [...(node.marks ?? []), link] };
+  return { type: "text", text: nameOf(id), marks: [...(node.marks ?? []), pageMark(id)] };
 }
+
+/** Each of these blocks as Markdown. */
+export const blocksMarkdown = (blocks: readonly Node[], nameOf: NameOf): string[] =>
+  blocks.map((block) => {
+    const written = withNames(block.toJSON() as JSONContent, nameOf);
+    const text = markdown.serialize({ type: "doc", content: [written] });
+    return text.replaceAll(/^\n+|\n+$/g, "");
+  });
+
+/** What a Page says, without its title; `nameOf` says what a link to a Page shows. */
+export function pageMarkdown(doc: Node, nameOf: NameOf): string {
+  return blocksMarkdown(doc.children, nameOf)
+    .join(between)
+    .replaceAll(/^\n+|\n+$/g, "");
+}
+
+/** The blocks Markdown makes, all of which a Page can hold. */
+export function readMarkdown(text: string): Node[] {
+  const { content = [] } = markdown.parse(text.toWellFormed().replaceAll(/\r\n?/g, "\n"));
+  return content.flatMap((block) => read(block, false)).flatMap(asBlocks);
+}
+
+/** What was parsed as a Page holds it; what doesn't fit where it stands goes on without its frame. */
+function read({ type = "", text, attrs, marks = [], content = [] }: JSONContent, inCode: boolean) {
+  if (type === "text") {
+    const link = marks.find((mark) => mark.type === "link");
+    const id = pageAt(link?.attrs?.["href"]);
+    if (id !== null) {
+      const looks = marks.filter((mark) => mark !== link).flatMap(readMark);
+      return [pageSchema.node(PageLink.name, { id }, undefined, looks)];
+    }
+    // A line of Markdown that goes on in the next one is one line of text.
+    const words = inCode ? text : text?.replaceAll(/ *\n */g, " ");
+    return words ? [pageSchema.text(words, marks.flatMap(readMark))] : [];
+  }
+  const kind = pageSchema.nodes[type];
+  const inside: Node[] = content.flatMap((each) => read(each, Boolean(kind?.spec.code)));
+  if (!kind) return inside;
+  const fitting = kind.inlineContent
+    ? inside.flatMap((node) => (node.isInline ? [node] : wordsIn(node)))
+    : inside.flatMap((node) => (node.isInline ? [paragraph(node)] : [node]));
+  // A quote, a callout and a cell hold lines alone.
+  const node = made(kind, attrs, fitting) ?? made(kind, attrs, fitting.flatMap(asLines));
+  return node ? [node] : inside;
+}
+
+function made(kind: NodeType, attrs: JSONContent["attrs"], content: Node[]): Node | null {
+  try {
+    const node = kind.createAndFill(attrs, content);
+    node?.check();
+    return node;
+  } catch {
+    // An attribute a Page doesn't take, for one.
+    return null;
+  }
+}
+
+/** The words of a block, each of its lines a paragraph. */
+function asLines(node: Node): Node[] {
+  if (!node.isTextblock) return node.children.flatMap(asLines);
+  if (!node.type.spec.code) return [paragraph(...node.children)];
+  return node.textContent
+    .split("\n")
+    .map((text) => paragraph(...(text ? [pageSchema.text(text)] : [])));
+}
+
+function readMark({ type, attrs }: MarkJson) {
+  try {
+    const mark = pageSchema.mark(type, attrs);
+    paragraph(pageSchema.text("x", [mark])).check();
+    return [mark];
+  } catch {
+    return [];
+  }
+}
+
+const paragraph = (...inline: Node[]): Node => pageSchema.node("paragraph", null, inline);
+const wordsIn = (node: Node): Node[] => (node.isInline ? [node] : node.children.flatMap(wordsIn));
+
+/** As a Page's text holds it by itself: a table's row without its table becomes its words. */
+function asBlocks(node: Node): Node[] {
+  if (node.isInline) return [paragraph(node)];
+  if (pageSchema.topNodeType.contentMatch.matchType(node.type)) return [node];
+  return node.children.length > 0 ? node.children.flatMap(asBlocks) : [paragraph()];
+}
+
+/** A text of these blocks; an empty one has one empty line, as a new Page does. */
+export const docOf = (blocks: readonly Node[]): Node =>
+  pageSchema.node("doc", null, Fragment.from(blocks.length > 0 ? [...blocks] : [paragraph()]));

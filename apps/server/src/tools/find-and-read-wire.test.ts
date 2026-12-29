@@ -7,13 +7,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { loomToolInputs, type LoomToolName, type Page } from "@loom/contract";
+import { loomToolInputs, pageIdFrom, type LoomToolName, type Page } from "@loom/contract";
 import { pageSchema } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { line, writtenPage, type Block } from "../testing/written-page.ts";
+import { line, lineOf, linkTo, styled, writtenPage, type Block } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
@@ -143,16 +143,7 @@ test("a chat and a Workspace of one Project see the same Pages, and which Worksp
   const notes = await writtenPage(loom, { projectId, workspaceId: made.id }, "Tail notes");
   const both = [plan.id, notes.id].toSorted();
 
-  const session = await vi.waitFor(async () => {
-    for await (const event of await client.workspace.subscribe({ workspaceId: made.id })) {
-      if (event.type !== "snapshot") continue;
-      expect(event.data.workspace).toMatchObject({ state: "open" });
-      expect(event.data.sessions).toHaveLength(1);
-      return event.data.sessions[0]!;
-    }
-    throw new Error("The stream ended");
-  }, 10_000);
-  const inWorkspace = await AgentChat.of(loom, session);
+  const inWorkspace = await AgentChat.inWorkspace(loom, made.id);
   expect(ids((await inWorkspace.calls("find", { words: "tail" })).pages)).toEqual(both);
   expect((await inWorkspace.calls("read", { page: plan.id })).isError).toBe(false);
 
@@ -171,18 +162,6 @@ test("a chat and a Workspace of one Project see the same Pages, and which Worksp
   expect((await chat.calls("read", { page: notes.id })).text).toContain("(closed)");
   expect((await chat.calls("find")).text).toContain("“Longer tail” (closed):\n- [Tail notes]");
 }, 30_000);
-
-const styled = (text: string, ...marks: string[]): Block => ({
-  type: "text",
-  text,
-  marks: marks.map((type) => ({ type })),
-});
-const linkTo = (id: string, ...marks: string[]): Block => ({
-  type: "pageLink",
-  attrs: { id },
-  marks: marks.map((type) => ({ type })),
-});
-const lineOf = (...content: Block[]): Block => ({ type: "paragraph", content });
 
 const item = (type: string, words: string, ...inside: Block[]): Block => ({
   type,
@@ -451,6 +430,14 @@ test("of a Page of another Project a Session gets the title where a Page it sees
   expect((await chat.calls("find", { words: "marzipan" })).pages).toEqual([]);
 });
 
+/** Every Page there is. */
+async function everyPage(): Promise<Page[]> {
+  for await (const { type, data } of await loom.client.page.list()) {
+    if (type === "snapshot") return data;
+  }
+  throw new Error("The stream ended");
+}
+
 describe("a Session sees nothing of another Project", () => {
   let mine: Page;
   let chat: AgentChat;
@@ -552,7 +539,45 @@ describe("a Session sees nothing of another Project", () => {
           .map((page) => ({ page })),
       part: () => [1, 2, 99].map((part) => ({ page: hidden.page, part })),
     },
+    create: {
+      pages: () =>
+        [...elsewhere(), "Vault", "Cellar door", `/workspaces/${hidden.workspace}`].map((into) => ({
+          pages: [{ title: "Mine alone" }, { title: "Mine alone", in: into }],
+        })),
+    },
+    edit: {
+      edits: () =>
+        elsewhere()
+          .map((page): Record<string, unknown> => ({ page, title: "Mine" }))
+          .concat(
+            [
+              { icon: "🔓" },
+              { passages: [{ new: "Mine" }] },
+              { passages: [{ old: "Sugar", new: "Mine" }] },
+            ].map((change) => ({ page: hidden.page, ...change })),
+          )
+          .map((edit) => ({ edits: [{ page: mine.id, title: "Mine" }, edit] })),
+    },
+    move: {
+      moves: () =>
+        [
+          ...elsewhere().map((page) => ({ page, in: "project" })),
+          ...elsewhere().map((into) => ({ page: mine.id, in: into })),
+          ...Object.values(hidden).flatMap((beside) => [
+            { page: mine.id, before: beside },
+            { page: mine.id, after: beside },
+          ]),
+        ].map((move) => ({ moves: [move] })),
+    },
+    delete: {
+      pages: () => elsewhere().map((page) => ({ pages: [mine.id, page] })),
+    },
   };
+  /** Every way to say something hidden, but for those that lead to its own Page. */
+  const elsewhere = () =>
+    Object.values(hidden)
+      .flatMap(ways)
+      .filter((address) => pageIdFrom(address) !== mine.id);
 
   test.each(
     Object.entries(attempts).flatMap(([tool, by]) =>
@@ -561,12 +586,14 @@ describe("a Session sees nothing of another Project", () => {
   )(
     "by %s's “%s”",
     async (tool, _argument, tries) => {
+      const before = await everyPage();
       for (const input of tries()) {
         const answered = await chat.calls(tool, input);
         const said = JSON.stringify(answered);
         expect(`${JSON.stringify(input)}: ${secret.exec(said)?.[0]}`).toMatch(/: undefined$/);
         for (const { id } of answered.pages ?? []) expect(id).toBe(mine.id);
       }
+      expect(await everyPage()).toEqual(before);
     },
     60_000,
   );

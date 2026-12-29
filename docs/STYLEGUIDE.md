@@ -298,8 +298,9 @@ message box, in `text-chat` (15 px at 1.6).
   Page, then three files and "Show N more". An edit that failed or was cut off
   keeps its line.
 - A changed Page's row says where it was put and what became of it: "New",
-  "Moved", "Deleted". It folds open (`PageChanges`) to its passages in a message's
-  size, marked as an old Version marks them, and to "Open Page".
+  "Moved", "Deleted". The place shortens from its start (`FolderPath`). The row
+  folds open (`PageChanges`) to the place in full, to the Page's passages in a
+  message's size, marked as an old Version marks them, and to "Open Page".
 - What a turn changed in Pages has one Undo at the end of the summary's head
   ("Undo Page changes" where files are listed too), and each Page its own beside
   "Open Page" (`UndoButton`). Undone, the same button says "Redo", and the row

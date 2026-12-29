@@ -14,6 +14,7 @@ import {
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
+import { FolderPath } from "../files/folder-path.tsx";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
@@ -66,9 +67,10 @@ function ChangedPageRow({
       name={title}
       deleted={deleted}
       beside={
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {!outcome && placeOf(changes)}
-        </span>
+        <FolderPath
+          path={(!outcome && placeOf(changes)) || ""}
+          className="min-w-0 flex-1 text-xs"
+        />
       }
       end={became && <span className="shrink-0 text-xs text-muted-foreground">{became}</span>}
       fold={useFold(fold)}
@@ -133,10 +135,15 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
       );
     case "created":
       return (
-        <Said label={`What ${title} said`}>
-          <Passage before={[]} after={change.text} format={change.format} marked={false} />
-          {change.cut && <p className={quiet}>It goes on in the Page.</p>}
-        </Said>
+        <>
+          <p className={quiet}>
+            In <span className="text-foreground">{change.in}</span>
+          </p>
+          <Said label={`What ${title} said`}>
+            <Passage before={[]} after={change.text} format={change.format} marked={false} />
+            {change.cut && <p className={quiet}>It goes on in the Page.</p>}
+          </Said>
+        </>
       );
     case "edited":
       return (

@@ -1,5 +1,6 @@
-// The folder beside a file's name in a list. Where it doesn't fit it is cut from
-// its start: the end, nearest the file, is what tells two files apart.
+// Where something in a list is, beside its name: a file's folder, a Page's way down
+// to it. Where it doesn't fit it is cut from its start: the end, nearest the thing
+// itself, is what tells two apart.
 
 import { cn } from "@loom/ui/lib/class-names";
 

@@ -839,6 +839,7 @@ export const ANewAMovedAndADeletedPage = meta.story({
     await expect(await within(said).findByText(/^The Anna comes in/)).toBeVisible();
     await expect(said).toHaveTextContent("It goes on in the Page.");
     await expect(wordsThat(said, "ins")).toEqual([]);
+    await expect(summary.getByText(/^In/)).toHaveTextContent(/^In loom-reimagined › Landing$/);
     await expect(summary.getByText(/^From/)).toHaveTextContent(
       "From loom-reimagined › Landing to loom-reimagined › Landing › Old plans",
     );
@@ -1102,6 +1103,27 @@ export const ChangedPagesOnAPhone = meta.story({
     await userEvent.click(summary.getByRole("button", { name: /Landing$/ }));
     await expect(await summary.findByText("Paint the bollards")).toBeVisible();
     await expect(summary.getByText("Moved")).toBeVisible();
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** Where a Page was put, on a phone: beside its name the end of the way, folded open all of it. */
+export const WhereAPageWasPutOnAPhone = meta.story({
+  ...onAPhone,
+  ...withPages,
+  args: { chatId: wrote.pagesAndFiles.session.id },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const summary = within(await canvas.findByRole("group", { name: summaryName }));
+    const row = summary.getByRole("button", { name: /Moved$/ });
+    const place = within(row).getByText("loom-reimagined › Landing › Old plans");
+    const [way, shown] = [place, place.parentElement!].map((each) => each.getBoundingClientRect());
+    await expect(way!.left).toBeLessThan(shown!.left);
+    await expect(way!.right).toBeLessThanOrEqual(shown!.right + 1);
+    for (const each of [summary.getByRole("button", { name: /New$/ }), row]) {
+      await userEvent.click(each);
+    }
+    await expect(summary.getByText(/^In/)).toHaveTextContent(/^In loom-reimagined › Landing$/);
+    await expect(summary.getByText(/^From/)).toHaveTextContent(/Landing › Old plans$/);
     await fitsThePhone(canvasElement);
   },
 });

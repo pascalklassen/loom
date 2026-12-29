@@ -22,6 +22,8 @@ export interface SightOptions {
   /** Every Page but those in the Trash. */
   pages: () => readonly Page[];
   workspaces: () => readonly Workspace[];
+  /** The Pages that hold an Attachment now, by their ids. */
+  holding: (attachmentId: string) => readonly string[];
 }
 
 export class Sight {
@@ -58,6 +60,12 @@ export class Sight {
   /** The same for a Page the Session wants to change. It may change all it sees so far. */
   pageToChange(address: string): Page {
     return this.page(address);
+  }
+
+  /** Whether a Page the Session sees holds this Attachment. */
+  holdsAttachment(attachmentId: string): boolean {
+    const holding = new Set(this.#has.holding(attachmentId));
+    return holding.size > 0 && this.pages().some(({ id }) => holding.has(id));
   }
 
   /**

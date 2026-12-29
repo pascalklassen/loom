@@ -22,9 +22,15 @@ import {
   type TrashEntry,
   type Workspace,
 } from "@loom/contract";
-import { pageText } from "@loom/pages";
+import { attachmentOf, pageText } from "@loom/pages";
 import type { Database } from "../db/database.ts";
 import { readable, SearchIndex } from "./search-index.ts";
+
+interface SearchedText {
+  text: string;
+  /** The Page's PDF that says it. */
+  file?: { id: string; name: string };
+}
 
 export interface SearchOptions {
   db: Database;
@@ -62,7 +68,7 @@ export class Search {
 
   /**
    * Those of a few Pages that hold every word, the best match first, as `find`
-   * has them. For one found by its text, `passage` says the words around it.
+   * has them. For one found by its text, `passage` says the words around it, and in which PDF of the Page they are.
    */
   findPages(typed: string, among: readonly Page[]): { page: Page; passage: () => string | null }[] {
     const words = searchWords(typed);
@@ -75,7 +81,10 @@ export class Search {
     }).filter(({ kind }) => kind === "page");
     return findThings(things, words, this.#index, { projectId: null, recent: [] }).map((each) => ({
       page: byId.get(each.thing.id)!,
-      passage: () => this.#shown(each, words).passage,
+      passage: () => {
+        const { passage, file } = this.#shown(each, words);
+        return passage && file ? `in ${file.name}: ${passage}` : passage;
+      },
     }));
   }
 
@@ -90,19 +99,45 @@ export class Search {
 
   #shown({ thing, by }: FoundThing<Findable>, words: readonly string[]): SearchResult {
     const { kind, id, closed, textKey = "" } = thing;
-    const texts =
+    const texts: SearchedText[] =
       by !== "text"
         ? []
         : kind === "page"
-          ? this.#pageTexts(id)
-          : this.#index.saidIn(textKey.slice(textKeys.chat("").length), words);
-    const passage = passageIn(texts, words);
-    return { kind, id, by, closed, passage: passage && excerptOf(passage) };
+          ? this.#pageTexts(id, words)
+          : this.#index
+              .saidIn(textKey.slice(textKeys.chat("").length), words)
+              .map((text) => ({ text }));
+    const passage = passageIn(
+      texts.map(({ text }) => text),
+      words,
+    );
+    const file = passage && texts[passage.text]!.file;
+    return {
+      kind,
+      id,
+      by,
+      closed,
+      passage: passage && excerptOf(passage),
+      ...(file ? { file } : {}),
+    };
   }
 
-  #pageTexts(pageId: string): string[] {
+  /** What a Page says itself, and then what its PDFs say. */
+  #pageTexts(pageId: string, words: readonly string[]): SearchedText[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
-    return doc ? [pageText(doc)] : [];
+    if (!doc) return [];
+    const files = new Map<string, string>();
+    doc.descendants((node) => {
+      const file = attachmentOf(node);
+      if (file && !files.has(file.id)) files.set(file.id, file.name);
+      return !node.isTextblock;
+    });
+    return [
+      { text: pageText(doc) },
+      ...[...files].flatMap(([id, name]) =>
+        this.#index.partsOf(id, words).map((text) => ({ text, file: { id, name } })),
+      ),
+    ];
   }
 }

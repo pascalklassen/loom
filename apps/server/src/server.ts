@@ -18,6 +18,7 @@ import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { attachmentsDir } from "./attachments/attachment-files.ts";
 import { chatHolder, pageHolder } from "./attachments/attachment-holders.ts";
 import { attachmentRoutes } from "./attachments/attachment-route.ts";
+import { AttachmentTexts } from "./attachments/attachment-texts.ts";
 import { Attachments } from "./attachments/attachments.ts";
 import { sharedAttachmentsDir } from "./backups/backup-attachments.ts";
 import { inWords, isDamage } from "./backups/backup-error.ts";
@@ -48,6 +49,7 @@ import { Pages } from "./pages/pages.ts";
 import { Projects } from "./projects/projects.ts";
 import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
+import { pagesHolding } from "./search/search-index.ts";
 import { Search } from "./search/search.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
@@ -311,7 +313,9 @@ async function startLoom(
     now,
     holders: [pageHolder(stores.db), chatHolder(stores.db)],
     backups: () => backups.attachmentCopies,
+    onAdded: (id) => texts.added(id),
   });
+  const texts = new AttachmentTexts({ db: stores.db, attachments });
   const backups = await Backups.open({
     db: stores.db,
     dataDir: options.dataDir,
@@ -334,9 +338,9 @@ async function startLoom(
     storedPublicOrigins: () => settings.read().publicOrigins,
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
-  const agent = createAgentAdapter(options.agent ?? "claude", () =>
-    ownFiles(options.dataDir, backups.folder),
-  );
+  const offLimits = () => ownFiles(options.dataDir, backups.folder);
+  const agent = createAgentAdapter(options.agent ?? "claude", offLimits);
+  const uploads = new Uploads(options.dataDir);
   const known = new KnownPages();
   const sessions = new Sessions({
     db: stores.db,
@@ -351,6 +355,13 @@ async function startLoom(
         search,
         trash,
         known,
+        texts,
+        attachments,
+        holding: (id) => pagesHolding(stores.db, id),
+        worktree: (id) => workspaces.worktreePath(id),
+        uploads,
+        hasSaid: (id, words) => sessions.hasSaid(id, words),
+        offLimits,
         turn: (id) => sessions.turnOf(id),
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
@@ -394,7 +405,6 @@ async function startLoom(
     await attachments.tidy();
   };
   const files = new CheckoutFiles({ projects, workspaces });
-  const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
     sessions,
@@ -469,6 +479,7 @@ async function startLoom(
   void attachments
     .adopt()
     .then(tidyAttachments)
+    .then(() => texts.catchUp())
     .catch((error: unknown) => console.error("[attachments] Couldn't look them through:", error))
     .finally(() => {
       if (!closed) backups.start();
@@ -501,6 +512,7 @@ async function startLoom(
       stopPruning();
       search.stop();
       attachments.stop();
+      texts.stop();
       notifier.close();
       presence.close();
       ticker.close();

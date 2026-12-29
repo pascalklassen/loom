@@ -9,6 +9,8 @@ import {
   type ToolPageChange,
 } from "@loom/contract";
 import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
+import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
+import type { Attachments } from "../attachments/attachments.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
@@ -16,6 +18,7 @@ import type { Trash } from "../trash/trash.ts";
 import { asContent, linkTo } from "./content.ts";
 import type { Known } from "./known-pages.ts";
 import type { Places } from "./place.ts";
+import type { SessionFiles } from "./session-files.ts";
 import type { Sight } from "./sight.ts";
 
 export interface SessionTools {
@@ -26,6 +29,10 @@ export interface SessionTools {
   pages: Pages;
   search: Search;
   trash: Trash;
+  texts: AttachmentTexts;
+  attachments: Pick<Attachments, "open" | "states">;
+  /** Where files come from that the agent puts into a Page. */
+  files: SessionFiles;
   /** The Session's agent, in the turn it is in. */
   by: () => ChangedBy;
   /** The agent wrote on these Pages. */
@@ -48,12 +55,15 @@ export function part<T>(about: string, work: () => T): T {
   try {
     return work();
   } catch (error) {
-    if (error instanceof ToolRefusal || error instanceof PageError) {
-      throw new ToolRefusal(`Nothing was changed, in no Page. ${about}: ${error.message}`);
-    }
-    throw error;
+    throw nothingChanged(about, error);
   }
 }
+
+/** What a call's part about one Page says when it is refused, and with it all of the call. */
+export const nothingChanged = (about: string, error: unknown): unknown =>
+  error instanceof ToolRefusal || error instanceof PageError
+    ? new ToolRefusal(`Nothing was changed, in no Page. ${about}: ${error.message}`)
+    : error;
 
 /** The answer to a call that changed Pages: each by its title and its address. */
 export function answered(did: string, done: readonly Done[]): ToolAnswer {

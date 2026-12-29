@@ -12,6 +12,7 @@ import { pageSchema } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
+import { file, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { line, writtenPage, type Block } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
@@ -367,6 +368,8 @@ describe("a Session sees nothing of another Project", () => {
   let chat: AgentChat;
   /** What the chat must not see: its Projects, Workspaces and Pages, by their ids. */
   const hidden: Record<string, string> = {};
+  /** An Attachment that only the hidden Page holds. */
+  let attachment: string;
   /** Words of what is hidden; none may be in any answer. */
   const secret = /vault|marzipan|cellar|recipe|sugar/i;
 
@@ -375,7 +378,11 @@ describe("a Session sees nothing of another Project", () => {
     const projectId = await project("Mine");
     const other = await project("Vault");
     const at = { projectId: other };
-    const page = await writtenPage(loom, at, "Marzipan recipe", ["Sugar, and what is secret"]);
+    attachment = await send(server, loom, "Sugar, 3 pounds");
+    const page = await writtenPage(loom, at, "Marzipan recipe", [
+      "Sugar, and what is secret",
+      file(attachment, "shopping.txt"),
+    ]);
     const inside = await writtenPage(loom, { ...at, parentId: page.id }, "Cellar shelf");
     const deleted = await writtenPage(loom, at, "Old marzipan", ["Sugar too"]);
     await client.page.remove({ pageId: deleted.id });
@@ -462,6 +469,17 @@ describe("a Session sees nothing of another Project", () => {
           .flatMap(ways)
           .map((page) => ({ page })),
       part: () => [1, 2, 99].map((part) => ({ page: hidden.page, part })),
+      attachment: () =>
+        [
+          attachment,
+          attachment.toUpperCase(),
+          `/attachments/${attachment}`,
+          `/attachments/${attachment}/shopping.txt`,
+          `${server.origin}/attachments/${attachment}/shopping.txt`,
+          `[shopping.txt](/attachments/${attachment}/shopping.txt "15 bytes")`,
+        ].flatMap((address) =>
+          [mine.id, hidden.page, hidden.own].map((page) => ({ page, attachment: address })),
+        ),
     },
     create: {
       pages: () =>

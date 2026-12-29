@@ -6,7 +6,7 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, normalize } from "node:path";
 import type { FileUploaded } from "@loom/contract";
 import { writeFileAtomic } from "../atomic-file.ts";
 
@@ -16,6 +16,11 @@ export class Uploads {
   /** Keeps uploads in `uploads/` of Loom's data folder. */
   constructor(dataDir: string) {
     this.#dir = join(dataDir, "uploads");
+  }
+
+  /** Whether a path is that of a file kept here, whatever has become of it. */
+  has(path: string): boolean {
+    return isAbsolute(path) && dirname(dirname(normalize(path))) === normalize(this.#dir);
   }
 
   /** Keeps the bytes under `name` (already checked to have no folders in it); answers where. */

@@ -667,6 +667,16 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     ],
     working,
   ),
+  listedPages: sampleChat(
+    "c0000000-0000-4000-8000-000000000028",
+    "What do I have on the harbour?",
+    [
+      ...asked("What do I have on the harbour?"),
+      ...usedLoom("n-f5", "find", {}, [landing, boats, quayWall], 3),
+      ...usedLoom("n-f6", "find", { in: landing.id }, [boats], 1),
+    ],
+    working,
+  ),
   pageNotRead: sampleChat("c0000000-0000-4000-8000-000000000012", "Read the harbour rules", [
     ...asked("Read the harbour rules."),
     {
@@ -783,6 +793,18 @@ export const chatsChangingPages = {
       },
     ],
     { ...working, editing: [landing.id] },
+  ),
+  changed: sampleChat(
+    "c0000000-0000-4000-8000-000000000029",
+    "The boats land in the west",
+    [
+      ...asked("The boats land in the west now. Bring the Pages up to that."),
+      ...usedLoom("w-10", "edit", { edits: [{ page: landing.id, title: "Landing" }] }, [
+        landingChanged,
+      ]),
+      ...usedLoom("w-11", "delete", { pages: [ropes.id] }, [ropesDeleted]),
+    ],
+    working,
   ),
   pagesAndFiles: sampleChat(
     "c0000000-0000-4000-8000-000000000022",

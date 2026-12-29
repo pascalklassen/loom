@@ -725,6 +725,22 @@ export const ASearchThatFoundMany = meta.story({
   },
 });
 
+/** Without words Claude looks through all its Pages, or through those inside one. */
+export const LookingThroughThePages = meta.story({
+  ...withPages,
+  args: { chatId: states.listedPages.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Looked through the Pages 3 found" }),
+    );
+    const found = within(canvas.getByRole("list", { name: "Found Pages" }));
+    await expect(found.getAllByRole("link")).toHaveLength(3);
+    await expect(
+      canvas.getByRole("button", { name: "Looked through the Pages in Landing 1 found" }),
+    ).toBeVisible();
+  },
+});
+
 /** A Page Claude may not see, or that isn't there: the line says it failed, and why behind it. */
 export const APageClaudeCouldNotRead = meta.story({
   ...withPages,
@@ -782,6 +798,28 @@ export const ChangingPages = meta.story({
       "href",
       `/pages/${boats.id}`,
     );
+  },
+});
+
+/** While its turn goes on, an edit and a deletion that are done have a line each. */
+export const AnEditedAndADeletedPage = meta.story({
+  ...withPages,
+  args: { chatId: wrote.changed.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const edited = await canvas.findByRole("button", { name: "Edited Landing" });
+    const deleted = canvas.getByRole("button", { name: "Deleted Ropes and fenders" });
+    // The name is a link over the button that folds the line open.
+    const name = canvas.getByRole("link", { name: "Landing" });
+    const { x, y, width, height } = name.getBoundingClientRect();
+    await expect(document.elementFromPoint(x + width / 2, y + height / 2)).toBe(name);
+    await expect(document.elementFromPoint(x - 20, y + height / 2)).toBe(edited);
+    await userEvent.click(edited);
+    const changed = canvas.getByRole("region", { name: "What changed in Landing" });
+    await expect(await within(changed).findByText("Paint the bollards")).toBeVisible();
+    await userEvent.click(deleted);
+    await expect(
+      canvas.getByText("Went into the Trash, with the 2 Pages inside it."),
+    ).toBeVisible();
   },
 });
 

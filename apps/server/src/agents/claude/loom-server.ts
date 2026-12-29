@@ -36,10 +36,17 @@ export function loomServer({
         each.description,
         each.input.shape,
         async (input) => {
-          const { text, pages, isError } = await callTool(each, input);
+          const { text, images = [], pages, isError } = await callTool(each, input);
           return {
             // Without `structuredContent`: Claude Code gives the model that in place of the text.
-            content: [{ type: "text", text }],
+            content: [
+              { type: "text", text },
+              ...images.map(({ data, mediaType }) => ({
+                type: "image" as const,
+                data,
+                mimeType: mediaType,
+              })),
+            ],
             isError,
             ...(pages ? { _meta: { [pagesKey]: pages } } : {}),
           };

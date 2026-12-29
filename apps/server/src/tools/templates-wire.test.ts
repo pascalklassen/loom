@@ -196,3 +196,52 @@ test("it doesn't change what every new row starts from once the person has", asy
   await did(chat, "read", { page: tasks.id });
   await did(chat, "change_database", call);
 });
+
+test("create makes a Database from one of Loom's own Templates, by its name, and Claude can fill it", async () => {
+  const made = await did(chat, "create", {
+    pages: [
+      { title: "Errands", in: "project", from: "Tasks" },
+      { title: "Books of 2027", in: "project", from: "reading list", icon: "📚" },
+      { title: "Diary", in: "project", from: "Daily notes" },
+    ],
+  });
+  const [errands, books, diary] = made.pages!;
+  expect(await pageOf(errands!.id)).toMatchObject({ title: "Errands", icon: "📋", database: true });
+  expect(await pageOf(books!.id)).toMatchObject({ title: "Books of 2027", icon: "📚" });
+  expect(await pageOf(diary!.id)).toMatchObject({ icon: "🌤️", database: true });
+  expect(errands!.change).toMatchObject({
+    type: "created",
+    from: "Tasks",
+    properties: [
+      { name: "Status", type: "status" },
+      { name: "Due", type: "date" },
+    ],
+  });
+  // The answer says what it takes to make rows, and to change it, without a read in between.
+  expect(made.text).toContain("Status (Status; todo: To do; doing: In progress; done: Done)");
+  expect(made.text).toContain("Due (Date; the due date)");
+  await did(chat, "create", {
+    pages: [
+      { title: "Buy nails", in: errands!.id, values: { Status: "In progress", Due: "2026-12-30" } },
+      { title: "Return the ladder", in: errands!.id },
+    ],
+  });
+  expect((await did(chat, "read", { page: errands!.id })).text).toMatch(
+    /Buy nails.*In progress \| 2026-12-30[^]*Return the ladder.*To do/,
+  );
+  await did(chat, "change_database", {
+    database: books!.id,
+    add: [{ name: "Pages", type: "number" }],
+  });
+});
+
+const notMade = (page: Record<string, unknown>) =>
+  refused(chat, "create", { pages: [{ title: "No", in: "project", ...page }] });
+
+test("of Loom's own Templates it can only say where, how it is called and its icon", async () => {
+  expect(await notMade({ from: "Tasks", text: "What to do" })).toContain("has no text of its own");
+  expect(await notMade({ from: "Tasks", database: { properties: [] } })).toContain(
+    "leave `database` out",
+  );
+  expect(await notMade({ from: "Chores" })).toContain("“Tasks”, “Daily notes” or “Reading list”");
+});

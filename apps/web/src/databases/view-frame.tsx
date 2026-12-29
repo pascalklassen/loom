@@ -211,7 +211,7 @@ export function ViewFrame({
     start(at, { column, template });
   };
 
-  const filtered = conditionsOf(setup, view).length > 0;
+  const filtered = all.length > 0 && conditionsOf(setup, view).length > 0;
   const working = slow && "Working out which rows fit this filter…";
   const noRows = unsure ? working : filtered ? "No row fits this filter." : "No rows yet.";
 

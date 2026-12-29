@@ -73,7 +73,13 @@ export const ClosedWorkspaces = meta.story({
   },
 });
 
-/** A new one: the message box, and the ways to a first Workspace and a first Page. */
+const starts = (main: Canvas) =>
+  within(main.getByRole("list", { name: "Start with" }))
+    .getAllByRole("button")
+    .map((button) => button.textContent);
+const startsOfAll = ["Page", "Tasks", "Daily notes", "Reading list"];
+
+/** A new one: the message box, the way to a first Workspace, and a Page or a Database to start with. */
 export const New = meta.story({
   ...appAt("/projects/dotfiles"),
   // What New Workspace asks the server for as it opens.
@@ -92,15 +98,46 @@ export const New = meta.story({
   play: async ({ canvas, userEvent }) => {
     const main = within(await canvas.findByRole("main"));
     await expect(await main.findByText(/^No chats yet/)).toBeVisible();
-    await expect(main.queryByRole("list")).toBeNull();
+    await expect(starts(main)).toEqual(startsOfAll);
+    await expect(main.getByRole("button", { name: "Tasks" })).toHaveAccessibleDescription(
+      "A board, and a list by due date",
+    );
     await expect(main.getByRole("form", { name: "Start a Chat" })).toBeVisible();
-    await expect(main.getByRole("button", { name: "New Page" })).toBeVisible();
+    // The cards say it all: no empty list of Pages stands beside them.
+    await expect(main.queryByRole("button", { name: "New Page" })).toBeNull();
     const start = main.getByRole("button", { name: "New Workspace" });
     await userEvent.click(start);
     const dialog = await within(document.body).findByRole("dialog", { name: "New Workspace" });
     await expect(dialog).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  },
+});
+
+/** The same on a phone: two cards beside each other. */
+export const NewOnAPhone = meta.story({
+  ...appAt("/projects/dotfiles"),
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, canvasElement }) => {
+    const main = within(await canvas.findByRole("main"));
+    await main.findByRole("list", { name: "Start with" });
+    await expect(starts(main)).toEqual(startsOfAll);
+    const page = canvasElement.ownerDocument.documentElement;
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+  },
+});
+
+/** "Page" opens an empty one, and the Project isn't empty any more. */
+export const StartedWithAPage = meta.story({
+  ...appAt("/projects/dotfiles"),
+  play: async ({ canvas, userEvent }) => {
+    const main = within(await canvas.findByRole("main"));
+    await userEvent.click(await main.findByRole("button", { name: "Page" }));
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveFocus());
+    const tree = within(canvas.getByRole("list", { name: "Projects" }));
+    await userEvent.click(tree.getByRole("link", { name: "dotfiles" }));
+    await expect(await main.findByRole("button", { name: "New Page" })).toBeVisible();
+    await expect(main.queryByRole("list", { name: "Start with" })).toBeNull();
   },
 });
 

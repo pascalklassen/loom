@@ -9,6 +9,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { useRouter } from "@tanstack/react-router";
@@ -20,11 +23,13 @@ import {
   MessageCircle,
   SquarePen,
 } from "lucide-react";
+import { newDatabaseChoices } from "../databases/new-database.tsx";
 import { newPage } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { chatPlaceHere, pagePlaceHere, projectHere } from "./here.ts";
 import { newChatLink } from "./links.ts";
 import { useNew } from "./new-store.ts";
+import { MenuChoices } from "./tree-menu.tsx";
 
 export function NewMenu() {
   const router = useRouter();
@@ -41,9 +46,9 @@ export function NewMenu() {
     const projectId = projectHere(router);
     if (projectId) setWorkspaceIn(projectId);
   };
-  const makePage = (made: { database?: true } = {}) => {
+  const makePage = () => {
     const place = pagePlaceHere(router);
-    if (place) void newPage(router, place, made);
+    if (place) void newPage(router, place);
   };
   return (
     <DropdownMenu modal={false}>
@@ -55,14 +60,19 @@ export function NewMenu() {
       <DropdownMenuContent align="end" aria-label="New">
         {some && (
           <>
-            <DropdownMenuItem onSelect={() => makePage()}>
+            <DropdownMenuItem onSelect={makePage}>
               <FileText />
               Page
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => makePage({ database: true })}>
-              <Database />
-              Database
-            </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Database />
+                Database
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <MenuChoices choices={newDatabaseChoices(router, () => pagePlaceHere(router))} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuItem onSelect={startChat}>
               <MessageCircle />
               Chat

@@ -2,6 +2,7 @@
 // Then one with Tasks, whose statuses and links the person and Claude set up, and one
 // seen in several Views, one on a board, and one in a Page's text.
 
+import type { Page } from "@playwright/test";
 import {
   expect,
   newProject,
@@ -12,6 +13,13 @@ import {
   treeRow,
 } from "./fixtures.ts";
 
+/** Picks it in the menu of New, which is open. */
+async function emptyDatabase(window: Page) {
+  // By its key: a mouse that jumps past the way to a menu's own menu closes that.
+  await window.getByRole("menuitem", { name: "Database" }).press("ArrowRight");
+  await window.getByRole("menuitem", { name: "Empty" }).click();
+}
+
 test("a Database takes rows from the person and from Claude, whose turn is undone", async ({
   window,
 }) => {
@@ -20,7 +28,7 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
   await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
+  await emptyDatabase(window);
   const title = window.getByRole("textbox", { name: "Page title" });
   await expect(title).toBeFocused();
   await window.keyboard.type("Jobs");
@@ -107,7 +115,8 @@ test("rows are Tasks once a Database has a Status, and their links count as link
     ["Database", "Jobs"],
   ] as const) {
     await nav.getByRole("button", { name: "New", exact: true }).click();
-    await window.getByRole("menuitem", { name: kind, exact: true }).click();
+    if (kind === "Database") await emptyDatabase(window);
+    else await window.getByRole("menuitem", { name: kind, exact: true }).click();
     await expect(title).toBeFocused();
     await window.keyboard.type(name);
     await expect(treeRow(nav, name)).toBeVisible();
@@ -212,7 +221,7 @@ test("a Database is seen in several Views, which the person and Claude make", as
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
   await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
+  await emptyDatabase(window);
   await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
   await window.keyboard.type("Jobs");
   await expect(treeRow(nav, "Jobs")).toBeVisible();
@@ -320,7 +329,7 @@ test("changing a Property loses nothing, whoever changes it", async ({ window })
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
   await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
+  await emptyDatabase(window);
   await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
   await window.keyboard.type("Jobs");
   await expect(treeRow(nav, "Jobs")).toBeVisible();
@@ -408,7 +417,7 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
   await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
+  await emptyDatabase(window);
   await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
   await window.keyboard.type("Jobs");
   await expect(treeRow(nav, "Jobs")).toBeVisible();
@@ -579,7 +588,7 @@ test("a board's cards go from column to column, by the person and by Claude", as
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
   await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
+  await emptyDatabase(window);
   await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
   await window.keyboard.type("Jobs");
   await expect(treeRow(nav, "Jobs")).toBeVisible();
@@ -800,7 +809,8 @@ test("rows and Pages start from Templates, which are in no list of Pages", async
   const text = window.getByRole("textbox", { name: "Text" });
   const add = async (kind: "Page" | "Database") => {
     await nav.getByRole("button", { name: "New", exact: true }).click();
-    await window.getByRole("menuitem", { name: kind, exact: true }).click();
+    if (kind === "Database") await emptyDatabase(window);
+    else await window.getByRole("menuitem", { name: kind, exact: true }).click();
     await expect(title).toBeFocused();
     await expect(title).toHaveValue("");
   };

@@ -7,13 +7,15 @@ import {
   insideOf,
   pagesIn,
   positionOnTop,
+  type LoomTemplate,
   type Page,
   type PagePlace,
   type RowValues,
 } from "@loom/contract";
+import { fromLooms, loomTemplates } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { change, databaseQuery, withRow } from "../src/databases/database-query.ts";
-import { seedNewDatabase } from "../src/databases/database-samples.ts";
+import { seedDatabase, seedNewDatabase } from "../src/databases/database-samples.ts";
 import {
   samplePage,
   SamplePageServer,
@@ -37,8 +39,8 @@ const withTextOf = (client: QueryClient, page: Page, from: Page) =>
 
 export function createPage(client: QueryClient, input: unknown): Page {
   const {
-    title = "",
     database = false,
+    title = typeof database === "string" ? loomTemplates[database].name : "",
     template,
     from,
     // The window shows them by itself.
@@ -46,7 +48,7 @@ export function createPage(client: QueryClient, input: unknown): Page {
     ...place
   } = input as PagePlace & {
     title?: string;
-    database?: true;
+    database?: true | LoomTemplate;
     template?: true;
     from?: string | null;
     values?: unknown;
@@ -57,11 +59,14 @@ export function createPage(client: QueryClient, input: unknown): Page {
   const page = samplePage(id, title, 0, {
     ...place,
     position,
-    database,
-    icon: source?.icon ?? null,
+    database: database !== false,
+    icon: source?.icon ?? (typeof database === "string" ? loomTemplates[database].icon : null),
     ...(template ? { template: id } : {}),
   });
-  if (database) seedNewDatabase(client, id);
+  if (database === true) seedNewDatabase(client, id);
+  else if (database) {
+    seedDatabase(client, id, fromLooms(database, () => crypto.randomUUID()).setup);
+  }
   if (source) withTextOf(client, page, source);
   return page;
 }

@@ -268,7 +268,9 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - What a page lists stands in a `PageSection` as `PageRows`: one line each with
   an icon, the name, how it is doing and its age, the whole row a link. A
   section with nothing in it isn't shown, but for a Project's Pages, where the
-  way to a first one is. Cards are for Home's recent things.
+  way to a first one is. Cards (`PageCards`) are for Home's recent things and for
+  "Start with", which a Project with nothing in it has in its Pages' place: a Page, or
+  a Database from one of Loom's own Templates.
 - A Project's Templates stand under its Pages (`ProjectTemplates`): a press makes a Page
   from one, and what is about the Template itself is in its "…". While there is none, "New
   Template" is in the Project's "…" alone.
@@ -633,6 +635,9 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
   right, and wrap under the pills where it is narrow. A pill, a column's name and a row
   are dragged, or moved with `Alt` and an arrow, or from their menu.
+- "New Database" leads on to "Empty" and to Loom's own Templates by their icons
+  (`newDatabaseChoices`), in New, on a row of the sidebar and in Search. One from a Template has its
+  name and icon already, and the focus is on New, for its first row.
 - New has an arrow at its side (`Button`'s `sm-split` and `icon-split`), which opens the
   Database's Templates in a `Panel` of `lines`: a press starts a row from one, "Empty" from
   none, and "New Template" makes one. "For every new row" stands beside the one New alone

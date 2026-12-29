@@ -1,9 +1,9 @@
 // A Project's page: a message box that starts a Chat in it, its open
 // Workspaces, its Pages, its Templates, every one of its Chats, and its Workspaces that
-// are closed. Without a repository it has no Workspaces. Its
+// are closed. While it has none of these it offers what to start with. Without a repository it has no Workspaces. Its
 // name, base branch and commands are in "Project settings", in its "…".
 
-import { hasRepository, type Project } from "@loom/contract";
+import { hasRepository, outsideTemplates, type Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import { ChevronRight, Ellipsis, FolderGit2, GitPullRequestArrow } from "lucide-
 import { ChatRows } from "../chats/chat-rows.tsx";
 import { NewChatComposer } from "../chats/composer.tsx";
 import { useProjectChats } from "../chats/sessions-query.ts";
+import { usePages } from "../pages/pages-query.ts";
 import { PagesSection } from "../pages/pages-section.tsx";
 import { ProjectTemplates } from "../pages/templates.tsx";
 import { useSettings } from "../settings/settings-query.ts";
@@ -28,6 +29,7 @@ import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { ProjectMark } from "./project-mark.tsx";
 import { useProjectMenu } from "./project-menu.ts";
 import { useProjects } from "./projects-query.ts";
+import { StartWith } from "./start-with.tsx";
 
 export function ProjectPage({ projectId }: { projectId: string }) {
   const projects = useProjects();
@@ -45,6 +47,11 @@ function OpenProject({ project }: { project: Project }) {
     useSettings()?.workspaceOrder[project.id],
   );
   const chats = useProjectChats(project.id);
+  const pages = usePages();
+  const isEmpty =
+    pages !== undefined &&
+    [live, closed, chats].every((each) => each.length === 0) &&
+    !outsideTemplates(pages).some(({ projectId }) => projectId === project.id);
   return (
     <Page title={project.name} icon={<ProjectMark project={project} size="page" />}>
       <TopBarEnd>
@@ -74,7 +81,7 @@ function OpenProject({ project }: { project: Project }) {
           <WorkspaceRows workspaces={live} label="In progress" />
         </PageSection>
       )}
-      <PagesSection projectId={project.id} />
+      {isEmpty ? <StartWith projectId={project.id} /> : <PagesSection projectId={project.id} />}
       <ProjectTemplates projectId={project.id} />
       {chats.length > 0 && (
         // Where "All chats" in the sidebar scrolls to.

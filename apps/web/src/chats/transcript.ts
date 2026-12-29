@@ -38,8 +38,8 @@ export interface Turn {
 }
 
 export type TranscriptRow =
-  /** The person's message, with the names of the images sent with it. */
-  | { kind: "user"; id: string; text: string; images: string[] }
+  /** The person's message, with the names of the images and files sent with it. */
+  | { kind: "user"; id: string; text: string; images: string[]; files: string[] }
   | { kind: "text"; id: string; text: string; thinking: boolean; streaming: boolean }
   | {
       kind: "tool";
@@ -126,6 +126,7 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
         id: `user:${entry.seq}`,
         text: event.text,
         images: event.images ?? [],
+        files: event.files ?? [],
       });
     case "text-delta": {
       const row = state.rows.get(event.blockId);

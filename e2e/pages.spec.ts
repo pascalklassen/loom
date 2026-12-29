@@ -65,8 +65,7 @@ test("a Page dragged onto another is inside it, also after a reload", async ({ w
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
   for (const title of ["Peas", "Beds", "Beans"]) {
-    await treeRow(nav, "Garden").focus();
-    await nav.getByRole("button", { name: "New in Garden" }).click();
+    await pickInRow(window, "Garden", "New Page");
     await expect(titleOf(window)).toBeFocused();
     await window.keyboard.type(title);
     await expect(treeRow(nav, title)).toBeVisible();
@@ -93,8 +92,7 @@ test("a deleted Page waits in the Trash, comes back as it was, and goes for good
   await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
-  await treeRow(nav, "Garden").focus();
-  await nav.getByRole("button", { name: "New in Garden" }).click();
+  await pickInRow(window, "Garden", "New Page");
   await expect(titleOf(window)).toBeFocused();
   await window.keyboard.type("Beds\nBeans by the fence");
   await expect(treeRow(nav, "Beds")).toBeVisible();

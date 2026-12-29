@@ -27,6 +27,7 @@ const session = (state: Session["state"], updatedAt = 20): Session => ({
   agent: "claude",
   state,
   permissionMode: "ask",
+  toolSet: "everything",
   lastTurn: null,
   createdAt: 0,
   updatedAt,

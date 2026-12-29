@@ -120,11 +120,18 @@ export class CheckoutFiles {
   /**
    * A message's images, ready for the agent: one naming a file is read from
    * the checkout, which it may not leave, and must be an image an agent takes.
+   * Without a checkout, for a chat that opens no files, none is.
    */
-  async promptImages(checkout: CheckoutRef, images: readonly PromptImage[]): Promise<NamedImage[]> {
+  async promptImages(
+    checkout: CheckoutRef | null,
+    images: readonly PromptImage[],
+  ): Promise<NamedImage[]> {
     return Promise.all(
       images.map(async (image) => {
         if (!("path" in image)) return image;
+        if (!checkout) {
+          throw new WorkspaceError("invalid", `This chat opens no files, so not ${image.path}.`);
+        }
         const mediaType = imageMediaTypeOf(image.path);
         if (!mediaType) {
           throw new WorkspaceError("invalid", `${image.path} isn't an image the agent can take.`);

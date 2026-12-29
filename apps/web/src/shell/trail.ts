@@ -221,8 +221,10 @@ export function stepOf(
       const page = known.pages.find((each) => each.id === id);
       return page && { title: pageTitle(page), emoji: page.icon, link: pageLink(page) };
     }
-    case "new-chat":
-      return checkout && { title: "New chat", link: newChatLink(checkout) };
+    case "new-chat": {
+      const place = checkout ?? (project && { projectId: id });
+      return place && { title: "New chat", link: newChatLink(place) };
+    }
     case "code":
       return checkout && { title: "Code", link: codeLink(checkout) };
   }

@@ -1,9 +1,16 @@
 // Context chips: what the person adds to a message besides its words, by
 // dropping a tab, a tree file, an editor selection or a file from their
 // computer on the composer, or by a menu. Each is sent as an `@path` mention
-// Claude Code reads, or as an image.
+// Claude Code reads, or as an image. A chat that opens no files gets what is in
+// a file instead.
 
-import type { DiffSide, ImageMediaType, PanelParams, PromptImage } from "@loom/contract";
+import type {
+  DiffSide,
+  ImageMediaType,
+  PanelParams,
+  PromptFile,
+  PromptImage,
+} from "@loom/contract";
 import { imageMediaTypeOf } from "@loom/contract";
 
 export type ContextChip =
@@ -18,13 +25,15 @@ export type ContextChip =
   /** An image from the person's computer, with its bytes in base64. */
   | { kind: "picture"; name: string; mediaType: ImageMediaType; data: string }
   /** Another file from the person's computer, by a path the server can read. */
-  | { kind: "attached"; name: string; path: string };
+  | { kind: "attached"; name: string; path: string; file?: File }
+  /** One whose content goes with the message. */
+  | { kind: "content"; file: PromptFile };
 
-/** The message a composer sends: the chips' mentions first, then the words, and the images. */
+/** The message a composer sends: the chips' mentions first, then the words; the images; the files. */
 export function contextMessage(
   chips: readonly ContextChip[],
   words: string,
-): { text: string; images: PromptImage[] } {
+): { text: string; images: PromptImage[]; files: PromptFile[] } {
   const mentions = chips.flatMap((chip): string[] => {
     switch (chip.kind) {
       case "file":
@@ -39,6 +48,7 @@ export function contextMessage(
         return [mention(chip.path)];
       case "image":
       case "picture":
+      case "content":
         return [];
     }
   });
@@ -50,7 +60,8 @@ export function contextMessage(
     return [];
   });
   const text = [mentions.join("\n"), words.trim()].filter(Boolean).join("\n\n");
-  return { text, images };
+  const files = chips.flatMap((chip) => (chip.kind === "content" ? [chip.file] : []));
+  return { text, images, files };
 }
 
 /** How a chip reads on the composer. */
@@ -66,12 +77,19 @@ export function chipLabel(chip: ContextChip): string {
     case "picture":
     case "attached":
       return chip.name;
+    case "content":
+      return chip.file.name;
   }
 }
 
 /** Where a chip's file is, as its tooltip says. */
 export function chipPlace(chip: ContextChip): string {
-  return chip.kind === "picture" ? chip.name : chip.path;
+  return "path" in chip ? chip.path : chipLabel(chip);
+}
+
+/** Whether a chip brings what it is about along, for an agent that opens no files. */
+export function bringsContent(chip: ContextChip): boolean {
+  return chip.kind === "picture" || chip.kind === "content";
 }
 
 /** Two chips that mean the same thing have the same key: adding one again changes nothing. */
@@ -83,6 +101,10 @@ export function chipKey(chip: ContextChip): string {
       return `diff:${chip.path}:${chip.side}`;
     case "picture":
       return `picture:${chip.name}:${chip.data.length}:${chip.data.slice(0, 64)}`;
+    case "content": {
+      const inside = chip.file.kind === "pdf" ? chip.file.data : chip.file.text;
+      return `content:${chip.file.name}:${inside.length}:${inside.slice(0, 64)}`;
+    }
     default:
       return `${chip.kind}:${chip.path}`;
   }

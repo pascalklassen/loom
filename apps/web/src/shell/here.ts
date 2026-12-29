@@ -50,9 +50,17 @@ export function workspaceIdHere(router: AnyRouter): string | null {
   return checkoutHere(router)?.workspaceId ?? null;
 }
 
+/** Where a new chat goes: the Workspace or Project the person is at, or else their first Project. */
+export function chatPlaceHere(router: AnyRouter): Checkout | null {
+  const open = openIn(router);
+  if (open) return { projectId: open.projectId, workspaceId: open.workspaceId };
+  const first = projectsOf(router)?.[0];
+  return first ? { projectId: first.id } : null;
+}
+
 /**
- * The Project a new chat or Workspace goes in: the one the person is at, or
- * else their first with a repository.
+ * The Project a new Workspace goes in: the one the person is at, or else their
+ * first with a repository.
  */
 export function projectHere(router: AnyRouter): string | null {
   return checkoutHere(router)?.projectId ?? projectsOf(router)?.find(hasRepository)?.id ?? null;

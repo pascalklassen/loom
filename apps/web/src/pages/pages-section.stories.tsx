@@ -107,7 +107,7 @@ export const MadeFromNew = meta.story({
   },
 });
 
-/** A Project without a repository has Pages, and "+" makes one at once. */
+/** A Project without a repository has Pages and chats, and "+" offers both. */
 export const WithoutARepository = meta.story({
   ...appAt("/projects/garden"),
   beforeEach: seeded((queryClient) => {
@@ -117,6 +117,9 @@ export const WithoutARepository = meta.story({
     const nav = within(await canvas.findByRole("list", { name: "Projects" }));
     nav.getByRole("link", { name: "Garden" }).focus();
     await userEvent.click(nav.getByRole("button", { name: "New in Garden" }));
+    const items = await body().findAllByRole("menuitem");
+    await expect(items.map((item) => item.textContent)).toEqual(["New Page", "New chat"]);
+    await userEvent.click(items[0]!);
     await newPageShows(canvas);
     await expect(nav.getByRole("list", { name: "In Garden" })).toHaveTextContent("Untitled");
   },

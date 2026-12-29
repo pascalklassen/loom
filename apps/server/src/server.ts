@@ -69,6 +69,7 @@ import { Ticker } from "./ticker.ts";
 import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
 import { loomTools, sightOf } from "./tools/loom-tools.ts";
+import { SourceNews } from "./tools/source-news.ts";
 import { Trash } from "./trash/trash.ts";
 import { TurnUndo } from "./undo/turn-undo.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
@@ -401,6 +402,7 @@ async function startLoom(
         offLimits,
         today: () => today.day,
         turn: (id) => sessions.turnOf(id),
+        hasRead: (...read) => sourceNews.hasRead(...read),
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
     pages: () => pages.list(),
@@ -409,6 +411,10 @@ async function startLoom(
       const sight = sightOf(id, sees());
       const source = sight.source();
       return aboutSource(source, source !== undefined && sight.mayChange(source));
+    },
+    sourceNews: {
+      isThere: (id) => sourceNews.isThere(id),
+      take: (id) => sourceNews.take(id),
     },
     now,
   });
@@ -453,6 +459,20 @@ async function startLoom(
   });
   const databases = new Databases({ db: stores.db, pages, today: () => today.day });
   const restoring = new Restoring({ db: stores.db, pages, today: () => today.day });
+  const sourceNews = new SourceNews({
+    db: stores.db,
+    pages,
+    databases,
+    sourceOf: (id) => {
+      const workspace = workspaces.get(sessions.get(id)?.workspaceId ?? "");
+      return workspace && !workspaceStateFacts[workspace.state].ended
+        ? workspaces.sourcePage(workspace.id)
+        : null;
+    },
+    sight: (id) => sightOf(id, sees()),
+    changed: (id) => sessions.sourceNewsChanged(id),
+  });
+  sourceNews.start();
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const openTasks = new OpenTasks({
     db: stores.db,
@@ -595,6 +615,7 @@ async function startLoom(
       closed = true;
       stopPruning();
       search.stop();
+      sourceNews.stop();
       attachments.stop();
       linkedFiles.stop();
       texts.stop();
@@ -604,7 +625,7 @@ async function startLoom(
       today.close();
       themes.close();
       await exports.close();
-      await sessions.close();
+      await Promise.all([sessions.close(), workspaces.stopWriting()]);
       if (stopWork) await workspaces.stopCommands();
       await workspaces.stopWatching();
       await front.close();

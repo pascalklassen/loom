@@ -72,6 +72,11 @@ export const session = z.object({
     .nullable(),
   /** The Pages the turn under way has written on so far; absent when there are none. */
   editing: z.array(z.uuid()).optional(),
+  /**
+   * The Page its Workspace was started from says something else than the agent knows. The
+   * person's next message brings it; absent when there is nothing new.
+   */
+  sourceChanged: z.literal(true).optional(),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
   updatedAt: z.int().nonnegative(),
@@ -97,6 +102,8 @@ export const transcriptEvent = z.discriminatedUnion("type", [
     /** The Pages mentioned in it, and the words of Pages that went along. */
     mentions: z.array(sentMention).optional(),
     passages: z.array(sentPassage).optional(),
+    /** The Workspace's Source, when the message brought the agent what was changed in it. */
+    sourceChanged: z.object({ pageId: z.uuid(), title: z.string() }).optional(),
   }),
   /** Loom couldn't start or reach the agent. */
   z.object({ type: z.literal("agent-error"), text: z.string().min(1) }),

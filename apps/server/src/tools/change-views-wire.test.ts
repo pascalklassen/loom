@@ -206,7 +206,10 @@ test("Undo leaves a View that the person changed since, and names it", async () 
 
 test("Undo takes a View's conditions back with how they are joined, or leaves both", async () => {
   const { chat, databaseId, view, call, person, undo, idOf } = await yard("Gaff");
-  const due = (test: "today" | "before-today" | "empty") => ({ property: idOf("Due"), test });
+  const due = (asks: "today" | "before-today" | "empty") => ({
+    property: idOf("Due"),
+    test: asks,
+  });
   const filtered = call([
     {
       view: "Table",
@@ -237,6 +240,33 @@ test("Undo takes a View's conditions back with how they are joined, or leaves bo
   await person(view("Table")!, { filters: [due("today")] });
   expect((await undo(again.turn))[0]!.left).toEqual([{ what: "view", view: "Table" }]);
   expect(view("Table")).toMatchObject({ match: "all", filters: [due("today")] });
+});
+
+test("Undo puts columns back in their order, unless someone else put them in another", async () => {
+  const { chat, databaseId, view, call, person, undo, idOf } = await yard("Yawl");
+  const [wood, state, due, plans] = ["Wood", "State", "Due", "Plans"].map(idOf);
+  const shown = () => view("Table")!.shown;
+  const reversed = call([{ view: "Table", shown: ["Plans", "Due", "State", "Wood"] }]);
+  const { turn } = await turnOf(chat, [...reversed]);
+  await vi.waitFor(() => expect(shown()).toEqual([plans, due, state, wood]));
+  // One hidden and one added meanwhile: the others still go back.
+  const { property } = await loom.client.database.addProperty({
+    databaseId,
+    name: "Sails",
+    type: "number",
+    view: view("Table")!.id,
+  });
+  const sails = property.id;
+  await person(view("Table")!, { shown: [plans, state, wood, sails] });
+  expect((await undo(turn))[0]!.left).toEqual([]);
+  await vi.waitFor(() => expect(shown()).toEqual([wood, state, plans, sails]));
+  expect((await undo(turn, true))[0]!.left).toEqual([]);
+  await vi.waitFor(() => expect(shown()).toEqual([plans, state, wood, sails]));
+
+  // Moved by the person since: their order stays, and is named.
+  await person(view("Table")!, { shown: [state, plans, wood, sails] });
+  expect((await undo(turn))[0]!.left).toEqual([{ what: "view", view: "Table" }]);
+  expect(shown()).toEqual([state, plans, wood, sails]);
 });
 
 test("Undo leaves a Property and a value that a View of the person's asks for, and names them", async () => {

@@ -149,8 +149,11 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     (edit) => !(edit.type === "setup" && edit.of === "option" && goes.has(edit.in)),
   );
   for (const [, all] of values.filter(isList)) {
-    const back = shownBack(all, stays);
-    if (back?.type === "setup" && !wholeViews.has(back.id)) did.edits.push(back);
+    const of = all[0]!.back as Extract<SetupChange, { of: "view" }>;
+    if (wholeViews.has(of.id)) continue;
+    const { now, orderStays } = shownBack(all, stays);
+    if (now) did.edits.push({ ...of, field: "shown", to: now });
+    if (orderStays) did.left.push(leftOf(of, about));
   }
   const plainAgain = did.edits.find(
     (edit) => edit.type === "setup" && edit.of === "database" && takesAway(edit),
@@ -428,27 +431,47 @@ function valueBack(all: readonly ValueChange[]): ValueChange | "left" | null {
 /**
  * What a View shows is a list, and its parts are taken back one by one: what the
  * turns put in goes, what they took out comes back where it was, and what others
- * did to the rest stays. So do those that aren't taken back themselves.
+ * did to the rest stays. So do those that aren't taken back themselves. The order
+ * of the others goes back too, unless someone else put them in another one since.
  */
 function shownBack(
   all: readonly ValueChange[],
   stays: ReadonlySet<string>,
-): ValueChange["back"] | null {
-  let now = listIn(all.at(-1)!.is);
-  for (const change of all.filter(({ ours }) => ours).toReversed()) {
+): { now: string[] | null; orderStays: boolean } {
+  const ours = all.filter((change) => change.ours);
+  const last = listIn(all.at(-1)!.is);
+  let now = last;
+  let isMoved = false;
+  for (const change of ours.toReversed()) {
     const [was, is] = [listIn(change.was), listIn(change.is)];
-    now =
-      now.join() === is.join() && !is.some((id) => stays.has(id))
-        ? was
-        : now.filter((id) => was.includes(id) || !is.includes(id) || stays.has(id));
+    now = now.filter((id) => was.includes(id) || !is.includes(id) || stays.has(id));
+    if (!inSameOrder(was, is)) {
+      if (inSameOrder(now, is)) now = inOrderOf(was, now, is);
+      else isMoved = true;
+    }
     for (const id of was) {
       if (now.includes(id) || is.includes(id)) continue;
       const before = was.slice(0, was.indexOf(id)).findLast((each) => now.includes(each));
       now = now.toSpliced(before === undefined ? 0 : now.indexOf(before) + 1, 0, id);
     }
   }
-  if (now.join() === listIn(all.at(-1)!.is).join()) return null;
-  return { ...all[0]!.back, to: now } as SetupChange;
+  const first = listIn(ours[0]?.was ?? "[]");
+  const isAnother = !inSameOrder(first, listIn(ours.at(-1)?.is ?? "[]"));
+  return {
+    now: now.join() === last.join() ? null : now,
+    orderStays: isMoved && isAnother && !inSameOrder(now, first),
+  };
+}
+
+/** Whether what is in both comes in the same order in each. */
+const inSameOrder = (a: readonly string[], b: readonly string[]): boolean =>
+  a.filter((id) => b.includes(id)).join() === b.filter((id) => a.includes(id)).join();
+
+/** The list with those that are in all three as they come in `was`; the rest keep their places. */
+function inOrderOf(was: readonly string[], list: readonly string[], is: readonly string[]) {
+  const isInAll = (id: string) => was.includes(id) && list.includes(id) && is.includes(id);
+  const next = was.filter(isInAll).values();
+  return list.map((id) => (isInAll(id) ? next.next().value! : id));
 }
 
 const listIn = (json: string) => JSON.parse(json) as string[];

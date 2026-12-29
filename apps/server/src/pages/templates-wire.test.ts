@@ -13,6 +13,7 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
+import { formulasAmong } from "@loom/databases";
 import { pagesLinkedIn, readPage, stepsBetween, viewsIn, type PageDoc } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
@@ -481,6 +482,30 @@ test("an empty Page is filled from a Template, and keeps its title and what it h
   await client.page.startFrom({ pageId: page.id, template: lists.id });
   expect(await pageOf(page.id)).toMatchObject({ title: "Weekend", database: true });
   expect((await DatabaseWindow.open(loom, page.id)).names).toEqual(["Shop"]);
+});
+
+test("a copied Database's Formulas read its own Properties, and one that broke stays so", async () => {
+  const { client } = loom;
+  const costs = await create({ ...directly(), title: "Costs", database: true, template: true });
+  const databaseId = costs.id;
+  const [price, tax] = [await add(costs, "Price", "number"), await add(costs, "Tax", "number")];
+  const formula = (name: string, reads: string) =>
+    client.database.addProperty({ databaseId, name, type: "formula", formula: reads });
+  await formula("Twice", `{property:${price.id}}*2`);
+  await formula("With tax", `{property:${tax.id}}+1`);
+  await client.database.removeProperty({ databaseId, propertyId: tax.id });
+
+  const filled = await create({ ...directly(), title: "Trip" });
+  await client.page.startFrom({ pageId: filled.id, template: costs.id });
+  for (const page of [await create({ ...directly(), title: "House", from: costs.id }), filled]) {
+    const { properties } = (await DatabaseWindow.open(loom, page.id)).setup!;
+    expect(properties.map(({ name }) => name)).toEqual(["Price", "Twice", "With tax"]);
+    const formulas = formulasAmong([{ id: page.id, name: "", properties }]);
+    const [own, twice, withTax] = properties.map(({ id }) => id);
+    expect(own).not.toBe(price.id);
+    expect(formulas.of(twice!).formula?.reads.properties).toEqual([own]);
+    expect(formulas.of(withTax!)).toMatchObject({ line: "[#REF!]+1", problem: {} });
+  }
 });
 
 test("a Database with Templates stays one, and a Template without its Database is the Project's", async () => {

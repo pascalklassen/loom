@@ -802,6 +802,58 @@ test("another type is told what it would empty first, and all of it is undone wi
   expect(await trashedOf(database)).toEqual(["Length (Text): 3"]);
 });
 
+test("Undo of the Database alone gives rows back what another type took, also where Claude wrote or that were away", async () => {
+  const { projectId, chat, database, rows, holds, person, property, call } = await yard(
+    "Sheer",
+    ["Skiff", "Punt", "Raft", "Dory"].map((title) => ({ title })),
+  );
+  const [skiff, punt, raft, dory] = rows as [Page, Page, Page, Page];
+  await did(chat, ...call({ add: [{ name: "Length", type: "text" }] }));
+  await did(chat, "edit", {
+    edits: rows.map(({ id: page }) => ({ page, values: { Length: "about 300" } })),
+  });
+  const { page } = loom.client;
+  await page.remove({ pageId: raft.id });
+  const { turn } = await turnOf(
+    chat,
+    ["read", { page: skiff.id }],
+    [...call({ change: [{ property: "Length", type: "number", emptying: 3 }] })],
+    ["edit", { edits: [{ page: skiff.id, title: "Long skiff" }] }],
+  );
+  await loom.client.trash.restore({ id: raft.id });
+  await vi.waitFor(() => {
+    for (const row of rows) expect(holds(row)).not.toHaveProperty("Length");
+  });
+  await person(dory, "Length", 4);
+  // One that is away again when it is undone gets it as it comes back.
+  await page.move({
+    pageId: punt.id,
+    to: { in: { projectId, workspaceId: null, parentId: null } },
+  });
+
+  const undone = await undo(chat, turn, false, [database.id]);
+  expect(undone.map(({ title, left }) => [title, left])).toEqual([
+    ["Boats", []],
+    ["Dory", [{ what: "value", property: "Length" }]],
+  ]);
+  await vi.waitFor(() => expect(property("Length").type).toBe("text"));
+  expect(holds(skiff)).toMatchObject({ Length: "about 300" });
+  expect(holds(raft)).toMatchObject({ Length: "about 300" });
+  expect(holds(dory)).toMatchObject({ Length: "4" });
+  await page.move({
+    pageId: punt.id,
+    to: { in: { projectId, workspaceId: null, parentId: database.id } },
+  });
+  await vi.waitFor(() => expect(holds(punt)).toMatchObject({ Length: "about 300" }));
+
+  await undo(chat, turn, true, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).not.toHaveProperty("Length"));
+  expect(holds(dory)).toMatchObject({ Length: 4 });
+  await undo(chat, turn, false, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Length: "about 300" }));
+  expect(holds(raft)).toMatchObject({ Length: "about 300" });
+});
+
 test("Claude deletes a Property into the Trash, and Undo of the turn brings it back", async () => {
   const { chat, database, rows, property, holds, call } = await yard("Oar", [
     { title: "Skiff", values: { Wood: "Oak", State: "Drying" } },

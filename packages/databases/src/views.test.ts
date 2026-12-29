@@ -317,6 +317,14 @@ describe("where a View asks for something else than a Template holds, the View w
     expect(valuesOverTemplate(setup, view, today, held, page)).toEqual(values);
   });
 
+  test("never what a Formula gives, which is worked out", () => {
+    const total = property("total", "formula", undefined, { formula: "1 + 1" });
+    const withTotal = { properties: [...setup.properties, total] };
+    const filters: ViewCondition[] = [{ property: "total", test: "empty" }];
+    const holding = { ...held, total: 2 };
+    expect(valuesOverTemplate(withTotal, { filters, match: "all" }, today, holding)).toEqual({});
+  });
+
   test("not where any of several will do", () => {
     const filters: ViewCondition[] = [
       { property: "size", test: "is", value: "Large" },

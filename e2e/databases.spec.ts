@@ -479,6 +479,80 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
   await expect(takes).toHaveText("a day");
 });
 
+test("a Formula is worked out for each row, and kept once it works", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Database" }).click();
+  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await window.keyboard.type("To buy");
+  await expect(treeRow(nav, "To buy")).toBeVisible();
+  const toBuy = new URL(window.url()).pathname;
+  await startChat(
+    window,
+    "Garden",
+    [
+      `loom read ${JSON.stringify({ page: toBuy })}`,
+      `loom change_database ${JSON.stringify({
+        database: toBuy,
+        add: [
+          { name: "Price", type: "number", look: "euro" },
+          { name: "Amount", type: "number" },
+        ],
+      })}`,
+      `loom create ${JSON.stringify({
+        pages: [
+          { title: "Gravel", in: toBuy, values: { Price: 42, Amount: 4 } },
+          { title: "Twine", in: toBuy, values: { Price: 3.2, Amount: 0 } },
+        ],
+      })}`,
+    ].join("\n"),
+  );
+  await expect(window.getByRole("group", { name: "Changed in this turn" })).toBeVisible();
+  await treeRow(nav, "To buy").click();
+
+  // By the keyboard, with what is suggested.
+  const main = window.getByRole("main");
+  await main.getByRole("button", { name: "Add a Property" }).click();
+  await window.keyboard.type("Each");
+  await window.getByRole("dialog").getByRole("button", { name: "Formula" }).click();
+  const line = window.getByRole("textbox", { name: "Formula" });
+  await expect(line).toBeFocused();
+  await window.keyboard.type("pr");
+  await window.keyboard.press("Enter");
+  await window.keyboard.type("/am");
+  await window.keyboard.press("Tab");
+  await expect(line).toHaveValue("[Price]/[Amount]");
+  // The browser's own Undo takes a suggestion back.
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(line).toHaveValue("[Price]/am");
+  await window.keyboard.press("End");
+  await window.keyboard.type("o");
+  await window.keyboard.press("Enter");
+  await expect(line).toHaveValue("[Price]/[Amount]");
+  await window.getByRole("button", { name: "Save" }).click();
+  const each = (row: string) => main.getByRole("button", { name: `Each of ${row}: ` });
+  await expect(each("Gravel")).toHaveText("10.5");
+  await expect(each("Twine")).toHaveText("#DIV/0!");
+
+  // What it reads changes, and so does it. Leaving its panel keeps another line.
+  await main.getByRole("button", { name: /^Amount of Gravel/ }).click();
+  await window.keyboard.type("8");
+  await window.keyboard.press("Enter");
+  await expect(each("Gravel")).toHaveText("5.25");
+  await each("Gravel").click();
+  await expect(line).toHaveAccessibleDescription("“Gravel” gives 5.25");
+  await line.press("End");
+  await window.keyboard.type("*2");
+  await window.getByRole("button", { name: "Close Formula" }).click();
+  await expect(window.getByText("Changed the Formula of Each.")).toBeVisible();
+  await expect(each("Gravel")).toHaveText("10.5");
+  await window.reload();
+  await expect(each("Gravel")).toHaveText("10.5");
+});
+
 test("a board's cards go from column to column, by the person and by Claude", async ({
   window,
 }) => {

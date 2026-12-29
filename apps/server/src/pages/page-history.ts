@@ -4,10 +4,8 @@
 // The newest Version is the Page as it is now, so it holds no content. As
 // someone else's change comes in, what the Page said before it is put into that
 // Version, and the next one starts. A save therefore costs one small row, and
-// nothing anyone wrote goes by without a Version. What a row holds can go without a
-// change to the row, with a Property of its Database or by a move to another one: the
-// newest Version keeps its content before that (`keepNewest`), and is still the Page as
-// it is now until the next.
+// nothing anyone wrote goes by without a Version. What changes a Page without a
+// Version of its own (a row moved to another Database) puts it in before (`keepNewest`).
 
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Schema } from "@tiptap/pm/model";
@@ -342,7 +340,7 @@ export class PageHistory {
     const isNewest = this.#isNewest(page.id, versionId);
     const content = isNewest ? contentOf(page) : this.#read(version, page);
     const saidBefore = before ? this.#read(before, page) : null;
-    const did = setupInWordsOf(saidBefore, content, titleOf);
+    const did = setupInWordsOf(saidBefore, content, titleOf, { whole: true });
     return {
       ...versionFrom(version),
       ...(did ? { did } : {}),
@@ -392,6 +390,44 @@ export class PageHistory {
       turn,
     }));
     return Map.groupBy(read, ({ row }) => row);
+  }
+
+  /** The same of one row for all its Properties, by those. */
+  valueChangesOf(rowId: string): Map<string, ValueChanged[]> {
+    const changes = this.#db.all<Pick<ChangeRow, "id" | "edit"> & { turn: string | null }>(
+      `SELECT id, turn, edit FROM page_changes
+       WHERE page_id = ? AND edit ->> 'type' = 'value' ORDER BY id`,
+      rowId,
+    );
+    const read = changes.map(({ id, turn, edit }) => ({
+      ...(JSON.parse(edit) as Extract<PageEdit, { type: "value" }>),
+      id,
+      turn,
+    }));
+    return Map.groupBy(read, ({ property }) => property);
+  }
+
+  /**
+   * The change that gave a Property the type that is taken back: the first of ours after
+   * the last that anyone else gave it, from the change `from` on.
+   */
+  typeGiven(
+    databaseId: string,
+    propertyId: string,
+    from: number,
+    isOurs: (change: { id: number; turn: string | null }) => boolean,
+  ): number {
+    const changes = this.#db.all<{ id: number; turn: string | null }>(
+      `SELECT id, turn FROM page_changes
+       WHERE page_id = ? AND id >= ? AND edit ->> 'type' = 'setup'
+         AND edit ->> 'id' = ? AND edit ->> 'field' = 'type' ORDER BY id`,
+      databaseId,
+      from,
+      propertyId,
+    );
+    // The last one is the Undo itself.
+    const before = changes.slice(0, -1);
+    return before[before.findLastIndex((each) => !isOurs(each)) + 1]?.id ?? from;
   }
 
   /**
@@ -607,10 +643,11 @@ function setupInWordsOf(
   before: PageContent | null,
   { setup }: PageContent,
   titleOf: (pageId: string) => string,
+  told: { whole?: boolean } = {},
 ): string[] | undefined {
   if (!setup && !before?.setup) return undefined;
   // A Page's first Version changed nothing.
-  return before ? setupChangesInWords(before.setup, setup, titleOf) : [];
+  return before ? setupChangesInWords(before.setup, setup, titleOf, told) : [];
 }
 
 /** Whether a change still belongs to the newest Version. */

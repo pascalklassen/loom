@@ -10,7 +10,9 @@ import {
   type ViewLayout,
   type ViewSettings,
 } from "@loom/contract";
+import type { Formulas } from "@loom/formula";
 import { columnName, columnsFrom, columnsOf } from "./boards.ts";
+import { lineOf } from "./formulas.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
 import { setupChanges } from "./setup-changes.ts";
@@ -88,6 +90,8 @@ export function setupInWords(
         case "look":
         case "decimals":
           return `Changed how ${property} looks`;
+        case "formula":
+          return `Changed the Formula of ${property}`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":
@@ -114,13 +118,14 @@ export function setupInWords(
 
 /**
  * What changed from one setup to another, a line for each thing. Undefined is a Page that
- * was no Database. Widths are said only where nothing else changed: they are seldom
- * what someone looks for.
+ * was no Database. Widths and what is folded are seldom what someone looks for: unless it
+ * is to be the `whole` of it, they are said only where nothing else changed.
  */
 export function setupChangesInWords(
   from: DatabaseSetup | undefined,
   to: DatabaseSetup | undefined,
   titleOf: (pageId: string) => string,
+  { whole = false }: { whole?: boolean } = {},
 ): string[] {
   if (!to) return from ? ["Made it a plain Page again"] : [];
   if (!from) {
@@ -132,8 +137,8 @@ export function setupChangesInWords(
     const names = { ...namesIn(edit, from, to), titleOf };
     return [[edit, setupInWords(edit, names)]];
   });
-  const others = lines.filter(([{ field }]) => field !== "widths");
-  return [...new Set((others.length > 0 ? others : lines).map(([, words]) => words))];
+  const others = lines.filter(([{ field }]) => field !== "widths" && field !== "folded");
+  return [...new Set((others.length > 0 && !whole ? others : lines).map(([, words]) => words))];
 }
 
 const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each[])[]) =>
@@ -141,7 +146,10 @@ const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each
 
 /** What the things are called that a change is about, by their names after it. */
 function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
-  if (edit.of === "view") return { view: named(edit.id, to.views, from.views)?.name };
+  if (edit.of === "view") {
+    const by = edit.field === "by" ? named(String(edit.to), to.properties, from.properties) : null;
+    return { view: named(edit.id, to.views, from.views)?.name, property: by?.name };
+  }
   const property = named(edit.of === "option" ? edit.in : edit.id, to.properties, from.properties);
   return { property: property?.name, option: named(edit.id, property?.options ?? [])?.name };
 }
@@ -182,16 +190,25 @@ const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).join()
 
 // -- a setup as it is
 
-/** What a Property holds, as far as it was set up: its values, a limit, a look. "" for any other. */
-export function heldInWords(property: Property, titleOf: (pageId: string) => string): string {
+/**
+ * What a Property holds, as far as it was set up: its values, a limit, a look, a Formula's
+ * line by the names of `formulas`. "" for any other.
+ */
+export function heldInWords(
+  property: Property,
+  titleOf: (pageId: string) => string,
+  formulas: Formulas,
+): string {
   const { type, linksTo, single, look, decimals } = property;
   if (hasOptions(type)) {
     const options = optionsOf(property);
     if (options.length === 0) return "No values yet";
     if (type !== "status") return options.map(({ name }) => name).join(", ");
     return statusParts
-      .map((part) => options.filter((each) => each.part === part).map(({ name }) => name))
-      .map((names) => names.join(", "))
+      .map((part) => {
+        const names = options.filter((each) => each.part === part).map(({ name }) => name);
+        return `${partNames[part]}: ${names.join(", ")}`;
+      })
       .join("; ");
   }
   if (type === "pages") {
@@ -200,7 +217,13 @@ export function heldInWords(property: Property, titleOf: (pageId: string) => str
   }
   const digits =
     decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;
-  return [look && lookNames[look], decimals !== undefined && digits].filter(Boolean).join(", ");
+  return [
+    type === "formula" && lineOf(formulas, property.id),
+    look && lookNames[look],
+    decimals !== undefined && digits,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export const layoutNames: Record<ViewLayout, string> = { table: "Table", board: "Board" };

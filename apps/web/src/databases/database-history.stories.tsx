@@ -1,8 +1,8 @@
-import type { DatabaseSetup, OpenedVersion, Page, Property } from "@loom/contract";
+import type { DatabaseSetup, LeftAlone, OpenedVersion, Page, Property } from "@loom/contract";
 import { propertiesOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
-import { body, gardenJobs, known, phone } from "../../.storybook/database-story.ts";
+import { body, gardenJobs, known, phone, value } from "../../.storybook/database-story.ts";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { appAt } from "../../.storybook/app-at.ts";
@@ -10,7 +10,9 @@ import { sampleSessions } from "../chats/chat-samples.ts";
 import { seedHistory, type SampleRestore, type SampleVersion } from "../pages/history-samples.ts";
 import { docOf, line, SamplePageServer, type SamplePageServers } from "../pages/page-samples.ts";
 import {
+  buying,
   databasePage,
+  fiveToBuy,
   jobs,
   optionIn,
   people,
@@ -187,13 +189,17 @@ export const ASetupThen = meta.story({
       ["Who", "Text", ""],
       ["TakesCosts", "Number", "Euro, no decimals"],
       ["Size", "ChoiceTags", "Small, Half a day, A weekend"],
-      ["State", "Status", "Not started, Waiting for parts; Under way; Done, Given up"],
+      [
+        "State",
+        "Status",
+        "To do: Not started, Waiting for parts; In progress: Under way; Done: Done, Given up",
+      ],
       ["With", "Pages", "Pages from People"],
     ]);
     await expect(changed(version, "ins")).toEqual(
       expect.arrayContaining(["Costs", "Tags", "With", "Euro, no decimals"]),
     );
-    await expect(version).toHaveTextContent("They are as they are today.");
+    await expect(version).toHaveTextContent("They stay as they are today.");
   },
 });
 
@@ -219,6 +225,77 @@ export const APropertyAndAViewGone = meta.story({
   },
 });
 
+const boarded: DatabaseSetup = {
+  ...late,
+  views: late.views.map((each) =>
+    each.name === "Open" ? { ...each, layout: "board", by: state.id } : each,
+  ),
+};
+/** A View that became a board says so, and which values are its columns. */
+export const ABoardThen = meta.story({
+  ...withHistory(
+    {
+      page: databasePage,
+      address: "?history=2",
+      rows: tenTasks,
+      properties: late.properties,
+      views: boarded.views,
+      others: [people],
+    },
+    [
+      { at: at(14, 16, 10), content: said(late) },
+      { at: at(14, 21, 30), content: said(boarded) },
+    ],
+  ),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    const list = await within(version).findByRole("list", { name: "What changed" });
+    await expect(list.innerText.split("\n")).toEqual([
+      "Made “Open” a board",
+      "“Open” takes its columns from State",
+    ]);
+    const views = within(version).getByRole("table", { name: "Views then" });
+    await expect(views).toHaveTextContent("Board by State");
+    await expect(within(views).getAllByText("Layout")).toHaveLength(1);
+  },
+});
+
+const { price, amount, total, dear } = buying;
+const cost: Property = { ...price, name: "Costs" };
+const halved: Property = { ...total, formula: `${total.formula!}/2` };
+/** A Formula says its line by the names of then, and counts in a View as what it gives. */
+export const AFormulaThen = meta.story({
+  ...withHistory(
+    { page: databasePage, address: "?history=2", rows: fiveToBuy, properties: [cost, amount] },
+    [
+      { at: at(14, 9), content: said(setupOf([price, amount, total])) },
+      {
+        at: at(15, 9),
+        by: claude,
+        content: said(
+          having([cost, amount, halved, dear], {
+            name: "Dear ones",
+            filters: [{ property: dear.id, test: "ticked" }],
+            sorts: [{ property: total.id, down: true }],
+          }),
+        ),
+      },
+    ],
+  ),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    const list = await within(version).findByRole("list", { name: "What changed" });
+    await expect(list).toHaveTextContent("Changed the Formula of Total");
+    await expect(rowsIn(version, "Properties then").slice(2)).toEqual([
+      ["Total", "Formula", "[PriceCosts]*[Amount]/2, Euro"],
+      ["Dear", "Formula", "[Total]>30"],
+    ]);
+    await expect(within(version).getByRole("table", { name: "Views then" })).toHaveTextContent(
+      "Dear is ticked",
+    );
+  },
+});
+
 /** The first Version: nothing was before it, so nothing is marked. */
 export const TheFirstSetup = meta.story({
   ...atSetups("?history=1"),
@@ -227,6 +304,46 @@ export const TheFirstSetup = meta.story({
     await within(version).findByRole("table", { name: "Views then" });
     await expect(within(version).queryByRole("list", { name: "What changed" })).toBeNull();
     await expect([...changed(version, "ins"), ...changed(version, "del")]).toEqual([]);
+  },
+});
+
+/** A width is no line of the list, unless it is all there was; opened, a Version has it too. */
+export const AWidthBesideOthers = meta.story({
+  ...withHistory(
+    { page: databasePage, address: "?history=2", rows: tenTasks, properties: wide.properties },
+    [setups[1]!, { at: at(15, 8, 15), content: said(wide) }],
+  ),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    const list = await within(version).findByRole("list", { name: "What changed" });
+    await expect(list).toHaveTextContent("Renamed Takes to Costs");
+    await expect(list).toHaveTextContent("Changed how wide the columns of “Table” are");
+  },
+});
+
+/** One before it had any. */
+export const BeforeItHadProperties = meta.story({
+  ...withHistory(
+    { page: databasePage, address: "?history=1", rows: tenTasks, properties: start.properties },
+    [{ at: at(8, 17, 5), content: said(setupOf([])) }, setups[0]!],
+  ),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await within(version).findByText("It had no Properties yet.");
+  },
+});
+
+/** One that Loom made itself. */
+export const ASetupByLoom = meta.story({
+  ...withHistory(
+    { page: databasePage, address: "?history=all", rows: tenTasks, properties: mid.properties },
+    [setups[0]!, { at: at(15, 7, 30), by: { kind: "loom" }, content: said(mid) }],
+  ),
+  play: async ({ canvas }) => {
+    const list = await canvas.findByRole("complementary", { name: "History" });
+    const loom = await within(list).findByRole("button", { name: /Loom/ });
+    await expect(loom).toHaveTextContent("Added State");
+    await expect(within(list).queryByRole("link")).toBeNull();
   },
 });
 
@@ -264,24 +381,56 @@ const withoutWho: DatabaseSetup = {
 /** Some of it can't be again: a line names that. */
 export const NotAllOfItIsBack = meta.story({
   ...atSetups("?history=3", (queryClient) => ({
-    left: [
-      { what: "property", property: "Who" },
-      { what: "limit", property: "With" },
-    ],
+    left: [{ what: "property", property: "Who" }],
     becomes: said(withoutWho),
     after: ({ setup }) => seedDatabase(queryClient, databasePage.id, setup!, tenTasks),
   })),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await restoreIt(await oldVersion(canvas)));
-    await body().findByText("Not brought back: the Property Who and what With links to.");
+    await body().findByText("Not brought back: the Property Who.");
+  },
+});
+
+/** From before it was a Database, which it stays for what is in it. */
+export const ItStaysADatabase = meta.story({
+  ...withHistory(
+    { page: databasePage, address: "?history=1", rows: tenTasks, properties: start.properties },
+    [
+      { at: at(8, 17, 5), content: { title: "Jobs", doc: docOf(line("Fence, compost, shed.")) } },
+      setups[0]!,
+    ],
+    () => ({
+      left: [{ what: "database" }, { what: "text", words: "" }],
+      becomes: { ...said(start), title: "Jobs" },
+    }),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await restoreIt(await oldVersion(canvas)));
+    await body().findByText(
+      "It stays a Database, since it has Properties. Not brought back: its text.",
+    );
+    await expect(await canvas.findByRole("tab", { name: "Table" })).toBeVisible();
   },
 });
 
 const wasNumber: Property = { ...takes, type: "number" };
-const written: SampleVersion[] = [
-  { at: at(9, 18, 40), content: said(setupOf([jobs.who, wasNumber, state])) },
-  { at: at(14, 16, 10), content: said(setupOf([jobs.who, takes, state])) },
-];
+/** The same with a status that came later. */
+const review = "0a000000-0000-4000-8000-000000001399";
+const reviewed: Property = {
+  ...state,
+  options: [
+    ...state.options!,
+    { id: review, position: 5, name: "In review", part: "doing", deleted: false },
+  ],
+};
+/** Each with its state too, the last of them with the one that came later. */
+const tasksThatTake: SampleRow[] = tenThatTake.map(({ page, values: others }, index) => ({
+  page,
+  values: {
+    ...others,
+    [state.id]: index === 9 ? review : tenTasks[index]!.values[state.id]!,
+  },
+}));
 const values = {
   propertyId: takes.id,
   property: "Takes",
@@ -290,15 +439,16 @@ const values = {
   misfits: 2,
   examples: ["a morning", "two hours"],
 } as const;
-const asking = (several = false) =>
-  withHistory(
-    {
-      page: databasePage,
-      address: "?history=1",
-      rows: tenThatTake,
-      properties: [jobs.who, takes],
-    },
-    written,
+const asking = (several = false) => {
+  const now = [jobs.who, takes, ...(several ? [reviewed] : [])];
+  const before = [jobs.who, wasNumber, ...(several ? [state] : [])];
+  const rows = several ? tasksThatTake : tenThatTake;
+  return withHistory(
+    { page: databasePage, address: "?history=1", rows, properties: now },
+    [
+      { at: at(9, 18, 40), content: said(setupOf(before)) },
+      { at: at(14, 16, 10), content: said(setupOf(now)) },
+    ],
     (queryClient) => ({
       asks: [
         { ...values, examples: [...values.examples] },
@@ -320,13 +470,30 @@ const asking = (several = false) =>
           queryClient,
           databasePage.id,
           setup!,
-          tenThatTake.map(({ page, values: { [takes.id]: held, ...others } }) => ({
+          rows.map(({ page, values: { [takes.id]: held, ...others } }) => ({
             page,
             values: Number(held) ? { ...others, [takes.id]: Number(held) } : others,
           })),
         ),
     }),
   );
+};
+const startOf = (each: Element) => {
+  const { left } = each.getBoundingClientRect();
+  return left + Number.parseFloat(getComputedStyle(each).paddingLeft);
+};
+const endOf = (each: Element) => {
+  const { right } = each.getBoundingClientRect();
+  return right - Number.parseFloat(getComputedStyle(each).paddingRight);
+};
+/** Under the bar, its words start where the bar's do, and its buttons end where the bar's end. */
+async function expectInLine(version: HTMLElement, question: HTMLElement) {
+  const bar = question.parentElement!.previousElementSibling!;
+  const words = question.firstElementChild!;
+  await expect(startOf(words)).toBe(startOf(bar.querySelector("p")!));
+  await expect(endOf(question)).toBe(endOf(bar));
+  await expect(version.scrollWidth).toBe(version.clientWidth);
+}
 
 /** Values that don't fit are asked for first; Cancel leaves all as it is. */
 export const ValuesThatDontFit = meta.story({
@@ -344,6 +511,7 @@ export const ValuesThatDontFit = meta.story({
     await expect(question).toHaveTextContent(
       "2 of 9 values of Takes don't fit, such as “a morning” or “two hours”. Those will be empty.",
     );
+    await expectInLine(version, question);
     await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
     await expect(button).toHaveFocus();
     await expect(canvas.queryByRole("group", { name: "Restore this Version?" })).toBeNull();
@@ -372,8 +540,10 @@ export const ValuesThatDontFitOnAPhone = meta.story({
     const version = await oldVersion(canvas);
     await userEvent.click(await restoreIt(version));
     const question = await canvas.findByRole("group", { name: "Restore this Version?" });
-    await expect(question).toHaveTextContent("That Task gets another status.");
-    await expect(version.scrollWidth).toBe(version.clientWidth);
+    await expect(question).toHaveTextContent(
+      "1 of 10 values of State doesn't fit: “In review”. That Task gets another status.",
+    );
+    await expectInLine(version, question);
   },
 });
 
@@ -414,7 +584,11 @@ const rowHistory: SampleVersion[] = [
   },
   { at: at(15, 8, 15), content: rowSaid(fence.values), properties: [size, picked.needs, state] },
 ];
-const atRow = (address: string, versions = rowHistory, restore?: () => SampleRestore) =>
+const atRow = (
+  address: string,
+  versions = rowHistory,
+  restore?: (queryClient: QueryClient) => SampleRestore,
+) =>
   withHistory(
     {
       page: fence.page,
@@ -428,6 +602,19 @@ const atRow = (address: string, versions = rowHistory, restore?: () => SampleRes
   );
 const linesOf = (list: HTMLElement) =>
   [...list.children].map((each) => (each as HTMLElement).innerText.split("\n").join(": "));
+
+/** Its first Version marks nothing, and says of a Property that nobody filled in that it was empty. */
+export const EmptyInARowsVersion = meta.story({
+  ...atRow("?history=1"),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await within(version).findByText("To bring");
+    await expect(linesOf(version.querySelector("dl")!).slice(-2)).toEqual([
+      "Due: Empty",
+      "Wood: Empty",
+    ]);
+  },
+});
 
 /** What it held, by the names the Properties had then, with what that Version changed. */
 export const ARowsVersion = meta.story({
@@ -459,18 +646,46 @@ export const ARowsVersionOnAPhone = meta.story({
   },
 });
 
+const withoutAPlace: LeftAlone[] = [
+  { what: "value", property: "Due" },
+  { what: "value", property: "Wood" },
+];
 /** Restored, a line names what has no place any more. */
 export const ARowRestored = meta.story({
-  ...atRow("?history=2", rowHistory, () => ({
-    left: [
-      { what: "value", property: "Due" },
-      { what: "value", property: "Wood" },
-    ],
+  ...atRow("?history=2", rowHistory, (queryClient) => ({
+    left: withoutAPlace,
+    after: ({ values: old = {} }) => {
+      const today = [size, picked.needs, state];
+      const back = today.map(({ id }) => [id, old[id]!] as const);
+      seedDatabase(
+        queryClient,
+        databasePage.id,
+        setupOf(today),
+        tenTasks.map((row) => (row === fence ? { ...row, values: Object.fromEntries(back) } : row)),
+      );
+    },
   })),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await restoreIt(await oldVersion(canvas)));
     await body().findByText("Restored the Version of Fri, Dec 11, 9:05 AM.");
     await body().findByText("Not brought back: Due and Wood.");
+    // Today it needs dry weather too.
+    await waitFor(async () =>
+      expect(await value(canvas, "Needs of Mend the fence")).toHaveTextContent(
+        /^Two people\s*Van$/,
+      ),
+    );
+  },
+});
+
+/** None of it has a place any more. */
+export const NothingToRestore = meta.story({
+  ...atRow("?history=2", rowHistory, () => ({ nothing: true, left: withoutAPlace })),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await restoreIt(await oldVersion(canvas)));
+    await body().findByText("There was nothing to restore");
+    await body().findByText("Not brought back: Due and Wood.");
+    await expect(body().queryByRole("button", { name: "Undo" })).toBeNull();
   },
 });
 

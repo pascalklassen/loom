@@ -47,20 +47,23 @@ export function findTool({
     run: ({ words = "", in: inside, where, after = 0 }) => {
       const seen = sight.pages();
       const parent = inside === undefined ? null : sight.page(inside);
-      const setup = parent && databases.setup(parent.id);
-      if (where && !setup) {
+      const held = parent?.database
+        ? databases.valuesOfRows(parent.id)
+        : new Map<string, RowValues>();
+      const seeing = new Set(seen.map(({ id }) => id));
+      const worked =
+        parent && databases.workedOut(parent.id, { sees: (id) => seeing.has(id), held });
+      if (where && !worked) {
         throw new ToolRefusal("`where` needs `in` with the address of a Database.");
       }
-      const held = setup ? databases.valuesOfRows(parent.id) : new Map<string, RowValues>();
-      const valuesOf = ({ id }: Page) => held.get(id) ?? {};
       let pages = parent ? pagesUnder(seen, parent.id) : seen;
-      if (setup && where) {
-        const fits = rowsWhere(setup, where, { today: today(), sight });
-        pages = rowsIn(seen, parent).filter((row) => fits(valuesOf(row)));
+      if (worked && where) {
+        pages = rowsIn(seen, parent).filter(rowsWhere(worked, where, { today: today(), sight }));
       }
       const linkOf = linksSeen(sight);
       const about = (page: Page) => {
-        const values = setup && valuesInLine(setup, valuesOf(page), linkOf);
+        const isRow = worked && page.parentId === parent.id;
+        const values = isRow && valuesInLine(worked, page.id, linkOf);
         return values ? ` (${values})` : "";
       };
       const looked: LookedThrough = { seen, pages, parent, after, about };
@@ -69,8 +72,9 @@ export function findTool({
           ? listed(looked, places())
           : matched({ ...looked, isNamed: isNamedBy(sight) }, words, search, places());
       for (const page of shown) {
-        const isRow = setup && page.parentId === parent.id;
-        known.saw(page, isRow ? knownValues(setup, valuesOf(page), { cut: true }) : undefined);
+        const isRow = worked && page.parentId === parent.id;
+        const values = isRow && knownValues(worked.setup, held.get(page.id) ?? {}, { cut: true });
+        known.saw(page, values || undefined);
       }
       return {
         ...answered,

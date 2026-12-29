@@ -11,9 +11,15 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
-import { anotherType, converted, fitOf, nameOfOld } from "@loom/databases";
+import { anotherType, converted, fitOf, formulasPutRight, nameOfOld } from "@loom/databases";
 import type { TogetherPages } from "../pages/pages.ts";
-import { noSuchProperty, rowsHolding, valuesKeptFor, type Reader } from "./database-table.ts";
+import {
+  namedDatabase,
+  noSuchProperty,
+  rowsHolding,
+  valuesKeptFor,
+  type Reader,
+} from "./database-table.ts";
 
 export interface KindToGive {
   databaseId: string;
@@ -86,7 +92,13 @@ export function giveKind(
       });
     }
   }
+  const was = namedDatabase(db, databaseId, pages.setup(databaseId));
   pages.setUp(databaseId, { type: "setup", of: "property", id, field: "type", to: kind });
+  const now = { ...was, ...pages.setup(databaseId) };
+  for (const [formula, line] of formulasPutRight(was, now)) {
+    const setting = { type: "setup", of: "property", field: "formula" } as const;
+    pages.setUp(databaseId, { ...setting, id: formula, to: line });
+  }
   return { asks: null, kept };
 }
 

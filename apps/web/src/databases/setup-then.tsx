@@ -3,20 +3,41 @@
 // of a Version.
 
 import type { DatabaseSetup, OpenedVersion, Property, View } from "@loom/contract";
-import { heldInWords, propertiesOf, typeNames, viewInWords, viewsOf } from "@loom/databases";
+import {
+  formulasAmong,
+  heldInWords,
+  propertiesOf,
+  typeNames,
+  viewInWords,
+  viewsOf,
+  withGives,
+} from "@loom/databases";
+import { useMemo } from "react";
 import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 
 export function SetupThen({
+  databaseId,
+  name,
   did = [],
-  setup,
+  setup: kept,
   before,
 }: {
+  databaseId: string;
+  /** Its title then, which a Formula's line can say. */
+  name: string;
   setup: DatabaseSetup;
   /** The one before that Version; none for a Page's first, where nothing is marked. */
   before: DatabaseSetup | undefined;
 } & Pick<OpenedVersion, "did">) {
-  const was = before ?? setup;
+  const [then, earlier] = useMemo(
+    () =>
+      [kept, before ?? kept].map((each): Then => {
+        const formulas = formulasAmong([{ id: databaseId, name, properties: each.properties }]);
+        return { setup: withGives(each, formulas), formulas };
+      }) as [Then, Then],
+    [databaseId, name, kept, before],
+  );
   return (
     <div className="flex flex-col gap-6 text-row">
       {did.length > 0 && (
@@ -28,13 +49,19 @@ export function SetupThen({
           ))}
         </ul>
       )}
-      <PropertiesThen now={propertiesOf(setup)} before={propertiesOf(was)} />
-      <ViewsThen setup={setup} before={was} />
+      <PropertiesThen now={then} before={earlier} />
+      <ViewsThen setup={then.setup} before={earlier.setup} />
       <p className="text-muted-foreground">
-        A Version doesn't hold the rows. They are as they are today.
+        Rows aren't part of a Version. They stay as they are today.
       </p>
     </div>
   );
+}
+
+/** A setup as it stood, and what reads its Formulas by the names of then. */
+interface Then {
+  setup: DatabaseSetup;
+  formulas: ReturnType<typeof formulasAmong>;
 }
 
 /** Those of both, each beside what it was; one that went stands where it was. */
@@ -74,17 +101,12 @@ function Table({
 
 const typed = (property?: Property) => (property ? typeNames[property.type] : "");
 
-function PropertiesThen({
-  now,
-  before,
-}: {
-  now: readonly Property[];
-  before: readonly Property[];
-}) {
+function PropertiesThen({ now, before }: { now: Then; before: Then }) {
   const titleOf = usePageNames();
-  const all = together(now, before);
+  const all = together(propertiesOf(now.setup), propertiesOf(before.setup));
   if (all.length === 0) return <p className="text-muted-foreground">It had no Properties yet.</p>;
-  const held = (property?: Property) => (property ? heldInWords(property, titleOf) : "");
+  const held = (property: Property | undefined, { formulas }: Then) =>
+    property ? heldInWords(property, titleOf, formulas) : "";
   return (
     <Table label="Properties then" names={["Property", "Type", "What it holds"]}>
       {all.map(({ id, is, was }) => (
@@ -96,7 +118,7 @@ function PropertiesThen({
             <MarkedWords was={typed(was)} is={typed(is)} />
           </td>
           <td className={`${cell} wrap-anywhere`}>
-            <MarkedWords was={held(was)} is={held(is)} />
+            <MarkedWords was={held(was, before)} is={held(is, now)} />
           </td>
         </tr>
       ))}
@@ -117,6 +139,8 @@ function ViewsThen({ setup, before }: { setup: DatabaseSetup; before: DatabaseSe
     <Table label="Views then" names={["View", "What it shows"]}>
       {together(viewsOf(setup), viewsOf(before)).map(({ id, is, was }) => {
         const [then, earlier] = [shown(setup, is), shown(before, was)];
+        // That it is a table goes without saying.
+        const isBoard = [is, was].some((view) => view?.layout === "board");
         return (
           <tr key={id} className="border-b">
             <th scope="row" className={`${cell} w-1/3 wrap-anywhere font-medium text-strong`}>
@@ -124,7 +148,7 @@ function ViewsThen({ setup, before }: { setup: DatabaseSetup; before: DatabaseSe
             </th>
             <td className={`${cell} wrap-anywhere`}>
               <dl className="flex flex-col gap-1">
-                {parts.map(([name, part]) => (
+                {(isBoard ? parts : parts.slice(1)).map(([name, part]) => (
                   <div key={part} className="flex gap-2">
                     <dt className="w-12 shrink-0 text-muted-foreground">{name}</dt>
                     <dd className="min-w-0">

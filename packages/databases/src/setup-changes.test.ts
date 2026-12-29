@@ -4,6 +4,7 @@
 import type { DatabaseSetup, Option, Property, SetupEdit, View } from "@loom/contract";
 import { expect, test } from "vitest";
 import {
+  formulasAmong,
   heldInWords,
   newView,
   setupChanges,
@@ -164,10 +165,33 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
     viewed({ widths: { title: 300 }, name: "Everything" }),
     ["Renamed the View “Table” to “Everything”"],
   ],
+  [
+    "a table that is a board now",
+    viewed({ layout: "board", by: state.id }),
+    ["Made “Table” a board", "“Table” takes its columns from State"],
+  ],
+  [
+    "only what is folded",
+    viewed({ folded: ["done"] }),
+    ["Changed which columns of “Table” are folded"],
+  ],
+  [
+    "a folded column beside something else, which isn't worth a line",
+    viewed({ folded: ["done"], name: "Everything" }),
+    ["Renamed the View “Table” to “Everything”"],
+  ],
 ];
 
 test.each(cases)("in words: %s", (_, now, words) => {
   expect(setupChangesInWords(plain, now, titleOf)).toEqual(words);
+});
+
+test("all that a Version changed has its widths too, whatever else it changed", () => {
+  const now = viewed({ widths: { title: 300 }, name: "Everything" });
+  expect(setupChangesInWords(plain, now, titleOf, { whole: true })).toEqual([
+    "Renamed the View “Table” to “Everything”",
+    "Changed how wide the columns of “Everything” are",
+  ]);
 });
 
 test("a Page that became a Database, or is a plain one again", () => {
@@ -212,7 +236,7 @@ test.each<[Property, string]>([
   [size, "Small, Large"],
   [{ ...size, options: [small!, { ...large!, deleted: true }] }, "Small"],
   [{ ...size, options: [] }, "No values yet"],
-  [state, "To do; Under way; Done, Dropped"],
+  [state, "To do: To do; In progress: Under way; Done: Done, Dropped"],
   [price, ""],
   [{ ...price, look: "euro", decimals: 0 }, "Euro, no decimals"],
   [{ ...price, look: "percent" }, "Percent"],
@@ -222,7 +246,7 @@ test.each<[Property, string]>([
   [{ ...spec, linksTo: id(99) }, "Pages from Tasks"],
   [{ ...spec, single: true }, "Only one Page"],
 ])("what a Property holds, in words", (each, words) => {
-  expect(heldInWords(each, titleOf)).toBe(words);
+  expect(heldInWords(each, titleOf, formulasAmong([]))).toBe(words);
 });
 
 test("what a View shows, in words", () => {

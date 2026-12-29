@@ -2,13 +2,13 @@
 // two after it that a View of a Database starts from (view-choices.ts).
 
 import { pageTitle, type Project, type Page } from "@loom/contract";
+import { layoutNames } from "@loom/databases";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useQuery } from "@tanstack/react-query";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Plus, SquareKanban, Table2 } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { databaseQuery } from "../databases/database-query.ts";
-import { layoutNames } from "@loom/databases";
 import { useProjects } from "../projects/projects-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {

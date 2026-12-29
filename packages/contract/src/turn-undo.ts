@@ -28,6 +28,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("type"), property: z.string() }),
   /** How a Number looks, by the Property's name. */
   z.object({ what: z.literal("look"), property: z.string() }),
+  /** A Formula's line, by the Property's name: what it reads isn't there as it was. */
+  z.object({ what: z.literal("formula"), property: z.string() }),
   /** What a Pages Property may link to, by the Property's name. */
   z.object({ what: z.literal("limit"), property: z.string() }),
   /** One of the values a Property can have, by its name and the Property's: it is used, or was changed. */

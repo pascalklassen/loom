@@ -62,7 +62,7 @@ export function databasesSeen({ sight, databases }: Tools): (id: string) => Seen
     seen ??= new Map(sight.pages().map((page) => [page.id, page]));
     const page = seen.get(id);
     const setup = page && databases.setup(id);
-    const database = page && setup ? { page, setup } : null;
+    const database = page && setup ? { page, setup: databases.gives(id, setup) } : null;
     found.set(id, database);
     return database;
   };
@@ -118,7 +118,7 @@ function named({ sight, databases }: Tools, address: string) {
   const page = sight.page(address);
   const setup = databases.setup(page.id);
   if (!setup) throw new ToolRefusal("This Page is no Database, so there can be no View of it.");
-  return { database: page.id, setup };
+  return { database: page.id, setup: databases.gives(page.id, setup) };
 }
 
 const asKept = (view: ViewAttrs) =>

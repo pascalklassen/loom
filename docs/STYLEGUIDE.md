@@ -550,7 +550,7 @@ no Save button and nothing that says "saved".
   holds what didn't get into it: words to copy, and by name what has none ("The picture
   beans.jpg"). It says whether the Page was deleted, or Loom went back to a backup since.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
-  Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
+  Version. One of Claude's names its chat, a link to it with a chat's sign; "Claude and you" is a turn
   the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
 - Ask Claude (`page-chat.ts`) is in its top bar, over selected words, in the grip's
@@ -630,9 +630,9 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   person is at it, and goes once they press or focus something else on the page.
 - Its history says in words what each Version changed in the setup, by
   `setupChangesInWords` of `packages/databases`: up to three lines, else two and "and 6
-  more changes". An old Version has all of them under the title, then its Properties and
-  its Views as two tables, marked as an old Version's words are, and says that the rows
-  are today's.
+  more changes", and widths only where nothing else changed. An old Version has all of
+  them under the title, then its Properties and its Views as two tables, marked as an old
+  Version's words are, and says that the rows are today's.
 - What empties values asks first, in place (`AskFirst`): how many don't fit, with one or
   two of them, what becomes of them, and "Cancel" beside the button that does it. So do a
   Property's new type and restoring a Version. What a Version couldn't bring back stands
@@ -660,7 +660,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
 - A Property has one small `Panel` wherever its name shows: a name, then a type, what
   that type has to set up, and "Delete" at the foot.
-  It keeps each change at once and has no Save. Each type has a sign (`TypeSign`),
+  It keeps each change at once and has no Save but a Formula's. Each type has a sign (`TypeSign`),
   before its name and before a Property's. On a phone the `Panel` is a sheet at the
   bottom edge, and toasts come at the top while it is open.
   A type with something to set up goes on to that once it is made.
@@ -681,6 +681,20 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   are in the way.
 - A Number has a look (plain, percent or a currency) and its decimals, for the whole
   column. What the person types is read in that look: 15 is 15% under percent.
+- A Formula's `Panel` is wider and has its line, typed in the code's font
+  (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
+  Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it
+  was opened at, or else the first; or what is wrong, in a sentence, with a wavy line
+  under its letters. While a word is being typed nothing is wrong with it yet. A new one
+  is made once its line works.
+- Save is off until the line works. Leaving the `Panel` saves too, and says so with Undo,
+  and stays while the line doesn't work; Cancel, there once something was changed, or
+  Esc leaves it as it was, and drops a new one. The way back to the types makes nothing,
+  and the line waits there.
+- What a Formula gives looks like any value of that kind, but can only be read; a tick is
+  "Yes" or "No". A press opens its line with that row. Where it can't be worked out,
+  Excel's code stands in secondary text, `#DIV/0!`, with the sentence in its tooltip and,
+  after a press, under the line. A list on a narrow screen leaves it out.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

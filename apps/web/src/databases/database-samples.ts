@@ -246,6 +246,43 @@ export const tenThatTake: SampleRow[] = tenRows.map(({ page, values }, index) =>
   };
 });
 
+const euros = { look: "euro" } as const;
+const price = property(21, "Price", "number", euros);
+const amount = property(22, "Amount", "number");
+const from = property(23, "From", "choice", options(23, ["Nursery", "Builders' yard"]));
+const total = property(24, "Total", "formula", {
+  ...euros,
+  formula: `{property:${price.id}}*{property:${amount.id}}`,
+});
+/** What there is to buy for the garden, and Formulas over it. */
+export const buying = {
+  price,
+  amount,
+  from,
+  total,
+  each: property(25, "For one", "formula", {
+    ...euros,
+    formula: `{property:${price.id}}/{property:${amount.id}}`,
+  }),
+  dear: property(26, "Dear", "formula", { formula: `{property:${total.id}}>30` }),
+};
+type Bought = [title: string, price?: number, amount?: number, from?: string];
+const bought: Bought[] = [
+  ["Seed potatoes", 4.5, 3, "Nursery"],
+  ["Gate hinges", 6.9, 2, "Builders' yard"],
+  // Nobody said how many yet.
+  ["Water butt", 89],
+  ["Garden twine", 3.2, 0, "Nursery"],
+  ["Gravel", 42, 4, "Builders' yard"],
+];
+export const fiveToBuy: SampleRow[] = bought.map(([title, cost, many, where], index) =>
+  rowAt(index + 1, title, {
+    ...(cost === undefined ? {} : { [price.id]: cost }),
+    ...(many === undefined ? {} : { [amount.id]: many }),
+    ...(where ? { [from.id]: optionIn(from, where).id } : {}),
+  }),
+);
+
 /** More than show at first. */
 export const sixtyRows: SampleRow[] = Array.from({ length: 60 }, (_, index) =>
   rowAt(index + 1, `Bed ${index + 1}`, {

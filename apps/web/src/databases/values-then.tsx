@@ -7,20 +7,23 @@ import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 import { TypeSign } from "./property-types.tsx";
 
+/** What a Formula gave is kept nowhere. */
+const isKept = ({ type }: Property) => type !== "formula";
+
 /** Nothing for a Page that was no row. */
 export function ValuesThen({
   version: { content, before, properties = [], propertiesBefore = [] },
 }: {
   version: OpenedVersion;
 }) {
-  const titleOf = usePageNames();
+  const nameOf = usePageNames();
   const held = content.values ?? {};
   // Nothing is marked in a Page's first Version.
   const heldBefore = before ? (before.values ?? {}) : held;
   const inWords = (property: Property | undefined, value: StoredValue | null) =>
-    property ? valueInWords(property, value, { titleOf, whole: true }) : "";
+    property ? valueInWords(property, value, { titleOf: nameOf, whole: true }) : "";
   const lines = [
-    ...properties,
+    ...properties.filter(isKept),
     // It went, or the row did, and what it held there with it.
     ...propertiesBefore.filter(
       ({ id }) => id in heldBefore && !properties.some((each) => each.id === id),

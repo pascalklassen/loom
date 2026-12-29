@@ -1,7 +1,7 @@
 // A Version in the Page's place: the Page as it stood, with what that Version
 // added and removed marked, and the way back to it on top.
 
-import type { OpenedVersion, Page } from "@loom/contract";
+import { pageTitle, type OpenedVersion, type Page } from "@loom/contract";
 import { markedChanges, pageFormat, readPage, type MarkedDoc } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -59,13 +59,16 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
       ) : (
         <PageOfTextContext value={page.id}>
           <TextOf value={page.id}>
-            <AsItStood key={version.id} version={version} />
+            <AsItStood key={version.id} pageId={page.id} version={version} />
           </TextOf>
         </PageOfTextContext>
       )}
     </section>
   );
 }
+
+/** On a phone the bar's words start where those of the button below do. */
+const wordsInset = "pl-2 max-md:pl-2.75 max-md:touch:pl-3.75";
 
 function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined }) {
   const router = useRouter();
@@ -80,8 +83,7 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
   return (
     <div className="sticky top-0 z-10 bg-background px-3 pt-1 pb-2">
       <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-1.5 py-1">
-        {/* On a phone its words start where those of the button below do. */}
-        <p className="mr-auto min-w-0 pl-2 text-row font-medium text-strong max-md:pl-2.75 max-md:touch:pl-3.75">
+        <p className={cn("mr-auto min-w-0 text-row font-medium text-strong", wordsInset)}>
           {version && versionInWords(version, now)}
           {isNow && version && (
             <span className="font-normal text-muted-foreground">, as it is now</span>
@@ -118,7 +120,11 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
       {asks && (
         <div className="mt-2 text-row">
           <AskToRestore
-            {...restoring}
+            asks={restoring.asks}
+            waiting={restoring.waiting}
+            goOn={restoring.goOn}
+            inset="px-1.5 py-2.5"
+            wordsInset={cn("pr-2", wordsInset)}
             cancel={() => {
               flushSync(restoring.cancel);
               button.current?.focus();
@@ -131,7 +137,7 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
 }
 
 /** The icon, the title and the text, or how a Database was set up and what a row held, with what the Version changed in them. */
-function AsItStood({ version }: { version: OpenedVersion }) {
+function AsItStood({ pageId, version }: { pageId: string; version: OpenedVersion }) {
   const { content, before, did } = version;
   const text = useMemo((): MarkedDoc => {
     const doc = readPage(content.doc);
@@ -152,7 +158,13 @@ function AsItStood({ version }: { version: OpenedVersion }) {
       </h1>
       <ValuesThen version={version} />
       {content.setup ? (
-        <SetupThen did={did} setup={content.setup} before={before?.setup} />
+        <SetupThen
+          databaseId={pageId}
+          name={pageTitle(content)}
+          did={did}
+          setup={content.setup}
+          before={before?.setup}
+        />
       ) : (
         <MarkedText text={text} />
       )}

@@ -22,6 +22,7 @@ import {
   settled,
   typeNames,
 } from "@loom/databases";
+import type { Formula } from "@loom/formula";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { pagesQuery } from "../pages/pages-query.ts";
@@ -42,8 +43,22 @@ import { rememberChanges } from "./ways-back.ts";
 export async function addProperty(
   queryClient: QueryClient,
   databaseId: string,
-  { name, type, view }: { name: string; type: PropertyType; view: View | undefined },
-): Promise<Property | null> {
+  {
+    name,
+    type,
+    formula,
+    lost = "",
+    view,
+  }: {
+    name: string;
+    type: PropertyType;
+    /** A Formula's line, by ids. */
+    formula?: string | undefined;
+    /** What the person loses when it fails. */
+    lost?: string;
+    view: View | undefined;
+  },
+): Promise<{ property: Property; changes: number[] } | null> {
   const adding = new MutationObserver(
     queryClient,
     orpc.database.addProperty.mutationOptions(atOnce),
@@ -54,13 +69,14 @@ export async function addProperty(
     databaseId,
     type,
     ...(name.trim() ? { name: name.trim() } : {}),
+    ...(formula === undefined ? {} : { formula }),
     ...(view ? { view: view.id } : {}),
   });
   rememberChanges(queryClient, databaseId, call);
   try {
     ({ property, changes } = await call);
   } catch (error) {
-    toast.error("Couldn't add the Property", { description: whyFailed(error) });
+    toast.error("Couldn't add the Property", { description: `${lost}${whyFailed(error)}` });
     return null;
   }
   const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
@@ -86,7 +102,7 @@ export async function addProperty(
     });
   });
   if (type === "status" && rows.length > 0) did(queryClient, tasksNow(rows.length), changes);
-  return property;
+  return { property, changes };
 }
 
 const tasksNow = (rows: number) =>
@@ -94,7 +110,10 @@ const tasksNow = (rows: number) =>
 const noTasks = (rows: number) =>
   rows === 1 ? "Its row is no longer a Task." : `Its ${rows} rows are no longer Tasks.`;
 
-/** Another name, what a Pages Property may link to, or how a Number looks. */
+/**
+ * Another name, what a Pages Property may link to, how a number looks, or a Formula's
+ * line by ids. Null when that failed, which it says.
+ */
 export async function changeProperty(
   queryClient: QueryClient,
   databaseId: string,
@@ -105,8 +124,11 @@ export async function changeProperty(
     single?: boolean;
     look?: NumberLook | null;
     decimals?: number | null;
+    formula?: string;
   },
-): Promise<void> {
+  /** What the person loses when it fails. */
+  lost = "",
+): Promise<{ changes: number[] } | null> {
   const changing = new MutationObserver(
     queryClient,
     orpc.database.changeProperty.mutationOptions(atOnce),
@@ -115,7 +137,7 @@ export async function changeProperty(
   const settings = Object.fromEntries(
     Object.entries(to).map(([field, value]) => [field, value ?? undefined]),
   );
-  await aheadOf(
+  return await aheadOf(
     queryClient,
     {
       databaseId,
@@ -124,10 +146,30 @@ export async function changeProperty(
     () => changing.mutate({ databaseId, propertyId: property.id, ...to }),
     to.name !== undefined
       ? `rename ${property.name}`
-      : property.type === "number"
-        ? `change how ${property.name} looks`
-        : `change what ${property.name} links to`,
+      : to.formula !== undefined
+        ? `change the Formula of ${property.name}`
+        : property.type === "pages"
+          ? `change what ${property.name} links to`
+          : `change how ${property.name} looks`,
+    lost,
   );
+}
+
+/** What to say when a line that works can't be kept. */
+export const lostLine = ({ line }: Pick<Formula, "line">) => `“${line}” wasn't kept. `;
+
+/** Another line for a Formula; a line says so and offers Undo. */
+export async function changeFormula(
+  queryClient: QueryClient,
+  databaseId: string,
+  property: Property,
+  formula: Formula,
+): Promise<void> {
+  const to = { formula: formula.stored };
+  const lost = lostLine(formula);
+  const answer = await changeProperty(queryClient, databaseId, property, to, lost);
+  if (!answer || answer.changes.length === 0) return;
+  did(queryClient, `Changed the Formula of ${property.name}.`, answer.changes);
 }
 
 /**

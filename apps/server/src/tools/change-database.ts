@@ -15,7 +15,14 @@ import {
   type PropertyType,
   type RowValues,
 } from "@loom/contract";
-import { asLine, optionNamed, propertiesOf, sameValue, typeNames } from "@loom/databases";
+import {
+  asLine,
+  optionNamed,
+  propertiesOf,
+  sameValue,
+  shownType,
+  typeNames,
+} from "@loom/databases";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import {
   addOptionTo,
@@ -28,6 +35,7 @@ import {
 } from "../databases/databases.ts";
 import { changeView } from "./change-views.ts";
 import { asContent } from "./content.ts";
+import { formulaGiven, howFormulas } from "./formula-lines.ts";
 import {
   databaseSeen,
   noSuchOption,
@@ -47,8 +55,7 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description:
-      "Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, sets how a Number looks, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, and says which of its Templates every new row starts from. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit.",
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, and says which of its Templates every new row starts from. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
     run: ({ database: address, add = [], change = [], views = [], newRowsFrom }) => {
       const page = part("The Database", () => sight.pageToChange(address));
@@ -76,7 +83,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
             changeProperty(told, property, asked, tools);
           }
           for (const [index, given] of add.entries()) {
-            const beside = propertiesOf(pages.setup(page.id));
+            const beside = databases.named(page.id, pages.setup(page.id));
             const property = propertyGiven(given, `New Property ${index + 1}`, beside, sight);
             told.run(() => {
               const added = addTo(told.pages, page.id, property);
@@ -87,7 +94,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
               showIn(told.pages, page.id, view.id, added);
             });
           }
-          for (const asked of views) changeView(told, asked, knows);
+          for (const asked of views) changeView(told, asked, knows, databases);
           if (isAboutRows) {
             if (pages.setup(page.id).everyTemplate !== knows.everyTemplate) {
               throw new ToolRefusal(
@@ -104,6 +111,8 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       rowsFollow(tools, page, setup, before);
       wroteOn([page.id]);
       const seen = sight.pages();
+      // Of its rows nothing is told here.
+      const worked = databases.workedOut(page.id, { sees: () => false })!;
       const answer = answered(
         did.length === 0 ? "It was so already." : "Changed.",
         [{ page, change: { type: "setup", did } }],
@@ -111,7 +120,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       );
       return {
         ...answer,
-        text: `${answer.text}\n${asContent(`${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}${templatesForAgent(setup, page, seen)}`)}`,
+        text: `${answer.text}\n${asContent(`${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}`)}`,
       };
     },
   });
@@ -151,6 +160,7 @@ function changeProperty(
     delete: goes,
     linksTo,
     choices = [],
+    formula: line,
     ...settings
   }: AskedOfProperty,
   { sight, databases }: SessionTools,
@@ -173,7 +183,20 @@ function changeProperty(
     });
   }
   const to = linksTo ? databaseSeen(linksTo, sight).id : linksTo;
-  told.run(() => changeSettings(pages, databaseId, id, { linksTo: to, ...settings }));
+  const formula =
+    line === undefined
+      ? undefined
+      : formulaGiven(line, "`formula`", databases.named(databaseId, pages.setup(databaseId)), id)
+          .formula;
+  told.run(() => {
+    changeSettings(pages, databaseId, id, { linksTo: to, ...settings, formula });
+    const now = databases.gives(databaseId, pages.setup(databaseId)).properties;
+    const gives = shownType(now.find((each) => each.id === id)!);
+    // Another kind of value would never show it.
+    if ((settings.look || settings.decimals != null) && gives !== "number") {
+      throw new ToolRefusal("`look` and `decimals` are for a Number, or a Formula that gives one.");
+    }
+  });
   for (const asked of choices) changeOption(told, id, asked);
 }
 

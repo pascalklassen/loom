@@ -1,7 +1,8 @@
 // A Database, live from the server: how it is set up and what its rows hold, with
 // what this window just changed shown before the server has answered. Which Pages
 // are its rows, their titles and their order are in the list of Pages
-// (`rowsIn`). What the person changes about its Properties is in property-changes.ts,
+// (`rowsIn`). What its Formulas give is worked out here whenever it is looked at, and
+// never kept with what the server told. What the person changes about its Properties is in property-changes.ts,
 // about its Views in view-changes.ts.
 // Nothing here knows what day it is but by `useToday`.
 
@@ -19,13 +20,13 @@ import {
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
-import { valueInWords, type GivenValues } from "@loom/databases";
+import { valueInWords, workedOut, type GivenValues, type WorkedOut } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
-import { pagesQuery, showMoved } from "../pages/pages-query.ts";
+import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { whyFailed } from "../rpc/connection.ts";
 import { rowGoes } from "../trash/deleting.ts";
@@ -74,24 +75,39 @@ interface Ahead {
 }
 const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
-export interface OpenDatabase {
-  setup: DatabaseSetup;
-  /** What a row holds, by Property. */
-  valuesOf: (rowId: string) => RowValues;
-}
+/** A Database with what each row holds, by Property, and what its Formulas give for it. */
+export type OpenDatabase = WorkedOut<DatabaseSetup>;
 
-/** A Database as this window shows it; undefined until it is known. */
+/** A Database as this window shows it; undefined until it is known, and what day it is. */
 export function useDatabase(databaseId: string): OpenDatabase | undefined {
   const { data } = useQuery(databaseQuery(databaseId));
   const { changes } = useAhead();
+  const today = useToday();
+  const known = useMemo(
+    () =>
+      data &&
+      changes
+        .filter((each) => each.databaseId === databaseId)
+        .reduce((so, { apply }) => apply(so), data),
+    [data, changes, databaseId],
+  );
+  // Only Formulas read what the other Pages are.
+  const reads = known?.setup.properties.some(({ type }) => type === "formula") ?? false;
+  const all = usePages();
+  const pages = reads ? all : undefined;
   return useMemo(() => {
-    if (!data) return undefined;
-    const { setup, rows } = changes
-      .filter((each) => each.databaseId === databaseId)
-      .reduce((known, { apply }) => apply(known), data);
-    const values = new Map(rows.map(({ page, values: held }) => [page, held]));
-    return { setup, valuesOf: (rowId) => values.get(rowId) ?? {} };
-  }, [data, changes, databaseId]);
+    if (!known || !today) return undefined;
+    const values = new Map(known.rows.map(({ page, values: held }) => [page, held]));
+    const own = pages?.find(({ id }) => id === databaseId);
+    return workedOut({
+      id: databaseId,
+      name: own ? pageTitle(own) : "",
+      setup: known.setup,
+      valuesOf: (rowId) => values.get(rowId) ?? {},
+      pages: () => pages ?? [],
+      today,
+    });
+  }, [known, pages, today, databaseId]);
 }
 
 /**
@@ -283,7 +299,7 @@ async function takeBackMaking(
 ): Promise<void> {
   const back = await takeBack(queryClient, changes);
   if (back === null) return;
-  if (back.length === 0) showAs(queryClient, pageId, false);
+  if (back) showAs(queryClient, pageId, false);
   else toast("It stays a Database", { description: "It has Properties by now." });
 }
 

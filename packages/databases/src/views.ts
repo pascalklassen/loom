@@ -26,7 +26,8 @@ import { addDays } from "./days.ts";
 import { sameName } from "./names.ts";
 import { hasOptions, heldValue, optionOf, optionsOf, partNames, settled } from "./options.ts";
 import { placedAmong } from "./order.ts";
-import { valueInWords } from "./values.ts";
+import type { Gives } from "./formulas.ts";
+import { shownType, valueInWords } from "./values.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
 type Views = Pick<DatabaseSetup, "views">;
@@ -47,6 +48,8 @@ export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
   // A Task always has one.
   status: ["is", "not"],
   pages: ["empty", "filled"],
+  // One that works is asked as what it gives (`shownType`).
+  formula: [],
 };
 
 /** The Page a View in a text stands in; one with its Database has none. */
@@ -89,10 +92,14 @@ export function conditionValueInWords(
 const propertyIn = ({ properties }: Properties, id: string): Property | undefined =>
   properties.find((each) => each.id === id);
 
+/** Whether a View can ask anything of a Property: not of a Formula that doesn't work now. */
+export const isAskable = (property: Property): boolean => testsFor[shownType(property)].length > 0;
+
 /** What the first condition on a Property asks, until the person says otherwise. */
 export function newCondition(property: Property, inPage = false): ViewCondition {
   const [first] = optionsOf(property);
-  const tests = inPage ? testsInPage(property.type) : testsFor[property.type];
+  const type = shownType(property);
+  const tests = inPage ? testsInPage(type) : testsFor[type];
   const test = tests.find((each) => first || !asksForValue(each))!;
   return {
     property: property.id,
@@ -109,7 +116,9 @@ export function conditionTrouble(
   { test, value }: Pick<ViewCondition, "test" | "value">,
 ): string | null {
   if (!property) return noProperty;
-  if (!testsInPage(property.type).includes(test)) return `That can't be asked of ${property.name}.`;
+  if (!testsInPage(shownType(property)).includes(test)) {
+    return `That can't be asked of ${property.name}.`;
+  }
   if (!asksForValue(test)) return null;
   const known = isPart(value)
     ? property.type === "status"
@@ -126,17 +135,21 @@ export function skippedBecause(
   if (!property || property.deleted) {
     return { name: property?.name ?? "Its Property", why: "was deleted, so this is skipped" };
   }
-  if (!("test" in asked)) {
-    return isSortable(property) ? null : { name: property.name, why: noFit };
-  }
-  if (conditionTrouble(property, asked) !== null) return { name: property.name, why: noFit };
+  const noFit = { name: property.name, why: noFitOf(property) };
+  if (!("test" in asked)) return isSortable(property) ? null : noFit;
+  if (conditionTrouble(property, asked) !== null) return noFit;
   if (asksForValue(asked.test) && !isPart(asked.value) && !optionOf(property, asked.value)) {
     const value = conditionValueInWords(property, asked.value);
     return { name: property.name, why: `asks for “${value}”, which was deleted, so it is skipped` };
   }
   return null;
 }
-const noFit = "is of another type now, so this is skipped";
+const noFitOf = (property: Property): string => {
+  if (property.type !== "formula") return "is of another type now, so this is skipped";
+  return isAskable(property)
+    ? "gives something else now, so this is skipped"
+    : "doesn't work now, so this is skipped";
+};
 
 /** The conditions that count: none of a deleted Property or value. */
 export const conditionsOf = (
@@ -196,12 +209,13 @@ function fitsIn({ setup, view, ...at }: Omit<Viewed, "valuesOf">): (values: RowV
 
 // -- sorting
 
-/** Of Pages there may be several, whose titles say nothing about the row. */
-export const isSortable = ({ type }: Pick<Property, "type">): boolean => type !== "pages";
+/** Of Pages there may be several, whose titles say nothing about the row; a Formula has to work. */
+export const isSortable = (property: Pick<Property, "type"> & Gives): boolean =>
+  !["pages", "formula"].includes(shownType(property));
 
 /** What the two ways to sort by a Property are called: as it is, and the other way round. */
-export function sortWays({ type }: Pick<Property, "type">): readonly [string, string] {
-  switch (type) {
+export function sortWays(property: Pick<Property, "type"> & Gives): readonly [string, string] {
+  switch (shownType(property)) {
     case "choice":
     case "tags":
     case "status":
@@ -226,7 +240,11 @@ const words = new Intl.Collator("en-GB", { numeric: true, sensitivity: "base" })
 
 /** What a row's value sorts by, null for an empty one. */
 function sortKey(property: Property): (held?: StoredValue | null) => string | number | null {
-  if (property.type === "checkbox") return (held) => (held === true ? 0 : 1);
+  if (shownType(property) === "checkbox") {
+    // A Formula can be empty, or have an error; an unticked Checkbox is neither.
+    const none = property.type === "formula" ? null : 1;
+    return (held) => (held === true ? 0 : held === false ? 1 : none);
+  }
   if (hasOptions(property.type)) {
     const at = new Map(optionsOf(property).map(({ id }, index) => [id, index]));
     return (held = null) => {
@@ -324,6 +342,7 @@ export function valuesOfNew(
   if (view.match === "any" && conditions.length > 1) return {};
   const values: RowValues = {};
   for (const { property: id, test, value } of conditions) {
+    if (propertyIn(setup, id)!.type === "formula") continue;
     if (test === "ticked") values[id] = true;
     if (test === "today") values[id] = today;
     if (test === "this-page" && page) {
@@ -358,7 +377,7 @@ export function valuesOverTemplate(
   if (view.match === "any" && conditions.length > 1) return given;
   for (const [id, value] of Object.entries(held)) {
     const property = propertyIn(setup, id);
-    if (!property || id in given) continue;
+    if (!property || property.type === "formula" || id in given) continue;
     const fit = (having: StoredValue | null) =>
       conditions.every((each) => each.property !== id || holds(property, each, having, at));
     const at = { today, page };

@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
+import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { workspaceId } from "./workspace.ts";
@@ -31,7 +32,7 @@ export type PageSpot = z.infer<typeof pageSpot>;
 /** One emoji. */
 export const pageIcon = z
   .string()
-  .max(64)
+  .max(maxPageIcon)
   .regex(/^\p{RGI_Emoji}$/v, { error: "An icon is one emoji" });
 
 /** A Page as lists show it, without its text. */
@@ -52,8 +53,6 @@ export type Page = z.infer<typeof page>;
 export function pageTitle({ title }: Pick<Page, "title">): string {
   return title.trim() || "Untitled";
 }
-
-export const maxPageTitle = 1000;
 
 /** Who made a change to a Page: the person, a Session, or Loom itself. */
 export const pageAuthor = z.discriminatedUnion("kind", [

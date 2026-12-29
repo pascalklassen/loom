@@ -18,6 +18,7 @@ import { useSending } from "../src/attachments/sending.ts";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
 import { useCodeSearches } from "../src/files/code-search-store.ts";
+import { useShownRows } from "../src/databases/shown-rows.ts";
 import { useDrafts } from "../src/files/drafts.ts";
 import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
@@ -103,6 +104,7 @@ export default definePreview({
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });
+      useShownRows.setState({ most: {}, aside: {} });
     },
   ],
   decorators: [

@@ -81,11 +81,11 @@ A Page the person names in a message to an agent. It lets that Session see and c
 _Avoid_: link (for a Mention: a link is part of a Page's body)
 
 **Database**:
-A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page.
+A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page. It has no body of its own; a Page without one can be made a Database, and the Pages in it are then its rows.
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in; Loom fills in a Formula. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:

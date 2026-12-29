@@ -195,6 +195,7 @@ export const ANewChatFromARow = meta.story({
     const menu = within(await within(document.body).findByRole("menu"));
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "New Page",
+      "New Database",
       "New chat",
     ]);
     await userEvent.click(menu.getByRole("menuitem", { name: "New chat" }));
@@ -338,6 +339,7 @@ export const AWorkspacesMenu = meta.story({
     );
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "New Page",
+      "New Database",
       "New chat",
       `Move up${formatChord("Alt+ArrowUp", detectPlatform())}`,
       `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
@@ -371,12 +373,13 @@ export const AProjectsMenus = meta.story({
         .map((item) => item.textContent);
     nav.getByRole("link", { name: "loom-reimagined" }).focus();
     await userEvent.click(nav.getByRole("button", { name: "New in loom-reimagined" }));
-    await expect(await items()).toEqual(["New Page", "New chat", "New Workspace"]);
+    await expect(await items()).toEqual(["New Page", "New Database", "New chat", "New Workspace"]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     await userEvent.click(nav.getByRole("button", { name: "loom-reimagined actions" }));
     await expect(await items()).toEqual([
       "New Page",
+      "New Database",
       "New chat",
       "New Workspace",
       `Move upIt's at the top.${formatChord("Alt+ArrowUp", detectPlatform())}`,

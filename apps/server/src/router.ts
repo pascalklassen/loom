@@ -2,15 +2,18 @@
 // from `base`, whose middleware enforces the procedure's caller kinds and
 // turns domain errors into the wire's.
 
-import { implement, ORPCError } from "@orpc/server";
+import { randomUUID } from "node:crypto";
+import { implement, ORPCError, type Router } from "@orpc/server";
 import {
   callerAllowed,
   contract,
   contractVersion,
   type CallerKind,
   type CheckoutRef,
+  type Contract,
   type Session,
 } from "@loom/contract";
+import { newSetup } from "@loom/databases";
 import type { Attachments } from "./attachments/attachments.ts";
 import type { PictureFetcher } from "./attachments/fetch-picture.ts";
 import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
@@ -20,6 +23,7 @@ import type { Devices } from "./devices/devices.ts";
 import type { Notifier } from "./notifications/notifier.ts";
 import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
+import type { Databases } from "./databases/databases.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { Uploads } from "./files/uploads.ts";
@@ -33,6 +37,7 @@ import type { Themes } from "./themes/themes.ts";
 import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
+import type { Today } from "./today.ts";
 import type { Trash } from "./trash/trash.ts";
 import type { TurnUndo } from "./undo/turn-undo.ts";
 
@@ -51,6 +56,7 @@ export interface RpcContext {
 
 export interface RouterDeps {
   ticker: Ticker;
+  today: Today;
   projects: Projects;
   sessions: Sessions;
   settings: SettingsStore;
@@ -60,6 +66,7 @@ export interface RouterDeps {
   sources: CreateFromSearch;
   layouts: Layouts;
   pages: Pages;
+  databases: Databases;
   search: Search;
   trash: Trash;
   undo: TurnUndo;
@@ -134,6 +141,7 @@ const personOf = (
 
 export function createRouter({
   ticker,
+  today,
   projects,
   sessions,
   settings,
@@ -142,6 +150,7 @@ export function createRouter({
   sources,
   layouts,
   pages,
+  databases,
   search,
   trash,
   undo,
@@ -158,10 +167,13 @@ export function createRouter({
   credentials,
   linkOrigin,
   startedAt,
-}: RouterDeps) {
+}: RouterDeps): Router<Contract, RpcContext> {
   return base.router({
     system: {
       health: health(startedAt),
+      today: base.system.today.handler(({ lastEventId, signal }) =>
+        today.stream.follow(lastEventId, signal),
+      ),
       ticks: base.system.ticks.handler(({ input, lastEventId, signal }) =>
         ticker.stream(input.rate).follow(lastEventId, signal),
       ),
@@ -286,8 +298,11 @@ export function createRouter({
       list: base.page.list.handler(({ lastEventId, signal }) =>
         pages.live.follow(lastEventId, signal),
       ),
-      create: base.page.create.handler(({ input, context }) =>
-        pages.create(input, personOf(context)),
+      create: base.page.create.handler(({ input: { database, ...page }, context }) =>
+        pages.create(
+          { ...page, ...(database ? { setup: newSetup([], randomUUID) } : {}) },
+          personOf(context),
+        ),
       ),
       subscribe: base.page.subscribe.handler(({ input, lastEventId, signal }) =>
         pages.follow(input.pageId, lastEventId, signal),
@@ -318,6 +333,26 @@ export function createRouter({
       ),
       restore: base.page.restore.handler(({ input, context }) =>
         pages.restore(input.pageId, input.versionId, personOf(context)),
+      ),
+    },
+    database: {
+      subscribe: base.database.subscribe.handler(({ input, lastEventId, signal }) =>
+        databases.follow(input.databaseId, lastEventId, signal),
+      ),
+      make: base.database.make.handler(({ input, context }) =>
+        databases.make(input.pageId, personOf(context)),
+      ),
+      addProperty: base.database.addProperty.handler(({ input, context }) =>
+        databases.addProperty(input, personOf(context)),
+      ),
+      changeProperty: base.database.changeProperty.handler(({ input, context }) =>
+        databases.changeProperty(input, personOf(context)),
+      ),
+      setValues: base.database.setValues.handler(({ input, context }) =>
+        databases.setValues(input.rows, personOf(context)),
+      ),
+      takeBack: base.database.takeBack.handler(({ input, context }) =>
+        databases.takeBack(input.changes, personOf(context)),
       ),
     },
     trash: {
@@ -465,5 +500,3 @@ function checkoutOf({ toolSet, workspaceId, projectId }: Session): CheckoutRef |
   if (toolSet !== "everything") return null;
   return workspaceId ? { workspaceId } : { projectId };
 }
-
-export type LoomRouter = ReturnType<typeof createRouter>;

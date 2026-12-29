@@ -158,7 +158,11 @@ function placesFor(
     (held.get(pageHolder(place)) ?? []).flatMap((each) => {
       const key = step.page(each.id);
       const inside = insideOf(each);
-      return [...placeAt(key, way, inside), ...pagesAt(inside, [...way, key])];
+      // A Database takes a Page as a row; into its rows one goes from their own pages.
+      return [
+        ...placeAt(key, way, inside),
+        ...(each.database ? [] : pagesAt(inside, [...way, key])),
+      ];
     });
   return projects
     .toSorted((a, b) => Number(b.id === page.projectId) - Number(a.id === page.projectId))

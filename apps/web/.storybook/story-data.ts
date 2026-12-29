@@ -12,11 +12,14 @@ import {
   type KeptBackup,
   type Page,
   type PagePlace,
+  type Property,
+  type PropertyType,
   type Restored,
   type Settings,
   type SettingsPatch,
   type TrashEntry,
 } from "@loom/contract";
+import { freeName, typeNames } from "@loom/databases";
 import {
   hashKey,
   MutationCache,
@@ -28,6 +31,8 @@ import {
 import { backupsQuery } from "../src/backups/backups-query.ts";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
+import { databaseQuery } from "../src/databases/database-query.ts";
+import { seedNewDatabase, seedToday } from "../src/databases/database-samples.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { samplePage } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
@@ -160,12 +165,48 @@ const answers = new Map<string, Answer>(
       [
         orpc.page.create.mutationKey(),
         (client, input) => {
-          const { title = "", ...place } = input as PagePlace & { title?: string };
+          const {
+            title = "",
+            database = false,
+            ...place
+          } = input as PagePlace & { title?: string; database?: true };
           const pages = client.getQueryData<Page[]>(pagesQuery.queryKey) ?? [];
           const position = positionOnTop(pagesIn(pages, place));
-          return samplePage(crypto.randomUUID(), title, 0, { ...place, position });
+          const page = samplePage(crypto.randomUUID(), title, 0, { ...place, position, database });
+          if (database) seedNewDatabase(client, page.id);
+          return page;
         },
       ],
+      // Databases: what changes in one shows before it is answered, or once it is.
+      [
+        orpc.database.make.mutationKey(),
+        (client, input) => {
+          seedNewDatabase(client, (input as { pageId: string }).pageId);
+          return { changes: [1] };
+        },
+      ],
+      [orpc.database.takeBack.mutationKey(), () => ({ changes: [2], left: [] })],
+      [
+        orpc.database.addProperty.mutationKey(),
+        (client, input) => {
+          const { databaseId, name, type } = input as {
+            databaseId: string;
+            name?: string;
+            type: PropertyType;
+          };
+          const known = client.getQueryData(databaseQuery(databaseId).queryKey)!.setup.properties;
+          const property: Property = {
+            id: crypto.randomUUID(),
+            position: known.length + 10,
+            name: name ?? freeName(typeNames[type], known),
+            type,
+            deleted: false,
+          };
+          return { changes: [3], property };
+        },
+      ],
+      [orpc.database.changeProperty.mutationKey(), () => ({ changes: [4] })],
+      [orpc.database.setValues.mutationKey(), () => ({ changes: [5] })],
       // What these change shows before they are answered.
       [orpc.page.move.mutationKey(), () => undefined],
       [
@@ -248,6 +289,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(pagesQuery.queryKey, []);
   queryClient.setQueryData(trashQuery.queryKey, []);
+  seedToday(queryClient);
   queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);
   queryClient.setQueryData(orpc.backup.list.queryKey(), {
     backups: sampleKeptBackups,

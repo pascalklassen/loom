@@ -3,22 +3,27 @@
 // (docs/adr/0008-pages-live-in-looms-database.md). Kept in memory alone, so that
 // after a restart, or once Loom is taken back to a backup, it reads a Page again.
 
-import type { Page } from "@loom/contract";
+import type { Page, StoredValue } from "@loom/contract";
 import { attachmentOf } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
+
+/** What a row holds, by Property, null for empty; one it wasn't told is missing. */
+export type KnownValues = ReadonlyMap<string, StoredValue | null>;
 
 export interface KnownPage {
   title: string;
   /** Null while it has seen only its title, in a list. */
   text: Node | null;
+  /** Of a row, as far as it was told; absent for any other Page. */
+  values?: KnownValues | undefined;
 }
 
 /** What one Session's agent knows. */
 export interface Known {
   get(pageId: string): KnownPage | undefined;
   set(pageId: string, known: KnownPage): void;
-  /** A list named the Page. */
-  saw(page: Page): void;
+  /** A list named the Page, and with a row what it holds. */
+  saw(page: Page, values?: KnownValues): void;
   /** Whether it saw this Attachment in a Page, or brought it in: it may put it into another one. */
   hasSeen(attachmentId: string): boolean;
   brought(attachmentId: string): void;
@@ -47,7 +52,8 @@ export class KnownPages {
     return {
       get,
       set,
-      saw: ({ id, title }) => set(id, { title, text: get(id)?.text ?? null }),
+      saw: ({ id, title }, values = get(id)?.values) =>
+        set(id, { title, text: get(id)?.text ?? null, values }),
       hasSeen: (attachmentId) => this.#seen.get(key(sessionId, attachmentId)) !== undefined,
       brought,
     };

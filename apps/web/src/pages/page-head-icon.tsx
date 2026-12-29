@@ -2,15 +2,18 @@
 
 import { Button } from "@loom/ui/components/button";
 import { Popover, PopoverTrigger } from "@loom/ui/components/popover";
-import { FileText } from "lucide-react";
+import { Database, FileText } from "lucide-react";
 import { useState } from "react";
 import { EmojiPanel } from "./emoji-panel.tsx";
 
 export function PageHeadIcon({
   icon,
+  database,
   onPick,
 }: {
   icon: string | null;
+  /** A Database has a sign of its own. */
+  database: boolean;
   onPick: (icon: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -28,7 +31,7 @@ export function PageHeadIcon({
           title="Change the icon"
           className="-ml-2 self-start"
         >
-          {icon ?? <FileText />}
+          {icon ?? (database ? <Database /> : <FileText />)}
         </Button>
       </PopoverTrigger>
       <EmojiPanel onPick={pick} onRemove={icon === null ? undefined : () => pick(null)} />

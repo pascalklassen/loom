@@ -1,20 +1,38 @@
-// Search's index of texts, in loom.db (migration 0023): what each Page says, in the
-// transaction that saves it, and what the person and Claude say in a chat, as the
-// Transcript is written. A PDF is indexed once, by itself (attachment-texts.ts), and
-// found through the Pages that hold it: `page_attachments` says which do. What
-// neither saw, such as everything from before Loom had an index, is found by how far
-// each source got, and indexed as the server starts.
+// Search's index of texts, in loom.db (migration 0023): what each Page says and
+// holds, in the transaction that saves it, and what the person and Claude say in a
+// chat, as the Transcript is written. A PDF is indexed once, by itself
+// (attachment-texts.ts), and found through the Pages that hold it: `page_attachments`
+// says which do. What neither saw, such as everything from before Loom had an index, is
+// found by how far each source got, and indexed as the server starts.
 
 import { setImmediate } from "node:timers/promises";
 import type { Node } from "@tiptap/pm/model";
 import { fold, pageTitle, plainText, textKeys, type FindableTexts } from "@loom/contract";
 import { attachmentOf, pageText, readPage } from "@loom/pages";
+import { valuesToFind } from "../databases/database-table.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 
 /** A source has this many rows at most: they are its number times this, and up. */
 const rowsEach = 2 ** 20;
 /** In so many parts of a PDF is the line looked for that shows in Search. */
 const partsLookedAt = 5;
+
+/**
+ * Puts what a Page holds as a row into the index, in a row of its own there, so
+ * that its text needn't be read for it. A Page that isn't indexed yet will be with it.
+ */
+export function indexValues(tx: WriteTransaction, pageId: string): void {
+  const source = tx.get<{ number: number }>(
+    "SELECT number FROM search_sources WHERE key = ?",
+    textKeys.page(pageId),
+  );
+  if (!source) return;
+  const values = valuesToFind(tx, pageId, { typed: true });
+  const row = source.number * rowsEach + 1;
+  tx.run("DELETE FROM search_index WHERE rowid = ?", row);
+  if (values.length === 0) return;
+  tx.run("INSERT INTO search_index (rowid, text) VALUES (?, ?)", row, fold(values.join("\n")));
+}
 
 /**
  * Puts a Page's text into the index, in place of what it said before. The names its
@@ -301,7 +319,9 @@ export class SearchIndex implements FindableTexts {
 
 function indexKeptPage(tx: WriteTransaction, pageId: string): void {
   const kept = tx.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
-  if (kept) indexPage(tx, pageId, readable(kept.doc));
+  if (!kept) return;
+  indexPage(tx, pageId, readable(kept.doc));
+  indexValues(tx, pageId);
 }
 
 /** A kept Page's document; null for one from a newer Loom, which has blocks this one doesn't know. */

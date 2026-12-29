@@ -93,7 +93,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
       add: {
         label: `New in ${project.name}`,
         items: [
-          newPageItem(router, place),
+          ...newPageItems(router, place),
           {
             label: "New chat",
             run: () => void router.navigate(newChatLink({ projectId: project.id })),
@@ -172,7 +172,7 @@ function workspaceNode(
     add: {
       label: `New in ${workspace.title}`,
       items: [
-        newPageItem(router, place),
+        ...newPageItems(router, place),
         {
           label: "New chat",
           run: () => void router.navigate(newChatLink(checkout)),
@@ -206,7 +206,12 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
     const into = takesPageInto(router, inside);
     return {
       ...thingOf(step.page(page.id), known)!,
-      add: { label: `New in ${pageTitle(page)}`, items: [newPageItem(router, inside)] },
+      add: {
+        label: `New in ${pageTitle(page)}`,
+        items: page.database
+          ? [{ label: "New row", run: () => void newPage(router, inside) }]
+          : newPageItems(router, inside),
+      },
       order: {
         group: draggedPages,
         up: beside(page, pages[index - 1], "before"),
@@ -220,7 +225,8 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
         if (!dragged || pagesUnder(known.pages, dragged.id).includes(page)) return undefined;
         return spot === "into" ? into(key, spot) : beside(dragged, page, spot);
       },
-      children: pageNodes(router, inside, known, held),
+      // A Database's rows show on its page alone.
+      children: page.database ? [] : pageNodes(router, inside, known, held),
     };
   });
 }
@@ -236,10 +242,10 @@ const takesPageInto =
           })
       : undefined;
 
-const newPageItem = (router: AnyRouter, place: PagePlace): TreeMenuItem => ({
-  label: "New Page",
-  run: () => void newPage(router, place),
-});
+const newPageItems = (router: AnyRouter, place: PagePlace): TreeMenuItem[] => [
+  { label: "New Page", run: () => void newPage(router, place) },
+  { label: "New Database", run: () => void newPage(router, place, { database: true }) },
+];
 
 const deletePageItem = (router: AnyRouter, page: Page): TreeMenuItem => ({
   label: "Delete",

@@ -18,12 +18,12 @@ import {
   movePage,
   pagesAbove,
   pagesByHolder,
-  pagesIn,
   pageTitle,
   pagesUnder,
   placeOfTarget,
   positionOnTop,
   workspaceStateFacts,
+  type DatabaseSetup,
   type LeftAlone,
   type MoveTarget,
   type OpenedVersion,
@@ -34,6 +34,8 @@ import {
   type PageSnapshot,
   type PageTarget,
   type PageVersion,
+  type RowValues,
+  type StoredValue,
   type Workspace,
 } from "@loom/contract";
 import {
@@ -48,13 +50,26 @@ import {
   type PageDoc,
   type PageMigration,
 } from "@loom/pages";
+import { fittingValue, typeNames } from "@loom/databases";
 import type { Database, WriteTransaction } from "../db/database.ts";
+import {
+  changeSetup,
+  noSuchProperty,
+  pageIsDatabase,
+  propertyOf,
+  putSetup,
+  putValue,
+  setupOf,
+  valueOf,
+  valuesOf,
+  type SetupChange,
+} from "../databases/database-table.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import { pageInTrash, putInTrash, takeFromTrash, type Deletion } from "../trash/trash-table.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
 import { PageError } from "./page-error.ts";
-import { PageHistory, type MadeBy } from "./page-history.ts";
+import { PageHistory, type MadeBy, type PageAsKept } from "./page-history.ts";
 import { othersWrote, pageTakenBack } from "./page-undo.ts";
 import { saveSteps } from "./save-steps.ts";
 
@@ -84,14 +99,22 @@ interface PageRow {
   links_to: string;
   /** The entry of the Trash it went with; null for one that is there with its Project alone. */
   trashed_with: string | null;
+  /** 1 for a Database. */
+  database: number;
 }
+
+/** The same with what is kept elsewhere. */
+type KeptRow = PageRow & Pick<PageAsKept, "values" | "setup">;
+
+/** A single change as far as it says whose it is. */
+type KeptChange = { id: number; turn: string | null };
 
 type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 
 const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
   WHERE from_page = pages.id) AS links_to`;
 const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
-  trashed_with, ${linkedIds}`;
+  trashed_with, ${linkedIds}, ${pageIsDatabase} AS database`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -101,6 +124,7 @@ const fromRow = (row: ListedRow): Page => ({
   position: row.position,
   title: row.title,
   icon: row.icon,
+  database: row.database === 1,
   linksTo: JSON.parse(row.links_to) as string[],
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -116,6 +140,8 @@ export interface ChangedBy extends MadeBy {
 /** What to change: the text by steps on its newest version, or what is beside it. */
 export type Edit =
   | { type: "steps"; steps: readonly Step[] }
+  | { type: "value"; property: string; value: StoredValue | null }
+  | SetupChange
   | { type: "title"; title: string }
   | { type: "icon"; icon: string | null }
   | { type: "moved"; to: MoveTarget };
@@ -123,7 +149,8 @@ export type Edit =
 /** A change as it was saved, and what the Page is after it. */
 interface Saved {
   page: Page;
-  doc: Node;
+  /** The text, where it is another now. */
+  doc?: Node;
   version: number;
   change: PageChange;
   /** Whether the history lists other Versions with it. */
@@ -150,6 +177,10 @@ type NewPage = PagePlace & {
   title?: string | undefined;
   icon?: string | null | undefined;
   doc?: Node | undefined;
+  /** For a Database: how it is set up. */
+  setup?: DatabaseSetup | undefined;
+  /** For a row: what it holds. */
+  values?: Readonly<Record<string, StoredValue | null>> | undefined;
 };
 
 /** The changes to Pages that are made together, by one author (`Pages.together`). */
@@ -159,12 +190,30 @@ export interface TogetherPages {
   retitle(pageId: string, title: string): void;
   setIcon(pageId: string, icon: string | null): void;
   move(pageId: string, to: PageTarget): void;
+  /** Has a row hold this for a Property; nothing changes when it does already. */
+  setValue(pageId: string, propertyId: string, value: StoredValue | null): void;
+  /** Changes one setting of a Database. */
+  setUp(databaseId: string, change: SetupChange): void;
+  /** How a Database is set up by now. */
+  setup(databaseId: string): DatabaseSetup;
   /**
-   * Takes back what these turns changed in each Page, and nothing anyone else did:
-   * its text and all it has beside it. Whether the Page is there at all is for
-   * whoever asks (src/undo). Answers with what was left alone in each.
+   * Takes back what these turns changed in each Page, or these single changes, and
+   * nothing anyone else did: its text and all it has beside it. Whether the Page
+   * is there at all is for whoever asks (src/undo). Answers with what was left
+   * alone in each.
    */
-  takeBack(turns: ReadonlyMap<string, ReadonlySet<string>>): Map<string, LeftAlone[]>;
+  takeBack(ours: Ours): Map<string, LeftAlone[]>;
+  /** The ids of the single changes made so far. */
+  changes(): number[];
+}
+
+/** What is to be taken back: turns, by Page, or single changes. */
+type Ours = { turns: ReadonlyMap<string, ReadonlySet<string>> } | { changes: ReadonlySet<number> };
+
+/** One change that was made to a Page, and what the Page is after all of them. */
+export interface PageChanged {
+  page: Page;
+  edit: PageEdit;
 }
 
 /** What a turn did to a Page, as far as its changes are kept. */
@@ -197,6 +246,7 @@ export class Pages {
   /** When each Page last changed, as the lists were told. */
   readonly #toldAt = new Map<string, number>();
   readonly #trashListeners = new Set<(page: Page) => void>();
+  readonly #changeListeners = new Set<(changed: readonly PageChanged[]) => void>();
 
   constructor(options: PagesOptions) {
     this.#db = options.db;
@@ -217,14 +267,14 @@ export class Pages {
     return this.#rows(`NOT ${pageInTrash}`).map(fromRow);
   }
 
+  /** One of them. */
+  find(pageId: string): Page | undefined {
+    return this.#there(pageId)[0];
+  }
+
   /** What a Page says now. */
   read(pageId: string): Node {
     return this.#docOf(this.#row(pageId));
-  }
-
-  /** Those in the Trash too: they keep their place among the others. */
-  #all(): Page[] {
-    return this.#rows("true").map(fromRow);
   }
 
   /**
@@ -245,7 +295,12 @@ export class Pages {
     this.#trashListeners.add(listener);
   }
 
-  #rows(where: string, ...params: string[]): ListedRow[] {
+  /** Calls `listener` with all the changes that were made together, once they are kept. */
+  onChanged(listener: (changed: readonly PageChanged[]) => void): void {
+    this.#changeListeners.add(listener);
+  }
+
+  #rows(where: string, ...params: (string | null)[]): ListedRow[] {
     return this.#db.all<ListedRow>(
       `SELECT ${listed} FROM pages WHERE ${where} ORDER BY created_at, rowid`,
       ...params,
@@ -259,7 +314,7 @@ export class Pages {
 
   /** Makes several changes, to one Page or many: all of them, or none when `work` throws. */
   together<T>(by: ChangedBy, work: (pages: TogetherPages) => T): T {
-    return this.#change((change, _tx, make) =>
+    return this.#change((change, _tx, make, changes) =>
       work({
         create: (page) => make(page, by).page,
         write: (pageId, steps) => {
@@ -268,29 +323,63 @@ export class Pages {
         retitle: (pageId, title) => void change(pageId, { type: "title", title }, by),
         setIcon: (pageId, icon) => void change(pageId, { type: "icon", icon }, by),
         move: (pageId, to) => void change(pageId, { type: "moved", to }, by),
-        takeBack: (turns) => this.#takeBack(turns, (pageId, edit) => change(pageId, edit, by)),
+        setValue: (pageId, property, value) => {
+          const { parentId } = fromRow(this.#row(pageId));
+          const held = this.#valueFor(parentId, property, value);
+          if (held === valueOf(this.#db, pageId, property)) return;
+          change(pageId, { type: "value", property, value: held }, by);
+        },
+        setUp: (databaseId, setting) => void change(databaseId, setting, by),
+        setup: (databaseId) => {
+          const setup = setupOf(this.#db, databaseId);
+          if (!setup) throw new PageError("not-found", `There's no Database ${databaseId}`);
+          return setup;
+        },
+        takeBack: (ours) => this.#takeBack(ours, (pageId, edit) => change(pageId, edit, by)),
+        changes,
       }),
     );
   }
 
-  #takeBack(
-    turns: ReadonlyMap<string, ReadonlySet<string>>,
-    change: (pageId: string, edit: Edit) => void,
-  ): Map<string, LeftAlone[]> {
+  /** A value as a row of this Database would hold it, which has to have the Property and fit it. */
+  #valueFor(
+    databaseId: string | null,
+    propertyId: string,
+    value: StoredValue | null,
+  ): StoredValue | null {
+    const found = propertyOf(this.#db, propertyId);
+    if (!found || found.takenBack || found.databaseId !== databaseId) throw noSuchProperty();
+    const fitting = fittingValue(found.property, value);
+    if (fitting === undefined) {
+      throw new PageError("invalid", `This isn't a ${typeNames[found.property.type]}.`);
+    }
+    return fitting;
+  }
+
+  #takeBack(ours: Ours, change: (pageId: string, edit: Edit) => void): Map<string, LeftAlone[]> {
     const left = new Map<string, LeftAlone[]>();
-    const titles = new Map(this.#all().map((page) => [page.id, pageTitle(page)]));
-    const nameOf = (id: string) => titles.get(id) ?? "Deleted Page";
+    const edits: [pageId: string, edit: Edit][] = [];
     let moves: [pageId: string, move: Edit][] = [];
-    for (const [pageId, ours] of turns) {
-      const from = this.#firstChange(pageId, ours);
-      if (from === undefined) continue;
-      const back = pageTakenBack(
-        this.#history.since(this.#readableRow(pageId), from, ours),
-        nameOf,
-      );
-      for (const edit of back.edits) change(pageId, edit);
+    for (const [pageId, { from, isOurs }] of this.#oursByPage(ours)) {
+      const back = pageTakenBack(this.#history.since(this.#readableRow(pageId), from, isOurs), {
+        titleOf: (id) => {
+          const linked = this.#db.get<{ title: string }>(
+            "SELECT title FROM pages WHERE id = ?",
+            id,
+          );
+          return linked ? pageTitle(linked) : "Deleted Page";
+        },
+        nameOf: (id) => propertyOf(this.#db, id)?.property.name ?? "",
+        properties: () => setupOf(this.#db, pageId)?.properties.map(({ id }) => id) ?? [],
+        othersFilledIn: (id) => this.#othersFilledIn(id, from, ours),
+      });
+      for (const edit of back.edits) edits.push([pageId, edit]);
       if (back.move) moves.push([pageId, back.move]);
       left.set(pageId, back.left);
+    }
+    // A value needs its Property, and a Property its Database.
+    for (const [pageId, edit] of edits.toSorted(([, a], [, b]) => turnOf(a) - turnOf(b))) {
+      change(pageId, edit);
     }
     // One Page may have to leave another before that can go into it.
     for (let count = Infinity; moves.length < count;) {
@@ -309,15 +398,49 @@ export class Pages {
     return left;
   }
 
-  /** The first change to a Page that was made in one of these turns. */
-  #firstChange(pageId: string, turns: ReadonlySet<string>): number | undefined {
-    const row = this.#db.get<{ id: number | null }>(
-      `SELECT min(id) AS id FROM page_changes
-       WHERE page_id = ? AND turn IN (SELECT value FROM json_each(?))`,
-      pageId,
-      JSON.stringify([...turns]),
+  /** The Pages with anything to take back: from which of their changes on, and which of those it is. */
+  #oursByPage(ours: Ours): Map<string, { from: number; isOurs: (change: KeptChange) => boolean }> {
+    const found = new Map<string, { from: number; isOurs: (change: KeptChange) => boolean }>();
+    if ("changes" in ours) {
+      const pages = this.#db.all<{ page_id: string; id: number }>(
+        `SELECT page_id, min(id) AS id FROM page_changes
+         WHERE id IN (SELECT value FROM json_each(?)) GROUP BY page_id ORDER BY min(id)`,
+        JSON.stringify([...ours.changes]),
+      );
+      const isOurs = ({ id }: KeptChange) => ours.changes.has(id);
+      for (const { page_id, id } of pages) found.set(page_id, { from: id, isOurs });
+      return found;
+    }
+    for (const [pageId, turns] of ours.turns) {
+      const row = this.#db.get<{ id: number | null }>(
+        `SELECT min(id) AS id FROM page_changes
+         WHERE page_id = ? AND turn IN (SELECT value FROM json_each(?))`,
+        pageId,
+        JSON.stringify([...turns]),
+      );
+      const isOurs = ({ turn }: KeptChange) => turn !== null && turns.has(turn);
+      if (row?.id) found.set(pageId, { from: row.id, isOurs });
+    }
+    return found;
+  }
+
+  /** Whether anyone else gave a row that holds something for this Property its value. */
+  #othersFilledIn(propertyId: string, from: number, ours: Ours): boolean {
+    const turns =
+      "turns" in ours ? new Set([...ours.turns.values()].flatMap((all) => [...all])) : null;
+    const filledIn = this.#db.all<KeptChange>(
+      `SELECT page_changes.id, page_changes.turn FROM property_values
+       JOIN page_changes ON page_changes.page_id = property_values.page_id AND page_changes.id >= ?2
+       WHERE property_id = ?1 AND CASE edit ->> 'type'
+         WHEN 'value' THEN edit ->> 'property' = ?1
+         WHEN 'made' THEN json_type(edit, '$.content.values."' || ?1 || '"') IS NOT NULL
+         ELSE 0 END`,
+      propertyId,
+      from,
     );
-    return row?.id ?? undefined;
+    return !filledIn.every(({ id, turn }) =>
+      turns ? turn !== null && turns.has(turn) : "changes" in ours && ours.changes.has(id),
+    );
   }
 
   /** The Pages a Session changed in a turn, but for those it only deleted, in its order. */
@@ -339,26 +462,39 @@ export class Pages {
 
   /** Whether anyone but these turns changed what a Page says, after its change `after`. */
   othersWrote(pageId: string, turns: ReadonlySet<string>, after = 0): boolean {
-    return othersWrote(this.#history.since(this.#readableRow(pageId), after + 1, turns));
+    const isOurs = ({ turn }: KeptChange) => turn !== null && turns.has(turn);
+    return othersWrote(this.#history.since(this.#readableRow(pageId), after + 1, isOurs));
   }
 
   #make(
     tx: WriteTransaction,
-    { title = "", icon = null, doc = readPage(emptyPage()), ...where }: NewPage,
+    { title = "", icon = null, doc = readPage(emptyPage()), setup, values, ...where }: NewPage,
     by: ChangedBy,
   ): Saved {
-    const place = this.#placeOf(this.list(), { in: where });
+    const place = this.#placeOf({ in: where });
     const at = this.#now();
     const page: Page = {
       ...place,
-      position: positionOnTop(pagesIn(this.#all(), place)),
+      position: positionOnTop(
+        this.#db.all<Pick<Page, "position">>(
+          `SELECT position FROM pages WHERE ${isIn(place)} ORDER BY position LIMIT 1`,
+          ...idsOf(place),
+        ),
+      ),
       id: randomUUID(),
       title,
       icon,
+      database: setup !== undefined,
       linksTo: pagesLinkedIn(doc),
       createdAt: at,
       updatedAt: at,
     };
+    if (setup && !isEmpty(doc)) throw noTextInDatabase();
+    const held: RowValues = {};
+    for (const [property, given] of Object.entries(values ?? {})) {
+      const value = this.#valueFor(place.parentId, property, given);
+      if (value !== null) held[property] = value;
+    }
     const kept = doc.toJSON() as PageDoc;
     tx.run(
       `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at)
@@ -375,7 +511,12 @@ export class Pages {
       at,
       at,
     );
-    const made = { type: "made", content: { title, icon, doc: kept } } as const;
+    if (setup) putSetup(tx, page.id, setup);
+    for (const [property, value] of Object.entries(held)) putValue(tx, page.id, property, value);
+    const made = {
+      type: "made",
+      content: { title, icon, doc: kept, ...besides(held, setup) },
+    } as const;
     const after = this.#afterSave(tx, null, page, doc, made, by, at);
     const relinked = page.linksTo.length > 0;
     return { page, doc, version: 0, ...after, relinked, along: [] };
@@ -511,12 +652,12 @@ export class Pages {
    * Trash itself. Its Project has to be there.
    */
   restoreFromTrash(pageId: string, by: ChangedBy): Page {
-    const back = this.removed().get(pageId) ?? [];
+    const back = this.#rows("trashed_with = ?", pageId);
     this.#change((change, tx) => {
       tx.run("UPDATE pages SET trashed_with = NULL WHERE trashed_with = ?", pageId);
       takeFromTrash(tx, pageId);
       const { project_id: projectId, parent_id: parentId } = this.#row(pageId);
-      if (parentId === null || this.list().some(({ id }) => id === parentId)) return;
+      if (parentId === null || this.#there(parentId).length > 0) return;
       const directly = { projectId, workspaceId: null, parentId: null };
       change(pageId, { type: "moved", to: { in: directly } }, by);
     });
@@ -594,7 +735,8 @@ export class Pages {
 
   /**
    * Makes the Page say what a Version said, as a new Version, by the smallest
-   * changes. It stays where it is, and so does what is inside it.
+   * changes. It stays where it is, and so do what is inside it, and what it holds
+   * as a row.
    */
   restore(pageId: string, versionId: number, by: ChangedBy): { restored: boolean } {
     return this.#change((change) => {
@@ -645,6 +787,8 @@ export class Pages {
       change: Changing,
       tx: WriteTransaction,
       make: (page: NewPage, by: ChangedBy) => Saved,
+      /** The ids of the changes so far. */
+      changes: () => number[],
     ) => T,
   ): T {
     const made: Saved[] = [];
@@ -657,77 +801,110 @@ export class Pages {
         (pageId, edit, by) => keep(this.#save(tx, pageId, edit, by)),
         tx,
         (page, by) => keep(this.#make(tx, page, by)),
+        () => made.map(({ change }) => change.id),
       ),
     );
     this.#db.afterWrite(() => {
-      for (const saved of made) this.#tell(saved);
+      for (const saved of made) this.#tellWatching(saved);
+      // The lists hear of each Page once, as it is after all of it.
+      for (const saved of Map.groupBy(made, ({ page }) => page.id).values()) this.#tellOf(saved);
+      const changed = made.map(({ page, change: { edit } }) => ({ page, edit }));
+      if (changed.length > 0) for (const listener of this.#changeListeners) listener(changed);
     });
     return result;
   }
 
-  #tell({ page, doc, version, change, startsVersion, relinked, along }: Saved): void {
+  #tellWatching({ page, doc, version, change }: Saved): void {
     const watched = this.#watched.get(page.id);
-    if (watched) {
-      if (watched.stream.subscriberCount > 0) watched.doc = { version, node: doc };
-      watched.stream.publish(change);
-    }
+    if (!watched) return;
+    if (doc && watched.stream.subscriberCount > 0) watched.doc = { version, node: doc };
+    watched.stream.publish(change);
+  }
+
+  /** Tells the lists of what was done to one Page. */
+  #tellOf(saved: readonly Saved[]): void {
+    const { page } = saved.at(-1)!;
     const told = this.#toldAt.get(page.id) ?? 0;
-    const isLate = page.updatedAt - told >= listEveryMs;
-    if (startsVersion || relinked || change.edit.type !== "steps" || isLate) {
-      this.#tellLists(page);
-    }
-    for (const each of along) this.#tellLists(each);
+    const showsMore = saved.some(
+      ({ change: { edit }, startsVersion, relinked }) =>
+        startsVersion || relinked || showsInLists(edit),
+    );
+    if (showsMore || page.updatedAt - told >= listEveryMs) this.#tellLists(page);
+    for (const { along } of saved) for (const each of along) this.#tellLists(each);
   }
 
   #save(tx: WriteTransaction, pageId: string, edit: Edit, by: ChangedBy): Saved {
-    const row = this.#row(pageId);
+    const row = this.#asKept(this.#row(pageId));
     // A window that had it open may still send what was typed or picked there.
-    const stillTaken = edit.type !== "moved" && (edit.type !== "icon" || by.client !== null);
+    const stillTaken =
+      edit.type === "steps" ||
+      edit.type === "title" ||
+      (edit.type === "icon" && by.client !== null);
     if (by.by.kind !== "person" || !stillTaken) this.#refuseInTrash(row);
     if (edit.type === "moved") return this.#saveMove(tx, row, edit.to, by);
-    let doc = this.#docOf(row);
-    let { version, title, icon } = row;
+    if (row.format !== this.#format) throw fromNewerLoom();
+    const page: Page = { ...fromRow(row), updatedAt: this.#now() };
+    let doc: Node | undefined;
+    let { version } = row;
     let kept: PageEdit;
-    if (edit.type === "steps") {
-      kept = {
-        type: "steps",
-        version,
-        steps: edit.steps.map((step) => step.toJSON() as { stepType: string }),
-      };
-      doc = withSteps(doc, edit.steps);
-      version += edit.steps.length;
-    } else if (edit.type === "title") {
-      kept = { type: "title", title: edit.title, before: title };
-      title = edit.title;
-    } else {
-      kept = { type: "icon", icon: edit.icon, before: icon };
-      icon = edit.icon;
+    switch (edit.type) {
+      case "steps":
+        if (row.database) throw noTextInDatabase();
+        kept = {
+          type: "steps",
+          version,
+          steps: edit.steps.map((step) => step.toJSON() as { stepType: string }),
+        };
+        doc = withSteps(this.#docOf(row), edit.steps);
+        version += edit.steps.length;
+        tx.run(
+          "UPDATE pages SET doc = ?, version = ? WHERE id = ?",
+          JSON.stringify(doc.toJSON()),
+          version,
+          pageId,
+        );
+        break;
+      case "title":
+        kept = { type: "title", title: edit.title, before: page.title };
+        page.title = edit.title;
+        break;
+      case "icon":
+        kept = { type: "icon", icon: edit.icon, before: page.icon };
+        page.icon = edit.icon;
+        break;
+      case "value": {
+        const { property, value } = edit;
+        kept = { ...edit, before: valueOf(tx, pageId, property) };
+        putValue(tx, pageId, property, value);
+        break;
+      }
+      case "setup":
+        if (edit.of === "database" && !isEmpty(this.#docOf(row))) throw noTextInDatabase();
+        kept = changeSetup(tx, pageId, edit);
+        if (edit.of === "database") page.database = edit.to !== null;
+        break;
     }
-    const before = fromRow(row);
-    const linksTo = edit.type === "steps" ? pagesLinkedIn(doc) : before.linksTo;
-    const relinked = linksTo.join() !== before.linksTo.join();
-    const page: Page = { ...before, title, icon, linksTo, updatedAt: this.#now() };
+    const linkedBefore = page.linksTo.join();
+    if (edit.type === "steps" && doc) page.linksTo = pagesLinkedIn(doc);
+    const relinked = page.linksTo.join() !== linkedBefore;
     tx.run(
-      "UPDATE pages SET title = ?, icon = ?, doc = ?, version = ?, updated_at = ? WHERE id = ?",
-      title,
-      icon,
-      JSON.stringify(doc.toJSON()),
-      version,
+      "UPDATE pages SET title = ?, icon = ?, updated_at = ? WHERE id = ?",
+      page.title,
+      page.icon,
       page.updatedAt,
       pageId,
     );
     const after = this.#afterSave(tx, row, page, doc, kept, by, page.updatedAt);
-    return { page, doc, version, ...after, relinked, along: [] };
+    return { page, ...(doc ? { doc } : {}), version, ...after, relinked, along: [] };
   }
 
   /** A Page's new place, and that of all in it. What it says stays, so its `updatedAt` does. */
-  #saveMove(tx: WriteTransaction, row: PageRow, to: MoveTarget, by: ChangedBy): Saved {
-    this.#placeOf(this.list(), to);
+  #saveMove(tx: WriteTransaction, row: KeptRow, to: MoveTarget, by: ChangedBy): Saved {
+    this.#placeOf(to);
     const [page, ...along] = this.#putInPlace(tx, row.id, to) as [Page, ...Page[]];
-    const doc = this.#docOf(row);
     const kept: PageEdit = { type: "moved", to: spotOf(page), before: spotOf(fromRow(row)) };
-    const after = this.#afterSave(tx, row, page, doc, kept, by, this.#now());
-    return { page, doc, version: row.version, ...after, relinked: false, along };
+    const after = this.#afterSave(tx, row, page, undefined, kept, by, this.#now());
+    return { page, version: row.version, ...after, relinked: false, along };
   }
 
   /**
@@ -735,7 +912,7 @@ export class Pages {
    * it goes along.
    */
   #putInPlace(tx: WriteTransaction, pageId: string, to: MoveTarget): Page[] {
-    const moved = movePage(this.#all(), pageId, to);
+    const moved = movePage(this.#around(pageId, to), pageId, to);
     if (moved === "not-found") throw new PageError("not-found", `There's no Page ${pageId}`);
     if (moved === "inside-itself") {
       throw new PageError("conflict", "A Page can't go into itself, or into a Page inside it.");
@@ -754,14 +931,38 @@ export class Pages {
   }
 
   /**
+   * All that a move looks at: the Page with what is inside it, the one it goes
+   * into or beside, and those it will stand among. Those in the Trash too: they
+   * keep their place among the others.
+   */
+  #around(pageId: string, to: MoveTarget): Page[] {
+    const named = pageNamed(to);
+    const place = placeOfTarget(this.#rows("id = ?", named).map(fromRow), to);
+    // On top only the first one there says where that is.
+    const first = "in" in to ? "ORDER BY position LIMIT 1" : "";
+    return this.#rows(
+      `id IN (
+         WITH RECURSIVE under (id) AS (
+           SELECT ? UNION SELECT pages.id FROM pages JOIN under ON pages.parent_id = under.id
+         )
+         SELECT id FROM under UNION SELECT ?
+         ${place ? `UNION SELECT * FROM (SELECT id FROM pages WHERE id != ? AND ${isIn(place)} ${first})` : ""}
+       )`,
+      pageId,
+      named,
+      ...(place ? [pageId, ...idsOf(place)] : []),
+    ).map(fromRow);
+  }
+
+  /**
    * What follows from every save, in its transaction; `before` is the Page as it
    * was, or null for a new one. Answers with the change as it is kept.
    */
   #afterSave(
     tx: WriteTransaction,
-    before: PageRow | null,
+    before: KeptRow | null,
     page: Page,
-    doc: Node,
+    doc: Node | undefined,
     edit: PageEdit,
     { by, client, nth, turn, reason }: ChangedBy,
     at: number,
@@ -808,16 +1009,25 @@ export class Pages {
   }
 
   #row(pageId: string): PageRow {
-    const row = this.#db.get<PageRow>(`SELECT *, ${linkedIds} FROM pages WHERE id = ?`, pageId);
+    const row = this.#db.get<PageRow>(
+      `SELECT *, ${linkedIds}, ${pageIsDatabase} AS database FROM pages WHERE id = ?`,
+      pageId,
+    );
     if (!row) throw new PageError("not-found", `There's no Page ${pageId}`);
     return row;
   }
 
   /** The same, once it is sure that this build can read it. */
-  #readableRow(pageId: string): PageRow {
+  #readableRow(pageId: string): KeptRow {
     const row = this.#row(pageId);
     if (row.format !== this.#format) throw fromNewerLoom();
-    return row;
+    return this.#asKept(row);
+  }
+
+  /** With all that a Version of it keeps besides. */
+  #asKept(row: PageRow): KeptRow {
+    const setup = row.database ? (setupOf(this.#db, row.id) ?? undefined) : undefined;
+    return { ...row, ...besides(valuesOf(this.#db, row.id), setup) };
   }
 
   #docOf({ id, version, format, doc }: PageRow): Node {
@@ -843,9 +1053,14 @@ export class Pages {
     };
   }
 
+  /** A Page by its id; none when it isn't there, or in the Trash. */
+  #there(pageId: string | null): Page[] {
+    return this.#rows(`id = ? AND NOT ${pageInTrash}`, pageId).map(fromRow);
+  }
+
   /** The place a Page would go to, which has to be there and to take Pages. */
-  #placeOf(pages: readonly Page[], to: MoveTarget): PagePlace {
-    const place = placeOfTarget(pages, to);
+  #placeOf(to: MoveTarget): PagePlace {
+    const place = placeOfTarget(this.#there(pageNamed(to)), to);
     if (!place) throw new PageError("not-found", "There's no such Page to put it in or beside.");
     const { projectId, workspaceId } = place;
     if (!this.#hasProject(projectId)) {
@@ -888,6 +1103,39 @@ export class Pages {
   }
 }
 
+/** What a Version keeps of a Page beside its title, icon and text, as far as there is any. */
+const besides = (values: RowValues, setup: DatabaseSetup | undefined) => ({
+  ...(Object.keys(values).length > 0 ? { values } : {}),
+  ...(setup ? { setup } : {}),
+});
+
+/** Whether the lists of Pages show something else after it. */
+const showsInLists = ({ type, ...edit }: PageEdit): boolean =>
+  type === "setup" ? "of" in edit && edit.of === "database" : type !== "steps" && type !== "value";
+
+/** What makes a thing comes before what needs it, and what takes one away after. */
+function turnOf(edit: Edit): number {
+  if (edit.type !== "setup" || edit.field !== "there") return 2;
+  const [there, gone] = edit.of === "database" ? [0, 4] : [1, 3];
+  return edit.to === null ? gone : there;
+}
+
+/** Whether a row of `pages` is directly in a place, whose ids (`idsOf`) go with the query. */
+const isIn = ({ parentId }: PagePlace): string =>
+  parentId === null
+    ? "parent_id IS NULL AND project_id = ? AND workspace_id IS ?"
+    : "parent_id = ?";
+const idsOf = ({ projectId, workspaceId, parentId }: PagePlace): (string | null)[] =>
+  parentId === null ? [projectId, workspaceId] : [parentId];
+
+/** The Page a target names, if it does. */
+const pageNamed = (to: MoveTarget): string | null =>
+  "beside" in to ? to.beside : ("at" in to ? to.at : to.in).parentId;
+
+/** Whether a text says nothing: it has no more than empty lines. */
+const isEmpty = (doc: Node): boolean =>
+  doc.children.every((block) => block.type.name === "paragraph" && block.childCount === 0);
+
 const spotOf = ({ projectId, workspaceId, parentId, position }: Page) => ({
   projectId,
   workspaceId,
@@ -908,6 +1156,9 @@ function fromTheTop(pages: readonly Page[]): Page[] {
     .toSorted((a, b) => a.position - b.position)
     .flatMap(withInside);
 }
+
+const noTextInDatabase = () =>
+  new PageError("conflict", "A Database has no text of its own: only its rows do.");
 
 const fromNewerLoom = () =>
   new PageError("conflict", "A newer Loom wrote this Page, and this one can't read it.");

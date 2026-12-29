@@ -43,6 +43,7 @@ export function samplePage(id: string, title: string, age: number, more: Partial
     position: age,
     title,
     icon: null,
+    database: false,
     linksTo: [],
     createdAt: now - age * minute,
     updatedAt: now - age * minute,

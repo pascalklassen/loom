@@ -110,7 +110,7 @@ export class TurnUndo {
       const last = did.get(id)!.undos.slice(-1);
       return [id, again ? new Set(last) : allTurns(id)] as const;
     });
-    const leftIn = pages.together(by, (all) => all.takeBack(new Map(turns)));
+    const leftIn = pages.together(by, (all) => all.takeBack({ turns: new Map(turns) }));
     for (const [id, stayed] of leftIn) left.get(id)!.push(...stayed);
 
     const going = this.#going(

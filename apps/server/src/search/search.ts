@@ -24,6 +24,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { attachmentOf, pageText } from "@loom/pages";
+import { valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { readable, SearchIndex, type IsNamed } from "./search-index.ts";
 
@@ -135,11 +136,11 @@ export class Search {
     };
   }
 
-  /** What a Page says itself, and then what its PDFs say. */
+  /** What a Page says itself, what it holds as a row, and then what its PDFs say. */
   #pageTexts(pageId: string, words: readonly string[], isNamed: IsNamed): SearchedText[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
-    if (!doc) return [];
+    const values = valuesToFind(this.#db, pageId, { typed: false });
     // One deleted for good has no name any more.
     const nameOf = (id: string) => {
       if (!isNamed(id)) return "";
@@ -147,13 +148,14 @@ export class Search {
       return linked ? pageTitle(linked) : "";
     };
     const files = new Map<string, string>();
-    doc.descendants((node) => {
+    doc?.descendants((node) => {
       const file = attachmentOf(node);
       if (file && !files.has(file.id)) files.set(file.id, file.name);
       return !node.isTextblock;
     });
     return [
-      { text: pageText(doc, nameOf) },
+      ...(doc ? [{ text: pageText(doc, nameOf) }] : []),
+      ...values.map((text) => ({ text })),
       ...[...files].flatMap(([id, name]) =>
         this.#index.partsOf(id, words).map((text) => ({ text, file: { id, name } })),
       ),

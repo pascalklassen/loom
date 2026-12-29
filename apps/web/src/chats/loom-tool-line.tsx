@@ -165,7 +165,7 @@ export function LoomToolSubject({
   before?: string | undefined;
   /** The Page a call made, which it couldn't name yet. */
   made?: string | undefined;
-  /** The Page's name leads to it. */
+  /** As the chat's one line, in which the Page's name leads to it and a long name is cut. */
   linked?: boolean;
 }) {
   const { words, pages, file, part } = askedFor(tool, input);
@@ -173,13 +173,14 @@ export function LoomToolSubject({
   const id = page?.id ?? made ?? null;
   const title = usePageTitle(id, before ?? page?.title) ?? "a Page";
   const name = "min-w-0 truncate text-foreground";
-  const sought = words === null ? file : `“${words}”`;
+  // Cut only where folding the line open shows them whole.
+  const whole = "min-w-0 wrap-anywhere text-foreground in-data-folded:truncate";
   return (
     <>
-      {sought !== undefined && (
-        // Cut only where folding the line open shows them whole.
-        <span className="min-w-0 wrap-anywhere text-foreground in-data-folded:truncate">
-          {sought}
+      {words !== null && <span className={whole}>“{words}”</span>}
+      {file !== undefined && (
+        <span title={file} className={linked ? name : whole}>
+          {file}
         </span>
       )}
       {(tool === "find" || file !== undefined) && page && <span className="shrink-0">in</span>}

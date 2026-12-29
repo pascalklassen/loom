@@ -798,6 +798,30 @@ export const AskedToReadAPage = meta.story({
   },
 });
 
+/** The same for a picture in a Page. */
+export const AskedToLookAtAPicture = meta.story({
+  ...withPages,
+  args: { chatId: states.askedToLook.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(
+      /^Look at this picture\?gauge at low water\.jpginThe quay wall/,
+    );
+    await expect(within(card).getByRole("button", { name: "Allow" })).toBeEnabled();
+  },
+});
+
+/** The same for a PDF or another file. */
+export const AskedToReadAFile = meta.story({
+  ...withPages,
+  args: { chatId: states.askedToReadAFile.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Read this file\?Survey 2026\.pdfinThe quay wall/);
+    await expect(within(card).getByRole("button", { name: "Allow" })).toBeEnabled();
+  },
+});
+
 const wrote = chatsChangingPages;
 
 /**
@@ -925,10 +949,18 @@ export const APictureClaudeAdded = meta.story({
   play: async ({ canvas, userEvent }) => {
     const summary = within(await canvas.findByRole("group", { name: summaryName }));
     await userEvent.click(summary.getByRole("button", { name: /The quay wall$/ }));
-    const changed = within(summary.getByRole("region", { name: "What changed in The quay wall" }));
+    const region = summary.getByRole("region", { name: "What changed in The quay wall" });
+    const changed = within(region);
     const picture = await changed.findByRole("img", { name: "The gauge at low water, on 3 May" });
     await waitFor(() => expect((picture as HTMLImageElement).naturalWidth).toBeGreaterThan(0));
-    await expect(changed.getByRole("link", { name: /^Survey 2026\.pdf/ })).toBeVisible();
+    const pdf = changed.getByRole("link", { name: /^Survey 2026\.pdf/ });
+    await expect(pdf.getBoundingClientRect().bottom).toBeLessThan(
+      region.getBoundingClientRect().bottom,
+    );
+    // The green of what is new is behind all of it.
+    await expect(getComputedStyle(pdf).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    await expect(summary.getByRole("button", { name: "Undo Page changes" })).toBeVisible();
+    await expect(summary.getByRole("button", { name: "Undo in The quay wall" })).toBeVisible();
   },
 });
 
@@ -1157,6 +1189,18 @@ export const AskedToMakeAPageWithAPicture = meta.story({
   },
 });
 
+/** An edit that puts one picture in the place of another names both the same way. */
+export const AskedToSwapAPicture = meta.story({
+  ...withPages,
+  args: { chatId: wrote.askedToSwap.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(wordsThat(card, "del")).toEqual(["gauge at low water.jpg"]);
+    await expect(card).toHaveTextContent("The new gauge, shots/gauge.png");
+    await expect(card).not.toHaveTextContent("![");
+  },
+});
+
 /** Words typed while Claude works bring Send back, beside Stop: they wait for the turn. */
 export const WritingWhileClaudeWorks = meta.story({
   args: { chatId: states.editing.session.id },
@@ -1219,18 +1263,37 @@ export const ReadingPagesOnAPhone = meta.story({
   },
 });
 
-/** The same for a picture and a PDF, whose names give way. */
+const linesOf = (element: HTMLElement) =>
+  Math.round(element.clientHeight / Number.parseFloat(getComputedStyle(element).lineHeight));
+
+/** The same for a picture and a PDF: each stays one line, in which long names give way. */
 export const LookingAtAPictureAndAPdfOnAPhone = meta.story({
   ...onAPhone,
   ...withPages,
   args: { chatId: states.lookingAtFiles.session.id },
   play: async ({ canvas, canvasElement }) => {
     await expect(await looked(canvas)).toHaveLength(3);
+    for (const name of ["gauge at low water.jpg", "Survey 2026.pdf"]) {
+      await expect(linesOf(canvas.getByText(name))).toBe(1);
+    }
     await fitsThePhone(canvasElement);
   },
 });
 
-/** A picture Claude added, on a phone. */
+/** Folded open to say why, the line of a picture Claude couldn't see stays one line. */
+export const APictureClaudeCouldNotSeeOnAPhone = meta.story({
+  ...onAPhone,
+  ...withPages,
+  args: { chatId: states.pictureNotSeen.session.id },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Couldn't look at/ }));
+    await expect(canvas.getByRole("region", { name: "Error" })).toBeVisible();
+    await expect(linesOf(canvas.getByText("IMG_4711.jpg"))).toBe(1);
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** A picture Claude added, on a phone, and a file whose size stands at the end of its line. */
 export const APictureClaudeAddedOnAPhone = meta.story({
   ...onAPhone,
   ...withPages,
@@ -1239,6 +1302,10 @@ export const APictureClaudeAddedOnAPhone = meta.story({
     const summary = within(await canvas.findByRole("group", { name: summaryName }));
     await userEvent.click(summary.getByRole("button", { name: /The quay wall$/ }));
     await expect(await summary.findByRole("img", { name: /^The gauge/ })).toBeVisible();
+    const pdf = summary.getByRole("link", { name: /^Survey 2026\.pdf/ });
+    await expect(linesOf(within(pdf).getByText("Survey 2026.pdf"))).toBe(1);
+    const size = within(pdf).getByText("340 KB").getBoundingClientRect();
+    await expect(pdf.getBoundingClientRect().right - size.right).toBeLessThan(16);
     await fitsThePhone(canvasElement);
   },
 });

@@ -206,6 +206,44 @@ test("it moves Pages from one Project to another, deletes them, and says where t
   expect(gone.text).toContain("It may be deleted.");
 });
 
+/** A new Database with the Property From, which holds Text. */
+async function databaseIn(chat: AgentChat, where: string, title: string) {
+  const database = { properties: [{ name: "From", type: "text" }] };
+  const made = await chat.calls("create", { pages: [{ title, in: where, database }] });
+  return made.pages![0]!;
+}
+
+test("it keeps a Database in each of two Projects, and finds and changes rows of both", async () => {
+  const chat = await AgentChat.start(loom, null);
+  for (const [where, from] of [
+    ["Garden", "Kim"],
+    ["blog", "Robin"],
+  ] as const) {
+    const { id } = await databaseIn(chat, where, `Lent in ${where}`);
+    const at = `/pages/${id}`;
+    const { pages } = await chat.calls("create", {
+      pages: [
+        { title: "Spade", in: at, values: { From: from } },
+        { title: "Rake", in: at },
+      ],
+    });
+    const spade = pages![0]!;
+    const found = await chat.calls("find", { in: at, where: [{ property: "From", is: from }] });
+    expect(found.pages?.map((page) => page.id)).toEqual([spade.id]);
+    const edited = await chat.calls("edit", {
+      edits: [{ page: spade.id, values: { From: null } }],
+    });
+    expect(edited.isError).toBe(false);
+    expect((await chat.calls("read", { page: at })).text).not.toContain(from);
+  }
+  // Rows are only counted, each Database under its own Project.
+  const { text } = await chat.calls("find");
+  expect(text).not.toContain("Spade");
+  const [beforeBlog, inBlog] = text.split("\nblog:");
+  expect(beforeBlog).toMatch(/Lent in Garden.*: a Database, 2 rows/);
+  expect(inBlog).toMatch(/Lent in blog.*: a Database, 2 rows/);
+});
+
 test("what is in the Trash it doesn't see, a whole Project's Pages neither", async () => {
   const attic = await loom.client.project.add({ name: "Loft" });
   const boxes = await writtenPage(loom, { projectId: attic.id }, "Boxes of marzipan");
@@ -311,6 +349,9 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
   const page = await writtenPage(loom, { projectId: garden.id }, "Diary", ["Dear diary"]);
   const chat = await AgentChat.start(loom, null, "full-access");
   await chat.calls("read", { page: page.id });
+  const { id: list } = await databaseIn(chat, "Garden", "Seeds");
+  const row = { title: "Peas", in: `/pages/${list}` };
+  const { id: peas } = (await chat.calls("create", { pages: [row] })).pages![0]!;
 
   /** Each argument with an address in it. One more argument needs one more entry. */
   const tries: {
@@ -319,13 +360,24 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       Record<string, unknown>[]
     >;
   } = {
-    find: { words: [{ words: out }], in: [{ in: out }], after: [{ words: out, after: 1 }] },
+    find: {
+      words: [{ words: out }],
+      in: [{ in: out }],
+      where: [{ in: `/pages/${list}`, where: [{ property: "From", is: out }] }],
+      after: [{ words: out, after: 1 }],
+    },
     read: { page: [{ page: out }], part: [{ page: out, part: 2 }] },
     create: {
       pages: [
         { pages: [{ title: out, text, in: "Garden" }] },
         { pages: [{ title: "Peas", in: out }] },
         { pages: [{ title: "Peas", icon: out, in: "Garden" }] },
+        { pages: [{ ...row, values: { From: out } }] },
+        {
+          pages: [
+            { title: "L", in: "Garden", database: { properties: [{ name: out, type: "text" }] } },
+          ],
+        },
       ],
     },
     edit: {
@@ -333,6 +385,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
         { edits: [{ page: page.id, title: out, passages: [{ new: text }] }] },
         { edits: [{ page: page.id, passages: [{ old: "Dear diary", new: text }] }] },
         { edits: [{ page: page.id, icon: out }] },
+        { edits: [{ page: peas, values: { From: out } }] },
       ],
     },
     move: { moves: [{ moves: [{ page: out, in: out }] }, { moves: [{ page: page.id, in: out }] }] },

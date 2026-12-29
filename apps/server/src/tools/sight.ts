@@ -24,6 +24,8 @@ export interface SightOptions {
   session: () => Session | undefined;
   /** Every Page but those in the Trash. */
   pages: () => readonly Page[];
+  /** One of them, by its id. */
+  pageById: (id: string) => Page | undefined;
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
 }
@@ -35,6 +37,14 @@ interface NamedPlace {
   place: PagePlace;
 }
 
+/**
+ * Whether a Session sees a Page: those of its Project, its Workspaces' included.
+ * One in no Project sees those of all, but only where nothing else is in its reach,
+ * whatever else may go wrong.
+ */
+const sees = (session: Session, page: Page): boolean =>
+  session.projectId === null ? session.toolSet === "pages" : page.projectId === session.projectId;
+
 export class Sight {
   readonly #has: SightOptions;
 
@@ -42,15 +52,11 @@ export class Sight {
     this.#has = options;
   }
 
-  /** Every Page the Session sees: its Project's, its Workspaces' included, or those of all Projects. */
+  /** Every Page the Session sees. */
   pages(): Page[] {
     const session = this.#has.session();
     if (!session) return [];
-    if (session.projectId === null) {
-      // Only where nothing else is in reach, whatever else may go wrong.
-      return session.toolSet === "pages" ? [...this.#has.pages()] : [];
-    }
-    return this.#has.pages().filter(({ projectId }) => projectId === session.projectId);
+    return this.#has.pages().filter((page) => sees(session, page));
   }
 
   /**
@@ -76,10 +82,11 @@ export class Sight {
         "That isn't a Page's address, which looks like /pages/<id>. Look for the Page with find.",
       );
     }
-    const page = this.pages().find((candidate) => candidate.id === id);
-    if (!page) {
+    const session = this.#has.session();
+    const page = this.#has.pageById(id);
+    if (!page || !session || !sees(session, page)) {
       const why =
-        this.#has.session()?.projectId === null
+        session?.projectId === null
           ? "It may be deleted."
           : "It may be in another Project, or deleted.";
       throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${why}`);

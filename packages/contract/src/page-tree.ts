@@ -51,6 +51,23 @@ export function pagesFromTheTop(pages: readonly Page[]): { page: Page; depth: nu
     .flatMap((page) => withInside(page, 0));
 }
 
+/** The rows of a Database, in the order they were put in by hand. */
+export function rowsIn(pages: readonly Page[], database: Pick<Page, "id">): Page[] {
+  return pages
+    .filter(({ parentId }) => parentId === database.id)
+    .toSorted((a, b) => a.position - b.position);
+}
+
+/** The Database a Page is a row of; undefined for any other Page. */
+export function databaseOf(
+  pages: readonly Page[],
+  { parentId }: Pick<Page, "parentId">,
+): Page | undefined {
+  if (parentId === null) return undefined;
+  const parent = pages.find(({ id }) => id === parentId);
+  return parent?.database ? parent : undefined;
+}
+
 /** The Pages a Page is in, the outermost first. */
 export function pagesAbove(pages: readonly Page[], page: Page): Page[] {
   const above: Page[] = [];
@@ -103,7 +120,7 @@ export function placeOfTarget(pages: readonly Page[], to: MoveTarget): PagePlace
 }
 
 /** Where a new thing goes among its like: on top. */
-export function positionOnTop(like: readonly Page[]): number {
+export function positionOnTop(like: readonly Pick<Page, "position">[]): number {
   return Math.min(1, ...like.map(({ position }) => position)) - 1;
 }
 

@@ -4,10 +4,19 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { databasePage, tenRows } from "../databases/database-samples.ts";
 import { samplePage } from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { trashQuery } from "../trash/trash-query.ts";
-import { allProjectsChats, landing, oldMap, parking, quayWall, visiting } from "./chat-samples.ts";
+import {
+  allProjectsChats,
+  chatsChangingRows,
+  landing,
+  oldMap,
+  parking,
+  quayWall,
+  visiting,
+} from "./chat-samples.ts";
 import { sessionsQuery } from "./sessions-query.ts";
 
 // A chat across all Projects, in the whole app.
@@ -91,6 +100,57 @@ export const PagesOfTwoProjects = meta.story({
       await summary.findByRole("region", { name: "What changed in Visiting the quay" }),
     ).toHaveTextContent("Walk to the eastwest side");
     await expect(summary.getByRole("button", { name: "Undo in Visiting the quay" })).toBeVisible();
+  },
+});
+
+const { everywhere: ofRows, everywhereOne: ofOneRow } = chatsChangingRows;
+const withRows = seeded((queryClient: QueryClient) => {
+  queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions = []) => [
+    ...sessions,
+    ofRows.session,
+    ofOneRow.session,
+  ]);
+  queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (all = []) => [
+    ...all,
+    databasePage,
+    ...tenRows.map(({ page }) => page),
+  ]);
+});
+const changedIn = async (canvas: ReturnType<typeof within>) => {
+  const summary = within(await canvas.findByRole("group", { name: "Changed in this turn" }));
+  return within(summary.getByRole("list", { name: "Changed Pages" }));
+};
+
+/** Several rows are one line, which names their Database's Project; under it none says it again. */
+export const RowsOfADatabase = meta.story({
+  ...appAt(`/chats/${ofRows.session.id}`),
+  beforeEach: withRows,
+  play: async ({ canvas, userEvent }) => {
+    const shown = await changedIn(canvas);
+    const together = shown.getByRole("button");
+    await waitFor(() =>
+      expect(together).toHaveTextContent(/^Jobs in the gardenloom-reimagined2 rows$/),
+    );
+    await userEvent.click(together);
+    const rows = within(shown.getByRole("list", { name: "Rows of Jobs in the garden" }));
+    await expect(rows.getAllByRole("button").map((row) => row.textContent)).toEqual([
+      `${tenRows[2]!.page.title}New`,
+      "Mend the fence",
+    ]);
+  },
+});
+
+/** One row names its Project and its Database, also when it was only changed. */
+export const OneRowOfADatabase = meta.story({
+  ...appAt(`/chats/${ofOneRow.session.id}`),
+  beforeEach: withRows,
+  play: async ({ canvas }) => {
+    const shown = await changedIn(canvas);
+    await waitFor(() =>
+      expect(shown.getByRole("button")).toHaveTextContent(
+        /^Mend the fenceloom-reimagined› Jobs in the garden$/,
+      ),
+    );
   },
 });
 

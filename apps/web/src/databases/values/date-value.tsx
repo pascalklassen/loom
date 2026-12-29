@@ -1,0 +1,160 @@
+// A Date: a day, typed as "5 Jan" or picked in a calendar, in a panel at its place.
+
+import type { Day } from "@loom/contract";
+import { addDays, readDay, readValue, valueInWords, valueToEdit } from "@loom/databases";
+import { Button } from "@loom/ui/components/button";
+import { Calendar, type CalendarHandle } from "@loom/ui/components/calendar";
+import { Input } from "@loom/ui/components/input";
+import { Panel } from "@loom/ui/components/panel";
+import { touchSized } from "@loom/ui/lib/touch";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { goToValue } from "./from-value-to-value.ts";
+import type { ValueProps } from "./row-value.tsx";
+import { ValueButton } from "./value-button.tsx";
+
+export function DateValue({ property, value, today, label, spot, empty, keep }: ValueProps) {
+  const [at, setAt] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <ValueButton
+        label={label}
+        words={valueInWords(property, value, today)}
+        spot={spot}
+        empty={empty}
+        aria-haspopup="dialog"
+        aria-expanded={at !== null}
+        onClick={(event) => setAt(event.currentTarget)}
+      />
+      {at && (
+        <DayPanel
+          property={property}
+          value={value === null ? null : String(value)}
+          today={today}
+          label={label}
+          at={at}
+          keep={keep}
+          close={() => flushSync(() => setAt(null))}
+          goOn={(by) => goToValue(spot, by)}
+        />
+      )}
+    </>
+  );
+}
+
+function DayPanel({
+  property,
+  value,
+  today,
+  label,
+  at,
+  keep,
+  close,
+  goOn,
+}: Pick<ValueProps, "property" | "today" | "label" | "keep"> & {
+  value: Day | null;
+  at: HTMLElement;
+  close: () => void;
+  goOn: (by: 1 | -1) => void;
+}) {
+  const typedAtFirst = valueToEdit(property, value);
+  const [words, setWords] = useState(typedAtFirst);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const [shown, setShown] = useState(value ?? today);
+  const calendar = useRef<CalendarHandle>(null);
+  const why = useId();
+  const pick = (day: Day | null) => {
+    keep(day);
+    close();
+  };
+  /** Keeps what is typed, as a field that is left does; what can't be read holds the panel open. */
+  const keepWords = (): boolean => {
+    if (words === typedAtFirst) return true;
+    const read = readValue(property, words, today);
+    if ("trouble" in read) {
+      setTrouble(read.trouble);
+      return false;
+    }
+    keep(read.value);
+    return true;
+  };
+  return (
+    <Panel
+      open
+      kind="value"
+      anchor={at}
+      title={property.name}
+      label={label}
+      onClose={(by) => {
+        if (by === "esc" || keepWords()) close();
+      }}
+      onTab={(by) => {
+        if (!keepWords()) return;
+        close();
+        goOn(by);
+      }}
+    >
+      <Input
+        // A thumb picks from the calendar, which the keyboard would cover.
+        autoFocus={!touchSized()}
+        aria-label={label}
+        aria-invalid={trouble !== null || undefined}
+        aria-describedby={trouble === null ? undefined : why}
+        placeholder="5 Jan"
+        enterKeyHint="done"
+        value={words}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => {
+          setWords(event.target.value);
+          setTrouble(null);
+          const typed = readDay(event.target.value, today);
+          if (typed) setShown(typed);
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            calendar.current?.enter();
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            if (keepWords()) close();
+          }
+        }}
+      />
+      {trouble !== null && (
+        <p id={why} role="alert" className="px-1 text-xs text-destructive">
+          {trouble}
+        </p>
+      )}
+      {/* All four in one line, for a thumb as well, or the calendar is pushed out of sight. */}
+      <div className="-mx-1 flex touch:mx-0">
+        {(
+          [
+            ["Today", today],
+            ["Tomorrow", addDays(today, 1)],
+            ["In a week", addDays(today, 7)],
+            ["No date", null],
+          ] as const
+        ).map(([name, day]) => (
+          <Button
+            key={name}
+            variant="choice"
+            size="share"
+            aria-pressed={value === day}
+            onClick={() => pick(day)}
+          >
+            {name}
+          </Button>
+        ))}
+      </div>
+      <Calendar
+        ref={calendar}
+        value={value}
+        today={today}
+        at={shown}
+        onAt={setShown}
+        onPick={pick}
+      />
+    </Panel>
+  );
+}

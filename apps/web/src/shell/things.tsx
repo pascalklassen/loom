@@ -101,7 +101,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
         holder && {
           key,
           ...found,
-          icon: <PageIcon icon={own.icon} />,
+          icon: <PageIcon {...own} />,
           projectId: holder.id,
           within: [
             holder.name,

@@ -149,7 +149,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
             title: `New Page “${text}”`,
             where: project.name,
             said: true,
-            run: () => void newPage(router, directlyIn(project.id), text),
+            run: () => void newPage(router, directlyIn(project.id), { title: text }),
           },
           {
             key: "ask-claude",

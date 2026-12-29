@@ -1,0 +1,40 @@
+// The day it is where Loom runs. It moves on at midnight, on a computer that
+// slept through it as soon as it wakes. What depends on the day in a Database (a
+// Date's "Tomorrow", later a filter's "today") goes by this one, on every device.
+
+import type { Day } from "@loom/contract";
+import type { Clock } from "./clock.ts";
+import { LiveStream } from "./live-stream.ts";
+
+/** A new day is at most this late. */
+const lookEveryMs = 10_000;
+
+export class Today {
+  readonly stream: LiveStream<Day, Day>;
+  readonly close: () => void;
+  readonly #clock: Clock;
+
+  constructor(clock: Clock) {
+    this.#clock = clock;
+    let told = this.day;
+    this.stream = new LiveStream<Day, Day>({ snapshot: () => this.day });
+    this.close = clock.every(lookEveryMs, () => {
+      if (told === this.day) return;
+      told = this.day;
+      this.stream.publish(told);
+    });
+  }
+
+  get day(): Day {
+    return dayAt(this.#clock.now());
+  }
+}
+
+/** The day at a moment, in the computer's own time zone. */
+export function dayAt(moment: number): Day {
+  const at = new Date(moment);
+  const year = String(at.getFullYear()).padStart(4, "0");
+  return `${year}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
+
+const two = (part: number) => String(part).padStart(2, "0");

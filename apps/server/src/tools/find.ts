@@ -3,17 +3,20 @@
 
 import {
   counted,
+  pagesByHolder,
   pagesFromTheTop,
   pagesUnder,
   pageTitle,
   resultsAtOnce,
+  rowsIn,
   type Page,
-  type ToolPage,
+  type RowValues,
 } from "@loom/contract";
-import { loomTool, type AgentTool } from "../agents/agent-tool.ts";
+import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { Search } from "../search/search.ts";
 import { asContent, linkTo } from "./content.ts";
 import type { Places } from "./place.ts";
+import { knownValues, rowOf, rowsWhere, valuesInLine } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 /** How many lines a list of Pages has at once. */
@@ -24,26 +27,48 @@ export function findTool({
   search,
   places,
   known,
-}: Pick<SessionTools, "sight" | "search" | "places" | "known">): AgentTool {
+  databases,
+  today,
+}: Pick<SessionTools, "sight" | "search" | "places" | "known" | "databases" | "today">): AgentTool {
   return loomTool("find", {
     description:
-      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged. With `in` it looks only inside that one Page. Read a Page for all of its text.",
+      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged. With `in` it looks only inside that one Page; in a Database that is its rows, and `where` picks those whose values fit. Read a Page for all of its text.",
     readOnly: true,
-    run: ({ words = "", in: inside, after = 0 }) => {
+    run: ({ words = "", in: inside, where, after = 0 }) => {
       const seen = sight.pages();
       const parent = inside === undefined ? null : sight.page(inside);
-      const pages = parent ? pagesUnder(seen, parent.id) : seen;
+      const setup = parent && databases.setup(parent.id);
+      if (where && !setup) {
+        throw new ToolRefusal("`where` needs `in` with the address of a Database.");
+      }
+      const held = setup ? databases.valuesOfRows(parent.id) : new Map<string, RowValues>();
+      const valuesOf = ({ id }: Page) => held.get(id) ?? {};
+      let pages = parent ? pagesUnder(seen, parent.id) : seen;
+      if (setup && where) {
+        const fits = rowsWhere(setup, where, today());
+        pages = rowsIn(seen, parent).filter((row) => fits(valuesOf(row)));
+      }
+      const about = (page: Page) => {
+        const values = setup && valuesInLine(setup, valuesOf(page));
+        return values ? ` (${values})` : "";
+      };
+      const looked: LookedThrough = { seen, pages, parent, after, about };
       const { shown, ...answered } =
         words.trim() === ""
-          ? listed({ seen, pages, parent, after }, places())
-          : matched(
-              { seen, linked: sight.linked(), pages, parent, after },
-              words,
-              search,
-              places(),
-            );
-      for (const page of shown) known.saw(page);
-      return { ...answered, pages: shown.map(toolPage) };
+          ? listed(looked, places())
+          : matched({ ...looked, linked: sight.linked() }, words, search, places());
+      for (const page of shown) {
+        const isRow = setup && page.parentId === parent.id;
+        known.saw(page, isRow ? knownValues(setup, valuesOf(page), { cut: true }) : undefined);
+      }
+      return {
+        ...answered,
+        pages: shown.map((page) => ({
+          id: page.id,
+          title: pageTitle(page),
+          ...rowOf(seen, page),
+        })),
+      };
     },
   });
 }
@@ -56,6 +81,8 @@ interface LookedThrough {
   parent: Page | null;
   /** Those the agent has already. */
   after: number;
+  /** What a row of the Database looked in holds, in words; "" for any other Page. */
+  about: (page: Page) => string;
 }
 
 /** What a look through the Pages gives: words for the agent, and the Pages they name. */
@@ -66,8 +93,6 @@ interface Looked {
   found: number;
 }
 
-const toolPage = (page: Page): ToolPage => ({ id: page.id, title: pageTitle(page) });
-
 function matched(
   {
     seen,
@@ -75,6 +100,7 @@ function matched(
     pages,
     parent,
     after,
+    about,
   }: LookedThrough & {
     /** Those whose titles it may know from a link. */
     linked: ReadonlyMap<string, Page>;
@@ -90,7 +116,7 @@ function matched(
   }
   const shown = results.slice(after, after + resultsAtOnce);
   const lines = shown.map(({ page, passage }) => {
-    const line = `- ${linkTo(page)}, in ${places.of(page, seen)}`;
+    const line = `- ${linkTo(page)}${about(page)}, in ${places.of(page, seen)}`;
     const around = passage();
     return around === null ? line : `${line}\n  ${around}`;
   });
@@ -101,20 +127,38 @@ function matched(
   });
 }
 
-/** The Pages as the tree has them: by what holds them, each with those inside it under it. */
-function listed({ pages, parent, after }: LookedThrough, places: Places): Looked {
-  const depths = new Map(pagesFromTheTop(pages).map(({ page, depth }) => [page, depth]));
+/**
+ * The Pages as the tree has them: by what holds them, each with those inside it
+ * under it. The rows of a Database are only counted, unless they are asked for.
+ */
+function listed({ pages, parent, after, about }: LookedThrough, places: Places): Looked {
+  const held = pagesByHolder(pages);
+  const depths = new Map<Page, number>();
+  let databaseAt = Infinity;
+  for (const { page, depth } of pagesFromTheTop(pages)) {
+    if (depth > databaseAt) continue;
+    databaseAt = page.database ? depth : Infinity;
+    depths.set(page, depth);
+  }
   const lines: { page: Page; line: string }[] = [];
   for (const together of places.byHolder([...depths.keys()])) {
     const first = lines.length;
     for (const page of together) {
-      lines.push({ page, line: `${"  ".repeat(depths.get(page)!)}- ${linkTo(page)}` });
+      const rows = page.database
+        ? `: a Database, ${counted(held.get(page.id)?.length ?? 0, "row")}`
+        : "";
+      const line = `${"  ".repeat(depths.get(page)!)}- ${linkTo(page)}${rows}${about(page)}`;
+      lines.push({ page, line });
     }
     if (!parent) lines[first]!.line = `${places.holder(together[0]!)}:\n${lines[first]!.line}`;
   }
   if (lines.length === 0) {
     return {
-      text: parent ? "There are no Pages inside that one." : "This chat sees no Pages yet.",
+      text: parent?.database
+        ? "No row of that Database fits, or it has none yet."
+        : parent
+          ? "There are no Pages inside that one."
+          : "This chat sees no Pages yet.",
       shown: [],
       found: 0,
     };

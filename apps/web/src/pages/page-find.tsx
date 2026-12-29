@@ -1,5 +1,5 @@
-// Finding words in an open Page: in its title, then in each block of its text as
-// the editor draws it, so what a block shows is found whatever kind it is.
+// Finding words in an open Page: in its title, its values or rows, then in each block
+// of its text as the editor draws it, so what a block shows is found whatever kind it is.
 
 import { foldText } from "@loom/contract";
 import { createContext, useEffect, useState, type ReactNode } from "react";
@@ -39,9 +39,10 @@ export const pageScroller = (within: Element): HTMLElement =>
 function pageToFind(page: HTMLElement): TextToFind {
   const drawn = () => {
     const title = page.querySelector("[data-title-copy]");
-    const text = page.querySelector(".page-text");
     const name = title && drawnText(title);
-    return [...(name?.text ? [name] : []), ...(text ? drawnBlocks(text) : [])];
+    // A row's values or a Database's rows, and the text.
+    const text = [...page.querySelectorAll("[data-values], .page-text")];
+    return [...(name?.text ? [name] : []), ...text.flatMap(drawnBlocks)];
   };
   let shown = drawn();
   return {

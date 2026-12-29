@@ -50,6 +50,8 @@ export function ChangedInTurn({
   row: Extract<TranscriptRow, { kind: "changes" }>;
 }) {
   const { id, pages, files } = row;
+  const rows = pages.filter(({ rowOf }) => rowOf);
+  const others = pages.filter(({ rowOf }) => !rowOf);
   const undone = useUndoneInTurn(sessionId, row);
   const undo = undone.undoOf();
   const all = useFold(`${id} all`);
@@ -64,7 +66,8 @@ export function ChangedInTurn({
       {(pages.length > 0 || files.length > 1) && (
         <div className="flex items-center gap-x-3 pl-2 text-xs text-muted-foreground">
           <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 py-1 whitespace-nowrap">
-            {pages.length > 0 && <span>{counted(pages.length, "changed Page")}</span>}
+            {others.length > 0 && <span>{counted(others.length, "changed Page")}</span>}
+            {rows.length > 0 && <span>{counted(rows.length, "changed row")}</span>}
             {files.length > 0 && (
               <span className="flex items-center gap-2">
                 {counted(files.length, "changed file")}

@@ -4,6 +4,7 @@ import {
   counted,
   hasRepository,
   pageTitle,
+  type Page,
   type PageAuthor,
   type Restored,
   type Session,
@@ -37,13 +38,27 @@ export function projectHolds(projectId: string, pages: number, known: Known): st
 /** What went into the Trash along with an entry; empty when nothing did. */
 export function wentAlong(entry: TrashEntry, known: Known): string {
   return entry.kind === "page"
-    ? amounts({ pages: entry.pages.length - 1 })
+    ? onlyRows(entry.pages) && entry.pages.length > 1
+      ? counted(entry.pages.length - 1, "row")
+      : amounts({ pages: entry.pages.length - 1 })
     : projectHolds(entry.id, entry.pages.length, known);
 }
 
 /** "the 5 Pages inside it", which went with a Page; empty when none did. */
 export const pagesInside = (count: number): string =>
   count > 1 ? `the ${counted(count, "Page")} inside it` : count === 1 ? "the Page inside it" : "";
+
+/**
+ * The same for an entry, or "its 5 rows". What else is in the rows of a Database
+ * makes all of them Pages.
+ */
+export function pagesInIt({ pages }: TrashEntry): string {
+  const inside = pages.length - 1;
+  if (inside < 1 || !onlyRows(pages)) return pagesInside(inside);
+  return inside === 1 ? "its row" : `its ${counted(inside, "row")}`;
+}
+const onlyRows = ([first, ...inside]: readonly Page[]) =>
+  Boolean(first?.database) && inside.every(({ parentId }) => parentId === first!.id);
 
 export const entryTitle = (entry: TrashEntry): string =>
   entry.kind === "page" ? pageTitle(entry.pages[0]!) : entry.project.name;
@@ -70,7 +85,7 @@ const inBackups = "Backups keep it for up to 12 months.";
 /** What deleting one of them for good takes along, and what it leaves. */
 export function forGoodWords(entry: TrashEntry, trash: readonly TrashEntry[], known: Known) {
   if (entry.kind === "page") {
-    const inside = pagesInside(entry.pages.length - 1);
+    const inside = pagesInIt(entry);
     return `${inside ? `This also deletes ${inside}, with all history.` : "This also deletes its history."} ${inBackups}`;
   }
   // Those deleted before it have an entry of their own, and go with it all the same.

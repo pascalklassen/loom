@@ -10,6 +10,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { iconIn } from "./icon.ts";
 import type { KnownPage } from "./known-pages.ts";
+import { changeForChat, setupAround, valuesGiven } from "./row-values.ts";
 import {
   answered,
   asTitle,
@@ -27,7 +28,7 @@ type Edited = Extract<ToolPageChange, { type: "edited" }>;
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, known, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: ({ edits }) => {
       /** What the Session knows once all of this is done. */
@@ -46,20 +47,26 @@ export function editTool(tools: SessionTools): AgentTool {
       );
       for (const [pageId, knows] of learnt) known.set(pageId, knows);
       wroteOn([...learnt.keys()]);
-      return answered("Changed.", done);
+      return answered("Changed.", done, sight.pages());
     },
   });
 }
 
 function edit(
-  { sight, pages: kept }: SessionTools,
+  { sight, pages: kept, databases, today }: SessionTools,
   pages: TogetherPages,
   page: Page,
-  { title: given, icon: givenIcon, passages = [] }: Asked,
+  { title: given, icon: givenIcon, values = {}, passages = [] }: Asked,
   knows: KnownPage,
 ): { change: Edited; knows: KnownPage } {
-  if (given === undefined && givenIcon === undefined && passages.length === 0) {
-    throw new ToolRefusal("Say what to change: `passages`, `title` or `icon`.");
+  const names = Object.keys(values);
+  if (given === undefined && givenIcon === undefined && !passages.length && !names.length) {
+    throw new ToolRefusal("Say what to change: `passages`, `title`, `icon` or `values`.");
+  }
+  if (page.database && passages.length > 0) {
+    throw new ToolRefusal(
+      "A Database has no text of its own. Its title and icon can be changed here, and each of its rows.",
+    );
   }
   const change: Edited = { type: "edited", passages: [], format: pageFormat };
   let { title, text } = knows;
@@ -80,6 +87,31 @@ function edit(
       change.icon = { from: page.icon, to: icon };
     }
   }
+  const knownValues = new Map(knows.values);
+  if (names.length > 0) {
+    const setup = setupAround(databases, page);
+    if (!setup) throw new ToolRefusal("Only a row, a Page directly in a Database, has values.");
+    const held = databases.values(page.id);
+    const changed: Edited["values"] = [];
+    for (const { property, value } of valuesGiven(setup, values, today())) {
+      const { id } = property;
+      const was = held[id] ?? null;
+      if (!knownValues.has(id)) {
+        throw new ToolRefusal("Read this Page first, or its Database, to know what it holds.");
+      }
+      if (knownValues.get(id) !== was) {
+        throw new ToolRefusal(
+          "One of these values was changed since you read it. Read the Page again.",
+        );
+      }
+      knownValues.set(id, value);
+      if (value === was) continue;
+      pages.setValue(page.id, id, value);
+      changed.push(changeForChat(property, was, value));
+    }
+    if (changed.length > 0) change.values = changed;
+  }
+  if (passages.length === 0) return { change, knows: { title, text, values: knownValues } };
   const before = kept.read(page.id);
   let now = before;
   for (const [index, passage] of passages.entries()) {
@@ -91,7 +123,7 @@ function edit(
     text = did.text;
     if (did.steps.length > 0) change.passages.push({ before: did.before, after: did.came });
   }
-  return { change, knows: { title, text } };
+  return { change, knows: { title, text, values: knownValues } };
 }
 
 function passageOf(

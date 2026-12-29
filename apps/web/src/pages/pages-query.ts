@@ -14,7 +14,7 @@ import { hashKey, MutationObserver, useQuery, type QueryClient } from "@tanstack
 import type { AnyRouter } from "@tanstack/react-router";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client, orpc } from "../rpc/client.ts";
-import { useConnection } from "../rpc/connection.ts";
+import { whyFailed } from "../rpc/connection.ts";
 import { pageLink } from "../shell/links.ts";
 
 export const pagesQuery = liveQueryOptions<Page[], ListDelta<Page>>({
@@ -29,6 +29,12 @@ export function usePages(): Page[] | undefined {
   return useQuery(pagesQuery).data;
 }
 
+/** Pages as the tree and lists of them show them: without rows, which show in their Database. */
+export function withoutRows(pages: readonly Page[]): Page[] {
+  const databases = new Set(pages.filter(({ database }) => database).map(({ id }) => id));
+  return pages.filter(({ parentId }) => parentId === null || !databases.has(parentId));
+}
+
 /** Pages made here with a name, until they open: their text is what comes next. */
 const named = new Set<string>();
 
@@ -37,35 +43,44 @@ export function wasJustNamed(pageId: string): boolean {
   return named.delete(pageId);
 }
 
+/** What a new Page has from the start, if anything. */
+interface MadeAs {
+  title?: string;
+  database?: true;
+}
+
 /** Makes an empty Page there; null when that failed, which the person is told, with what is `left`. */
 export async function makePage(
   queryClient: QueryClient,
   place: PagePlace,
-  title?: string,
+  made: MadeAs = {},
   left?: string,
 ): Promise<Page | null> {
   // Without a connection it fails now, and doesn't wait for one without a word.
   const create = orpc.page.create.mutationOptions({ networkMode: "always" });
   const making = new MutationObserver(queryClient, create);
   try {
-    const page = await making.mutate(title ? { ...place, title } : place);
+    const page = await making.mutate({ ...place, ...made });
     // The list may not have heard of it yet, and the Page is looked up there.
     addMade(queryClient, pagesQuery, page);
     return page;
   } catch (error) {
-    // `fetch` says no more than that it failed, in each browser's own words.
-    const isCutOff = error instanceof TypeError || !useConnection.getState().open;
-    const why = isCutOff ? "Loom can't be reached" : (error as Error).message;
-    toast.error(`Couldn't make the Page: ${why}`, { description: left });
+    toast.error(`Couldn't make the ${made.database ? "Database" : "Page"}: ${whyFailed(error)}`, {
+      description: left,
+    });
     return null;
   }
 }
 
-/** Makes an empty Page there and opens it, with its title when it has one already. */
-export async function newPage(router: AnyRouter, place: PagePlace, title?: string): Promise<void> {
-  const page = await makePage(router.options.context.queryClient, place, title);
+/** Makes an empty Page there and opens it, with its title when it has one already, or as a Database. */
+export async function newPage(
+  router: AnyRouter,
+  place: PagePlace,
+  made: MadeAs = {},
+): Promise<void> {
+  const page = await makePage(router.options.context.queryClient, place, made);
   if (!page) return;
-  if (title) named.add(page.id);
+  if (made.title) named.add(page.id);
   await router.navigate(pageLink(page));
 }
 

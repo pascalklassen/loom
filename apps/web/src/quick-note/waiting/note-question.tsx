@@ -32,9 +32,12 @@ export function useAsked(): Asked | null {
 export function NoteQuestion({
   asked: { waiting, asks },
   onLater,
+  heading = "h3",
 }: {
   asked: Asked;
   onLater: () => void;
+  /** Under what heads the place it is asked in. */
+  heading?: "h2" | "h3";
 }) {
   const later = (
     <Button type="button" variant="ghost" size="sm" onClick={onLater}>
@@ -47,13 +50,22 @@ export function NoteQuestion({
         <FirstSettle
           asks={asks}
           takesFocus={false}
+          heading={heading}
           onSettled={() => releaseNotes((_id, why) => why === "project" || why === "daily-notes")}
         />
         <div className="-ml-2.5 px-1 touch:-ml-3.5">{later}</div>
       </div>
     );
   }
-  return <TaskQuestion key={waiting.note.id} waiting={waiting} asks={asks} later={later} />;
+  return (
+    <TaskQuestion
+      key={waiting.note.id}
+      waiting={waiting}
+      asks={asks}
+      later={later}
+      heading={heading}
+    />
+  );
 }
 
 /** Its Database is gone, or has no due date any more. */
@@ -61,10 +73,12 @@ function TaskQuestion({
   waiting,
   asks,
   later,
+  heading: Heading,
 }: {
   waiting: WaitingNote;
   asks: Extract<QuickNoteAsks, "database" | "due-date">;
   later: React.ReactNode;
+  heading: "h2" | "h3";
 }) {
   const { task } = waiting.note;
   const known = useQuery(taskDatabasesQuery).data?.databases;
@@ -86,9 +100,9 @@ function TaskQuestion({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 px-1">
       <div className="flex flex-col gap-1">
-        <h3 id={headingId} className="text-row font-medium wrap-anywhere text-strong">
+        <Heading id={headingId} className="text-row font-medium wrap-anywhere text-strong">
           Where does “{nameOfNote(waiting.note)}” go?
-        </h3>
+        </Heading>
         <p className="text-row wrap-anywhere text-muted-foreground">
           {asks === "database"
             ? `${name} takes no Tasks any more.`

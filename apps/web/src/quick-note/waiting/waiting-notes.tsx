@@ -33,6 +33,8 @@ export function WaitingNotes({
   const isWaiting = useAfter(notes.length > 0, spinnerAfterMs);
   if (notes.length === 0 || !isWaiting) return null;
   const isOne = notes.length === 1;
+  // Only files are left, of notes that are in Loom.
+  const areWritten = notes.every(({ isWritten }) => isWritten);
   return (
     <section aria-labelledby={label} className="flex flex-col gap-1.5 px-1">
       <div role="status" className="flex flex-col gap-1">
@@ -42,8 +44,8 @@ export function WaitingNotes({
         </h2>
         {!isSending && loom !== "signed-out" && notes.some(({ note }) => !held[note.id]) && (
           <p className="text-row text-muted-foreground">
-            {isOne ? "It is" : "They are"} sent the next time Quick note or Loom is open while your
-            computer is awake.
+            {areWritten ? "The rest is" : isOne ? "It is" : "They are"} sent the next time Quick
+            note or Loom is open while your computer is awake.
           </p>
         )}
         {!isSending && mayBeRemoved && (
@@ -92,7 +94,7 @@ function Row({
           <p className="text-2xs text-muted-foreground">
             Loom didn't take it as it is. It stays here.
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 pt-1">
             <Button
               type="button"
               variant="outline"
@@ -116,7 +118,7 @@ function Row({
       ) : (
         held &&
         onAnswer && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex pt-1">
             <Button type="button" variant="outline" size="sm" onClick={onAnswer}>
               Pick its place
             </Button>

@@ -66,7 +66,14 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
           then Devices, and scan the code of “Open on another device”.
         </Notice>
       )}
-      <QuickNoteBox places={places} today={today} write={write} onOpen={onOpen} autoFocus />
+      <QuickNoteBox
+        places={places}
+        today={today}
+        write={write}
+        onOpen={onOpen}
+        heading="h2"
+        autoFocus
+      />
       {!isWritten && sent.length === 1 && (
         <Saved outcome={sent[0]!} today={today} onOpen={onOpen} />
       )}
@@ -76,7 +83,11 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
         </p>
       )}
       {asked && !isPutOff && (
-        <NoteQuestion asked={asked} onLater={() => useWaiting.setState({ isPutOff: true })} />
+        <NoteQuestion
+          asked={asked}
+          heading="h2"
+          onLater={() => useWaiting.setState({ isPutOff: true })}
+        />
       )}
       <WaitingNotes
         mayBeRemoved={mayBeRemoved}

@@ -52,6 +52,8 @@ export interface QuickNoteBoxProps {
   autoFocus?: boolean;
   /** Its field is as tall as there is room, as in a window of its own. */
   fills?: boolean;
+  /** Of what it asks before it can save, under what heads the place it stands in. */
+  heading?: "h2" | "h3";
 }
 
 export function QuickNoteBox({
@@ -61,6 +63,7 @@ export function QuickNoteBox({
   onOpen,
   autoFocus,
   fills,
+  heading,
 }: QuickNoteBoxProps) {
   const text = useComposerStore((state) => state.words[quickNoteKey]) ?? "";
   const chips = useComposerStore((state) => state.chips[quickNoteKey]);
@@ -236,7 +239,7 @@ export function QuickNoteBox({
           {`“${outcome.database}” has no due date any more. Save it again to leave the date out.`}
         </Trouble>
       )}
-      {unsettled && <FirstSettle asks={unsettled} onSettled={save} />}
+      {unsettled && <FirstSettle asks={unsettled} onSettled={save} heading={heading} />}
     </div>
   );
 }

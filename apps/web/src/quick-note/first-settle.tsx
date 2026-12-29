@@ -15,11 +15,14 @@ export function FirstSettle({
   asks,
   onSettled,
   takesFocus = true,
+  heading: Heading = "h3",
 }: {
   asks: Extract<QuickNoteAsks, "project" | "daily-notes">;
   onSettled: () => void;
   /** Save asked it, so it is where the person goes on. Of a note from before it isn't. */
   takesFocus?: boolean;
+  /** Under what heads the place it is asked in. */
+  heading?: "h2" | "h3";
 }) {
   const queryClient = useQueryClient();
   const trash = useTrash();
@@ -37,14 +40,14 @@ export function FirstSettle({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 px-1">
       <div className="flex flex-col gap-1">
-        <h3
+        <Heading
           ref={heading}
           id={headingId}
           tabIndex={-1}
           className="text-row font-medium text-strong outline-none"
         >
           {picks ? whichProject.question : "Your daily notes are in the Trash"}
-        </h3>
+        </Heading>
         <p className="text-row text-muted-foreground">
           {picks ? whichProject.note : "This one is saved once they have a place again."}
         </p>

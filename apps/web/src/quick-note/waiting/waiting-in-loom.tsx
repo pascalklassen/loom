@@ -4,9 +4,12 @@
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@loom/ui/components/dialog";
 import { toast } from "@loom/ui/components/sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { use, useEffect, useEffectEvent, useState } from "react";
 import { AttachmentServerContext } from "../../attachments/attachment-server.ts";
+import { addMade } from "../../live/live-query.ts";
+import { pagesQuery } from "../../pages/pages-query.ts";
 import { pageLink } from "../../shell/links.ts";
 import { NoteQuestion, useAsked } from "./note-question.tsx";
 import { NotesServerContext } from "./notes-server.ts";
@@ -49,20 +52,25 @@ export function WaitingInLoom() {
 
 function useSaysWhatWasSent(): void {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const sent = useWaiting((state) => state.sent);
   const say = useEffectEvent(() => {
     const [first] = sent;
     if (!first) return;
     const { page } = first;
+    // It opens at once, though Loom may have made it just now.
+    if (page) addMade(queryClient, pagesQuery, page);
     toast(
       sent.length === 1
         ? "A quick note that waited on this device is saved"
         : `${sent.length} quick notes that waited on this device are saved`,
       {
         id: saidSent,
-        ...(sent.length === 1 && page
-          ? { action: { label: "Open", onClick: () => void navigate(pageLink(page)) } }
-          : {}),
+        // With a second one, the way to the first goes from what is shown already.
+        action:
+          sent.length === 1 && page
+            ? { label: "Open", onClick: () => void navigate(pageLink(page)) }
+            : undefined,
       },
     );
   });

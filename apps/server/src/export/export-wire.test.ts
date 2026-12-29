@@ -396,6 +396,61 @@ test("what is picked for a row is its name, and what it links to leads there", a
   ]);
 });
 
+test("each View is the rows that fit it, in its order, and the CSV has them all", async () => {
+  const projectId = await newProject("Errands");
+  const jobs = await newDatabase(projectId, "Jobs");
+  const databaseId = jobs.id;
+  const ids = await withProperties(jobs, { Hours: "number", Due: "date" });
+  const due = { property: ids["Due"]!, test: "before-today" } as const;
+  await newRow(jobs, "Paint", { [ids["Hours"]!]: 3, [ids["Due"]!]: "2020-01-02" });
+  await newRow(jobs, "Sweep", { [ids["Hours"]!]: 1, [ids["Due"]!]: "2999-01-01" });
+  await newRow(jobs, "Mow", { [ids["Hours"]!]: 5, [ids["Due"]!]: "2020-01-01" });
+  const late = await loom.client.database.addView({ databaseId, name: "Late" });
+  const longest = { sorts: [{ property: ids["Hours"]!, down: true }], shown: [ids["Hours"]!] };
+  const none = await loom.client.database.addView({ databaseId, name: "Without a day" });
+  await loom.client.database.changeView({
+    databaseId,
+    viewId: late.view.id,
+    filters: [due],
+    ...longest,
+    // After the others, though it was made before.
+    before: null,
+  });
+  await loom.client.database.changeView({
+    databaseId,
+    viewId: none.view.id,
+    filters: [{ property: due.property, test: "empty" }],
+  });
+
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("Jobs.md")).toBe(
+    `# Jobs
+
+For a spreadsheet: [Jobs.csv](Jobs.csv)
+
+## Table
+
+| Title | Hours | Due |
+| --- | --- | --- |
+| [Mow](Jobs/Mow.md) | 5 | 1 Jan 2020 |
+| [Sweep](Jobs/Sweep.md) | 1 | 1 Jan 2999 |
+| [Paint](Jobs/Paint.md) | 3 | 2 Jan 2020 |
+
+## Without a day
+
+No row fits this filter.
+
+## Late
+
+| Title | Hours |
+| --- | --- |
+| [Mow](Jobs/Mow.md) | 5 |
+| [Paint](Jobs/Paint.md) | 3 |
+`,
+  );
+  expect(text("Jobs.csv").match(/^\w+/gm)).toEqual(["Mow", "Sweep", "Paint"]);
+});
+
 test("no cell of a CSV is a formula, and a Database without rows says so", async () => {
   const projectId = await newProject("Formulas");
   const sums = await newDatabase(projectId, "Sums");

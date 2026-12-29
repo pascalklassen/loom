@@ -10,6 +10,7 @@ import {
   linesInWords,
   pageTitle,
   type DatabaseSetup,
+  type Day,
   type FileNow,
   type LinkedFile,
   type LinkTarget,
@@ -17,7 +18,7 @@ import {
   type RowValues,
   type View,
 } from "@loom/contract";
-import { propertiesOf, shownIn } from "@loom/databases";
+import { conditionsOf, propertiesOf, rowsOf, shownIn, viewsOf } from "@loom/databases";
 import { attachmentOf, fileLinksIn, type FileAttrs, type FileLinkIn } from "@loom/pages";
 import {
   lineOf,
@@ -52,6 +53,8 @@ export interface ExportSource {
   /** What a Page said then. */
   textOf: (pageId: string) => Node;
   layout: Layout;
+  /** The day it began, which a View's filter goes by. */
+  today: Day;
   attachments: Pick<Attachments, "open">;
   /** Where a file is today that a text of this Page links to; null when that can't be known. */
   fileNow: (page: Page, link: FileLinkIn) => Promise<FileNow> | null;
@@ -131,9 +134,9 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       yield { path: table, content: spreadsheet(setup, rows, pageOf) };
       blocks.push(
         lineOf("For a spreadsheet: ", { text: basename(table), address: addressFrom(file, table) }),
-        ...setup.views.flatMap((view) => [
+        ...viewsOf(setup).flatMap((view) => [
           ...(setup.views.length > 1 ? [title(view.name, 2)] : []),
-          viewWritten(view, { setup, rows, pageOf }),
+          viewWritten(view, { setup, rows, pageOf, today: source.today }),
         ]),
       );
     }
@@ -175,22 +178,34 @@ const spreadsheet = (setup: DatabaseSetup, rows: readonly Row[], pageOf: PageOf)
 };
 
 /**
- * A View as the table of its rows, whichever way it shows them in Loom. Which rows
- * those are, and their order, is for this function to say: all of them by hand, until
- * Views have filters and sorting (#90). A View in a Page's text (#92) comes here too,
- * from its case in `writtenOut`.
+ * A View as the table of the rows it shows, in its order, whichever way it shows them in
+ * Loom. A View in a Page's text (#92) comes here too, from its case in `writtenOut`.
  */
 function viewWritten(
-  view: Pick<View, "shown">,
-  { setup, rows, pageOf }: { setup: DatabaseSetup; rows: readonly Row[]; pageOf: PageOf },
+  view: View,
+  {
+    setup,
+    rows,
+    pageOf,
+    today,
+  }: { setup: DatabaseSetup; rows: readonly Row[]; pageOf: PageOf; today: Day },
 ): Block {
-  if (rows.length === 0) return lineOf("No rows.");
+  const values = new Map(rows.map((each) => [each.row.id, each.values]));
+  const valuesOfRow = (id: string) => values.get(id) ?? {};
+  const fitting = rowsOf(
+    rows.map(({ row }) => row),
+    { setup, view, valuesOf: valuesOfRow, today },
+  );
+  if (fitting.length === 0) {
+    const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
+    return lineOf(isFiltered ? "No row fits this filter." : "No rows.");
+  }
   const shown = shownIn(setup, view);
   return tableOf(
     ["Title", ...shown.map(({ name }) => name)],
-    rows.map(({ row, values }) => [
-      [pageOf(row.id)],
-      ...shown.map((property) => valueToRead(property, values, pageOf)),
+    fitting.map(({ id }) => [
+      [pageOf(id)],
+      ...shown.map((property) => valueToRead(property, valuesOfRow(id), pageOf)),
     ]),
   );
 }

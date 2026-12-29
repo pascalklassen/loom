@@ -16,12 +16,23 @@ import {
   type Property,
   type PropertyType,
   type Restored,
+  type RowValues,
   type Settings,
   type SettingsPatch,
   type StatusPart,
   type TrashEntry,
 } from "@loom/contract";
-import { freeName, insteadOf, positionAtEnd, startOf, typeNames } from "@loom/databases";
+import {
+  freeName,
+  freeViewName,
+  insteadOf,
+  newView,
+  positionAtEnd,
+  propertiesOf,
+  startOf,
+  typeNames,
+  viewPositionAtEnd,
+} from "@loom/databases";
 import {
   hashKey,
   MutationCache,
@@ -180,8 +191,10 @@ const answers = new Map<string, Answer>(
           const {
             title = "",
             database = false,
+            // The window shows them by itself.
+            values: _values,
             ...place
-          } = input as PagePlace & { title?: string; database?: true };
+          } = input as PagePlace & { title?: string; database?: true; values?: RowValues };
           const pages = client.getQueryData<Page[]>(pagesQuery.queryKey) ?? [];
           const position = positionOnTop(pagesIn(pages, place));
           const page = samplePage(crypto.randomUUID(), title, 0, { ...place, position, database });
@@ -258,6 +271,21 @@ const answers = new Map<string, Answer>(
       ],
       [orpc.database.changeProperty.mutationKey(), () => ({ changes: [4] })],
       [orpc.database.setValues.mutationKey(), () => ({ changes: [5] })],
+      [
+        orpc.database.addView.mutationKey(),
+        (client, input) => {
+          const { databaseId } = input as { databaseId: string };
+          const { setup } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
+          const asked = {
+            name: freeViewName("Table", setup),
+            shown: propertiesOf(setup).map(({ id }) => id),
+          };
+          const view = newView(asked, viewPositionAtEnd(setup), crypto.randomUUID());
+          return { changes: [9], view };
+        },
+      ],
+      [orpc.database.changeView.mutationKey(), () => ({ changes: [10] })],
+      [orpc.database.removeView.mutationKey(), () => ({ changes: [11] })],
       // What these change shows before they are answered.
       [orpc.page.move.mutationKey(), () => undefined],
       [

@@ -37,11 +37,11 @@ export function ValueButton({
       {...props}
     >
       {children ? (
-        <span className="flex min-w-0 flex-wrap items-center gap-1.5 py-1 in-[td]:max-w-56 in-[td]:flex-nowrap in-[td]:py-0">
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5 py-1 in-[td:not([data-set])]:max-w-56 in-[td]:flex-nowrap in-[td]:py-0">
           {children}
         </span>
       ) : words ? (
-        <span className="truncate in-[td]:max-w-56">{words}</span>
+        <span className="truncate in-[td:not([data-set])]:max-w-56">{words}</span>
       ) : (
         empty && (
           <span {...notText} className="text-muted-foreground">

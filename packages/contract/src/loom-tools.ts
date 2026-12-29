@@ -5,9 +5,12 @@
 
 import { z } from "zod";
 import {
+  columnWidth,
+  conditionTest,
   maxOptionName,
   maxPropertyName,
   maxTextValue,
+  maxViewName,
   propertyType,
   statusPart,
 } from "./database-setup.ts";
@@ -73,6 +76,68 @@ const newProperty = z.object({
   linksTo: onlyFrom.optional(),
   single: single.optional(),
 });
+const viewName = z.string().max(maxViewName);
+const changedView = z.object({
+  view: viewName
+    .optional()
+    .describe("The View to change, by its name now. Leave it out for a new one, a table."),
+  name: viewName.optional().describe("Its new name, or what a new one is called."),
+  before: viewName
+    .nullable()
+    .optional()
+    .describe("Put it right before this View; null for last. The first one opens first."),
+  delete: z
+    .literal(true)
+    .optional()
+    .describe("Deletes the View and no row. A Database keeps at least one."),
+  match: z
+    .enum(["all", "any"])
+    .optional()
+    .describe("Whether a row has to fit all of `filters`, or any of them."),
+  filters: z
+    .array(
+      z.object({
+        property: propertyName,
+        test: conditionTest.describe(
+          "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status.",
+        ),
+        value: optionName.optional().describe("The name of one of the Property's values."),
+        part: statusPart
+          .optional()
+          .describe("Of a Status, in place of `value`: every status that counts as this."),
+      }),
+    )
+    .max(100)
+    .optional()
+    .describe("Which rows it shows, in place of all the conditions it has; [] for every row."),
+  sorts: z
+    .array(
+      z.object({
+        property: propertyName,
+        down: z
+          .boolean()
+          .optional()
+          .describe(
+            "Largest, latest or Z first, or a Choice's or a Status's values from the last on.",
+          ),
+      }),
+    )
+    .max(100)
+    .optional()
+    .describe(
+      "In place of all it sorts by: the first counts, the next where rows tie. Empty values come last. [] for the order by hand, which move changes with `before` and `after`.",
+    ),
+  shown: z
+    .array(propertyName)
+    .max(500)
+    .optional()
+    .describe("The Properties it shows beside the title, in order. A new one shows all."),
+  widths: z
+    .record(propertyName, columnWidth.nullable())
+    .optional()
+    .describe("How wide columns are, in pixels, by Property or “Title”; null to fit."),
+});
+
 /** What an agent says of a Property it makes. */
 export type GivenProperty = z.infer<typeof newProperty>;
 
@@ -240,6 +305,13 @@ export const loomToolInputs = {
       .max(50)
       .optional()
       .describe("What to change in Properties that are there."),
+    views: z
+      .array(changedView)
+      .max(50)
+      .optional()
+      .describe(
+        "Views to make, change, move or delete, after the Properties, one after the other.",
+      ),
   }),
 };
 

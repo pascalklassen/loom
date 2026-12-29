@@ -403,6 +403,7 @@ async function startLoom(
     db: stores.db,
     dataDir: options.dataDir,
     now,
+    today: () => today.day,
     attachments,
     workspace: (id) => workspaces.get(id),
     fileNow: (link) => linkedFiles.now(link),

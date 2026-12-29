@@ -12,7 +12,7 @@ import { Pencil } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { isText } from "../../find/drawn-text.ts";
-import { focusValue, goToValue } from "./from-value-to-value.ts";
+import { focusValue, goToValue, typedAhead } from "./from-value-to-value.ts";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
 
@@ -84,7 +84,20 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
             enterKeyHint="done"
             autoCapitalize="none"
             defaultValue={valueToEdit(property, value)}
-            onFocus={(event) => event.target.select()}
+            onFocus={({ target }) => {
+              const typed = typedAhead(spot);
+              if (!typed) return target.select();
+              // The caret goes on behind it.
+              target.value = typed.words;
+              const { key } = typed;
+              if (!key) return;
+              const pressed = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+              });
+              queueMicrotask(() => target.dispatchEvent(pressed));
+            }}
             onChange={() => setTrouble(null)}
             onBlur={(event) => {
               if (!keepWords(event.target.value)) return;
@@ -146,7 +159,7 @@ function WebLink({
         title={address}
         className="flex min-h-7.5 min-w-0 items-center rounded-md px-2 text-link underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
       >
-        <span className="truncate in-[td]:max-w-48">{words}</span>
+        <span className="truncate in-[td:not([data-set])]:max-w-48">{words}</span>
       </a>
       <span className="flex opacity-0 group-focus-within/web:opacity-100 group-hover/web:opacity-100 touch:opacity-100">
         <Button

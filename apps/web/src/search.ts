@@ -31,7 +31,8 @@ export type CodeSearch = z.infer<typeof codeSearch>;
 /**
  * What a Page's address says beyond the Page: `history` is its history beside it,
  * the list alone (`all`) or with the Version of that id in the Page's place; `chat` is
- * the chat beside it, a Session's id or `new`. With both, the history shows.
+ * the chat beside it, a Session's id or `new`. With both, the history shows. `view` is
+ * the View of a Database that shows, when it isn't the first.
  */
 export const pageSearch = z.object({
   history: z
@@ -39,5 +40,6 @@ export const pageSearch = z.object({
     .optional()
     .catch(undefined),
   chat: z.string().min(1).optional().catch(undefined),
+  view: z.string().min(1).optional().catch(undefined),
 });
 export type PageSearch = z.infer<typeof pageSearch>;

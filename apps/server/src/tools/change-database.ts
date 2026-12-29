@@ -1,6 +1,6 @@
-// Claude's Change a Database: its Properties, and the values a Choice, Tags or a
-// Status can have. What its rows hold follows by itself, and it is all undone with
-// the turn. Views (#90) and another type for a Property (#89) come into it too.
+// Claude's Change a Database: its Properties, the values a Choice, Tags or a Status
+// can have, and its Views (change-views.ts). What its rows hold follows by itself, and
+// it is all undone with the turn. Another type for a Property (#89) comes into it too.
 
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -10,16 +10,8 @@ import {
   type Page,
   type Property,
   type RowValues,
-  type SetupEdit,
 } from "@loom/contract";
-import {
-  asLine,
-  optionNamed,
-  optionOf,
-  propertiesOf,
-  sameValue,
-  setupInWords,
-} from "@loom/databases";
+import { asLine, optionNamed, propertiesOf, sameValue } from "@loom/databases";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import {
   addOptionTo,
@@ -28,7 +20,7 @@ import {
   removeOptionOf,
   showIn,
 } from "../databases/databases.ts";
-import type { TogetherPages } from "../pages/pages.ts";
+import { changeView } from "./change-views.ts";
 import { asContent } from "./content.ts";
 import {
   databaseSeen,
@@ -38,6 +30,8 @@ import {
   propertyNamed,
 } from "./row-values.ts";
 import { answered, inOneGo, named, part, titlesFor, type SessionTools } from "./session-tools.ts";
+import { Told } from "./told.ts";
+import { viewsForAgent } from "./view-words.ts";
 
 type Asked = LoomToolInput<"change_database">;
 type AskedOfProperty = NonNullable<Asked["change"]>[number];
@@ -47,15 +41,15 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
     description:
-      "Changes how a Database is set up: adds Properties, renames them, limits what a Pages Property links to, and adds, renames, moves or deletes the values of a Choice, Tags or a Status. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit.",
+      "Changes how a Database is set up: adds Properties, renames them, limits what a Pages Property links to, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table with its own filter, sorting and columns. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit.",
     readOnly: false,
-    run: ({ database: address, add = [], change = [] }) => {
+    run: ({ database: address, add = [], change = [], views = [] }) => {
       const page = part("The Database", () => sight.pageToChange(address));
       const before = databases.valuesOfRows(page.id);
       const did = part(named(page), () => {
         if (!page.database) throw new ToolRefusal("This Page is no Database.");
-        if (add.length === 0 && change.length === 0) {
-          throw new ToolRefusal("Say what to change: `add` or `change`.");
+        if (add.length === 0 && change.length === 0 && views.length === 0) {
+          throw new ToolRefusal("Say what to change: `add`, `change` or `views`.");
         }
         const knows = known.get(page.id)?.setup;
         if (!knows) throw new ToolRefusal("Read this Database first.");
@@ -80,9 +74,12 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
               const added = addTo(told.pages, page.id, property);
               // With several Views, those stay as they are.
               const [view, ...others] = pages.setup(page.id).views;
-              if (view && others.length === 0) showIn(told.pages, page.id, view.id, added);
+              if (!view || others.length > 0) return;
+              told.changed.add(view.id);
+              showIn(told.pages, page.id, view.id, added);
             });
           }
+          for (const asked of views) changeView(told, asked, knows);
           return told.did;
         });
       });
@@ -95,7 +92,10 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
         [{ page, change: { type: "setup", did } }],
         seen,
       );
-      return { ...answer, text: `${answer.text}\n${asContent(propertiesForAgent(setup, seen))}` };
+      return {
+        ...answer,
+        text: `${answer.text}\n${asContent(`${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}`)}`,
+      };
     },
   });
 }
@@ -179,58 +179,3 @@ function changeOption(
     else changeOptionOf(pages, databaseId, propertyId, id, { name, part: to, before });
   });
 }
-
-/** Makes the changes of a call, and keeps what each of them did in words for the chat. */
-class Told {
-  readonly did: string[] = [];
-  /** The Properties the call has changed so far. */
-  readonly changed = new Set<string>();
-  readonly databaseId: string;
-  readonly pages: TogetherPages;
-  readonly #titleOf: (pageId: string) => string;
-  #edits: SetupEdit[] = [];
-
-  constructor(pages: TogetherPages, databaseId: string, titleOf: (pageId: string) => string) {
-    this.databaseId = databaseId;
-    this.#titleOf = titleOf;
-    this.pages = {
-      ...pages,
-      setUp: (id, change) => {
-        const edit = pages.setUp(id, change);
-        this.#edits.push(edit);
-        return edit;
-      },
-    };
-  }
-
-  property(id: string): Property {
-    return this.pages.setup(this.databaseId).properties.find((each) => each.id === id)!;
-  }
-
-  /** Does one thing, which may take several changes. */
-  run(work: () => void): void {
-    const before = this.pages.changes().length;
-    this.#edits = [];
-    work();
-    const rows = this.pages.changes().length - before - this.#edits.length;
-    // That what is new shows in the View goes without saying.
-    const lines = this.#edits.flatMap((edit) => {
-      if (edit.of === "view") return [];
-      const property = this.property(edit.of === "option" ? edit.in : edit.id);
-      const words = setupInWords(edit, {
-        property: property.name,
-        option: edit.of === "option" ? optionOf(property, edit.id)?.name : undefined,
-        titleOf: this.#titleOf,
-      });
-      return rows > 0 && edit.field === "there" ? `${words}${rowsToo(edit, rows)}` : words;
-    });
-    this.did.push(...new Set(lines));
-  }
-}
-
-/** What became of the rows with it. */
-const rowsToo = (edit: SetupEdit, rows: number): string => {
-  const count = rows === 1 ? "1 row" : `${rows} rows`;
-  if (edit.of === "property") return `, so ${count} ${rows === 1 ? "is a Task" : "are Tasks"} now`;
-  return `, which ${count} had`;
-};

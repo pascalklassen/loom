@@ -15,6 +15,7 @@ import {
   hasRepository,
   workspaceStateFacts,
   type CheckoutRef,
+  type Day,
   type ExportOf,
   type ExportStarted,
   type ExportStatus,
@@ -56,6 +57,7 @@ export interface ExportsOptions {
   /** Loom's own, which no export goes into. */
   dataDir: string;
   now: () => number;
+  today: () => Day;
   attachments: Pick<Attachments, "open">;
   /** As they are now: which of them has a file that a Page links to. */
   workspace: (id: string) => Workspace | undefined;
@@ -202,6 +204,7 @@ export class Exports {
       db,
       textOf: held.textOf,
       layout,
+      today: this.#options.today(),
       attachments: this.#options.attachments,
       fileNow: (page, link) =>
         withFiles.has(link.to.projectId) ? this.#fileNow(page, link) : null,

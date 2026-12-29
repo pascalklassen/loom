@@ -1,0 +1,156 @@
+// The Views in Claude's Change a Database: made, named, put in order, set up and
+// deleted, by the names of the Views and of the Properties. What a View is set to is
+// given whole, but for its columns' widths.
+
+import { isDeepStrictEqual } from "node:util";
+import {
+  titleColumn,
+  type DatabaseSetup,
+  type LoomToolInput,
+  type Property,
+  type View,
+  type ViewCondition,
+  type ViewPatch,
+  type ViewSort,
+} from "@loom/contract";
+import {
+  asksForValue,
+  asLine,
+  isSortable,
+  optionNamed,
+  propertiesOf,
+  testsFor,
+  typeNames,
+  viewNamed,
+  viewsOf,
+} from "@loom/databases";
+import { ToolRefusal } from "../agents/agent-tool.ts";
+import { addViewTo, changeViewOf, removeViewOf } from "../databases/databases.ts";
+import { asContent } from "./content.ts";
+import { noSuchOption, propertyNamed } from "./row-values.ts";
+import type { Told } from "./told.ts";
+
+type AskedOfView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
+type AskedCondition = NonNullable<AskedOfView["filters"]>[number];
+
+/** Does what is asked of one View. `knows` is the setup as the agent last read it. */
+export function changeView(told: Told, asked: AskedOfView, knows: DatabaseSetup): void {
+  const { pages, databaseId } = told;
+  const setup = () => pages.setup(databaseId);
+  const idOf = (name: string): string => {
+    const found = viewNamed(name, setup());
+    if (found) return found.id;
+    const names = viewsOf(setup()).map((view) => `- ${view.name}`);
+    throw new ToolRefusal(
+      `This Database has no such View. It has these:\n${asContent(names.join("\n"))}`,
+    );
+  };
+  const before = asked.before == null ? asked.before : idOf(asked.before);
+  const name = asked.name === undefined ? undefined : asLine(asked.name);
+  const taken = name === undefined ? undefined : viewNamed(name, setup());
+  const refuseTaken = (own?: string) => {
+    if (taken && taken.id !== own) {
+      throw new ToolRefusal("This Database has a View of that name already.");
+    }
+  };
+
+  if (asked.view === undefined) {
+    if (!name) throw new ToolRefusal("A new View needs a `name`.");
+    if (asked.delete) throw new ToolRefusal("Say which `view` to delete.");
+    refuseTaken();
+    const settings = settingsGiven(asked, setup());
+    told.run(() => {
+      const { id } = addViewTo(pages, databaseId, { ...settings, name });
+      told.changed.add(id);
+      if (before) changeViewOf(pages, databaseId, id, { before });
+    });
+    return;
+  }
+
+  const id = idOf(asked.view);
+  const view = told.view(id)!;
+  // What this call did to it before is no news.
+  if (
+    !told.changed.has(id) &&
+    !isDeepStrictEqual(
+      knows.views.find((each) => each.id === id),
+      view,
+    )
+  ) {
+    throw new ToolRefusal(
+      "One of these Views was changed since you read it. Read the Database again.",
+    );
+  }
+  told.changed.add(id);
+  if (asked.delete) return told.run(() => removeViewOf(pages, databaseId, id));
+  if (name === "") throw new ToolRefusal("A View needs a name.");
+  refuseTaken(id);
+  const settings = settingsGiven(asked, setup(), view);
+  told.run(() => changeViewOf(pages, databaseId, id, { ...settings, name, before }));
+  // Moving one may count the others anew.
+  if (before !== undefined) for (const each of setup().views) told.changed.add(each.id);
+}
+
+function settingsGiven(
+  { match, filters, sorts, shown, widths }: AskedOfView,
+  setup: DatabaseSetup,
+  view?: View,
+): ViewPatch {
+  const properties = propertiesOf(setup);
+  const idOf = (name: string) => propertyNamed(properties, name).id;
+  const given: ViewPatch = {};
+  if (match) given.match = match;
+  if (filters) given.filters = filters.map((each) => conditionGiven(properties, each));
+  if (shown) given.shown = [...new Set(shown.map(idOf))];
+  if (sorts) {
+    given.sorts = sorts.map(({ property: name, down = false }): ViewSort => {
+      const property = propertyNamed(properties, name);
+      if (!isSortable(property)) throw new ToolRefusal("Rows can't be sorted by a Pages Property.");
+      return { property: property.id, down };
+    });
+    if (new Set(given.sorts.map(({ property }) => property)).size < sorts.length) {
+      throw new ToolRefusal("`sorts` names each Property once.");
+    }
+  }
+  if (widths) {
+    const all: Record<string, number> = { ...view?.widths };
+    for (const [name, width] of Object.entries(widths)) {
+      const column = asLine(name).toLowerCase() === "title" ? titleColumn : idOf(name);
+      if (width === null) delete all[column];
+      else all[column] = width;
+    }
+    given.widths = all;
+  }
+  return given;
+}
+
+function conditionGiven(
+  properties: readonly Property[],
+  { property: name, test, value, part }: AskedCondition,
+): ViewCondition {
+  const property = propertyNamed(properties, name);
+  const { id, type } = property;
+  if (!testsFor[type].includes(test)) {
+    throw new ToolRefusal(
+      `A ${typeNames[type]} is asked one of: ${testsFor[type].join(", ")}. find with \`where\`, can ask more.`,
+    );
+  }
+  if (!asksForValue(test)) {
+    if (value !== undefined || part !== undefined) {
+      throw new ToolRefusal("`value` and `part` are for the tests “is” and “not”.");
+    }
+    return { property: id, test };
+  }
+  if ((value === undefined) === (part === undefined)) {
+    throw new ToolRefusal(
+      "“is” and “not” need the name of a `value`, or of a Status a whole `part`.",
+    );
+  }
+  if (part !== undefined) {
+    if (type !== "status") throw new ToolRefusal("Only a Status has parts.");
+    return { property: id, test, value: part };
+  }
+  const option = optionNamed(property, value!);
+  if (!option) throw noSuchOption(property);
+  return { property: id, test, value: option.id };
+}

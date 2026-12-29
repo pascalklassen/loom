@@ -461,6 +461,8 @@ export class Pages {
         optionNameOf: (propertyId, id) =>
           propertyOf(this.#db, propertyId)?.property.options?.find((each) => each.id === id)
             ?.name ?? "",
+        viewNameOf: (id) =>
+          setupOf(this.#db, pageId)?.views.find((each) => each.id === id)?.name ?? "",
         properties: () => setupOf(this.#db, pageId)?.properties.map(({ id }) => id) ?? [],
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, from, ours, optionId),
       } satisfies AboutPage;
@@ -1295,7 +1297,7 @@ function turnOf(edit: Edit): number {
   return edit.to === null ? 2 * outside.length - turn : turn;
 }
 /** What is in what, from the outside. */
-const outside: readonly SetupChange["of"][] = ["database", "property", "option"];
+const outside: readonly SetupChange["of"][] = ["database", "property", "option", "view"];
 
 /** Whether a row of `pages` is directly in a place, whose ids (`idsOf`) go with the query. */
 const isIn = ({ parentId }: PagePlace): string =>

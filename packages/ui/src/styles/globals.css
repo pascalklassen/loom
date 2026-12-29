@@ -110,6 +110,8 @@
   --shadow-float: var(--shadow-of-float);
   /* The line that marks what shows among its neighbours, inside its edge. */
   --shadow-mark-below: inset 0 -2px 0 var(--strong);
+  /* The same at its upper edge. */
+  --shadow-mark-above: inset 0 2px 0 var(--strong);
 
   /* Density: `h-row` in a side area, `h-list-row` in a list on a page; a thumb's height under touch. */
   --spacing-row: max(var(--row-height), var(--thumb));

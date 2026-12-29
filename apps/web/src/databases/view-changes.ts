@@ -1,0 +1,112 @@
+// What the person changes about a Database's Views: they come, get another name or
+// place, ask for other rows and go. Each shows at once and is kept at once.
+
+import type { DatabaseSnapshot, View, ViewPatch } from "@loom/contract";
+import { viewPlaced } from "@loom/databases";
+import { toast } from "@loom/ui/components/sonner";
+import { MutationObserver, type QueryClient } from "@tanstack/react-query";
+import { orpc } from "../rpc/client.ts";
+import { whyFailed } from "../rpc/connection.ts";
+import { aheadOf, atOnce, change, did } from "./database-query.ts";
+
+/**
+ * A View and the way to change what it asks and shows, wherever it is kept: with its
+ * Database, or in a Page's text.
+ */
+export interface ViewHandle {
+  view: View;
+  change: (patch: ViewPatch) => void;
+}
+
+const withViews = (
+  known: DatabaseSnapshot,
+  next: (views: readonly View[]) => View[],
+): DatabaseSnapshot => ({
+  ...known,
+  setup: { ...known.setup, views: next(known.setup.views) },
+});
+
+/** Adds a table after the others, with every Property. Null when that failed, which it says. */
+export async function addView(queryClient: QueryClient, databaseId: string): Promise<View | null> {
+  const adding = new MutationObserver(queryClient, orpc.database.addView.mutationOptions(atOnce));
+  let view: View;
+  try {
+    ({ view } = await adding.mutate({ databaseId }));
+  } catch (error) {
+    toast.error("Couldn't add a View", { description: whyFailed(error) });
+    return null;
+  }
+  // The server's own word of it may have come first.
+  change(queryClient, databaseId, (known) =>
+    withViews(known, (views) =>
+      views.some(({ id }) => id === view.id) ? [...views] : [...views, view],
+    ),
+  );
+  return view;
+}
+
+/** Another name, a place in front of another one (null for last), or what it asks and shows. */
+export async function changeView(
+  queryClient: QueryClient,
+  databaseId: string,
+  view: View,
+  to: ViewPatch & { name?: string; before?: string | null },
+): Promise<void> {
+  const changing = new MutationObserver(
+    queryClient,
+    orpc.database.changeView.mutationOptions(atOnce),
+  );
+  const { before, ...others } = to;
+  await aheadOf(
+    queryClient,
+    {
+      databaseId,
+      apply: (known) => {
+        const positions =
+          before === undefined ? new Map() : viewPlaced(known.setup, view.id, before);
+        return withViews(known, (views) =>
+          views.map((each) => ({
+            ...each,
+            ...(each.id === view.id ? others : {}),
+            position: positions.get(each.id) ?? each.position,
+          })),
+        );
+      },
+    },
+    () => changing.mutate({ databaseId, viewId: view.id, ...to }),
+    attemptOf(view, to),
+  );
+}
+
+const attemptOf = ({ name }: View, to: { name?: string; before?: string | null }) =>
+  to.name !== undefined
+    ? `rename ${name}`
+    : to.before === undefined
+      ? `change ${name}`
+      : `move ${name}`;
+
+/** Deletes a View; a line says so and offers Undo. The rows stay as they are. */
+export async function removeView(
+  queryClient: QueryClient,
+  databaseId: string,
+  view: View,
+): Promise<void> {
+  const removing = new MutationObserver(
+    queryClient,
+    orpc.database.removeView.mutationOptions(atOnce),
+  );
+  const answer = await aheadOf(
+    queryClient,
+    {
+      databaseId,
+      // The others may have gone in another window meanwhile; then the server keeps this one.
+      apply: (known) =>
+        withViews(known, (views) =>
+          views.length === 1 ? [...views] : views.filter(({ id }) => id !== view.id),
+        ),
+    },
+    () => removing.mutate({ databaseId, viewId: view.id }),
+    `delete ${view.name}`,
+  );
+  if (answer) did(queryClient, `${view.name} is deleted.`, answer.changes);
+}

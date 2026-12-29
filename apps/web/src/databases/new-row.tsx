@@ -1,9 +1,11 @@
 // A new row's title, typed where the row will stand. Enter and leaving it make the
-// row, without a title too; Tab goes on to its first value; Esc makes none.
+// row, without a title too; Tab goes on to its first value, where typing goes on before
+// the row is there; Esc makes none.
 
-import { maxPageTitle, pageTitle } from "@loom/contract";
+import { maxPageTitle, pageTitle, type Property } from "@loom/contract";
 import { Input } from "@loom/ui/components/input";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import type { TypedAhead } from "./values/from-value-to-value.ts";
 
 export interface Naming {
   title: string;
@@ -11,6 +13,8 @@ export interface Naming {
   making: boolean;
   keep: (title: string, by: "enter" | "tab" | null) => void;
   cancel: () => void;
+  /** Tab went on to its first value while it is made: what is typed there is kept until then. */
+  onWith?: (typed: TypedAhead) => void;
 }
 
 /** Marks a row's title, the way to its page. */
@@ -51,6 +55,39 @@ export function NewRowTitle({ naming }: { naming: Naming }) {
           event.preventDefault();
           end(event.currentTarget.value, event.key === "Enter" ? "enter" : "tab");
         }
+      }}
+    />
+  );
+}
+
+/**
+ * The field of its first value until the row is there, when the value's own takes over.
+ * Its name is the Property's alone: there is no row yet to name.
+ */
+export function FirstValue({
+  property,
+  onWith,
+}: {
+  property: Property;
+  onWith: NonNullable<Naming["onWith"]>;
+}) {
+  const [ended, setEnded] = useState(false);
+  return (
+    <Input
+      variant="inPlace"
+      size={1}
+      className="min-w-16"
+      autoFocus
+      readOnly={ended}
+      aria-label={property.name}
+      autoCapitalize="none"
+      onChange={(event) => onWith({ words: event.target.value })}
+      onKeyDown={(event) => {
+        const { key, currentTarget, nativeEvent } = event;
+        if (nativeEvent.isComposing || (key !== "Enter" && key !== "Tab")) return;
+        event.preventDefault();
+        if (!ended) onWith({ words: currentTarget.value, key });
+        setEnded(true);
       }}
     />
   );

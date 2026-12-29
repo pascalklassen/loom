@@ -10,8 +10,9 @@ import { useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
 import { composerKeyOf, newChat, pagesChat } from "../chats/last-chat.ts";
 import type { PageSearch } from "../search.ts";
-import { pageChatLink, pageLink, type Checkout } from "../shell/links.ts";
+import type { Checkout } from "../shell/links.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { withBeside } from "./page-place.ts";
 
 /** The longest a message may bring along; Claude can read the rest in the Page. */
 const longest = 100_000;
@@ -63,7 +64,7 @@ export function usePageChat(page: Page): PageChat {
     close: () => {
       // Back, where that only undoes its opening.
       if (router.state.location.state.openedChat) router.history.back();
-      else void router.navigate({ ...pageLink(page), replace: true });
+      else void router.navigate({ ...withBeside(router, page, {}), replace: true });
     },
   };
 }
@@ -75,7 +76,7 @@ const shownIn = (router: AnyRouter): string | undefined =>
 function showChat(router: AnyRouter, page: Page, chat: string): void {
   const replace = shownIn(router) !== undefined;
   void router.navigate({
-    ...pageChatLink(page, chat),
+    ...withBeside(router, page, { chat }),
     replace,
     state: replace ? true : { openedChat: true },
   });

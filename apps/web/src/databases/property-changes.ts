@@ -30,21 +30,11 @@ import {
   aheadOf,
   atOnce,
   change,
-  takeBack,
+  did,
   withDelta,
   withProperty,
   withRow,
 } from "./database-query.ts";
-
-/** Says what an act did, with its Undo. */
-function did(queryClient: QueryClient, words: string, changes: number[]): void {
-  const undo = async () => {
-    if ((await takeBack(queryClient, changes)) === false) {
-      toast("Not all of it is undone", { description: "Some of it was changed again since." });
-    }
-  };
-  toast(words, { action: { label: "Undo", onClick: () => void undo() } });
-}
 
 /** Adds a Property, which shows in `view`, if there is one. Null when that failed, which it says. */
 export async function addProperty(

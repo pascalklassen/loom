@@ -9,6 +9,7 @@ import {
   databaseSetup,
   maxOptionName,
   maxPropertyName,
+  maxViewName,
   option,
   property,
   propertyId,
@@ -16,7 +17,9 @@ import {
   rowValues,
   statusPart,
   storedValue,
+  view,
   viewId,
+  viewSettings,
 } from "./database-setup.ts";
 import { liveOutput } from "./live.ts";
 import { pageId } from "./page.ts";
@@ -48,8 +51,19 @@ const propertyName = z
   .max(maxPropertyName)
   .regex(oneLine, { error: "A name is one line" });
 const optionName = z.string().max(maxOptionName).regex(oneLine, { error: "A name is one line" });
+const viewName = z.string().max(maxViewName).regex(oneLine, { error: "A name is one line" });
 /** An option of a Property's. */
 const oneOption = z.object({ databaseId: pageId, propertyId, optionId: option.shape.id });
+
+/** What of a View's settings changes: each that is given, whole. */
+export const viewPatch = z.object({
+  match: viewSettings.shape.match.unwrap().optional(),
+  filters: viewSettings.shape.filters.unwrap().optional(),
+  sorts: viewSettings.shape.sorts.unwrap().optional(),
+  shown: viewSettings.shape.shown.optional(),
+  widths: viewSettings.shape.widths.unwrap().optional(),
+});
+export type ViewPatch = z.infer<typeof viewPatch>;
 
 /** The single changes an act made, for `takeBack`. None where everything was so already. */
 const changes = z.array(z.int().positive());
@@ -134,6 +148,31 @@ export const databaseContract = defineContract({
   removeOption: procedure({ permission: "operate", callers: ["person"] })
     .input(oneOption)
     .output(did.extend({ rows: z.int().nonnegative(), to: option.shape.id.nullable() })),
+  /**
+   * Adds a View after the others, a table that shows every Property: "Table", or
+   * "Table 2" where that is taken, without a name.
+   */
+  addView: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, name: viewName.optional() }))
+    .output(did.extend({ view })),
+  /**
+   * Changes what is given of a View. `before` puts it in front of another one, or
+   * with null last.
+   */
+  changeView: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      viewPatch.extend({
+        databaseId: pageId,
+        viewId,
+        name: viewName.optional(),
+        before: viewId.nullable().optional(),
+      }),
+    )
+    .output(did),
+  /** Deletes a View, and nothing else. A Database keeps at least one. */
+  removeView: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, viewId }))
+    .output(did),
   /** Gives rows values, all or none. Null empties one; what isn't named stays. */
   setValues: procedure({ permission: "operate", callers: ["person"] })
     .input(

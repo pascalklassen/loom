@@ -33,6 +33,7 @@ import {
 } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 import type { Sight } from "./sight.ts";
+import { viewsForAgent } from "./view-words.ts";
 
 export function readTool(
   tools: Pick<
@@ -51,7 +52,7 @@ export function readTool(
   const { sight, pages, databases, places, known } = tools;
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database as a table of its rows, in the person's order. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
     run: ({ page: address, attachment, part = 1 }) => {
       if (address === undefined) {
@@ -77,7 +78,7 @@ export function readTool(
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const { parts, shown } = setup
         ? tableInParts(setup, rows, {
-            about: propertiesForAgent(setup, seen),
+            about: `${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}`,
             valuesOf: (row) => held.get(row.id) ?? {},
             linkOf,
           })

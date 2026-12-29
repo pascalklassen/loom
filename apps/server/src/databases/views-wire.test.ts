@@ -1,0 +1,163 @@
+// Views over the wire: one window adds, sets up, orders and deletes them, and another
+// shows the same. What Claude does with them is in src/tools/change-views-wire.test.ts.
+
+import { rowsIn, type PropertyType, type View, type ViewCondition } from "@loom/contract";
+import { viewsOf } from "@loom/databases";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { DatabaseWindow } from "../testing/database-window.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+let server: SpawnedServer;
+let loom: WsClient;
+let projectId: string;
+beforeAll(async () => {
+  server = await spawnServer();
+  loom = await connectClient(server);
+  projectId = (await loom.client.project.add({ name: "Library" })).id;
+});
+afterAll(async () => {
+  loom?.close();
+  await server?.stop();
+});
+
+/** A Database with these Properties, open in a window of its own. */
+async function books(...properties: [name: string, type: PropertyType][]) {
+  const { client } = loom;
+  const place = { projectId, workspaceId: null, parentId: null };
+  const page = await client.page.create({ ...place, title: "Books", database: true });
+  const databaseId = page.id;
+  const ids: Record<string, string> = {};
+  for (const [name, type] of properties) {
+    const { property } = await client.database.addProperty({ databaseId, name, type });
+    ids[name] = property.id;
+  }
+  const window = await DatabaseWindow.open(loom, databaseId);
+  const change = (view: Pick<View, "id">, to: object) =>
+    client.database.changeView({ databaseId, viewId: view.id, ...to });
+  return {
+    page,
+    window,
+    ids,
+    change,
+    add: async (name?: string) =>
+      (await client.database.addView({ databaseId, ...(name ? { name } : {}) })).view,
+    remove: (view: Pick<View, "id">) => client.database.removeView({ databaseId, viewId: view.id }),
+    names: () => viewsOf(window.setup!).map(({ name }) => name),
+    view: (id: string) => window.setup!.views.find((each) => each.id === id),
+  };
+}
+
+test("Views are added, renamed, put in order and deleted, and every window has them", async () => {
+  const { window, ids, names, add, change, remove, view } = await books(["Author", "text"]);
+  const [first] = window.setup!.views as [View];
+  // A new one shows all there is.
+  const second = await add();
+  expect(second).toMatchObject({ name: "Table 2", layout: "table", shown: [ids["Author"]] });
+  const third = await add("By author");
+  await vi.waitFor(() => expect(names()).toEqual(["Table", "Table 2", "By author"]));
+
+  await change(third, { name: " Authors ", before: first.id });
+  await vi.waitFor(() => expect(names()).toEqual(["Authors", "Table", "Table 2"]));
+  await expect(change(third, { name: "table" })).rejects.toThrow(
+    "There is already a View called “Table”.",
+  );
+  expect((await change(third, { name: "Authors", before: first.id })).changes).toEqual([]);
+
+  await remove(first);
+  await remove(second);
+  await vi.waitFor(() => expect(names()).toEqual(["Authors"]));
+  await expect(remove(third)).rejects.toThrow("A Database keeps at least one View.");
+  await expect(change(first, { name: "Back" })).rejects.toThrow("There's no such View");
+  expect(view(third.id)?.name).toBe("Authors");
+});
+
+test("a View keeps its filter, sorting, columns and widths, in one act", async () => {
+  const { page, window, ids, change, view } = await books(["Author", "text"], ["Read", "checkbox"]);
+  const [first] = window.setup!.views as [View];
+  const filters: ViewCondition[] = [{ property: ids["Read"]!, test: "unticked" }];
+  const settings = {
+    match: "any",
+    filters,
+    sorts: [{ property: ids["Author"]!, down: true }],
+    shown: [ids["Read"]!, ids["Author"]!],
+    widths: { title: 304, [ids["Author"]!]: 80 },
+  };
+  const { changes } = await change(first, settings);
+  await vi.waitFor(() => expect(view(first.id)).toMatchObject(settings));
+  expect(window.deltas).toHaveLength(1);
+  // Another window that opens it now.
+  expect((await DatabaseWindow.open(loom, page.id)).setup).toEqual(window.setup);
+
+  // What was changed since stays, the rest goes back.
+  await change(first, { sorts: [] });
+  await loom.client.database.takeBack({ changes });
+  await vi.waitFor(() =>
+    expect(view(first.id)).toMatchObject({ match: "all", filters: [], sorts: [], widths: {} }),
+  );
+});
+
+test("a filter or a sorting that can't be is refused, whoever asks for it", async () => {
+  const { window, ids, change } = await books(["Due", "date"], ["Plans", "pages"]);
+  const [view] = window.setup!.views as [View];
+  const filter = (condition: ViewCondition) => change(view, { filters: [condition] });
+  await expect(filter({ property: ids["Due"]!, test: "ticked" })).rejects.toThrow(
+    "That can't be asked of Due.",
+  );
+  await expect(filter({ property: crypto.randomUUID(), test: "empty" })).rejects.toThrow(
+    "There's no such Property in this Database any more.",
+  );
+  await expect(change(view, { sorts: [{ property: ids["Plans"]!, down: false }] })).rejects.toThrow(
+    "Rows can't be sorted by Plans",
+  );
+  await expect(change(view, { widths: { title: 5 } })).rejects.toThrow("Input validation failed");
+});
+
+test("a deleted View comes back as it was, by the Undo of its line", async () => {
+  const { window, ids, add, change, remove, view } = await books(["Read", "checkbox"]);
+  const second = await add("Unread");
+  await change(second, { filters: [{ property: ids["Read"]!, test: "unticked" }] });
+  const { changes } = await remove(second);
+  await vi.waitFor(() => expect(window.setup!.views).toHaveLength(1));
+  await loom.client.database.takeBack({ changes });
+  await vi.waitFor(() =>
+    expect(view(second.id)).toMatchObject({
+      name: "Unread",
+      filters: [{ property: ids["Read"]!, test: "unticked" }],
+    }),
+  );
+});
+
+test("a Property that is taken back leaves the filter until it is there again", async () => {
+  const { page, window, change, view } = await books();
+  const [first] = window.setup!.views as [View];
+  const { client } = loom;
+  const { property, changes } = await client.database.addProperty({
+    databaseId: page.id,
+    name: "Read",
+    type: "checkbox",
+  });
+  await change(first, { filters: [{ property: property.id, test: "ticked" }] });
+  await vi.waitFor(() => expect(view(first.id)!.filters).toHaveLength(1));
+  const back = await client.database.takeBack({ changes });
+  await vi.waitFor(() => expect(view(first.id)!.filters).toEqual([]));
+  await client.database.takeBack({ changes: back.changes });
+  await vi.waitFor(() => expect(view(first.id)!.filters).toHaveLength(1));
+});
+
+test("one order by hand for the whole Database", async () => {
+  const { page } = await books();
+  const { client } = loom;
+  const inside = { projectId, workspaceId: null, parentId: page.id };
+  const [c, b, a] = [
+    await client.page.create({ ...inside, title: "C" }),
+    await client.page.create({ ...inside, title: "B" }),
+    await client.page.create({ ...inside, title: "A" }),
+  ];
+  await client.page.move({ pageId: c.id, to: { beside: a.id, edge: "before" } });
+  for await (const event of await client.page.list()) {
+    if (event.type !== "snapshot") continue;
+    expect(rowsIn(event.data, page).map(({ id }) => id)).toEqual([c.id, a.id, b.id]);
+    break;
+  }
+});

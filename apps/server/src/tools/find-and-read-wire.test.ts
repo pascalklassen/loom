@@ -667,6 +667,7 @@ describe("a Session sees nothing of another Project", () => {
           database: list.id,
           change: [{ property: "Links", linksTo }],
         })),
+      views: () => elsewhere().map((database) => ({ database, views: [{ name: "Mine" }] })),
     },
   };
   /** Every way to say something hidden, but for those that lead to its own Page. */

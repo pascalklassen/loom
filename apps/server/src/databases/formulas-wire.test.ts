@@ -442,6 +442,30 @@ describe("another type of what it reads", () => {
     await vi.waitFor(() => expect(it.prices()).toEqual({ Mast: null, Rope: null, Sail: null }));
   });
 
+  test("A Template gets back what it held too, and isn't counted where Loom asks", async () => {
+    const { client } = loom;
+    const it = await priced({ Mast: 4.25 });
+    const price = it.ids["Price"]!;
+    const template = async (title: string, value: number) => {
+      const place = placeIn(it.databaseId);
+      const made = await client.page.create({ ...place, title, template: true });
+      await client.database.setValues({ rows: [{ page: made.id, values: { [price]: value } }] });
+      return made;
+    };
+    const spar = await template("New spar", 9.5);
+    const line = await template("New line", 3);
+    expect((await it.type("Price", "text")).asks).toBeNull();
+    await client.database.setValues({ rows: [{ page: line.id, values: { [price]: "a lot" } }] });
+
+    const { asks, kept } = await it.giveBack("number");
+    expect(asks).toBeNull();
+    // What doesn't fit is in the copy in the Trash.
+    expect(kept).not.toBeNull();
+    const held = (page: Page) => it.window.holds(page)["Price"] ?? null;
+    await vi.waitFor(() => expect([held(spar), held(line)]).toEqual([9.5, null]));
+    expect(it.prices()).toEqual({ Mast: 4.25 });
+  });
+
   test("A text comes back as it was written, on another day and where a Date is kept alike", async () => {
     const { client } = loom;
     const it = await parts(["Due", "text"]);

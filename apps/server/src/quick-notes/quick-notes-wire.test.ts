@@ -87,6 +87,52 @@ test("a note goes to the end of its day's, with the time in front, and an open w
   phone.close();
 });
 
+/** Today's note, open in a window that is in its empty last line, and in another one. */
+async function inAnEmptyLastLine(before: string) {
+  await keepDailyNotes();
+  const today = (await loom.client.dailyNotes.openToday())!;
+  const open = await openedAt(today.id);
+  const other = await openedAt(today.id);
+  if (before !== "") {
+    open.type(before);
+    open.newLine();
+  }
+  await vi.waitFor(() => expect(other.text).toBe(open.text));
+  return { open, other };
+}
+
+const meanwhile: [string, string, (window: PageWindow) => void, string][] = [
+  ["types in it", "", (window) => window.type("Milk"), "14:05 Ask\n14:06 Two\nMilk"],
+  ["types in it", "Rain", (window) => window.type("Milk"), "Rain\n14:05 Ask\n14:06 Two\nMilk"],
+  [
+    "goes on in a line after it",
+    "Rain",
+    (window) => {
+      window.type("Milk");
+      window.newLine();
+      window.type("Eggs");
+    },
+    "Rain\n14:05 Ask\n14:06 Two\nMilk\nEggs",
+  ],
+  ["deletes it", "Rain", (window) => window.eraseEmptyLine(), "Rain\n14:05 Ask\n14:06 Two"],
+  ["leaves it", "Rain", () => {}, "Rain\n14:05 Ask\n14:06 Two\n"],
+];
+test.each(meanwhile)(
+  "notes stay paragraphs of their own while the person %s, the empty last line (after “%s”)",
+  async (_what, before, does, text) => {
+    const { open, other } = await inAnEmptyLastLine(before);
+    // It hears nothing of the notes before it wrote its own words, as without a connection.
+    open.line = "cut";
+    does(open);
+    await written(note("Ask"));
+    await written(note("Two", { writtenAt: new Date(2026, 11, 28, 14, 6).getTime() }));
+    open.line = "good";
+    open.sync.typed();
+    await vi.waitFor(() => expect(other.text).toBe(text), { timeout: 3000 });
+    await vi.waitFor(() => expect(open.text).toBe(text));
+  },
+);
+
 test("one that is sent again is written once, also after a restart, and never brings back what was deleted", async () => {
   await keepDailyNotes();
   const sent = note("Ask the landlord");

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import {
+  caretIn,
   serverOf,
   textOf,
   titleOf,
@@ -167,6 +168,33 @@ export const WrittenIn = meta.story({
   },
 });
 export const WrittenInOnAPhone = meta.story({ ...writtenIn, globals: phone });
+
+/** A quick note comes while the person is in the last line: both are lines of their own, and the caret stays at its words. */
+export const AQuickNoteComesMeanwhile = meta.story({
+  ...writtenIn,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    const server = serverOf(loaded, today.page.id);
+    const last = within(text).getByText(/^14:05/);
+    caretIn(last, last.textContent.length);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(server.text).toMatch(/flat\.\n$/));
+    // Its words are still on their way as the note comes.
+    server.reachable = false;
+    await userEvent.keyboard("Mi");
+    server.noteElsewhere("14:07 And the bike cellar");
+    await expect(await within(text).findByText("14:07 And the bike cellar")).toBeVisible();
+    await userEvent.keyboard("lk");
+    server.reachable = true;
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(server.text).toMatch(/Milk\n$/));
+    server.noteElsewhere("14:09 Who has the spare key?");
+    await userEvent.keyboard("Eggs");
+    const lines = ["14:07 And the bike cellar", "Milk", "14:09 Who has the spare key?", "Eggs"];
+    await waitFor(() => expect(server.text.split("\n").slice(-4)).toEqual(lines));
+    await expect([...text.children].slice(-4).map((line) => line.textContent)).toEqual(lines);
+  },
+});
 
 /** Their Database, the newest first. New opens today's note there, and makes no other. */
 export const TheirDatabase = meta.story({

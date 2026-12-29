@@ -14,6 +14,7 @@ import {
   emptyPage,
   pageFormat,
   readPage,
+  stepAtEnd,
   stepsBetween,
   type PageDoc,
   type PageServer,
@@ -264,6 +265,14 @@ export class SamplePageServer implements PageServer {
   typeElsewhere(words: string, at = this.#doc.content.size - 1): void {
     const { steps } = new Transform(this.#doc).insert(at, this.#doc.type.schema.text(words));
     this.#add("elsewhere", steps);
+  }
+
+  /** A quick note goes to the end, as the server adds it. */
+  noteElsewhere(words: string): void {
+    const { paragraph } = this.#doc.type.schema.nodes;
+    this.#add("elsewhere", [
+      stepAtEnd(this.#doc, [paragraph!.create(null, this.#doc.type.schema.text(words))]),
+    ]);
   }
 
   /** Someone goes back to this: the title and the text become what they were. */

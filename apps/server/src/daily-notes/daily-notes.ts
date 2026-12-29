@@ -10,7 +10,7 @@ import {
   type Day,
   type Page,
 } from "@loom/contract";
-import { stepsBetween } from "@loom/pages";
+import { stepAtEnd, stepsBetween } from "@loom/pages";
 import { withAtEnd } from "@loom/pages/passages";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
@@ -95,10 +95,12 @@ export class DailyNotes {
   addTo(day: Day, blocks: readonly Node[], by: ChangedBy): Page | null {
     const { db, pages } = this.#options;
     return db.write(() => {
+      const isThere = noteOf(db, day) !== undefined;
       const note = this.noteFor(day, by);
       if (!note) return null;
       const now = pages.read(note.id);
-      const steps = stepsBetween(now, withAtEnd(now, blocks));
+      // Nobody is in one that is made here, so its empty line goes.
+      const steps = isThere ? [stepAtEnd(now, blocks)] : stepsBetween(now, withAtEnd(now, blocks));
       pages.together(by, (together) => together.write(note.id, steps));
       return pages.find(note.id)!;
     });

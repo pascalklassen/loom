@@ -3,7 +3,7 @@
 // before it works and is saved; leaving the panel saves one that works, and stays at one
 // that doesn't.
 
-import { pageTitle, rowsIn, type Property } from "@loom/contract";
+import { pageTitle, rowsIn, type Property, type PropertyFit } from "@loom/contract";
 import { typeGiven, valueInWords, type Gives } from "@loom/databases";
 import type { Formula, Suggestion, Suggestions } from "@loom/formula";
 import { Button } from "@loom/ui/components/button";
@@ -23,6 +23,8 @@ import {
 import { useLinkNames } from "../pages/linked-pages.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
+import { AskFirst, misfitsInWords } from "./ask-first.tsx";
+import { useWayBack, type Broken } from "./broken-formula.tsx";
 import { useToday, type OpenDatabase } from "./database-query.ts";
 
 /** Asked before what is in a panel goes: whether it may. */
@@ -36,6 +38,8 @@ export function FormulaField({
   typed,
   onTyped,
   withheld = false,
+  broken,
+  asks,
   guard,
   save,
 }: {
@@ -50,6 +54,10 @@ export function FormulaField({
   onTyped: (line: string | null) => void;
   /** Something else keeps it from being saved, and says so itself. */
   withheld?: boolean;
+  /** The one that is kept doesn't work any more. */
+  broken?: Broken | undefined;
+  /** What taking it back would empty, when the panel opens with that question. */
+  asks?: PropertyFit | undefined;
   guard: RefObject<Guard | null>;
   save: (formula: Formula, by: "save" | "leaving") => void;
 }) {
@@ -65,6 +73,8 @@ export function FormulaField({
   const { formula, problem } = typed === null && kept ? kept : formulas.read(line, place);
   const { items, call }: Suggestions =
     caret === null ? { items: [] } : formulas.suggest(line, caret, place);
+  const back = useWayBack(typed === null ? broken : undefined);
+  const [asked, setAsked] = useState(asks ?? null);
   const here = Math.min(at, items.length - 1);
   // The word at the end isn't wrong before it is typed.
   const unfinished = items.length > 0 && problem !== undefined && problem.to >= line.length;
@@ -183,7 +193,19 @@ export function FormulaField({
             "Names of Properties go in [ ]. Type a letter for suggestions."
           )}
         </p>
-        {wrong?.deleted && <Restore id={wrong.deleted.property ?? wrong.deleted.database} />}
+        {typed !== null && wrong?.deleted && (
+          <Restore id={wrong.deleted.property ?? wrong.deleted.database} />
+        )}
+        {back && !asked && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={back.waiting}
+            onClick={() => void back.go().then(setAsked)}
+          >
+            {back.label}
+          </Button>
+        )}
         {isChanged && wrong && kept && (
           <Button
             variant="ghost"
@@ -200,6 +222,24 @@ export function FormulaField({
           Save
         </Button>
       </div>
+      {back && asked && (
+        <AskFirst
+          label={`${back.label}?`}
+          goOn={back.label}
+          waiting={back.waiting}
+          cancel={() => {
+            setAsked(null);
+            field.current?.focus();
+          }}
+          change={() => void back.go(asked.misfits).then(setAsked)}
+        >
+          <p>
+            {misfitsInWords(asked, broken?.changed?.property.name)}{" "}
+            {asked.misfits === 1 ? "It" : "Those"} will be empty. The column as it is goes to the
+            Trash with all its values.
+          </p>
+        </AskFirst>
+      )}
     </div>
   );
 }

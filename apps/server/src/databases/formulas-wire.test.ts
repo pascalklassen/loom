@@ -235,44 +235,41 @@ test("The history says that a line changed, and an old one comes back with what 
   expect(line("Total").formula?.line).toBe("[Amount]*3");
 });
 
-describe("another type of what it reads", () => {
-  /** A Database with a Number, a Formula that reads it, and a row for each of `held`. */
-  async function priced(held: Record<string, number | null>, line = "[Price]*2") {
-    const { client } = loom;
-    const it = await parts(["Price", "number"], ["Amount", "number"]);
-    await it.formula("Total", line);
-    const price = it.ids["Price"]!;
-    const rows: Record<string, Page> = {};
-    for (const [title, value] of Object.entries(held)) {
-      rows[title] = await client.page.create({
-        projectId,
-        workspaceId: null,
-        parentId: it.databaseId,
-        title,
-        ...(value === null ? {} : { values: { [price]: value } }),
-      });
-    }
-    const of = (name: string) => ({ databaseId: it.databaseId, propertyId: it.ids[name]! });
-    return {
-      ...it,
-      rows,
-      before: (name = "Total") => client.database.typeBefore(of(name)),
-      giveBack: (type: PropertyType, emptying = 0, name = "Price") =>
-        client.database.giveTypeBack({ ...of(name), type, emptying }),
-      set: (title: string, value: StoredValue | null) =>
-        client.database.setValues({
-          rows: [{ page: rows[title]!.id, values: { [price]: value } }],
-        }),
-      prices: () =>
-        Object.fromEntries(
-          Object.entries(rows).map(([title, row]) => [
-            title,
-            it.window.holds(row)["Price"] ?? null,
-          ]),
-        ),
-    };
+/** A Database with a Number, a Formula that reads it, and a row for each of `held`. */
+async function priced(held: Record<string, number | null>, line = "[Price]*2") {
+  const { client } = loom;
+  const it = await parts(["Price", "number"], ["Amount", "number"]);
+  await it.formula("Total", line);
+  const price = it.ids["Price"]!;
+  const rows: Record<string, Page> = {};
+  for (const [title, value] of Object.entries(held)) {
+    rows[title] = await client.page.create({
+      projectId,
+      workspaceId: null,
+      parentId: it.databaseId,
+      title,
+      ...(value === null ? {} : { values: { [price]: value } }),
+    });
   }
+  const of = (name: string) => ({ databaseId: it.databaseId, propertyId: it.ids[name]! });
+  return {
+    ...it,
+    rows,
+    before: (name = "Total") => client.database.typeBefore(of(name)),
+    giveBack: (type: PropertyType, emptying = 0, name = "Price") =>
+      client.database.giveTypeBack({ ...of(name), type, emptying }),
+    set: (title: string, value: StoredValue | null) =>
+      client.database.setValues({
+        rows: [{ page: rows[title]!.id, values: { [price]: value } }],
+      }),
+    prices: () =>
+      Object.fromEntries(
+        Object.entries(rows).map(([title, row]) => [title, it.window.holds(row)["Price"] ?? null]),
+      ),
+  };
+}
 
+describe("another type of what it reads", () => {
   test("The server knows which one, and gives it back with what its rows held", async () => {
     const it = await priced({ Mast: 4.25, Rope: null, Sail: 12, Oar: 0 });
     expect(await it.before()).toBeNull();
@@ -282,7 +279,10 @@ describe("another type of what it reads", () => {
     await it.type("Price", "date", 3);
     await vi.waitFor(() => expect(it.line("Total").formula).toBeUndefined());
     await it.type("Price", "text");
-    expect(await it.before()).toEqual({ property: it.ids["Price"], type: "number" });
+    expect(await it.before()).toMatchObject({
+      property: { id: it.ids["Price"], type: "text" },
+      was: "number",
+    });
 
     const { changes, ...given } = await it.giveBack("number");
     expect(given).toEqual({ asks: null, kept: null });
@@ -312,9 +312,15 @@ describe("another type of what it reads", () => {
     await it.formula("More", "[Total]+1");
     await it.type("Price", "text");
     await it.type("Amount", "text");
-    expect(await it.before("More")).toEqual({ property: it.ids["Price"], type: "number" });
+    expect(await it.before("More")).toMatchObject({
+      property: { id: it.ids["Price"], type: "text" },
+      was: "number",
+    });
     await it.giveBack("number");
-    expect(await it.before("More")).toEqual({ property: it.ids["Amount"], type: "number" });
+    expect(await it.before("More")).toMatchObject({
+      property: { id: it.ids["Amount"], type: "text" },
+      was: "number",
+    });
     await it.giveBack("number", 0, "Amount");
     await vi.waitFor(() => expect(it.line("More").formula?.kind).toBe("number"));
   });
@@ -325,7 +331,7 @@ describe("another type of what it reads", () => {
     await it.giveBack("number");
     await it.remove("Price");
     expect(await it.before()).toBeNull();
-    await expect(it.giveBack("checkbox")).rejects.toThrow();
+    await expect(it.giveBack("checkbox")).rejects.toThrow(/no such Property/i);
     await expect(it.giveBack("text", 0, "Amount")).rejects.toThrow(/doesn't know any more/);
   });
 });

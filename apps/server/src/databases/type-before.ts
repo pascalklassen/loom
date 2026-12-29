@@ -1,7 +1,14 @@
 // What a Property was before it got another type, from the single changes kept of its
 // Database, and the way back there: for a Formula that stopped working with that type.
 
-import type { Day, PageEdit, PropertyKind, PropertyType, StoredValue } from "@loom/contract";
+import type {
+  Day,
+  PageEdit,
+  PropertyKind,
+  PropertyType,
+  StoredValue,
+  TypeBefore,
+} from "@loom/contract";
 import {
   converted,
   kindAgain,
@@ -49,11 +56,7 @@ function typeChanges(db: Reader, databaseId: string, properties: readonly string
 }
 
 /** Which Property has to be again what it was for a Formula to work, if that is known. */
-export function typeBefore(
-  db: Reader,
-  databaseId: string,
-  formulaId: string,
-): { property: string; type: PropertyType } | null {
+export function typeBefore(db: Reader, databaseId: string, formulaId: string): TypeBefore | null {
   const setup = setupOf(db, databaseId);
   if (!setup) return null;
   const formulas = setup.properties.flatMap(({ formula }) => formula ?? []);
@@ -63,7 +66,10 @@ export function typeBefore(
     formulaId,
     typeChanges(db, databaseId, named),
   );
-  return found ? { property: found.property, type: found.kind.type } : null;
+  const property = setup.properties.find(({ id }) => id === found?.property);
+  if (!found || !property) return null;
+  const { id, name, type } = property;
+  return { databaseId, property: { id, name, type }, was: found.kind.type };
 }
 
 /**

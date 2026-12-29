@@ -63,6 +63,14 @@ export const propertyFit = z.object({
 });
 export type PropertyFit = z.infer<typeof propertyFit>;
 
+/** A Property that has another type now, and the one it had. */
+export const typeBefore = z.object({
+  databaseId: pageId,
+  property: property.pick({ id: true, name: true, type: true }),
+  was: propertyType,
+});
+export type TypeBefore = z.infer<typeof typeBefore>;
+
 /** An option of a Property's. */
 const oneOption = z.object({ databaseId: pageId, propertyId, optionId: option.shape.id });
 
@@ -149,12 +157,12 @@ export const databaseContract = defineContract({
     .output(did.extend({ asks: propertyFit.nullable(), kept: propertyId.nullable() })),
   /**
    * For a Formula that doesn't work since one of the Properties it reads, itself or through
-   * another Formula, has another type: which one, and the type it worked with. Null when
+   * another Formula, has another type: which one, and the type (`was`) it worked with. Null when
    * that isn't why, or isn't known any more (single changes are kept for 30 days).
    */
   typeBefore: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ databaseId: pageId, propertyId }))
-    .output(z.object({ property: propertyId, type: propertyType }).nullable()),
+    .output(typeBefore.nullable()),
   /**
    * Gives a Property back a type it had, set up as it was. Rows hold again what they held,
    * but for values that were given since: those become that type as in `changeType`, which

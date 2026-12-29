@@ -180,13 +180,22 @@ export async function changeFormula(
 export async function changeType(
   queryClient: QueryClient,
   databaseId: string,
-  property: Property,
-  { type, emptying = 0 }: { type: PropertyType; emptying?: number },
+  property: Pick<Property, "id" | "name" | "type">,
+  {
+    type,
+    emptying = 0,
+    again = false,
+  }: {
+    type: PropertyType;
+    emptying?: number;
+    /** It had that type before, and gets it back with what its rows held. */
+    again?: boolean;
+  },
 ): Promise<PropertyFit | null> {
   const { id, name, type: was } = property;
   const changing = new MutationObserver(
     queryClient,
-    orpc.database.changeType.mutationOptions(atOnce),
+    (again ? orpc.database.giveTypeBack : orpc.database.changeType).mutationOptions(atOnce),
   );
   const call = changing.mutate({ databaseId, propertyId: id, type, emptying });
   rememberChanges(queryClient, databaseId, call);

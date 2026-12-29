@@ -133,6 +133,49 @@ test("Claude changes a line and sorts a View by it, and Undo takes both back", a
   await vi.waitFor(() => expect(setup()).toEqual(before));
 });
 
+const day = (date: number, hour: number) => new Date(2026, 11, date, hour, 30);
+
+test("What reads today's date moves on at midnight, where Claude reads, finds and sorts by it", async () => {
+  const own = await spawnServer(["--agent", "fake"], { clock: day(28, 23) });
+  const its = await connectClient(own);
+  try {
+    const { id: projectId } = await its.client.project.add({ name: "Lofts" });
+    const chat = await AgentChat.start(its, projectId, "full-access");
+    const properties = [
+      { name: "Due", type: "date" },
+      { name: "Done", type: "checkbox" },
+      { name: "Overdue", type: "formula", formula: "AND([Due]<TODAY(),NOT([Done]))" },
+      {
+        name: "Note",
+        type: "formula",
+        formula: 'IF([Overdue],"Late by "&DAYS(TODAY(),[Due]),LEFT([Title],2)&MONTH([Due]))',
+      },
+    ];
+    const { pages: made } = await did(chat, "create", {
+      pages: [{ title: "Jobs", database: { properties } }],
+    });
+    const databaseId = made![0]!.id;
+    await did(chat, "create", {
+      pages: [
+        { title: "Caulk", in: databaseId, values: { Due: "2026-12-28" } },
+        { title: "Paint", in: databaseId, values: { Due: "2026-12-29" } },
+      ],
+    });
+    const overdue = async () => {
+      const where = [{ property: "Overdue", is: true }];
+      return (await did(chat, "find", { in: databaseId, where })).pages?.map(({ title }) => title);
+    };
+    expect(await overdue()).toEqual([]);
+    expect((await did(chat, "read", { page: databaseId })).text).toContain("| no | Ca12 |");
+    await own.setClock(day(29, 0));
+    expect(await overdue()).toEqual(["Caulk"]);
+    expect((await did(chat, "read", { page: databaseId })).text).toContain("| yes | Late by 1 |");
+  } finally {
+    its.close();
+    await own.stop();
+  }
+});
+
 test("What a mentioned row's Formula reads beyond that row isn't told", async () => {
   const { projectId, databaseId, chat, rows } = await parts("Keel");
   const { client } = loom;

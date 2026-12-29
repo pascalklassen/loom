@@ -23,7 +23,10 @@ export function FormulaValue({
       label={label}
       words={
         failure
-          ? `${failure.error}. ${failure.why}`
+          ? // One that is broken for every row has a sentence alone.
+            failure.why
+            ? `${failure.error}. ${failure.why}`
+            : failure.error
           : valueInWords(property, value, { today, titleOf })
       }
       spot={spot}
@@ -32,7 +35,7 @@ export function FormulaValue({
       aria-haspopup="dialog"
       onClick={(event) => setUp(event.currentTarget)}
     >
-      {failure && <span className="text-muted-foreground">{failure.error}</span>}
+      {failure && <span className="min-w-0 truncate text-muted-foreground">{failure.error}</span>}
     </ValueButton>
   );
 }

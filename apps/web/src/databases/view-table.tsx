@@ -15,6 +15,7 @@ import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
+import { useBroken } from "./broken-formula.tsx";
 import { ColumnName, columnMark, TitleName, widthStyle, type Resize } from "./column-name.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { FirstValue, NewRowTitle, titleMark } from "./new-row.tsx";
@@ -59,6 +60,7 @@ export function ViewTable({
     side: "right",
     row: rows[0]?.id,
   });
+  const broken = useBroken(databaseId, database);
   const ids = properties.map(({ id }) => id);
   useSameWidths(table, names, ids.join(" "));
   const focusAfter = useFocusAfter(ids);
@@ -123,8 +125,9 @@ export function ViewTable({
               ids={ids}
               order={columns}
               place={place}
+              broken={broken.get(property.id)}
               isEdited={panels.isOpen(property)}
-              edit={(at) => panels.open(property, at)}
+              edit={(at, asks) => panels.open(property, at, { asks })}
               focusAfter={focusAfter}
               resize={resize}
             />
@@ -171,6 +174,7 @@ export function ViewTable({
               {properties.map(({ id, name }) => (
                 <ColumnHead key={id} {...columnMark(id)} style={widthStyle(view.widths[id])}>
                   {name}
+                  {broken.has(id) && <span className="inline-block w-5" />}
                 </ColumnHead>
               ))}
               <td className={cn("p-0", !allSet && "w-10")}>
@@ -232,7 +236,7 @@ export function ViewTable({
                         value={values[property.id]}
                         failure={database.failureOf(row.id, property.id)}
                         today={today}
-                        setUp={(at) => panels.open(property, at, row.id)}
+                        setUp={(at) => panels.open(property, at, { row: row.id })}
                       />
                     </td>
                   ))}

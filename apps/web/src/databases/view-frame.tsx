@@ -14,6 +14,7 @@ import { Ellipsis, Plus } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
+import { BrokenLines, useBroken } from "./broken-formula.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { usePropertyPanel } from "./property-panel.tsx";
@@ -100,6 +101,7 @@ export function ViewFrame({
     // A list has no place for it before a row has a value.
     onMade: ({ name }) => toast(`Every row has the Property “${name}” now.`),
   });
+  const broken = useBroken(page.id, database);
   const more = useRef<HTMLButtonElement>(null);
   const { naming, start } = useNaming(async (title, by) => {
     const made = await makeRow(queryClient, page, title, valuesOfNew(setup, view, today));
@@ -162,6 +164,13 @@ export function ViewFrame({
         {...(tabs && { role: "tabpanel", "aria-label": view.name })}
         className="flex flex-col"
       >
+        {narrow && (
+          <BrokenLines
+            properties={properties}
+            broken={broken}
+            open={(property, at) => panels.open(property, at)}
+          />
+        )}
         {narrow ? (
           <ViewList {...shown} />
         ) : (

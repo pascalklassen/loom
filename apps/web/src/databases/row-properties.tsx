@@ -7,6 +7,7 @@ import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { usePages } from "../pages/pages-query.ts";
+import { BrokenSign, useBroken } from "./broken-formula.tsx";
 import { databaseQuery, useDatabase, useToday, type OpenDatabase } from "./database-query.ts";
 import { nameOf, usePropertyPanel } from "./property-panel.tsx";
 import { TypeSign } from "./property-types.tsx";
@@ -58,6 +59,13 @@ function Properties({
     row: row.id,
   });
   const values = database.valuesOf(row.id);
+  const broken = useBroken(databaseId, database);
+  /** There is no column here to say why one doesn't work. */
+  const failureOf = (propertyId: string) => {
+    const failure = database.failureOf(row.id, propertyId);
+    const why = broken.get(propertyId)?.why;
+    return failure && why !== undefined ? { ...failure, error: why, why: "" } : failure;
+  };
   return (
     <div {...valuesTogether} className="flex flex-col items-start">
       <dl aria-label="Properties" className="w-full">
@@ -73,6 +81,7 @@ function Properties({
               >
                 <TypeSign type={property.type} />
                 <span className="truncate">{property.name}</span>
+                <BrokenSign broken={broken.get(property.id)} />
               </button>
             </dt>
             <dd className="min-w-0 flex-1 sm:max-w-96">
@@ -80,7 +89,7 @@ function Properties({
                 row={row}
                 property={property}
                 value={values[property.id]}
-                failure={database.failureOf(row.id, property.id)}
+                failure={failureOf(property.id)}
                 today={today}
                 empty="Empty"
                 setUp={(at) => panels.open(property, at)}

@@ -8,6 +8,7 @@ import { Switch } from "@loom/ui/components/switch";
 import { cn } from "@loom/ui/lib/class-names";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
+import { BrokenSign, type Broken } from "./broken-formula.tsx";
 import { TypeSign } from "./property-types.tsx";
 import { DropLine, inFrontOf, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import type { ViewHandle } from "./view-changes.ts";
@@ -17,12 +18,15 @@ export function PropertyList({
   view,
   change,
   from,
+  broken,
   open,
 }: ViewHandle & {
   /** All of the Database's. */
   properties: readonly Property[];
   /** The one the person comes back from, which has the focus. */
   from: string | undefined;
+  /** The Formulas that don't work any more. */
+  broken: ReadonlyMap<string, Broken>;
   /** Goes on to one of them, or with null to a new one. */
   open: (id: string | null) => void;
 }) {
@@ -80,6 +84,7 @@ export function PropertyList({
         >
           <TypeSign type={type} />
           <span className="truncate">{name}</span>
+          <BrokenSign broken={broken.get(id)} />
         </button>
         {isShown && (
           <>

@@ -76,11 +76,13 @@ export function readTool(
       const doc = textOf(pages, page.id);
       const linkOf = linksSeen(sight);
       const rows = setup ? rowsIn(seen, page) : [];
+      const asFarAsSeen = sight.asFarAsSeen(page);
+      const none = asFarAsSeen ? "This chat sees no rows of it." : "It has no rows yet.";
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const worked = setup && databases.workedOut(page.id, { sees, held });
       const { parts, shown } = worked
         ? tableInParts({
-            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}${rows.length === 0 ? "\n\n(It has no rows yet.)" : ""}`,
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
             worked,
             rows,
             held,
@@ -120,9 +122,7 @@ export function readTool(
       const head = [
         `${pageAddressOf(page.id)}, last changed ${new Date(page.updatedAt).toISOString()}.`,
         ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
-        ...(setup
-          ? [`It is a Database with ${rows.length === 1 ? "1 row" : `${rows.length} rows`}.`]
-          : []),
+        ...(setup ? [`It is a Database with ${counted(rows.length, "row")}${asFarAsSeen}.`] : []),
         ...(isTemplate(page)
           ? [
               "It is a Template: new Pages are made from it with create, and those that were stay as they are.",

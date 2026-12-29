@@ -86,7 +86,7 @@ export interface SessionsOptions {
   /** Every Page but those in the Trash, which a message can mention. Default: none. */
   pages?: () => readonly Page[];
   /**
-   * What a Session's agent hears once, with the first message it gets: of the Page its
+   * What a Session's agent hears once, with the first message it takes: of the Page its
    * Workspace was started from. Default: nothing.
    */
   startedFrom?: (session: Session) => string | null;
@@ -448,7 +448,7 @@ export class Sessions {
     let message: ForAgent;
     try {
       await before;
-      const about = this.#hasAgentBegun(id) ? null : this.#startedFrom(session);
+      const about = this.#hasConversation(id) ? null : this.#startedFrom(session);
       agent = await this.#ensureAgent(id, runtime);
       const { imagePrompts: takesImages } = this.#adapter.definition.capabilities;
       // The Mentions' places count from the person's first word, so theirs are put in first.
@@ -469,6 +469,11 @@ export class Sessions {
     }
     const outcome = await agent
       .send(message.text, message.images, message.files)
+      .then((taken) => {
+        // Before the next message goes, which counts on it.
+        if (taken !== "rejected") this.#keepHandle(id, agent);
+        return taken;
+      })
       .finally(() => sent());
     if (outcome === "accepted") news?.heard();
     else {
@@ -691,10 +696,18 @@ export class Sessions {
     return runtime;
   }
 
-  /** Whether the Session's agent has started before, so that its conversation goes on. */
-  #hasAgentBegun(id: string): boolean {
+  /** Whether the Session's agent has taken a message before, so that its conversation goes on. */
+  #hasConversation(id: string): boolean {
     const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id);
     return Boolean(row?.handle);
+  }
+
+  /** Keeps what the conversation resumes from: there is none until a message was taken. */
+  #keepHandle(id: string, agent: AgentSession): void {
+    const handle = JSON.stringify(agent.handle);
+    this.#db.write((tx) =>
+      tx.run("UPDATE sessions SET handle = ? WHERE id = ? AND handle IS NOT ?", handle, id, handle),
+    );
   }
 
   #ensureAgent(id: string, runtime: Runtime): Promise<AgentSession> {
@@ -725,11 +738,6 @@ export class Sessions {
         (event) => this.#onAgentEvent(id, event),
       );
       runtime.agent = agent;
-      if (JSON.stringify(agent.handle) !== row.handle) {
-        this.#db.write((tx) =>
-          tx.run("UPDATE sessions SET handle = ? WHERE id = ?", JSON.stringify(agent.handle), id),
-        );
-      }
       return agent;
     })().finally(() => {
       runtime.starting = null;

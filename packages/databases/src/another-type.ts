@@ -223,9 +223,9 @@ export function fitOf(
 }
 
 /**
- * What a row holds for a Property that may have become another kind while the row was
- * away, in the Trash or elsewhere: what it held then, as far as that fits, and for a
- * Task always a status. Nothing says any more which kind it was kept for.
+ * What a row holds that gets a value back from before its Property may have become
+ * another kind: that, as far as it fits, and for a Task always a status. Nothing says
+ * any more which kind it was given for.
  */
 export function refitted(
   property: PropertyKind,

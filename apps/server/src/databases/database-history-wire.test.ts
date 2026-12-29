@@ -427,6 +427,67 @@ test("names that were swapped go back too, a View's as well", async () => {
   expect(await inShort(now)).toEqual(before);
 });
 
+test("Undo of a restore gives each thing its name again, or says which it has now", async () => {
+  const { client } = loom;
+  const { database, databaseId, of, add, now } = await databaseOf({ P: "text" });
+  const first = (await now()).views[0]!;
+  const old = await newest(database);
+  await later();
+  const p = of("P");
+  await client.database.changeProperty({ ...p, name: "Old" });
+  await add("P", "number");
+  await client.database.changeView({ databaseId, viewId: first.id, name: "Old" });
+  await client.database.addView({ databaseId, name: first.name });
+  const between = await inShort(now);
+
+  const done = await restore(database, old.id);
+  expect(done).toMatchObject({ restored: true, left: [] });
+  expect((await inShort(now)).properties).toEqual(["P text"]);
+  const back = await takeBack(done.changes);
+  expect(back.left).toEqual([]);
+  expect(await inShort(now)).toEqual(between);
+  await takeBack(back.changes);
+  expect((await inShort(now)).properties).toEqual(["P text"]);
+
+  // Where someone else has taken it meanwhile, the name it is back with is said.
+  const deleted = await client.database.removeProperty(p);
+  await add("P", "date");
+  expect((await takeBack(deleted.changes)).left).toEqual([
+    { page: databaseId, left: [{ what: "renamed", name: "P", now: "P 2" }] },
+  ]);
+});
+
+test("a value that is back with a Version stays out of the rows that lost it, whatever is undone", async () => {
+  const { client } = loom;
+  const { database, databaseId, of, row, set, window } = await databaseOf({
+    Colour: "choice",
+    Note: "text",
+  });
+  const colour = of("Colour");
+  const blue = await client.database.addOption({ ...colour, name: "Blue" });
+  const red = await client.database.addOption({ ...colour, name: "Red" });
+  const ark = await row("Ark", { Colour: blue.option.id });
+  const bee = await row("Bee", { Colour: blue.option.id });
+  const old = await newest(database);
+  await later();
+  await client.database.removeOption({ ...colour, optionId: blue.option.id });
+  expect(await restore(database, old.id)).toMatchObject({ restored: true, left: [] });
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.options![0]!.deleted).toBe(false));
+  const heldBy = (page: Page) => window.holds(page)["Colour"] ?? null;
+  expect([ark, bee].map(heldBy)).toEqual([null, null]);
+
+  // Something else of the row is undone, or of the Property, or the row was away.
+  const note = await set(ark, { Note: "Leaks" });
+  expect((await takeBack(note.changes)).left).toEqual([]);
+  const gone = await client.database.removeOption({ ...colour, optionId: red.option.id });
+  expect((await takeBack(gone.changes)).left).toEqual([]);
+  await client.page.remove({ pageId: bee.id });
+  await client.trash.restore({ id: bee.id });
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.options![1]!.deleted).toBe(false));
+  const again = await DatabaseWindow.open(loom, databaseId);
+  expect([ark, bee].map((page) => again.holds(page)["Colour"] ?? null)).toEqual([null, null]);
+});
+
 test("values that an old type can't hold are asked for first, and kept in the Trash", async () => {
   const { client } = loom;
   const { database, of, row, set, window, ids, now } = await databaseOf({ Length: "number" });

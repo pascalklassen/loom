@@ -25,6 +25,7 @@ import type { Devices } from "./devices/devices.ts";
 import type { Notifier } from "./notifications/notifier.ts";
 import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
+import type { DailyNotes } from "./daily-notes/daily-notes.ts";
 import type { Databases } from "./databases/databases.ts";
 import type { OpenTasks } from "./databases/open-tasks.ts";
 import type { Doctor } from "./doctor/doctor.ts";
@@ -35,6 +36,7 @@ import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Restoring } from "./pages/restoring.ts";
 import type { Projects } from "./projects/projects.ts";
+import type { QuickNotes } from "./quick-notes/quick-notes.ts";
 import type { Search } from "./search/search.ts";
 import type { MessageAttachments } from "./sessions/message-attachments.ts";
 import type { Sessions } from "./sessions/sessions.ts";
@@ -74,6 +76,8 @@ export interface RouterDeps {
   pages: Pages;
   restoring: Restoring;
   databases: Databases;
+  dailyNotes: DailyNotes;
+  quickNotes: QuickNotes;
   openTasks: OpenTasks;
   search: Search;
   trash: Trash;
@@ -162,6 +166,8 @@ export function createRouter({
   pages,
   restoring,
   databases,
+  dailyNotes,
+  quickNotes,
   openTasks,
   search,
   trash,
@@ -424,6 +430,25 @@ export function createRouter({
       ),
       takeBack: base.database.takeBack.handler(({ input, context }) =>
         databases.takeBack(input.changes, personOf(context)),
+      ),
+    },
+    dailyNotes: {
+      get: base.dailyNotes.get.handler(({ lastEventId, signal }) =>
+        dailyNotes.stream.follow(lastEventId, signal),
+      ),
+      keepIn: base.dailyNotes.keepIn.handler(({ input, context }) =>
+        dailyNotes.keepIn(input.projectId, personOf(context)),
+      ),
+      openToday: base.dailyNotes.openToday.handler(({ context }) =>
+        dailyNotes.openToday(personOf(context)),
+      ),
+    },
+    quickNote: {
+      write: base.quickNote.write.handler(({ input, context }) =>
+        quickNotes.write(input, personOf(context)),
+      ),
+      taskDatabases: base.quickNote.taskDatabases.handler(({ lastEventId, signal }) =>
+        quickNotes.stream.follow(lastEventId, signal),
       ),
     },
     trash: {

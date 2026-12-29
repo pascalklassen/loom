@@ -211,6 +211,24 @@ export const MakingUndone = meta.story({
   },
 });
 
+/** Someone gave it a Property meanwhile: Undo leaves it a Database, and says so. */
+export const MakingNotUndone = meta.story({
+  ...writingOn(blank),
+  play: async ({ canvas, userEvent, loaded }) => {
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.takeBack.mutationKey(), {
+      mutationFn: async ({ changes }: { changes: number[] }) => ({
+        changes,
+        left: [{ page: blank.id, left: [{ what: "database" }] }],
+      }),
+    });
+    await userEvent.click(await canvas.findByRole("button", { name: "Make it a Database" }));
+    await userEvent.click(await body().findByRole("button", { name: "Undo" }));
+    const said = await body().findByText("It stays a Database");
+    await waitFor(() => expect(said).toBeVisible());
+    await expect(canvas.getByText("No rows yet.")).toBeVisible();
+  },
+});
+
 /** New puts a row on top, with the caret in its title. */
 export const NewRowNamed = meta.story({
   ...gardenJobs(),

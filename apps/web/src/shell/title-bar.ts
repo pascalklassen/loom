@@ -44,7 +44,7 @@ function subscribeToScale(listener: () => void): () => void {
 }
 
 /** A computed colour (tokens are oklch) as `#rrggbb`, through a canvas, which converts to sRGB. */
-function hexOf(colour: string): string | null {
+export function hexOf(colour: string): string | null {
   const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (!context) return null;
   context.fillStyle = colour;

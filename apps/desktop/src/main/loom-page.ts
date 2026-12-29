@@ -1,0 +1,59 @@
+// A window that shows a page of Loom's: what the page may do, where it may go, and how
+// it is loaded.
+
+import { join } from "node:path";
+import { app, shell, type BrowserWindow, type WebPreferences } from "electron";
+import { mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
+
+export function pagePreferences(): WebPreferences {
+  return {
+    contextIsolation: true,
+    sandbox: true,
+    nodeIntegration: false,
+    preload: join(import.meta.dirname, "../preload/index.cjs"),
+  };
+}
+
+/** The window stays on the server's origin. */
+export function keepInLoom(window: BrowserWindow, origin: () => string): void {
+  window.webContents.on("will-navigate", (event, url) => {
+    if (!mayNavigate(url, origin())) event.preventDefault();
+  });
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (opensInLoom(url, origin())) {
+      // Without the preload, and `plugins` is what shows a PDF.
+      const webPreferences = { contextIsolation: true, sandbox: true, plugins: true };
+      return { action: "allow", overrideBrowserWindowOptions: { webPreferences } };
+    }
+    const address = opensExternally(url, origin());
+    // It rejects where no program is there for it, and the system has said so by then.
+    if (address !== null) shell.openExternal(address).catch(console.error);
+    return { action: "deny" };
+  });
+  window.webContents.on("did-create-window", ({ webContents }) => {
+    webContents.on("will-navigate", (event, url) => {
+      if (!opensInLoom(url, origin())) event.preventDefault();
+    });
+    webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  });
+}
+
+/** The app's icon, from the web build's: installed beside it, else in the checkout. */
+export function appIcon(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, "web", "icons", "icon-512.png")
+    : join(import.meta.dirname, "..", "..", "..", "web", "public", "icons", "icon-512.png");
+}
+
+/** In dev, Vite may still be starting; keep trying until the page loads. */
+export async function loadWithRetry(window: BrowserWindow, url: string): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await window.loadURL(url);
+      return;
+    } catch (error) {
+      if (attempt >= 40 || window.isDestroyed()) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+}

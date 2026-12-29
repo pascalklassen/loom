@@ -2,6 +2,7 @@
 // capabilities. The web app works without it.
 
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type { QuickNoteShortcut } from "@loom/contract";
 
 const capabilities: readonly string[] = Object.freeze([
   "folderPicker",
@@ -37,6 +38,17 @@ contextBridge.exposeInMainWorld("loomHost", {
   /** Turns that on or off, and answers how the system has it now. */
   setStartsAtSignIn: (on: boolean): Promise<boolean> =>
     ipcRenderer.invoke("loom:set-start-at-sign-in", on),
+  /** The shortcut that opens the Quick note box from any program, and whether it works now. */
+  quickNoteShortcut: (): Promise<QuickNoteShortcut> =>
+    ipcRenderer.invoke("loom:quick-note-shortcut"),
+  /** Puts another in its place, and answers how that went. */
+  setQuickNoteShortcut: (chord: string): Promise<QuickNoteShortcut> =>
+    ipcRenderer.invoke("loom:set-quick-note-shortcut", chord),
+  /** The Quick note window's page has painted, on this background, so it can show. */
+  quickNotePainted: (background: string): Promise<void> =>
+    ipcRenderer.invoke("loom:quick-note-painted", background),
+  /** Closes the Quick note window: the program from before has the focus again. */
+  closeQuickNote: (): Promise<void> => ipcRenderer.invoke("loom:close-quick-note"),
   /** Input anywhere on the computer, and the lock: for presence. */
   systemPresence: (): Promise<SystemPresence> => ipcRenderer.invoke("loom:system-presence"),
   /** Calls `listener` when the screen locks or unlocks, or the computer sleeps or wakes. */

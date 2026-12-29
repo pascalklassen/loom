@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import {
+  columnWidth,
   databaseSetup,
   day,
   formulaLine,
@@ -19,6 +20,7 @@ import {
   rowValues,
   statusPart,
   storedValue,
+  titleColumn,
   view,
   viewId,
   viewLayout,
@@ -131,6 +133,18 @@ export const viewPatch = z.object({
   folded: viewSettings.shape.folded.unwrap().optional(),
 });
 export type ViewPatch = z.infer<typeof viewPatch>;
+
+/** One column of a View, and what of it changes. The others stay as they are by then. */
+export const viewColumn = z.object({
+  id: z.union([propertyId, z.literal(titleColumn)]),
+  /** One that comes to be shown goes last, unless `before` says where. */
+  shown: z.boolean().optional(),
+  /** Puts it in front of another one, or with null last. One that isn't shown stays so. */
+  before: propertyId.nullable().optional(),
+  /** With null it fits what is in it. */
+  width: columnWidth.nullable().optional(),
+});
+export type ViewColumn = z.infer<typeof viewColumn>;
 
 /** The single changes an act made, for `takeBack`. None where everything was so already. */
 const changes = z.array(z.int().positive());
@@ -301,7 +315,8 @@ export const databaseContract = defineContract({
     .output(did.extend({ view })),
   /**
    * Changes what is given of a View. `before` puts it in front of another one, or
-   * with null last.
+   * with null last. A window changes columns by `column`, one at a time, so that two
+   * that change different ones both count.
    */
   changeView: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -310,6 +325,7 @@ export const databaseContract = defineContract({
         viewId,
         name: viewName.optional(),
         before: viewId.nullable().optional(),
+        column: viewColumn.optional(),
       }),
     )
     .output(did),

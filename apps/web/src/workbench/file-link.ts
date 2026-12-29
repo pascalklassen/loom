@@ -2,7 +2,7 @@
 // puts it on the clipboard. Pasted into a Page it is a link to that file: with the
 // lines goes what they say, so that they can be found again once they have moved.
 
-import { linesInAddress, linkedFileName, type LinkedFile } from "@loom/contract";
+import { linesInAddress, linkedFileName, type LinkedFile, type LinesSaid } from "@loom/contract";
 import { linkAttributes } from "@loom/pages";
 import type { AnyRouter } from "@tanstack/react-router";
 import { windowAddress } from "../shell/copy-link.ts";
@@ -27,11 +27,11 @@ export function fileLink(
   });
 }
 
-/** Copies the link to a file of the checkout at `place`, or to lines of it that say `words`. */
+/** Copies the link to a file of the checkout at `place`, or to lines of it that say `words` (`saidByLines`). */
 export function copyFileLink(
   router: AnyRouter,
   { projectId, workspaceId }: WorkbenchPlace,
-  { path, lines, words }: Pick<LinkedFile, "path" | "lines"> & { words?: string },
+  { path, lines, words }: Pick<LinkedFile, "path" | "lines"> & { words?: LinesSaid },
 ): void {
   if (projectId === null) return;
   const address = windowAddress(router, fileLink({ path, lines }, { projectId, workspaceId }));

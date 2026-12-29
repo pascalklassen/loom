@@ -1,28 +1,36 @@
-// What is due today or late, on Home, and the way to all the others. Not there while
-// nothing is due.
+// What is due today or late, for Home, and the way to all the others.
 
+import type { Day } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
 import { allTasksLink } from "../shell/links.ts";
-import { PageSection } from "../shell/page.tsx";
 import { TaskRows } from "./task-rows.tsx";
 import { useTasks, type ShownTask } from "./use-tasks.ts";
 
 const openShown = 5;
 
-export function DueOnHome() {
+interface Due {
+  tasks: readonly ShownTask[];
+  today: Day;
+}
+
+/** The first that are due or late; null while nothing is. */
+export function useDueTasks(): Due | null {
   const known = useTasks();
   if (!known) return null;
   const { tasks, today } = known;
   const due = tasks.filter((task) => task.due !== null && task.due <= today);
-  if (due.length === 0) return null;
+  return due.length > 0 ? { tasks: firstOpen(due), today } : null;
+}
+
+export function DueTasks({ tasks, today }: Due) {
   return (
-    <PageSection title="Today">
-      <TaskRows label="Today" tasks={firstOpen(due)} today={today} />
+    <>
+      <TaskRows label="Today" tasks={tasks} today={today} />
       <Button variant="ghost" size="sm" className="-ml-2.5 self-start touch:-ml-3.5" asChild>
         <Link {...allTasksLink}>All tasks</Link>
       </Button>
-    </PageSection>
+    </>
   );
 }
 

@@ -102,3 +102,21 @@ export function endlessPdf(): Buffer {
   });
   return withPages([{ bytes: Buffer.from("/X Do") }], "", forms, `/XObject << /X ${first} 0 R >>`);
 }
+
+/** A small one that says one word with this many spaces in the middle: its font says that is what "a" stands for. */
+export function spacesPdf(count: number): Buffer {
+  const map = deflateSync(
+    `/CIDInit /ProcSet findresource begin 12 dict begin begincmap
+    1 begincodespacerange <00> <ff> endcodespacerange
+    1 beginbfchar <61> <0062${"0020".repeat(count)}0063> endbfchar
+    endcmap end end`,
+  );
+  return pdf([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 6 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>",
+    written(["a"]),
+    { dict: "/Filter /FlateDecode", bytes: map },
+  ]);
+}

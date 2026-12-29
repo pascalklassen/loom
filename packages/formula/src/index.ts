@@ -6,6 +6,7 @@
 export {
   formulasOf,
   namedIn,
+  valuesNamedIn,
   workOut,
   type Formula,
   type Formulas,

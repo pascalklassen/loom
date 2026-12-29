@@ -42,7 +42,8 @@ export function DateValue({ property, value, today, label, spot, empty, keep }: 
   );
 }
 
-function DayPanel({
+/** A quick note's due date is picked in it too (quick-note/quick-note-box.tsx). */
+export function DayPanel({
   property,
   value,
   today,
@@ -55,7 +56,8 @@ function DayPanel({
   value: Day | null;
   at: HTMLElement;
   close: () => void;
-  goOn: (by: 1 | -1) => void;
+  /** To the value beside it. Without one Tab stays in the panel. */
+  goOn?: (by: 1 | -1) => void;
 }) {
   // As it was then: the value may change while the panel is open.
   const [typedAtFirst] = useState(() => valueToEdit(property, value));
@@ -89,11 +91,13 @@ function DayPanel({
       onClose={(by) => {
         if (by === "esc" || keepWords()) close();
       }}
-      onTab={(by) => {
-        if (!keepWords()) return;
-        close();
-        goOn(by);
-      }}
+      {...(goOn && {
+        onTab: (by) => {
+          if (!keepWords()) return;
+          close();
+          goOn(by);
+        },
+      })}
     >
       <Input
         // A thumb picks from the calendar, which the keyboard would cover.

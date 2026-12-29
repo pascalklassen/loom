@@ -29,6 +29,7 @@ const running: ExportStatus = {
   pages: { done: 0, all: 340 },
   size: 0,
   missing: 0,
+  unread: [],
   folder: null,
   why: null,
   left: null,
@@ -180,7 +181,11 @@ export const AProject = meta.story({
   play: async (play) => {
     const dialog = await open(play);
     await expect(dialog.getByText("3 Pages as Markdown, to read without Loom.")).toBeVisible();
-    await expect(dialog.getByText(/^No chats, no code/)).toBeVisible();
+    await expect(
+      dialog.getByText(
+        "No chats, no code, no notes on what Workspaces changed, and nothing from the Trash",
+      ),
+    ).toBeVisible();
     picked.mockResolvedValue(null);
     await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
     await waitFor(() => expect(picked).toHaveBeenCalledOnce());
@@ -352,6 +357,40 @@ export const DoneWithSomeMissing = meta.story({
     says({ ...done, missing: 3 });
     const dialog = await dialogNamed("Exported Garden");
     await expect(dialog.getByText(/^3 pictures and files are missing from Loom\./)).toBeVisible();
+  },
+});
+
+/** Loom couldn't read what some Pages say. All others are there, and theirs are named. */
+export const DoneWithoutTheTextOfSomePages = meta.story({
+  play: async (play) => {
+    await start(play);
+    const unread = ["Beds", "Paths", "What the frost took in the winter before last", "Soil"];
+    says({ ...done, unread: unread.slice(0, 1) });
+    const dialog = await dialogNamed("Exported Garden");
+    await expect(
+      dialog.getByText(
+        "The text of “Beds” is missing: this Loom can't read it. The Pages say so in their place.",
+      ),
+    ).toBeVisible();
+    says({ ...done, unread: [...unread, "Wood"], missing: 1 });
+    await expect(
+      await dialog.findByText(
+        /^A picture or file is missing from Loom\. The text of “Beds”, “Paths”, “What .* last” and 2 more Pages is missing: this Loom can't read it\. The Pages/,
+      ),
+    ).toBeVisible();
+  },
+});
+
+/** The same, said in a line as the dialog was closed. */
+export const DoneWithoutTheTextOfAPageWhileClosed = meta.story({
+  play: async (play) => {
+    const under = await start(play);
+    await play.userEvent.click(footerClose(under));
+    await waitFor(() => expect(body().queryByRole("dialog")).toBeNull());
+    says(halfway);
+    says({ ...done, unread: ["Beds"] });
+    const line = await body().findByText("The text of “Beds” is missing: this Loom can't read it.");
+    await waitFor(() => expect(line).toBeVisible());
   },
 });
 

@@ -6,7 +6,13 @@
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { linkAddressOf, type LinkTarget, type Page, type Workspace } from "@loom/contract";
+import {
+  linkAddressOf,
+  type LinkTarget,
+  type Page,
+  type Workspace,
+  type LinesSaid,
+} from "@loom/contract";
 import { fileLinksIn, readPage } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { runGit } from "../git/git-runner.ts";
@@ -593,7 +599,7 @@ async function docOf(pageId: string) {
 }
 
 /** What the links to files in a Page keep of what their lines said. */
-async function wordsKept(pageId: string): Promise<(string | null)[]> {
+async function wordsKept(pageId: string): Promise<(LinesSaid | null)[]> {
   return fileLinksIn(await docOf(pageId)).map(({ words }) => words);
 }
 
@@ -629,6 +635,31 @@ test("a link Claude writes to lines remembers what they say, and it is never tol
   const undone = await loom.client.session.undoTurn({ sessionId: chat.id, turn, again: false });
   expect(undone.pages).toMatchObject([{ left: [] }]);
   expect(await wordsKept(pageId)).toEqual(["line 4\nline 5", null, "new"]);
+});
+
+const functionOf = (name: string) => `function ${name}() {\n  return null;\n}\n`;
+
+test("a link Claude writes to lines that others are like keeps what tells them apart", async () => {
+  const [projectId, path] = await projectWithLines("Loft");
+  const write = (...names: string[]) =>
+    writeFileSync(join(path, "loft.ts"), names.map(functionOf).join(""));
+  write("hay", "straw", "oats");
+  const chat = await AgentChat.start(loom, projectId);
+  const link = `[it](/projects/${projectId}/files/loft.ts#L8)`;
+  const { pages: made } = await chat.calls("create", {
+    pages: [{ title: "Notes", text: `See ${link}.` }],
+  });
+  const pageId = made![0]!.id;
+  const said = { words: "  return null;", above: ["function oats() {"], below: [] };
+  expect(await wordsKept(pageId)).toEqual([said]);
+  const reads = async () => (await chat.calls("read", { page: pageId })).text;
+  write("rye", "hay", "straw", "oats");
+  expect(await reads()).toContain("See [loft.ts:11](");
+  // One more to the same address is another, and the first stays what it was.
+  const passages = [{ old: `See ${link}.`, new: `See ${link}.\n\nAnd ${link}.` }];
+  const { isError } = await chat.calls("edit", { edits: [{ page: pageId, passages }] });
+  expect(isError).toBe(false);
+  expect(await wordsKept(pageId)).toEqual([said, { ...said, above: ["function straw() {"] }]);
 });
 
 test("lines too long to be remembered whole don't make Claude's change look failed", async () => {

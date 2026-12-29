@@ -109,3 +109,12 @@ export class LiveStream<S, D> {
       .map((entry) => ({ type: "delta", stream: this.id, seq: entry.seq, data: entry.data }));
   }
 }
+
+/** Calls `tell` after each event of a stream, until `signal` aborts. One that falls behind starts over. */
+export async function tellAfterEach(
+  stream: Pick<LiveStream<unknown, unknown>, "follow">,
+  signal: AbortSignal,
+  tell: () => void,
+): Promise<void> {
+  while (!signal.aborted) for await (const _ of stream.follow(undefined, signal)) tell();
+}

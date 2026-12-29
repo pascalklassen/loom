@@ -14,6 +14,7 @@ import {
   type Workspace,
   type WorkspaceCreateInput,
 } from "@loom/contract";
+import { plainView } from "@loom/databases";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { did, refused as whyRefused } from "../testing/claude-calls.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
@@ -272,6 +273,41 @@ test("a Database the Source links to comes without its rows", async () => {
   expect(await whyRefused(chat, "change_database", { database: jobs.id, add })).toContain(
     "can only read",
   );
+});
+
+test("a Database the Source links to never counts as empty where the chat doesn't see its rows", async () => {
+  const { projectId, spec } = await theirPages("Docks");
+  const place = { projectId, workspaceId: null, parentId: null };
+  const jobs = await loom.client.page.create({ ...place, title: "Chores", database: true });
+  const view = { type: "view", attrs: { database: jobs.id, ...plainView } };
+  const said = async () => {
+    const page = await writtenPage(loom, { projectId }, "Board", [
+      lineOf(linkTo(jobs.id), linkTo(spec.id)),
+      view,
+    ]);
+    const chat = await chatOf(await start(page));
+    const find = async (input: Record<string, unknown>) => (await chat.calls("find", input)).text;
+    const read = async ({ id }: Page) => (await chat.calls("read", { page: id })).text;
+    return {
+      view: /\(The View in the text.*\)/.exec(await read(page))?.[0] ?? "",
+      database: await read(jobs),
+      listed: /.*a Database.*/.exec(await find({}))?.[0] ?? "",
+      rows: await find({ in: jobs.id }),
+      inside: await find({ in: spec.id }),
+    };
+  };
+  const empty = await said();
+  await loom.client.page.create({ ...place, parentId: jobs.id, title: "Sweep" });
+  const full = await said();
+  expect(full.view).toContain("shows no rows that this chat sees now.");
+  expect(full.database).toContain("It is a Database with 0 rows that this chat sees.");
+  expect(full.database).toContain("(This chat sees no rows of it.)");
+  expect(full.database).not.toContain("no rows yet");
+  expect(full.listed).toContain("a Database, 0 rows that this chat sees");
+  expect(full.rows).toBe("This chat sees no row of that Database that fits.");
+  expect(full.inside).toBe("This chat sees no Pages inside that one.");
+  // Nor does it tell whether there is one.
+  expect({ ...full, database: "", listed: "" }).toEqual({ ...empty, database: "", listed: "" });
 });
 
 test("what a row as the Source links to in a Property is read too, and nothing beside it", async () => {

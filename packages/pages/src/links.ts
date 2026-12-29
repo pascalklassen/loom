@@ -7,23 +7,25 @@ import {
   linesFrom,
   linesInAddress,
   linkedFile,
+  linesSaid,
   linkedLines,
-  mostWordsOfLines,
   projectId,
   sessionId,
   workspaceId,
+  type LinesSaid,
   type LinkedFile,
   type LinkTarget,
 } from "@loom/contract";
 import { Node as Block } from "@tiptap/core";
 import type { Mark, Node, Schema } from "@tiptap/pm/model";
+import { wordsOfLines } from "./lines-said.ts";
 import { PageLink } from "./page-link.ts";
 
 /**
  * What a link shows. `words` is what the lines it leads to said, where the link keeps
  * that: two links to the same lines may show different ones today.
  */
-export type NameOf = (to: LinkTarget, words?: string | null) => string;
+export type NameOf = (to: LinkTarget, words?: LinesSaid | null) => string;
 
 interface Checked {
   safeParse: (value: unknown) => { success: boolean };
@@ -65,10 +67,6 @@ const linkToThing = (name: string, kind: "workspace" | "chat", id: Checked) =>
 export const WorkspaceLink = linkToThing("workspaceLink", "workspace", workspaceId);
 export const ChatLink = linkToThing("chatLink", "chat", sessionId);
 
-/** What the lines say, as a link keeps it. */
-export const wordsOfLines = (text: string): string =>
-  text.slice(0, mostWordsOfLines).toWellFormed();
-
 /**
  * A file as it is today, by its Project and its path, with the lines that are meant if
  * not all of it. `words` is what those lines said as they were linked, where that is
@@ -93,13 +91,13 @@ export const FileLink = Block.create({
     },
     words: {
       default: null,
-      validate: (words: unknown) => {
-        const isKept = typeof words === "string" && words.length <= mostWordsOfLines;
-        if (words !== null && !isKept) throw new RangeError("These are no words of lines");
-      },
+      validate: refusing(linesSaid.nullable(), "These are no words of lines"),
       parseHTML: (element) => {
-        const words = element.getAttribute("data-words");
-        return words === null ? null : wordsOfLines(words);
+        const given = element.getAttribute("data-words");
+        if (given === null) return null;
+        const words = wordsOfLines(given);
+        const around = element.getAttribute("data-around");
+        return around === null ? words : withAround(words, around);
       },
     },
   }),
@@ -116,18 +114,30 @@ export const FileLink = Block.create({
   ],
   renderHTML: ({ node }) => [
     "a",
-    linkAttributes(linkTargetOf(node)!, node.attrs["words"] as string | null),
+    linkAttributes(linkTargetOf(node)!, node.attrs["words"] as LinesSaid | null),
   ],
 });
 
+/** What lines said, with those around them as `linkAttributes` writes these. */
+function withAround(words: string, around: string): LinesSaid {
+  try {
+    const said = linesSaid.safeParse({ words, ...(JSON.parse(around) as object) });
+    return said.success ? said.data : words;
+  } catch {
+    return words;
+  }
+}
+
 /** What says in HTML where a link leads, as the kinds above read it. */
-export function linkAttributes(to: LinkTarget, words?: string | null): Record<string, string> {
+export function linkAttributes(to: LinkTarget, said?: LinesSaid | null): Record<string, string> {
   if (to.kind !== "file") return { [`data-${to.kind}`]: to.id };
+  const { words, ...around } = typeof said === "object" && said !== null ? said : { words: said };
   return {
     "data-project": to.projectId,
     "data-file": to.path,
     ...(to.lines ? { "data-lines": linesInAddress(to.lines) } : {}),
     ...(to.lines && words ? { "data-words": wordsOfLines(words) } : {}),
+    ...(to.lines && words && "above" in around ? { "data-around": JSON.stringify(around) } : {}),
   };
 }
 
@@ -180,7 +190,7 @@ export function linksIn(doc: Node): LinkTarget[] {
 export type FileLinkIn = {
   to: LinkedFile;
   /** What its lines said as they were linked, where that is known. */
-  words: string | null;
+  words: LinesSaid | null;
   /** Where it stands in the text. */
   at: number;
 };
@@ -190,7 +200,7 @@ export function fileLinksIn(doc: Node): FileLinkIn[] {
   const found: FileLinkIn[] = [];
   doc.descendants((node, at) => {
     const to = linkTargetOf(node);
-    if (to?.kind === "file") found.push({ to, words: node.attrs["words"] as string | null, at });
+    if (to?.kind === "file") found.push({ to, words: node.attrs["words"] as LinesSaid | null, at });
   });
   return found;
 }

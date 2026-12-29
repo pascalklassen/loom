@@ -1,4 +1,4 @@
-import type { FileNow, LinkedFile, Workspace } from "@loom/contract";
+import type { FileNow, LinesSaid, LinkedFile, Workspace } from "@loom/contract";
 import { linkNode, linkTargetOf, pageSchema, type PageDoc } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
@@ -45,7 +45,7 @@ const linked = (path: string, lines: LinkedFile["lines"] = null): LinkedFile => 
   lines,
 });
 const words = "export async function countLines(path) {";
-const linkOf = (to: LinkedFile, said = words): PageDoc => {
+const linkOf = (to: LinkedFile, said: LinesSaid = words): PageDoc => {
   const link = linkNode(pageSchema, to).toJSON() as PageDoc;
   return { ...link, attrs: { ...link.attrs, words: to.lines && said } };
 };
@@ -66,7 +66,7 @@ const commit = {
   at: new Date(2026, 11, 3, 14, 20).getTime(),
 };
 
-const answer = (queryClient: QueryClient, to: LinkedFile, now: FileNow, said = words) =>
+const answer = (queryClient: QueryClient, to: LinkedFile, now: FileNow, said: LinesSaid = words) =>
   queryClient.setQueryData(fileNowQuery(to, said, project).queryKey, now);
 
 /** The story at a Page with this text, whose links lead to files of which this is known. */
@@ -131,14 +131,17 @@ export const AFileThatMoved = meta.story({
   },
 });
 
+/** Words that other lines say too, so what is above them goes along. */
+const counting = { words: "count += 1;", above: ["for (const each of lines) {"], below: [] };
+
 /** Links to the same lines, made at different times: each says, and copies, where its own are. */
 export const TwoLinksToTheSameLines = meta.story({
-  ...linking(docOf(lineWith("First ", linkOf(moved), ", then ", linkOf(moved, "count += 1;"))), [
+  ...linking(docOf(lineWith("First ", linkOf(moved), ", then ", linkOf(moved, counting))), [
     [moved, thereAt(moved.path, { lines: { from: 7, to: 9 } })],
   ]),
   play: async ({ canvas, loaded, userEvent }) => {
     const second = thereAt(moved.path, { lines: moved.lines });
-    answer(loaded.queryClient as QueryClient, moved, second, "count += 1;");
+    answer(loaded.queryClient as QueryClient, moved, second, counting);
     await expect(await linkIn(canvas, "lines.ts:7–9")).toBeVisible();
     await expect(await linkIn(canvas, "lines.ts:2–4")).toBeVisible();
     await userEvent.click(await textOf(canvas));
@@ -150,6 +153,15 @@ export const TwoLinksToTheSameLines = meta.story({
       new URL(href).searchParams.get("lines"),
     );
     await expect(lines).toEqual(["L7-L9", "L2-L4"]);
+    // Pasted over all of it, both are the links they were.
+    const said = () =>
+      serverOf(loaded, page.id)
+        .doc.firstChild!.children.filter((node) => linkTargetOf(node))
+        .map(({ attrs }) => attrs["words"] as LinesSaid);
+    await userEvent.keyboard("{Backspace}");
+    await waitFor(() => expect(said()).toEqual([]));
+    await paste(canvas, { "text/html": taken.getData("text/html") });
+    await waitFor(() => expect(said()).toEqual([words, counting]));
     document.getSelection()!.collapseToEnd();
   },
 });

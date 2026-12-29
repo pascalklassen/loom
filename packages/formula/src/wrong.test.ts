@@ -2,7 +2,13 @@
 // ones between « and ».
 
 import { describe, expect, test } from "vitest";
-import { formulasOf, namedIn, type DatabaseSetup, type PropertySetup } from "./index.ts";
+import {
+  formulasOf,
+  namedIn,
+  valuesNamedIn,
+  type DatabaseSetup,
+  type PropertySetup,
+} from "./index.ts";
 import { databases } from "./testing/sample.ts";
 
 function said(line: string, database = "tasks", setup = databases) {
@@ -377,6 +383,7 @@ test("what a stored line names is known whether it works or not", () => {
     { database: "tasks" },
   );
   expect(namedIn(formula!.stored)).toEqual(["status", "price"]);
+  expect(valuesNamedIn(formula!.stored)).toEqual([{ property: "status", value: "done" }]);
   expect(namedIn("{property:gone}*2")).toEqual(["gone"]);
 });
 

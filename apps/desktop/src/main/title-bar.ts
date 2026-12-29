@@ -29,6 +29,10 @@ export function titleBarOptions(dark: boolean): BrowserWindowConstructorOptions 
   };
 }
 
+/** Whether a page's colour is one, as `#rrggbb`. */
+export const isHexColour = (colour: unknown): colour is string =>
+  typeof colour === "string" && /^#[0-9a-f]{6}$/i.test(colour);
+
 /**
  * The overlay the page asks for, checked: colours as `#rrggbb`, the height in
  * CSS pixels, scaled here by the page's zoom. Null when it doesn't hold.
@@ -39,9 +43,7 @@ export function overlayFromPage(
 ): TitleBarOverlayOptions | null {
   if (typeof request !== "object" || request === null) return null;
   const { color, symbolColor, height } = request as Record<string, unknown>;
-  const hex = /^#[0-9a-f]{6}$/i;
-  if (typeof color !== "string" || !hex.test(color)) return null;
-  if (typeof symbolColor !== "string" || !hex.test(symbolColor)) return null;
+  if (!isHexColour(color) || !isHexColour(symbolColor)) return null;
   if (typeof height !== "number" || !Number.isFinite(height) || height < 16 || height > 120) {
     return null;
   }

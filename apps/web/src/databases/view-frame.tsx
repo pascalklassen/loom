@@ -34,8 +34,10 @@ import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-
 import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { Ellipsis, Plus } from "lucide-react";
 import { use, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { openToday, useDailyNotes } from "../daily-notes/daily-notes-query.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { tellsWhereOneIs, viewMark } from "./at-view.ts";
@@ -125,6 +127,8 @@ export function ViewFrame({
   const thisPage = inPage?.page;
   const atOnce = inPage ? rowsAtOnceInPage : rowsAtOnce;
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
   const { ref, narrow } = useNarrow();
   const pages = usePages();
   const { setup, valuesOf, waits } = database;
@@ -284,6 +288,8 @@ export function ViewFrame({
           templates={templates}
           every={every}
           start={(at, template) => {
+            // A day has at most one note.
+            if (keepsDailyNotes && template === undefined) return void openToday(router);
             if (!by) return start(at, { template });
             const column = narrow ? columns.picked?.id : undefined;
             const used = template === undefined ? (every ?? null) : template;
@@ -342,7 +348,7 @@ export function ViewFrame({
             moves={moves}
             view={view}
             change={change}
-            startIn={mayAdd ? startIn : null}
+            startIn={mayAdd && !keepsDailyNotes ? startIn : null}
           />
         ) : narrow ? (
           <ViewList {...shown} />

@@ -18,6 +18,7 @@ import {
   type Session,
   type TrashEntry,
   type Workspace,
+  type LinesSaid,
 } from "@loom/contract";
 import type { NameOf } from "@loom/pages";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -57,7 +58,10 @@ export function useLinkable(): Linkable {
 }
 
 /** The same at this moment, for the editor's own code; for a link to lines, with the words it keeps. */
-export const linkableNow = (queryClient: QueryClient, words: string | null = null): Linkable => ({
+export const linkableNow = (
+  queryClient: QueryClient,
+  words: LinesSaid | null = null,
+): Linkable => ({
   pages: queryClient.getQueryData(pagesQuery.queryKey),
   trash: queryClient.getQueryData(trashQuery.queryKey),
   projects: queryClient.getQueryData(projectsQuery.queryKey),
@@ -196,7 +200,11 @@ function linkedFileOf(to: LinkedFile, linkable: Linkable, pageOfText: string | n
 }
 
 /** What a link shows that stands in the text of this Page, its file followed. */
-export function useLinked(to: LinkTarget, words: string | null, pageOfText: string | null): Linked {
+export function useLinked(
+  to: LinkTarget,
+  words: LinesSaid | null,
+  pageOfText: string | null,
+): Linked {
   const linkable = useLinkable();
   const queryClient = useQueryClient();
   const { pages, projects, workspaces } = linkable;

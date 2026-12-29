@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
+import { MessageBox } from "./message-box.tsx";
 import { MarkedTextarea, Textarea } from "./textarea.tsx";
 
 const meta = preview.meta({
@@ -70,6 +71,20 @@ export const ResultFocused = meta.story({
     await expect(field).toHaveFocus();
     await expect(getComputedStyle(field).boxShadow).not.toBe("none");
   },
+});
+
+/** A quick note's words, in a MessageBox: that takes the ring. */
+export const InAMessageBox = meta.story({
+  args: {
+    variant: "message",
+    "aria-label": "Quick note",
+    defaultValue: "Hand over the keys",
+  },
+  render: (args) => (
+    <MessageBox>
+      <Textarea {...args} />
+    </MessageBox>
+  ),
 });
 
 /** Before it has any words. */

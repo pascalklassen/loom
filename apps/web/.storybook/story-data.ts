@@ -50,9 +50,12 @@ import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { databaseQuery } from "../src/databases/database-query.ts";
 import { databasesQuery } from "../src/databases/database-query.ts";
 import { seedNewDatabase, seedToday } from "../src/databases/database-samples.ts";
+import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
+import { keepDailyNotesIn, openTodaysNote } from "../src/daily-notes/daily-notes-samples.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
+import { seedTaskDatabases, writeQuickNote } from "../src/quick-note/quick-note-samples.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { saveSettingsKey } from "../src/settings/save-settings.ts";
 import { ownThemesQuery } from "../src/settings/own-themes.ts";
@@ -197,6 +200,9 @@ const answers = new Map<string, Answer>(
       [orpc.page.saveAsTemplate.mutationKey(), saveAsTemplate],
       [orpc.page.startFrom.mutationKey(), startFrom],
       [orpc.database.setEveryTemplate.mutationKey(), () => ({ changes: [12] })],
+      [orpc.dailyNotes.keepIn.mutationKey(), keepDailyNotesIn],
+      [orpc.dailyNotes.openToday.mutationKey(), openTodaysNote],
+      [orpc.quickNote.write.mutationKey(), writeQuickNote],
       // Databases: what changes in one shows before it is answered, or once it is.
       [
         orpc.database.make.mutationKey(),
@@ -419,6 +425,8 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(openTasksQuery.queryKey, { statuses: [], tasks: [] });
   queryClient.setQueryData(trashQuery.queryKey, []);
   seedToday(queryClient);
+  queryClient.setQueryData(dailyNotesQuery.queryKey, { databaseId: null, todaysId: null });
+  seedTaskDatabases(queryClient, []);
   queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);
   queryClient.setQueryData(orpc.backup.list.queryKey(), {
     backups: sampleKeptBackups,

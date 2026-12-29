@@ -429,6 +429,57 @@ test("a Result that comes late, or isn't one, changes nothing", async () => {
   }
 });
 
+/** Lands a workspace while another program writes a file into its Worktree, so it can't close. */
+async function landedInPart(workspace: Workspace): Promise<void> {
+  const later = join(workspace.worktree!.path, `${workspace.id}.txt`).replaceAll("\\", "/");
+  const hook = join(repo, ".git/hooks/reference-transaction");
+  const script = `grep -q refs/heads/main && [ "$1" = committed ] && echo later >'${later}'; exit 0`;
+  writeFileSync(hook, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  const { state } = await workspaces.land(workspace.id, { route: "local", checkOverride: "None." });
+  rmSync(hook);
+  expect(state).toBe("close-failed");
+}
+
+test("the Result the person wrote stays when the Workspace lands again", async () => {
+  const again = [
+    () => Promise.resolve("Claude's second"),
+    () => Promise.reject(new Error("Claude can't be reached")),
+  ];
+  for (const [index, answer] of again.entries()) {
+    asked = [];
+    answers = () => Promise.resolve("Claude's first");
+    const workspace = await workspaceThatWrote(`part-${index}.txt`, "one part", fromSecret);
+    await landedInPart(workspace);
+    await poll(() => (resultOf(workspace)?.state === "written" ? true : undefined), "the Result");
+    workspaces.setResult(workspace.id, "Mine");
+    await expect(workspaces.close(workspace.id)).rejects.toThrow(/uncommitted changes/);
+    expect(workspaces.get(workspace.id)!.state).toBe("open");
+
+    answers = answer;
+    const { state } = await workspaces.land(workspace.id, {
+      route: "local",
+      checkOverride: "None.",
+    });
+    expect(state).toBe("closed");
+    await poll(() => (resultOf(workspace)?.state === "writing" ? undefined : true), "its end");
+    expect(resultOf(workspace)).toEqual({ state: "written", text: "Mine" });
+  }
+});
+
+test("a Workspace that lands again gets a new Result where the person wrote none", async () => {
+  const workspace = await workspaceThatWrote("part.txt", "one part", fromSecret);
+  await landedInPart(workspace);
+  await poll(() => (resultOf(workspace)?.state === "written" ? true : undefined), "the Result");
+  await expect(workspaces.close(workspace.id)).rejects.toThrow(/uncommitted changes/);
+  answers = () => Promise.resolve("The rest is in too.");
+  await workspaces.land(workspace.id, { route: "local", checkOverride: "None." });
+  const written = { state: "written", text: "The rest is in too." };
+  await poll(
+    () => (JSON.stringify(resultOf(workspace)) === JSON.stringify(written) ? true : undefined),
+    "the new Result",
+  );
+});
+
 /** PR 7, from `fix-cart` on origin (which adds cart.txt) into main. */
 async function openPullRequest(state: string, fromFork = false): Promise<GithubSource> {
   await git(repo, "switch", "-c", "fix-cart");

@@ -6,7 +6,7 @@
 // Esc from within it, or by the caret, which stops at it; from there Tab goes into it.
 
 import { pageTitle, type Page, type TrashEntry, type ViewPatch } from "@loom/contract";
-import { viewInALine } from "@loom/databases";
+import { viewInALine, withColumn } from "@loom/databases";
 import { viewIn, type ViewAttrs } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
@@ -19,6 +19,7 @@ import { NodeViewWrapper, useEditorState, type ReactNodeViewProps } from "@tipta
 import { use, useRef, useState, type ReactNode } from "react";
 import { useDatabase, useToday } from "../databases/database-query.ts";
 import { OnlyToRead } from "../databases/only-to-read.ts";
+import type { ViewChange } from "../databases/view-changes.ts";
 import { ViewFrame } from "../databases/view-frame.tsx";
 import { notText } from "../find/drawn-text.ts";
 import { formatChord } from "../keyboard/chords.ts";
@@ -224,8 +225,9 @@ function Shown({
     if (tr.docChanged) editor.view.dispatch(closeHistory(tr));
   };
   /** A setting each, so that what somebody else sets meanwhile stays. */
-  const change = (patch: ViewPatch) =>
+  const change = (to: ViewChange) =>
     act((tr, { from }) => {
+      const patch = patchOf(viewIn(tr.doc.nodeAt(from)!)!, to);
       for (const [name, value] of Object.entries(patch)) tr.setNodeAttribute(from, name, value);
     });
   const move = (by: -1 | 1) => {
@@ -282,7 +284,7 @@ function Shown({
         page={page}
         database={database}
         view={view}
-        change={editable ? change : (patch) => setAsRead((now) => ({ ...now, ...patch }))}
+        change={editable ? change : (to) => setAsRead((now) => ({ ...now, ...patchOf(view, to) }))}
         today={today}
         mayAdd={mayAdd && editable}
         inPage={{
@@ -298,6 +300,20 @@ function Shown({
       />
     </OnlyToRead>
   );
+}
+
+/** The settings a change gives: of a View's columns, which change one at a time, those that are others then. */
+function patchOf(
+  now: Pick<ViewAttrs, "shown" | "widths">,
+  { column, ...patch }: ViewChange,
+): ViewPatch {
+  if (!column) return patch;
+  const { shown, widths } = withColumn(now, column);
+  return {
+    ...patch,
+    ...(shown === now.shown ? {} : { shown }),
+    ...(widths === now.widths ? {} : { widths }),
+  };
 }
 
 /** How many Views of this Database stand above this one. */

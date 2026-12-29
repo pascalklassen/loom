@@ -1,5 +1,6 @@
 import { attachmentContract } from "./attachment.ts";
 import { backupContract } from "./backup.ts";
+import { dailyNotesContract } from "./daily-notes.ts";
 import { databaseContract } from "./database.ts";
 import { deviceContract } from "./device.ts";
 import { doctorContract } from "./doctor.ts";
@@ -11,6 +12,7 @@ import { pageContract } from "./page.ts";
 import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
+import { quickNoteContract } from "./quick-note.ts";
 import { searchContract } from "./search.ts";
 import { sessionContract } from "./session.ts";
 import { settingsContract } from "./settings.ts";
@@ -26,6 +28,7 @@ export const contract = defineContract({
   system,
   attachment: attachmentContract,
   backup: backupContract,
+  dailyNotes: dailyNotesContract,
   database: databaseContract,
   doctor: doctorContract,
   device: deviceContract,
@@ -36,6 +39,7 @@ export const contract = defineContract({
   page: pageContract,
   presence: presenceContract,
   project: projectContract,
+  quickNote: quickNoteContract,
   search: searchContract,
   session: sessionContract,
   settings: settingsContract,
@@ -49,6 +53,7 @@ export * from "./agent.ts";
 export * from "./attachment.ts";
 export * from "./backup.ts";
 export * from "./branch-name.ts";
+export * from "./daily-notes.ts";
 export * from "./database.ts";
 export * from "./database-setup.ts";
 export * from "./device.ts";
@@ -73,6 +78,8 @@ export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";
 export * from "./prompt-image.ts";
+export * from "./quick-note.ts";
+export * from "./quick-note-shortcut.ts";
 export * from "./search.ts";
 export * from "./search-match.ts";
 export * from "./search-order.ts";

@@ -23,7 +23,7 @@ test.each([
   ["right above 172.16.0.0/12", "172.32.0.0"],
   ["the highest that is a computer's", "223.255.255.255"],
   ["a website", "2606:2800:220:1:248:1893:25c8:1946"],
-  ["the same provider, another home", "2a02:8109:9c0:1b01::20"],
+  ["the same provider, far from this home", "2a02:8109:9c1::20"],
 ])("asks %s: %s", (_what, address) => {
   expect(isPublicAddress(address, own)).toBe(true);
 });
@@ -45,6 +45,8 @@ test.each([
   ["the local network", "fc00::1"],
   ["the local network, where every device has a public address", "2a02:8109:9c0:1b00:1::5"],
   ["the local network, where every device has a public address", "81.2.69.129"],
+  ["another network of the same home, such as the guests'", "2a02:8109:9c0:1b01::9"],
+  ["another network of the same home, as far off as one can be", "2a02:8109:9c0:ffff::9"],
   ["the local network of old", "fec0::1"],
   ["link-local", "169.254.1.1"],
   ["a cloud's own data about this computer", "169.254.169.254"],
@@ -92,4 +94,10 @@ test.each([
   ["nothing", ""],
 ])("never asks %s: %s", (_what, address) => {
   expect(isPublicAddress(address, own)).toBe(false);
+});
+
+test("an address of its own that says nothing about its network closes the home around it too", () => {
+  const alone = [{ address: "2a02:8109:9c0:1b00::20", cidr: "2a02:8109:9c0:1b00::20/128" }];
+  expect(isPublicAddress("2a02:8109:9c0:1b00::7", alone)).toBe(false);
+  expect(isPublicAddress("2606:2800:220:1:248:1893:25c8:1946", alone)).toBe(true);
 });

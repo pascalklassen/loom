@@ -11,8 +11,13 @@ import { Button } from "@loom/ui/components/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@loom/ui/components/popover";
 import { cn } from "@loom/ui/lib/class-names";
 
-/** Under Tailwind's `md`, as the whole frame is a phone's (docs/STYLEGUIDE.md). */
-const phone = "(width < 48rem)";
+/**
+ * Under Tailwind's `md`, as the whole frame is a phone's (docs/STYLEGUIDE.md). A small
+ * window of the desktop app is no phone, however narrow (`computer:` in globals.css).
+ */
+const onAPhone = () =>
+  matchMedia("(width < 48rem)").matches &&
+  !document.documentElement.hasAttribute("data-small-window");
 
 const panelVariants = cva("overflow-y-auto overscroll-contain text-row", {
   variants: {
@@ -78,7 +83,7 @@ function OpenPanel({
   children,
 }: Omit<PanelProps, "open">) {
   // Decided once: a window that grows or shrinks doesn't take what was typed.
-  const [sheet] = React.useState(() => matchMedia(phone).matches);
+  const [sheet] = React.useState(onAPhone);
   const frame = React.useRef<HTMLDivElement>(null);
   const at = React.useMemo(() => ({ current: anchor! }), [anchor]);
 

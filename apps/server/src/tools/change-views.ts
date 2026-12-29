@@ -21,23 +21,24 @@ import {
   asLine,
   columnProperties,
   columnsFrom,
-  isSortable,
-  makesColumns,
   newView,
   optionNamed,
   propertiesOf,
+  sameName,
   shownType,
-  testsFor,
-  testsInPage,
   typeNames,
+  viewFault,
   viewNamed,
+  viewNameTrouble,
   viewsOf,
+  type ViewFault,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { addViewTo, changeViewOf, removeViewOf } from "../databases/databases.ts";
 import { asContent } from "./content.ts";
 import { noSuchOption, propertyNamed } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
+import { goesByUnseen } from "./sight.ts";
 import type { Told } from "./told.ts";
 
 type AskedOfView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
@@ -65,9 +66,8 @@ export function changeView(
   const refuseUnseen = refusingUnseen({ databases, sight }, databaseId);
   const before = asked.before == null ? asked.before : idOf(asked.before);
   const name = asked.name === undefined ? undefined : asLine(asked.name);
-  const taken = name === undefined ? undefined : viewNamed(name, setup());
   const refuseTaken = (own?: string) => {
-    if (taken && taken.id !== own) {
+    if (name !== undefined && viewNameTrouble(name, setup(), own) !== null) {
       throw new ToolRefusal("This Database has a View of that name already.");
     }
   };
@@ -129,10 +129,8 @@ export const refusingUnseen =
       sees: sight.seeing(),
       held: databases.valuesOfRows(databaseId),
     })!;
-    const isHidden =
-      worked.namesUnseen(id).problem ||
-      rowsIn(sight.pages(), { id: databaseId }).some((row) => worked.failureOf(row.id, id)?.hidden);
-    if (!isHidden) return;
+    const rows = rowsIn(sight.pages(), { id: databaseId });
+    if (!goesByUnseen(worked, id, rows, { kept: true })) return;
     throw new ToolRefusal(
       `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it.\n${asContent(name)}`,
     );
@@ -155,26 +153,21 @@ export function settingsGiven(
   const given: ViewPatch = {};
   if (match) given.match = match;
   const propertyOf = (id: string) => properties.find((each) => each.id === id)!;
+  const refuseFault = (to: ViewPatch) => {
+    const fault = viewFault(setup, view, to);
+    if (fault) throw faulty(fault);
+  };
   if (filters) {
     const about = { refuseUnseen, had: view.filters };
-    given.filters = filters.map((each) => conditionGiven(properties, each, about));
+    given.filters = filters.map((each) => conditionGiven(setup, each, about));
   }
   if (shown) given.shown = [...new Set(shown.map(idOf))];
   if (sorts) {
-    given.sorts = sorts.map(({ property: name, down = false }): ViewSort => {
-      const property = propertyNamed(properties, name);
-      if (!isSortable(property)) {
-        throw new ToolRefusal(
-          shownType(property) === "pages"
-            ? "Rows can't be sorted by a Pages Property."
-            : "Rows can't be sorted by a Formula that doesn't work.",
-        );
-      }
-      return { property: property.id, down };
-    });
-    if (new Set(given.sorts.map(({ property }) => property)).size < sorts.length) {
-      throw new ToolRefusal("`sorts` names each Property once.");
-    }
+    given.sorts = sorts.map(({ property, down = false }): ViewSort => ({
+      property: idOf(property),
+      down,
+    }));
+    refuseFault({ sorts: given.sorts });
     for (const each of given.sorts) {
       if (!stays(view.sorts, each)) refuseUnseen(propertyOf(each.property));
     }
@@ -182,7 +175,7 @@ export function settingsGiven(
   if (widths) {
     const all: Record<string, number> = { ...view.widths };
     for (const [name, width] of Object.entries(widths)) {
-      const column = asLine(name).toLowerCase() === "title" ? titleColumn : idOf(name);
+      const column = sameName(name, "Title") ? titleColumn : idOf(name);
       if (width === null) delete all[column];
       else all[column] = width;
     }
@@ -194,11 +187,8 @@ export function settingsGiven(
     throw new ToolRefusal("`columnsFrom` and `folded` are for a View whose `layout` is “board”.");
   }
   if (columns !== undefined) {
-    const property = propertyNamed(properties, columns);
-    if (!makesColumns(property)) {
-      throw new ToolRefusal("A board's columns come from a Status or a Choice.");
-    }
-    given.by = property.id;
+    given.by = idOf(columns);
+    refuseFault({ by: given.by });
   } else if (layout && !columnsFrom(setup, view).by) {
     const [first] = columnProperties(setup);
     if (!first) {
@@ -222,52 +212,68 @@ export function settingsGiven(
   return given;
 }
 
+/** What is wrong with a View, in the agent's words. */
+function faulty(fault: ViewFault): ToolRefusal {
+  const about = (sentence: string) =>
+    new ToolRefusal(`${sentence}\n${asContent(fault.property!.name)}`);
+  switch (fault.is) {
+    case "gone":
+      return new ToolRefusal("There is no such Property in this Database.");
+    case "this-page":
+      return new ToolRefusal("“this-page” is only for a View in a Page's text.");
+    case "twice":
+      return new ToolRefusal("`sorts` names each Property once.");
+    case "broken":
+      return about(
+        fault.in === "sorts"
+          ? "Rows can't be sorted by a Formula that doesn't work."
+          : "A Formula that doesn't work can't be asked.",
+      );
+    case "test": {
+      const type = typeNames[shownType(fault.property)];
+      return new ToolRefusal(
+        `A ${type} is asked one of: ${fault.tests.join(", ")}. find with \`where\`, can ask more.`,
+      );
+    }
+    case "value":
+      return noSuchOption(fault.property);
+    case "pages":
+      return about("Rows can't be sorted by a Pages Property, nor by a Formula that gives Pages.");
+    case "columns":
+      return about("A board's columns come from a Status or a Choice.");
+  }
+}
+
 /** `had` is what the View asks already. */
 export function conditionGiven(
-  properties: readonly Property[],
-  asked: AskedCondition,
+  setup: DatabaseSetup,
+  { property: name, test, value, part }: AskedCondition,
   {
     inPage = false,
     had,
     refuseUnseen,
-  }: { inPage?: boolean; had: readonly ViewCondition[]; refuseUnseen: RefuseUnseen },
+  }: { inPage?: boolean; had: ViewCondition[]; refuseUnseen: RefuseUnseen },
 ): ViewCondition {
-  const condition = conditionOf(properties, asked, inPage);
-  if (!stays(had, condition)) refuseUnseen(properties.find(({ id }) => id === condition.property)!);
-  return condition;
-}
-
-function conditionOf(
-  properties: readonly Property[],
-  { property: name, test, value, part }: AskedCondition,
-  inPage: boolean,
-): ViewCondition {
-  const property = propertyNamed(properties, name);
-  const { id } = property;
-  const type = shownType(property);
-  if (type === "formula") throw new ToolRefusal("A Formula that doesn't work can't be asked.");
-  const tests = inPage ? testsInPage(type) : testsFor[type];
-  if (!tests.includes(test)) {
-    throw new ToolRefusal(
-      `A ${typeNames[type]} is asked one of: ${tests.join(", ")}. find with \`where\`, can ask more.`,
-    );
+  const property = propertyNamed(propertiesOf(setup), name);
+  // A value that isn't there leaves none.
+  const wanted = value === undefined ? part : optionNamed(property, value)?.id;
+  const condition: ViewCondition = {
+    property: property.id,
+    test,
+    ...(wanted === undefined ? {} : { value: wanted }),
+  };
+  const fault = viewFault(setup, { filters: had, sorts: [] }, { filters: [condition] }, inPage);
+  if (fault && fault.is !== "value") throw faulty(fault);
+  // `value` and `part` are both about the one value of a condition, so which it is has to be clear.
+  if (!asksForValue(test) && (value !== undefined || part !== undefined)) {
+    throw new ToolRefusal("`value` and `part` are for the tests “is” and “not”.");
   }
-  if (!asksForValue(test)) {
-    if (value !== undefined || part !== undefined) {
-      throw new ToolRefusal("`value` and `part` are for the tests “is” and “not”.");
-    }
-    return { property: id, test };
-  }
-  if ((value === undefined) === (part === undefined)) {
+  if (asksForValue(test) && (value === undefined) === (part === undefined)) {
     throw new ToolRefusal(
       "“is” and “not” need the name of a `value`, or of a Status a whole `part`.",
     );
   }
-  if (part !== undefined) {
-    if (type !== "status") throw new ToolRefusal("Only a Status has parts.");
-    return { property: id, test, value: part };
-  }
-  const option = optionNamed(property, value!);
-  if (!option) throw noSuchOption(property);
-  return { property: id, test, value: option.id };
+  if (fault) throw part === undefined ? faulty(fault) : new ToolRefusal("Only a Status has parts.");
+  if (!stays(had, condition)) refuseUnseen(property);
+  return condition;
 }

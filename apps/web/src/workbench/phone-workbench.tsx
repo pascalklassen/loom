@@ -29,7 +29,7 @@ import { useCloseTabOf } from "./close-tabs.tsx";
 import { CodeActions } from "./code-actions.tsx";
 import { copyFileLink } from "./file-link.ts";
 import { useLinesAsked } from "./lines-asked.ts";
-import { editsFile, showsFile, tabParams, type CodeParams } from "./panel-kinds.ts";
+import { editsFile, showsFile, tabParams, type CodeParams, panelTitle } from "./panel-kinds.ts";
 import { panelComponents } from "./panels.tsx";
 import type { CodePlace } from "./place.ts";
 import { useRightSidebar, type SideSection } from "./right-sidebar-store.ts";
@@ -107,6 +107,7 @@ function FileMenu({
 }) {
   const queryClient = useQueryClient();
   const closeTabOf = useCloseTabOf();
+  const about = `More for ${panelTitle(params)}`;
   const chip = tabChipOf(params, queryClient, place.workspaceId);
   const router = useRouter();
   const path = showsFile(params.kind) ? params.path : undefined;
@@ -120,11 +121,11 @@ function FileMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="File menu">
+        <Button variant="ghost" size="icon-sm" aria-label={about}>
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label="File menu">
+      <DropdownMenuContent align="end" aria-label={about}>
         {path && (
           <>
             <DropdownMenuItem onSelect={() => copyFileLink(router, place, { path, lines: null })}>

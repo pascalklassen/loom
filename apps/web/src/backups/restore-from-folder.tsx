@@ -14,6 +14,7 @@ import {
 } from "@loom/ui/components/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type ReactElement } from "react";
+import { whyFailed } from "../failure.ts";
 import { RepositoryFolder } from "../projects/repository-folder.tsx";
 import { orpc } from "../rpc/client.ts";
 import { BackupList } from "./backup-list.tsx";
@@ -81,7 +82,7 @@ function Steps({ present, restore }: { present: Present; restore: ReturnType<typ
           setFolder(next);
           look.reset();
         }}
-        problem={look.error?.message}
+        problem={look.isError ? whyFailed(look.error) : undefined}
         disabled={look.isPending}
       />
       {look.data ? (

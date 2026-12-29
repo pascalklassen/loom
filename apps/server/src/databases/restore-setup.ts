@@ -24,14 +24,15 @@ import {
   kindOf,
   kindTrouble,
   listIn,
+  oneCalled,
   propertiesOf,
-  sameName,
   setupChanges,
   viewTrouble,
 } from "@loom/databases";
 import { isTakenDay } from "../daily-notes/daily-table.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { TogetherPages } from "../pages/pages.ts";
+import { stillRefused } from "../pages/still-refused.ts";
 import { giveKind } from "./change-type.ts";
 import {
   changeSettings,
@@ -58,27 +59,7 @@ interface Step {
   left: LeftAlone;
 }
 
-/**
- * Does these, and answers with those that can't be done. One may only wait for another,
- * so it is tried again for as long as that helps.
- */
-function waitingAfter(steps: readonly Step[]): readonly Step[] {
-  const isRefused = ({ bring }: Step) => {
-    try {
-      bring();
-      return false;
-    } catch (error) {
-      if (error instanceof PageError) return true;
-      throw error;
-    }
-  };
-  let waiting = steps;
-  for (let count = Infinity; waiting.length < count;) {
-    count = waiting.length;
-    waiting = waiting.filter(isRefused);
-  }
-  return waiting;
-}
+const waitingAfter = (steps: readonly Step[]) => stillRefused(steps, ({ bring }) => bring());
 const leftAfter = (steps: readonly Step[]) => waitingAfter(steps).map(({ left }) => left);
 
 const byId = <Each extends { id: string }>(all: readonly Each[], id: string) =>
@@ -319,11 +300,11 @@ export function restoreValues(
   for (const property of home ? propertiesOf(home) : []) {
     const was =
       byId(then, property.id) ??
-      then.find(
-        (each) =>
-          each.type === property.type &&
-          sameName(each.name, property.name) &&
-          propertyOf(db, each.id)?.databaseId !== parentId,
+      oneCalled(
+        then.filter(
+          (each) => each.type === property.type && propertyOf(db, each.id)?.databaseId !== parentId,
+        ),
+        property.name,
       );
     if (!was) continue;
     left.delete(was.id);

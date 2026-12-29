@@ -4,6 +4,7 @@
 
 import type { Property, PropertyFit, PropertyType, TypeBefore } from "@loom/contract";
 import { typeNames } from "@loom/databases";
+import { namedIn } from "@loom/formula";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -27,12 +28,22 @@ export interface Broken {
   changed?: TypeBefore & { called: string };
 }
 
-/** Asked again whenever the reason is another one. */
-export const typeBeforeQuery = (databaseId: string, propertyId: string, message: string) => {
+/**
+ * Asked again whenever the reason is another one, or what the line at fault names has
+ * another type: `properties` are those of every Database.
+ */
+export const typeBeforeQuery = (
+  databaseId: string,
+  propertyId: string,
+  { message, broken = propertyId }: { message: string; broken?: string | undefined },
+  properties: readonly Property[],
+) => {
   const input = { databaseId, propertyId };
+  const line = properties.find(({ id }) => id === broken)?.formula ?? "";
+  const types = namedIn(line).map((id) => properties.find((each) => each.id === id)?.type ?? "");
   return {
     ...orpc.database.typeBefore.queryOptions({ input }),
-    queryKey: [...orpc.database.typeBefore.queryKey({ input }), message],
+    queryKey: [...orpc.database.typeBefore.queryKey({ input }), message, ...types],
   };
 };
 
@@ -53,13 +64,14 @@ export function useBroken(
   const nameNow = (id: string) =>
     [setup, homeOf(id)].flatMap((each) => each?.properties ?? []).find((each) => each.id === id)
       ?.name;
+  const properties = [setup, ...(others ?? [])].flatMap((each) => each.properties);
   const broken = setup.properties.flatMap(({ id, type, deleted }) => {
     const { problem } = type === "formula" && !deleted ? formulas.of(id) : {};
     return problem ? [{ id, problem }] : [];
   });
   const before = useQueries({
     queries: broken.map(({ id, problem }) => ({
-      ...typeBeforeQuery(databaseId, id, problem.message),
+      ...typeBeforeQuery(databaseId, id, problem, properties),
       enabled: !problem.deleted,
     })),
   });

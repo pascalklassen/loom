@@ -29,7 +29,7 @@ export const Busy = meta.story({
     ).toBeVisible();
     await expect(main.getByRole("form", { name: "Start a Chat" })).toBeVisible();
     // In the tree's order.
-    await expect(names(main, "In progress")).toEqual([
+    await expect(names(main, "Open Workspaces")).toEqual([
       "Add a Linux build",
       "Rewrite the README",
       "Make the app fit a phone",
@@ -37,7 +37,9 @@ export const Busy = meta.story({
       "Make the checkout faster when the repository holds thousands of files",
       "Split the server entry",
     ]);
-    const rows = within(main.getByRole("list", { name: "In progress" })).getAllByRole("listitem");
+    const rows = within(main.getByRole("list", { name: "Open Workspaces" })).getAllByRole(
+      "listitem",
+    );
     for (const [at, words] of [
       [0, "Running setup"],
       [1, "Needs you"],

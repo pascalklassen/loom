@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
-import { useContext, useEffect, useRef } from "react";
+import { useContext } from "react";
 import { exportItem } from "../export/export-store.ts";
 import { useFindItem } from "../find/use-find-item.ts";
 import { deletePage } from "../trash/deleting.ts";
@@ -18,6 +18,7 @@ import { copyLinkItem } from "../shell/copy-link.ts";
 import { pageLink } from "../shell/links.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
+import { useFocusBack } from "../use-focus-back.ts";
 import { useStartWorkspace } from "../workspaces/start-from-page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
@@ -43,15 +44,7 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
   const start = useStartWorkspace(page);
   const every = useEveryRowItem(page);
   const isPhone = !useWideScreen();
-  const button = useRef<HTMLButtonElement>(null);
-  // Closing the history takes the focus's place with it, so it goes back to where it was opened.
-  const showed = useRef(historyShows);
-  useEffect(() => {
-    if (showed.current && !historyShows && document.activeElement === document.body) {
-      button.current?.focus();
-    }
-    showed.current = historyShows;
-  }, [historyShows]);
+  const button = useFocusBack<HTMLButtonElement>(historyShows);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>

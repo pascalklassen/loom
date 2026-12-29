@@ -37,9 +37,9 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { kindKeys, lookKeys } from "../keyboard/text-keys.ts";
 import { AddressField } from "./address-field.tsx";
 import { AskAboutWords } from "./ask-claude.tsx";
-import { act } from "./block-editing.ts";
-import { turnsInto } from "./block-kinds.ts";
-import { hasLines, held, kindsIn, turnInto } from "./blocks.ts";
+import { kindChoices } from "./block-actions.ts";
+import { kindOf } from "./block-kinds.ts";
+import { held } from "./blocks.ts";
 import { addressingIn, askForAddress, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
 import { seenOf } from "./seen-of.ts";
@@ -212,11 +212,10 @@ function KindMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const blocks = held(state);
-  const withText = blocks ? kindsIn(state.doc, blocks).filter(({ block }) => hasLines(block)) : [];
-  // A table stays one.
-  if (withText.length === 0) return null;
+  const kind = blocks && kindOf(state, blocks);
+  if (!kind) return null;
   const platform = detectPlatform();
-  const now = turnsInto.find(({ is }) => withText.every(({ block, list }) => is(block, list)));
+  const { now } = kind;
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
@@ -238,19 +237,14 @@ function KindMenu({
           view.focus();
         }}
       >
-        {turnsInto.map((kind) => (
-          <DropdownMenuItem
-            key={kind.id}
-            onSelect={() => {
-              if (kind !== now) act(view, (tr, each) => turnInto(tr, each, kind.make));
-            }}
-          >
-            <kind.sign />
-            {kind.name}
-            {kind === now && <Check aria-label="Now" />}
-            {kindKeys[kind.id] && (
+        {kindChoices(view, kind).map(({ id, name, sign: Sign, isNow, run }) => (
+          <DropdownMenuItem key={id} onSelect={run}>
+            <Sign />
+            {name}
+            {isNow && <Check aria-label="Now" />}
+            {kindKeys[id] && (
               <span className="ml-auto flex pl-4 touch:hidden">
-                <Kbd>{formatChord(kindKeys[kind.id]!, platform)}</Kbd>
+                <Kbd>{formatChord(kindKeys[id]!, platform)}</Kbd>
               </span>
             )}
           </DropdownMenuItem>

@@ -3,6 +3,7 @@
 
 import type { Names } from "./names.ts";
 import type { Part } from "./parts.ts";
+import { oneCalled } from "./same-name.ts";
 import type { TextToken } from "./tree.ts";
 import { folded, type Comparison } from "./values.ts";
 import { Wrong } from "./wrong.ts";
@@ -36,9 +37,7 @@ export function asWanted(name: string, before: string): string {
 
 function tie(token: TextToken, property: string, name: string, before: string, names: Names) {
   const values = names.valuesOf(property);
-  const found =
-    values.find((value) => value.name === name) ??
-    values.find((value) => folded(value.name.trim()) === folded(name.trim()));
+  const found = oneCalled(values, name);
   if (!found) return false;
   token.value = { property, value: found.id, before };
   token.text = asWanted(found.name, before);

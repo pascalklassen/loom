@@ -7,9 +7,9 @@ import { linkAddressOf, type LinesSaid } from "@loom/contract";
 import { fileLinksIn, type FileLinkIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
+import { linkKey } from "../files/files-now.ts";
 import { PageError } from "../pages/page-error.ts";
 import { inOneGo, type SessionTools } from "./session-tools.ts";
-import { linkKey } from "./sight.ts";
 
 /** The links to the same lines in a text, by their address. */
 const linesLinkedIn = (doc: Node): Map<string, FileLinkIn[]> =>

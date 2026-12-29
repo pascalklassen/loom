@@ -52,7 +52,7 @@ export const FromTheMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     const nav = within(await canvas.findByRole("navigation", { name: "Sidebar" }));
     nav.getByRole("link", { name: "loom-reimagined" }).focus();
-    await userEvent.click(nav.getByRole("button", { name: "loom-reimagined actions" }));
+    await userEvent.click(nav.getByRole("button", { name: "More for loom-reimagined" }));
     await userEvent.click(
       await within(document.body).findByRole("menuitem", { name: "Project settings" }),
     );
@@ -138,7 +138,7 @@ export const Refused = meta.story({
     );
     await userEvent.click(settings.getByRole("button", { name: "Save" }));
     await expect(await settings.findByRole("alert")).toHaveTextContent(
-      "Couldn't save: loom-reimagined has no branch try-things",
+      "Couldn't save: loom-reimagined has no branch try-things.",
     );
     await expect(settings.getByRole("button", { name: "Base branch: try-things" })).toBeVisible();
     await expect(settings.getByRole("button", { name: "Save" })).toBeEnabled();

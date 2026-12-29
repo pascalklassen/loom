@@ -126,11 +126,11 @@ export function GroupActions({ containerApi, group, activePanel }: IDockviewHead
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Group menu">
+          <Button variant="ghost" size="icon-sm" aria-label="More for this group">
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" aria-label="Group menu">
+        <DropdownMenuContent align="end" aria-label="More for this group">
           <DropdownMenuItem
             disabled={!activePanel || !canSplit(activePanel)}
             onSelect={() => activePanel && splitTab(activePanel, "right")}

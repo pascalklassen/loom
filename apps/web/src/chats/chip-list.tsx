@@ -1,15 +1,16 @@
-// What goes with a message besides its words, on the box it is written in: a chip for each,
-// and the way to pick files. In a file of their own, without the chat or the editor behind
-// them, since the page a phone keeps (quick-note/phone) shows them too.
+// What goes with a message besides its words, over them in the box: a chip for each file,
+// lines, diff or Page, how far the person's own files are, and the button that picks more.
+// Without the chat or the editor behind them, since the page a phone keeps
+// (quick-note/phone) shows them too.
 
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { FileDiff, FileText, Image as ImageIcon, Paperclip, TextSelect, X } from "lucide-react";
-import { use, useRef } from "react";
-import { AttachmentServerContext } from "../attachments/attachment-server.ts";
-import { tryAgain, useSending } from "../attachments/sending.ts";
-import { useTakesLong } from "../attachments/takes-long.ts";
-import { failedWords, unsentWords } from "../pages/attachment-words.ts";
+import { useRef } from "react";
+import { failedWords, unsentWords } from "../attachments/attachment-words.ts";
+import { SendAgain } from "../attachments/send-again.tsx";
+import { useSending } from "../attachments/sending.ts";
+import { useTakesLong } from "../attachments/use-takes-long.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { useComposerStore } from "./composer-store.ts";
@@ -71,7 +72,6 @@ export function ChipList({
 
 /** Under the chips, of one that isn't sent by itself: why, and the way to send it all the same. */
 function NotSent({ id, name }: { id: string; name: string }) {
-  const server = use(AttachmentServerContext);
   const trouble = useSending(({ files }) => files[id]?.trouble);
   if (!trouble) return null;
   return (
@@ -79,15 +79,7 @@ function NotSent({ id, name }: { id: string; name: string }) {
       <span className="wrap-anywhere text-muted-foreground">
         {name}: {failedWords[trouble]}
       </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        aria-label={`Try again to send ${name}`}
-        onClick={() => tryAgain(server, id)}
-      >
-        Try again
-      </Button>
+      <SendAgain id={id} name={name} />
     </div>
   );
 }
@@ -129,19 +121,17 @@ function HowFar({ id }: { id: string }) {
 }
 
 function ChipSign({ chip }: { chip: ContextChip }) {
-  if (chip.kind === "page") return <PageSign id={chip.id} />;
+  const pages = usePages();
+  if (chip.kind === "page") {
+    return (
+      <span className="flex shrink-0 text-muted-foreground [&>svg]:size-3">
+        <PageIcon icon={pages?.find(({ id }) => id === chip.id)?.icon ?? null} />
+      </span>
+    );
+  }
   const isPicture = chip.kind === "attachment" && chip.width !== undefined;
   const Icon = isPicture ? ImageIcon : chipIcons[chip.kind];
   return <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />;
-}
-
-function PageSign({ id }: { id: string }) {
-  const pages = usePages();
-  return (
-    <span className="flex shrink-0 text-muted-foreground [&>svg]:size-3">
-      <PageIcon icon={pages?.find((page) => page.id === id)?.icon ?? null} />
-    </span>
-  );
 }
 
 /**

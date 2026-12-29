@@ -2,7 +2,6 @@
 // Under them, where the person's own files are and what is wrong in them.
 
 import { Button } from "@loom/ui/components/button";
-import { toast } from "@loom/ui/components/sonner";
 import { hardToRead, readable } from "@loom/ui/lib/contrast";
 import { newThemeFrom } from "@loom/ui/lib/new-theme";
 import { shippedThemes } from "@loom/ui/lib/theme";
@@ -11,8 +10,10 @@ import { useMutation } from "@tanstack/react-query";
 import { Copy, TriangleAlert } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { copyText } from "../shell/copy-text.ts";
+import { ShowMore } from "../shell/show-more.tsx";
 import { themeOf } from "./look.ts";
 import { insteadOf, useOwnThemes } from "./own-themes.ts";
 import { Section } from "./section.tsx";
@@ -56,7 +57,7 @@ export function ThemeSection() {
         ))}
       </div>
       {(gone !== null || listed.length > 0) && (
-        <ul aria-label="Your themes" className="flex flex-col divide-y rounded-xl shadow-card">
+        <ul aria-label="Your Themes" className="flex flex-col divide-y rounded-xl shadow-card">
           {gone && (
             <li className="px-4 py-3">
               <Trouble>
@@ -80,7 +81,7 @@ function NewThemeButton() {
   // The server switches to it, so it shows here as it does in every other Loom.
   const create = useMutation({
     ...orpc.theme.create.mutationOptions(),
-    onError: (error) => toast.error(`Couldn't make a theme: ${error.message}`),
+    onError: (error) => sayFailed("make a Theme", error),
   });
   return (
     <Button
@@ -89,7 +90,7 @@ function NewThemeButton() {
       disabled={create.isPending}
       onClick={() => create.mutate(newThemeFrom(themeOf(picked, file)))}
     >
-      New theme
+      New Theme
     </Button>
   );
 }
@@ -194,21 +195,21 @@ function Lines({ title, lines }: { title: string; lines: ReactNode[] }) {
       </h4>
       <ul aria-labelledby={titleId} className="flex flex-col gap-1 pl-6">
         {shown.map((line, index) => (
-          <li key={index} className="text-row text-muted-foreground">
+          <li
+            key={index}
+            // "Show more" gives it the focus.
+            tabIndex={-1}
+            className="rounded-sm text-row text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             {line}
           </li>
         ))}
       </ul>
-      {lines.length > shown.length && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-3.5 self-start touch:ml-2.5"
-          onClick={() => setAll(true)}
-        >
-          Show {lines.length - shown.length} more
-        </Button>
-      )}
+      <ShowMore
+        className="ml-3.5 touch:ml-2.5"
+        more={lines.length - shown.length}
+        onShow={() => setAll(true)}
+      />
     </div>
   );
 }

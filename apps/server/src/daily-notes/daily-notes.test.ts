@@ -40,7 +40,6 @@ beforeEach(() => {
   notes = new DailyNotes({ db, pages, trash, today: new Today(clock) });
 });
 afterEach(() => {
-  notes.close();
   stores.close();
   rmSync(dataDir, { recursive: true, force: true });
 });

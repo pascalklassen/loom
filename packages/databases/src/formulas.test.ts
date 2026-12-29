@@ -660,3 +660,34 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
   expect(on("2026-12-29", view)).toEqual(["punt"]);
   expect(on("2026-12-29", { ...view, filters: [] })).toEqual(["raft", "punt"]);
 });
+
+test("a Property for one Page that holds two: they are counted and shown, and nothing is read through them", () => {
+  const properties = [...plain, property("for", "pages", { linksTo: "drawings", single: true })];
+  const line = (id: string, words: string) =>
+    property(id, "formula", { formula: kept(words, properties) });
+  const { valuesOf, failureOf } = workedOut({
+    id: home,
+    name: "Boats",
+    setup: {
+      properties: [
+        ...properties,
+        line("read", "[For].[Pages]"),
+        line("count", "COUNTA([For])"),
+        line("shown", "[For]"),
+      ],
+    },
+    others: [plans],
+    valuesOf: (row): RowValues => (row === "punt" ? { for: ["hull", "deck"] } : { pages: 4 }),
+    pages: () => [
+      { id: "punt", title: "Punt", parentId: home },
+      { id: "hull", title: "Hull", parentId: "drawings" },
+      { id: "deck", title: "Deck", parentId: "drawings" },
+    ],
+    today,
+  });
+  expect(valuesOf("punt")).toMatchObject({ count: 2, shown: ["hull", "deck"] });
+  expect(failureOf("punt", "read")).toEqual({
+    error: "#VALUE!",
+    why: "For holds 2 Pages, though it is set to one.",
+  });
+});

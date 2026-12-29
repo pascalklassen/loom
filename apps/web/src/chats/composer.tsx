@@ -7,7 +7,6 @@
 
 import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
-import { toast } from "@loom/ui/components/sonner";
 import {
   hasRepository,
   midTurn,
@@ -19,12 +18,14 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowUp, LoaderCircle, PauseCircle, Play, Square } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { AgentChoice } from "./agent-choice.tsx";
 import { ChatColumn } from "./chat-column.tsx";
+import { AttachFiles, ChipList } from "./chip-list.tsx";
 import {
   newChatComposerKey,
   newWorkspaceChatKey,
@@ -32,7 +33,6 @@ import {
   type SendsTo,
 } from "./composer-store.ts";
 import { useContextDrop } from "./context-drop.ts";
-import { AttachFiles, ChipList } from "./message-chips.tsx";
 import { useAddFiles, useOnceThere } from "./message-files.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -237,7 +237,7 @@ export function OpensOthers({
 export function AnotherChatWorking({ chat }: { chat: Session }) {
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: () => toast.error("Couldn't stop the other chat"),
+    onError: (error) => sayFailed("stop the other chat", error),
   });
   return (
     <div
@@ -304,11 +304,11 @@ export function ChatComposer({
   const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: () => toast.error("Couldn't stop the turn"),
+    onError: (error) => sayFailed("stop the turn", error),
   });
   const resume = useMutation({
     ...orpc.session.resume.mutationOptions(),
-    onError: () => toast.error("Couldn't resume the Chat"),
+    onError: (error) => sayFailed("resume the chat", error),
   });
   const running = midTurn(session?.state);
   const opensFiles = !session || session.toolSet === "everything";
@@ -323,7 +323,7 @@ export function ChatComposer({
         >
           <PauseCircle className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
-            Interrupted. Resume picks the conversation up where it left off.
+            Interrupted. Resume picks the chat up where it left off.
           </span>
           <Button
             size="sm"

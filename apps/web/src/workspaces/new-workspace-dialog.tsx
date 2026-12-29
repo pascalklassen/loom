@@ -41,7 +41,6 @@ import {
 import { Input } from "@loom/ui/components/input";
 import { Kbd } from "@loom/ui/components/kbd";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
-import { toast } from "@loom/ui/components/sonner";
 import { Switch } from "@loom/ui/components/switch";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -59,8 +58,8 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AgentChoice } from "../chats/agent-choice.tsx";
+import { AttachFiles, ChipList } from "../chats/chip-list.tsx";
 import { OpensOthers } from "../chats/composer.tsx";
-import { AttachFiles, ChipList } from "../chats/message-chips.tsx";
 import {
   firstChatKey,
   isWritten,
@@ -72,6 +71,7 @@ import { contextMessage, type ContextChip, type PlacedMention } from "../chats/c
 import { useAddFiles, useOnceThere } from "../chats/message-files.ts";
 import { MessageField } from "../chats/message-field.tsx";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
+import { couldnt, sayFailed } from "../failure.ts";
 import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
@@ -81,7 +81,6 @@ import { useProjects } from "../projects/projects-query.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
-import { asSentence } from "../words.ts";
 import { CreateFrom, useBaseBranches } from "./create-from.tsx";
 import { fillInPick, takePageAlong } from "./filling-in.ts";
 import {
@@ -122,7 +121,7 @@ export function NewWorkspaceDialog({
       <DialogContent
         onEscapeKeyDown={(event) => {
           // It shuts the list that "@" opened first.
-          if (document.querySelector("[data-slot=mention-list]")) event.preventDefault();
+          if (document.querySelector("[data-slot=caret-list]")) event.preventDefault();
         }}
         // On a phone it is as high as the screen: what is left over goes between the panes and the footer.
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-3xl max-md:h-svh max-md:max-h-svh max-md:max-w-none max-md:grid-rows-[auto_1fr_auto]"
@@ -257,8 +256,8 @@ function NewWorkspaceForm({
         useComposerStore.getState().restore(composerKey, took.sent);
       }
       if (formRef.current) return;
-      toast.error("Couldn't create the Workspace", {
-        description: `${asSentence(error.message)} What you filled in is still in New Workspace.`,
+      sayFailed("create the Workspace", error, {
+        after: "What you filled in is still in New Workspace.",
         ...(refusalOf(error) === "page-has-workspace" && {
           action: { label: "Open Workspace", onClick: () => openHolder(input.source) },
         }),
@@ -497,7 +496,7 @@ function NewWorkspaceForm({
         {/* With a Workspace open from the Page, that is said beside it. */}
         {create.isError && !holder && (
           <p role="alert" className="min-w-0 flex-1 text-destructive">
-            Couldn't create the Workspace: <CodeSpans text={asSentence(create.error.message)} />
+            <CodeSpans text={couldnt("create the Workspace", create.error)} />
           </p>
         )}
         <Button

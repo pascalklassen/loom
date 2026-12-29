@@ -165,7 +165,7 @@ export const CommitFails = meta.story({
     await userEvent.type(message, "In streams");
     answer.reject(new Error("A hook refused it"));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      "Couldn't commit. A hook refused it",
+      "Couldn't commit: A hook refused it.",
     );
     await expect(message).toHaveValue("Count lines\n\nIn streams");
   },

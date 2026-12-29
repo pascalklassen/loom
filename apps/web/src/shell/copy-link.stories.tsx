@@ -1,7 +1,7 @@
 import type { Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import { wroteAsHtmlToo, wroteToClipboard } from "../../.storybook/link-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
@@ -46,7 +46,7 @@ export const OfAWorkspace = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
     const wrote = await wroteToClipboard(async () => {
-      await userEvent.click(await canvas.findByRole("button", { name: "Workspace actions" }));
+      await userEvent.click(await cornerMore(canvas));
       await inTheMenu("Copy link");
     });
     await expect(wrote).toBe(at(`/projects/loom/workspaces/${doneWorkspace.id}`));
@@ -59,7 +59,7 @@ export const OfAChat = meta.story({
   ...appAt(`/projects/loom/chats/${chat.id}`),
   play: async ({ canvas }) => {
     const wrote = await wroteToClipboard(async () => {
-      await userEvent.click(await canvas.findByRole("button", { name: "Chat actions" }));
+      await userEvent.click(await cornerMore(canvas));
       await inTheMenu("Copy link");
     });
     await expect(wrote).toBe(at(`/projects/loom/chats/${chat.id}`));
@@ -76,7 +76,7 @@ export const OfAChatAcrossAllProjects = meta.story({
   ),
   play: async ({ canvas }) => {
     const wrote = await wroteToClipboard(async () => {
-      await userEvent.click(await canvas.findByRole("button", { name: "Chat actions" }));
+      await userEvent.click(await cornerMore(canvas));
       await inTheMenu("Copy link");
     });
     await expect(wrote).toBe(at(`/chats/${across.id}`));
@@ -147,8 +147,7 @@ export const OfAFileOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas }) => {
     const editor = await editorOf("count-lines.ts");
-    const openMenu = async () =>
-      userEvent.click(await canvas.findByRole("button", { name: "File menu" }));
+    const openMenu = async () => userEvent.click(await cornerMore(canvas));
     const wrote = await wroteToClipboard(async () => {
       await openMenu();
       await expect(screen.queryByRole("menuitem", { name: /selected/ })).toBeNull();

@@ -9,7 +9,6 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
-  noValueColumn,
   pageAddressOf,
   pageIdFrom,
   titleColumn,
@@ -21,7 +20,7 @@ import {
 import {
   asksForValue,
   columnsFrom,
-  columnsOf,
+  foldedOf,
   optionOf,
   plainView,
   propertiesOf,
@@ -165,11 +164,7 @@ const noSuchLine = () =>
 function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
   const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
-  const folded = by
-    ? columnsOf([], { by, valuesOf: () => ({}), withNone: true })
-        .filter(({ id }) => view.folded.some((each) => each === id))
-        .map(({ id, option }) => (id === noValueColumn ? null : option!.name))
-    : [];
+  const folded = by ? foldedOf(by, view).map(({ option }) => option?.name ?? null) : [];
   const widths = Object.entries(view.widths).flatMap(([id, width]) => {
     const column = id === titleColumn ? "Title" : nameOf(id);
     return column === undefined ? [] : [[column, width]];
@@ -252,7 +247,7 @@ function settingsIn(
   const filters = () =>
     of("filters")?.map((each) => {
       if (!("skipped" in each)) {
-        return conditionGiven(properties, each, { inPage: true, had, refuseUnseen });
+        return conditionGiven(setup, each, { inPage: true, had, refuseUnseen });
       }
       const there = like?.view.filters.find((one) => isDeepStrictEqual(one, each.skipped));
       if (there) return there;

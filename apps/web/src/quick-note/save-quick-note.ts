@@ -12,7 +12,7 @@ import {
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
-import { whyFailed } from "../rpc/connection.ts";
+import { whyFailed } from "../failure.ts";
 import { hasSomething, takeKept, useQuickNote, writtenNow } from "./quick-note-store.ts";
 
 /**

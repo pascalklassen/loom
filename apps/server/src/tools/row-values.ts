@@ -34,6 +34,7 @@ import {
   nameTrouble,
   newProperty,
   newSetup,
+  oneCalled,
   optionsOf,
   optionTrouble,
   partNames,
@@ -52,7 +53,7 @@ import type { Databases } from "../databases/databases.ts";
 import { asContent, linkToPage } from "./content.ts";
 import { formulaGiven, formulaTold, type FormulaHome } from "./formula-lines.ts";
 import type { KnownValues } from "./known-pages.ts";
-import type { Sight } from "./sight.ts";
+import { goesByUnseen, type Sight } from "./sight.ts";
 
 /** A value for one Property of a row. */
 export interface Given {
@@ -74,8 +75,7 @@ export interface ReadingValues {
 
 /** The Property of this name. A name that isn't there is answered with those that are. */
 export function propertyNamed(properties: readonly Property[], name: string): Property {
-  const wanted = asLine(name).toLowerCase();
-  const found = properties.find((each) => asLine(each.name).toLowerCase() === wanted);
+  const found = oneCalled(properties, name);
   if (found) return found;
   if (properties.length === 0) throw new ToolRefusal("This Database has no Properties yet.");
   const names = properties.map((each) => `- ${each.name} (${typeNames[each.type]})`);
@@ -154,10 +154,11 @@ type Where = NonNullable<LoomToolInput<"find">["where"]>;
 
 /** Whether a row holds what all of these conditions ask for, its Formulas' values included. */
 export function rowsWhere(
-  { setup, valuesOf, failureOf }: WorkedOut<DatabaseSetup>,
+  worked: WorkedOut<DatabaseSetup>,
   where: Where,
   reading: ReadingValues,
 ): (row: Page) => boolean {
+  const { setup, valuesOf } = worked;
   const conditions = where.map(({ property: name, is, not, from, to }) => {
     const property = propertyNamed(propertiesOf(setup), name);
     if (is === undefined && not === undefined && from === undefined && to === undefined) {
@@ -192,14 +193,14 @@ export function rowsWhere(
     };
     return { id: property.id, condition };
   });
-  return ({ id: row }) =>
+  return (row) =>
     conditions.every(({ id, condition }) => {
-      if (failureOf(row, id)?.hidden) {
+      if (goesByUnseen(worked, id, [row])) {
         throw new ToolRefusal(
           "One of these Formulas reads Pages this chat doesn't see, so rows can't be picked by it.",
         );
       }
-      return fits(valuesOf(row)[id] ?? null, condition);
+      return fits(valuesOf(row.id)[id] ?? null, condition);
     });
 }
 

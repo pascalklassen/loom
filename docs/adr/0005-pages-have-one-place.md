@@ -13,5 +13,6 @@ A Page sits in exactly one place: directly in a Project, or in a Workspace, a Da
 
 - Pages exist only in Loom, so removing a Project no longer costs nothing: Loom says how many Pages go with it, and they can be restored.
 - A Template is a Page as well, and its place is directly in the Project or the Database it is for. So it is opened, written in, kept and deleted like any other. The tree, Search, links, Views and whatever else lists Pages or reckons with them leave it out, with all that is in it. A link from one Page in a Template to another in it leads, in a copy, to the copy.
+- Loom's own Templates (Tasks, Daily notes, Reading list) are no Pages but code (`packages/databases/src/loom-templates.ts`): so they can't be edited, are in no Project, and change with Loom. What one makes is an ordinary Database that keeps no word of it, so a later Loom changes none that was made before.
 - A closed Workspace keeps its Pages, readable, until the person moves them.
 - Whatever reads a Project's repository has to cope with a Project that has none.

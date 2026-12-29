@@ -28,6 +28,7 @@ export {
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { sameName } from "./names.ts";
 export { addDays, dayInWords, readDay } from "./days.ts";
+export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";
 export {
   freeName,
   kindOf,

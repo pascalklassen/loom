@@ -11,11 +11,12 @@ import {
   type CallerKind,
   type CheckoutRef,
   type Contract,
+  type LoomTemplate,
   type Session,
   type SentAttachment,
   type SessionSendInput,
 } from "@loom/contract";
-import { newSetup } from "@loom/databases";
+import { fromLooms, newSetup } from "@loom/databases";
 import type { Attachments } from "./attachments/attachments.ts";
 import type { PictureFetcher } from "./attachments/fetch-picture.ts";
 import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
@@ -321,10 +322,7 @@ export function createRouter({
         pages.live.follow(lastEventId, signal),
       ),
       create: base.page.create.handler(({ input: { database, ...page }, context }) =>
-        pages.create(
-          { ...page, ...(database ? { setup: newSetup([], randomUUID) } : {}) },
-          personOf(context),
-        ),
+        pages.create({ ...page, ...databaseAsked(database, page.title) }, personOf(context)),
       ),
       saveAsTemplate: base.page.saveAsTemplate.handler(({ input, context }) =>
         pages.saveAsTemplate(input.pageId, personOf(context)),
@@ -547,6 +545,14 @@ export function createRouter({
       }),
     },
   });
+}
+
+/** What a new Page is besides, as a Database: an empty one, or as one of Loom's own Templates has it. */
+function databaseAsked(database: true | LoomTemplate | undefined, title: string | undefined) {
+  if (database === undefined) return {};
+  if (database === true) return { setup: newSetup([], randomUUID) };
+  const made = fromLooms(database, randomUUID);
+  return { ...made, title: title ?? made.title };
 }
 
 /** Whose files a Session's agent works with; null for one that opens none, whatever its Project has by now. */

@@ -5,6 +5,7 @@
 // images.
 
 import { Button } from "@loom/ui/components/button";
+import { touchSized } from "@loom/ui/lib/touch";
 import { MessageBox, MessageBoxBar, MessageBoxField } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
 import {
@@ -40,7 +41,12 @@ import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { AgentChoice, defaultAgentWay, type AgentWay } from "./agent-choice.tsx";
 import { ChatColumn } from "./chat-column.tsx";
-import { newChatComposerKey, newWorkspaceChatKey, useComposerStore } from "./composer-store.ts";
+import {
+  isWritten,
+  newChatComposerKey,
+  newWorkspaceChatKey,
+  useComposerStore,
+} from "./composer-store.ts";
 import {
   chipKey,
   chipLabel,
@@ -62,7 +68,7 @@ import { useChatSession } from "./transcript-store.ts";
 export type ComposerMessage = ReturnType<typeof contextMessage>;
 
 function ComposerBox({
-  composerKey,
+  composerKey: ownKey,
   label,
   placeholder,
   sending,
@@ -108,11 +114,13 @@ function ComposerBox({
   /** What else goes with the message, after its files: how the agent works. */
   children?: ReactNode;
 }) {
+  // Once it has started a chat, the person writes on in that one, which opens in a moment.
+  const composerKey = useComposerStore((state) => state.boxes[ownKey] ?? ownKey);
   const text = useComposerStore((state) => state.words[composerKey] ?? "");
   const chips = useComposerStore((state) => state.chips[composerKey] ?? noChips);
   const setWords = useComposerStore((state) => state.setWords);
   const spinner = useAfter(sending, spinnerAfterMs);
-  const blocked = otherWorks || waits !== null;
+  const blocked = otherWorks || waits !== null || composerKey !== ownKey;
   const waitsId = useId();
   const message = contextMessage(chips, text);
   // Picked for a chat that opens files, before this one was: read while they wait here.
@@ -121,7 +129,7 @@ function ComposerBox({
   const send = () => {
     if (sendable && !sending && !blocked) onSend(message);
   };
-  const field = useCaretKept(composerKey);
+  const field = useCaretKept(ownKey);
   const drop = useContextDrop(composerKey, opensFiles);
   useEffect(() => {
     if (toRead) void readIntoComposer(composerKey);
@@ -211,28 +219,46 @@ function ComposerBox({
   );
 }
 
-/** The message box that just went with the caret in it, and where that was. */
+/** The message box that just went with the caret in it, by what it wrote under, and where that was. */
 let left: { key: string; start: number; end: number } | null = null;
+const forget = () => {
+  left = null;
+};
 
 /**
  * Keeps the caret where it is as a chat goes from one page to another under the
- * person: the box that goes and the one in its place change in one step.
+ * person: the box that goes and the one in its place change in one step. The box of
+ * a chat that has just started may take a moment longer, and gets the caret unless
+ * the person has put it elsewhere; on a touch screen that would bring the keyboard up
+ * again, so there it is the same step or none.
  */
-function useCaretKept(composerKey: string) {
+function useCaretKept(ownKey: string) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const { showBox, hideBox } = useComposerStore.getState();
   useLayoutEffect(() => {
     const field = ref.current!;
-    if (left?.key === composerKey) {
+    showBox(ownKey);
+    if (left?.key === ownKey) {
+      const { start, end } = left;
       field.focus();
-      field.setSelectionRange(left.start, left.end);
+      field.setSelectionRange(start, end);
+      forget();
     }
     return () => {
+      const key = hideBox(ownKey);
+      const hasStarted = key !== ownKey;
       if (document.activeElement !== field) return;
-      left = { key: composerKey, start: field.selectionStart, end: field.selectionEnd };
-      // A box that comes later isn't the same step.
-      queueMicrotask(() => (left = null));
+      // An empty one may have the focus without the keyboard: it took it as it appeared.
+      if (hasStarted && touchSized() && !field.value) return;
+      left = { key, start: field.selectionStart, end: field.selectionEnd };
+      if (!hasStarted || touchSized()) queueMicrotask(forget);
+      else {
+        for (const elsewhere of ["focusin", "pointerdown"]) {
+          window.addEventListener(elsewhere, forget, { capture: true, once: true });
+        }
+      }
     };
-  }, [composerKey]);
+  }, [ownKey, showBox, hideBox]);
   return ref;
 }
 
@@ -403,6 +429,14 @@ function takeToSend(composerKey: string) {
 const placeOf = ({ state: { location } }: AnyRouter) =>
   `${location.pathname} ${(location.search as CodeSearch).chat ?? ""}`;
 
+/** Opens the chat a composer started. If it doesn't open after all, the composer writes for itself again. */
+async function openStarted(router: AnyRouter, composerKey: string, open: () => Promise<void>) {
+  const place = placeOf(router);
+  await open();
+  const { boxes, showBox } = useComposerStore.getState();
+  if (placeOf(router) === place && composerKey in boxes) showBox(composerKey);
+}
+
 /**
  * As `takeToSend`, for a message that starts a chat. `started` says whether the
  * person is still where they sent it, to be taken to the chat; what they wrote since
@@ -411,10 +445,10 @@ const placeOf = ({ state: { location } }: AnyRouter) =>
 function takeToStart(router: AnyRouter, composerKey: string) {
   const place = placeOf(router);
   const started = (chat: Session): boolean => {
-    const { words, chips, handOn, clearComposer } = useComposerStore.getState();
+    const { handOn, clearComposer } = useComposerStore.getState();
     const stays = placeOf(router) === place;
     if (stays) handOn(composerKey, chat.id);
-    else if (!words[composerKey] && !chips[composerKey]?.length) clearComposer(composerKey);
+    else if (!isWritten(composerKey)) clearComposer(composerKey);
     return stays;
   };
   return { ...takeToSend(composerKey), started };
@@ -554,7 +588,7 @@ export function NewChatComposer({
       addMade(queryClient, sessionsQuery, session);
       if (!composer.started(session)) return;
       if (onStarted) onStarted(session);
-      else void router.navigate(chatLink(session));
+      else void openStarted(router, composerKey, () => router.navigate(chatLink(session)));
     },
     onError: (_error, _message, composer) => {
       composer?.failed();
@@ -619,7 +653,10 @@ export function NewWorkspaceChatComposer({
       if (!composer.started(session)) return;
       // The Workspace's page shows its current chat, which this one is now.
       if (onStarted) onStarted(session);
-      else void router.navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
+      else {
+        const link = workspaceLink({ projectId: session.projectId, id: workspaceId });
+        void openStarted(router, composerKey, () => router.navigate(link));
+      }
     },
     onError: (error, _message, composer) => {
       composer?.failed();

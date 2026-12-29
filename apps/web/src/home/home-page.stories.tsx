@@ -197,10 +197,13 @@ export const TypedWhileAChatStarts = meta.story({
     const main = await page(canvas);
     const answer = hangingStart(loaded);
     await userEvent.type(main.getByRole("textbox", { name: "Message" }), "Look at this{Enter}");
-    await userEvent.type(main.getByRole("textbox", { name: "Message" }), "And at that");
+    await userEvent.keyboard("And that{ArrowLeft>4/}");
     answer();
     await main.findByRole("heading", { name: chats[1]!.title, level: 1 });
-    await expect(await main.findByRole("textbox", { name: "Message" })).toHaveValue("And at that");
+    // The caret goes along, so the person types on.
+    await waitFor(() => expect(main.getByRole("textbox", { name: "Message" })).toHaveFocus());
+    await userEvent.keyboard("at ");
+    await expect(main.getByRole("textbox", { name: "Message" })).toHaveValue("And at that");
     // Nothing of it is left on Home.
     await userEvent.click(
       within(canvas.getByRole("navigation", { name: "Sidebar" })).getByRole("link", {
@@ -208,6 +211,10 @@ export const TypedWhileAChatStarts = meta.story({
       }),
     );
     await expect((await page(canvas)).getByRole("textbox", { name: "Message" })).toHaveValue("");
+    // Back, for the picture.
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await main.findByRole("heading", { name: chats[1]!.title, level: 1 });
+    await expect(await main.findByRole("textbox", { name: "Message" })).toHaveValue("And at that");
   },
 });
 

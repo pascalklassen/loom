@@ -1,6 +1,6 @@
 import type { Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { useComposerStore } from "../chats/composer-store.ts";
@@ -134,6 +134,22 @@ export const BeforeAnythingIsWritten = meta.story({
     await expect(
       canvas.getByRole("heading", { name: sampleWorkspace.title, level: 1 }),
     ).toBeVisible();
+    await waitFor(async () => expect(await message(canvas)).toHaveFocus());
+  },
+});
+
+/**
+ * On a phone the focus was there without the person writing, and it stays away:
+ * it would bring up the keyboard over the chat.
+ */
+export const BeforeAnythingIsWrittenOnAPhone = meta.story({
+  globals: { viewport: { value: "phone" } },
+  beforeEach: withChats(),
+  play: async ({ canvas, loaded }) => {
+    await waitFor(async () => expect(await message(canvas)).toHaveFocus());
+    await startElsewhere(loaded);
+    await expect(await transcript(canvas)).toHaveTextContent("Counting the routes");
+    await expect(await message(canvas)).not.toHaveFocus();
   },
 });
 
@@ -147,13 +163,40 @@ export const TheFirstChatFromHere = meta.story({
       { mutationFn: () => answer.promise },
     );
     await userEvent.type(await message(canvas), "Count the routes{Enter}");
-    await userEvent.type(await message(canvas), "And the pages");
+    await userEvent.type(await message(canvas), "And pages{ArrowLeft>5/}");
     await startElsewhere(loaded);
     answer.resolve(workingChat);
     await expect(await transcript(canvas)).toHaveTextContent("Counting the routes");
     await expect(
       canvas.getByRole("heading", { name: sampleWorkspace.title, level: 1 }),
     ).toBeVisible();
+    await waitFor(async () => expect(await message(canvas)).toHaveFocus());
+    await userEvent.keyboard("the ");
     await expect(await message(canvas)).toHaveValue("And the pages");
+  },
+});
+
+/** A dialog the person is in stays: the page moves on once it is closed. */
+export const WithADialogOpen = meta.story({
+  play: async ({ canvas, loaded, userEvent, step }) => {
+    await expect(await transcript(canvas)).toHaveTextContent(/Three routes render a/);
+    await userEvent.type(await message(canvas), "And the phone");
+    await userEvent.click(canvas.getByRole("button", { name: "Land" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const title = dialog.getByRole("textbox", { name: "Commit title" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "Fit a ");
+    await startElsewhere(loaded);
+    await step("The dialog and what is typed in it stay", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await userEvent.keyboard("phone");
+      await expect(title).toHaveValue("Fit a phone");
+      await expect(title).toHaveFocus();
+    });
+    await step("Closed, the chat the person writes in goes on as its own page", async () => {
+      await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+      await canvas.findByRole("status", { name: "Another chat is working" });
+      await expect(await message(canvas)).toHaveValue("And the phone");
+    });
   },
 });

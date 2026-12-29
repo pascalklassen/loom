@@ -28,8 +28,12 @@ interface ComposerState {
   waiting: ContextChip[];
   /** What Ask Claude put on a composer by itself, until it is sent. */
   offered: { key: string; chip: ContextChip } | null;
+  /**
+   * The message boxes that show, by their key, each with the key it writes under: its
+   * own, or once it has started a chat that chat's, until the chat shows in its place.
+   */
+  boxes: Record<string, string>;
   setWords(key: string, text: string): void;
-  clearWords(key: string): void;
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
@@ -49,10 +53,14 @@ interface ComposerState {
   /** Puts back what a composer sent, before what was written there since. */
   restore(key: string, sent: Sent): void;
   /**
-   * The chat a composer started is there: what was written there since goes on to
-   * the chat's own, and the composer is as new.
+   * What a composer started is there, a chat say: what was written there since goes on
+   * to that one's own, and the composer is as new. A box that shows it writes on there.
    */
-  handOn(key: string, chatId: string): void;
+  handOn(key: string, to: string): void;
+  /** A box shows, and writes under its own key. */
+  showBox(key: string): void;
+  /** It is gone; returns the key it wrote under. */
+  hideBox(key: string): string;
   setAgentComposer(key: string | null): void;
   /** Context for the chat composer that shows, from a menu. */
   addToAgentContext(chips: readonly ContextChip[]): void;
@@ -66,12 +74,8 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   agentComposer: null,
   waiting: [],
   offered: null,
+  boxes: {},
   setWords: (key, text) => set((state) => ({ words: { ...state.words, [key]: text } })),
-  clearWords: (key) =>
-    set((state) => {
-      const { [key]: _gone, ...words } = state.words;
-      return { words };
-    }),
   addChips: (key, added) =>
     set((state) => ({ chips: { ...state.chips, [key]: merged(state.chips[key] ?? [], added) } })),
   removeChip: (key, chip) =>
@@ -133,9 +137,16 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
       words: { ...state.words, [key]: joined(sent.words, state.words[key]) },
       chips: { ...state.chips, [key]: merged(sent.chips, state.chips[key] ?? []) },
     })),
-  handOn: (key, chatId) => {
-    get().restore(chatId, get().take(key));
+  handOn: (key, to) => {
+    set(({ boxes }) => (key in boxes ? { boxes: { ...boxes, [key]: to } } : {}));
+    get().restore(to, get().take(key));
     get().clearComposer(key);
+  },
+  showBox: (key) => set(({ boxes }) => ({ boxes: { ...boxes, [key]: key } })),
+  hideBox: (key) => {
+    const { [key]: wrote = key, ...boxes } = get().boxes;
+    set({ boxes });
+    return wrote;
   },
   setAgentComposer: (key) => {
     const { waiting } = get();
@@ -152,6 +163,12 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     else set((state) => ({ waiting: merged(state.waiting, added) }));
   },
 }));
+
+/** Whether something was written in a composer, or added to it. */
+export function isWritten(key: string): boolean {
+  const { words, chips } = useComposerStore.getState();
+  return Boolean(words[key]) || Boolean(chips[key]?.length);
+}
 
 /** Two messages as one, each a paragraph. */
 const joined = (first: string, second = "") =>
@@ -173,6 +190,11 @@ export const newChatComposerKey = (projectId: string) => `new:${projectId}`;
 export const homeComposerKey = "home";
 /** The words of a Workspace's next chat. */
 export const newWorkspaceChatKey = (workspaceId: string) => `new-thread:${workspaceId}`;
+/**
+ * What is written in New Workspace after a first message was sent, until Claude starts on
+ * that one, in a chat which then takes it.
+ */
+export const firstChatKey = (workspaceId: string) => `first-chat:${workspaceId}`;
 /** The words of a Project's next workspace. */
 export const newWorkspaceComposerKey = (projectId: string) => `new-workspace:${projectId}`;
 /** The commit message being written in a workspace's Changes panel. */

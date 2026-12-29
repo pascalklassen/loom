@@ -6,11 +6,17 @@
 
 import type { Session, Workspace } from "@loom/contract";
 import { workspaceActions, workspaceStateFacts } from "@loom/contract";
+import { useDialogOpen } from "../use-dialog-open.ts";
 import { useIsMutating } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { ChatColumn } from "../chats/chat-column.tsx";
-import { newWorkspaceChatKey, useComposerStore } from "../chats/composer-store.ts";
+import {
+  firstChatKey,
+  isWritten,
+  newWorkspaceChatKey,
+  useComposerStore,
+} from "../chats/composer-store.ts";
 import { NewWorkspaceChatComposer } from "../chats/composer.tsx";
 import { rememberChat } from "../chats/last-chat.ts";
 import { useWorkspaceSession } from "../chats/sessions-query.ts";
@@ -77,6 +83,12 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
 /** The Workspace's current chat, or before there is one the message box that starts it. */
 function WorkspaceChat({ workspace, bar }: { workspace: Workspace; bar: ReactNode }) {
   const [sessionId, startedHere] = useShownChat(workspace);
+  useEffect(() => {
+    const written = firstChatKey(workspace.id);
+    if (sessionId && isWritten(written)) {
+      useComposerStore.getState().handOn(written, sessionId);
+    }
+  }, [workspace.id, sessionId]);
   if (sessionId !== null) {
     return (
       <ThreadView
@@ -114,7 +126,8 @@ function WorkspaceChat({ workspace, bar }: { workspace: Workspace; bar: ReactNod
 /**
  * Which chat the page shows: the Workspace's current one. When another window starts
  * a further one, that takes its place, unless the person writes here: then what they
- * write in goes on as a page of its own, where every further chat is.
+ * write in goes on as a page of its own, where every further chat is. An open dialog
+ * would close with what it is over, so the page waits for it.
  */
 function useShownChat({ id, projectId, sessionId }: Workspace) {
   const router = useRouter();
@@ -122,11 +135,14 @@ function useShownChat({ id, projectId, sessionId }: Workspace) {
   // The list and the Workspace's own stream each say it in their time; a chat's page goes by the list.
   const listed = useWorkspace(id)?.sessionId;
   const starting = useIsMutating({ mutationKey: orpc.workspace.startSession.mutationKey() }) > 0;
+  const isDialogOpen = useDialogOpen();
   useLayoutEffect(() => {
-    if (sessionId === null || sessionId === shown) return;
+    if (sessionId === null || sessionId === shown || isDialogOpen) return;
     // The first chat's message box took the focus by itself: only words count there.
     const written = hasWords(shown ?? newWorkspaceChatKey(id));
     if (!written && (shown === null || !isInMessageBox())) {
+      // The first chat's box takes the place of the one before it, caret and all.
+      if (shown === null) useComposerStore.getState().handOn(newWorkspaceChatKey(id), sessionId);
       setShown(sessionId);
       return;
     }
@@ -137,7 +153,7 @@ function useShownChat({ id, projectId, sessionId }: Workspace) {
       ...(shown ? chatLink({ ...checkout, id: shown }) : newChatLink(checkout)),
       replace: true,
     });
-  }, [router, id, projectId, sessionId, shown, listed, starting]);
+  }, [router, id, projectId, sessionId, shown, listed, starting, isDialogOpen]);
   return [shown, setShown] as const;
 }
 

@@ -402,6 +402,9 @@
   }
   .page-text .file-line {
     min-height: var(--thumb);
+  }
+  /* The room of the corner's button, which a text only to read doesn't have. */
+  .page-text .attached-file:has(.attachment-corner) .file-line {
     padding-inline-end: 3.25rem;
   }
 }
@@ -535,7 +538,7 @@ del.page-change + ins.page-change {
   --fill: var(--removed-line);
   --edge: var(--removed-edge);
 }
-.page-text [data-change] th {
+.page-text [data-change] :is(th, .file-line) {
   background: none;
 }
 /* What scrolls a table would cut a row's edge off, so it starts before it. */

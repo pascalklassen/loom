@@ -299,7 +299,7 @@ message box, in `text-chat` (15 px at 1.6).
   "Deleted") folds open to what it changed; of several it says "5 Pages", with a
   row for each behind it.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
-  icon before it and opens it in Loom.
+  icon before it and opens it in Loom; one to a website opens beside Loom.
 - A chat across all Projects says "All Projects" where others name their Project, and
   the sidebar marks Home for it. A link in it that leads out of Loom shows its
   whole address and asks before it opens (`chats/all-projects.tsx`).

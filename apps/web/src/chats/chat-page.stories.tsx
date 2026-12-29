@@ -731,12 +731,12 @@ export const AnAnswerThatLinksPages = meta.story({
       `/pages/${pageIds.plan}`,
     );
     await expect(answer.getByRole("link", { name: /Landing$/ })).toHaveTextContent("⚓Landing");
-    // It opens in Loom; what is on the web opens as before.
+    // It opens in Loom; what is on the web opens beside it. The desktop app drops a link
+    // that would take Loom's own window there.
     await expect(answer.getByRole("link", { name: /Landing$/ })).not.toHaveAttribute("target");
-    await expect(answer.getByRole("link", { name: "tide tables" })).toHaveAttribute(
-      "href",
-      "https://example.com/tides",
-    );
+    const tides = answer.getByRole("link", { name: "tide tables" });
+    await expect(tides).toHaveAttribute("href", "https://example.com/tides");
+    await expect(tides).toHaveAttribute("target", "_blank");
   },
 });
 

@@ -89,15 +89,20 @@ function AcrossProjects({ children }: { children: ReactNode }) {
   );
 }
 
-/** A link in a message. */
+/** A link in a message. One that leads out of Loom opens beside it, as in a Page. */
 export function MessageLink({ href, children }: { href?: string; children?: ReactNode }) {
   const across = use(AllProjectsContext);
-  const outside = across ? outsideAddress(href) : null;
-  return outside === null ? (
-    <a href={href} className={linkClasses}>
-      {children}
-    </a>
-  ) : (
+  const outside = outsideAddress(href);
+  if (outside === null || !across) {
+    // The desktop app keeps its window on Loom, and hands on only what asks for another.
+    const beside = outside === null ? {} : { target: "_blank", rel: "noopener noreferrer" };
+    return (
+      <a href={href} {...beside} className={linkClasses}>
+        {children}
+      </a>
+    );
+  }
+  return (
     <a
       role="link"
       tabIndex={0}

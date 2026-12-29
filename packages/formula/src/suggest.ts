@@ -77,6 +77,7 @@ export function completions(
   if (isSign(last, ".")) return found(namesFor([...tokens, last!], here, ""));
   if (last?.is === "word" && last.to === caret) {
     const typed = { from: last.from, to: wordEnd(line, caret) };
+    if (isSign(tokens.at(-2), ".")) return found(namesFor(tokens, typed, last.word));
     return found([...functionsFor(typed, last.word), ...namesFor([last], typed, last.word)]);
   }
   // After a value comes a sign, and only then the next one.

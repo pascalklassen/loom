@@ -200,6 +200,8 @@ export const WithoutARepository = meta.story({
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
       "Water the beds by the forecast",
     );
+    // Its prefix comes with the Project.
+    await expect(dialog.getByText("Named after the Workspace")).toBeVisible();
     await expect(dialog.getByRole("button", { name: /^Create/ })).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "loom-reimagined" })).toHaveFocus();
   },
@@ -351,7 +353,7 @@ export const PickingAPageThatHasOne = meta.story({
     useNew.getState().setWorkspaceIn("loom");
     const dialog = await newWorkspace();
     await userEvent.click(
-      await dialog.findByRole("option", { name: /Open Rename the Chat page$/ }),
+      await dialog.findByRole("option", { name: /^Make the landing page faster Open Workspace$/ }),
     );
     await expect(
       await canvas.findByRole("heading", { name: "Rename the Chat page", level: 1 }),
@@ -359,17 +361,20 @@ export const PickingAPageThatHasOne = meta.story({
   },
 });
 
+const daysAgo = (days: number) => ({
+  createdAt: Date.now() - days * day - 60 * 60_000,
+  updatedAt: Date.now() - days * day,
+});
 const five = [
-  from(landing, of(ids.landed), { title: "Load the pictures late", createdAt: 10 }),
-  from(landing, of(ids.closed), { title: "Try it without a framework", createdAt: 20 }),
-  from(landing, of(ids.failed), { title: "Measure it on a phone", createdAt: 30 }),
+  from(landing, of(ids.landed), { title: "Load the pictures late", ...daysAgo(5) }),
+  from(landing, of(ids.closed), { title: "Try it without a framework", ...daysAgo(3) }),
+  from(landing, of(ids.failed), { title: "Measure it on a phone", ...daysAgo(2) }),
   from(landing, of(ids.landed), {
     id: "1a000000-0000-4000-8000-0000000000f1",
     title: "Send smaller pictures to phones and to everyone on a slow connection",
-    createdAt: 40,
-    updatedAt: Date.now() - day,
+    ...daysAgo(1),
   }),
-  from(landing, of(ids.idle), { title: "Make the landing page faster", createdAt: 50 }),
+  from(landing, of(ids.idle), { title: "Make the landing page faster", ...daysAgo(0) }),
 ];
 
 /** Five of them, the newest first: three show, and the rest on asking. */
@@ -409,8 +414,12 @@ export const InOtherProjects = meta.story({
     landing,
     text,
     withStarted(
-      from(landing, of(ids.docs), { title: "Say in the docs that it is faster", createdAt: 60 }),
-      sampleWorkspace("1a000000-0000-4000-8000-0000000000f2", "The same for the planner", 50, {
+      from(landing, of(ids.docs), {
+        title: "Say in the docs that it is faster",
+        ...daysAgo(1),
+      }),
+      sampleWorkspace("1a000000-0000-4000-8000-0000000000f2", "The same for the planner", 0, {
+        ...daysAgo(4),
         projectId: kitchen.id,
         source: { kind: "page", pageId: landing.id },
         state: "closed",
@@ -457,8 +466,42 @@ export const OpenWorkspaceOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     await openMenu(canvas, userEvent);
     await userEvent.click(await menuItem("Open Workspace"));
+    // The Page has the same title: only the Workspace has the way back to it.
     await expect(
-      await canvas.findByRole("heading", { name: "Make the landing page faster", level: 1 }),
+      await canvas.findByRole("link", { name: "Started from Make the landing page faster" }),
+    ).toBeVisible();
+  },
+});
+
+/** Everything filled in is in view, down to the first message; the results open once the person goes to them. */
+export const EverythingFilledInOnAPhone = meta.story({
+  ...at(landing, text),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await openMenu(canvas, userEvent);
+    await userEvent.click(await menuItem("Start Workspace"));
+    const dialog = await newWorkspace();
+    const message = dialog.getByRole("textbox", { name: "First message" });
+    await expect(writtenIn(message)).toBe("Do what this Page describes.");
+    const footer = dialog.getByRole("button", { name: /^Create/ }).parentElement!;
+    await expect(message.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      footer.getBoundingClientRect().top,
+    );
+    await expect(dialog.queryByRole("group", { name: "Results" })).toBeNull();
+  },
+});
+
+export const PickingAnotherOnAPhone = meta.story({
+  ...at(landing, text),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await openMenu(canvas, userEvent);
+    await userEvent.click(await menuItem("Start Workspace"));
+    const dialog = await newWorkspace();
+    await userEvent.click(dialog.getByRole("tab", { name: "Pages" }));
+    await expect(dialog.getByRole("group", { name: "Results" })).toBeVisible();
+    await expect(
+      dialog.getByRole("option", { name: "Make the landing page faster" }),
     ).toBeVisible();
   },
 });

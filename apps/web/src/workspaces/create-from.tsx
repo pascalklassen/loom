@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
+import { cn } from "@loom/ui/lib/class-names";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
@@ -113,6 +114,9 @@ export interface CreateFromProps {
   inputRef: RefObject<HTMLInputElement | null>;
   /** Whether the search takes the focus as it opens. */
   autoFocus: boolean;
+  /** Everything is filled in, so on a phone the results stay shut until the person goes to them. */
+  foldedOnPhone: boolean;
+  onUnfold: () => void;
 }
 
 export function CreateFrom(props: CreateFromProps) {
@@ -190,8 +194,12 @@ export function CreateFrom(props: CreateFromProps) {
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
+    <div
+      className="flex min-w-0 flex-col gap-2"
+      onFocus={props.foldedOnPhone ? props.onUnfold : undefined}
+    >
+      {/* Under touch the tabs and a branch's name are wider than a phone: the branch goes under them. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div role="tablist" aria-label="Create from" className="flex gap-0.5">
           {tabs.map(({ key, label, icon: Icon }) => (
             <Button
@@ -256,7 +264,10 @@ export function CreateFrom(props: CreateFromProps) {
           // Nine rows high, whatever it holds, so the dialog keeps its height. Every row
           // is 32 px, a group's heading too (CommandGroup's `rows`), so it ends on a whole row;
           // under touch, seven rows of a thumb's 44 px.
-          className="mt-1 h-72 touch:h-77 overflow-y-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "mt-1 h-72 touch:h-77 overflow-y-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            props.foldedOnPhone && "max-md:hidden",
+          )}
         >
           {/* Inside the results' height, so a note doesn't change the dialog's; first, so it is in view. */}
           {found?.githubError && (
@@ -378,12 +389,12 @@ function PageRow({
       }}
     >
       <PageIcon {...page} />
-      {/* It gives way to where it is, or what is open, no more than those do to it. */}
-      <span className="min-w-0 flex-auto truncate">{pageTitle(page)}</span>
+      <span className="min-w-0 flex-1 truncate">{pageTitle(page)}</span>
       {page.projectId !== projectId && (
         <span className={`max-w-32 truncate ${rowDetail}`}>{projectNames.get(page.projectId)}</span>
       )}
-      {holder && <span className={`min-w-0 truncate ${rowDetail}`}>Open {holder.title}</span>}
+      {/* Not its name: beside the Page's, which it often has too, both would be cut. */}
+      {holder && <span className={`shrink-0 ${rowDetail}`}>Open Workspace</span>}
     </CommandItem>
   );
 }

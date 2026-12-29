@@ -513,7 +513,7 @@ export const PagesToo = meta.story({
     const pages = within(await dialog.findByRole("group", { name: "Pages" }));
     await expect(pages.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "🔑Log in without a password",
-      "Speed up login on a cold startOpen Speed up login",
+      "Speed up login on a cold startOpen Workspace",
       "What people asked for",
     ]);
     await expect(dialog.getByRole("group", { name: "Issues and PRs" })).toBeVisible();
@@ -535,7 +535,9 @@ export const SearchingPages = meta.story({
     await expect(dialog.getByRole("option", { name: /Write about login/ })).toHaveTextContent(
       "loom-docs",
     );
-    await expect(dialog.getByRole("option", { name: /Open Speed up login$/ })).toBeVisible();
+    await expect(
+      dialog.getByRole("option", { name: /^Speed up login on a cold start Open Workspace$/ }),
+    ).toBeVisible();
   },
 });
 
@@ -679,6 +681,13 @@ export const MentioningAPage = meta.story({
 /** On a phone. */
 export const MentioningAPageOnAPhone = MentioningAPage.extend({
   globals: { viewport: { value: "phone" } },
+  play: async ({ canvasElement }) => {
+    const element = await dialogElement(canvasElement);
+    const base = within(element).getByRole("button", { name: /^Base branch/ });
+    await expect(base.getBoundingClientRect().right).toBeLessThanOrEqual(
+      element.getBoundingClientRect().right,
+    );
+  },
 });
 
 const bedsWords: ContextChip = { kind: "words", pageId: beds.id, words: "Beans by the wall" };

@@ -2,9 +2,11 @@
 // its looks (pasted-html.ts); what is copied reads well in a program that takes
 // only text.
 
-import { webAddress } from "@loom/pages";
-import { Extension } from "@tiptap/core";
-import type { Fragment, Node, Slice } from "@tiptap/pm/model";
+import { linkAddressOf } from "@loom/contract";
+import { linkTargetOf, loomAddressed, webAddress } from "@loom/pages";
+import { createNodeFromContent, Extension } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
+import type { Fragment, Node, Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { isInTable } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
@@ -53,6 +55,18 @@ function shapeOf(data: DataTransfer): string | null {
   return isMarkdown(text) ? markdownHtml(text) : null;
 }
 
+/** The link to `address` in what is copied, if it is to lines of a file: it holds what they said. */
+function linesLinkIn(html: string, address: string, schema: Schema): Node | null {
+  const to = loomAddressed(address);
+  if (!html || to?.kind !== "file") return null;
+  let found: Node | null = null;
+  createNodeFromContent(html, schema).descendants((node) => {
+    const target = node.type.name === "fileLink" ? linkTargetOf(node) : null;
+    if (target && linkAddressOf(target) === linkAddressOf(to)) found ??= node;
+  });
+  return found;
+}
+
 /** Whether the caret is where only lines fit: in a cell, a quote or a callout. */
 const takesOnlyLines = ({ selection: { $from } }: EditorState): boolean =>
   $from.depth > 1 && $from.node(-1).type.spec.content === "paragraph+";
@@ -77,7 +91,10 @@ function paste(
   const words = wordsAlone ? null : selectedWords(state);
   const address = words && addressIn(data.getData("text/plain"));
   if (words && address !== null) {
-    linkWords(view, words, address, around);
+    const link = linesLinkIn(cleaned(copied, around.has), address, state.schema);
+    if (link && around.has(linkTargetOf(link)!)) {
+      view.dispatch(closeHistory(state.tr.replaceWith(words.from, words.to, link)));
+    } else linkWords(view, words, address, around);
     return;
   }
   const isCode = state.selection.$from.parent.type.spec.code;

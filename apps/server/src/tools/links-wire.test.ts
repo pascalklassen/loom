@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { linkAddressOf, type LinkTarget, type Page, type Workspace } from "@loom/contract";
+import { readPage } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
@@ -255,6 +256,48 @@ test("Claude writes a link to a Workspace, a chat and a file of its own Project"
     `Not that[hello](/chats/${chat.id})[src/pit.ts]`,
   );
 });
+
+test("lines the person linked keep what they said as Claude puts the link elsewhere in its passage", async () => {
+  const projectId = await project("Orchard");
+  const chat = await AgentChat.start(loom, projectId);
+  const lines = file(projectId, "src/apple.ts", [4, 9]);
+  const words = "const apples = 12;";
+  const link = linkOf(lines);
+  link.attrs = { ...link.attrs, words };
+  const it = `[it](${linkAddressOf(lines)})`;
+  const reshaped = [
+    `- See ${it}.`,
+    `## See ${it}.`,
+    `See **${it}**.`,
+    `${it} has them. See there.`,
+  ];
+  for (const [index, text] of reshaped.entries()) {
+    const page = await writtenPage(loom, { projectId }, `Plan ${index}`, [
+      lineOf(styled("See "), link, styled(".")),
+    ]);
+    await chat.calls("read", { page: page.id });
+    const { isError } = await chat.calls("edit", {
+      edits: [{ page: page.id, passages: [{ old: `See ${it}.`, new: text }] }],
+    });
+    expect(isError).toBe(false);
+    const kept: unknown[] = [text];
+    (await docOf(page.id)).descendants((node) => {
+      if (node.type.name === "fileLink") kept.push(node.attrs);
+    });
+    expect(kept).toEqual([
+      text,
+      { projectId, path: "src/apple.ts", lines: { from: 4, to: 9 }, words },
+    ]);
+  }
+});
+
+/** A Page's text as the server has it. */
+async function docOf(pageId: string) {
+  for await (const { data } of await loom.client.page.subscribe({ pageId })) {
+    if ("doc" in data) return readPage(data.doc);
+  }
+  throw new Error("The stream ended");
+}
 
 /** A refusal as it reads whatever the link was. */
 const withoutAddress = (refusal: string, to: LinkTarget): string =>

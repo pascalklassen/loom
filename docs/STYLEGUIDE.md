@@ -403,9 +403,11 @@ no Save button and nothing that says "saved".
   and last "New Page", which goes inside the open one. That line is always there. With
   words typed, at most three Workspaces, chats and files stand between them, all
   together: the best of each kind first, a closed Workspace with "Landed" or "Closed"
-  at its end, a file with its folder. Files are the Page's own Project's. The list closes once the words read as a sentence, so that Enter ends its line: no
+  at its end (of another Project, "loom-docs · Landed"), a file with its folder. Files are the Page's own Project's. The list closes once the words read as a sentence, so that Enter ends its line: no
   Page has them, and they hold a full stop, a comma or another such sign, or are more
-  than three words.
+  than three words. Where only Workspaces, chats or files have words that end with such
+  a sign, the list stays with none of them marked: Enter ends the line, an arrow key
+  marks one. With such a sign, a slip in a file's name isn't forgiven.
 - A link to a Page, a Workspace, a chat or a file is its sign and its name, in ink
   over a quiet line; lines of a file follow its name, as "landing.ts:40–52". A link to
   a website has the link colour. One to something deleted is in secondary text, with

@@ -4,6 +4,7 @@
 import {
   fold,
   insideOf,
+  linkedFile,
   matchName,
   searchWords,
   workspaceStateFacts,
@@ -42,6 +43,9 @@ export type LinkChoice =
 const mostPages = 6;
 /** Workspaces, chats and files after them, all together. */
 const mostOthers = 3;
+
+/** A sign that ends a sentence or a part of one. */
+export const sentenceSign = /[.,;:!?…)]/;
 
 /** What one of the things that "@" may offer is found by. */
 interface Findable {
@@ -154,6 +158,10 @@ function othersToLink(
         ({ slipped, choice: { kind: "chat", id: thing.id, chat: thing } }) as const,
     ),
     matching(projectId === undefined ? [] : files, words, projectId, byPath)
+      // With such a sign the words are a sentence or a whole name, and neither is a slip.
+      .filter(({ slipped }) => !slipped || !sentenceSign.test(words))
+      // A name that no link can hold, as that of macOS's "Icon\r".
+      .filter(({ thing }) => linkedFile.safeParse(thing).success)
       .slice(0, mostOthers)
       .map(({ thing: path, slipped }) => {
         const id = `file-${encodeURIComponent(path)}`;
@@ -168,8 +176,25 @@ function othersToLink(
   return kinds.flat().flatMap(({ choice }) => (taken.has(choice) ? [choice] : []));
 }
 
+/** The last answer and what it was for: the editor and its list ask the same at each letter. */
+let last: { asked: readonly unknown[]; choices: readonly LinkChoice[] } | null = null;
+
 /** What "@" offers in this Page for these words. `files` are those of its Project. */
 export function linkChoices(
+  linkable: Linkable,
+  files: readonly string[] | undefined,
+  pageId: string,
+  words: string,
+): readonly LinkChoice[] {
+  const { pages, workspaces, sessions, projects } = linkable;
+  const asked = [pages, workspaces, sessions, projects, files, pageId, words];
+  if (!last || asked.some((each, index) => each !== last!.asked[index])) {
+    last = { asked, choices: choicesFor(linkable, files ?? [], pageId, words) };
+  }
+  return last.choices;
+}
+
+function choicesFor(
   linkable: Linkable,
   files: readonly string[],
   pageId: string,
@@ -209,7 +234,7 @@ export interface PagesAround {
   addressOf: (to: LinkTarget) => string;
   /** Whether Loom has it, in the Trash too. */
   has: (to: LinkTarget) => boolean;
-  choices: (words: string) => LinkChoice[];
+  choices: (words: string) => readonly LinkChoice[];
   /** Makes a Page inside this one; null when that failed, which the person was told. */
   make: (title: string) => Promise<Page | null>;
 }
@@ -240,7 +265,7 @@ export function pagesAround(
       const place = checkoutOfPage(pageId, linkable);
       const checkout = place && checkoutOf(place);
       const files = checkout && queryClient.getQueryData<FileTree>(fileTreeKey(checkout));
-      return linkChoices(linkable, files?.paths ?? [], pageId, words);
+      return linkChoices(linkable, files?.paths, pageId, words);
     },
     make: async (title) => {
       const here = linkableNow(queryClient).pages?.find(({ id }) => id === pageId);

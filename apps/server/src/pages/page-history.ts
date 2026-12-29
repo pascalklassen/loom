@@ -116,7 +116,11 @@ export class PageHistory {
       `SELECT ${listed} FROM page_versions WHERE page_id = ? ORDER BY id DESC LIMIT 1`,
       pageId,
     );
-    if (newest && goesOn(newest, change)) {
+    if (
+      newest &&
+      goesOn(newest, change) &&
+      !(isTogether(newest) && this.#takesTyped(tx, pageId, newest, changeId, change))
+    ) {
       tx.run(
         "UPDATE page_versions SET at = ?, change_id = ? WHERE id = ?",
         change.at,
@@ -152,15 +156,16 @@ export class PageHistory {
   /**
    * A Session's turn has one Version, also when the person types meanwhile: the
    * turn's next change goes on with it, and takes in what they typed. Not when it
-   * takes their words away again, or they went back to a Version: what the Page
-   * said then would be in none.
+   * takes any of their words away again, or they went back to a Version: what the
+   * Page said then would be in none.
    */
   #rejoined(
     tx: WriteTransaction,
     pageId: string,
     changeId: number,
-    { by, turn, at, edit }: MadeBy & { at: number; edit: PageEdit },
+    change: MadeBy & { at: number; edit: PageEdit },
   ): boolean {
+    const { by, turn, at } = change;
     if (by.kind !== "session" || turn === undefined) return false;
     const own = tx.get<VersionRow>(
       `SELECT ${listed} FROM page_versions
@@ -176,15 +181,7 @@ export class PageHistory {
       pageId,
       own.id,
     )!;
-    const typed = tx
-      .all<ChangeRow>(
-        "SELECT * FROM page_changes WHERE page_id = ? AND id > ? AND id < ? ORDER BY id",
-        pageId,
-        own.change_id,
-        changeId,
-      )
-      .map((row) => changeFrom(row).edit);
-    if (others.count > 0 || takesAway(edit, typed)) return false;
+    if (others.count > 0 || this.#takesTyped(tx, pageId, own, changeId, change)) return false;
     tx.run("DELETE FROM page_versions WHERE page_id = ? AND id > ?", pageId, own.id);
     tx.run(
       `UPDATE page_versions SET at = ?, change_id = ?, reason = ?, format = NULL, content = NULL
@@ -195,6 +192,34 @@ export class PageHistory {
       own.id,
     );
     return true;
+  }
+
+  /**
+   * Whether a turn's change takes away what the person typed since its Version
+   * `own` began, also what that has taken in already.
+   */
+  #takesTyped(
+    tx: WriteTransaction,
+    pageId: string,
+    own: VersionRow,
+    changeId: number,
+    { turn, edit }: MadeBy & { edit: PageEdit },
+  ): boolean {
+    const start = tx.get<{ change_id: number }>(
+      "SELECT change_id FROM page_versions WHERE page_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
+      pageId,
+      own.id,
+    );
+    const since = tx.all<ChangeRow & { turn: string | null }>(
+      "SELECT * FROM page_changes WHERE page_id = ? AND id > ? AND id < ? ORDER BY id",
+      pageId,
+      start?.change_id ?? 0,
+      changeId,
+    );
+    return takesAway(
+      edit,
+      since.map((row) => ({ edit: changeFrom(row).edit, typed: row.turn !== turn })),
+    );
   }
 
   /** The id of a Page's newest change, also once the changes themselves are gone. */
@@ -460,18 +485,27 @@ function goesOn(newest: VersionRow, { by, turn, at }: MadeBy & { at: number }): 
   return turn !== undefined || (by.kind === "person" && at - newest.at < sittingEndsAfterMs);
 }
 
-/** Whether a change takes away, or writes over, any of what those before it brought. */
-function takesAway(edit: PageEdit, typed: readonly PageEdit[]): boolean {
-  if (edit.type !== "steps") return typed.some(({ type }) => type === edit.type);
+/** Whether the turn's Version took in what the person typed meanwhile. */
+const isTogether = ({ reason }: VersionRow): boolean =>
+  reason !== null && (JSON.parse(reason) as VersionReason).type === "together";
+
+/** Whether a change takes away, or writes over, any of what was typed before it. */
+function takesAway(edit: PageEdit, before: readonly { edit: PageEdit; typed: boolean }[]): boolean {
+  if (edit.type !== "steps") {
+    return before.some((each) => each.typed && each.edit.type === edit.type);
+  }
   let brought: { from: number; to: number }[] = [];
   const past = (map: StepMap) => {
     brought = brought.map(({ from, to }) => ({ from: map.map(from, 1), to: map.map(to, -1) }));
   };
-  for (const map of typed.flatMap(mapsOf)) {
-    past(map);
-    map.forEach((_from, _to, from, to) => {
-      if (to > from) brought.push({ from, to });
-    });
+  for (const { edit: earlier, typed } of before) {
+    for (const map of mapsOf(earlier)) {
+      past(map);
+      if (!typed) continue;
+      map.forEach((_from, _to, from, to) => {
+        if (to > from) brought.push({ from, to });
+      });
+    }
   }
   return mapsOf(edit).some((map) => {
     let takes = false;

@@ -62,19 +62,20 @@ export async function describeTrouble(
   let newer = false;
   let offer: DatabaseTrouble["offer"] = null;
   for (const { name, madeAt, size } of backups) {
-    const opens = store.pathsOf(name).some((path) => {
+    let opens = false;
+    for (const path of store.pathsOf(name)) {
       try {
         if (backupVersion(path) > known) {
           newer = true;
-          return false;
+          continue;
         }
-        checkBackupFile(path);
-        return true;
+        await checkBackupFile(path);
+        opens = true;
+        break;
       } catch (error) {
         console.error(`[backups] ${path} doesn't open:`, error);
-        return false;
       }
-    });
+    }
     if (!opens) continue;
     offer = { name, madeAt, size };
     break;

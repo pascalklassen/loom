@@ -9,7 +9,7 @@ import {
   type SetupEdit,
   type View,
 } from "@loom/contract";
-import { hasOptions } from "./options.ts";
+import { hasOptions, optionsOf } from "./options.ts";
 import { kindOf } from "./properties.ts";
 
 /** A setting, whichever it is; that it fits is for whoever reads both sides from a setup. */
@@ -26,13 +26,14 @@ function same(a: unknown, b: unknown): boolean {
   );
 }
 
+const byId = <Each extends { id: string }>(all: readonly Each[]) =>
+  new Map(all.map((each) => [each.id, each]));
+
 /**
  * The changes that make one setup the other. What is in the Trash is as good as not
  * there but for whether it is; of what became another type only that is told.
  */
 export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
-  const byId = <Each extends { id: string }>(all: readonly Each[]) =>
-    new Map(all.map((each) => [each.id, each]));
   const [had, has] = [byId(from.properties), byId(to.properties)];
   const [hadViews, hasViews] = [byId(from.views), byId(to.views)];
   return [
@@ -75,9 +76,7 @@ function propertyChanges(was: Property, now: Property): SetupEdit[] {
 }
 
 function optionChanges(was: Property, now: Property): SetupEdit[] {
-  const left = ({ options = [] }: Property) =>
-    new Map(options.flatMap((each) => (each.deleted ? [] : [[each.id, each]])));
-  const [had, has] = [left(was), left(now)];
+  const [had, has] = [byId(optionsOf(was)), byId(optionsOf(now))];
   const change = (id: string, field: string, to: unknown, before: unknown) =>
     same(to, before) ? [] : [setting({ of: "option", in: now.id, id, field, to, before })];
   return [

@@ -3,7 +3,16 @@
 // window and the server run the same ones. It knows no database, screen or
 // clock: whoever asks says what day it is.
 
-export { anotherType, converted, fitOf, kindTrouble, refitted, type Fit } from "./another-type.ts";
+export {
+  anotherType,
+  broughtBack,
+  converted,
+  fitOf,
+  kindAgain,
+  kindTrouble,
+  refitted,
+  type Fit,
+} from "./another-type.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { sameName } from "./names.ts";
 export { addDays, dayInWords, readDay } from "./days.ts";

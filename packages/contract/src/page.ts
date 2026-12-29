@@ -251,10 +251,12 @@ export const openedVersion = pageVersion.extend({
   before: pageContent.nullable(),
   /**
    * Of a row: the Properties its Database had when this Version was made, in order and
-   * as they were then, and the same for the one before. `values` go by them; one that
-   * isn't among them belonged to a Property that nobody can name any more.
+   * as they were then. Its `values` go by them; one that isn't among them belonged to a
+   * Property that nobody can name any more.
    */
-  properties: z.object({ then: z.array(property), before: z.array(property) }).optional(),
+  properties: z.array(property).optional(),
+  /** The same for the Version before it. */
+  propertiesBefore: z.array(property).optional(),
 });
 export type OpenedVersion = z.infer<typeof openedVersion>;
 

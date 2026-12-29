@@ -106,7 +106,7 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
   [
     "values in another order, once",
     having(size, { options: [{ ...small!, position: 30 }, large!, option(23, "Huge")] }),
-    ["Put the values of Size in order", "Added Huge to Size"],
+    ["Added Huge to Size", "Put the values of Size in order"],
   ],
   [
     "a status in another part, where it has another place",
@@ -174,29 +174,32 @@ test("a Page that became a Database, or is a plain one again", () => {
   expect(setupChangesInWords(undefined, undefined, titleOf)).toEqual([]);
 });
 
+/** What of a setup counts, in order. */
+const there = (setup: DatabaseSetup) => ({
+  properties: setup.properties
+    .filter((each) => !each.deleted)
+    .map((each) => ({ ...each, options: each.options?.filter(({ deleted }) => !deleted) }))
+    .toSorted((a, b) => a.position - b.position),
+  views: setup.views.toSorted((a, b) => a.position - b.position),
+});
+
 test.each(cases)("its single changes, made one after the other, lead there: %s", (_, now) => {
   const led = setupChanges(plain, now).reduce<DatabaseSetup | null>(withSetupEdit, plain)!;
-  const there = (setup: DatabaseSetup) => ({
-    properties: setup.properties
-      .filter((each) => !each.deleted)
-      .map((each) => ({ ...each, options: each.options?.filter(({ deleted }) => !deleted) }))
-      .toSorted((a, b) => a.position - b.position),
-    views: setup.views.toSorted((a, b) => a.position - b.position),
-  });
   expect(there(led)).toEqual(there(now));
 });
 
+const madeAs = (to: DatabaseSetup | null): SetupEdit => ({
+  type: "setup",
+  of: "database",
+  id: id(100),
+  field: "there",
+  to,
+  before: null,
+});
+
 test("a setup before anyone made it, and one that is taken away", () => {
-  const edit = (to: DatabaseSetup | null): SetupEdit => ({
-    type: "setup",
-    of: "database",
-    id: id(100),
-    field: "there",
-    to,
-    before: null,
-  });
-  expect(withSetupEdit(null, edit(plain))).toEqual(plain);
-  expect(withSetupEdit(plain, edit(null))).toBeNull();
+  expect(withSetupEdit(null, madeAs(plain))).toEqual(plain);
+  expect(withSetupEdit(plain, madeAs(null))).toBeNull();
 });
 
 test.each<[Property, string]>([

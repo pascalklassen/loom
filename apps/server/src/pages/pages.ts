@@ -50,7 +50,6 @@ import {
   pageSchema,
   pagesLinkedIn,
   readPage,
-  stepsBetween,
   type PageDoc,
   type PageMigration,
 } from "@loom/pages";
@@ -482,8 +481,10 @@ export class Pages {
       return settle((held) => {
         const key = JSON.stringify(held);
         if (!known.has(key)) {
-          const value = converted(edit.before, edit.to, held, today) ?? null;
-          known.set(key, settled(property, value));
+          const value = converted(edit.before, edit.to, held, today);
+          // Of values that are gone the rows lose only those, and a Task keeps its part.
+          const ofItsOwn = value === undefined && edit.before.type === edit.to.type;
+          known.set(key, settled(property, ofItsOwn ? held : (value ?? null)));
         }
         return known.get(key)!;
       });
@@ -579,13 +580,7 @@ export class Pages {
         continue;
       }
       const about = {
-        titleOf: (id) => {
-          const linked = this.#db.get<{ title: string }>(
-            "SELECT title FROM pages WHERE id = ?",
-            id,
-          );
-          return linked ? pageTitle(linked) : "Deleted Page";
-        },
+        titleOf: (id) => this.#titleOf(id),
         nameOf: (id) => propertyOf(this.#db, id)?.property.name ?? this.#lastNameOf(id),
         optionNameOf: (propertyId, id) =>
           propertyOf(this.#db, propertyId)?.property.options?.find((each) => each.id === id)
@@ -976,6 +971,7 @@ export class Pages {
       pageId,
     );
     const moved = left.flatMap(({ id, project_id: projectId }) => {
+      this.#history.keepNewest(tx, this.#asKept(this.#row(id)));
       return this.#putInPlace(tx, id, { in: directlyIn(projectId) });
     });
     tx.run("DELETE FROM pages WHERE trashed_with = ?", pageId);
@@ -1016,13 +1012,67 @@ export class Pages {
 
   /** A Page's Versions, the newest first: that one is the Page as it is now. */
   versions(pageId: string): PageVersion[] {
-    this.#row(pageId);
-    return this.#history.versions(pageId);
+    const row = this.#row(pageId);
+    return row.database
+      ? this.#history.versionsOfDatabase(this.#asKept(row), (id) => this.#titleOf(id))
+      : this.#history.versions(pageId);
   }
 
   /** What a Version says, and the one before it. */
   version(pageId: string, versionId: number): OpenedVersion {
-    return this.#history.open(this.#readableRow(pageId), versionId);
+    const row = this.#readableRow(pageId);
+    const opened = this.#history.open(row, versionId, (id) => this.#titleOf(id));
+    const { end, endBefore } = this.#history.endOf(pageId, versionId);
+    const properties = this.#propertiesAsOf(row, end, opened.content.values);
+    const propertiesBefore =
+      endBefore === undefined ? null : this.#propertiesAsOf(row, endBefore, opened.before?.values);
+    return {
+      ...opened,
+      ...(properties ? { properties } : {}),
+      ...(propertiesBefore ? { propertiesBefore } : {}),
+    };
+  }
+
+  /** What a Page is called, also in the Trash. */
+  #titleOf(pageId: string): string {
+    const page = this.#db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", pageId);
+    return page ? pageTitle(page) : "Deleted Page";
+  }
+
+  /**
+   * The Properties of the Database a Page was a row of, once its change `changeId` was made
+   * (null for now), as they were then, with those that `held` names besides; null
+   * when it was no row and held nothing.
+   */
+  #propertiesAsOf(row: PageRow, changeId: number | null, held: RowValues = {}): Property[] | null {
+    const home = changeId === null ? row.parent_id : this.#homeAsOf(row, changeId);
+    const isDatabase = home !== null && setupOf(this.#db, home) !== null;
+    const setup = !isDatabase
+      ? null
+      : changeId === null
+        ? setupOf(this.#db, home)
+        : this.#history.setupAsOf(this.#asKept(this.#row(home)), changeId);
+    const properties = setup ? propertiesOf(setup) : [];
+    // Where the single changes are gone, one may have come after what is known of the setup.
+    const others = Object.keys(held).flatMap((id) => {
+      if (properties.some((each) => each.id === id)) return [];
+      return (
+        setup?.properties.find((each) => each.id === id) ?? propertyOf(this.#db, id)?.property ?? []
+      );
+    });
+    const all = [...properties, ...others.map((each) => ({ ...each, deleted: false }))];
+    return setup || Object.keys(held).length > 0 ? all : null;
+  }
+
+  /** What a Page was directly in, once its change `changeId` was made. */
+  #homeAsOf({ id, parent_id: now }: PageRow, changeId: number): string | null {
+    const moved = this.#db.get<{ home: string | null }>(
+      `SELECT edit ->> '$.before.parentId' AS home FROM page_changes
+       WHERE page_id = ? AND id > ? AND edit ->> 'type' = 'moved' ORDER BY id LIMIT 1`,
+      id,
+      changeId,
+    );
+    return moved ? moved.home : now;
   }
 
   /**
@@ -1031,28 +1081,6 @@ export class Pages {
    */
   changesOf(pageId: string, versionId: number) {
     return this.#history.changesOf(this.#readableRow(pageId), versionId);
-  }
-
-  /**
-   * Makes the Page say what a Version said, as a new Version, by the smallest
-   * changes. It stays where it is, and so do what is inside it, and what it holds
-   * as a row.
-   */
-  restore(pageId: string, versionId: number, by: ChangedBy): { restored: boolean } {
-    return this.#change((change) => {
-      const row = this.#readableRow(pageId);
-      this.#refuseInTrash(row);
-      const { at, content } = this.#history.open(row, versionId);
-      const steps = stepsBetween(this.#docOf(row), readPage(content.doc));
-      const made: ChangedBy = { ...by, turn: randomUUID(), reason: { type: "restored", at } };
-      if (steps.length > 0) change(pageId, { type: "steps", steps }, made);
-      const retitled = content.title !== row.title;
-      if (retitled) change(pageId, { type: "title", title: content.title }, made);
-      const icon = content.icon ?? null;
-      const otherIcon = icon !== row.icon;
-      if (otherIcon) change(pageId, { type: "icon", icon }, made);
-      return { restored: retitled || otherIcon || steps.length > 0 };
-    });
   }
 
   /** Lets go of what the history no longer keeps. */
@@ -1109,7 +1137,10 @@ export class Pages {
       return work(
         (pageId, edit, by, passOver) => {
           const saved = save(pageId, edit, by);
-          const settle: Settling = (row, value) => void save(row, value, by);
+          // A row that follows wasn't restored itself.
+          const { reason, ...along } = by;
+          const following = reason?.type === "restored" ? along : by;
+          const settle: Settling = (row, value) => void save(row, value, following);
           this.#settleAfter(pageId, saved.change, settle, passOver);
           return saved;
         },
@@ -1223,7 +1254,9 @@ export class Pages {
 
   /** A Page's new place, and that of all in it. What it says stays, so its `updatedAt` does. */
   #saveMove(tx: WriteTransaction, row: KeptRow, to: MoveTarget, by: ChangedBy): Saved {
-    this.#placeOf(to);
+    const { parentId } = this.#placeOf(to);
+    // What it holds there is seen only there.
+    if (parentId !== row.parent_id) this.#history.keepNewest(tx, row);
     const [page, ...along] = this.#putInPlace(tx, row.id, to) as [Page, ...Page[]];
     const kept: PageEdit = { type: "moved", to: spotOf(page), before: spotOf(fromRow(row)) };
     const after = this.#afterSave(tx, row, page, undefined, kept, by, this.#now());

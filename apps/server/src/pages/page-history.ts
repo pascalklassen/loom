@@ -12,6 +12,7 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Schema } from "@tiptap/pm/model";
 import { Step, type StepMap } from "@tiptap/pm/transform";
 import {
+  databaseSetup,
   keptWholeSince,
   type DatabaseSetup,
   type OpenedVersion,
@@ -36,6 +37,7 @@ import {
   type PageDoc,
   type PageMigration,
 } from "@loom/pages";
+import { setupChangesInWords, withSetupEdit } from "@loom/databases";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { authorColumns, authorOf, type AuthorColumns } from "./author-columns.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
@@ -270,19 +272,83 @@ export class PageHistory {
       .map(versionFrom);
   }
 
-  /** What a Version said, and the one before it. */
-  open(page: PageAsKept, versionId: number): OpenedVersion {
-    const [version, before] = this.#withBefore(page.id, versionId);
-    const isNewest = !this.#db.get(
-      "SELECT 1 FROM page_versions WHERE page_id = ? AND id > ?",
+  /** Those of a Database, each with what it did to the setup, in words. */
+  versionsOfDatabase(page: PageAsKept, titleOf: (pageId: string) => string): PageVersion[] {
+    let before: PageContent | null = null;
+    return this.#db
+      .all<VersionRow>("SELECT * FROM page_versions WHERE page_id = ? ORDER BY id", page.id)
+      .map((row, at, all) => {
+        // The newest may be kept already, and is still what the Page is now.
+        const content = at === all.length - 1 ? contentOf(page) : this.#read(row, page);
+        const did = setupInWordsOf(before, content, titleOf);
+        before = content;
+        return { ...versionFrom(row), ...(did ? { did } : {}) };
+      })
+      .toReversed();
+  }
+
+  /**
+   * How a Database was set up once its Page's change `changeId`, or whichever came last
+   * before that, was made; null while it was none. Of a time whose single changes are
+   * gone it is as of the last Version before.
+   */
+  setupAsOf(page: PageAsKept, changeId: number): DatabaseSetup | null {
+    const start = this.#db.get<VersionRow>(
+      `SELECT * FROM page_versions WHERE page_id = ? AND change_id <= ? ORDER BY id DESC LIMIT 1`,
       page.id,
+      changeId,
+    );
+    const changes = this.#db.all<ChangeRow>(
+      `SELECT * FROM page_changes WHERE page_id = ? AND id > ? AND id <= ?
+         AND edit ->> 'type' IN ('made', 'setup') ORDER BY id`,
+      page.id,
+      start?.change_id ?? 0,
+      changeId,
+    );
+    const led = changes.reduce<DatabaseSetup | null>(
+      (setup, row) => {
+        const { edit } = changeFrom(row);
+        if (edit.type === "made") return edit.content?.setup ?? null;
+        return edit.type === "setup" ? withSetupEdit(setup, edit) : setup;
+      },
+      start ? (this.#read(start, page).setup ?? null) : null,
+    );
+    return led && databaseSetup.parse(led);
+  }
+
+  /**
+   * The change a Version ends with, null for the newest, which goes on until now; and
+   * the one the Version before it ends with, undefined without one.
+   */
+  endOf(pageId: string, versionId: number): { end: number | null; endBefore?: number } {
+    const [version, before] = this.#withBefore(pageId, versionId);
+    return {
+      end: this.#isNewest(pageId, versionId) ? null : version.change_id,
+      ...(before ? { endBefore: before.change_id } : {}),
+    };
+  }
+
+  #isNewest(pageId: string, versionId: number): boolean {
+    return !this.#db.get(
+      "SELECT 1 FROM page_versions WHERE page_id = ? AND id > ?",
+      pageId,
       versionId,
     );
+  }
+
+  /** What a Version said, and the one before it. */
+  open(page: PageAsKept, versionId: number, titleOf: (pageId: string) => string): OpenedVersion {
+    const [version, before] = this.#withBefore(page.id, versionId);
+    const isNewest = this.#isNewest(page.id, versionId);
+    const content = isNewest ? contentOf(page) : this.#read(version, page);
+    const saidBefore = before ? this.#read(before, page) : null;
+    const did = setupInWordsOf(saidBefore, content, titleOf);
     return {
       ...versionFrom(version),
+      ...(did ? { did } : {}),
       format: this.#format,
-      content: isNewest ? contentOf(page) : this.#read(version, page),
-      before: before ? this.#read(before, page) : null,
+      content,
+      before: saidBefore,
     };
   }
 
@@ -357,8 +423,13 @@ export class PageHistory {
   /** What a Version says, in this build's format, or an earlier one's. */
   #read({ content, format }: VersionRow, page: PageAsKept, to = this.#format): PageContent {
     if (content === null || format === null) return contentOf(page);
-    const { doc, ...rest } = JSON.parse(inflateRawSync(content).toString()) as PageContent;
-    return { ...rest, doc: migratePage(doc, format, this.#migrations, to) };
+    const { doc, setup, ...rest } = JSON.parse(inflateRawSync(content).toString()) as PageContent;
+    return {
+      ...rest,
+      doc: migratePage(doc, format, this.#migrations, to),
+      // One kept before a View had all its settings of today has the plain ones.
+      ...(setup ? { setup: databaseSetup.parse(setup) } : {}),
+    };
   }
 
   // -- letting go of it
@@ -509,6 +580,17 @@ export class PageHistory {
       );
     }
   }
+}
+
+/** What a Version did to a Database's setup, in words; undefined where there was none. */
+function setupInWordsOf(
+  before: PageContent | null,
+  { setup }: PageContent,
+  titleOf: (pageId: string) => string,
+): string[] | undefined {
+  if (!setup && !before?.setup) return undefined;
+  // A Page's first Version changed nothing.
+  return before ? setupChangesInWords(before.setup, setup, titleOf) : [];
 }
 
 /** Whether a change still belongs to the newest Version. */

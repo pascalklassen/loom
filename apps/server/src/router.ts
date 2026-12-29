@@ -28,6 +28,7 @@ import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
+import type { Restoring } from "./pages/restoring.ts";
 import type { Projects } from "./projects/projects.ts";
 import type { Search } from "./search/search.ts";
 import type { Sessions } from "./sessions/sessions.ts";
@@ -65,6 +66,7 @@ export interface RouterDeps {
   sources: CreateFromSearch;
   layouts: Layouts;
   pages: Pages;
+  restoring: Restoring;
   databases: Databases;
   search: Search;
   trash: Trash;
@@ -148,6 +150,7 @@ export function createRouter({
   sources,
   layouts,
   pages,
+  restoring,
   databases,
   search,
   trash,
@@ -329,7 +332,7 @@ export function createRouter({
         pages.version(input.pageId, input.versionId),
       ),
       restore: base.page.restore.handler(({ input, context }) =>
-        pages.restore(input.pageId, input.versionId, personOf(context)),
+        restoring.restore(input, personOf(context)),
       ),
     },
     database: {

@@ -120,8 +120,7 @@ export function setupChangesInWords(
     const names = { ...namesIn(edit, from, to), titleOf };
     return [[edit, setupInWords(edit, names)]];
   });
-  const isWidth = ({ of, field }: SetupEdit) => of === "view" && field === "widths";
-  const others = lines.filter(([edit]) => !isWidth(edit));
+  const others = lines.filter(([{ field }]) => field !== "widths");
   return [...new Set((others.length > 0 ? others : lines).map(([, words]) => words))];
 }
 
@@ -165,7 +164,7 @@ function isWorthALine(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup): 
     shown.filter((id) =>
       [from, to].every((setup) => propertiesOf(setup).some((each) => each.id === id)),
     );
-  return inBoth(edit.to).join() !== inBoth(edit.before).join();
+  return inBoth(edit.to as string[]).join() !== inBoth(edit.before as string[]).join();
 }
 const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).join();
 

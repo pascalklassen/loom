@@ -163,6 +163,38 @@ function pickedIn(
   return to.type === "tags" ? ids : ids.length === 1 ? ids[0] : undefined;
 }
 
+/**
+ * What a Property is set up with to be again what it once was. Values it got since stay
+ * known, as deleted ones, so that a status that goes leaves its Tasks in the same part.
+ */
+export function kindAgain(then: PropertyKind, now: PropertyKind): PropertyKind {
+  const known = new Set(then.options?.map(({ id }) => id));
+  const since = (now.options ?? []).flatMap((each) => {
+    if (known.has(each.id)) return [];
+    const { part = "todo", ...option } = each;
+    return [{ ...option, ...(then.type === "status" ? { part } : {}), deleted: true }];
+  });
+  const options = [...(then.options ?? []), ...since];
+  return { ...then, ...(options.length > 0 ? { options } : {}) };
+}
+
+/**
+ * What a row gets back of a value it once held, for a Property that may be another kind
+ * by now; not `whole` when some of it, or all, has no place there.
+ */
+export function broughtBack(
+  then: PropertyKind,
+  now: PropertyKind,
+  value: StoredValue,
+  today: Day,
+): { value: StoredValue | null; whole: boolean } {
+  const all = converted(then, now, value, today);
+  if (all !== undefined) return { value: all, whole: true };
+  if (now.type !== "tags" || !Array.isArray(value)) return { value: null, whole: false };
+  const some = value.flatMap((id) => converted(then, now, [id], today) ?? []) as string[];
+  return { value: some.length > 0 ? some : null, whole: false };
+}
+
 /** How many of a Property's values another kind can't hold. */
 export interface Fit {
   /** How many there are. */

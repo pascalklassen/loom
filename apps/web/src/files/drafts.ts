@@ -5,7 +5,8 @@
 // read-only, so it has no drafts.
 //
 // Every window of the browser shares them: each takes the others' in as they are
-// written, and once more before it writes itself, so it writes over none.
+// written, and once more before it writes itself, so it writes over none. What the
+// storage has no room for stays in its window until there is some again.
 
 import { toast } from "@loom/ui/components/sonner";
 import { z } from "zod";
@@ -40,12 +41,50 @@ const draft = z.object({ content: z.string(), base: z.string().nullable() });
 const stored = z.object({ drafts: z.record(z.string(), draft) });
 
 const storageName = "loom.drafts";
-/** What the storage held as this window last read or wrote it. */
+/** What the storage held as this window last read or wrote it, and before that. */
 let lastSeen: string | null = null;
+let seenBefore: string | null = null;
+/** Whether the storage lacks what this window changed last: it had no room for it. */
+let isRefused = false;
+/**
+ * Other windows' texts of files whose text here the storage had no room for. Theirs
+ * stay in the storage, until this window is done with its own.
+ */
+const others = new Map<string, Draft>();
 
 /** Takes in what other windows wrote since. */
 function takeIn(): void {
   if (localStorage.getItem(storageName) !== lastSeen) void useDrafts.persist.rehydrate();
+}
+
+/** The Drafts in storage, and in place of theirs what this window changed and couldn't write there. */
+function withRefused(
+  theirs: Record<string, Draft>,
+  ours: Record<string, Draft>,
+): Record<string, Draft> {
+  if (!isRefused && others.size === 0) return theirs;
+  const before = draftsIn(seenBefore);
+  const drafts = { ...theirs };
+  for (const key of Object.keys({ ...before, ...ours })) {
+    const [was, their, our] = [before[key], theirs[key], ours[key]];
+    if (our?.content === was?.content) continue;
+    const isEdited = their !== undefined && their.content !== was?.content;
+    if (our) {
+      drafts[key] = our;
+      if (!their || their.content === our.content) others.delete(key);
+      else if (isEdited) others.set(key, their);
+    } else if (!isEdited) delete drafts[key];
+  }
+  return drafts;
+}
+
+function draftsIn(value: string | null): Record<string, Draft> {
+  if (value === null) return {};
+  try {
+    return z.object({ state: stored }).parse(JSON.parse(value)).state.drafts;
+  } catch {
+    return {};
+  }
 }
 
 export const useDrafts = create<DraftsState>()(
@@ -53,7 +92,13 @@ export const useDrafts = create<DraftsState>()(
     (set, get) => {
       const change = (next: (drafts: Record<string, Draft>) => Record<string, Draft>) => {
         takeIn();
-        set((state) => ({ drafts: next(state.drafts) }));
+        const drafts = { ...next(get().drafts) };
+        for (const [key, their] of others) {
+          if (drafts[key]) continue;
+          others.delete(key);
+          drafts[key] = their;
+        }
+        set({ drafts });
       };
       return {
         drafts: {},
@@ -90,25 +135,44 @@ export const useDrafts = create<DraftsState>()(
     {
       name: storageName,
       storage: createJSONStorage(() => ({
-        getItem: (name) => (lastSeen = localStorage.getItem(name)),
+        getItem: (name) => {
+          seenBefore = lastSeen;
+          return (lastSeen = localStorage.getItem(name));
+        },
         setItem: (name, value) => {
-          localStorage.setItem(name, value);
+          try {
+            localStorage.setItem(name, value);
+          } catch {
+            if (!isRefused) {
+              toast.warning("Your Drafts no longer fit in the browser's storage", {
+                description:
+                  "The latest edits are in this window alone. Save them before you close it.",
+              });
+            }
+            isRefused = true;
+            return;
+          }
+          isRefused = false;
           lastSeen = value;
         },
         removeItem: (name) => localStorage.removeItem(name),
       })),
-      partialize: (state) => ({ drafts: state.drafts }),
+      partialize: (state) => ({ drafts: { ...state.drafts, ...Object.fromEntries(others) } }),
       // What another build or a hand left in storage is checked, not trusted.
       merge: (persisted, current) => {
         const parsed = stored.safeParse(persisted);
-        return parsed.success ? { ...current, drafts: parsed.data.drafts } : current;
+        if (!parsed.success) return current;
+        return { ...current, drafts: withRefused(parsed.data.drafts, current.drafts) };
       },
     },
   ),
 );
 
 window.addEventListener("storage", ({ key }) => {
-  if (key === storageName) takeIn();
+  if (key !== storageName) return;
+  takeIn();
+  // What another window saved or dropped may have made room.
+  if (isRefused) useDrafts.setState({});
 });
 
 /** A draft's key: its Workspace and its path in the Worktree. */

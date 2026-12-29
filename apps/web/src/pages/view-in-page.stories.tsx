@@ -386,6 +386,38 @@ export const ANewRowForThisPage = meta.story({
   },
 });
 
+/** This Page as a Template, with these Databases in it. */
+const asTemplate = (...databases: Page[]) =>
+  planning(around(forThisPage), {
+    more: (queryClient) =>
+      queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages = []) =>
+        pages.map((page) =>
+          [plan, ...databases].some(({ id }) => id === page.id)
+            ? { ...page, template: plan.id }
+            : page,
+        ),
+      ),
+  });
+
+/** In a Template there is no New: the row would be a real one, for a Page nobody is to see. */
+export const NoNewInATemplate = meta.story({
+  ...asTemplate(),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/^Template for /)).toBeVisible();
+    await expect(await canvas.findByRole("button", { name: /^Filter/ })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "New row" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Templates" })).toBeNull();
+  },
+});
+
+/** Unless its Database is in the same one: a row there is copied along. */
+export const NewInADatabaseOfTheTemplate = meta.story({
+  ...asTemplate(garden),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "New row" })).toBeVisible();
+  },
+});
+
 /** It says which of its rows are there, and has none for this Page. */
 export const NoRowForThisPage = meta.story({
   ...planning(

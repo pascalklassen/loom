@@ -291,6 +291,32 @@ test("a row made in a View on “this Page” has the Template's links as its ow
   expect(await holds(await madeIn(plan))).toMatchObject({ About: [plan.id] });
 });
 
+test("only what is in a Template links to what is in it", async () => {
+  const { client } = loom;
+  const { tasks, bug } = await errands();
+  const about = await add(tasks, "About", "pages");
+  const steps = await create({ ...within(bug), title: "Steps" });
+  const visit = await create({ ...directly(), title: "Visit", template: true });
+  const row = await create({ ...within(tasks), title: "Fence" });
+
+  const refused = "This Page is in a Template. Only what is in the same one can link to it.";
+  for (const link of [bug, steps, visit]) {
+    const values = { [about.id]: [link.id] };
+    await expect(create({ ...within(tasks), values })).rejects.toThrow(refused);
+    await expect(fill(row, values)).rejects.toThrow(refused);
+  }
+  expect(rowsIn(await pages(), tasks).map(({ id }) => id)).toEqual([row.id]);
+  await expect(fill(bug, { [about.id]: [visit.id] })).rejects.toThrow(refused);
+  await fill(bug, { [about.id]: [steps.id, row.id] });
+
+  // A row that links to what became a Template's keeps that link, and gets no other.
+  const note = await create({ ...directly(), title: "Note" });
+  await fill(row, { [about.id]: [note.id] });
+  await client.page.move({ pageId: note.id, to: { in: within(bug) } });
+  await fill(row, { [about.id]: [note.id, tasks.id] });
+  expect(await holds(row)).toMatchObject({ About: [note.id, tasks.id] });
+});
+
 test("a row saved as a Template leaves its Status and its days, and a Database in it its rows", async () => {
   const { tasks, status, size, due, small } = await errands();
   const done = status.options!.find(({ part }) => part === "done")!.id;

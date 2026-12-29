@@ -701,7 +701,7 @@ export class Pages {
     if (fitting === undefined) throw this.#misfit(found.property, value);
     if (found.property.type === "pages") {
       const links = listIn(fitting).filter((id) => !listIn(before).includes(id));
-      const trouble = linkTrouble(this.#db, found.property, links);
+      const trouble = linkTrouble(this.#db, found.property, links, page);
       if (trouble) throw trouble;
     }
     return settledIn(page, found.property, fitting);

@@ -4,6 +4,8 @@
 import { fold, itemReference, matchName, type Named } from "@loom/contract";
 import { actionById, actions, type ActionContext } from "../keyboard/actions.ts";
 import { projectHere } from "../shell/here.ts";
+import { sameCode } from "../shell/links.ts";
+import { useDockApi } from "../workbench/dock-api.ts";
 import { useNewWorkspaceStore } from "../workspaces/new-workspace-store.ts";
 import { allPlaces, type PlaceData } from "./places.ts";
 
@@ -32,7 +34,12 @@ export function findCommands(
     if (rank !== null) found.push({ command, rank });
   };
   for (const { id, title, detail, keywords, link, shortcutOf } of allPlaces(data)) {
-    const run = () => void router.navigate(link);
+    const run = () => {
+      const isShown =
+        useDockApi.getState().api &&
+        router.buildLocation(link).pathname === router.state.location.pathname;
+      void router.navigate(isShown ? { ...link, ...sameCode } : link);
+    };
     offer({ id, title, detail, shortcutOf, run }, keywords);
   }
   for (const { id, title, group, keywords, available, withheld, run } of actions) {

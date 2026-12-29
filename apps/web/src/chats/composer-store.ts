@@ -7,7 +7,7 @@ import { create } from "zustand";
 import type { AgentWay } from "./agent-choice.tsx";
 import { chipKey, type ContextChip } from "./context-chips.ts";
 
-/** What a composer sent, put back when sending fails. */
+/** What a composer sends, put back when sending fails. */
 export interface Sent {
   words: string;
   chips: ContextChip[];
@@ -28,8 +28,12 @@ interface ComposerState {
   waiting: ContextChip[];
   /** What Ask Claude put on a composer by itself, until it is sent. */
   offered: { key: string; chip: ContextChip } | null;
+  /**
+   * The message boxes that show, by their key, each with the key it writes under: its
+   * own, or once it has started a chat that chat's, until the chat shows in its place.
+   */
+  boxes: Record<string, string>;
   setWords(key: string, text: string): void;
-  clearWords(key: string): void;
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
@@ -44,8 +48,19 @@ interface ComposerState {
   setProject(key: string, projectId: string): void;
   /** Clears a composer's words and chips, its Project, and how its agent would work. */
   clearComposer(key: string): void;
-  /** Puts back what a composer sent. */
+  /** Takes the words and chips off a composer, to send them: what comes after is the next message. */
+  take(key: string): Sent;
+  /** Puts back what a composer sent, before what was written there since. */
   restore(key: string, sent: Sent): void;
+  /**
+   * What a composer started is there, a chat say: what was written there since goes on
+   * to that one's own, and the composer is as new. A box that shows it writes on there.
+   */
+  handOn(key: string, to: string): void;
+  /** A box shows, and writes under its own key. */
+  showBox(key: string): void;
+  /** It is gone; returns the key it wrote under. */
+  hideBox(key: string): string;
   setAgentComposer(key: string | null): void;
   /** Context for the chat composer that shows, from a menu. */
   addToAgentContext(chips: readonly ContextChip[]): void;
@@ -59,12 +74,8 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   agentComposer: null,
   waiting: [],
   offered: null,
+  boxes: {},
   setWords: (key, text) => set((state) => ({ words: { ...state.words, [key]: text } })),
-  clearWords: (key) =>
-    set((state) => {
-      const { [key]: _gone, ...words } = state.words;
-      return { words };
-    }),
   addChips: (key, added) =>
     set((state) => ({ chips: { ...state.chips, [key]: merged(state.chips[key] ?? [], added) } })),
   removeChip: (key, chip) =>
@@ -112,11 +123,31 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         ...(state.offered?.key === key ? { offered: null } : {}),
       };
     }),
+  take: (key) => {
+    const { words, chips } = get();
+    set((state) => ({
+      words: { ...state.words, [key]: "" },
+      chips: { ...state.chips, [key]: [] },
+      ...(state.offered?.key === key ? { offered: null } : {}),
+    }));
+    return { words: words[key] ?? "", chips: chips[key] ?? [] };
+  },
   restore: (key, sent) =>
     set((state) => ({
-      words: { ...state.words, [key]: sent.words },
+      words: { ...state.words, [key]: joined(sent.words, state.words[key]) },
       chips: { ...state.chips, [key]: merged(sent.chips, state.chips[key] ?? []) },
     })),
+  handOn: (key, to) => {
+    set(({ boxes }) => (key in boxes ? { boxes: { ...boxes, [key]: to } } : {}));
+    get().restore(to, get().take(key));
+    get().clearComposer(key);
+  },
+  showBox: (key) => set(({ boxes }) => ({ boxes: { ...boxes, [key]: key } })),
+  hideBox: (key) => {
+    const { [key]: wrote = key, ...boxes } = get().boxes;
+    set({ boxes });
+    return wrote;
+  },
   setAgentComposer: (key) => {
     const { waiting } = get();
     if (key === null || waiting.length === 0) {
@@ -132,6 +163,16 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     else set((state) => ({ waiting: merged(state.waiting, added) }));
   },
 }));
+
+/** Whether something was written in a composer, or added to it. */
+export function isWritten(key: string): boolean {
+  const { words, chips } = useComposerStore.getState();
+  return Boolean(words[key]) || Boolean(chips[key]?.length);
+}
+
+/** Two messages as one, each a paragraph. */
+const joined = (first: string, second = "") =>
+  first.trim() && second.trim() ? `${first}\n\n${second}` : first.trim() ? first : second;
 
 function merged(chips: readonly ContextChip[], added: readonly ContextChip[]): ContextChip[] {
   const keys = new Set(chips.map(chipKey));
@@ -149,6 +190,11 @@ export const newChatComposerKey = (projectId: string) => `new:${projectId}`;
 export const homeComposerKey = "home";
 /** The words of a Workspace's next chat. */
 export const newWorkspaceChatKey = (workspaceId: string) => `new-thread:${workspaceId}`;
+/**
+ * What is written in New Workspace after a first message was sent, until Claude starts on
+ * that one, in a chat which then takes it.
+ */
+export const firstChatKey = (workspaceId: string) => `first-chat:${workspaceId}`;
 /** The words of a Project's next workspace. */
 export const newWorkspaceComposerKey = (projectId: string) => `new-workspace:${projectId}`;
 /** The commit message being written in a workspace's Changes panel. */

@@ -7,6 +7,7 @@ import preview from "../../.storybook/preview.tsx";
 import { sampleStoppedChat } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
+import { draftKey, useDrafts } from "../files/drafts.ts";
 import { wholeChangeKey } from "../git/git-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { TopBarEndContext } from "../shell/top-bar.tsx";
@@ -400,6 +401,24 @@ export const LandDialogWithoutAGreenCheck = meta.story({
       "Only the docs changed.",
     );
     await expect(land).toBeEnabled();
+  },
+});
+
+/** With a Draft in Code, landing says which file's edits don't land and go with the Worktree. */
+export const LandDialogWithADraft = meta.story({
+  beforeEach: [
+    done(() => ({ check: sampleRun("check", "passed") })),
+    () =>
+      useDrafts
+        .getState()
+        .edit(draftKey(sampleWorkspace.id, "apps/server/src/fetch.ts"), "Edited", null),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await openLand(canvas, userEvent);
+    await expect(dialog.getByRole("alert")).toHaveTextContent(
+      "1 file has edits that aren't saved, which don't land and would be lost: apps/server/src/fetch.ts.",
+    );
+    await expect(dialog.getByRole("button", { name: "Land on main" })).toBeEnabled();
   },
 });
 

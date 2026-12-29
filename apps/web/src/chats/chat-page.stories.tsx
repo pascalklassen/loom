@@ -1,6 +1,6 @@
 import type { Page, Session, TrashEntry, UndonePage } from "@loom/contract";
 import { Toaster } from "@loom/ui/components/sonner";
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -149,6 +149,44 @@ export const ANewChat = meta.story({
     await expect(await canvas.findByRole("heading", { name: "New chat", level: 1 })).toBeVisible();
     await expect(canvas.getByRole("form", { name: "Start a Chat" })).toBeVisible();
     await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveFocus());
+  },
+});
+
+/** A send that hangs until the story lets it fail. */
+function hangingSend(queryClient: QueryClient, key: readonly unknown[]) {
+  const answer = Promise.withResolvers<never>();
+  queryClient.setMutationDefaults(key as QueryKey, { mutationFn: () => answer.promise });
+  return () => answer.reject(new Error("The server is gone"));
+}
+
+/** Sending fails after a while: what was sent comes back, before what was typed meanwhile. */
+export const TypedWhileSendingFails = meta.story({
+  play: async ({ canvas, loaded, userEvent }) => {
+    const fail = hangingSend(loaded.queryClient as QueryClient, orpc.session.send.mutationKey());
+    const message = await canvas.findByRole("textbox", { name: "Message" });
+    await userEvent.type(message, "Look at the harbour{Enter}");
+    await userEvent.type(message, "And at the boats");
+    fail();
+    await waitFor(() => expect(message).toHaveValue("Look at the harbour\n\nAnd at the boats"));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled());
+  },
+});
+
+/** The same for a chat that couldn't start, which keeps how it was to work. */
+export const TypedWhileAChatFailsToStart = meta.story({
+  render: () => <NewChatPage checkout={{ projectId: "loom" }} />,
+  beforeEach: () =>
+    useComposerStore.getState().setWay(newChatComposerKey("loom"), { model: "opus" }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const fail = hangingSend(loaded.queryClient as QueryClient, orpc.session.create.mutationKey());
+    const message = await canvas.findByRole("textbox", { name: "Message" });
+    await userEvent.type(message, "Look at the harbour{Enter}");
+    await waitFor(() => expect(message).toHaveValue(""));
+    await userEvent.type(message, "And at the boats");
+    fail();
+    await waitFor(() => expect(message).toHaveValue("Look at the harbour\n\nAnd at the boats"));
+    await expect(canvas.getByRole("button", { name: "Model: Opus" })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled());
   },
 });
 

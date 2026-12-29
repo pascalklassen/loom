@@ -1,6 +1,6 @@
-import type { Project, Settings } from "@loom/contract";
+import type { FavouriteInput, Project, Settings } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fireEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
@@ -10,6 +10,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { chats, ids, seedFifteen, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { orpc } from "../rpc/client.ts";
 import { settingsQuery } from "../settings/settings-query.ts";
 import { useSidebar } from "./sidebar-store.ts";
 import { step } from "./trail.ts";
@@ -424,6 +425,7 @@ export const TheNewMenu = meta.story({
 });
 
 const favourite = (canvas: Canvas) => canvas.getByRole("button", { name: "Favourite" });
+const sent = fn();
 const keep = (queryClient: QueryClient, favourites: string[]) =>
   queryClient.setQueryData<Settings>(settingsQuery.queryKey, (settings) => ({
     ...settings!,
@@ -519,6 +521,32 @@ export const AddingAFavourite = meta.story({
     await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "false");
     await pick(project.getByRole("link", { name: chats[0]!.title }), "Remove from favourites");
     await waitFor(() => expect(nav.queryByText("Favourites")).toBeNull());
+  },
+});
+
+/** The server refuses one while another window adds its own: that one stays. */
+export const AFavouriteRefused = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: seeded((queryClient) =>
+    queryClient.setMutationDefaults(orpc.settings.setFavourite.mutationKey(), {
+      mutationFn: async (input: FavouriteInput) => {
+        sent(input);
+        keep(queryClient, [step.project("docs")]);
+        throw new Error("The database is locked");
+      },
+    }),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    sent.mockClear();
+    await userEvent.click(favourite(canvas));
+    const toast = await screen.findByText("Couldn't change the favourites: The database is locked");
+    await waitFor(() => expect(toast).toBeVisible());
+    await expect(sent.mock.calls).toEqual([[{ key: step.project("loom"), is: true }]]);
+    await expect(names(within(nav.getByRole("list", { name: "Favourites" })))).toEqual([
+      "loom-docs",
+    ]);
+    await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "false");
   },
 });
 

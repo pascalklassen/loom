@@ -13,6 +13,7 @@ import {
   type GitStatus,
 } from "@loom/contract";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { commitMessageKey, useComposerStore } from "../chats/composer-store.ts";
 import { readAgain, readAgainIfReading } from "../live/read-again.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
@@ -134,16 +135,32 @@ function invalidateHistory(queryClient: QueryClient, workspaceId: string): void 
 /** Commits what is staged; the answered status replaces the cached one. */
 export function useCommit(workspaceId: string) {
   const queryClient = useQueryClient();
+  const key = commitMessageKey(workspaceId);
+  const { take, restore } = useComposerStore.getState();
   return useMutation({
-    mutationFn: (message: string) => client.git.commit({ workspaceId, message }),
+    ...orpc.git.commit.mutationOptions(),
+    // As in a chat's message box: what is typed from now on is the next one's.
+    onMutate: () => take(key),
+    onError: (_error, _input, sent) => sent && restore(key, sent),
     onSuccess: ({ status }) => applyGitStatus(queryClient, workspaceId, status),
   });
 }
 
-/** Drafts a commit message from what is staged, in one model call. */
+/**
+ * Drafts a commit message from what is staged, in one model call. It takes the place of
+ * the message there was; one typed on since stays, after it.
+ */
 export function useDraftMessage(workspaceId: string) {
+  const key = commitMessageKey(workspaceId);
+  const now = () => useComposerStore.getState().words[key] ?? "";
   return useMutation({
-    mutationFn: async () => (await client.git.draftMessage({ workspaceId })).message,
+    ...orpc.git.draftMessage.mutationOptions(),
+    onMutate: now,
+    onSuccess: ({ message }, _input, before) => {
+      const { setWords, restore } = useComposerStore.getState();
+      if (now() === before) setWords(key, message);
+      else restore(key, { words: message, chips: [] });
+    },
   });
 }
 

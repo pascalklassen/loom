@@ -5,7 +5,9 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
+import { draftKey, useDrafts } from "../files/drafts.ts";
 import { gitStatusKey } from "../git/git-query.ts";
+import { orpc } from "../rpc/client.ts";
 import { useWorkspaceCommands } from "./workspace-commands.ts";
 import { doneWorkspace, seedSampleWorkspace } from "./workspace-samples.ts";
 
@@ -64,6 +66,57 @@ export const EverythingCommitted = meta.story({
       expect(canvas.getByRole("button", { name: "Workspace actions" })).toHaveFocus(),
     );
     await askToClose(canvas, userEvent);
+  },
+});
+
+/** Drafts in Code: they are in the browser alone, and go with the Worktree. They are named too. */
+export const WouldLoseDrafts = meta.story({
+  beforeEach: [
+    seeded((queryClient) => {
+      queryClient.setQueryData(gitStatusKey(doneWorkspace.id), {
+        staged: [],
+        unstaged: [],
+        conflicted: [],
+      });
+      queryClient.setMutationDefaults(orpc.workspace.close.mutationKey(), {
+        mutationFn: async (input: unknown) => {
+          // The server still refuses when it finds changes that aren't committed.
+          await expect(input).toEqual({ workspaceId: doneWorkspace.id });
+          return { ...doneWorkspace, state: "closing" };
+        },
+      });
+    }),
+    () => {
+      for (const path of ["README.md", "apps/server/src/fetch.ts"]) {
+        useDrafts.getState().edit(draftKey(doneWorkspace.id, path), "Edited", null);
+      }
+      // Another Workspace's is no concern of this one.
+      useDrafts.getState().edit(draftKey("other", "src/app.ts"), "Edited", null);
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askToClose(canvas, userEvent);
+    await expect(dialog.getByRole("alert")).toHaveTextContent(
+      "2 files have edits that aren't saved, which would be lost: README.md, apps/server/src/fetch.ts.",
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Discard and close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Open again, for the picture.
+    await askToClose(canvas, userEvent);
+  },
+});
+
+/** Both: what isn't committed, and what isn't even saved. */
+export const WouldLoseChangesAndADraft = meta.story({
+  beforeEach: () =>
+    useDrafts.getState().edit(draftKey(doneWorkspace.id, "README.md"), "Edited", null),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askToClose(canvas, userEvent);
+    const [changes, drafts] = within(dialog.getByRole("alert")).getAllByText(/would be lost/);
+    await expect(changes).toHaveTextContent(/^2 files aren't committed/);
+    await expect(drafts).toHaveTextContent(
+      "1 file has edits that aren't saved, which would be lost: README.md.",
+    );
   },
 });
 

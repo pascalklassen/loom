@@ -94,6 +94,32 @@ export const Saved = meta.story({
   },
 });
 
+/** Another window saves while the person types here: its fields follow, and only what was typed here is saved. */
+export const ChangedElsewhere = meta.story({
+  ...appAt("/projects/loom/settings"),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const settings = await form(canvas);
+    const savedElsewhere = (saved: Partial<Project>) =>
+      (loaded.queryClient as QueryClient).setQueryData<Project[]>(projectsQuery.queryKey, (all) =>
+        all?.map((each) => (each.id === "loom" ? ({ ...each, ...saved } as Project) : each)),
+      );
+    const field = (name: RegExp) => settings.getByRole("textbox", { name });
+    await userEvent.type(field(/^Check command/), "pnpm check");
+    savedElsewhere({ name: "Loom", setupCommand: "pnpm install", checkCommand: "pnpm test" });
+    await waitFor(() => expect(field(/^Setup command/)).toHaveValue("pnpm install"));
+    await expect(field(/^Name/)).toHaveValue("Loom");
+    await expect(field(/^Check command/)).toHaveValue("pnpm check");
+    await userEvent.click(settings.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(updated.mock.calls).toEqual([[{ id: "loom", checkCommand: "pnpm check" }]]),
+    );
+    // What was saved here is nobody's typing any more.
+    savedElsewhere({ checkCommand: "pnpm test" });
+    await waitFor(() => expect(field(/^Check command/)).toHaveValue("pnpm test"));
+    await expect(settings.getByRole("button", { name: "Save" })).toBeDisabled();
+  },
+});
+
 /** The server refuses: the form says why, and keeps what was typed. */
 export const Refused = meta.story({
   ...appAt("/projects/loom/settings"),

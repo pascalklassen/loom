@@ -269,6 +269,9 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   an icon, the name, how it is doing and its age, the whole row a link. A
   section with nothing in it isn't shown, but for a Project's Pages, where the
   way to a first one is. Cards are for Home's recent things.
+- A Project's Templates stand under its Pages (`ProjectTemplates`): a press makes a Page
+  from one, and what is about the Template itself is in its "…". While there is none, "New
+  Template" is in the Project's "…" alone.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
 - `Ctrl+F` finds words in the open Page or chat (`FindBar`,
@@ -526,6 +529,12 @@ no Save button and nothing that says "saved".
   menu, and under the first line of a Page without text as "Ask Claude to write
   it"; on a phone in the bar over the keyboard and in its "⠿". It opens a chat beside
   the Page, with the Page and what it was asked about as chips.
+- A Page without text offers two Templates in outlined buttons after "Start from", the others
+  in "More", on a line over the rest it offers (`StartFrom`). The caret goes to the title
+  while that is empty.
+- A Template opens as a Page with one line on `card` over its icon: what it is for, whether
+  every new row starts from it, and that Pages made from it stay as they are
+  (`TemplateLine`).
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one. A row's values stand in
@@ -544,6 +553,10 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
   right, and wrap under the pills where it is narrow. A pill, a column's name and a row
   are dragged, or moved with `Alt` and an arrow, or from their menu.
+- New has an arrow at its side (`Button`'s `sm-split` and `icon-split`), which opens the
+  Database's Templates in a `Panel` of `lines`: a press starts a row from one, "Empty" from
+  none, and "New Template" makes one. "For every new row" stands beside the one New alone
+  starts from.
 - Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While

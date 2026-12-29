@@ -41,8 +41,10 @@ export const useRecent = create<RecentState>()(
 /** Keeps each thing whose page shows, but for a Template: it isn't what the person works on. */
 export function useRememberThings(): void {
   const at = useTrail().at(-1);
-  const inTemplate = usePages()?.some(({ id, template }) => template && step.page(id) === at);
+  const pages = usePages();
+  const inTemplate = pages?.some(({ id, template }) => template && step.page(id) === at);
   useEffect(() => {
-    if (at && !inTemplate && isThing(at)) useRecent.getState().opened(at);
+    // Not before it is known whether it is one.
+    if (at && inTemplate === false && isThing(at)) useRecent.getState().opened(at);
   }, [at, inTemplate]);
 }

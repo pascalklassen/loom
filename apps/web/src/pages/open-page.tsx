@@ -250,10 +250,12 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
           onLeave={toTitle}
           offers={!closed && <MakeItADatabase page={page} />}
           startFrom={
-            <StartFrom
-              page={page}
-              started={() => (title === "" ? toTitle() : text.current?.enter())}
-            />
+            !closed && (
+              <StartFrom
+                page={page}
+                started={() => (title === "" ? toTitle() : text.current?.enter())}
+              />
+            )
           }
         />
       )}

@@ -40,7 +40,7 @@ import { useUnsent } from "./unsent-store.ts";
 import { UnsentWords } from "./unsent-words.tsx";
 import { WithSide } from "./with-side.tsx";
 
-export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
+export function OpenPage({ pageId, history, view }: { pageId: string } & PageSearch) {
   const projects = useProjects();
   const pages = usePages();
   const trash = useTrash();
@@ -56,7 +56,7 @@ export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <GonePage pageId={pageId} />;
   }
-  return <WithHistory page={page} history={history} />;
+  return <WithHistory page={page} history={history} view={view} />;
 }
 
 /** A Page that isn't in Loom any more. What was typed in it and not sent still knows its name. */
@@ -73,7 +73,7 @@ function GonePage({ pageId }: { pageId: string }) {
 }
 
 /** The Page, and once its history is open that beside it, or an old Version over it. */
-function WithHistory({ page, history }: { page: Page } & PageSearch) {
+function WithHistory({ page, history, view }: { page: Page } & PageSearch) {
   const wide = useWideScreen();
   const version = typeof history === "number" ? history : undefined;
   return (
@@ -92,7 +92,7 @@ function WithHistory({ page, history }: { page: Page } & PageSearch) {
       </TopBarEnd>
       <FindInPage pageId={page.id}>
         {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
-        <Writing key={String(page.database)} page={page} />
+        <Writing key={String(page.database)} page={page} view={view} />
       </FindInPage>
     </WithSide>
   );
@@ -105,7 +105,7 @@ interface Copy {
   taken: number;
 }
 
-function Writing({ page }: { page: Page }) {
+function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
   const serverOf = useContext(PageServerContext);
   const queryClient = useQueryClient();
   const [sync, setSync] = useState<PageSync | null>(null);
@@ -195,7 +195,7 @@ function Writing({ page }: { page: Page }) {
         onLeave={() => (page.database ? toNewRow() : text.current?.enter())}
       />
       <RowProperties page={page} />
-      {page.database && <DatabaseRows page={page} mayAdd={!closed} />}
+      {page.database && <DatabaseRows page={page} viewId={view} mayAdd={!closed} />}
       {opened && copy && !page.database && (
         <PageText
           key={copy.taken}

@@ -13,9 +13,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
+import { Check } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 export interface TreeMenuItem {
@@ -27,6 +31,19 @@ export interface TreeMenuItem {
   keys?: string | null;
   destructive?: boolean;
   /** Starts a new section of the menu: a line sets it apart from what is over it, if anything is. */
+  separated?: boolean;
+}
+
+/** One of several to pick from: the one that counts now has a tick. */
+export interface MenuChoice {
+  label: string;
+  picked: boolean;
+  run: () => void;
+}
+/** What leads to a menu of its own. */
+export interface MenuOfChoices {
+  label: string;
+  choices: readonly MenuChoice[];
   separated?: boolean;
 }
 
@@ -74,22 +91,48 @@ export function TreeContextMenu({
   );
 }
 
-/** The same items in a dropdown, inside a `DropdownMenu` beside its trigger. */
-export function TreeDropdownItems({ items }: { items: readonly TreeMenuItem[] }) {
+/**
+ * The same items in a dropdown, inside a `DropdownMenu` beside its trigger. One of
+ * them may lead on to choices in a menu of their own.
+ */
+export function TreeDropdownItems({
+  items,
+  align = "end",
+}: {
+  items: readonly (TreeMenuItem | MenuOfChoices)[];
+  align?: "start" | "end";
+}) {
   return (
-    <DropdownMenuContent align="end">
+    <DropdownMenuContent align={align}>
       {items.map((item, index) => (
         <Fragment key={item.label}>
           {item.separated && index > 0 && <DropdownMenuSeparator />}
-          <DropdownMenuItem
-            variant={item.destructive ? "destructive" : "default"}
-            disabled={Boolean(item.withheld)}
-            onSelect={item.run}
-          >
-            <Label item={item} />
-          </DropdownMenuItem>
+          {"choices" in item ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <MenuChoices choices={item.choices} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : (
+            <DropdownMenuItem
+              variant={item.destructive ? "destructive" : "default"}
+              disabled={Boolean(item.withheld)}
+              onSelect={item.run}
+            >
+              <Label item={item} />
+            </DropdownMenuItem>
+          )}
         </Fragment>
       ))}
     </DropdownMenuContent>
   );
 }
+
+export const MenuChoices = ({ choices }: { choices: readonly MenuChoice[] }) =>
+  choices.map(({ label, picked, run }) => (
+    <DropdownMenuItem key={label} onSelect={run}>
+      {label}
+      {picked && <Check aria-label="Now" className="ml-auto" />}
+    </DropdownMenuItem>
+  ));

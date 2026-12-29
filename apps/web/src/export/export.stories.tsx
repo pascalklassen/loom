@@ -183,7 +183,7 @@ export const AProject = meta.story({
     await expect(dialog.getByText("3 Pages as Markdown, to read without Loom.")).toBeVisible();
     await expect(
       dialog.getByText(
-        "No chats, no code, no notes on what Workspaces changed, and nothing from the Trash",
+        "No chats, no code, no Templates, no notes on what Workspaces changed, and nothing from the Trash",
       ),
     ).toBeVisible();
     picked.mockResolvedValue(null);

@@ -51,6 +51,7 @@ export function RowValue({
   today,
   empty,
   setUp,
+  onKept,
 }: {
   row: Page;
   property: Property;
@@ -58,6 +59,8 @@ export function RowValue({
   today: Day;
   empty?: string;
   setUp: ValueProps["setUp"];
+  /** It was changed. */
+  onKept?: (value: StoredValue | null) => void;
 }) {
   const queryClient = useQueryClient();
   const Way = ways[property.type];
@@ -72,7 +75,9 @@ export function RowValue({
       spot={valueSpot(row.id, property.id)}
       empty={empty}
       keep={(next) => {
-        if (!sameValue(next, now)) void setValue(queryClient, row, property, next);
+        if (sameValue(next, now)) return;
+        void setValue(queryClient, row, property, next);
+        onKept?.(next);
       }}
       setUp={setUp}
     />

@@ -4,23 +4,27 @@
 
 import type { PropertyFit, PropertyType, TypeBefore } from "@loom/contract";
 import { typeNames } from "@loom/databases";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { use, useState } from "react";
 import { orpc } from "../rpc/client.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import { useTrash } from "../trash/trash-query.ts";
 import { entryTitle } from "../trash/trash-words.ts";
-import type { OpenDatabase } from "./database-query.ts";
+import { useOtherDatabases, type OpenDatabase } from "./database-query.ts";
+import { OnlyToRead } from "./only-to-read.ts";
 import { changeType } from "./property-changes.ts";
 
 /** Why a Formula doesn't work any more, and what would put it right; neither for one that is gone for good. */
 export interface Broken {
+  /** The Database it is in; what puts it right can be in another one. */
+  databaseId: string;
   why: string;
   /** What is in the Trash, and what it is called. */
   gone?: { id: string; name: string };
-  /** What has another type. */
-  changed?: TypeBefore;
+  /** What has another type, and what it is called. */
+  changed?: TypeBefore & { called: string };
 }
 
 /** Asked again whenever the reason is another one. */
@@ -38,6 +42,17 @@ export function useBroken(
   { setup, formulas }: Pick<OpenDatabase, "setup" | "formulas">,
 ): ReadonlyMap<string, Broken> {
   const trash = useTrash();
+  const others = useOtherDatabases(databaseId);
+  const homeOf = (id: string) =>
+    others?.find(({ properties }) => properties.some((each) => each.id === id));
+  /** With its Database, for one of another: that can have the name of one here. */
+  const called = (id: string, name: string) => {
+    const home = homeOf(id);
+    return home ? `${name} of ${home.name}` : name;
+  };
+  const nameNow = (id: string) =>
+    [setup, homeOf(id)].flatMap((each) => each?.properties ?? []).find((each) => each.id === id)
+      ?.name;
   const broken = setup.properties.flatMap(({ id, type, deleted }) => {
     const { problem } = type === "formula" && !deleted ? formulas.of(id) : {};
     return problem ? [{ id, problem }] : [];
@@ -50,20 +65,21 @@ export function useBroken(
   });
   return new Map(
     broken.map(({ id, problem }, index): [string, Broken] => {
-      const { message, deleted, broken: atFault } = problem;
+      const { message: why, deleted, broken: atFault } = problem;
       if (deleted) {
         const goneId = deleted.property ?? deleted.database;
         const entry = trash?.find((each) => each.id === goneId);
-        const name = entry && entryTitle(entry);
-        const known = setup.properties.find((each) => each.id === goneId)?.name;
-        return [id, { why: message, gone: { id: goneId, name: name ?? known ?? "it" } }];
+        const name = (entry && entryTitle(entry)) ?? nameNow(goneId) ?? "it";
+        return [id, { databaseId, why, gone: { id: goneId, name: called(goneId, name) } }];
       }
       const changed = before[index]?.data;
-      if (!changed) return [id, { why: message }];
-      const { name, type } = changed.property;
-      const reason = `${name} is ${oneOf(type)} now.`;
-      const of = setup.properties.find((each) => each.id === atFault)?.name;
-      return [id, { why: of ? `${of} doesn't work: ${reason}` : reason, changed }];
+      if (!changed) return [id, { databaseId, why }];
+      const { id: changedId, name, type } = changed.property;
+      const known = { ...changed, called: called(changedId, name) };
+      const reason = `${known.called} is ${oneOf(type)} now.`;
+      const of = atFault && nameNow(atFault);
+      const all = of ? `${of} doesn't work: ${reason}` : reason;
+      return [id, { databaseId, why: all, changed: known }];
     }),
   );
 }
@@ -83,7 +99,7 @@ export interface WayBack {
 /** None where nothing would bring it back but another line. */
 export function useWayBack(broken: Broken | undefined): WayBack | undefined {
   const queryClient = useQueryClient();
-  const { gone, changed } = broken ?? {};
+  const { databaseId: at, gone, changed } = broken ?? {};
   const restoring = useRestoring(gone?.id ?? "");
   const [changing, setChanging] = useState(false);
   if (gone) {
@@ -91,18 +107,18 @@ export function useWayBack(broken: Broken | undefined): WayBack | undefined {
       label: `Restore ${gone.name}`,
       waiting: restoring,
       go: async () => {
-        await restore(queryClient, gone.id);
+        await restore(queryClient, gone.id, at);
         return null;
       },
     };
   }
   if (!changed) return undefined;
   return {
-    label: `Make ${changed.property.name} ${oneOf(changed.was)} again`,
+    label: `Make ${changed.called} ${oneOf(changed.was)} again`,
     waiting: changing,
     go: async (emptying = 0) => {
       setChanging(true);
-      const asks = await giveBack(queryClient, changed, emptying);
+      const asks = await giveBack(queryClient, changed, { emptying, at });
       setChanging(false);
       return asks;
     },
@@ -112,8 +128,8 @@ export function useWayBack(broken: Broken | undefined): WayBack | undefined {
 const giveBack = (
   queryClient: QueryClient,
   { databaseId, property, was }: TypeBefore,
-  emptying: number,
-) => changeType(queryClient, databaseId, property, { type: was, emptying, again: true });
+  { emptying, at }: { emptying: number; at: string | undefined },
+) => changeType(queryClient, databaseId, property, { type: was, emptying, again: true, at });
 
 /** Beside a Formula's name: it doesn't work, and why. */
 export function BrokenSign({ broken }: { broken: Broken | undefined }) {
@@ -141,27 +157,37 @@ export function BrokenLines({
   broken: ReadonlyMap<string, Broken>;
   open: (property: OpenDatabase["setup"]["properties"][number], at: HTMLElement) => void;
 }) {
+  const onlyToRead = use(OnlyToRead);
   const shown = properties.filter(({ id }) => broken.has(id));
   if (shown.length === 0) return null;
+  const line = "flex min-h-row max-w-full items-start gap-2 py-1.5 text-left text-row";
+  const says = ({ id, name }: (typeof shown)[number]) => (
+    <>
+      <TriangleAlert aria-hidden className="mt-0.75 size-3.5 shrink-0 text-needs-you-foreground" />
+      <span className="min-w-0 wrap-anywhere text-muted-foreground">
+        <span className="font-medium text-strong">{name}</span> {broken.get(id)!.why}
+      </span>
+    </>
+  );
   return (
     <ul aria-label="Formulas that don't work" className="flex flex-col pb-1.5">
       {shown.map((property) => (
-        <li key={property.id}>
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={(event) => open(property, event.currentTarget)}
-            className="-ml-2 flex min-h-row max-w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-row outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <TriangleAlert
-              aria-hidden
-              className="mt-0.75 size-3.5 shrink-0 text-needs-you-foreground"
-            />
-            <span className="min-w-0 wrap-anywhere text-muted-foreground">
-              <span className="font-medium text-strong">{property.name}</span>{" "}
-              {broken.get(property.id)!.why}
-            </span>
-          </button>
+        <li key={property.id} className={onlyToRead ? line : undefined}>
+          {onlyToRead ? (
+            says(property)
+          ) : (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={(event) => open(property, event.currentTarget)}
+              className={cn(
+                line,
+                "-ml-2 rounded-lg px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+              )}
+            >
+              {says(property)}
+            </button>
+          )}
         </li>
       ))}
     </ul>

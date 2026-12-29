@@ -442,7 +442,9 @@ function wayOf(
   const home = found.database.id;
   deletedOr(home);
   if (property.deleted) {
-    throw new Wrong(`${property.name} was deleted.`, token, {
+    // One elsewhere can have the name of one here.
+    const of = home === around.place.database ? "" : ` of ${found.database.name}`;
+    throw new Wrong(`${property.name}${of} was deleted.`, token, {
       deleted: { database: home, property: property.id },
     });
   }

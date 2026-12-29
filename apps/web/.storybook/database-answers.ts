@@ -2,28 +2,65 @@
 // the rules it goes by itself, and the way back from it.
 
 import type {
+  DatabaseListed,
   DatabaseSnapshot,
   Property,
   PropertyFit,
   PropertyType,
   TrashEntry,
+  TypeBefore,
 } from "@loom/contract";
-import { anotherType, converted, fitOf, settled, typeNames } from "@loom/databases";
+import {
+  anotherType,
+  converted,
+  fitOf,
+  formulasAmong,
+  settled,
+  typeNames,
+  type NamedDatabase,
+} from "@loom/databases";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { databaseQuery } from "../src/databases/database-query.ts";
+import { typeBeforeQuery } from "../src/databases/broken-formula.tsx";
+import { databaseQuery, databasesQuery } from "../src/databases/database-query.ts";
 import { storyDay } from "../src/databases/database-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
 import { trashQuery } from "../src/trash/trash-query.ts";
 
+/** The list of Databases hears of it as well: Formulas of the others go by that. */
 const setIn = (
   client: QueryClient,
   databaseId: string,
   next: (known: DatabaseSnapshot) => DatabaseSnapshot,
-) =>
-  client.setQueryData<DatabaseSnapshot>(
+) => {
+  const now = client.setQueryData<DatabaseSnapshot>(
     databaseQuery(databaseId).queryKey,
     (known) => known && next(known),
   );
+  if (!now) return;
+  client.setQueryData<DatabaseListed[]>(databasesQuery.queryKey, (listed) =>
+    listed?.map((each) =>
+      each.id === databaseId ? { ...each, properties: now.setup.properties } : each,
+    ),
+  );
+};
+
+/** What the server knows of why the Formulas of a Database stopped working, among all there are. */
+export function seedTypeBefore(
+  client: QueryClient,
+  databaseId: string,
+  all: readonly NamedDatabase[],
+  before: TypeBefore | null,
+) {
+  const formulas = formulasAmong(all);
+  const { properties } = all.find(({ id }) => id === databaseId)!;
+  for (const { id, type } of properties) {
+    const { problem } = type === "formula" ? formulas.of(id) : {};
+    if (!problem) continue;
+    const { queryKey } = typeBeforeQuery(databaseId, id, problem.message);
+    client.setQueryDefaults(queryKey, { staleTime: Infinity });
+    client.setQueryData(queryKey, before);
+  }
+}
 
 /** Puts a Property into the Trash, as the list of it says it. */
 export function intoTheTrash(

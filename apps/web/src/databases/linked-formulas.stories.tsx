@@ -1,8 +1,17 @@
-import type { Property } from "@loom/contract";
+import type { Property, TypeBefore } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt } from "../../.storybook/app-at.ts";
-import { body, nameIn, phone, rowTitles, table, value } from "../../.storybook/database-story.ts";
+import {
+  body,
+  nameIn,
+  names,
+  phone,
+  rowTitles,
+  table,
+  value,
+} from "../../.storybook/database-story.ts";
+import { intoTheTrash, seedTypeBefore } from "../../.storybook/database-answers.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -239,5 +248,109 @@ export const OverManyTasks = meta.story({
   ...specs({ tasks: manyTasks(3000), properties: [hours] }),
   play: async ({ canvas }) => {
     await shows(canvas, "Hours of Search in every Page", "3,000");
+  },
+});
+
+// ---------------------------------------------------------------- broken from there
+
+/** The Specs' Formulas alone, once the Hours of the Tasks are something else than a Number. */
+function withHours(now: Partial<Property>) {
+  const other: Property = { ...ofTasks.hours, ...now };
+  const properties = [state, spec, other];
+  const isText = other.type === "text";
+  const rows = isText
+    ? sevenTasks.map(({ page, values }): SampleRow => ({
+        page,
+        values: { ...values, [other.id]: String(values[other.id]) },
+      }))
+    : sevenTasks;
+  const story = specs({ tasks: rows, properties: [hours], ofEach: properties });
+  return {
+    ...story,
+    beforeEach: (context: { loaded: Loaded }) => {
+      const undo = story.beforeEach(context);
+      const queryClient = context.loaded.queryClient as QueryClient;
+      if (other.deleted) intoTheTrash(queryClient, tasksPage.id, ofTasks.hours);
+      const all = [
+        { id: specsPage.id, name: "Specs", properties: [hours] },
+        { id: tasksPage.id, name: "Tasks", properties },
+      ];
+      const { id, name, type } = other;
+      const before = { databaseId: tasksPage.id, property: { id, name, type }, was: "number" };
+      seedTypeBefore(queryClient, specsPage.id, all, isText ? (before as TypeBefore) : null);
+      return undo;
+    },
+  };
+}
+const openMenu = async (
+  canvas: Canvas,
+  userEvent: { click: (element: Element) => Promise<void> },
+  name: string,
+) => {
+  await userEvent.click(within(await names(canvas)).getByRole("button", { name }));
+  return within(await body().findByRole("menu"));
+};
+
+/** A Property of another Database has another type: the reason names both, as each has its Hours. */
+export const AnotherTypeElsewhere = meta.story({
+  ...withHours({ type: "text" }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const menu = await openMenu(canvas, userEvent, "Hours Hours of Tasks is a Text now.");
+    await expect(menu.getAllByRole("menuitem")[0]).toHaveTextContent(
+      "Make Hours of Tasks a Number again",
+    );
+  },
+});
+
+export const AnotherTypeElsewhereTakenBack = AnotherTypeElsewhere.extend({
+  play: async (context) => {
+    await AnotherTypeElsewhere.input.play!(context as never);
+    const { canvas, userEvent } = context;
+    await userEvent.click(body().getByRole("menuitem", { name: /^Make Hours of Tasks/ }));
+    await body().findByText("Changed Hours to Number.");
+    await shows(canvas, "Hours of Search in every Page", "15");
+    // The person is at the Specs, so that is where Ctrl+Z takes it back.
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await shows(canvas, "Hours of Search in every Page", "#VALUE!");
+  },
+});
+
+/** What was deleted there comes back from here. */
+export const DeletedElsewhere = meta.story({
+  ...withHours({ deleted: true }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(await value(canvas, "Hours of Search in every Page"));
+    await says("Hours of Tasks was deleted.");
+    await expect(body().getByRole("button", { name: "Restore Hours of Tasks" })).toBeEnabled();
+  },
+});
+
+export const DeletedElsewhereRestored = DeletedElsewhere.extend({
+  play: async (context) => {
+    await DeletedElsewhere.input.play!(context as never);
+    const { canvas, userEvent } = context;
+    await userEvent.click(body().getByRole("button", { name: "Restore Hours of Tasks" }));
+    await says("“Search in every Page” gives 15");
+    await userEvent.click(body().getByRole("button", { name: "Close Formula" }));
+    await shows(canvas, "Hours of Search in every Page", "15");
+  },
+});
+
+/** On a phone a line over the rows says it. */
+export const AnotherTypeElsewhereOnAPhone = meta.story({
+  ...withHours({ type: "text" }),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const lines = within(await canvas.findByRole("list", { name: "Formulas that don't work" }));
+    await userEvent.click(
+      lines.getByRole("button", { name: "Hours Hours of Tasks is a Text now." }),
+    );
+    await says(/./);
+    await expect(
+      body().getByRole("button", { name: "Make Hours of Tasks a Number again" }),
+    ).toBeEnabled();
+    await expect(document.documentElement.scrollWidth).toBe(window.innerWidth);
   },
 });

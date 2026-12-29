@@ -305,6 +305,21 @@ describe("a Formula that worked", () => {
     });
   });
 
+  test("says of which Database one was that it reads through a link", () => {
+    expect(later("SUM([Tasks].[Price])", "price", { deleted: true }, "specs")).toMatchObject({
+      at: "[Price]",
+      message: "Price of Tasks was deleted.",
+      deleted: { database: "tasks", property: "price" },
+    });
+    expect(later("COUNTA([Tasks])", "spec", { deleted: true }, "specs")).toMatchObject({
+      message: "Spec of Tasks was deleted.",
+    });
+    // Those of its own Database need no such word, also through a link.
+    expect(later("SUM([Waits for].[Price])", "price", { deleted: true }).message).toBe(
+      "Price was deleted.",
+    );
+  });
+
   test("says when a Property has another type", () => {
     expect(later("[Price]*2", "price", { type: "text" })).toMatchObject({
       at: "[Price]",

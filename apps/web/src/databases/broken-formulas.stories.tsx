@@ -1,8 +1,7 @@
 import type { Property, TypeBefore } from "@loom/contract";
-import { formulasAmong } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within, type UserEventObject } from "storybook/test";
-import { intoTheTrash } from "../../.storybook/database-answers.ts";
+import { intoTheTrash, seedTypeBefore } from "../../.storybook/database-answers.ts";
 import {
   body,
   gardenJobs,
@@ -16,7 +15,6 @@ import {
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
-import { typeBeforeQuery } from "./broken-formula.tsx";
 import {
   buying,
   databasePage,
@@ -56,21 +54,15 @@ const withoutSign = async (canvas: Canvas, name: string) =>
     expect(within(await names(canvas)).getByRole("button", { name })).toBeVisible(),
   );
 
-/** What the server knows of why these Formulas stopped working. */
-function seedTypeBefore(
+/** What the server knows of why the Formulas here stopped working. */
+const seedBefore = (
   { queryClient }: Loaded,
   properties: readonly Property[],
   before: TypeBefore | null,
-) {
-  const formulas = formulasAmong([{ id: databasePage.id, name: "", properties: [...properties] }]);
-  for (const { id, type } of properties) {
-    const { problem } = type === "formula" ? formulas.of(id) : {};
-    if (!problem) continue;
-    const { queryKey } = typeBeforeQuery(databasePage.id, id, problem.message);
-    (queryClient as QueryClient).setQueryDefaults(queryKey, { staleTime: Infinity });
-    (queryClient as QueryClient).setQueryData(queryKey, before);
-  }
-}
+) => {
+  const all = [{ id: databasePage.id, name: "", properties: [...properties] }];
+  seedTypeBefore(queryClient as QueryClient, databasePage.id, all, before);
+};
 
 /** What there is to buy, with Price in the Trash. */
 function withoutPrice(more: Parameters<typeof gardenJobs>[0] = {}) {
@@ -107,7 +99,7 @@ function withPriceAsText({
     ...story,
     beforeEach: (context: { loaded: Loaded }) => {
       const undo = story.beforeEach(context);
-      seedTypeBefore(context.loaded, properties, {
+      seedBefore(context.loaded, properties, {
         databaseId: databasePage.id,
         property: { id: price.id, name: price.name, type: "text" },
         was: "number",
@@ -159,7 +151,7 @@ const withoutAnyPrice = gardenJobs({ rows: fiveToBuy, properties: [amount, total
 export const GoneForGood = meta.story({
   ...withoutAnyPrice,
   beforeEach: (context) => {
-    seedTypeBefore(context.loaded, [amount, total], null);
+    seedBefore(context.loaded, [amount, total], null);
     return withoutAnyPrice.beforeEach(context);
   },
   play: async ({ canvas, userEvent }) => {

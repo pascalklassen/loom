@@ -183,11 +183,14 @@ export async function changeType(
     type,
     emptying = 0,
     again = false,
+    at = databaseId,
   }: {
     type: PropertyType;
     emptying?: number;
     /** It had that type before, and gets it back with what its rows held. */
     again?: boolean;
+    /** The Database the person is at, whose Ctrl+Z takes it back. */
+    at?: string | undefined;
   },
 ): Promise<PropertyFit | null> {
   const { id, name, type: was } = property;
@@ -196,7 +199,7 @@ export async function changeType(
     (again ? orpc.database.giveTypeBack : orpc.database.changeType).mutationOptions(atOnce),
   );
   const call = changing.mutate({ databaseId, propertyId: id, type, emptying });
-  rememberChanges(queryClient, databaseId, call);
+  rememberChanges(queryClient, at, call);
   try {
     const { asks, kept, changes } = await call;
     if (asks || changes.length === 0) return asks;

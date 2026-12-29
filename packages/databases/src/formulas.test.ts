@@ -226,7 +226,7 @@ describe("What a Session doesn't see, of another Database", () => {
   });
 
   test("What is wrong with a line is told only without its names", () => {
-    expect(why(() => true)).toMatchObject({ why: "What stood here was deleted for good." });
+    expect(why(() => true)).toMatchObject({ why: "A Property it reads was deleted for good." });
     expect(why((id) => id !== "drawings")).toMatchObject({ hidden: true });
   });
 });
@@ -444,6 +444,10 @@ test("Its line is in the Database's history, by the names of then", () => {
   expect(setupChangesInWords(was, now, String)).toEqual(["Changed the Formula of Total"]);
 });
 
+/** A line of one of several Databases, as it is kept. */
+const stored = (line: string, all: NamedDatabase[], database: string) =>
+  formulasAmong(all).read(line, { database }).formula!.stored;
+
 describe("what a Formula needs back after another type", () => {
   const number = { type: "number" } as const;
   const wood = plain[4]!;
@@ -458,7 +462,7 @@ describe("what a Formula needs back after another type", () => {
     const all = [...plain, formula("it", line), ...more];
     const properties = all.map((each) => ({ ...each, ...now[each.id] }));
     const known = before.map(([id, kind]) => ({ property: id, kind }));
-    const found = typeToGiveBack({ id: home, name: "Boats", properties }, of, known);
+    const found = typeToGiveBack([{ id: home, name: "Boats", properties }], of, known);
     return found && [found.property, found.kind.type];
   };
   const text = { type: "text" } as const;
@@ -515,6 +519,37 @@ describe("what a Formula needs back after another type", () => {
     expect(needs(...asked)).toEqual(found);
   });
 
+  test("What it reads through a link needs it as well, as far down as that is", () => {
+    const boat = plans.properties.map((each) =>
+      each.id === "boat" ? { ...each, single: true } : each,
+    );
+    const drawn = { ...plans, properties: boat };
+    const boats = { id: home, name: "Boats", properties: plain };
+    const twice = property("twice", "formula", {
+      formula: stored("[Boat].[Price]*2", [boats, drawn], drawn.id),
+    });
+    const withTwice = { ...drawn, properties: [...boat, twice] };
+    const sum = property("sum", "formula", {
+      formula: stored("SUM([Drawings].[Twice])", [boats, withTwice], home),
+    });
+    /** What `of` needs, with these Properties as something else than they are. */
+    const need = (of: string, other: Record<string, Partial<Property>>) => {
+      const now = (database: NamedDatabase): NamedDatabase => ({
+        ...database,
+        properties: database.properties.map((each) => ({ ...each, ...other[each.id] })),
+      });
+      const all = [now({ ...boats, properties: [...plain, sum] }), now(withTwice)];
+      const before = Object.keys(other).map((id) => {
+        const was = [...plain, ...boat].find((each) => each.id === id)!;
+        return { property: id, kind: was };
+      });
+      return typeToGiveBack(all, of, before)?.property;
+    };
+    expect(need("twice", { price: text })).toBe("price");
+    expect(need("sum", { price: text })).toBe("price");
+    expect(need("sum", {})).toBeUndefined();
+  });
+
   test("One that reads the Formula at fault needs the same", () => {
     const more = property("more", "formula", { formula: "{property:it}+1" });
     expect(needs("[Price]*2", { price: text }, [["price", number]], [more], "more")).toEqual([
@@ -550,6 +585,7 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
       id: home,
       name: "Boats",
       setup: { properties, views: [] },
+      others: [],
       valuesOf: (id) => due[id] ?? {},
       pages: () => pages,
       today: day,

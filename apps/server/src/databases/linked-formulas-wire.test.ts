@@ -24,6 +24,9 @@ afterAll(async () => {
   await server?.stop();
 });
 
+const works = (home: { id: string }, name: string) =>
+  list.formula(home.id, name).formula !== undefined;
+
 /** Specs, and the Tasks that link to them; `formula` adds one to either, by today's names. */
 async function specsAndTasks() {
   const { client } = loom;
@@ -177,6 +180,44 @@ test("Another type in one Database puts the lines of another right, and one Undo
   expect(list.formula(specs.id, "Built").formula?.line).toBe('COUNTIF([Tasks].[Stage],"Built")');
 });
 
+test("What a Formula reads elsewhere gets back the type it worked with, with what its rows held", async () => {
+  const { specs, tasks, formula } = await specsAndTasks();
+  const { client } = loom;
+  const boat = await rowIn(loom, projectId, specs, "Boat", { Budget: 9 });
+  const values = { Spec: [boat.id], Hours: 4.5 };
+  const mast = await rowIn(loom, projectId, tasks, "Mast", values);
+  await formula(specs, "Spent", "SUM([Tasks].[Hours])");
+  await formula(specs, "Left", "[Budget]-[Spent]");
+  await formula(tasks, "Tight", "[Spec].[Left]<1");
+  const before = (home: { id: string; ids: Record<string, string> }, name: string) =>
+    client.database.typeBefore({ databaseId: home.id, propertyId: home.ids[name]! });
+  const hours = { databaseId: tasks.id, propertyId: tasks.ids["Hours"]! };
+  expect(await before(specs, "Spent")).toBeNull();
+  await client.database.changeType({ ...hours, type: "checkbox", emptying: 1 });
+  await vi.waitFor(() => expect(works(tasks, "Tight")).toBe(false));
+
+  // The one at fault is in the Specs, what it needs in the Tasks.
+  const needed = {
+    databaseId: tasks.id,
+    property: { id: hours.propertyId, name: "Hours", type: "checkbox" },
+    was: "number",
+  };
+  expect(await before(specs, "Spent")).toEqual(needed);
+  expect(await before(specs, "Left")).toEqual(needed);
+  expect(await before(tasks, "Tight")).toEqual(needed);
+  const window = await DatabaseWindow.open(loom, tasks.id);
+  const { asks, changes } = await client.database.giveTypeBack({ ...hours, type: "number" });
+  expect(asks).toBeNull();
+  await vi.waitFor(() => expect(works(tasks, "Tight")).toBe(true));
+  await vi.waitFor(() => expect(window.values(mast.id)[hours.propertyId]).toBe(4.5));
+  expect((await client.database.takeBack({ changes })).left).toEqual([]);
+  await vi.waitFor(() => expect(works(specs, "Spent")).toBe(false));
+
+  // In the Trash nothing gets another type: the Database has to come back first.
+  await client.page.remove({ pageId: tasks.id });
+  expect(await before(specs, "Spent")).toBeNull();
+});
+
 test("A Database's other type goes through though one that reads it is in the Trash", async () => {
   const { specs, tasks, formula } = await specsAndTasks();
   await formula(specs, "Built", 'COUNTIF([Tasks].[Stage],"Built")');
@@ -205,6 +246,6 @@ test("Every window hears what a Database is called and has, until it is gone for
   await vi.waitFor(() => expect(list.get(tasks.id)).toBeUndefined());
   expect(line()).toMatchObject({
     line: "SUM([#REF!].[#REF!])",
-    problem: { message: "What stood here was deleted for good." },
+    problem: { message: "A Property it reads was deleted for good." },
   });
 });

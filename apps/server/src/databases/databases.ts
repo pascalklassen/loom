@@ -256,8 +256,8 @@ export class Databases {
   }
 
   /** What has to be again what it was for a Formula to work, where another type is why it doesn't. */
-  typeBefore({ databaseId, propertyId }: Asked<"typeBefore">) {
-    return typeBefore(this.#db, databaseId, propertyId);
+  typeBefore({ propertyId }: Asked<"typeBefore">) {
+    return typeBefore(this.#db, propertyId);
   }
 
   /** Gives a Property back a type it had, or says what it would lose, as `changeType` does. */

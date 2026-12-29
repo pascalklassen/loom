@@ -375,32 +375,38 @@ export interface KindBefore {
 
 /**
  * What a Formula that stopped working needs back when nothing it reads was deleted: the
- * Property that has another type now, as what it was when the line worked. Of `before`,
- * which has the newest first, it takes the one that puts the line right; where several
- * have to come back, the first in the line.
+ * Property that has another type now, in whichever Database, as what it was when the line
+ * worked. Of `before`, which has the newest first, it takes the one that puts the line
+ * right; where several have to come back, the first in the line.
  */
 export function typeToGiveBack(
-  database: NamedDatabase,
+  databases: readonly NamedDatabase[],
   formulaId: string,
   before: readonly KindBefore[],
 ): KindBefore | undefined {
-  const { problem } = formulasAmong([database]).of(formulaId);
+  const { problem } = formulasAmong(databases).of(formulaId);
   if (!problem || problem.deleted) return undefined;
   const atFault = problem.broken ?? formulaId;
-  const named = namedIn(database.properties.find(({ id }) => id === atFault)?.formula ?? "");
+  const all = new Map(
+    databases.flatMap(({ properties }) => properties.map((each) => [each.id, each] as const)),
+  );
+  const named = namedIn(all.get(atFault)?.formula ?? "");
   const worksWith = (kinds: readonly KindBefore[]) => {
-    const properties = database.properties.map((each): Property => {
-      const { id, position, name } = each;
-      const kind = kinds.find(({ property }) => property === id)?.kind;
-      // One in the Trash is another reason, with a way back of its own.
-      const deleted = each.deleted && !named.includes(id);
-      return kind ? { id, position, name, deleted, ...kind } : { ...each, deleted };
-    });
-    return formulasAmong([{ ...database, properties }]).of(atFault).formula !== undefined;
+    // What is in the Trash is another reason, with a way back of its own.
+    const again = databases.map((database) => ({
+      ...database,
+      deleted: database.deleted && !database.properties.some(({ id }) => named.includes(id)),
+      properties: database.properties.map((each): Property => {
+        const { id, position, name } = each;
+        const kind = kinds.find(({ property }) => property === id)?.kind;
+        const deleted = each.deleted && !named.includes(id);
+        return kind ? { id, position, name, deleted, ...kind } : { ...each, deleted };
+      }),
+    }));
+    return formulasAmong(again).of(atFault).formula !== undefined;
   };
-  const typeNow = new Map(database.properties.map(({ id, type }) => [id, type]));
   const changed = named.flatMap((id) =>
-    before.filter(({ property, kind }) => property === id && kind.type !== typeNow.get(id)),
+    before.filter(({ property, kind }) => property === id && kind.type !== all.get(id)?.type),
   );
   const alone = changed.find((each) => worksWith([each]));
   if (alone) return alone;

@@ -24,13 +24,7 @@ import { PageError } from "../pages/page-error.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { pageInTrash } from "../trash/trash-table.ts";
 import { giveKind, type KindGiven } from "./change-type.ts";
-import {
-  namedDatabase,
-  noSuchProperty,
-  oneStatus,
-  setupOf,
-  type Reader,
-} from "./database-table.ts";
+import { everyDatabase, noSuchProperty, oneStatus, type Reader } from "./database-table.ts";
 
 /** Another type that a Property got, by the id of that change. */
 interface TypeChange extends KindBefore {
@@ -38,15 +32,23 @@ interface TypeChange extends KindBefore {
   to: PropertyKind;
 }
 
-/** Every other type these Properties got, the newest first, for as long as single changes are kept. */
-function typeChanges(db: Reader, databaseId: string, properties: readonly string[]): TypeChange[] {
+/**
+ * Every other type these Properties of some Databases got, the newest first, for as long as
+ * single changes are kept.
+ */
+function typeChanges(
+  db: Reader,
+  databases: readonly string[],
+  properties: readonly string[],
+): TypeChange[] {
   return db
     .all<{ id: number; edit: string }>(
       `SELECT id, edit FROM page_changes
-       WHERE page_id = ? AND edit ->> 'type' = 'setup' AND edit ->> 'of' = 'property'
-         AND edit ->> 'field' = 'type' AND edit ->> 'id' IN (SELECT value FROM json_each(?))
+       WHERE page_id IN (SELECT value FROM json_each(?)) AND edit ->> 'type' = 'setup'
+         AND edit ->> 'of' = 'property' AND edit ->> 'field' = 'type'
+         AND edit ->> 'id' IN (SELECT value FROM json_each(?))
        ORDER BY id DESC`,
-      databaseId,
+      JSON.stringify(databases),
       JSON.stringify(properties),
     )
     .map(({ id, edit }) => {
@@ -55,21 +57,27 @@ function typeChanges(db: Reader, databaseId: string, properties: readonly string
     });
 }
 
-/** Which Property has to be again what it was for a Formula to work, if that is known. */
-export function typeBefore(db: Reader, databaseId: string, formulaId: string): TypeBefore | null {
-  const setup = setupOf(db, databaseId);
-  if (!setup) return null;
-  const formulas = setup.properties.flatMap(({ formula }) => formula ?? []);
-  const named = [...new Set(formulas.flatMap(namedIn))];
-  const found = typeToGiveBack(
-    namedDatabase(db, databaseId, setup),
-    formulaId,
-    typeChanges(db, databaseId, named),
+/**
+ * Which Property has to be again what it was for a Formula to work, if that is known. It can
+ * be one of another Database, but not of one in the Trash, where nothing is changed.
+ */
+export function typeBefore(db: Reader, formulaId: string): TypeBefore | null {
+  const all = everyDatabase(db);
+  const named = new Set(
+    all.flatMap(({ properties }) => properties.flatMap(({ formula }) => namedIn(formula ?? ""))),
   );
-  const property = setup.properties.find(({ id }) => id === found?.property);
-  if (!found || !property) return null;
+  const homes = all.filter(({ properties }) => properties.some(({ id }) => named.has(id)));
+  const changes = typeChanges(
+    db,
+    homes.map(({ id }) => id),
+    [...named],
+  );
+  const found = typeToGiveBack(all, formulaId, changes);
+  const home = homes.find(({ properties }) => properties.some(({ id }) => id === found?.property));
+  const property = home?.properties.find(({ id }) => id === found?.property);
+  if (!found || !home || home.deleted || !property || property.deleted) return null;
   const { id, name, type } = property;
-  return { databaseId, property: { id, name, type }, was: found.kind.type };
+  return { databaseId: home.id, property: { id, name, type }, was: found.kind.type };
 }
 
 /**
@@ -92,7 +100,7 @@ export function giveTypeBack(
   const property = properties.find((each) => each.id === id && !each.deleted);
   if (!property) throw noSuchProperty();
   if (property.type === type) return { asks: null, kept: null };
-  const all = typeChanges(db, databaseId, [id]);
+  const all = typeChanges(db, [databaseId], [id]);
   const at = all.findIndex(({ kind }) => kind.type === type);
   const before = all[at];
   if (!before) {

@@ -39,7 +39,7 @@ import {
   type QueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { useDeferredValue, useMemo } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { pagesQuery, usePages } from "../pages/pages-query.ts";
@@ -133,10 +133,28 @@ export function useOtherDatabases(databaseId: string): readonly NamedDatabase[] 
 type Followed = ReadonlyMap<string, DatabaseSnapshot>;
 const noneYet: Followed = new Map();
 const dataOf = (results: UseQueryResult<DatabaseSnapshot>[]) => results.map(({ data }) => data);
-/** Of more rows than these in all, what a View shows doesn't wait for its Formulas. */
+/** Formulas over more rows than these in all come once the rows of the View are painted. */
 const quickly = 2000;
 
-/** What is known of these Databases. It comes a moment after everything else where there is much of it. */
+/** False until this has been painted, if it has to `wait` for that. */
+function usePainted(wait: boolean): boolean {
+  const [painted, setPainted] = useState(!wait);
+  useEffect(() => {
+    if (painted) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The frame is painted right after this, and before the timer.
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setPainted(true));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [painted]);
+  return painted;
+}
+
+/** What is known of these Databases. Where there is much of it, everything else shows first. */
 function useFollowed(ids: readonly string[]): Followed {
   const known = useQueries({ queries: ids.map(databaseQuery), combine: dataOf });
   const { changes } = useAhead();
@@ -148,7 +166,8 @@ function useFollowed(ids: readonly string[]): Followed {
     );
   }, [key, known, changes]);
   const rows = [...followed.values()].reduce((sum, each) => sum + each.rows.length, 0);
-  return useDeferredValue(followed, rows > quickly ? noneYet : followed);
+  const painted = usePainted(rows > quickly);
+  return useDeferredValue(painted ? followed : noneYet);
 }
 
 const valuesIn = ({ rows }: DatabaseSnapshot) =>

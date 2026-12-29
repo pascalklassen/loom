@@ -1,6 +1,8 @@
 // What a block's menu holds: the kinds it can be turned into, and what else can be
 // done to it. One thing more to do is one more item here.
 
+import { isPdf } from "@loom/contract";
+import { attachmentOf, pictureWidths, type FileAttrs, type PictureWidth } from "@loom/pages";
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -11,11 +13,26 @@ import {
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
 import type { Editor } from "@tiptap/react";
-import { Check, Copy, Minus, MoveDown, MoveUp, Plus, Trash2, Type } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  Captions,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Minus,
+  MoveDown,
+  MoveUp,
+  Plus,
+  Ruler,
+  Trash2,
+  Type,
+} from "lucide-react";
+import { use, type ReactNode } from "react";
+import { useAttachment } from "../attachments/attachment-query.ts";
+import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
-import { act, grippedIn } from "./block-editing.ts";
+import { act, grip, grippedIn } from "./block-editing.ts";
 import { turnsInto } from "./block-kinds.ts";
 import { canMove, duplicate, hasLines, held, kindsIn, moveBy, remove, turnInto } from "./blocks.ts";
 import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
@@ -26,11 +43,14 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
   if (!blocks) return null;
   const platform = detectPlatform();
   const first = state.doc.nodeAt(blocks.from)!;
-  const isTable = first.type.name === "table" && first.nodeSize === blocks.to - blocks.from;
+  const isOne = first.nodeSize === blocks.to - blocks.from;
+  const isTable = first.type.name === "table" && isOne;
+  const file = isOne ? attachmentOf(first) : null;
   const withText = kindsIn(state.doc, blocks).filter(({ block }) => hasLines(block));
   return (
     <>
       {isTable && <TableItems editor={editor} table={blocks.from} />}
+      {file && <AttachmentItems editor={editor} at={blocks.from} file={file} />}
       {withText.length > 0 && (
         <>
           <DropdownMenuSub>
@@ -108,6 +128,78 @@ function TableItems({ editor: { state, view }, table }: { editor: Editor; table:
           {cell === null ? <Withheld why="Click into a cell first.">{name}</Withheld> : name}
         </DropdownMenuItem>
       ))}
+      <DropdownMenuSeparator />
+    </>
+  );
+}
+
+const widthNames: Record<PictureWidth, string> = { small: "Small", medium: "Medium", full: "Full" };
+
+/** What can be done to a picture or a file by itself. */
+function AttachmentItems({
+  editor: { state, view },
+  at,
+  file: { id, name },
+}: {
+  editor: Editor;
+  at: number;
+  file: FileAttrs;
+}) {
+  const server = use(AttachmentServerContext);
+  const isHere = useAttachment(id, name).state === "here";
+  const { type, attrs } = state.doc.nodeAt(at)!;
+  const isPicture = type.name === "picture";
+  return (
+    <>
+      {isPicture && (
+        <>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Ruler />
+              Width
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              {pictureWidths.map((width) => (
+                <DropdownMenuItem
+                  key={width}
+                  onSelect={() => {
+                    if (width === attrs["shown"]) return;
+                    act(view, (tr) => tr.setNodeAttribute(at, "shown", width));
+                  }}
+                >
+                  {widthNames[width]}
+                  {width === attrs["shown"] && <Check aria-label="Now" className="ml-auto" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuItem onSelect={() => grip(view, { at, by: "caption" })}>
+            <Captions />
+            {attrs["caption"] ? "Change the caption" : "Add a caption"}
+          </DropdownMenuItem>
+        </>
+      )}
+      {isHere && isPdf(name) && (
+        <DropdownMenuItem asChild>
+          <a href={server.url(id, name)} target="_blank" rel="noopener">
+            <ExternalLink />
+            Open
+          </a>
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem asChild={isHere} disabled={!isHere}>
+        {isHere ? (
+          <a href={server.url(id, name, { save: true })} download={name}>
+            <Download />
+            Download
+          </a>
+        ) : (
+          <>
+            <Download />
+            <Withheld why={`Loom doesn't have ${name} yet, or any more.`}>Download</Withheld>
+          </>
+        )}
+      </DropdownMenuItem>
       <DropdownMenuSeparator />
     </>
   );

@@ -1,0 +1,809 @@
+import { maxAttachmentBytes } from "@loom/contract";
+import type { PageDoc, PictureAttrs } from "@loom/pages";
+import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
+import {
+  caretIn,
+  serverOf,
+  textOf,
+  writingOn,
+  type Canvas,
+  type Loaded,
+} from "../../.storybook/page-story.ts";
+import preview from "../../.storybook/preview.tsx";
+import {
+  file,
+  halfSent,
+  phonePhoto,
+  photoCorners,
+  picture,
+  sampleId,
+  type SampleAttachmentServer,
+} from "../attachments/attachment-samples.ts";
+import { useSending } from "../attachments/sending.ts";
+import { showPassage } from "../palette/passage-to-show.ts";
+import { useConnection } from "../rpc/connection.ts";
+import { docOf, heading, line, longText, pageIds, samplePage } from "./page-samples.ts";
+import { step } from "../shell/trail.ts";
+
+// Pictures and files in a Page: how each looks in every state, how one gets there, and
+// what its menu and its edges do.
+
+const meta = preview.meta({ parameters: { layout: "fullscreen" } });
+
+const page = samplePage(pageIds.plan, "Beds for next year", 50);
+const phone = { viewport: { value: "phone" } };
+const beans = "The beans along the fence, in the second week of July";
+
+interface User {
+  click: (element: Element) => Promise<void>;
+  hover: (element: Element) => Promise<void>;
+  keyboard: (keys: string) => Promise<unknown>;
+}
+const attachmentsOf = (loaded: Loaded) => loaded.attachments as SampleAttachmentServer;
+
+/** The Page of a story in which these stand in some other way than here. */
+function pageWith(doc: PageDoc, before: (server: SampleAttachmentServer) => void = () => {}) {
+  const story = writingOn(page, doc);
+  return {
+    ...story,
+    beforeEach: (context: { loaded: Loaded }) => {
+      before(attachmentsOf(context.loaded));
+      return story.beforeEach(context);
+    },
+  };
+}
+
+/** Each block of the text as the server has it: a picture and a file with what they are. */
+const outline = (loaded: Loaded): string[] =>
+  serverOf(loaded, page.id).doc.children.map(({ type, attrs, textContent }) => {
+    if (type.name === "file") return `file ${attrs["name"]}`;
+    if (type.name !== "picture") return textContent;
+    const { name, width, height, shown, caption } = attrs as PictureAttrs;
+    return `picture ${name} ${width}×${height} ${shown}${caption && `: ${caption}`}`;
+  });
+const becomes = (loaded: Loaded, ...expected: string[]) =>
+  waitFor(() => expect(outline(loaded)).toEqual(expected));
+
+/** Every picture that shows has its bytes. */
+async function pictures(canvas: Canvas, count: number): Promise<HTMLImageElement[]> {
+  const text = await textOf(canvas);
+  return waitFor(async () => {
+    const found = [...text.querySelectorAll(".picture-frame img")] as HTMLImageElement[];
+    await expect(found.filter((each) => each.complete && each.naturalWidth > 0)).toHaveLength(
+      count,
+    );
+    return found;
+  });
+}
+
+const small = (name: string, words = "beans, peas, chard"): File => new File([words], name);
+
+// ---------------------------------------------------------------- how they look
+
+const everyWidth = docOf(
+  line("What stood where this summer, so that next year's plan starts from it."),
+  picture(1, "fence.jpg", { shown: "small" }),
+  line("A third of the text."),
+  picture(2, "beans.jpg", { shown: "medium", caption: beans }),
+  line("Two thirds, with a caption."),
+  picture(3, "garden.jpg"),
+  line("All of it."),
+);
+
+/** Small, medium and full: a third of the text, two thirds, and all of it. */
+export const Widths = meta.story({
+  ...pageWith(everyWidth),
+  play: async ({ canvas }) => {
+    const shown = await pictures(canvas, 3);
+    const text = await textOf(canvas);
+    const widths = shown.map((each) => Math.round((each.clientWidth / text.clientWidth) * 100));
+    await expect(widths).toEqual([33, 67, 100]);
+  },
+});
+
+/** On a phone. */
+export const WidthsOnAPhone = meta.story({
+  ...pageWith(everyWidth),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await pictures(canvas, 3);
+    await expect(canvas.getByRole("button", { name: "More for fence.jpg" })).toBeVisible();
+  },
+});
+
+const captioned = docOf(
+  line("Along the fence:"),
+  picture(2, "beans.jpg", { shown: "medium", caption: beans }),
+  line("They were done by August."),
+);
+
+/** The caption is what a screen reader says for the picture. A click changes it, and Enter goes on below. */
+export const WithACaption = meta.story({
+  ...pageWith(captioned),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await pictures(canvas, 1);
+    await expect(canvas.getByRole("img", { name: beans })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: beans, description: /caption/ }));
+    const field = await canvas.findByRole("textbox", { name: "Caption" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.clear(field);
+    await userEvent.type(field, "Runner beans{Enter}");
+    await userEvent.keyboard("Well, ");
+    await becomes(
+      loaded,
+      "Along the fence:",
+      "picture beans.jpg 1600×1200 medium: Runner beans",
+      "Well, They were done by August.",
+    );
+    await expect(canvas.getByRole("img", { name: "Runner beans" })).toBeInTheDocument();
+  },
+});
+
+/** While its caption is written. */
+export const WritingACaption = meta.story({
+  ...pageWith(captioned),
+  play: async ({ canvas, userEvent }) => {
+    await pictures(canvas, 1);
+    await userEvent.click(canvas.getByRole("button", { name: beans, description: /caption/ }));
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Caption" })).toHaveFocus());
+  },
+});
+
+/** Esc leaves a caption's field with what is written, and nothing else: no line comes under the picture. */
+export const EscLeavesTheCaption = meta.story({
+  ...pageWith(docOf(line("Along the fence:"), picture(2, "beans.jpg", { caption: beans }))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await pictures(canvas, 1);
+    caretIn(await canvas.findByText("Along the fence:"), 5);
+    await userEvent.click(canvas.getByRole("button", { name: beans, description: /caption/ }));
+    const field = await canvas.findByRole("textbox", { name: "Caption" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.clear(field);
+    await userEvent.type(field, "Runner beans{Escape}");
+    await waitFor(() => expect(canvas.queryByRole("textbox", { name: "Caption" })).toBeNull());
+    await becomes(loaded, "Along the fence:", "picture beans.jpg 1600×1200 full: Runner beans");
+    // The caret is where it was.
+    await userEvent.keyboard(" well");
+    await becomes(
+      loaded,
+      "Along well the fence:",
+      "picture beans.jpg 1600×1200 full: Runner beans",
+    );
+  },
+});
+
+async function showLarge(canvas: Canvas, user: User) {
+  await pictures(canvas, 1);
+  await user.click(canvas.getByRole("button", { name: beans, description: "Show large" }));
+  const dialog = await screen.findByRole("dialog", { name: "beans.jpg" });
+  const large = within(dialog).getByRole("img", { name: beans });
+  await waitFor(() => expect(large.clientWidth).toBeGreaterThan(100));
+  await expect(within(dialog).getByText(beans)).toBeVisible();
+  const { left, right, top, bottom } = dialog.getBoundingClientRect();
+  await expect(left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight).toBe(true);
+}
+
+/** A click on a picture shows it large, over the Page. */
+export const ShownLarge = meta.story({
+  ...pageWith(captioned),
+  play: ({ canvas, userEvent }) => showLarge(canvas, userEvent),
+});
+
+/** On a phone, where it is wider than it can be in the Page. */
+export const ShownLargeOnAPhone = meta.story({
+  ...pageWith(captioned),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const { clientWidth } = await textOf(canvas);
+    await showLarge(canvas, userEvent);
+    const large = within(screen.getByRole("dialog")).getByRole("img", { name: beans });
+    await expect(large.clientWidth).toBeGreaterThan(clientWidth);
+  },
+});
+
+/** Esc closes it, and the Page is as it was. */
+export const LargeAndBack = meta.story({
+  ...pageWith(captioned),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await showLarge(canvas, userEvent);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(
+      canvas.getByRole("button", { name: beans, description: "Show large" }),
+    ).toHaveFocus();
+    await expect(outline(loaded)).toHaveLength(3);
+  },
+});
+
+const withFiles = docOf(
+  line("What the garden centre sent:"),
+  file(4, "Seed order 2027.pdf", 348_000),
+  file(
+    5,
+    "Everything we measured and wrote down from March to October, by bed and by week.ods",
+    12_800_000,
+  ),
+  file(6, "notes.txt", 900),
+);
+
+/** A file is a line with its name and size. A PDF opens in the browser, any other file is saved. */
+export const Files = meta.story({
+  ...pageWith(withFiles),
+  play: async ({ canvas }) => {
+    const pdf = await canvas.findByRole("link", { name: /Seed order 2027\.pdf/ });
+    await expect(pdf).toHaveAttribute("target", "_blank");
+    await expect(pdf).toHaveAttribute(
+      "href",
+      `/attachments/${sampleId(4)}/Seed%20order%202027.pdf`,
+    );
+    await expect(pdf).toHaveTextContent("340 KB");
+    const notes = canvas.getByRole("link", { name: /notes\.txt/ });
+    await expect(notes).toHaveAttribute("download", "notes.txt");
+    await expect(notes).toHaveAttribute("href", `/attachments/${sampleId(6)}/notes.txt?save`);
+  },
+});
+
+/** On a phone. */
+export const FilesOnAPhone = meta.story({
+  ...pageWith(withFiles),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("link", { name: /notes\.txt/ })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "More for notes.txt" })).toBeVisible();
+  },
+});
+
+const onTheWay = docOf(
+  line("From the walk this morning:"),
+  picture(7, "gate.jpg", { shown: "medium" }),
+  file(8, "Walk.mp4", 64_000_000),
+  line("The gate needs a new hinge."),
+);
+
+async function isSending(canvas: Canvas) {
+  await pictures(canvas, 1);
+  const bar = await canvas.findByRole("progressbar", { name: "Sending gate.jpg" });
+  await expect(bar).toHaveAttribute("aria-valuenow", "60");
+  await waitFor(() => expect(bar).toBeVisible());
+  await expect(await canvas.findByText("18.3 MB of 61.0 MB")).toBeVisible();
+}
+
+/** Being sent: they stand in the Page from the start, and a line shows how far they are. */
+export const BeingSent = meta.story({
+  ...pageWith(onTheWay, () => {
+    halfSent(7, 0.6);
+    halfSent(8, 0.3);
+  }),
+  play: ({ canvas }) => isSending(canvas),
+});
+
+/** On a phone. */
+export const BeingSentOnAPhone = meta.story({
+  ...pageWith(onTheWay, () => {
+    halfSent(7, 0.6);
+    halfSent(8, 0.3);
+  }),
+  globals: phone,
+  play: ({ canvas }) => isSending(canvas),
+});
+
+/** What is sent within a second says nothing of it, so a small file doesn't flicker. */
+export const SentInAMoment = meta.story({
+  ...pageWith(docOf(line("From the walk this morning:"), file(8, "Walk.mp4", 64_000_000))),
+  play: async ({ canvas }) => {
+    await canvas.findByText("61.0 MB");
+    halfSent(8, 0.3);
+    const bar = await canvas.findByRole("progressbar", { hidden: true });
+    await expect(canvas.getByText("61.0 MB")).toBeVisible();
+    await expect(bar).not.toBeVisible();
+    useSending.setState({ files: {} });
+    await waitFor(() => expect(canvas.queryByRole("progressbar", { hidden: true })).toBeNull());
+    await expect(canvas.getByText("61.0 MB")).toBeVisible();
+  },
+});
+
+const notSent = docOf(
+  line("From the walk this morning:"),
+  picture(7, "gate.jpg", { shown: "medium" }),
+  file(8, "Walk.mp4", 64_000_000),
+  line("And from the phone, which is still in the garden:"),
+  picture(9, "hinge.jpg", { shown: "medium" }),
+);
+/** The first two wait on this device; the last one is on another, which says so by itself. */
+function wait(server: SampleAttachmentServer) {
+  halfSent(7, 0.6, true);
+  halfSent(8, 0.3, true);
+  server.stands.set(sampleId(9), "unsent");
+}
+const saysNotSent = async (canvas: Canvas) => {
+  await waitFor(() => expect(canvas.getAllByText("Not sent yet")).toHaveLength(3));
+  await pictures(canvas, 1);
+};
+
+/** Not sent: without a connection they wait, and go on by themselves. */
+export const NotSent = meta.story({
+  ...pageWith(notSent, wait),
+  play: ({ canvas }) => saysNotSent(canvas),
+});
+
+/** On a phone. */
+export const NotSentOnAPhone = meta.story({
+  ...pageWith(notSent, wait),
+  globals: phone,
+  play: ({ canvas }) => saysNotSent(canvas),
+});
+
+const gone = docOf(
+  line("Before the work started:"),
+  picture(10, "kitchen.jpg", { shown: "medium", caption: "The kitchen, from the door" }),
+  file(11, "Quote.pdf", 90_000),
+  line("After it:"),
+  picture(12, "kitchen-after.jpg", { shown: "small" }),
+);
+function lose(server: SampleAttachmentServer) {
+  for (const number of [10, 11, 12]) server.stands.set(sampleId(number), "missing");
+}
+const saysMissing = async (canvas: Canvas) => {
+  for (const name of ["kitchen.jpg", "Quote.pdf", "kitchen-after.jpg"]) {
+    await expect(await canvas.findByText(`${name} is missing. No backup has it.`)).toBeVisible();
+  }
+};
+
+/** Missing: gone from Loom's folder, and from every backup. The Page says what it was. */
+export const Missing = meta.story({
+  ...pageWith(gone, lose),
+  play: ({ canvas }) => saysMissing(canvas),
+});
+
+/** On a phone. */
+export const MissingOnAPhone = meta.story({
+  ...pageWith(gone, lose),
+  globals: phone,
+  play: ({ canvas }) => saysMissing(canvas),
+});
+
+/** A file of this many bytes, which takes no memory to say so. */
+function hugeFile(name: string): File {
+  const huge = small(name);
+  Object.defineProperty(huge, "size", { value: maxAttachmentBytes + 1 });
+  return huge;
+}
+
+/** Puts the caret behind a line and picks these files for "/picture" or "/file". */
+async function pickFor(kind: "picture" | "file", files: File[], canvas: Canvas, user: User) {
+  const text = await textOf(canvas);
+  const words = "The gate needs a new hinge.";
+  caretIn(await within(text).findByText(words), words.length);
+  await user.keyboard(`{Enter}/${kind}`);
+  await user.click(await screen.findByRole("option", { name: new RegExp(kind, "i") }));
+  await choose(text, files);
+}
+/** What the browser's own window would bring back. */
+async function choose(text: HTMLElement, files: File[]) {
+  const input = text.parentElement!.querySelector<HTMLInputElement>("input[type=file]")!;
+  const data = new DataTransfer();
+  Object.defineProperty(input, "files", { value: files, configurable: true });
+  await fireEvent.change(input, { target: {}, dataTransfer: data });
+}
+
+const bare = docOf(line("The gate needs a new hinge."));
+
+async function refuses(canvas: Canvas, loaded: Loaded, user: User) {
+  await pickFor("file", [hugeFile("Holiday.mp4")], canvas, user);
+  // The toast comes up from below.
+  const refusal = await screen.findByText("Holiday.mp4 is too large. The limit is 100 MB.");
+  await waitFor(() => expect(refusal).toBeVisible());
+  await becomes(loaded, "The gate needs a new hinge.", "");
+}
+
+/** Over 100 MB: Loom says so, and nothing is added. */
+export const TooLarge = meta.story({
+  ...pageWith(bare),
+  play: ({ canvas, loaded, userEvent }) => refuses(canvas, loaded, userEvent),
+});
+
+/** On a phone. */
+export const TooLargeOnAPhone = meta.story({
+  ...pageWith(bare),
+  globals: phone,
+  play: ({ canvas, loaded, userEvent }) => refuses(canvas, loaded, userEvent),
+});
+
+/** Opens the menu of what stands under this name, as the pointer or a thumb does. */
+async function openMenu(canvas: Canvas, user: User, name: string, by: "grip" | "corner") {
+  if (by === "corner") {
+    await user.click(await canvas.findByRole("button", { name: `More for ${name}` }));
+  } else {
+    const text = await textOf(canvas);
+    const shown = await waitFor(() => {
+      const found = text.querySelector(`[data-name="${name}"] :is(img, .file-line)`);
+      if (!found) throw new Error(`${name} doesn't show`);
+      return found;
+    });
+    if (shown.matches("img")) await pictures(canvas, 1);
+    await user.hover(shown);
+    const { left, top } = shown.getBoundingClientRect();
+    await fireEvent.pointerMove(shown, { clientX: left + 20, clientY: top + 20 });
+    await user.click(await canvas.findByRole("button", { name: "Move or change this block" }));
+  }
+  return within(await screen.findByRole("menu"));
+}
+
+/** Search found the name of a picture, which stands nowhere in the Page: the picture comes into sight. */
+export const FoundByItsName = meta.story({
+  ...pageWith(
+    docOf(...longText.content!, picture(2, "IMG_4711.jpg", { shown: "small" }), line("End.")),
+    () => showPassage(step.page(page.id), "img_4711"),
+  ),
+  play: async ({ canvas }) => {
+    const [shown] = await pictures(canvas, 1);
+    await waitFor(() => {
+      const { top, bottom } = shown!.getBoundingClientRect();
+      return expect(top > 0 && bottom < innerHeight).toBe(true);
+    });
+  },
+});
+
+/** Its menu: the widths, the caption and the download come before what every block has. */
+export const Menu = meta.story({
+  ...pageWith(captioned),
+  play: async ({ canvas, userEvent }) => {
+    const menu = await openMenu(canvas, userEvent, "beans.jpg", "grip");
+    await expect(menu.getAllByRole("menuitem").map(({ textContent }) => textContent)).toEqual([
+      "Width",
+      "Change the caption",
+      "Download",
+      "Duplicate",
+      expect.stringMatching(/^Move up/),
+      expect.stringMatching(/^Move down/),
+      "Delete",
+    ]);
+  },
+});
+
+/** The three widths, with the one it has marked. */
+export const WidthMenu = meta.story({
+  ...pageWith(captioned),
+  play: async ({ canvas, userEvent }) => {
+    await openMenu(canvas, userEvent, "beans.jpg", "grip");
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await expect(await screen.findByRole("menuitem", { name: "Small" })).toBeVisible();
+    await expect(
+      within(screen.getByRole("menuitem", { name: /Medium/ })).getByLabelText("Now"),
+    ).toBeVisible();
+  },
+});
+
+/** A file's menu: a PDF is opened or downloaded. */
+export const AFilesMenu = meta.story({
+  ...pageWith(withFiles),
+  play: async ({ canvas, userEvent }) => {
+    const menu = await openMenu(canvas, userEvent, "Seed order 2027.pdf", "grip");
+    await expect(menu.getByRole("menuitem", { name: "Open" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Download" })).toBeVisible();
+    await expect(menu.queryByRole("menuitem", { name: "Width" })).toBeNull();
+  },
+});
+
+/** On a phone it opens from the picture's corner. */
+export const MenuOnAPhone = meta.story({
+  ...pageWith(captioned),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await pictures(canvas, 1);
+    const menu = await openMenu(canvas, userEvent, "beans.jpg", "corner");
+    await expect(menu.getByRole("menuitem", { name: "Download" })).toBeVisible();
+  },
+});
+
+/** The menu's widths, and the caption it leads to. */
+export const ChangedInTheMenu = meta.story({
+  ...pageWith(docOf(line("Along the fence:"), picture(2, "beans.jpg"), line("Done by August."))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const menu = await openMenu(canvas, userEvent, "beans.jpg", "grip");
+    await expect(menu.getByRole("menuitem", { name: "Width" })).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Small" }));
+    await becomes(
+      loaded,
+      "Along the fence:",
+      "picture beans.jpg 1600×1200 small",
+      "Done by August.",
+    );
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    const again = await openMenu(canvas, userEvent, "beans.jpg", "grip");
+    await userEvent.click(again.getByRole("menuitem", { name: "Add a caption" }));
+    const field = await canvas.findByRole("textbox", { name: "Caption" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.type(field, "Runner beans");
+    await becomes(
+      loaded,
+      "Along the fence:",
+      "picture beans.jpg 1600×1200 small: Runner beans",
+      "Done by August.",
+    );
+    // Without words it is no caption.
+    await userEvent.clear(field);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.queryByRole("textbox", { name: "Caption" })).toBeNull());
+    await becomes(
+      loaded,
+      "Along the fence:",
+      "picture beans.jpg 1600×1200 small",
+      "Done by August.",
+    );
+  },
+});
+
+/** An edge is dragged: the picture goes from one width to the next. */
+export const AnEdgeIsDragged = meta.story({
+  ...pageWith(docOf(picture(2, "beans.jpg"), line("Done by August."))),
+  play: async ({ canvas, loaded }) => {
+    const [shown] = await pictures(canvas, 1);
+    const frame = shown!.closest(".picture-frame")!;
+    const { left, width, top } = frame.getBoundingClientRect();
+    const edge = frame.querySelector<HTMLElement>("[data-edge=right]")!;
+    // The pointer is not a real one, which could be held.
+    edge.setPointerCapture = () => {};
+    const at = (share: number) => ({ button: 0, clientX: left + width * share, clientY: top + 50 });
+    await fireEvent.pointerDown(edge, at(1));
+    await fireEvent.pointerMove(edge, at(0.72));
+    await waitFor(() => expect(shown!.clientWidth / width).toBeCloseTo(2 / 3, 1));
+    await fireEvent.pointerMove(edge, at(0.4));
+    await waitFor(() => expect(shown!.clientWidth / width).toBeCloseTo(1 / 3, 1));
+    await expect(outline(loaded)[0]).toBe("picture beans.jpg 1600×1200 full");
+    await fireEvent.pointerUp(edge, at(0.4));
+    await becomes(loaded, "picture beans.jpg 1600×1200 small", "Done by August.");
+  },
+});
+
+// ---------------------------------------------------------------- how they get there
+
+/** Pictures and files are picked for "/": they stand below the caret's line, and the caret goes on under them. */
+export const Picked = meta.story({
+  ...pageWith(bare),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const seeds = small("seeds.csv");
+    await pickFor("file", [seeds, small("plan.pdf", "%PDF")], canvas, userEvent);
+    await becomes(loaded, "The gate needs a new hinge.", "file seeds.csv", "file plan.pdf", "");
+    await userEvent.keyboard("Both are from March.");
+    await becomes(
+      loaded,
+      "The gate needs a new hinge.",
+      "file seeds.csv",
+      "file plan.pdf",
+      "Both are from March.",
+    );
+    const { arrived } = attachmentsOf(loaded);
+    await waitFor(() => expect(arrived.size).toBe(2));
+    const id = serverOf(loaded, page.id).doc.child(1).attrs["id"] as string;
+    // By `printf 'beans, peas, chard' | sha256sum`.
+    await expect(id).toMatch(/^[0-9a-f]{64}$/);
+    await expect(await arrived.get(id)!.text()).toBe("beans, peas, chard");
+  },
+});
+
+const has = async (of: Blob, words: string) =>
+  new TextDecoder("latin1").decode(await of.arrayBuffer()).includes(words);
+const isColour = {
+  red: ([r, g, b]: number[]) => r! > 200 && g! < 60 && b! < 60,
+  green: ([r, g, b]: number[]) => r! < 60 && g! > 90 && b! < 60,
+  blue: ([r, g, b]: number[]) => r! < 60 && g! < 60 && b! > 200,
+  yellow: ([r, g, b]: number[]) => r! > 200 && g! > 200 && b! < 60,
+};
+
+/**
+ * A photo from a phone, 4000 × 3000 pixels: it is sent upright and 2560 pixels long,
+ * and what it says about the place it was taken stays on the phone. A smaller one goes
+ * as it is.
+ */
+export const APhonesPhoto = meta.story({
+  ...pageWith(bare),
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const [photo, little] = [
+      await phonePhoto("IMG_4711.jpg"),
+      await phonePhoto("IMG_4712.jpg", 800),
+    ];
+    await expect(await has(photo, "Exif")).toBe(true);
+
+    await pickFor("picture", [photo, little], canvas, userEvent);
+    await waitFor(
+      () =>
+        expect(outline(loaded)).toEqual([
+          "The gate needs a new hinge.",
+          "picture IMG_4711.jpg 1920×2560 full",
+          "picture IMG_4712.jpg 600×800 full",
+          "",
+        ]),
+      { timeout: 15_000 },
+    );
+    const { arrived } = attachmentsOf(loaded);
+    await waitFor(() => expect(arrived.size).toBe(2), { timeout: 15_000 });
+
+    const [first, second] = [1, 2].map((at) =>
+      arrived.get(serverOf(loaded, page.id).doc.child(at).attrs["id"] as string)!,
+    );
+    await expect(first!.size).toBeLessThan(photo.size);
+    await expect(await has(first!, "Exif")).toBe(false);
+    await expect(await second!.arrayBuffer()).toEqual(await little.arrayBuffer());
+    const sent = await createImageBitmap(first!);
+    await expect([sent.width, sent.height]).toEqual([1920, 2560]);
+    const drawn = document.createElement("canvas");
+    [drawn.width, drawn.height] = [sent.width, sent.height];
+    const context = drawn.getContext("2d")!;
+    context.drawImage(sent, 0, 0);
+    const corners = [
+      [50, 50],
+      [1870, 50],
+      [1870, 2510],
+      [50, 2510],
+    ];
+    for (const [index, [x, y]] of corners.entries()) {
+      const pixel = [...context.getImageData(x!, y!, 1, 1).data];
+      const colour = photoCorners[index]!;
+      await expect([colour, isColour[colour](pixel)]).toEqual([colour, true]);
+    }
+  },
+});
+
+/** A clipboard or a drag with these files. */
+function carrying(files: File[], html = "", words = ""): DataTransfer {
+  const data = new DataTransfer();
+  for (const each of files) data.items.add(each);
+  if (html) data.setData("text/html", html);
+  if (words) data.setData("text/plain", words);
+  return data;
+}
+async function paste(canvas: Canvas, data: DataTransfer) {
+  const text = await textOf(canvas);
+  const event = { clipboardData: data, bubbles: true, cancelable: true };
+  await fireEvent(text, new ClipboardEvent("paste", event));
+}
+
+/** The browser's own event, with what is dragged. Answers whether the browser would go on with it. */
+const drag = (type: "dragover" | "drop", on: Element, dataTransfer: DataTransfer, at = {}) =>
+  on.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true, ...at }));
+
+/** A small PNG, as a screenshot is in the clipboard. */
+async function screenshot(name = "image.png"): Promise<File> {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [320, 200];
+  const blob = await new Promise<Blob>((resolve) => canvas.toBlob((made) => resolve(made!)));
+  return new File([blob], name, { type: "image/png" });
+}
+
+/** A picture in the clipboard is pasted as one. What a program copies as words stays words. */
+export const Pasted = meta.story({
+  ...pageWith(bare),
+  play: async ({ canvas, loaded }) => {
+    const text = await textOf(canvas);
+    caretIn(await within(text).findByText("The gate needs a new hinge."), 8);
+    await paste(canvas, carrying([await screenshot()]));
+    await becomes(loaded, "The gate needs a new hinge.", "picture image.png 320×200 full", "");
+    // A spreadsheet copies its cells, and a picture of them.
+    await paste(canvas, carrying([await screenshot()], "<p>Beans, 12</p>", "Beans, 12"));
+    await waitFor(() => expect(outline(loaded).join("\n")).toContain("Beans, 12"));
+    await expect(outline(loaded).filter((each) => each.startsWith("picture"))).toHaveLength(1);
+  },
+});
+
+/** Copied and pasted on, in a Page of Loom's, a picture and a file stay what they are. In a callout their names stand. */
+export const PastedOn = meta.story({
+  ...pageWith(
+    docOf(
+      picture(2, "beans.jpg", { shown: "small", caption: beans }),
+      file(4, "Seed order.pdf"),
+      line("Here:"),
+    ),
+  ),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await pictures(canvas, 1);
+    const text = await textOf(canvas);
+    caretIn(within(text).getByText("Here:"), 5);
+    await userEvent.keyboard("{Escape}{Shift>}{ArrowUp}{ArrowUp}{/Shift}");
+    const data = new DataTransfer();
+    const event = { clipboardData: data, bubbles: true, cancelable: true };
+    await fireEvent(text, new ClipboardEvent("copy", event));
+    await expect(data.getData("text/plain")).toBe(`${beans}\n\nSeed order.pdf\n\nHere:`);
+    await userEvent.keyboard("{ArrowRight}");
+    caretIn(within(text).getByText("Here:"), 5);
+    await userEvent.keyboard("{Enter}");
+    await paste(canvas, data);
+    const both = [`picture beans.jpg 1600×1200 small: ${beans}`, "file Seed order.pdf", "Here:"];
+    await waitFor(() => expect(outline(loaded).filter(Boolean)).toEqual([...both, ...both]));
+    await userEvent.keyboard("{Enter}/callout{Enter}");
+    await paste(canvas, data);
+    await waitFor(() =>
+      expect(outline(loaded).join("\n")).toContain(`${beans}Seed order.pdfHere:`),
+    );
+  },
+});
+
+/** Files over the text: a line shows between which blocks they land. Beside it, a drop does nothing. */
+export const Dropped = meta.story({
+  ...pageWith(docOf(heading(1, "March"), line("Seeds are in."), line("The gate is stuck."))),
+  play: async ({ canvas, loaded }) => {
+    const text = await textOf(canvas);
+    const seeds = await within(text).findByText("Seeds are in.");
+    const dataTransfer = carrying([small("seeds.csv")]);
+    const { bottom, left } = seeds.getBoundingClientRect();
+    const at = { clientX: left + 40, clientY: bottom + 2 };
+    drag("dragover", seeds, dataTransfer, at);
+    const landing = text.parentElement!.querySelector("[data-slot=file-landing]")!;
+    await expect(landing).toBeVisible();
+    await expect(Math.abs(landing.getBoundingClientRect().top - bottom)).toBeLessThan(8);
+    drag("drop", seeds, dataTransfer, at);
+    await expect(landing).not.toBeVisible();
+    await becomes(loaded, "March", "Seeds are in.", "file seeds.csv", "The gate is stuck.");
+    // On the title: refused, so the browser doesn't leave Loom to show the file.
+    const title = canvas.getByRole("textbox", { name: "Page title" });
+    await expect(drag("drop", title, dataTransfer)).toBe(false);
+    await expect(outline(loaded)).toHaveLength(4);
+  },
+});
+
+/** While files are over the text: the line where they would land. */
+export const AboutToBeDropped = meta.story({
+  ...pageWith(docOf(heading(1, "March"), line("Seeds are in."), line("The gate is stuck."))),
+  play: async ({ canvas }) => {
+    const text = await textOf(canvas);
+    const seeds = await within(text).findByText("Seeds are in.");
+    const { bottom, left } = seeds.getBoundingClientRect();
+    const at = { clientX: left + 40, clientY: bottom + 2 };
+    drag("dragover", seeds, carrying([small("seeds.csv")]), at);
+    await expect(text.parentElement!.querySelector("[data-slot=file-landing]")).toBeVisible();
+  },
+});
+
+/** A file that is being made ready: a quiet line says so where it will stand. */
+export const BeingAdded = meta.story({
+  ...pageWith(bare),
+  play: async ({ canvas, userEvent }) => {
+    const seeds = small("seeds.csv");
+    seeds.arrayBuffer = () => new Promise(() => {});
+    await pickFor("file", [seeds], canvas, userEvent);
+    await waitFor(() => expect(canvas.getByText("Adding seeds.csv…")).toBeVisible());
+  },
+});
+
+/** While a large photo is made ready its place is held, and the person writes on. */
+export const StillBeingAdded = meta.story({
+  ...pageWith(bare),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    const seeds = small("seeds.csv");
+    const read = Promise.withResolvers<ArrayBuffer>();
+    seeds.arrayBuffer = () => read.promise;
+    await pickFor("file", [seeds], canvas, userEvent);
+    await waitFor(() => expect(canvas.getByText("Adding seeds.csv…")).toBeVisible());
+    caretIn(within(text).getByText("The gate needs a new hinge."), 0);
+    await userEvent.keyboard("Today: ");
+    read.resolve(new TextEncoder().encode("beans, peas, chard").buffer);
+    await becomes(loaded, "Today: The gate needs a new hinge.", "file seeds.csv", "");
+    await expect(canvas.queryByText("Adding seeds.csv…")).toBeNull();
+    // The caret stayed where the person writes.
+    await userEvent.keyboard("again: ");
+    await waitFor(() =>
+      expect(outline(loaded)[0]).toBe("Today: again: The gate needs a new hinge."),
+    );
+  },
+});
+
+/** Without a connection it stands in the Page all the same, says so, and goes once Loom is back. */
+export const SentOnceThereIsAConnection = meta.story({
+  ...pageWith(bare, (server) => {
+    server.isGone = true;
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = attachmentsOf(loaded);
+    useConnection.setState({ open: false });
+    await pickFor("file", [small("seeds.csv")], canvas, userEvent);
+    await expect(await canvas.findByText("Not sent yet")).toBeVisible();
+    await expect(server.arrived.size).toBe(0);
+    server.isGone = false;
+    useConnection.setState({ open: true });
+    await waitFor(() => expect(server.arrived.size).toBe(1));
+    await expect(await canvas.findByRole("link", { name: /seeds\.csv/ })).toBeVisible();
+  },
+});

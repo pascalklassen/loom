@@ -20,6 +20,18 @@ export const Secondary = meta.story({ args: { variant: "secondary" } });
 
 export const Outline = meta.story({ args: { variant: "outline", children: "Checkout" } });
 
+/** On a picture in a Page, whatever its colours are. */
+export const OnPicture = meta.story({
+  args: { variant: "on-picture", size: "icon-sm", "aria-label": "Delete", children: <Trash2 /> },
+  decorators: [
+    (Story) => (
+      <div className="w-40 bg-primary p-2 text-right">
+        <Story />
+      </div>
+    ),
+  ],
+});
+
 export const Ghost = meta.story({ args: { variant: "ghost", children: "Cancel" } });
 
 export const Destructive = meta.story({

@@ -382,6 +382,18 @@ no Save button and nothing that says "saved".
 - A callout is its icon, a button for another, beside its lines, on the soft
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.
+- A picture is a third of the text wide, two thirds, or all of it, and never
+  larger than it is. Its edges snap to these under a mouse; the menu has the
+  same three. Its one caption stands under it in secondary text and is its `alt`.
+  A click shows it large in a dialog.
+- A file is a line on the sidebar's tone: sign, name, size. A PDF opens in the
+  browser, anything else is saved.
+- Both stand in the text as soon as they are added. A line shows how far one is
+  sent once that takes over a second, and what waits for a connection says "Not
+  sent yet". One that is gone names itself: "kitchen.jpg is missing. No backup
+  has it."
+- When marked, they get a line in ink around them instead of the fill. "…" in
+  their corner opens their menu under touch and from the keyboard.
 - What is pasted keeps its shape and takes the Page's look. A Page never shows
   what lies on another website: a picture in what is pasted is a link to it
   (`pasted-html.ts`).

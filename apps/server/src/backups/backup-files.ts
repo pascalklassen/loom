@@ -2,13 +2,12 @@
 // database and in the person's folder. Each is opened and checked before it
 // gets its name, so a file with the name of a backup is a good one.
 
-import { createReadStream } from "node:fs";
 import { readdir, rm, stat } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { copyFileAtomic, fillFileAtomic, syncFile, tempPathPrefix } from "../atomic-file.ts";
+import { hashOfFile } from "../file-hash.ts";
 
 /** `loom-2026-12-28T08-15-00Z.db`: the time in UTC, without the colons Windows refuses. */
 const backupName = /^loom-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.db$/;
@@ -18,9 +17,17 @@ export const backupFilePatterns = ["loom-*.db", ".loom-*.db.*"] as const;
 
 /** The version of the tables in a backup: above this Loom's own, a newer one made it. */
 export function backupVersion(path: string): number {
+  return readBackupFile(
+    path,
+    (db) => (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version,
+  );
+}
+
+/** Reads something from a backup, which stays as it is. */
+export function readBackupFile<T>(path: string, read: (db: DatabaseSync) => T): T {
   const db = openBackupFile(path);
   try {
-    return (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+    return read(db);
   } finally {
     db.close();
   }
@@ -100,8 +107,7 @@ export async function copyBackupFile(from: string, folder: string): Promise<void
 
 /** Opens a backup and has SQLite check all of it. Throws `DamagedBackupError`. */
 export function checkBackupFile(path: string): void {
-  const db = openBackupFile(path);
-  try {
+  readBackupFile(path, (db) => {
     const found = db.prepare("PRAGMA integrity_check").all() as { integrity_check: string }[];
     if (found[0]?.integrity_check !== "ok") {
       const what = found.map((row) => row.integrity_check).join("; ");
@@ -110,9 +116,7 @@ export function checkBackupFile(path: string): void {
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'projects'").get()) {
       throw new DamagedBackupError("The copy holds nothing of Loom's.");
     }
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /** Removes backups from `folder`, and unfinished files of theirs a crash left behind. */
@@ -149,12 +153,6 @@ function standAlone(path: string): void {
 async function sameContent(a: string, b: string): Promise<boolean> {
   const [infoA, infoB] = await Promise.all([stat(a), stat(b).catch(() => null)]);
   if (infoA.size !== infoB?.size) return false;
-  const [hashA, hashB] = await Promise.all([hashOf(a), hashOf(b)]);
+  const [hashA, hashB] = await Promise.all([hashOfFile(a), hashOfFile(b)]);
   return hashA === hashB;
-}
-
-async function hashOf(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-  return hash.digest("hex");
 }

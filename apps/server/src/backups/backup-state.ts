@@ -19,6 +19,8 @@ const backupState = z.object({
   made: z.array(z.string()),
   /** The same for each folder that got copies, by its path. */
   copied: z.record(z.string(), z.array(z.string())),
+  /** When every Attachment was last read and compared with its name. */
+  checkedAt: z.number().default(0),
   /** When Loom last went back to a backup. */
   restoredAt: z.number().nullable().default(null),
   /** What came of it, until the person has seen it. */

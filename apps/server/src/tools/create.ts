@@ -11,7 +11,7 @@ import { answered, asTitle, inOneGo, part, type Done, type SessionTools } from "
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A quote whose first line starts with an emoji is a callout: “> 💡 …”. It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A quote whose first line starts with an emoji is a callout: “> 💡 …”. A picture or a file of a Page is a line of its own: copy it as read gave it; “small”, “medium” or “full” in a picture's is how wide it stands. It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: ({ pages: asked }) => {
       const done = inOneGo(tools, (pages) => {

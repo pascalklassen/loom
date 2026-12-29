@@ -37,7 +37,13 @@ export function useShownPassage(key: string, ready: boolean, root: () => Element
     const element = ready && words ? root() : null;
     if (!element || !words) return;
     unmark.current?.();
-    unmark.current = markPassage(element, words);
+    unmark.current = null;
+    const mark = () => {
+      if (element.isConnected) unmark.current = markPassage(element, words);
+    };
+    mark();
+    // A picture's caption or a file's name is drawn a moment after the text around it.
+    if (!unmark.current) requestAnimationFrame(mark);
     passageShown();
   }, [ready, words, root]);
   useEffect(() => () => unmark.current?.(), []);

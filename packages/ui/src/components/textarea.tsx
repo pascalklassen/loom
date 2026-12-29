@@ -16,6 +16,10 @@ const textareaVariants = cva(
         // where it stands. The caret says where the person is, so it takes no ring.
         title:
           "min-h-0 resize-none rounded-none border-0 p-0 font-page text-page-title text-strong focus-visible:ring-0 touch:min-h-11",
+        // A picture's caption in a Page (apps/web/src/pages/picture-view.tsx), as
+        // it stands there when it isn't typed.
+        caption:
+          "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground focus-visible:ring-0 md:text-row",
       },
     },
     defaultVariants: { variant: "default" },

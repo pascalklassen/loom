@@ -8,11 +8,13 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Image,
   Lightbulb,
   List,
   ListChecks,
   ListOrdered,
   Minus,
+  Paperclip,
   Table,
   TextQuote,
   Type,
@@ -40,7 +42,13 @@ export interface OwnKind extends Named {
   put: (schema: Schema) => Node;
 }
 
-export type BlockKind = LineKind | OwnKind;
+/** Made of files the person picks. */
+export interface PickedKind extends Named {
+  /** What the browser offers to pick, as for an `<input>`. */
+  accept: string;
+}
+
+export type BlockKind = LineKind | OwnKind | PickedKind;
 
 const textMade =
   (type: string, attrs?: Record<string, unknown>): Make =>
@@ -172,13 +180,18 @@ const ownKinds: readonly OwnKind[] = [
   },
 ];
 
+const pickedKinds: readonly PickedKind[] = [
+  { id: "picture", name: "Picture", sign: Image, words: "photo image", accept: "image/*" },
+  { id: "file", name: "File", sign: Paperclip, words: "attachment pdf upload", accept: "" },
+];
+
 /** What "Turn into" offers. */
 export const turnsInto = lineKinds;
 
 /** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
 export function kindsFor(words: string): BlockKind[] {
   const asked = words.trim().toLowerCase();
-  return [...lineKinds, ...ownKinds].filter(({ name, words: more }) =>
+  return [...lineKinds, ...pickedKinds, ...ownKinds].filter(({ name, words: more }) =>
     `${name} ${more}`
       .toLowerCase()
       .split(" ")

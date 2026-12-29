@@ -13,13 +13,17 @@ import {
 import { ListKeymap } from "@tiptap/extension-list";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { ReactNodeViewRenderer } from "@tiptap/react";
+import type { AttachmentServer } from "../attachments/attachment-server.ts";
+import { addingFiles } from "./adding-files.ts";
 import { arrivedTint } from "./arrived-tint.ts";
+import { AttachedFileView } from "./attached-file-view.tsx";
 import { BlockEditing } from "./block-editing.ts";
 import { CalloutView } from "./callout-view.tsx";
 import { Clipboard } from "./clipboard.ts";
 import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
+import { PictureView } from "./picture-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
 
 /**
@@ -54,12 +58,20 @@ const viewed =
   (block: AnyExtension): AnyExtension =>
     (block as Node).extend({ addNodeView: () => view });
 
+/** What is clicked in a picture or a file is its own: the block isn't marked by it. */
+const stopEvent = ({ event }: { event: Event }): boolean =>
+  !event.type.startsWith("drag") &&
+  event.type !== "drop" &&
+  (event.target as Element).closest?.("a, button, textarea, [data-edge]") != null;
+
 /** By the name of the block. */
 const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   taskItem: checklistItem,
   callout: viewed(ReactNodeViewRenderer(CalloutView, { className: "callout" })),
   codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
   table: viewed(tableView),
+  picture: viewed(ReactNodeViewRenderer(PictureView, { className: "picture", stopEvent })),
+  file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
 };
 
 /** The kinds of block as the editor draws them, and nothing that helps to write. */
@@ -69,7 +81,11 @@ export const drawnBlocks = (): Extensions => [
 ];
 
 /** For a copy of the Page at `version` that the server knows as `client`. */
-export function editorExtensions(version: number, client: string): Extensions {
+export function editorExtensions(
+  version: number,
+  client: string,
+  attachments: AttachmentServer,
+): Extensions {
   return [
     ...drawnBlocks(),
     // Takes back what was typed here alone: steps from elsewhere aren't its own.
@@ -77,6 +93,7 @@ export function editorExtensions(version: number, client: string): Extensions {
     ListKeymap,
     BlockEditing,
     Clipboard,
+    addingFiles(attachments),
     CodeEditing,
     TableEditing,
     Placeholder.configure({

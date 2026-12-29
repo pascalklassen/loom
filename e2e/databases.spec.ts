@@ -386,3 +386,80 @@ test("changing a Property loses nothing, whoever changes it", async ({ window })
   await expect(takes("Lay the path")).toHaveText("a day");
   await expect(takes("Mend the fence")).toHaveText("3.5");
 });
+
+test("a Database and a row go back to a Version, which asks first", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Database" }).click();
+  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await window.keyboard.type("Jobs");
+  await expect(treeRow(nav, "Jobs")).toBeVisible();
+  const jobs = new URL(window.url()).pathname;
+  const main = window.getByRole("main");
+  await main.getByRole("button", { name: "Add a Property" }).click();
+  await window.keyboard.type("Takes");
+  await window.getByRole("dialog").getByRole("button", { name: "Text" }).click();
+  const takes = main.getByRole("button", { name: /^Takes of Lay the path: / });
+  await main.getByRole("button", { name: "New row" }).click();
+  await window.keyboard.type("Lay the path");
+  await window.keyboard.press("Enter");
+  await takes.click();
+  await window.keyboard.type("a day");
+  await window.keyboard.press("Enter");
+  await expect(takes).toHaveText("a day");
+
+  // Claude makes a Number of it, which the person takes back.
+  await startChat(
+    window,
+    "Garden",
+    [
+      `loom read ${JSON.stringify({ page: jobs })}`,
+      `loom change_database ${JSON.stringify({
+        database: jobs,
+        change: [{ property: "Takes", type: "number", emptying: 1 }],
+      })}`,
+    ].join("\n"),
+  );
+  await window
+    .getByRole("group", { name: "Changed in this turn" })
+    .getByRole("button", { name: "Undo Page changes" })
+    .click();
+  await treeRow(nav, "Jobs").click();
+  await expect(takes).toHaveText("a day");
+
+  // Going back to Claude's Version empties what doesn't fit, as by hand: it asks.
+  const claudes = async (of: string) => {
+    await window.getByRole("button", { name: `More for ${of}`, exact: true }).click();
+    await window.getByRole("menuitem", { name: "History" }).click();
+    await window
+      .getByRole("complementary", { name: "History" })
+      .getByRole("button", { name: /M Claude/ })
+      .click();
+  };
+  await claudes("Jobs");
+  const old = main.getByRole("region", { name: "An old Version" });
+  await expect(old.getByRole("list", { name: "What changed" })).toContainText(
+    "Changed Takes to Number",
+  );
+  await old.getByRole("button", { name: "Restore this Version" }).click();
+  await expect(old).toContainText("1 of 1 value of Takes doesn't fit");
+  await old.getByRole("button", { name: "Restore anyway" }).click();
+  await expect(old).toBeHidden();
+  // Beside the history the rows are a list, which has only the values there are.
+  await expect(main.getByRole("link", { name: "Lay the path" })).toBeVisible();
+  await expect(main.getByText("a day", { exact: true })).toBeHidden();
+  await window.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(main.getByText("a day", { exact: true })).toBeVisible();
+
+  // The row's own history has its value, too.
+  await main.getByRole("link", { name: "Lay the path" }).click();
+  await claudes("Lay the path");
+  await expect(old.getByText("a day", { exact: true })).toHaveRole("deletion");
+  await old.getByRole("button", { name: "Restore this Version" }).click();
+  await expect(takes).toHaveText("Empty");
+  await window.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(takes).toHaveText("a day");
+});

@@ -1071,6 +1071,12 @@ export const NotSentAfterAReload = meta.story({
     for (const mark of canvas.getAllByText("Not sent yet")) {
       await expect(mark.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight);
     }
+    // The picture's stays within it, however small it is, and clear of its menu.
+    const figure = canvas.getByRole("figure");
+    const mark = within(figure).getByRole("status").getBoundingClientRect();
+    await expect(mark.right).toBeLessThanOrEqual(figure.getBoundingClientRect().right);
+    const menu = within(figure).getByRole("button", { name: "More for gate.jpg" });
+    await expect(mark.top).toBeGreaterThanOrEqual(menu.getBoundingClientRect().bottom);
     stop();
   },
 });

@@ -19,7 +19,15 @@ import {
   type RowValues,
   type ViewSettings,
 } from "@loom/contract";
-import { conditionsOf, propertiesOf, rowsOf, shownIn, viewsOf } from "@loom/databases";
+import {
+  columnsFrom,
+  columnsOf,
+  conditionsOf,
+  propertiesOf,
+  rowsOf,
+  toldIn,
+  viewsOf,
+} from "@loom/databases";
 import {
   attachmentOf,
   fileLinksIn,
@@ -205,6 +213,7 @@ const spreadsheet = (setup: DatabaseSetup, rows: readonly Row[], pageOf: PageOf)
 /**
  * A View as the table of the rows it shows, in its order, whichever way it shows them in
  * Loom: a Database's own, or one in the text of `page`, which a filter by “this Page” means.
+ * A board goes column by column, also those that are folded.
  */
 function viewWritten(
   view: ViewSettings,
@@ -226,10 +235,14 @@ function viewWritten(
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
     return lineOf(isFiltered ? "No row fits this filter." : "No rows.");
   }
-  const shown = shownIn(setup, view);
+  const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
+  const inOrder = by
+    ? columnsOf(fitting, { by, valuesOf: valuesOfRow }).flatMap((column) => column.rows)
+    : fitting;
+  const shown = toldIn(setup, view);
   return tableOf(
     ["Title", ...shown.map(({ name }) => name)],
-    fitting.map(({ id }) => [
+    inOrder.map(({ id }) => [
       [pageOf(id)],
       ...shown.map((property) => valueToRead(property, valuesOfRow(id), pageOf)),
     ]),

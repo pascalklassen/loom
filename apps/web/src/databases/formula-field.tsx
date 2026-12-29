@@ -8,10 +8,12 @@ import { typeGiven, valueInWords, type Gives } from "@loom/databases";
 import type { Formula, Suggestion, Suggestions } from "@loom/formula";
 import { Button } from "@loom/ui/components/button";
 import { MarkedTextarea } from "@loom/ui/components/textarea";
+import { cn } from "@loom/ui/lib/class-names";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Fragment,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -24,6 +26,8 @@ import { usePageNames } from "../pages/linked.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import { useToday, type OpenDatabase } from "./database-query.ts";
+
+const presses = ["pointerdown", "pointerup", "pointercancel"] as const;
 
 /** Asked before what is in a panel goes: whether it may. */
 export type Guard = (by: "esc" | "leaving") => boolean;
@@ -38,6 +42,7 @@ export function FormulaField({
   withheld = false,
   guard,
   save,
+  drop,
 }: {
   databaseId: string;
   database: OpenDatabase;
@@ -52,6 +57,8 @@ export function FormulaField({
   withheld?: boolean;
   guard: RefObject<Guard | null>;
   save: (formula: Formula, by: "save" | "leaving") => void;
+  /** What Cancel does with a new one. One that is there is what it was again. */
+  drop?: () => void;
 }) {
   const own = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -76,6 +83,23 @@ export function FormulaField({
     setCaret(next);
     setAt(0);
   };
+  const isPressing = useRef(false);
+  useEffect(() => {
+    const press = ({ type }: PointerEvent) => (isPressing.current = type === "pointerdown");
+    for (const type of presses) window.addEventListener(type, press, true);
+    return () => {
+      for (const type of presses) window.removeEventListener(type, press, true);
+    };
+  }, []);
+  /** Without the field nothing is suggested, but what is being pressed stays under the pointer. */
+  const onBlur = () => {
+    const over = () =>
+      setTimeout(() => {
+        if (document.activeElement !== field.current) suggestFrom(null);
+      });
+    if (isPressing.current) window.addEventListener("pointerup", over, { once: true });
+    else over();
+  };
   /** Where the caret goes once a suggestion stands in the line. */
   const placed = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -95,7 +119,8 @@ export function FormulaField({
         save(ready, "leaving");
         return true;
       }
-      // What is wrong says so; a thumb gets no keyboard for it.
+      // What is wrong says so, in place of what is suggested; a thumb gets no keyboard for it.
+      suggestFrom(null);
       if (!withheld && !touchSized()) field.current?.focus();
       return false;
     };
@@ -155,7 +180,7 @@ export function FormulaField({
           suggestFrom(target.selectionStart);
         }}
         onClick={({ currentTarget }) => suggestFrom(currentTarget.selectionStart)}
-        onBlur={() => suggestFrom(null)}
+        onBlur={onBlur}
         onKeyDown={onKeyDown}
       />
       {items.length > 0 && (
@@ -180,15 +205,18 @@ export function FormulaField({
           ) : call ? (
             <Signature call={call} />
           ) : (
+            line.trim() === "" &&
+            items.length === 0 &&
             "Names of Properties go in [ ]. Type a letter for suggestions."
           )}
         </p>
         {wrong?.deleted && <Restore id={wrong.deleted.property ?? wrong.deleted.database} />}
-        {isChanged && wrong && kept && (
+        {isChanged && (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => {
+              if (drop) return drop();
               onTyped(null);
               if (!touchSized()) field.current?.focus();
             }}
@@ -239,12 +267,25 @@ function SuggestionList({
           id={`${id}${index}`}
           role="option"
           aria-selected={index === at}
-          className="flex min-h-row cursor-default items-center gap-3 rounded-lg px-2 aria-selected:chosen-row"
+          className={cn(
+            "flex min-h-row cursor-default rounded-lg px-2 aria-selected:chosen-row",
+            // What a function does is a sentence, which has a line of its own.
+            item.is === "function" ? "flex-col justify-center py-1" : "items-center gap-3",
+          )}
           onMouseMove={() => index !== at && onPoint(index)}
           onClick={() => onPick(item)}
         >
-          <span className="max-w-3/5 shrink-0 truncate">{item.name}</span>
-          <span className="ml-auto truncate text-xs text-muted-foreground">{item.about}</span>
+          <span className={cn("truncate", item.is !== "function" && "max-w-3/5 shrink-0")}>
+            {item.name}
+          </span>
+          <span
+            className={cn(
+              "text-xs text-muted-foreground",
+              item.is !== "function" && "ml-auto truncate",
+            )}
+          >
+            {item.about}
+          </span>
         </div>
       ))}
     </div>

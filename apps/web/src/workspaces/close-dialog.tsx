@@ -1,5 +1,5 @@
 // Closing a Workspace asks first: its change doesn't land and its Worktree goes,
-// and with it whatever isn't committed yet, which the question names.
+// and with it whatever isn't committed yet or isn't even saved, which the question names.
 
 import { midTurn, type GitStatus, type Session, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -14,37 +14,19 @@ import {
 } from "@loom/ui/components/dialog";
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { useState } from "react";
+import { useDraftPaths } from "../files/drafts.ts";
 import { useReadableGitStatus } from "../git/git-query.ts";
 import { orpc } from "../rpc/client.ts";
+import { UncommittedFiles, UnsavedFiles } from "./lost-files.tsx";
 import { useAskedFor } from "./workspace-commands.ts";
 import { refusalOf } from "./workspace-refusal.ts";
-
-const namesShown = 3;
 
 /** The files that hold uncommitted changes. */
 function uncommittedOf(status: GitStatus | undefined): string[] {
   if (!status) return [];
   const files = [...status.staged, ...status.unstaged, ...status.conflicted];
   return [...new Set(files.map(({ path }) => path))];
-}
-
-/** What closing would lose, in words, naming the first few files. */
-function Loss({ files }: { files: readonly string[] }) {
-  if (files.length === 0) return "Changes that aren't committed would be lost.";
-  return (
-    <>
-      {files.length === 1 ? "1 file isn't" : `${files.length} files aren't`} committed, and would be
-      lost:{" "}
-      {files.slice(0, namesShown).map((path, index) => (
-        <Fragment key={path}>
-          {index > 0 && ", "}
-          <span className="font-mono text-code">{path}</span>
-        </Fragment>
-      ))}
-      {files.length > namesShown && ` and ${files.length - namesShown} more`}.
-    </>
-  );
 }
 
 /** On the Workspace's page; it opens when a button, a menu or Search asks for it. */
@@ -59,7 +41,9 @@ export function CloseDialog({
   // The server found uncommitted changes this page doesn't know of.
   const [refused, setRefused] = useState(false);
   const uncommitted = uncommittedOf(useReadableGitStatus(workspace.id).data);
-  const loses = refused || uncommitted.length > 0;
+  const discards = refused || uncommitted.length > 0;
+  const unsaved = useDraftPaths(workspace.id);
+  const loses = discards || unsaved.length > 0;
   const close = useMutation({
     ...orpc.workspace.close.mutationOptions(),
     onSuccess: () => setOpen(false),
@@ -88,9 +72,10 @@ export function CloseDialog({
           </DialogDescription>
         </DialogHeader>
         {loses && (
-          <p role="alert" className="wrap-anywhere text-destructive">
-            <Loss files={uncommitted} />
-          </p>
+          <div role="alert" className="flex flex-col gap-2 wrap-anywhere text-destructive">
+            {discards && <UncommittedFiles files={uncommitted} />}
+            {unsaved.length > 0 && <UnsavedFiles files={unsaved} />}
+          </div>
         )}
         <DialogFooter>
           <DialogClose asChild>
@@ -101,7 +86,7 @@ export function CloseDialog({
             variant="destructive"
             disabled={close.isPending}
             onClick={() =>
-              close.mutate({ workspaceId: workspace.id, ...(loses ? { discard: true } : {}) })
+              close.mutate({ workspaceId: workspace.id, ...(discards ? { discard: true } : {}) })
             }
           >
             {close.isPending ? "Closing…" : loses ? "Discard and close" : "Close Workspace"}

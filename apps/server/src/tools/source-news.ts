@@ -5,8 +5,9 @@
 // For each such chat Loom keeps what its agent knows of the Page: as it read it last,
 // or was told since, with the changes it made itself. News is whatever Read would say
 // otherwise now. So what comes from anyone else counts, an Undo and a Version that was
-// brought back too, and what was changed back is none. It is kept in the database, so
-// it holds through a restart.
+// brought back too, and what was changed back is none; but a status Loom moved as the
+// Workspace started or landed isn't. It is kept in the database, so it holds through a
+// restart.
 
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Node } from "@tiptap/pm/model";
@@ -181,13 +182,19 @@ export class SourceNews {
   #onChanged({ page, edit, by, textBefore }: PageChanged): void {
     for (const [sessionId, known] of this.#known) {
       if (known.pageId !== page.id) continue;
-      if (by.kind === "session" && by.sessionId === sessionId) {
+      if (this.#options.sourceOf(sessionId) !== page.id) {
+        this.#look(sessionId);
+        continue;
+      }
+      const isOwn = by.kind === "session" && by.sessionId === sessionId;
+      // A status Loom moves only says what becomes of the Workspace itself.
+      if (edit.type === "value" && (isOwn || by.kind === "loom")) {
+        const { [edit.property]: _, ...others } = known.values;
+        const values = edit.value === null ? others : { ...others, [edit.property]: edit.value };
+        this.#learn(sessionId, { ...known, values });
+      }
+      if (isOwn) {
         if (edit.type === "title") this.#learn(sessionId, { ...known, title: edit.title });
-        if (edit.type === "value") {
-          const { [edit.property]: _, ...others } = known.values;
-          const values = edit.value === null ? others : { ...others, [edit.property]: edit.value };
-          this.#learn(sessionId, { ...known, values });
-        }
         if (edit.type === "steps" && textBefore) {
           const steps = edit.steps.map((step) => Step.fromJSON(pageSchema, step));
           this.#learn(sessionId, { ...known, text: withOwn(known.text, textBefore, steps) });
@@ -204,10 +211,18 @@ export class SourceNews {
     this.#looking.set(sessionId, timer);
   }
 
-  /** Works out whether there is news, and says so where that is new. */
+  /**
+   * Works out whether there is news, and says so where that is new. A chat whose Workspace
+   * ended, or that is gone for good, knows nothing any more.
+   */
   #look(sessionId: string): void {
     clearTimeout(this.#looking.get(sessionId));
     this.#looking.delete(sessionId);
+    const known = this.#known.get(sessionId);
+    if (known && this.#options.sourceOf(sessionId) !== known.pageId) {
+      this.#known.delete(sessionId);
+      this.#reading.delete(sessionId);
+    }
     const isThere = this.#hasNews(sessionId);
     if (isThere === this.#there.has(sessionId)) return;
     if (isThere) this.#there.add(sessionId);

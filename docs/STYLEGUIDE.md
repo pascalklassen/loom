@@ -551,7 +551,9 @@ no Save button and nothing that says "saved".
   beans.jpg"). It says whether the Page was deleted, or Loom went back to a backup since.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
   Version. One of Claude's names its chat, a link to it with a chat's sign; "Claude and you" is a turn
-  the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
+  the person typed in too. One of Loom's says what it did, in the name the status had
+  ("Moved to Done", "Moved back to To do"), and names the Workspace with its sign, a link
+  to it. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
 - Ask Claude (`page-chat.ts`) is in its top bar, over selected words, in the grip's
   menu, and under the first line of a Page without text as "Ask Claude to write

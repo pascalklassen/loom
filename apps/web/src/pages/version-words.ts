@@ -1,6 +1,6 @@
 // A Version in words: who made it, when, and why.
 
-import type { PageAuthor, PageVersion, Session } from "@loom/contract";
+import type { PageAuthor, PageVersion, Session, Workspace } from "@loom/contract";
 import { dayInWords, timeInWords } from "../day-words.ts";
 import { capitalized } from "../words.ts";
 
@@ -50,3 +50,10 @@ export function chatOf(
   const from = by.kind === "session" ? by : reason?.type === "undid" ? reason : undefined;
   return from && sessions?.find(({ id }) => id === from.sessionId);
 }
+
+/** The Workspace Loom made it for, if that is still there. */
+export const workspaceOf = (
+  { reason }: PageVersion,
+  workspaces: readonly Workspace[] | undefined,
+): Workspace | undefined =>
+  reason?.type === "did" ? workspaces?.find(({ id }) => id === reason.workspaceId) : undefined;

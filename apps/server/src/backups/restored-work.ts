@@ -21,7 +21,8 @@ export interface WorktreeOnDisk {
 /**
  * Closes each Workspace whose Worktree is gone, and makes the others' ready
  * whatever was happening to them when the backup was made. Returns how many
- * Workspaces it closed.
+ * Workspaces it closed. The Tasks they were started from go back once Loom starts
+ * on it (`Workspaces.recover`).
  */
 export async function settleWorkspaces(db: Database, now: number): Promise<number> {
   const rows = db.all<{ id: string; path: string; branch: string; repository: string | null }>(

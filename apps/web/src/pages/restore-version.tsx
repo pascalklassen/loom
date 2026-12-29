@@ -93,8 +93,8 @@ export function AskToRestore({
       ))}
       <p>
         {asks.length === 1
-          ? "The column as it is now goes to the Trash with all its values."
-          : "The columns as they are now go to the Trash with all their values."}
+          ? "The Property as it is now goes to the Trash with all its values."
+          : "The Properties as they are now go to the Trash with all their values."}
       </p>
     </AskFirst>
   );

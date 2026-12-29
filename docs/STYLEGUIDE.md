@@ -695,7 +695,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   A type with something to set up goes on to that once it is made.
 - Another type counts at once when every value fits. When some don't, a filled group under
   the type says how many, with an example, and what becomes of them; it takes the focus,
-  and "Change to Number" is what goes on. The old column is then in the Trash whole, as
+  and "Change to Number" is what goes on. The old Property is then in the Trash whole, as
   "Takes (Text)". A type it can't have stays in the menu, faint, with the reason.
 - A row that is moved where some of its Properties aren't says so in a toast that names
   them and holds Undo. It doesn't ask before.
@@ -708,8 +708,8 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   its "…" says why.
 - A limit that doesn't fit isn't set, and the reason right under it says how many rows
   are in the way.
-- A Number has a look (plain, percent or a currency) and its decimals, for the whole
-  column. What the person types is read in that look: 15 is 15% under percent.
+- A Number has a look (plain, percent or a currency) and its decimals, for all
+  its values. What the person types is read in that look: 15 is 15% under percent.
 - A Formula's `Panel` is wider and has its line, typed in the code's font
   (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
   Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it

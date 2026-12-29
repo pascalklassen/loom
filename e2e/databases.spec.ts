@@ -361,7 +361,7 @@ test("changing a Property loses nothing, whoever changes it", async ({ window })
   await expect(takes("Mend the fence")).toHaveText("3.5");
   await expect(takes("Lay the path")).toHaveAccessibleName("Takes of Lay the path: empty");
 
-  // The old column is in the Trash whole, and comes back beside the new one.
+  // The old Property is in the Trash whole, and comes back beside the new one.
   await nav.getByRole("link", { name: "Trash" }).click();
   await expect(main.getByRole("listitem")).toContainText("Property of Jobs, with 2 values");
   await main.getByRole("button", { name: "Restore Takes (Text)" }).click();

@@ -313,7 +313,7 @@ export function restoreValues(
     if (value === null && property.type === "status" && !isTemplate(page)) continue;
     const back =
       value === null ? { value, whole: true } : backIn(db, page, was, property, value, today);
-    const taken = isTakenDay(db, parentId, property.id, back.value, pageId);
+    const taken = isTakenDay(db, page, property.id, back.value);
     if (!back.whole || taken) leave(property.name);
     if (taken) continue;
     if (back.whole || back.value !== null) pages.setValue(pageId, property.id, back.value);

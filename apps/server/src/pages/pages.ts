@@ -602,6 +602,7 @@ export class Pages {
   startFrom(pageId: string, templateId: string, by: ChangedBy): { changes: number[] } {
     return this.#change((change, _tx, make, made) => {
       const row = this.#row(pageId);
+      const page = fromRow(row);
       const text = this.#docOf(row);
       if (row.database || !isEmpty(text)) {
         throw new PageError("conflict", "This Page isn't empty any more.");
@@ -624,13 +625,12 @@ export class Pages {
         for (const property of around ? propertiesOf(around) : []) {
           const value = this.#along(property, property, copied[property.id] ?? null);
           if (value === null || held[property.id] !== undefined) continue;
-          if (isTakenDay(this.#db, row.parent_id, property.id, value, pageId)) continue;
+          if (isTakenDay(this.#db, page, property.id, value)) continue;
           change(pageId, { type: "value", property: property.id, value }, by);
         }
       }
-      const place = fromRow(row);
       for (const each of inside) {
-        const { doc: says, ...rest } = insideCopy(each, place);
+        const { doc: says, ...rest } = insideCopy(each, page);
         make({ ...rest, doc: readPage(says) }, by);
       }
       return { changes: idsOfChanges(made) };
@@ -748,7 +748,7 @@ export class Pages {
       const held = kept.get(property.id) ?? null;
       const now = refittedIn(page, property, held, today);
       // A day whose daily note was made meanwhile keeps that one.
-      const value = isTakenDay(this.#db, databaseId, property.id, now, pageId) ? null : now;
+      const value = isTakenDay(this.#db, page, property.id, now) ? null : now;
       if (!sameValue(held, value)) change(pageId, settling(property, value));
     }
   }
@@ -867,12 +867,14 @@ export class Pages {
    * the names of the Properties whose values have no place where it is now.
    */
   #moveRow(pageId: string, to: PageTarget, change: Settling): string[] {
-    const { parent_id: from } = this.#row(pageId);
+    const row = this.#row(pageId);
+    const { parent_id: from } = row;
     const place = this.#placeOf(to);
     const left: string[] = [];
     const setup = from !== null && from !== place.parentId ? setupOf(this.#db, from) : null;
     if (setup) {
       const there = place.parentId === null ? null : setupOf(this.#db, place.parentId);
+      const moved = { ...fromRow(row), ...place };
       const kept = valuesKept(this.#db, pageId);
       for (const property of propertiesOf(setup)) {
         const same =
@@ -883,7 +885,7 @@ export class Pages {
           );
         const held = kept.get(property.id) ?? null;
         const along = same ? this.#along(property, same, held) : null;
-        const taken = same && isTakenDay(this.#db, place.parentId, same.id, along, pageId);
+        const taken = same && isTakenDay(this.#db, moved, same.id, along);
         const value = taken ? null : along;
         const all = Array.isArray(held) ? listIn(value).length === held.length : value !== null;
         if (held !== null && !all) left.push(property.name);
@@ -1240,12 +1242,12 @@ export class Pages {
     const around = place.parentId === null ? null : setupOf(this.#db, place.parentId);
     for (const property of around ? propertiesOf(around) : []) {
       const value = this.#along(property, property, copied[property.id] ?? null);
-      const taken = isTakenDay(this.#db, place.parentId, property.id, value);
+      const taken = isTakenDay(this.#db, page, property.id, value);
       if (value !== null && !taken) held[property.id] = value;
     }
     for (const [property, given] of Object.entries(values ?? {})) {
       const value = this.#valueFor(page, property, given, held[property]);
-      refuseTakenDay(this.#db, place.parentId, property, value);
+      refuseTakenDay(this.#db, page, property, value);
       if (value === null) delete held[property];
       else held[property] = value;
     }
@@ -1758,7 +1760,7 @@ export class Pages {
         break;
       case "value": {
         const { property, value } = edit;
-        refuseTakenDay(tx, page.parentId, property, value, pageId);
+        refuseTakenDay(tx, page, property, value);
         kept = { ...edit, before: valueOf(tx, pageId, property) };
         putValue(tx, pageId, property, value);
         break;

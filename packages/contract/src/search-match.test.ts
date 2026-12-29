@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import {
   excerptOf,
   fold,
+  holdsEvery,
   marksIn,
   matchName,
   passageIn,
@@ -51,6 +52,17 @@ test.each([
   ["Nothing here", "übergabe", "Nothing here"],
 ])("in “%s”, “%s” marks %s", (text, typed, marked) => {
   expect(bracketed(text, marksIn(text, searchWords(typed)))).toBe(marked);
+});
+
+test.each([
+  ["Café\nGarden", "cafe", true],
+  ["Café\nGarden", "garden CAF", true],
+  ["Café\nGarden", "cafe shed", false],
+  // A slip is none of the words.
+  ["Garden", "gadren", false],
+  ["Garden", " ", true],
+])("“%s” holds every word of “%s”: %s", (text, typed, holds) => {
+  expect(holdsEvery(text, searchWords(typed))).toBe(holds);
 });
 
 test.each([

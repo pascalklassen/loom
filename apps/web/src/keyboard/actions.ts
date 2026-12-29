@@ -713,6 +713,18 @@ export const actions: readonly Action[] = [
     },
   },
   {
+    id: "database.new",
+    title: "New Database",
+    group: "New",
+    keywords: ["table", "rows", "list", "tasks"],
+    shortcuts: everywhere(),
+    available: ({ router }) => pagePlaceHere(router) !== null,
+    run: ({ router }) => {
+      const place = pagePlaceHere(router);
+      if (place) void newPage(router, place, { database: true });
+    },
+  },
+  {
     id: "thread.new",
     title: "New chat",
     group: "New",

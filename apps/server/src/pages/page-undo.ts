@@ -8,6 +8,7 @@ import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
 import type { LeftAlone, PageEdit } from "@loom/contract";
 import { takenBack, type WrittenRun } from "@loom/pages";
+import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
 
 /** A Page from one of its changes on. */
@@ -24,27 +25,71 @@ export interface PageTakenBack {
   left: LeftAlone[];
 }
 
-/** `nameOf` says what a link to a Page shows, to name what is left. */
-export function pageTakenBack(
-  { text, changes }: PageSince,
-  nameOf: (pageId: string) => string,
-): PageTakenBack {
+/** What else has to be known to take back what was done to a Page, and to name what is left. */
+export interface AboutPage {
+  /** What a link to a Page shows, by that Page's id. */
+  titleOf: (pageId: string) => string;
+  /** What a Property is called now, by its id. */
+  nameOf: (propertyId: string) => string;
+  /** The ids of the Properties it has as a Database. */
+  properties: () => string[];
+  /** Whether anyone else gave a row its value for this Property. */
+  othersFilledIn: (propertyId: string) => boolean;
+}
+
+export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): PageTakenBack {
   const did: PageTakenBack = { edits: [], move: null, left: [] };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {
-      const { steps, left } = takenBack(text, runsOf(text, changes), nameOf);
+      const { steps, left } = takenBack(text, runsOf(text, changes), about.titleOf);
       if (steps.length > 0) did.edits.push({ type: "steps", steps });
       did.left.push(...left.map((words) => ({ what: "text", words }) as const));
     } else did.left.push({ what: "text", words: "" });
   }
-  for (const all of valuesIn(changes).values()) {
+  /** The Properties that go again: what they are called goes with them. */
+  const goes = new Set<string>();
+  const values = [...valuesIn(changes)];
+  const isList = ([key]: (typeof values)[number]) => key.endsWith(":shown");
+  for (const [, all] of values.filter((each) => !isList(each))) {
     const back = valueBack(all);
-    if (back === "left") did.left.push(all[0]!.left);
-    else if (back?.type === "moved") did.move = back;
-    else if (back) did.edits.push(back);
+    if (back === null) continue;
+    if (back === "left") did.left.push(leftOf(all[0]!.back, about));
+    else if (back.type === "moved") did.move = back;
+    else {
+      did.edits.push(back);
+      if (back.type === "setup" && back.of === "property" && takesAway(back)) goes.add(back.id);
+    }
+  }
+  const stays = new Set<string>();
+  for (const id of goes) {
+    const renamed = changes.some(
+      ({ edit, ours }) => !ours && edit.type === "setup" && edit.id === id,
+    );
+    if (!renamed && !about.othersFilledIn(id)) continue;
+    did.edits = did.edits.filter((edit) => !(edit.type === "setup" && edit.id === id));
+    did.left = did.left.filter(
+      (each) => each.what !== "name" || each.property !== about.nameOf(id),
+    );
+    did.left.push({ what: "property", property: about.nameOf(id) });
+    goes.delete(id);
+    stays.add(id);
+  }
+  for (const [, all] of values.filter(isList)) {
+    const back = shownBack(all, stays);
+    if (back) did.edits.push(back);
+  }
+  const plainAgain = did.edits.find(
+    (edit) => edit.type === "setup" && edit.of === "database" && takesAway(edit),
+  );
+  if (plainAgain && about.properties().some((id) => !goes.has(id))) {
+    did.edits = did.edits.filter((edit) => edit !== plainAgain);
+    did.left.push({ what: "database" });
   }
   return did;
 }
+
+const takesAway = (edit: Edit) =>
+  edit.type === "setup" && edit.field === "there" && edit.to === null;
 
 /** Whether anyone else changed what the Page says: it isn't the turns' alone any more. */
 export function othersWrote({ text, changes }: PageSince): boolean {
@@ -85,44 +130,86 @@ interface ValueChange {
   is: string;
   /** What gives the Page the value from before it again. */
   back: Exclude<Edit, { type: "steps" }>;
-  /** How it is named when it stays. */
-  left: LeftAlone;
 }
 
 /**
- * What a change did to one of the values a Page has beside its text; null for the text.
- * A new kind of value (a Property's, #87) is one more case, with a key for each of
- * them, and is undone, done again and left alone like the others.
+ * Which part of a Page a change was to: "text", or one of the values it has
+ * beside its text, each of which is undone, done again and left alone by itself.
  */
-function valueIn(edit: PageEdit): (Omit<ValueChange, "ours"> & { key: string }) | null {
+export function partOf(edit: PageEdit): string {
+  switch (edit.type) {
+    case "made":
+    case "steps":
+      return "text";
+    case "title":
+    case "icon":
+      return edit.type;
+    case "moved":
+      return "place";
+    case "value":
+      return `value:${edit.property}`;
+    case "setup":
+      return `${edit.of}:${edit.id}:${edit.field}`;
+  }
+}
+
+/** What a change did to one of the values a Page has beside its text; null for the text. */
+function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
   switch (edit.type) {
     case "title":
       return {
-        key: "title",
         was: edit.before,
         is: edit.title,
         back: { type: "title", title: edit.before },
-        left: { what: "title" },
       };
     case "icon":
       return {
-        key: "icon",
         was: edit.before ?? "",
         is: edit.icon ?? "",
         back: { type: "icon", icon: edit.before },
-        left: { what: "icon" },
       };
     case "moved":
       return {
-        key: "place",
         was: JSON.stringify(edit.before),
         is: JSON.stringify(edit.to),
         back: { type: "moved", to: { at: edit.before } },
-        left: { what: "place" },
       };
+    case "value":
+      return {
+        was: JSON.stringify(edit.before),
+        is: JSON.stringify(edit.value),
+        back: { type: "value", property: edit.property, value: edit.before },
+      };
+    case "setup": {
+      // Of a thing that came or went, only whether it is there.
+      const word = (value: unknown) =>
+        edit.field === "there" ? String(value !== null) : JSON.stringify(value);
+      const { before, ...setting } = edit;
+      return {
+        was: word(before),
+        is: word(edit.to),
+        back: { ...setting, to: before } as SetupChange,
+      };
+    }
     case "made":
     case "steps":
       return null;
+  }
+}
+
+/** How something is named that stays as it is. */
+function leftOf(back: ValueChange["back"], { nameOf }: AboutPage): LeftAlone {
+  switch (back.type) {
+    case "title":
+    case "icon":
+      return { what: back.type };
+    case "moved":
+      return { what: "place" };
+    case "value":
+      return { what: "value", property: nameOf(back.property) };
+    case "setup":
+      if (back.of !== "property") return { what: "database" };
+      return { what: back.field === "name" ? "name" : "property", property: nameOf(back.id) };
   }
 }
 
@@ -130,7 +217,9 @@ function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {
   const values = new Map<string, ValueChange[]>();
   for (const { edit, ours } of changes) {
     const value = valueIn(edit);
-    if (value) values.set(value.key, [...(values.get(value.key) ?? []), { ...value, ours }]);
+    if (!value) continue;
+    const key = partOf(edit);
+    values.set(key, [...(values.get(key) ?? []), { ...value, ours }]);
   }
   return values;
 }
@@ -152,3 +241,31 @@ function valueBack(all: readonly ValueChange[]): ValueChange["back"] | "left" | 
   if (!first || !last || !now || first.was === last.is || first.was === now.is) return null;
   return now === last || now.is === last.is ? first.back : "left";
 }
+
+/**
+ * What a View shows is a list, and its parts are taken back one by one: what the
+ * turns put in goes, what they took out comes back where it was, and what others
+ * did to the rest stays. So do those that aren't taken back themselves.
+ */
+function shownBack(
+  all: readonly ValueChange[],
+  stays: ReadonlySet<string>,
+): ValueChange["back"] | null {
+  let now = listIn(all.at(-1)!.is);
+  for (const change of all.filter(({ ours }) => ours).toReversed()) {
+    const [was, is] = [listIn(change.was), listIn(change.is)];
+    now =
+      now.join() === is.join() && !is.some((id) => stays.has(id))
+        ? was
+        : now.filter((id) => was.includes(id) || !is.includes(id) || stays.has(id));
+    for (const id of was) {
+      if (now.includes(id) || is.includes(id)) continue;
+      const before = was.slice(0, was.indexOf(id)).findLast((each) => now.includes(each));
+      now = now.toSpliced(before === undefined ? 0 : now.indexOf(before) + 1, 0, id);
+    }
+  }
+  if (now.join() === listIn(all.at(-1)!.is).join()) return null;
+  return { ...all[0]!.back, to: now } as SetupChange;
+}
+
+const listIn = (json: string) => JSON.parse(json) as string[];

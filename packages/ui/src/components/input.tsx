@@ -17,6 +17,12 @@ const inputVariants = cva(
         // The first Project's name (apps/web/src/projects/new-project-form.tsx),
         // the one thing an empty Loom asks.
         large: "h-11 px-3.5 md:text-base",
+        // A row's value or title, typed where it stands in a table, a list or on the
+        // row's page (apps/web/src/databases): it lies on the row it covers.
+        inPlace: "h-7.5 bg-popover px-2 shadow-float",
+        // The same for a number (values/typed-value.tsx), which stays where it stood:
+        // at its column's end in a table.
+        numberInPlace: "h-7.5 bg-popover px-2 tabular-nums shadow-float in-[td]:text-end",
       },
     },
     defaultVariants: { variant: "default" },

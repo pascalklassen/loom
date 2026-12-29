@@ -1,4 +1,4 @@
-// A Project's Pages on its own page: every one, however deep, and those of its
+// A Project's Pages on its own page: every one but rows, however deep, and those of its
 // Workspaces, also closed ones, which have no place in the tree. The one that
 // changed last is on top. It is there while empty too, with the way to a first one.
 
@@ -13,13 +13,13 @@ import { PageRow, PageRows } from "../shell/page-rows.tsx";
 import { PageSection } from "../shell/page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { PageIcon } from "./page-icon.tsx";
-import { newPage, usePages } from "./pages-query.ts";
+import { newPage, usePages, withoutRows } from "./pages-query.ts";
 
 export function PagesSection({ projectId }: { projectId: string }) {
   const workspaces = useQuery(workspacesQuery).data ?? [];
   const all = usePages();
   if (!all) return null;
-  const pages = all
+  const pages = withoutRows(all)
     .filter((page) => page.projectId === projectId)
     .toSorted((a, b) => b.updatedAt - a.updatedAt);
   return (
@@ -29,7 +29,7 @@ export function PagesSection({ projectId }: { projectId: string }) {
           {pages.map((page) => (
             <PageRow
               key={page.id}
-              icon={<PageIcon icon={page.icon} />}
+              icon={<PageIcon {...page} />}
               title={pageTitle(page)}
               link={pageLink(page)}
               where={[

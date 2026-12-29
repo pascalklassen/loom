@@ -11,12 +11,14 @@ import type { Schema } from "@tiptap/pm/model";
 import { Step, type StepMap } from "@tiptap/pm/transform";
 import {
   keptWholeSince,
+  type DatabaseSetup,
   type OpenedVersion,
   type PageAuthor,
   type PageChange,
   type PageContent,
   type PageEdit,
   type PageVersion,
+  type RowValues,
   type VersionReason,
 } from "@loom/contract";
 import {
@@ -36,7 +38,7 @@ import type { Database, WriteTransaction } from "../db/database.ts";
 import { authorColumns, authorOf, type AuthorColumns } from "./author-columns.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
 import { PageError } from "./page-error.ts";
-import type { PageSince } from "./page-undo.ts";
+import { partOf, type PageSince } from "./page-undo.ts";
 
 /** The person's sitting is over once they changed nothing for this long. */
 const sittingEndsAfterMs = 30 * 60_000;
@@ -72,12 +74,17 @@ export interface PageAsKept {
   icon: string | null;
   doc: string;
   format: number;
+  /** What it holds as a row, and how it is set up as a Database, if it is one. */
+  values?: RowValues;
+  setup?: DatabaseSetup;
 }
 
-const contentOf = ({ title, icon, doc }: PageAsKept): PageContent => ({
+const contentOf = ({ title, icon, doc, values, setup }: PageAsKept): PageContent => ({
   title,
   icon,
   doc: JSON.parse(doc) as PageDoc,
+  ...(values ? { values } : {}),
+  ...(setup ? { setup } : {}),
 });
 
 const versionFrom = (row: VersionRow): PageVersion => ({
@@ -255,10 +262,14 @@ export class PageHistory {
   }
 
   /**
-   * Everything done to a Page from its change `from` on, and whether it was in one
-   * of these turns. The text before that is worked out from the last Version whole.
+   * Everything done to a Page from its change `from` on, and whether it is one of
+   * those that are to be taken back. The text before that is worked out from the last Version whole.
    */
-  since(page: PageAsKept, from: number, turns: ReadonlySet<string>): PageSince {
+  since(
+    page: PageAsKept,
+    from: number,
+    isOurs: (change: { id: number; turn: string | null }) => boolean,
+  ): PageSince {
     const start = this.#db.get<VersionRow>(
       "SELECT * FROM page_versions WHERE page_id = ? AND change_id < ? ORDER BY id DESC LIMIT 1",
       page.id,
@@ -273,7 +284,7 @@ export class PageHistory {
     const changes = rows.map(({ turn, ...row }) => {
       const { edit } = changeFrom(row);
       const steps = readable && edit.type === "steps" ? edit.steps.map(readStep) : [];
-      return { id: row.id, edit, steps, ours: turn !== null && turns.has(turn) };
+      return { id: row.id, edit, steps, ours: isOurs({ id: row.id, turn }) };
     });
     const first = changes[0]?.edit;
     const content = start ? this.#read(start, page) : first && madeAs(first);
@@ -462,7 +473,7 @@ function goesOn(newest: VersionRow, { by, turn, at }: MadeBy & { at: number }): 
 
 /** Whether a change takes away, or writes over, any of what those before it brought. */
 function takesAway(edit: PageEdit, typed: readonly PageEdit[]): boolean {
-  if (edit.type !== "steps") return typed.some(({ type }) => type === edit.type);
+  if (edit.type !== "steps") return typed.some((each) => partOf(each) === partOf(edit));
   let brought: { from: number; to: number }[] = [];
   const past = (map: StepMap) => {
     brought = brought.map(({ from, to }) => ({ from: map.map(from, 1), to: map.map(to, -1) }));

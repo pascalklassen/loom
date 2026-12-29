@@ -16,6 +16,7 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.337",
     "@hono/node-server": "^2.1.11",
     "@loom/contract": "workspace:*",
+    "@loom/databases": "workspace:*",
     "@loom/pages": "workspace:*",
     "@orpc/contract": "^1.17.3",
     "@orpc/server": "^1.17.3",

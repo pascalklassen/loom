@@ -173,6 +173,13 @@ export function valueInWords(
   }
 }
 
+/** What a look is called where the person picks one. */
+export const lookNames: Record<NumberLook, string> = {
+  percent: "Percent",
+  euro: "Euro",
+  dollar: "Dollar",
+  pound: "Pound",
+};
 const styles: Record<NumberLook, Intl.NumberFormatOptions> = {
   percent: { style: "percent" },
   euro: { style: "currency", currency: "EUR" },

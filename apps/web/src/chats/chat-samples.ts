@@ -1189,6 +1189,26 @@ const viewsMade = nowSays(jobsPage, {
   type: "setup",
   did: ["Added the View “This week”", "Renamed the View “Table” to “All jobs”"],
 });
+/** Another type that some values don't fit, a Property deleted, and how a number looks. */
+const typesAsked = {
+  database: `/pages/${jobsPage.id}`,
+  add: [{ name: "Cost", type: "number", look: "euro", decimals: 0 }],
+  change: [
+    { property: "Hours", type: "checkbox", emptying: 6 },
+    { property: "Who", delete: true },
+    { property: "Share", look: "percent", decimals: null },
+  ],
+};
+const typesChanged = nowSays(jobsPage, {
+  type: "setup",
+  did: [
+    "Changed Hours to Checkbox",
+    "Kept the old values in the Trash, as Hours (Number)",
+    "Deleted Who",
+    "Changed how Share looks",
+    "Added Cost",
+  ],
+});
 const rowsTurn = "7e000000-0000-4000-8000-000000000002";
 
 /** Claude wants to set a Database up, and a rule has it ask. */
@@ -1227,6 +1247,33 @@ export const chatsChangingRows = {
     ],
     {},
     today,
+  ),
+  /** Then it moves a row out, which leaves some of its values behind. */
+  changingTypes: sampleChat(
+    "c0000000-0000-4000-8000-000000000055",
+    "Simpler jobs",
+    [
+      ...asked("Tick what is done instead of counting hours. The potatoes are no job.", rowsTurn),
+      ...usedLoom("d-12", "change_database", typesAsked, [typesChanged]),
+      ...usedLoom("d-13", "move", { moves: [{ page: `/pages/${gate.page.id}`, in: "project" }] }, [
+        nowSays(gate.page, {
+          type: "moved",
+          from: "loom-reimagined › Jobs in the garden",
+          to: "loom-reimagined",
+          left: ["Due", "Size"],
+        }),
+      ]),
+      said("d5", "Hours is a tick now. The numbers are in the Trash."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
+  askedToChangeTypes: sampleChat(
+    "c0000000-0000-4000-8000-000000000056",
+    "Simpler jobs",
+    [...asked("Tick what is done instead of counting hours."), ...asksFirst("d-14", typesAsked)],
+    needsYou,
   ),
   makingViews: sampleChat(
     "c0000000-0000-4000-8000-000000000046",

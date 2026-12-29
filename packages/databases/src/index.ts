@@ -41,6 +41,7 @@ export { setupInWords, type SetupNames, type SetupTold } from "./setup-words.ts"
 export {
   fittingValue,
   listIn,
+  lookNames,
   readValue,
   valueInWords,
   valueToEdit,

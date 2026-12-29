@@ -2,14 +2,17 @@
 // rule of the person's own has a tool of Loom's ask first.
 
 import {
+  counted,
   loomToolInputs,
   pageIdFrom,
   pageTitle,
   type LoomToolInput,
   type LoomToolName,
+  type NumberLook,
+  type PropertyType,
   statusParts,
 } from "@loom/contract";
-import { partNames, testWords, typeNames } from "@loom/databases";
+import { lookNames, partNames, testWords, typeNames } from "@loom/databases";
 import type { ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
@@ -124,7 +127,9 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
           ))}
           {asked.change?.flatMap(({ property, choices = [], ...to }, at) =>
             [
+              ...(to.delete ? [`Delete ${property}, into the Trash`] : []),
               ...(to.name === undefined ? [] : [`Rename ${property} to ${to.name}`]),
+              ...(to.type === undefined ? [] : [typeInWords(property, to.type, to.emptying)]),
               ...(to.linksTo === undefined
                 ? []
                 : [
@@ -140,6 +145,7 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
               ...(to.single === undefined
                 ? []
                 : [`${property}: link to ${to.single ? "one Page at most" : "several Pages"}`]),
+              ...lookInWords(to).map((words) => `${property}: ${words}`),
               ...choices.map((choice) => `${property}: ${choiceInWords(choice)}`),
             ].map((line, index) => <p key={`change ${at} ${index}`}>{line}</p>),
           )}
@@ -158,7 +164,7 @@ type GivenChoice = NonNullable<
 >[number];
 
 /** "Wood (Choice: Oak, Ash)"; of a Status what each counts as, and what it makes of the rows. */
-function newInWords({ name, type, choices = [], statuses = {}, single }: Given): string {
+function newInWords({ name, type, choices = [], statuses = {}, single, ...given }: Given): string {
   if (type === "status") {
     const parts = statusParts.flatMap((part) =>
       statuses[part]?.length ? [`${partNames[part]}: ${statuses[part].join(", ")}`] : [],
@@ -166,8 +172,23 @@ function newInWords({ name, type, choices = [], statuses = {}, single }: Given):
     return [`${name} (Status), so every row is a Task`, ...parts].join("; ");
   }
   const about = `${typeNames[type]}${choices.length > 0 ? `: ${choices.join(", ")}` : ""}`;
-  return `${name} (${about}${single ? ", one at most" : ""})`;
+  return `${name} (${[about, ...(single ? ["one at most"] : []), ...lookInWords(given)].join(", ")})`;
 }
+
+/** "Change Length to Number. 12 values would be empty; the old ones go to the Trash." */
+function typeInWords(property: string, type: PropertyType, emptying = 0): string {
+  const loses = `Up to ${counted(emptying, "value")} would be empty; the old ones go to the Trash.`;
+  return `Change ${property} to ${typeNames[type]}${emptying > 0 ? `. ${loses}` : ""}`;
+}
+
+/** "shown as Euro", "with 2 decimals" */
+const lookInWords = ({ look, decimals }: Pick<Given, "look" | "decimals"> | PlainLook) => [
+  ...(look === undefined ? [] : [`shown as ${look === null ? "a plain number" : lookNames[look]}`]),
+  ...(decimals === undefined
+    ? []
+    : [`with ${decimals === null ? "all its decimals" : counted(decimals, "decimal")}`]),
+];
+type PlainLook = { look?: NumberLook | null | undefined; decimals?: number | null | undefined };
 
 /** " only from People" */
 function OnlyFrom({ database }: { database: string }) {

@@ -9,6 +9,7 @@
 //   shell <command>   a Bash of <command> that asks for approval, then "Ran it.";
 //               for one with a `$(…)`, Claude Code suggests no permission rule
 //   visit <url>   a WebFetch that asks for approval, then "Read it."
+//   search <words>   a WebSearch that asks for approval, then "Looked it up."
 //   agent …     a subagent of the agent's own
 //   skill <message>   a skill that works in a subagent: the turn of <message>, in it
 //   mcp …       a tool of an MCP server that asks for approval, then "Noted."
@@ -137,6 +138,17 @@ export function fakeTurn(message: string): FakeStep[] {
         { kind: "say", text: "Read it." },
       ];
     }
+    case "search":
+      return [
+        {
+          kind: "tool",
+          name: "WebSearch",
+          input: { query: message.trim().slice(word.length).trim() },
+          output: "Nothing came up.",
+          needsApproval: true,
+        },
+        { kind: "say", text: "Looked it up." },
+      ];
     case "agent":
       return [
         {

@@ -13,14 +13,17 @@ import {
 } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
-import { useMemo, type ReactNode } from "react";
+import { use, useMemo, type ReactNode } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
+import { useProjects } from "../projects/projects-query.ts";
 import { pageLink } from "../shell/links.ts";
+import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { pagesInside } from "../trash/trash-words.ts";
+import { AllProjectsContext } from "./all-projects.tsx";
 import { FoldRow } from "./fold-row.tsx";
 import { useFold } from "./folds.ts";
 import type { ChangedPage } from "./transcript.ts";
@@ -57,6 +60,7 @@ function ChangedPageRow({
   const title = usePageTitle(id, then) ?? then;
   const icon = usePages()?.find((each) => each.id === id)?.icon ?? null;
   const was = (type: ToolPageChange["type"]) => changes.some((change) => change.type === type);
+  const projectName = useProjectOfPage(id);
   const outcome = undone?.outcomeOf(page);
   const undo = undone?.undoOf(page);
   const deleted = was("deleted") && (!outcome || outcome === "Deleted for good");
@@ -69,7 +73,7 @@ function ChangedPageRow({
       deleted={deleted}
       beside={
         <FolderPath
-          path={(!outcome && placeOf(changes)) || ""}
+          path={(!outcome && placeOf(changes)) || projectName || ""}
           className="min-w-0 flex-1 text-xs"
         />
       }
@@ -81,6 +85,19 @@ function ChangedPageRow({
       </PageChanges>
     </FoldRow>
   );
+}
+
+/** In a chat across all Projects, the name of the one a Page is in now, or was in when it was deleted. */
+function useProjectOfPage(id: string): string | null {
+  const across = use(AllProjectsContext);
+  const pages = usePages();
+  const trash = useTrash();
+  const projects = useProjects();
+  if (!across) return null;
+  const page = [...(pages ?? []), ...(entryOfPage(trash, id)?.pages ?? [])].find(
+    (each) => each.id === id,
+  );
+  return projects?.find((project) => project.id === page?.projectId)?.name ?? null;
 }
 
 /** Where the turn put it, if it did. */

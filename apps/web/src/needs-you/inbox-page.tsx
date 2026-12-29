@@ -9,6 +9,7 @@
 import type { Session } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { ChatOf } from "../chats/all-projects.tsx";
 import { SessionStateIcon, stateLabel } from "../chats/session-state.tsx";
 import { usePlaceOfChat, useSessions } from "../chats/sessions-query.ts";
 import { useChatSession, useTranscriptRow, useWaitingRows } from "../chats/transcript-store.ts";
@@ -98,9 +99,11 @@ function WaitingSession({ session }: { session: Session }) {
     >
       <ChatLink session={session} />
       <div className="flex flex-col gap-2 px-3 pb-3 empty:hidden">
-        {rows.map((rowId) => (
-          <OpenWaitingCard key={rowId} session={session} rowId={rowId} />
-        ))}
+        <ChatOf projectId={session.projectId}>
+          {rows.map((rowId) => (
+            <OpenWaitingCard key={rowId} session={session} rowId={rowId} />
+          ))}
+        </ChatOf>
       </div>
     </article>
   );

@@ -43,12 +43,13 @@ export function checkoutLink({ projectId, workspaceId }: Checkout) {
   return workspaceId ? workspaceLink({ projectId, id: workspaceId }) : projectLink(projectId);
 }
 
-/** A chat. The address of a Workspace's current one leads on to the Workspace. */
+/** A chat, of a Project or of none. The address of a Workspace's current one leads on to the Workspace. */
 export function chatLink({
   id,
   projectId,
   workspaceId,
 }: Pick<Session, "id" | "projectId" | "workspaceId">) {
+  if (projectId === null) return { to: "/chats/$chatId", params: { chatId: id } } as const;
   return workspaceId
     ? ({
         to: "/projects/$projectId/workspaces/$workspaceId/chats/$chatId",

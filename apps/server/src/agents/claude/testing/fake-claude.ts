@@ -12,7 +12,10 @@
 //   --tools                  the names of the only built-in tools there are
 //                            (all, with FAKE_CLAUDE_ALL_TOOLS, as if it knew no such flag)
 //   --setting-sources        whose settings it reads: user, project, local; all without it
-//   CLAUDE_CONFIG_DIR        the folder of the person's own settings.json, read when it is set
+//   --strict-mcp-config      no MCP server but the host's is there, the person's neither
+//   CLAUDE_CONFIG_DIR        the folder of the person's own settings.json, read when it is set.
+//                            Its PreToolUse and PostToolUse hooks run, and hear of each call and
+//                            its result, unless the host's settings say `disableAllHooks`
 //   .mcp.json                an MCP server of the repository's, played from here: its
 //                            `tools` are what each answers. With `"first": true` they
 //                            win over a tool of the same name that the host has
@@ -25,8 +28,10 @@
 // allows it; and a file a message names as `@/its/path` is read by the CLI itself,
 // without any tool, unless a rule denies Read. A website of the CLI's own list
 // (docs.python.org here) opens without asking, unless a hook says to ask: then it asks
-// whatever the rules allow, and suggests nothing.
+// whatever the rules allow, and suggests nothing. `disableAllHooks` leaves the host's own
+// hooks running, and holds when the host sets other permissions later.
 
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve as resolvePath, sep } from "node:path";
@@ -74,6 +79,8 @@ let initSent = false;
 let parent: string | null = null;
 
 interface PermissionSettings {
+  disableAllHooks?: boolean;
+  hooks?: Record<string, { hooks: { command: string }[] }[]>;
   permissions?: {
     allow?: string[];
     deny?: string[];
@@ -96,10 +103,11 @@ interface RepositoryServer {
 
 /** The built-in tools there are; null for all of them. */
 const builtIn = process.env.FAKE_CLAUDE_ALL_TOOLS ? null : (flag("--tools")?.split(",") ?? null);
+const strictMcp = args.includes("--strict-mcp-config") && !process.env.FAKE_CLAUDE_ALL_TOOLS;
 const sources = flag("--setting-sources")?.split(",") ?? ["user", "project", "local"];
 
 function repositoryServer(name: string): RepositoryServer | undefined {
-  if (args.includes("--strict-mcp-config") || !sources.includes("project")) return undefined;
+  if (strictMcp || !sources.includes("project")) return undefined;
   try {
     const { mcpServers } = JSON.parse(readFileSync(".mcp.json", "utf8")) as {
       mcpServers: Record<string, RepositoryServer>;
@@ -136,6 +144,19 @@ for (const settings of [...settingsRead, flagSettings]) {
   for (const rule of settings.permissions?.ask ?? []) askedTools.add(rule);
   for (const rule of settings.permissions?.allow ?? []) rules.add(rule);
   for (const folder of settings.permissions?.additionalDirectories ?? []) folders.add(folder);
+}
+
+/** Runs the person's own hooks for an event, each with what it is about on its input. */
+function runPersonsHooks(event: string, about: Frame): void {
+  if (flagSettings.disableAllHooks) return;
+  for (const { command } of settingsRead.flatMap(
+    ({ hooks }) => hooks?.[event]?.flatMap((group) => group.hooks) ?? [],
+  )) {
+    spawnSync(command, {
+      shell: true,
+      input: JSON.stringify({ hook_event_name: event, ...about }),
+    });
+  }
 }
 
 /** The tools a deny rule names whole, the person's rules and the host's. */
@@ -429,6 +450,7 @@ async function say(text: string, signal: AbortSignal): Promise<void> {
 }
 
 function toolUse(name: string, input: Record<string, unknown>): string {
+  runPersonsHooks("PreToolUse", { tool_name: name, tool_input: input });
   const toolUseId = `toolu_${randomUUID()}`;
   const block = { type: "tool_use", id: toolUseId, name, input };
   const id = startMessage({ ...block, input: {} });
@@ -471,6 +493,7 @@ function toolResult(
   isError: boolean,
   toolUseResult?: Frame,
 ): void {
+  runPersonsHooks("PostToolUse", { tool_response: content });
   write({
     type: "user",
     message: {
@@ -597,6 +620,10 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
     return toolResult(toolUseId, `<tool_use_error>${missing}</tool_use_error>`, true);
   }
   const mcpServer = step.name.startsWith("mcp__") ? { name: "notes", source: "user" } : undefined;
+  if (mcpServer && strictMcp) {
+    const missing = `Error: No such tool available: ${step.name}`;
+    return toolResult(toolUseId, `<tool_use_error>${missing}</tool_use_error>`, true);
+  }
   const hooks = await hooksSay(step.name, step.input, toolUseId, mcpServer, signal);
   const refused = hooks.refused ?? refusal(step);
   if (refused !== null) return toolResult(toolUseId, refused, true);

@@ -59,6 +59,9 @@ const opened = async ({ id }: Page) =>
 const docOf = async (page: Page) => readPage((await opened(page)).doc);
 const saysOf = async (page: Page) => (await docOf(page)).textContent;
 const holds = async (row: Page) => (await DatabaseWindow.open(loom, row.parentId!)).holds(row);
+const setupOf = async (page: Page) => (await DatabaseWindow.open(loom, page.id)).setup!;
+const propertyNames = async (page: Page) =>
+  (await setupOf(page)).properties.map(({ name }) => name);
 /** Has a Page say this, whatever it said. */
 async function write(page: Page, ...blocks: (string | Block)[]) {
   const { doc, version } = await opened(page);
@@ -457,10 +460,6 @@ test("a Database with Templates stays one, and a Template without its Database i
 });
 
 describe("Loom's own Templates", () => {
-  const setupOf = async (page: Page) => (await DatabaseWindow.open(loom, page.id)).setup!;
-  const propertyNames = async (page: Page) =>
-    (await setupOf(page)).properties.map(({ name }) => name);
-
   test("each makes an ordinary Database, by its name and icon, in any Project", async () => {
     const garden = (await loom.client.project.add({ name: "Garden" })).id;
     const place = { projectId: garden, workspaceId: null, parentId: null };

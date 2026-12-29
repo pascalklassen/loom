@@ -32,7 +32,7 @@ export const loomTemplates: Readonly<Record<LoomTemplate, FromLoom>> = {
           { name: "Due", type: "date" },
         ],
         ([status, due]) => [
-          { name: "Board", layout: "board", by: status!.id, shown: [due!.id] },
+          { name: "Board", layout: "board", by: status!.id, shown: [status!.id, due!.id] },
           {
             name: "By due date",
             // Whatever the person calls their statuses, and however many there are.
@@ -70,7 +70,7 @@ export const loomTemplates: Readonly<Record<LoomTemplate, FromLoom>> = {
           { name: "Finished", type: "date" },
         ],
         ([shelf, author, finished]) => [
-          { name: "Shelves", layout: "board", by: shelf!.id, shown: [author!.id] },
+          { name: "Shelves", layout: "board", by: shelf!.id, shown: [shelf!.id, author!.id] },
           { name: "Every book", shown: [shelf!.id, author!.id, finished!.id] },
         ],
       ),

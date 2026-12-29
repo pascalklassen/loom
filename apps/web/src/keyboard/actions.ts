@@ -8,6 +8,7 @@ import type { Appearance } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 import { chipOfPath } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
+import { loomStarts } from "../databases/new-database.tsx";
 import { goBack, mayGoBack } from "../databases/ways-back.ts";
 import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
@@ -726,6 +727,18 @@ export const actions: readonly Action[] = [
       if (place) void newPage(router, place, { database: true });
     },
   },
+  ...loomStarts.map(({ id, name }): Action => ({
+    id: `database.new.${id}`,
+    title: `New Database: ${name}`,
+    group: "New",
+    keywords: ["template"],
+    shortcuts: everywhere(),
+    available: ({ router }) => pagePlaceHere(router) !== null,
+    run: ({ router }) => {
+      const place = pagePlaceHere(router);
+      if (place) void newPage(router, place, { database: id });
+    },
+  })),
   ...[false, true].map((again): Action => ({
     id: again ? "database.redo" : "database.undo",
     title: again ? "Redo in the Database" : "Undo in the Database",

@@ -328,7 +328,9 @@ export function ViewFrame({
         )}
         {listed.length === 0 && !naming && (by || !isBoard) && (
           <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>
-            {conditionsOf(setup, view).length > 0 ? "No row fits this filter." : "No rows yet."}
+            {all.length > 0 && conditionsOf(setup, view).length > 0
+              ? "No row fits this filter."
+              : "No rows yet."}
           </p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}

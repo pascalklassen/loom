@@ -27,6 +27,8 @@ const inWords = (setup: DatabaseSetup) =>
     const options = optionsOf(property).map(({ name }) => name);
     return `${property.name}: ${typeNames[property.type]}${options.length > 0 ? ` (${options.join(", ")})` : ""}`;
   });
+const idsIn = (setup: DatabaseSetup) =>
+  JSON.stringify(setup).match(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g)!;
 const idOf = (setup: DatabaseSetup, name: string) =>
   propertiesOf(setup).find((each) => each.name === name)!.id;
 const optionId = (setup: DatabaseSetup, property: string, name: string) =>
@@ -117,8 +119,6 @@ test("a Reading list has no Status, so an unread book is no Task", () => {
 });
 
 test("two Databases from one Template share nothing", () => {
-  const idsIn = (setup: DatabaseSetup) =>
-    JSON.stringify(setup).match(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g)!;
   for (const template of ["tasks", "daily-notes", "reading-list"] as const) {
     const first = new Set(idsIn(setupFrom(template)));
     expect(idsIn(setupFrom(template)).filter((id) => first.has(id))).toEqual([]);

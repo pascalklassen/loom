@@ -5,11 +5,13 @@ import type { Page } from "@loom/contract";
 import { viewsOf } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { useEffect } from "react";
 import type { PageSearch } from "../search.ts";
 import { pagePlaceLink } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { useAfter } from "../use-after.ts";
 import { useDatabase, useToday } from "./database-query.ts";
+import { toNewRow } from "./new-row-button.tsx";
 import { changeView } from "./view-changes.ts";
 import { ViewFrame } from "./view-frame.tsx";
 import { useViewTabs } from "./view-pills.tsx";
@@ -19,6 +21,8 @@ interface Rows {
   /** The View to show; one that isn't there any more is the first. */
   viewId: string | undefined;
   mayAdd: boolean;
+  /** It was just made with a name, so the focus goes on to its first row. */
+  startsAtNew: boolean;
 }
 
 export function DatabaseRows(props: Rows) {
@@ -35,11 +39,15 @@ function Views({
   page,
   viewId,
   mayAdd,
+  startsAtNew,
   database,
   today,
 }: Rows & Pick<Parameters<typeof ViewFrame>[0], "database" | "today">) {
   const queryClient = useQueryClient();
   const router = useRouter();
+  useEffect(() => {
+    if (startsAtNew) toNewRow();
+  }, [startsAtNew]);
   const views = viewsOf(database.setup);
   const view = views.find(({ id }) => id === viewId) ?? views[0]!;
   const tabs = useViewTabs({

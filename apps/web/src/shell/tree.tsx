@@ -17,7 +17,12 @@ import { useFavourite } from "./favourites.ts";
 import { sameCode } from "./links.ts";
 import { useSidebar } from "./sidebar-store.ts";
 import { onTreeKeyDown } from "./tree-keys.ts";
-import { TreeContextMenu, TreeDropdownItems, type TreeMenuItem } from "./tree-menu.tsx";
+import {
+  TreeContextMenu,
+  TreeDropdownItems,
+  type TreeMenuItem,
+  type TreeMenuLine,
+} from "./tree-menu.tsx";
 import { useTreeStore, type DropSpot } from "./tree-store.ts";
 import { useTouchScreen } from "./use-wide-screen.ts";
 
@@ -32,7 +37,7 @@ export interface TreeNode {
   /** What "…" offers, beyond moving the row, Favourites and copying its link. */
   menu?: TreeMenuItem[];
   /** What "+" makes under it: one thing at once, several from a menu. */
-  add?: { label: string; items: TreeMenuItem[] };
+  add?: { label: string; items: TreeMenuLine[] };
   /** The rows under it. A row with none has nothing to fold. */
   children?: TreeNode[];
   /** Whether they show until the person folds them. */
@@ -207,7 +212,7 @@ function Row({ node, ...tree }: RowProps) {
   const drag = useRowDrag(node, unfolded);
   const listId = `under-${key}`;
   const tabIndex = tree.stop === key ? 0 : -1;
-  const menu: TreeMenuItem[] = [
+  const menu: TreeMenuLine[] = [
     ...(node.add?.items ?? []),
     ...(node.order
       ? [
@@ -321,7 +326,7 @@ function RowActions({
   tabIndex,
 }: {
   node: TreeNode;
-  menu: TreeMenuItem[];
+  menu: TreeMenuLine[];
   tabIndex: number;
 }) {
   const { title, add } = node;
@@ -332,7 +337,7 @@ function RowActions({
       size="icon-xs"
       tabIndex={tabIndex}
       aria-label={add?.label}
-      onClick={only && more.length === 0 ? only.run : undefined}
+      onClick={only && "run" in only && more.length === 0 ? only.run : undefined}
     >
       <Plus />
     </Button>

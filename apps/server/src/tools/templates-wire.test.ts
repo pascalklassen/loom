@@ -189,12 +189,13 @@ test("create makes a Database from one of Loom's own Templates, by its name, and
   });
 });
 
+const notMade = (page: Record<string, unknown>) =>
+  refused(chat, "create", { pages: [{ title: "No", in: "project", ...page }] });
+
 test("of Loom's own Templates it can only say where, how it is called and its icon", async () => {
-  const create = (page: Record<string, unknown>) =>
-    refused(chat, "create", { pages: [{ title: "No", in: "project", ...page }] });
-  expect(await create({ from: "Tasks", text: "What to do" })).toContain("has no text of its own");
-  expect(await create({ from: "Tasks", database: { properties: [] } })).toContain(
+  expect(await notMade({ from: "Tasks", text: "What to do" })).toContain("has no text of its own");
+  expect(await notMade({ from: "Tasks", database: { properties: [] } })).toContain(
     "leave `database` out",
   );
-  expect(await create({ from: "Chores" })).toContain("“Tasks”, “Daily notes” or “Reading list”");
+  expect(await notMade({ from: "Chores" })).toContain("“Tasks”, “Daily notes” or “Reading list”");
 });

@@ -180,17 +180,19 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
   useEffect(() => {
     if (isNew) titleField.current?.focus();
   }, [isNew]);
-  // One made with a name, at its text.
+  // One made with a name, at its text, or at a Database's New.
   const known = usePropertiesKnown(page);
   const [opened, setOpened] = useState(false);
+  const [startsAtNew, setStartsAtNew] = useState(false);
   if (copy && known && !opened) setOpened(true);
   useEffect(() => {
     if (!opened) return;
     const start = whereToStart(page.id);
     if (start === "text") text.current?.enter();
+    if (start === "text" && page.database) setStartsAtNew(true);
     // Made from a Template it isn't empty, and has no title all the same.
     if (start === "title") titleField.current?.focus();
-  }, [opened, page.id]);
+  }, [opened, page.id, page.database]);
 
   const closed = useClosedWorkspaceOf(page) !== undefined;
   const article = useRef<HTMLElement>(null);
@@ -238,7 +240,9 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
       />
       <RowProperties page={page} />
       <PageWorkspaces page={page} />
-      {page.database && <DatabaseRows page={page} viewId={view} mayAdd={!closed} />}
+      {page.database && (
+        <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
+      )}
       {opened && copy && !page.database && (
         <PageText
           key={copy.taken}

@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
+import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronDown, MessageCircle, Search } from "lucide-react";
 import { useState } from "react";
@@ -24,6 +25,7 @@ import { NewProjectForm } from "../projects/new-project-form.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
+import { PageCard, PageCards, wholeCard } from "../shell/page-cards.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useRecent } from "../shell/recent-things.ts";
@@ -82,11 +84,11 @@ function Home({ projects }: { projects: Project[] }) {
       )}
       {recent.length > 0 && (
         <PageSection title="Recent">
-          <ul aria-label="Recent" className="grid grid-cols-2 gap-3 pt-0.5 sm:grid-cols-4">
+          <PageCards label="Recent">
             {recent.slice(0, cardsShown).map((thing) => (
               <ThingCard key={thing.key} thing={thing} />
             ))}
-          </ul>
+          </PageCards>
         </PageSection>
       )}
       <LatestChats projects={projects} />
@@ -168,22 +170,14 @@ function HomeComposer({ projects, first }: { projects: Project[]; first: string 
 /** Something the person had open, as a card: what it is, its name, and where. */
 function ThingCard({ thing }: { thing: Thing }) {
   return (
-    <li className="relative flex min-h-32 min-w-0 flex-col gap-1 rounded-xl p-3.5 shadow-card hover:bg-accent">
-      <span className="mb-auto flex items-start justify-between [&>:first-child]:size-5 [&>svg:first-child]:text-muted-foreground">
-        {thing.icon}
-        {thing.mark}
-      </span>
-      <Link
-        {...thing.link}
-        title={thing.title}
-        className="line-clamp-2 text-row font-medium wrap-anywhere text-strong outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
-      >
+    <PageCard icon={thing.icon} mark={thing.mark}>
+      <Link {...thing.link} title={thing.title} className={cn(wholeCard, "line-clamp-2")}>
         {thing.title}
       </Link>
       <span className="truncate text-2xs text-muted-foreground">
         {thing.within.join(" › ") || "Project"}
       </span>
-    </li>
+    </PageCard>
   );
 }
 

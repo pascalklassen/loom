@@ -395,6 +395,38 @@ export const AProjectsMenus = meta.story({
   },
 });
 
+/** "New Database" leads on to an empty one and to Loom's own Templates, in "+", "…" and New alike. */
+export const ANewDatabaseFromARow = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    const body = within(document.body);
+    const offered = async () =>
+      within((await body.findByRole("menuitem", { name: "Reading list" })).closest("[role=menu]")!)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent);
+    const all = ["Empty", "📋Tasks", "🌤️Daily notes", "📖Reading list"];
+    await userEvent.click(nav.getByRole("button", { name: "New" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Database" }));
+    await expect(await offered()).toEqual(all);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
+    const row = nav.getByRole("link", { name: "loom-reimagined" });
+    const { left, bottom } = row.getBoundingClientRect();
+    fireEvent.contextMenu(row, { clientX: left + 24, clientY: bottom - 8 });
+    // By the keyboard, as on a row that has the focus.
+    (await body.findByRole("menuitem", { name: "New Database" })).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(await offered()).toEqual(all);
+    await userEvent.keyboard("{End}{Enter}");
+    await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+      "Reading list",
+    );
+    const tree = within(canvas.getByRole("list", { name: "In loom-reimagined" }));
+    await expect(tree.getByRole("link", { name: "Reading list" })).toBeVisible();
+  },
+});
+
 /** "New Workspace" in a Project's "+" opens the dialog for that Project. */
 export const ANewWorkspaceFromARow = meta.story({
   ...appAt("/projects/loom"),

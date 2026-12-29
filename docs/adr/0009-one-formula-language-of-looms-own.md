@@ -2,7 +2,7 @@
 
 Formulas run on a small language Loom builds itself: in Databases now, in spreadsheets when they come. It looks like Excel, with Excel's function names, signs and brackets, plus a dot that follows a link: `SUM([Tasks].[Hours])`. A formula is stored with the ids of what it names, always gives one kind of value, and is worked out when someone looks at it. More of Excel is added as it is needed. One language means one to learn, and nothing in a person's data depends on an outside engine's licence or upkeep.
 
-The parts that differ from Excel differ on purpose, because a Database has links, kinds of value and missing values where a spreadsheet has cells. The difference sits in what is read, never in a function: an empty Property is empty, while an empty cell will count as 0, as in Excel.
+The parts that differ from Excel differ on purpose, because a Database has links, kinds of value and missing values where a spreadsheet has cells. The difference sits in what is read, not in a function: an empty Property is empty, while an empty cell will count as 0, as in Excel. One function differs: `DATE` takes a year of four digits as it is written, where Excel adds 1900 to any before 1900. Excel has no dates that old and a Database does, so Excel's answer would be a wrong day.
 
 ## Considered options
 
@@ -18,6 +18,7 @@ Ten engines ran the same 170 formulas, checked against Excel. The findings are o
 
 - **Names are only for reading.** Renaming a Property, a Database or a choice's value changes how a formula is shown and nothing else.
 - **A Pages Property can be limited** to one Database and to a single Page. A formula reads Properties only through a link limited to one Database, and a link that can hold several Pages gives a list, which a function such as `MIN` has to turn into one value.
+- **A formula never leaves a Page out unsaid.** A row can hold several Pages in a Property limited to one, as when it comes back from the Trash. They are counted and shown as the row shows them, and reading a Property through that link is an error that says so, also inside a function that counts.
 - **Only a formula that works can be saved.** One that would read itself is refused, also when the loop goes through links, so a Task can't add up the totals of its subtasks' subtasks. When a Property it reads is deleted or changes its type, the column says so and works again once that is put right.
 - **Nothing a formula gives is stored**, so nothing goes stale and "today" needs no timer; it changes at midnight by the clock of the computer Loom runs on. An old Version of a Page has no formula values, and an export has those of its day.
 - **A formula can read Pages in other Projects**, which would get around [ADR 0007](0007-agents-see-one-project.md). A Session that can't see every Page a value was worked out from gets "reads another Project" instead of the value, wherever Loom's tools would show it, sort by it or filter by it. A Page's title counts as such a value, and so does that no Page of a Database it can't see links here.

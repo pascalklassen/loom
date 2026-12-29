@@ -1,6 +1,15 @@
 // Working a formula out for one Page after another, with what the caller knows.
 
-import { dayFrom, Failed, failures, type KindName, type One, type Value } from "./values.ts";
+import {
+  dayFrom,
+  Failed,
+  failures,
+  passedOn,
+  SeveralPages,
+  type KindName,
+  type One,
+  type Value,
+} from "./values.ts";
 import { valuesOf } from "./names.ts";
 import type { PropertySetup } from "./setup.ts";
 
@@ -138,9 +147,11 @@ export function reading(property: PropertySetup): Run {
         const stored = work.source.value(page, id);
         const pages: readonly string[] =
           typeof stored === "string" ? [stored] : Array.isArray(stored) ? stored : [];
-        if (property.single) return pages[0] ?? null;
+        if (property.single && pages.length < 2) return pages[0] ?? null;
         work.spend(pages.length + 1);
-        return pages;
+        if (!property.single) return pages;
+        const why = `${property.name} holds ${pages.length} Pages, though it is set to one.`;
+        return new SeveralPages(why, pages);
       };
     default:
       return read((stored) => (typeof stored === "string" && stored !== "" ? stored : null));
@@ -169,7 +180,7 @@ export function together(
     const ones: Filled[] = [];
     for (const value of values) {
       const each: One = Array.isArray(value) ? (value[index] ?? null) : (value as One);
-      if (each instanceof Failed) return each;
+      if (each instanceof Failed) return passedOn(each);
       work.spend(weight(each));
       ones.push(each);
     }
@@ -183,8 +194,8 @@ export function together(
 /** The same for the two sides of a sign, which there are many more of. */
 export function both(work: Work, a: Value, b: Value, one: (a: Filled, b: Filled) => One): Value {
   const pair = (left: One, right: One): One => {
-    if (left instanceof Failed) return left;
-    if (right instanceof Failed) return right;
+    if (left instanceof Failed) return passedOn(left);
+    if (right instanceof Failed) return passedOn(right);
     work.spend(weight(left) + weight(right));
     return one(left, right);
   };

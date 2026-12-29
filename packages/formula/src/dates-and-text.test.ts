@@ -2,7 +2,7 @@
 // their dates; today is 28 December 2026, a Monday.
 
 import { expect, test } from "vitest";
-import { giving } from "./testing/sample.ts";
+import { giving, sourceOf } from "./testing/sample.ts";
 
 const given = giving("tasks");
 
@@ -22,7 +22,12 @@ test.each([
   ["DATE(2026,3,0)", "2026-02-28"],
   ["DATE(2028,2,30)", "2028-03-01"],
   ["DATE(2026.9,1.9,1.9)", "2026-01-01"],
-  ["DATE(26,1,1)", "1926-01-01"],
+  // Not as in Excel, on purpose: that adds 1900 to a year before 1900, since it has no such
+  // dates. Loom's Dates have them.
+  ["DATE(1850,5,3)", "1850-05-03"],
+  ["DATE(YEAR(EDATE(DATE(1850,5,3),0))+1,5,3)", "1851-05-03"],
+  ["DATE(1899,12,31)+1", "1900-01-01"],
+  ["DATE(1000,1,1)", "1000-01-01"],
   ["DATE(9999,12,31)", "9999-12-31"],
   ["DATE(9999,12,31)+1", "#NUM!"],
   ["DATE(-1,1,1)", "#NUM!"],
@@ -54,6 +59,21 @@ test.each([
   expect(given(line)).toEqual(value);
 });
 
+test("a year after the one of a Date long ago is the next one, where Excel would add 1900", () => {
+  const ofAda = giving("tasks", sourceOf({ ada: { due: "1850-05-03" } }));
+  const next = "DATE(YEAR([Due date])+1,MONTH([Due date]),DAY([Due date]))";
+  expect(ofAda(next, "ada")).toBe("1851-05-03");
+  expect(ofAda("EDATE([Due date],12)", "ada")).toBe("1851-05-03");
+});
+
+test.each(["DATE(26,1,1)", "DATE(108,1,1)", "DATE(999.9,1,1)", "DATE(0,1,1)"])(
+  "%s is no day of 1900 and something, as in Excel, but says what is missing",
+  (line) => {
+    const why = "DATE needs a year of four digits, such as 1926.";
+    expect(given.whole(line)).toEqual({ error: "#NUM!", why });
+  },
+);
+
 test("every day of 800 years is the one a calendar has", () => {
   const plus = giving("tasks", {
     today: "1600-01-01",
@@ -67,7 +87,7 @@ test("every day of 800 years is the one a calendar has", () => {
     const real = new Date(start + days * 86_400_000).toISOString().slice(0, 10);
     const [year, month, day] = real.split("-").map(Number);
     if (plus("TODAY()+[Price]", String(days)) !== real) wrong.push(real);
-    if (plus(`DATE(${year},${month},${day})-TODAY()`) !== days && year! >= 1900) wrong.push(real);
+    if (plus(`DATE(${year},${month},${day})-TODAY()`) !== days) wrong.push(real);
   }
   expect(wrong).toEqual([]);
 });

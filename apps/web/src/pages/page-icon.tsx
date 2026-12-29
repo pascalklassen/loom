@@ -1,9 +1,10 @@
 // A Page's icon in a list, a row or the way to it: its emoji, or a plain sign.
 
-import { FileText } from "lucide-react";
+import { Database, FileText } from "lucide-react";
 
-export function PageIcon({ icon }: { icon: string | null }) {
-  return icon === null ? <FileText aria-hidden /> : <Emoji>{icon}</Emoji>;
+export function PageIcon({ icon, database = false }: { icon: string | null; database?: boolean }) {
+  if (icon !== null) return <Emoji>{icon}</Emoji>;
+  return database ? <Database aria-hidden /> : <FileText aria-hidden />;
 }
 
 /** An emoji as large as the other signs beside a name. */

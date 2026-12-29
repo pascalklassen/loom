@@ -23,7 +23,7 @@ export function deleteTool({ sight, trash, by }: SessionTools): AgentTool {
         change: { type: "deleted", along: pagesUnder(seen, page.id).length },
       }));
       part("These Pages", () => trash.removePages([...pages.keys()], by()));
-      return answered("In the Trash now.", done);
+      return answered("In the Trash now.", done, seen);
     },
   });
 }

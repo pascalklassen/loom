@@ -75,7 +75,7 @@ export class Trash {
     const { db, pages, now } = this.#options;
     const { entries, tell } = pages.remove(pageIds, { ...deletion, at: now() });
     db.afterWrite(() => {
-      for (const id of entries) this.#added(id);
+      this.#added(entries);
       tell();
     });
   }
@@ -104,7 +104,7 @@ export class Trash {
   removeProject(projectId: string, by: PageAuthor): void {
     const { projects, pages, now } = this.#options;
     const tell = projects.remove(projectId, { by, at: now() });
-    this.#added(projectId);
+    this.#added([projectId]);
     tell();
     pages.projectRemoved(projectId);
   }
@@ -163,7 +163,7 @@ export class Trash {
   }
 
   /** Told before the other lists hear that it left them, so no window finds it nowhere. */
-  #added(id: string): void {
-    this.live.upserted(this.list().find((entry) => entry.id === id)!);
+  #added(ids: readonly string[]): void {
+    for (const entry of this.list()) if (ids.includes(entry.id)) this.live.upserted(entry);
   }
 }

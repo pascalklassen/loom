@@ -25,9 +25,34 @@ import { useFold } from "./folds.ts";
 import type { ChangedPage } from "./transcript.ts";
 import { UndoButton, type UndoneInTurn } from "./turn-undo.tsx";
 
+/** How many rows of a Database show before the rest is asked for. */
+const shownRows = 10;
+
+/** A Database, and those of its rows that were changed, where there are several. */
+interface ChangedRows {
+  id: string;
+  title: string;
+  /** What was done to the Database itself. */
+  itself: ChangedPage | undefined;
+  rows: ChangedPage[];
+}
+
+/** Pages in their order, with several rows of one Database as one, where the first of them was. */
+function groupedByDatabase(pages: readonly ChangedPage[]): (ChangedPage | ChangedRows)[] {
+  const groups = new Map<string, ChangedRows>();
+  for (const { rowOf } of pages) {
+    if (!rowOf || groups.has(rowOf.id)) continue;
+    const rows = pages.filter((each) => each.rowOf?.id === rowOf.id);
+    const itself = pages.find(({ id }) => id === rowOf.id);
+    if (rows.length > 1 || itself) groups.set(rowOf.id, { ...rowOf, itself, rows });
+  }
+  return [...new Set(pages.map((page) => groups.get(page.rowOf?.id ?? page.id) ?? page))];
+}
+
 /**
- * Pages in a list, each folding open to what changed in it. `fold` names the list in its
- * Transcript. In a turn's summary, `undone` says what became of them by Undo.
+ * Pages in a list, each folding open to what changed in it, and several rows of a
+ * Database together. `fold` names the list in its Transcript. In a turn's summary,
+ * `undone` says what became of them by Undo.
  */
 export function ChangedPages({
   pages,
@@ -38,48 +63,124 @@ export function ChangedPages({
   fold: string;
   undone?: UndoneInTurn;
 }) {
-  return pages.map((page) => (
-    <ChangedPageRow key={page.id} page={page} fold={`${fold} ${page.id}`} undone={undone} />
-  ));
+  return groupedByDatabase(pages).map((each) => {
+    const shared = { key: each.id, fold: `${fold} ${each.id}`, undone };
+    return "rows" in each ? (
+      <ChangedRowsRow {...shared} key={each.id} group={each} />
+    ) : (
+      <ChangedPageRow {...shared} key={each.id} page={each} />
+    );
+  });
+}
+
+function ChangedRowsRow({
+  group,
+  fold,
+  undone,
+}: {
+  group: ChangedRows;
+  fold: string;
+  undone: UndoneInTurn | undefined;
+}) {
+  const { id, itself, rows } = group;
+  const title = usePageTitle(id, group.title) ?? group.title;
+  const all = useFold(`${fold} all`);
+  const about = itself ? [itself, ...rows] : rows;
+  const outcomes = new Set(about.map((page) => undone?.outcomeOf(page)));
+  const undo = undone?.undoOf(about);
+  const isNew = itself?.changes.some(({ type }) => type === "created");
+  const became = outcomes.size === 1 ? [...outcomes][0] : undefined;
+  const more = rows.length - shownRows;
+  return (
+    <FoldRow
+      icon={<PageSign id={id} database />}
+      name={title}
+      beside={
+        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          {rows.length === 1 ? "1 row" : `${rows.length} rows`}
+        </span>
+      }
+      end={<Became>{became ?? (isNew && outcomes.has(undefined) ? "New" : null)}</Became>}
+      fold={useFold(fold)}
+    >
+      {itself && <Changes page={itself} title={title} />}
+      <ul aria-label={`Rows of ${title}`} className="flex w-full flex-col pl-4">
+        {(all.open ? rows : rows.slice(0, shownRows)).map((page, at) => (
+          <ChangedPageRow
+            key={page.id}
+            page={page}
+            inGroup
+            fold={`${fold} ${page.id}`}
+            undone={undone}
+            // "Show more" is gone once pressed: the first row it showed takes the focus.
+            autoFocus={all.fresh && at === shownRows}
+          />
+        ))}
+      </ul>
+      {more > 0 && !all.open && (
+        <Button variant="ghost" size="xs" className="ml-4" onClick={all.toggle}>
+          Show {more} more
+        </Button>
+      )}
+      <WaysOn id={id} what="Database">
+        {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}
+      </WaysOn>
+    </FoldRow>
+  );
 }
 
 function ChangedPageRow({
   page,
+  inGroup = false,
   fold,
   undone,
+  autoFocus,
 }: {
   page: ChangedPage;
+  /** It stands under its Database. */
+  inGroup?: boolean;
   fold: string;
   undone: UndoneInTurn | undefined;
+  autoFocus?: boolean;
 }) {
-  const { id, title: then, changes } = page;
+  const { id, title: then, rowOf, changes } = page;
   const title = usePageTitle(id, then) ?? then;
-  const icon = usePages()?.find((each) => each.id === id)?.icon ?? null;
   const was = (type: ToolPageChange["type"]) => changes.some((change) => change.type === type);
   const outcome = undone?.outcomeOf(page);
-  const undo = undone?.undoOf(page);
+  const undo = undone?.undoOf([page]);
   const deleted = was("deleted") && (!outcome || outcome === "Deleted for good");
   const became =
     outcome ?? (deleted ? "Deleted" : was("created") ? "New" : was("moved") ? "Moved" : null);
   return (
     <FoldRow
-      icon={<PageIcon icon={icon} />}
+      icon={<PageSign id={id} />}
       name={title}
       deleted={deleted}
       beside={
         <FolderPath
-          path={(!outcome && placeOf(changes)) || ""}
+          path={(!inGroup && !outcome && (placeOf(changes) ?? rowOf?.title)) || ""}
           className="min-w-0 flex-1 text-xs"
         />
       }
-      end={became && <span className="shrink-0 text-xs text-muted-foreground">{became}</span>}
+      end={<Became>{became}</Became>}
       fold={useFold(fold)}
+      {...(autoFocus ? { autoFocus } : {})}
     >
-      <PageChanges id={id} title={title} changes={changes}>
+      <PageChanges id={id} title={title} changes={changes} inGroup={inGroup}>
         {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}
       </PageChanges>
     </FoldRow>
   );
+}
+
+/** What became of it, at its row's end. */
+const Became = ({ children }: { children: string | null }) =>
+  children && <span className="shrink-0 text-xs text-muted-foreground">{children}</span>;
+
+/** A Page's icon or sign, as it is now. */
+export function PageSign({ id, database = false }: { id: string; database?: boolean }) {
+  const page = usePages()?.find((each) => each.id === id);
+  return <PageIcon icon={page?.icon ?? null} database={page?.database ?? database} />;
 }
 
 /** Where the turn put it, if it did. */
@@ -91,34 +192,71 @@ function placeOf(changes: readonly ToolPageChange[]): string | null {
 
 /** All that was done to one Page, one after the other, and the way to it. */
 export function PageChanges({
-  id,
-  title,
-  changes,
   children,
-}: Omit<ChangedPage, "changes"> & {
-  changes: readonly ToolPageChange[];
+  inGroup = false,
+  ...page
+}: ChangedPage & {
+  /** It stands under its Database, so where it was made is said. */
+  inGroup?: boolean;
   /** What else can be done, beside the way to it. */
   children?: ReactNode;
 }) {
+  const isDatabase = page.changes.some((change) => "properties" in change && change.properties);
   return (
-    <div className="flex w-full flex-col items-start gap-2 px-2">
-      {changes.map((change, at) => (
-        <PageChange key={at} change={change} title={title} />
-      ))}
-      <div className="-ml-2 flex flex-wrap items-center">
-        <Button variant="ghost" size="xs" asChild>
-          <Link {...pageLink({ id })}>Open Page</Link>
-        </Button>
+    <>
+      <Changes page={page} title={page.title} inGroup={inGroup} />
+      <WaysOn id={page.id} what={isDatabase ? "Database" : "Page"}>
         {children}
-      </div>
-    </div>
+      </WaysOn>
+    </>
   );
 }
+
+const Changes = ({
+  page: { changes },
+  title,
+  inGroup = false,
+}: {
+  page: ChangedPage;
+  title: string;
+  inGroup?: boolean;
+}) => (
+  <div className="flex w-full flex-col items-start gap-2 px-2">
+    {changes.map((change, at) => (
+      <PageChange key={at} change={change} title={title} inGroup={inGroup} />
+    ))}
+  </div>
+);
+
+const WaysOn = ({
+  id,
+  what,
+  children,
+}: {
+  id: string;
+  what: "Page" | "Database";
+  children: ReactNode;
+}) => (
+  <div className="flex flex-wrap items-center pt-1">
+    <Button variant="ghost" size="xs" asChild>
+      <Link {...pageLink({ id })}>Open {what}</Link>
+    </Button>
+    {children}
+  </div>
+);
 
 type Blocks = PageDoc[];
 const quiet = "text-row wrap-anywhere text-muted-foreground";
 
-function PageChange({ change, title }: { change: ToolPageChange; title: string }) {
+function PageChange({
+  change,
+  title,
+  inGroup,
+}: {
+  change: ToolPageChange;
+  title: string;
+  inGroup: boolean;
+}) {
   switch (change.type) {
     case "moved":
       return (
@@ -136,32 +274,81 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
     case "created":
       return (
         <>
-          <p className={quiet}>
-            In <span className="text-foreground">{change.in}</span>
-          </p>
-          <Said label={`What ${title} said`}>
-            <Passage before={[]} after={change.text} format={change.format} marked={false} />
-            {change.cut && <p className={quiet}>It goes on in the Page.</p>}
-          </Said>
+          {!inGroup && (
+            <p className={quiet}>
+              In <span className="text-foreground">{change.in}</span>
+            </p>
+          )}
+          {change.properties && change.properties.length > 0 && (
+            <p className={quiet}>
+              Properties:{" "}
+              <span className="text-foreground">
+                {change.properties.map(({ name }) => name).join(", ")}
+              </span>
+            </p>
+          )}
+          {change.values && change.values.length > 0 && (
+            <Values of={title}>
+              {change.values.map(({ property, value }) => (
+                <p key={property} className={quiet}>
+                  {property}: <span className="text-foreground">{value}</span>
+                </p>
+              ))}
+            </Values>
+          )}
+          {saysSomething(change.text) && (
+            <Said label={`What ${title} said`}>
+              <Passage before={[]} after={change.text} format={change.format} marked={false} />
+              {change.cut && <p className={quiet}>It goes on in the Page.</p>}
+            </Said>
+          )}
         </>
       );
     case "edited":
       return (
-        <Said label={`What changed in ${title}`}>
-          {change.title && (
-            <p className="text-chat wrap-anywhere text-strong">
-              <span className="text-muted-foreground">Title: </span>
-              <MarkedWords was={change.title.from} is={change.title.to} />
-            </p>
+        <>
+          {change.values && change.values.length > 0 && (
+            <Values of={title}>
+              {change.values.map(({ property, from, to }) => (
+                <p key={property} className={quiet}>
+                  {property}:{" "}
+                  <span className="text-foreground">
+                    {from && <del className="page-change">{from}</del>}{" "}
+                    {to && <ins className="page-change">{to}</ins>}
+                  </span>
+                </p>
+              ))}
+            </Values>
           )}
-          {change.icon && <ChangedIcon was={change.icon.from} is={change.icon.to} />}
-          {change.passages.map((passage, at) => (
-            <Passage key={at} {...passage} format={change.format} />
-          ))}
-        </Said>
+          {(change.title || change.icon || change.passages.length > 0) && (
+            <Said label={`What changed in ${title}`}>
+              {change.title && (
+                <p className="text-chat wrap-anywhere text-strong">
+                  <span className="text-muted-foreground">Title: </span>
+                  <MarkedWords was={change.title.from} is={change.title.to} />
+                </p>
+              )}
+              {change.icon && <ChangedIcon was={change.icon.from} is={change.icon.to} />}
+              {change.passages.map((passage, at) => (
+                <Passage key={at} {...passage} format={change.format} />
+              ))}
+            </Said>
+          )}
+        </>
       );
   }
 }
+
+/** What a row holds, a line for each Property. */
+const Values = ({ of: row, children }: { of: string; children: ReactNode }) => (
+  <div role="group" aria-label={`Values of ${row}`}>
+    {children}
+  </div>
+);
+
+/** A Database has no text, and a row often none. */
+const saysSomething = (text: Blocks) =>
+  text.some(({ type, content }) => type !== "paragraph" || content?.length);
 
 const insideOf = (count: number) =>
   count === 1 ? "the Page inside it" : `the ${count} Pages inside it`;

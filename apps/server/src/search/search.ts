@@ -24,6 +24,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { pageText } from "@loom/pages";
+import { valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { readable, SearchIndex, type IsNamed } from "./search-index.ts";
 
@@ -115,13 +116,13 @@ export class Search {
   #pageTexts(pageId: string, isNamed: IsNamed): string[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
-    if (!doc) return [];
+    const values = valuesToFind(this.#db, pageId, { typed: false });
     // One deleted for good has no name any more.
     const nameOf = (id: string) => {
       if (!isNamed(id)) return "";
       const linked = this.#db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", id);
       return linked ? pageTitle(linked) : "";
     };
-    return [pageText(doc, nameOf)];
+    return [...(doc ? [pageText(doc, nameOf)] : []), ...values];
   }
 }

@@ -14,7 +14,6 @@ import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AttachmentServerContext } from "../src/attachments/attachment-server.ts";
 import { SampleAttachmentServer } from "../src/attachments/attachment-samples.ts";
-import { useSending } from "../src/attachments/sending.ts";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
 import { useCodeSearches } from "../src/files/code-search-store.ts";
@@ -30,13 +29,13 @@ import { usePaletteStore } from "../src/palette/palette-store.ts";
 import { SampleSearchServer } from "../src/palette/search-samples.ts";
 import { SearchServerContext } from "../src/palette/search-server.ts";
 import { useRemoveProject } from "../src/projects/remove-project-store.ts";
-import { useConnection } from "../src/rpc/connection.ts";
 import { useNew } from "../src/shell/new-store.ts";
 import { useRecent } from "../src/shell/recent-things.ts";
 import { useSidebar } from "../src/shell/sidebar-store.ts";
 import { useTreeStore } from "../src/shell/tree-store.ts";
 import { sideWidth, useRightSidebar } from "../src/workbench/right-sidebar-store.ts";
 import { followLinks } from "./follow-links.ts";
+import { nothingOnItsWay } from "./nothing-on-its-way.ts";
 import { storyQueryClient } from "./story-data.ts";
 import { drawAsItsScreen } from "./touch.ts";
 
@@ -57,6 +56,7 @@ export default definePreview({
   // Loom's server.
   loaders: [
     async () => {
+      await nothingOnItsWay();
       const queryClient = storyQueryClient();
       return {
         queryClient,
@@ -75,14 +75,6 @@ export default definePreview({
     // every story file shares, so one left over would show in the next.
     () => {
       useDrafts.setState({ drafts: {} });
-    },
-    // Nor with what another still sends.
-    () => {
-      useSending.setState({ files: {} });
-    },
-    // Nor without its connection.
-    () => {
-      useConnection.setState({ open: true });
     },
     // Nor with words another couldn't send.
     () => {

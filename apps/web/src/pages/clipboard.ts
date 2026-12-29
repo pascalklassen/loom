@@ -8,7 +8,9 @@ import type { Fragment, Node, Slice } from "@tiptap/pm/model";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { isInTable } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
+import { isCopiedFromLoom } from "../shell/marked-copies.ts";
 import { addFiles, filesIn } from "./adding-files.ts";
+import { fetchPictures } from "./fetching-pictures.ts";
 import { linkWords, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
 import {
@@ -21,6 +23,7 @@ import {
   isTable,
   markdownHtml,
   wordsOf,
+  type PastedPicture,
 } from "./pasted-html.ts";
 
 // ---------------------------------------------------------------- pasting
@@ -53,15 +56,26 @@ function shapeOf(data: DataTransfer): string | null {
   return isMarkdown(text) ? markdownHtml(text) : null;
 }
 
+/**
+ * Whether Loom may fetch the pictures in this. Only for the HTML of another website or
+ * program: an address in Markdown or in code, or in what was copied out of Loom, can be
+ * Claude's (docs/adr/0007-agents-see-one-project.md).
+ */
+const isFromElsewhere = (data: DataTransfer, html: string): boolean =>
+  html === data.getData("text/html") && copiedCode(data) === null && !isCopiedFromLoom(html);
+
 /** Whether the caret is where only lines fit: in a cell, a quote or a callout. */
 const takesOnlyLines = ({ selection: { $from } }: EditorState): boolean =>
   $from.depth > 1 && $from.node(-1).type.spec.content === "paragraph+";
+
+/** Pastes HTML into the text, and says which pictures on websites are links in it now. */
+type PasteHtml = (view: EditorView, html: string, event: ClipboardEvent) => PastedPicture[];
 
 function paste(
   view: EditorView,
   event: ClipboardEvent,
   wordsAlone: boolean,
-  around: PagesAround,
+  { around, pasteHtml }: { around: PagesAround; pasteHtml: PasteHtml },
 ): void {
   const data = event.clipboardData;
   if (!data || !view.editable) return;
@@ -86,7 +100,11 @@ function paste(
     view.pasteText(data.getData("text/plain") || wordsOf(data.getData("text/html")), event);
   } else if (takesOnlyLines(state) && !(isInTable(state) && isTable(html))) {
     view.pasteHTML(cleanedToLines(html, around.isPage), event);
-  } else view.pasteHTML(html, event);
+  } else {
+    const before = state.doc;
+    const pictures = pasteHtml(view, html, event);
+    if (isFromElsewhere(data, html)) fetchPictures(view, before, pictures);
+  }
 }
 
 // ---------------------------------------------------------------- copying
@@ -155,6 +173,13 @@ export const Clipboard = Extension.create<{ around: PagesAround }>({
     const { around } = this.options;
     /** Ctrl+Shift+V was pressed: the paste it brings has no other sign of it. */
     let wordsAlone = false;
+    /** The pictures in what is being pasted. */
+    let pictures: PastedPicture[] = [];
+    const pasteHtml: PasteHtml = (view, html, event) => {
+      pictures = [];
+      view.pasteHTML(html, event);
+      return pictures;
+    };
     return [
       new Plugin({
         props: {
@@ -170,7 +195,7 @@ export const Clipboard = Extension.create<{ around: PagesAround }>({
             // would put the HTML into the page as it is, and fetch the pictures in it.
             paste(view, event) {
               event.preventDefault();
-              paste(view, event, wordsAlone, around);
+              paste(view, event, wordsAlone, { around, pasteHtml });
               wordsAlone = false;
               return true;
             },
@@ -182,7 +207,7 @@ export const Clipboard = Extension.create<{ around: PagesAround }>({
             },
           },
           // What is dropped goes through here too.
-          transformPastedHTML: (html) => cleaned(html, around.isPage),
+          transformPastedHTML: (html) => cleaned(html, around.isPage, pictures),
           clipboardTextSerializer: textOf,
         },
       }),

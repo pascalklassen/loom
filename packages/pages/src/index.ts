@@ -6,6 +6,7 @@ export * from "./blocks.ts";
 export * from "./format.ts";
 export * from "./marked-changes.ts";
 export * from "./page-link.ts";
+export * from "./picture-lines.ts";
 export * from "./schema-kept.ts";
 export * from "./steps-between.ts";
 export * from "./sync.ts";

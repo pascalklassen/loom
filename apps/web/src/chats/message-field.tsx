@@ -27,8 +27,8 @@ import { useComposerStore } from "./composer-store.ts";
 import { chipOfPath, type PlacedMention } from "./context-chips.ts";
 import { mentionChoices, type MentionChoice } from "./mention-choices.ts";
 import { MentionList } from "./mention-list.tsx";
+import { filesIn } from "./message-files.ts";
 import {
-  closeList,
   docOf,
   finish,
   mentioningIn,
@@ -46,17 +46,21 @@ const nothing: readonly PlacedMention[] = [];
 export function MessageField({
   ownKey,
   composerKey,
+  label = "Message",
   placeholder,
   autoFocus = false,
   checkout,
   opensFiles,
   frame,
+  onWrite,
+  onFiles,
   onSend,
 }: {
-  /** The message box's own key, by which the caret comes to it from the one before. */
-  ownKey: string;
+  /** The message box's own key, by which the caret comes to it from the one before; none in a dialog. */
+  ownKey?: string;
   /** What the words are kept by: the chat's, once this has started one. */
   composerKey: string;
+  label?: string;
   placeholder: string;
   /** Takes the focus when it appears. */
   autoFocus?: boolean | undefined;
@@ -69,7 +73,12 @@ export function MessageField({
   opensFiles: boolean;
   /** The message box, which the list is placed in. */
   frame: RefObject<HTMLDivElement | null>;
-  onSend: () => void;
+  /** The person changed the words. */
+  onWrite: () => void;
+  /** Files were pasted, without words. */
+  onFiles: (files: readonly File[]) => void;
+  /** `Enter` was pressed. Without this it starts a line, as `Shift+Enter` does. */
+  onSend?: () => void;
 }) {
   const text = useComposerStore((state) => state.words[composerKey] ?? "");
   const mentions = useComposerStore((state) => state.mentions[composerKey] ?? nothing);
@@ -110,13 +119,14 @@ export function MessageField({
     content: docOf({ text, mentions }),
     onUpdate: ({ editor: { state } }) => {
       const now = wordsIn(state.doc);
+      onWrite();
       setWords(composerKey, now.text, now.mentions);
     },
     editorProps: {
       attributes: {
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Message",
+        "aria-label": label,
         "aria-placeholder": placeholder,
         autocapitalize: "sentences",
         spellcheck: "true",
@@ -128,10 +138,6 @@ export function MessageField({
         if (mentioning && !shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
           const choices = latest.current(mentioning.words);
           const at = Math.min(mentioning.at, choices.length - 1);
-          if (key === "Escape") {
-            closeList(view);
-            return true;
-          }
           if (choices.length > 0) {
             if (key === "ArrowDown") pointAt(view, (at + 1) % choices.length);
             else if (key === "ArrowUp") pointAt(view, (at + choices.length - 1) % choices.length);
@@ -141,17 +147,26 @@ export function MessageField({
           }
         }
         if (key !== "Enter") return false;
-        if (shiftKey) return splitBlock(view.state, (tr) => stepOfItsOwn(view, tr));
-        onSend();
+        // With Ctrl or Cmd it is for the form this stands in.
+        const startsLine = shiftKey || (!onSend && !event.ctrlKey && !event.metaKey);
+        if (startsLine) return splitBlock(view.state, (tr) => stepOfItsOwn(view, tr));
+        onSend?.();
         return true;
       },
       handleDOMEvents: {
-        // Esc is for what this stands in, such as a chat beside a Page, unless the list is
-        // open. The editor would claim it without a use for it.
-        keydown: (view, { key, isComposing }) =>
-          key === "Escape" && !isComposing && !mentioningIn(view.state),
+        // Esc shuts the list (message-editing.ts), or else is for what this stands in, such as a
+        // chat beside a Page: the editor would claim it without a use for it.
+        keydown: (_view, { key, isComposing }) => key === "Escape" && !isComposing,
       },
-      handlePaste: pasteWords,
+      handlePaste: (view, event) => {
+        const files = event.clipboardData ? filesIn(event.clipboardData) : [];
+        // A program that copies words may add a picture of them.
+        if (files.length > 0 && !event.clipboardData!.getData("text/plain")) {
+          onFiles(files);
+          return true;
+        }
+        return pasteWords(view, event);
+      },
       // What is dropped here is the message box's to take (context-drop.ts), never words.
       handleDrop: () => true,
       scrollMargin: 12,

@@ -14,6 +14,7 @@ class Server implements AttachmentServer {
   /** The calls so far, by what they were about. */
   readonly calls: string[] = [];
   states = async () => [];
+  fetchPicture = async () => null;
   url = () => "";
   begin = (id: string, size: number) => this.#answer(id, size);
   send = async (id: string, size: number, at: number, part: Blob): Promise<AttachmentArrival> => {
@@ -49,16 +50,18 @@ const name = (what: string) => `${what}-${count}`;
 beforeEach(() => {
   count += 1;
   server = new Server();
-  useSending.setState({ files: {} });
+  useSending.setState({ files: {}, notKept: {} });
   useConnection.setState({ open: true });
 });
+const aPage = { pageId: "a Page", name: "beans.csv" };
+const another = { pageId: "another Page", name: "beans.csv" };
 const standing = (id: string) => useSending.getState().files[id];
 const arrives = (id: string, words: string) =>
   vi.waitFor(() => expect([standing(id), server.parts.get(id)]).toEqual([undefined, words]));
 /** One for each lane, and one behind each of them. */
 const four = ["a", "b", "c", "d"];
 const sendFour = () =>
-  four.map(name).forEach((id) => sendAttachment(server, id, new Blob([id]), "a Page"));
+  four.map(name).forEach((id) => sendAttachment(server, id, new Blob([id]), aPage));
 
 test.each([
   ["a full disk", 500],
@@ -81,13 +84,13 @@ test.each([
 );
 
 test("a file that changed or went away on this device isn't sent, and says so", async () => {
-  sendAttachment(server, name("a"), goneFile("beans"), "a Page");
-  sendAttachment(server, name("b"), goneFile("beans"), "a Page");
-  sendAttachment(server, name("c"), new Blob(["peas"]), "a Page");
+  sendAttachment(server, name("a"), goneFile("beans"), aPage);
+  sendAttachment(server, name("b"), goneFile("beans"), aPage);
+  sendAttachment(server, name("c"), new Blob(["peas"]), aPage);
   await arrives(name("c"), "peas");
   expect(standing(name("a"))?.trouble).toBe("unreadable");
   // Added once more it is another file, by the same name.
-  sendAttachment(server, name("a"), new Blob(["beans"]), "a Page");
+  sendAttachment(server, name("a"), new Blob(["beans"]), aPage);
   await arrives(name("a"), "beans");
 });
 
@@ -109,32 +112,32 @@ test.each([
 test("one whose block is removed is sent no more, until the block is back", async () => {
   const id = name("a");
   server.trouble.set(id, unreachable);
-  sendAttachment(server, id, new Blob(["beans"]), "a Page");
-  blockComes(server, id, "a Page");
-  blockComes(server, id, "another Page");
+  sendAttachment(server, id, new Blob(["beans"]), aPage);
+  blockComes(server, id, aPage);
+  blockComes(server, id, another);
   await vi.waitFor(() => expect(standing(id)?.waits).toBe(true));
-  blockGoes(id, "another Page");
-  blockGoes(id, "a Page");
+  blockGoes(id, another.pageId);
+  blockGoes(id, aPage.pageId);
   server.trouble.clear();
   useConnection.setState({ open: false });
   useConnection.setState({ open: true });
-  sendAttachment(server, name("b"), new Blob(["peas"]), "a Page");
-  sendAttachment(server, name("c"), new Blob(["peas"]), "a Page");
+  sendAttachment(server, name("b"), new Blob(["peas"]), aPage);
+  sendAttachment(server, name("c"), new Blob(["peas"]), aPage);
   await arrives(name("b"), "peas");
   await arrives(name("c"), "peas");
   expect(server.parts.has(id)).toBe(false);
   // As an undo does, or a paste into another Page.
-  blockComes(server, id, "another Page");
+  blockComes(server, id, another);
   await arrives(id, "beans");
 });
 
 test("one that stands in two Pages goes on while either holds it", async () => {
   const id = name("a");
   server.trouble.set(id, unreachable);
-  sendAttachment(server, id, new Blob(["beans"]), "a Page");
-  blockComes(server, id, "another Page");
+  sendAttachment(server, id, new Blob(["beans"]), aPage);
+  blockComes(server, id, another);
   await vi.waitFor(() => expect(standing(id)?.waits).toBe(true));
-  blockGoes(id, "a Page");
+  blockGoes(id, aPage.pageId);
   server.trouble.clear();
   useConnection.setState({ open: false });
   useConnection.setState({ open: true });

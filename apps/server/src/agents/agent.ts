@@ -7,7 +7,6 @@ import type {
   AgentEvent,
   ImageMediaType,
   PermissionMode,
-  PromptFile,
   ProviderHandle,
   ToolSet,
   WaitingAnswer,
@@ -43,6 +42,8 @@ export interface StartSpec {
    * person first, but for a rule of the person's own.
    */
   tools?: AgentTools;
+  /** A folder outside `cwd` that it may read without asking: what the person sent with their messages. */
+  readable?: string;
 }
 
 /** Files no agent may open, whatever its permission mode: Loom's own. */
@@ -59,10 +60,11 @@ export interface AgentImage {
   data: string;
 }
 
-/** An image with the name the person knows it by, as a Transcript records it. */
-export interface NamedImage extends AgentImage {
-  name: string;
-}
+/** A file whose content goes with a message, for an agent that opens none: a PDF's bytes in base64, or text. */
+export type PromptFile = { name: string } & (
+  | { kind: "pdf"; data: string }
+  | { kind: "text"; text: string }
+);
 
 /** Whether the agent took a message. `unknown` means it may have: never resend
  * one automatically. */

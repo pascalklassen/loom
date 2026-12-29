@@ -4,7 +4,7 @@
 import type { ToolSet } from "@loom/contract";
 
 const sentFiles =
-  "What is in a file the person sends comes with their message. A path in their words can't be opened: ask them to add the file to the message.";
+  "What is in a picture or a file the person sends comes with their message, with an address: /attachments/…. What isn't shown there, or is too long, read gives you by that address alone. A path in their words can't be opened: ask them to add the file to the message.";
 
 export const toolSetWords: Record<ToolSet, string> = {
   everything: "",

@@ -84,7 +84,7 @@ test("a Page dragged onto another is inside it, also after a reload", async ({ w
   await expect(topBar(window)).toContainText("Garden/Beds/Beans");
 });
 
-test("what is typed without a connection outlives its tab, and gets into the Page once", async ({
+test("what is typed and added without a connection outlives its tab, and gets into the Page once", async ({
   app,
   window,
 }) => {
@@ -113,6 +113,12 @@ test("what is typed without a connection outlives its tab, and gets into the Pag
     await first.keyboard.press("End");
     await first.keyboard.type(" by the fence");
     await expect(first.getByText("Not sent yet, kept on this device")).toBeVisible();
+    const drawn = await drawnIn(first, 60, 40);
+    await first
+      .locator("[data-page-files]")
+      .setInputFiles({ name: "fence.png", mimeType: "image/png", buffer: drawn });
+    await expect(textOf(first).getByText("Not sent yet", { exact: true })).toBeVisible();
+    await expect.poll(() => first.evaluate<number>(filesKept)).toBe(1);
     await second.bringToFront();
     await textOf(second).focus();
     await second.keyboard.press("Home");
@@ -124,13 +130,18 @@ test("what is typed without a connection outlives its tab, and gets into the Pag
     // One tab is closed before Loom can be reached: another sends what it had.
     await first.close();
     await context.setOffline(false);
-    const all = ["Two rows: Beans by the fence", "Peas"];
+    // A picture at the end has an empty line under it.
+    const all = ["Two rows: Beans by the fence", "Peas", ""];
     for (const page of [window, second]) {
       await expect(textOf(page).getByRole("paragraph")).toHaveText(all, { timeout: 15_000 });
+    }
+    for (const page of [window, second]) {
+      await expect.poll(() => widthIn(page, "fence.png")).toBe(60);
     }
     // Nothing is left to send again.
     const kept = `Object.keys(localStorage).filter((key) => key.startsWith("loom.unsent."))`;
     await expect.poll(() => tab.evaluate<string[]>(kept)).toEqual([]);
+    await expect.poll(() => tab.evaluate<number>(filesKept)).toBe(0);
     await second.reload();
     await expect(textOf(second).getByRole("paragraph")).toHaveText(all);
   } finally {
@@ -219,11 +230,31 @@ test("what a Page says is found as soon as it is written, and opens there", asyn
 });
 
 /** The width of the picture as this window got it from the server. */
-const widthIn = (page: Page) =>
+const widthIn = (page: Page, name = "beans.png") =>
   page.evaluate<number>(`(() => {
-    const image = document.querySelector('.page-text img[alt="beans.png"]');
+    const image = document.querySelector('.page-text img[alt="${name}"]');
     return image?.src.startsWith(location.origin) ? image.naturalWidth : 0;
   })()`);
+
+/** A PNG of this size. */
+async function drawnIn(page: Page, width: number, height: number): Promise<Buffer> {
+  const drawn = await page.evaluate<string>(`(() => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [${width}, ${height}];
+    canvas.getContext("2d").fillRect(0, 0, ${width}, ${height});
+    return canvas.toDataURL("image/png").split(",")[1];
+  })()`);
+  return Buffer.from(drawn, "base64");
+}
+
+/** How many files this device keeps until they are sent. */
+const filesKept = `new Promise((resolve) => {
+  const open = indexedDB.open("loom");
+  open.onsuccess = () => {
+    const asked = open.result.transaction("files-to-send").objectStore("files-to-send").count();
+    asked.onsuccess = () => (open.result.close(), resolve(asked.result));
+  };
+})`;
 
 test("a picture and a PDF in a Page are there on another device, also after a reload", async ({
   app,
@@ -239,13 +270,9 @@ test("a picture and a PDF in a Page are there on another device, also after a re
   await window.keyboard.type("Beds\nAlong the fence:");
 
   // Wider than Loom keeps one, so it is drawn anew before it is sent.
-  const wide = await window.evaluate<string>(`(() => {
-    const canvas = Object.assign(document.createElement("canvas"), { width: 3200, height: 800 });
-    canvas.getContext("2d").fillRect(0, 0, 3200, 800);
-    return canvas.toDataURL("image/png").split(",")[1];
-  })()`);
+  const wide = await drawnIn(window, 3200, 800);
   await window.locator("[data-page-files]").setInputFiles([
-    { name: "beans.png", mimeType: "image/png", buffer: Buffer.from(wide, "base64") },
+    { name: "beans.png", mimeType: "image/png", buffer: wide },
     { name: "Seed order.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") },
   ]);
   await expect.poll(() => widthIn(window)).toBe(2560);

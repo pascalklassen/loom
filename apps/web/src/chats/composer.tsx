@@ -1,15 +1,18 @@
 // Where the person writes to a Chat. Its words live in zustand, so they
 // survive moving around; the composer reads only its words and the Session's
 // record, never the streaming Transcript. They take context chips, dropped on them or
-// added by a menu, sent as `@` mentions and images, and Pages mentioned in the words
+// added by a menu, sent as `@` mentions and images, the person's own pictures and files,
+// which are Attachments (message-files.ts), and Pages mentioned in the words
 // (message-field.tsx).
 
 import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
+import { cn } from "@loom/ui/lib/class-names";
 import {
   hasRepository,
   midTurn,
+  saysSomething,
   workspaceActions,
   workspaceStateFacts,
   type Mention,
@@ -31,7 +34,9 @@ import {
   TextSelect,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { use, useEffect, useId, useRef, type ReactNode } from "react";
+import { AttachmentServerContext } from "../attachments/attachment-server.ts";
+import { tryAgain, useSending } from "../attachments/sending.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
@@ -48,16 +53,25 @@ import {
   useComposerStore,
 } from "./composer-store.ts";
 import {
+  attachmentsOf,
   chipKey,
   chipLabel,
   chipPlace,
   contextMessage,
-  needsNoFiles,
+  isOnDisk,
   type ContextChip,
   type PlacedMention,
 } from "./context-chips.ts";
-import { chipsOfContent, readIntoComposer } from "./content-chips.ts";
-import { chipsOfFiles, useContextDrop } from "./context-drop.ts";
+import { useContextDrop } from "./context-drop.ts";
+import {
+  leaveFilesOut,
+  takeOff,
+  useAddFiles,
+  useOnceThere,
+  type OnceThere,
+} from "./message-files.ts";
+import { useTakesLong } from "../pages/attached-file-view.tsx";
+import { failedWords, unsentWords } from "../pages/attachment-words.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -68,7 +82,7 @@ import { MessageField } from "./message-field.tsx";
 import { sessionsQuery, useWorkingChat } from "./sessions-query.ts";
 import { useChatSession } from "./transcript-store.ts";
 
-/** What a composer sends: its words with the chips' mentions, its images, and what it brings from Pages. */
+/** What a composer sends: its words with the chips' mentions, its images and Attachments, and what it brings from Pages. */
 export type ComposerMessage = ReturnType<typeof contextMessage>;
 
 function ComposerBox({
@@ -98,8 +112,8 @@ function ComposerBox({
   bar?: ReactNode;
   /**
    * Claude works: Stop stands in Send's place, and beside it once there are
-   * words to send, which then wait for the turn. Files alone aren't sent then:
-   * Ask Claude attaches one by itself.
+   * words or files of the person's to send, which then wait for the turn. A file
+   * of the checkout alone isn't: Ask Claude attaches one by itself.
    */
   stop?: { pending: boolean; onStop: () => void };
   onSend: (message: ComposerMessage) => void;
@@ -111,8 +125,8 @@ function ComposerBox({
    */
   checkout: Checkout | null | undefined;
   /**
-   * Whether its agent opens files. One that doesn't gets what is in a file of the
-   * person's computer, and nothing of a repository.
+   * Whether its agent opens files. One that doesn't gets the person's own, and
+   * nothing of a repository.
    */
   opensFiles?: boolean;
   /** What else goes with the message, after its files: how the agent works. */
@@ -123,21 +137,31 @@ function ComposerBox({
   const text = useComposerStore((state) => state.words[composerKey] ?? "");
   const mentions = useComposerStore((state) => state.mentions[composerKey] ?? noMentions);
   const chips = useComposerStore((state) => state.chips[composerKey] ?? noChips);
-  const spinner = useAfter(sending, spinnerAfterMs);
   const blocked = otherWorks || waits !== null || composerKey !== ownKey;
   const waitsId = useId();
   const message = contextMessage(chips, text, mentions);
-  // Picked for a chat that opens files, before this one was: read while they wait here.
-  const toRead = !opensFiles && chips.some((chip) => !needsNoFiles(chip));
-  const sendable = message.text !== "" && !toRead && (!stop || text.trim() !== "");
+  // Picked for a chat that opens files, before this one was.
+  const acrossProjects = checkout === null;
+  const toLeaveOut = !opensFiles && chips.some(isOnDisk);
+  const sendable =
+    saysSomething(message) &&
+    !toLeaveOut &&
+    (!stop || text.trim() !== "" || message.attachments.length > 0);
+  const canSend = sendable && !sending && !blocked;
+  const onceThere = useOnceThere(composerKey, () => {
+    if (canSend) onSend(message);
+  });
   const send = () => {
-    if (sendable && !sending && !blocked) onSend(message);
+    if (canSend) onceThere.send();
   };
+  const waitsForFiles = onceThere.waitsFor !== null;
+  const spinner = useAfter(sending || waitsForFiles, spinnerAfterMs);
   const drop = useContextDrop(composerKey, opensFiles);
+  const addFiles = useAddFiles(composerKey, opensFiles);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (toRead) void readIntoComposer(composerKey);
-  }, [toRead, composerKey]);
+    if (toLeaveOut) leaveFilesOut(composerKey, acrossProjects);
+  }, [toLeaveOut, composerKey, acrossProjects]);
 
   // Context from a menu goes to the chat's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
@@ -168,11 +192,12 @@ function ComposerBox({
         {...drop.handlers}
       >
         <MessageBox ref={box} className="relative" data-dropping={drop.dropping || undefined}>
-          {chips.length > 0 && (
-            <div className="px-3 pt-3">
-              <ChipList composerKey={composerKey} chips={chips} />
-            </div>
-          )}
+          <ChipList
+            composerKey={composerKey}
+            chips={chips}
+            onceThere={onceThere}
+            className="px-3 pt-3"
+          />
           <MessageField
             ownKey={ownKey}
             composerKey={composerKey}
@@ -181,6 +206,8 @@ function ComposerBox({
             checkout={checkout}
             opensFiles={opensFiles}
             frame={box}
+            onWrite={onceThere.hold}
+            onFiles={addFiles}
             onSend={send}
           />
           <OpensOthers mentions={message.mentions} projectId={checkout?.projectId} />
@@ -207,7 +234,7 @@ function ComposerBox({
                 size="send"
                 aria-label="Send"
                 title="Send"
-                disabled={sending || blocked || !sendable}
+                disabled={!canSend || waitsForFiles}
                 aria-describedby={waits ? waitsId : undefined}
               >
                 {spinner ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
@@ -224,7 +251,7 @@ const noChips: ContextChip[] = [];
 const noMentions: readonly PlacedMention[] = [];
 
 /** Says what a Mention does where the chat couldn't see the Page without it: never across all Projects. */
-function OpensOthers({
+export function OpensOthers({
   mentions = [],
   projectId,
 }: {
@@ -253,46 +280,104 @@ const chipIcons: Record<Exclude<ContextChip["kind"], "page">, typeof FileText> =
   lines: TextSelect,
   diff: FileDiff,
   image: ImageIcon,
-  picture: ImageIcon,
-  attached: Paperclip,
-  content: Paperclip,
+  attachment: Paperclip,
+  outside: Paperclip,
   words: TextSelect,
 };
 
-/** The chips of a composer, each removable before sending. */
+/** The chips of a composer, each removable before sending, and what its message still waits for. */
 export function ChipList({
   composerKey,
   chips,
+  onceThere: { waitsFor },
+  className,
 }: {
   composerKey: string;
   chips: readonly ContextChip[];
+  onceThere: OnceThere;
+  className?: string;
 }) {
-  const removeChip = useComposerStore((state) => state.removeChip);
+  const adding = useComposerStore((state) => state.adding[composerKey]) ?? [];
+  if (chips.length === 0 && adding.length === 0) return null;
   return (
-    <ul aria-label="Context" className="flex flex-wrap gap-1">
-      {chips.map((chip) => {
-        const label = chipLabel(chip);
-        return (
-          <li
-            key={chipKey(chip)}
-            title={chipPlace(chip)}
-            className="flex max-w-full items-center gap-1 rounded-md bg-chip py-0.5 pr-0.5 pl-1.5 text-2xs text-foreground"
-          >
-            <ChipSign chip={chip} />
-            <span className="truncate">{label}</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove ${label}`}
-              onClick={() => removeChip(composerKey, chip)}
-            >
-              <X />
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      {chips.length > 0 && (
+        <ul aria-label="Context" className="flex flex-wrap gap-1">
+          {chips.map((chip) => (
+            <Chip key={chipKey(chip)} composerKey={composerKey} chip={chip} />
+          ))}
+        </ul>
+      )}
+      {attachmentsOf(chips).map(({ id, name }) => (
+        <NotSent key={id} id={id} name={name} />
+      ))}
+      {(waitsFor !== null || adding.length > 0) && (
+        <p role="status" className="text-2xs wrap-anywhere text-muted-foreground">
+          {waitsFor === null
+            ? `Adding ${adding.map(({ name }) => name).join(", ")}…`
+            : `Sends once Loom has ${waitsFor}.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Under the chips, of one that isn't sent by itself: why, and the way to send it all the same. */
+function NotSent({ id, name }: { id: string; name: string }) {
+  const server = use(AttachmentServerContext);
+  const trouble = useSending(({ files }) => files[id]?.trouble);
+  if (!trouble) return null;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-1.5 text-2xs">
+      <span className="wrap-anywhere text-muted-foreground">
+        {name}: {failedWords[trouble]}
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-label={`Try again to send ${name}`}
+        onClick={() => tryAgain(server, id)}
+      >
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+function Chip({ composerKey, chip }: { composerKey: string; chip: ContextChip }) {
+  const label = chipLabel(chip);
+  return (
+    <li
+      title={chipPlace(chip)}
+      className="flex max-w-full items-center gap-1 rounded-md bg-chip py-0.5 pr-0.5 pl-1.5 text-2xs text-foreground"
+    >
+      <ChipSign chip={chip} />
+      <span className="truncate">{label}</span>
+      {chip.kind === "attachment" && <HowFar id={chip.id} />}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Remove ${label}`}
+        onClick={() => takeOff(composerKey, chip)}
+      >
+        <X />
+      </Button>
+    </li>
+  );
+}
+
+/** How much of a file has arrived, once that takes longer than a moment. */
+function HowFar({ id }: { id: string }) {
+  const sending = useSending(({ files }) => files[id]);
+  const takesLong = useTakesLong(sending !== undefined && !sending.waits);
+  if (!sending || sending.trouble || !(sending.waits || takesLong)) return null;
+  const share = sending.file.size === 0 ? 1 : sending.sent / sending.file.size;
+  return (
+    <span className="shrink-0 text-muted-foreground tabular-nums">
+      {sending.waits ? unsentWords : `${Math.round(share * 100)}%`}
+    </span>
   );
 }
 
@@ -305,7 +390,8 @@ function ChipSign({ chip }: { chip: ContextChip }) {
       </span>
     );
   }
-  const Icon = chipIcons[chip.kind];
+  const isPicture = chip.kind === "attachment" && chip.width !== undefined;
+  const Icon = isPicture ? ImageIcon : chipIcons[chip.kind];
   return <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />;
 }
 
@@ -318,11 +404,11 @@ export function AttachFiles({
   opensFiles = true,
 }: {
   composerKey: string;
-  /** Whether the chat's agent opens files; it gets what is in them otherwise. */
+  /** Whether the chat's agent opens files on this computer. */
   opensFiles?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const addChips = useComposerStore((state) => state.addChips);
+  const addFiles = useAddFiles(composerKey, opensFiles);
   return (
     <>
       <Button
@@ -343,10 +429,7 @@ export function AttachFiles({
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
-          const held = useComposerStore.getState().chips[composerKey] ?? [];
-          void (opensFiles ? chipsOfFiles(files) : chipsOfContent(files, held)).then((chips) =>
-            addChips(composerKey, chips),
-          );
+          addFiles(files);
         }}
       />
     </>

@@ -6,11 +6,11 @@
 import { pageIdFrom } from "@loom/contract";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { cn } from "@loom/ui/lib/class-names";
-import { Children, isValidElement, type ReactNode } from "react";
+import { Children, createContext, isValidElement, use, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { MessageLink } from "../chats/all-projects.tsx";
-import { outsideAddress, wordsForPicture } from "../outside-address.ts";
+import { isLoomsPicture, outsideAddress, wordsForPicture } from "../outside-address.ts";
 import { PageLink } from "../pages/page-link.tsx";
 import { CodeBlock } from "./code-block.tsx";
 
@@ -85,6 +85,21 @@ function linkedPage(href = ""): string | null {
   return href.startsWith("/") || href.startsWith(`${origin}/`) ? pageIdFrom(href) : null;
 }
 
+/** Whether what is drawn stands in a link: a link can't hold another. */
+const InLink = createContext(false);
+
+/** To load a picture from elsewhere is to send its address there: its words stand for it, and lead to it. */
+function PictureFromElsewhere({ src, alt }: { src: string | undefined; alt: string | undefined }) {
+  const inLink = use(InLink);
+  const address = outsideAddress(src);
+  const words = wordsForPicture(alt);
+  // A file of a repository has no address here.
+  if (inLink || !address || !/^https?:/i.test(address)) {
+    return <span className="text-muted-foreground in-[a]:text-inherit">{words}</span>;
+  }
+  return <MessageLink href={address}>{words}</MessageLink>;
+}
+
 // However deep a message starts, its headings come right under the chat's title.
 const messageHeading: Components["h2"] = ({ children }) => (
   <h2 className="mt-2 font-semibold text-strong first:mt-0">{children}</h2>
@@ -95,15 +110,21 @@ const messageComponents: Components = {
   // Claude names a Page by a link to it.
   a: (link) => {
     const pageId = linkedPage(link.href);
-    if (pageId === null) return <MessageLink href={link.href}>{link.children}</MessageLink>;
-    return <PageLink id={pageId}>{link.children}</PageLink>;
+    return (
+      <InLink value>
+        {pageId === null ? (
+          <MessageLink href={link.href}>{link.children}</MessageLink>
+        ) : (
+          <PageLink id={pageId}>{link.children}</PageLink>
+        )}
+      </InLink>
+    );
   },
-  // To load a picture from elsewhere is to send its address there: its words stand for it.
   img: ({ src, alt }) =>
-    outsideAddress(src) === null ? (
+    isLoomsPicture(src) ? (
       <img src={src} alt={alt ?? ""} className="max-w-full" />
     ) : (
-      <span className="text-muted-foreground in-[a]:text-inherit">{wordsForPicture(alt)}</span>
+      <PictureFromElsewhere src={src} alt={alt} />
     ),
   h1: messageHeading,
   h2: messageHeading,

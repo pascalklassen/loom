@@ -54,6 +54,8 @@ export interface AttachmentsOptions {
   holders: readonly AttachmentHolder[];
   /** The folders with the backups' copies, the nearest first. */
   backups: () => readonly string[];
+  /** One is here, whole and noted. */
+  onAdded?: (id: string) => void;
 }
 
 /** One that is on its way in and hasn't gone on for this long starts anew. */
@@ -176,6 +178,7 @@ export class Attachments {
     this.#note(id, size);
     await moveFile(path, attachmentPath(this.#dir, id));
     this.#whole.delete(id);
+    this.#options.onAdded?.(id);
     return true;
   }
 

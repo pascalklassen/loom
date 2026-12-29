@@ -3,6 +3,7 @@
 // which is a file's unsaved edits (GLOSSARY.md). `new:<projectId>` holds a
 // Project's next Chat, and with it how its agent will work.
 
+import { touchSized } from "@loom/ui/lib/touch";
 import { create } from "zustand";
 import type { AgentWay } from "./agent-choice.tsx";
 import { chipKey, type ContextChip, type PlacedMention } from "./context-chips.ts";
@@ -21,6 +22,8 @@ interface ComposerState {
   mentions: Record<string, readonly PlacedMention[]>;
   /** The context chips of each composer. */
   chips: Record<string, ContextChip[]>;
+  /** The files being made ready for each composer (message-files.ts), a large photo for a moment. */
+  adding: Record<string, readonly File[]>;
   /** How the agent of a chat not started yet will work, as far as the person picked it. */
   ways: Record<string, Partial<AgentWay>>;
   /** The Project a chat not started yet goes to, where the person picks one; null for all of them. */
@@ -43,8 +46,9 @@ interface ComposerState {
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
-  /** Puts other chips in place of some a composer holds. */
-  replaceChips(key: string, gone: readonly ContextChip[], added: readonly ContextChip[]): void;
+  startAdding(key: string, files: readonly File[]): void;
+  /** One is ready, or can't be added; returns the composer it is for now. */
+  doneAdding(file: File): string | undefined;
   /**
    * Puts what the person looks at on a composer, in place of what was put there
    * the last time, on this composer or another; nothing only takes that away.
@@ -82,6 +86,7 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   words: {},
   mentions: {},
   chips: {},
+  adding: {},
   ways: {},
   projects: {},
   agentComposer: null,
@@ -99,17 +104,14 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         [key]: (state.chips[key] ?? []).filter((other) => chipKey(other) !== chipKey(chip)),
       },
     })),
-  replaceChips: (key, gone, added) => {
-    const keys = new Set(gone.map(chipKey));
-    set((state) => ({
-      chips: {
-        ...state.chips,
-        [key]: merged(
-          (state.chips[key] ?? []).filter((chip) => !keys.has(chipKey(chip))),
-          added,
-        ),
-      },
-    }));
+  startAdding: (key, files) =>
+    set(({ adding }) => ({ adding: { ...adding, [key]: [...(adding[key] ?? []), ...files] } })),
+  doneAdding: (file) => {
+    const [key, files] = Object.entries(get().adding).find(([, all]) => all.includes(file)) ?? [];
+    if (key === undefined || !files) return undefined;
+    const rest = files.toSpliced(files.indexOf(file), 1);
+    set(({ adding }) => ({ adding: { ...adding, [key]: rest } }));
+    return key;
   },
   offer: (key, chips) => {
     const { offered, removeChip } = get();
@@ -132,7 +134,8 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
       get().setWords(homeComposerKey, held ? `${held}\n${words}` : words, mentions);
     }
     get().setProject(homeComposerKey, null);
-    get().askForFocus(homeComposerKey);
+    // On a touch screen that would bring up a keyboard, over what is already written.
+    if (!touchSized()) get().askForFocus(homeComposerKey);
   },
   askForFocus: (key) => set({ focusAsked: key }),
   clearComposer: (key) =>
@@ -175,6 +178,10 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     set(({ boxes }) => (key in boxes ? { boxes: { ...boxes, [key]: to } } : {}));
     get().restore(to, get().take(key));
     get().clearComposer(key);
+    // A file that is still being made ready goes along too.
+    set(({ adding: { [key]: more = [], ...adding } }) =>
+      more.length > 0 ? { adding: { ...adding, [to]: [...(adding[to] ?? []), ...more] } } : {},
+    );
   },
   showBox: (key) => set(({ boxes }) => ({ boxes: { ...boxes, [key]: key } })),
   hideBox: (key) => {
@@ -216,8 +223,8 @@ const written = (
 
 /** Whether something was written in a composer, or added to it. */
 export function isWritten(key: string): boolean {
-  const { words, chips } = useComposerStore.getState();
-  return Boolean(words[key]) || Boolean(chips[key]?.length);
+  const { words, chips, adding } = useComposerStore.getState();
+  return Boolean(words[key]) || Boolean(chips[key]?.length) || Boolean(adding[key]?.length);
 }
 
 type Words = Required<Pick<Sent, "words" | "mentions">>;

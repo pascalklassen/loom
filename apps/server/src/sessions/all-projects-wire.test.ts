@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  attachmentUrl,
   permissionMode,
   type LoomToolName,
   type loomToolInputs,
@@ -23,6 +24,8 @@ import type { PageDoc } from "@loom/pages";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
+import { photo } from "../testing/message-attachments.ts";
+import { file, picture, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
@@ -345,6 +348,92 @@ test("no message brings a repository's file into it", async () => {
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });
 
+/** The pictures and files a Page's text holds, by their ids. */
+async function heldIn(pageId: string): Promise<string[]> {
+  const { doc } = await now<{ doc: PageDoc }>(await loom.client.page.subscribe({ pageId }));
+  const blocks = doc["content"] as { type: string; attrs?: { id?: string } }[];
+  return blocks.flatMap(({ type, attrs }) =>
+    type === "picture" || type === "file" ? [attrs!.id!] : [],
+  );
+}
+
+test("it looks at the pictures and files of every Project, and puts one into another's Page", async () => {
+  const gauge = await send(server, loom, photo);
+  const tides = await send(server, loom, "High at 4");
+  const quay = await writtenPage(loom, { projectId: garden.id }, "Quay", [
+    picture(gauge, "gauge.png"),
+  ]);
+  const boat = await writtenPage(loom, { projectId: blog.id }, "Boat", [file(tides, "tides.txt")]);
+  const chat = await AgentChat.start(loom, null);
+  const looked = await chat.calls("read", {
+    page: quay.id,
+    attachment: attachmentUrl(gauge, "gauge.png"),
+  });
+  expect(looked).toMatchObject({ isError: false, pages: [{ id: quay.id }] });
+  expect(looked.text).toContain("[image]");
+  const read = await chat.calls("read", {
+    page: boat.id,
+    attachment: attachmentUrl(tides, "tides.txt"),
+  });
+  expect(read.text).toContain("High at 4");
+
+  await chat.calls("read", { page: boat.id });
+  const text = `![At low water](${attachmentUrl(gauge, "gauge.png")})`;
+  const events = await chat.say(
+    `loom edit ${JSON.stringify({ edits: [{ page: boat.id, passages: [{ new: text }] }] })}`,
+  );
+  expect(await heldIn(boat.id)).toEqual([tides, gauge]);
+  await loom.client.session.undoTurn({ sessionId: chat.id, turn: turnIn(events), again: false });
+  expect(await heldIn(boat.id)).toEqual([tides]);
+});
+
+test("what comes with its messages it gets with them, and puts into a Page of any Project", async () => {
+  const attachments = [
+    { id: await send(server, loom, photo), name: "gauge.png" },
+    { id: await send(server, loom, "Low at 10"), name: "ebb.txt" },
+  ];
+  const made = await loom.client.session.create({ projectId: null, text: " ", attachments });
+  expect(made).toMatchObject({ projectId: null, title: "gauge.png" });
+  const chat = await AgentChat.of(loom, made);
+  const later = [{ id: await send(server, loom, "Slack at 1"), name: "slack.txt" }];
+  const events = await chat.say("And this?", { attachments: later });
+  const said = events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("\n");
+  expect(said).toContain("[slack.txt: Slack at 1]");
+  // By its address and by no path: this chat opens no files, so it has no copies.
+  expect(said).toContain(attachmentUrl(later[0]!.id, "slack.txt"));
+  expect(existsSync(join(root, "data", "for-agents", chat.id))).toBe(false);
+
+  const [gauge, ebb] = attachments.map(({ id, name }) => attachmentUrl(id, name));
+  expect((await chat.calls("read", { attachment: ebb })).text).toContain("Low at 10");
+  for (const [where, address, id] of [
+    ["Garden", gauge, attachments[0]!.id],
+    ["blog", ebb, attachments[1]!.id],
+  ] as const) {
+    const pages = [{ title: "From a message", text: `![](${address})`, in: where }];
+    const placed = await chat.calls("create", { pages });
+    expect({ where, isError: placed.isError }).toEqual({ where, isError: false });
+    expect(await heldIn(placed.pages![0]!.id)).toEqual([id]);
+  }
+});
+
+test("it places no file of a repository, and none that only another chat was sent", async () => {
+  const sent = [{ id: await send(server, loom, "Between us"), name: "note.txt" }];
+  const elsewhere = await loom.client.session.create({
+    projectId: garden.id,
+    text: "Keep",
+    attachments: sent,
+  });
+  await AgentChat.of(loom, elsewhere);
+  const chat = await AgentChat.start(loom, null);
+  const address = attachmentUrl(sent[0]!.id, "note.txt");
+  for (const source of ["README.md", join(blog.path!, "README.md"), "/etc/hostname", address]) {
+    const pages = [{ title: "Taken", text: `![](<${source}>)`, in: "Garden" }];
+    const refused = await chat.calls("create", { pages });
+    expect({ source, isError: refused.isError }).toEqual({ source, isError: true });
+  }
+  expect((await chat.calls("read", { attachment: address })).isError).toBe(true);
+});
+
 test("an address in any argument of Loom's tools is asked for by nobody, and is no picture", async () => {
   const asked: string[] = [];
   const website = createServer((request, response) => {
@@ -354,16 +443,18 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
   await new Promise<void>((resolve) => website.listen(0, "127.0.0.1", resolve));
   const { port } = website.address() as AddressInfo;
   const out = `http://127.0.0.1:${port}/?found=diary`;
-  const text = [
+  // One by one, since a text with a picture from elsewhere is refused whole.
+  const texts = [
     `![a](${out})`,
     `![a](${out} "1600×1200, medium, 1240000 bytes")`,
     `<img src="${out}">`,
     `[file](${out} "348000 bytes")`,
     `![a](//127.0.0.1:${port}/x.png)`,
+    `![a](http://127.0.0.1:${port}/attachments/${"ab".repeat(32)}/x.png)`,
     `![a][far]\n\n[far]: ${out}`,
     `[a link](${out})`,
     out,
-  ].join("\n\n");
+  ];
   const page = await writtenPage(loom, { projectId: garden.id }, "Diary", ["Dear diary"]);
   const chat = await AgentChat.start(loom, null, "full-access");
   await chat.calls("read", { page: page.id });
@@ -384,10 +475,14 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       where: [{ in: `/pages/${list}`, where: [{ property: "From", is: out }] }],
       after: [{ words: out, after: 1 }],
     },
-    read: { page: [{ page: out }], part: [{ page: out, part: 2 }] },
+    read: {
+      page: [{ page: out }],
+      attachment: [{ attachment: out }, { page: page.id, attachment: out }],
+      part: [{ page: out, part: 2 }],
+    },
     create: {
       pages: [
-        { pages: [{ title: out, text, in: "Garden" }] },
+        ...texts.map((text) => ({ pages: [{ title: out, text, in: "Garden" }] })),
         { pages: [{ title: "Peas", in: out }] },
         { pages: [{ title: "Peas", icon: out, in: "Garden" }] },
         { pages: [{ ...row, values: { From: out } }] },
@@ -400,8 +495,10 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
     },
     edit: {
       edits: [
-        { edits: [{ page: page.id, title: out, passages: [{ new: text }] }] },
-        { edits: [{ page: page.id, passages: [{ old: "Dear diary", new: text }] }] },
+        ...texts.map((text) => ({
+          edits: [{ page: page.id, title: out, passages: [{ new: text }] }],
+        })),
+        { edits: [{ page: page.id, passages: [{ old: "Dear diary", new: texts.at(-1) }] }] },
         { edits: [{ page: page.id, icon: out }] },
         { edits: [{ page: peas, values: { From: out } }] },
       ],

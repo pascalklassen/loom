@@ -135,3 +135,41 @@ test("a caption is words to copy", () => {
   expect(wordsToCopy(unsent, nameOf)).toBe("Beans in July");
   expect(changesToName({ format: 1, client: "a", called: "Beds", ...unsent })).toEqual([]);
 });
+
+/** A Page's text of lines and pictures, and what is in it, to compare. */
+const mixed = (...blocks: (string | object)[]): PageDoc =>
+  ({
+    type: "doc",
+    content: blocks.flatMap((block) => (typeof block === "string" ? docOf(block).content! : block)),
+  }) as PageDoc;
+const inIt = (doc: ReturnType<typeof readPage>) =>
+  doc.children.map(({ attrs, textContent }) => attrs["caption"] ?? textContent);
+
+test("a picture put in where someone deleted the lines around it comes back, once", () => {
+  const before = mixed("Bread", "Eggs");
+  const was = readPage(before);
+  const between = was.child(0).nodeSize;
+  const put = readPage(mixed(picture("loaf.jpg", "Loaf"))).firstChild!;
+  const ours = new Transform(was).insert(between, put);
+  const typed = {
+    version: 1,
+    before,
+    steps: ours.steps.map((step) => step.toJSON() as { stepType: string }),
+    after: ours.doc.toJSON() as PageDoc,
+  };
+  const into = (...blocks: (string | object)[]) => {
+    const now = readPage(mixed(...blocks));
+    const theirs = new Transform(was).replaceWith(0, was.content.size, now.content);
+    const edit = { type: "steps", steps: theirs.steps.map((step) => step.toJSON() as object) };
+    return [[{ edit }], null].map((changes) => {
+      const steps = stepsOnto(now, typed, changes as Parameters<typeof stepsOnto>[2]);
+      return inIt(steps.reduce((each, step) => step.apply(each).doc!, now)).toSorted();
+    });
+  };
+  expect(into("Butter")).toEqual([
+    ["Butter", "Loaf"],
+    ["Butter", "Loaf"],
+  ]);
+  // They have the same one in there by now.
+  expect(into("Butter", picture("loaf.jpg", "Theirs"))[0]).toEqual(["Butter", "Theirs"]);
+});

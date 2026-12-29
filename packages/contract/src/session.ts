@@ -12,11 +12,15 @@ import {
 } from "./agent.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
-import { fromPages, mentionsDontFit, mentionsFit, sentMention, sentPassage } from "./mention.ts";
+import { mentionsDontFit, mentionsFit, sentMention, sentPassage } from "./mention.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
-import { promptFiles } from "./prompt-file.ts";
-import { promptImages } from "./prompt-image.ts";
+import {
+  emptyMessage,
+  messageFields,
+  saysSomething,
+  sentAttachment,
+} from "./message-attachment.ts";
 import { turnId, undonePage } from "./turn-undo.ts";
 
 export const sessionId = z.uuid();
@@ -85,9 +89,10 @@ export const transcriptEvent = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("user-message"),
     text: z.string(),
-    /** The names of the images sent with it, when there were any. */
+    /** The pictures and files that went with it, when there were any. */
+    attachments: z.array(sentAttachment).optional(),
+    /** Only their names, as messages had them before Loom kept them. */
     images: z.array(z.string()).optional(),
-    /** The names of the files whose content went with it, when there were any. */
     files: z.array(z.string()).optional(),
     /** The Pages mentioned in it, and the words of Pages that went along. */
     mentions: z.array(sentMention).optional(),
@@ -129,35 +134,24 @@ export const sessionDelta = z.discriminatedUnion("type", [
 ]);
 export type SessionDelta = z.infer<typeof sessionDelta>;
 
-const messageText = z.string().trim().min(1).max(100_000);
-
 export const sessionCreateInput = z
   .object({
     /** Null for an All Projects chat. It is decided here, once: no chat changes to one or back. */
     projectId: projectId.nullable(),
     /** The first message; the Session starts working on it at once. */
-    text: messageText,
-    /** Sent with the message, as images. */
-    images: promptImages.optional(),
-    /** Sent with the message, as what is in them. */
-    files: promptFiles.optional(),
-    ...fromPages,
+    ...messageFields,
     permissionMode: permissionMode.optional(),
     model: z.string().min(1).optional(),
   })
+  .refine(saysSomething, emptyMessage)
   .refine(mentionsFit, { error: mentionsDontFit });
 
 export const sessionSendInput = z
-  .object({
-    sessionId,
-    text: messageText,
-    /** Sent with the message, as images. */
-    images: promptImages.optional(),
-    /** Sent with the message, as what is in them. */
-    files: promptFiles.optional(),
-    ...fromPages,
-  })
+  .object({ sessionId, ...messageFields })
+  .refine(saysSomething, emptyMessage)
   .refine(mentionsFit, { error: mentionsDontFit });
+export type SessionSendInput = z.infer<typeof sessionSendInput>;
+
 export const sessionRef = z.object({ sessionId });
 
 export const sessionAnswerInput = z.object({

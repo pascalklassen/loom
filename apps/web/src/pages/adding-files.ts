@@ -76,7 +76,7 @@ async function addInTurn(view: EditorView, files: readonly File[], key: number):
         toast.error(`${names} wasn't added, because the Page was closed.`);
         return;
       }
-      sendAttachment(server, attrs.id, ready, pageId);
+      sendAttachment(server, attrs.id, ready, { pageId, name: attrs.name });
       const { tr } = view.state;
       const at = insert(tr, waiting, view.state.schema.nodes[type]!.create(attrs));
       view.dispatch(closeHistory(tr.setMeta(pluginKey, { key, at, above: false, names: left })));
@@ -196,14 +196,14 @@ class Landing {
   }
 }
 
-/** Those of the files that are on their way from this device that stand in the text. */
-function sentFrom(doc: Node): Set<string> {
-  const found = new Set<string>();
+/** Those of the files that are on their way from this device that stand in the text, with their names. */
+function sentFrom(doc: Node): Map<string, string> {
+  const found = new Map<string, string>();
   const { files } = useSending.getState();
   if (Object.keys(files).length === 0) return found;
   doc.descendants((block) => {
-    const id = attachmentOf(block)?.id;
-    if (id !== undefined && files[id]) found.add(id);
+    const file = attachmentOf(block);
+    if (file && files[file.id]) found.set(file.id, file.name);
   });
   return found;
 }
@@ -212,9 +212,9 @@ function sentFrom(doc: Node): Set<string> {
 function follow(server: AttachmentServer, pageId: string, before: Node | null, now: Node): void {
   if (before === now) return;
   const there = sentFrom(now);
-  for (const id of there) blockComes(server, id, pageId);
+  for (const [id, name] of there) blockComes(server, id, { pageId, name });
   if (!before) return;
-  for (const id of sentFrom(before)) if (!there.has(id)) blockGoes(id, pageId);
+  for (const id of sentFrom(before).keys()) if (!there.has(id)) blockGoes(id, pageId);
 }
 
 /** The way files come from this device into the text of this Page, sent to `server`. */

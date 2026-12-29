@@ -16,9 +16,12 @@ import {
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { attachmentsDir } from "./attachments/attachment-files.ts";
-import { chatHolder, pageHolder } from "./attachments/attachment-holders.ts";
+import { chatHolder, firstMessageHolder, pageHolder } from "./attachments/attachment-holders.ts";
 import { attachmentRoutes } from "./attachments/attachment-route.ts";
+import { AttachmentTexts } from "./attachments/attachment-texts.ts";
 import { Attachments } from "./attachments/attachments.ts";
+import { PictureFetcher } from "./attachments/fetch-picture.ts";
+import { theWeb, type Web } from "./attachments/web.ts";
 import { sharedAttachmentsDir } from "./backups/backup-attachments.ts";
 import { inWords, isDamage } from "./backups/backup-error.ts";
 import { backupFilePatterns } from "./backups/backup-files.ts";
@@ -49,7 +52,9 @@ import { Pages } from "./pages/pages.ts";
 import { Projects } from "./projects/projects.ts";
 import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
+import { pagesHolding } from "./search/search-index.ts";
 import { Search } from "./search/search.ts";
+import { MessageAttachments } from "./sessions/message-attachments.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
@@ -86,6 +91,8 @@ export interface LoomServerOptions {
   pathSource?: PathSource;
   /** The time everything stored goes by. Default: the system's. */
   clock?: Clock;
+  /** Where pictures on websites are fetched from. Default: the internet. */
+  web?: Web;
   /** Loom stopped to go back to a backup, and couldn't start again. */
   onLost?: (error: unknown) => void;
 }
@@ -104,6 +111,9 @@ export interface LoomServer {
   busy(): string | null;
   close(): Promise<void>;
 }
+
+/** Where agents get copies of what came with messages (agent-copies.ts). */
+const agentCopiesDir = "for-agents";
 
 /** How often to look for Devices not seen for 30 days. */
 const pruneIntervalMs = 60 * 60 * 1000;
@@ -313,9 +323,11 @@ async function startLoom(
     db: stores.db,
     dir: join(options.dataDir, attachmentsDir),
     now,
-    holders: [pageHolder(stores.db), chatHolder(stores.db)],
+    holders: [pageHolder(stores.db), chatHolder(stores.db), firstMessageHolder(stores.db)],
     backups: () => backups.attachmentCopies,
+    onAdded: (id) => texts.added(id),
   });
+  const texts = new AttachmentTexts({ db: stores.db, attachments });
   const backups = await Backups.open({
     db: stores.db,
     dataDir: options.dataDir,
@@ -339,15 +351,19 @@ async function startLoom(
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
   const emptyFolder = join(absolute(options.dataDir), "no-files");
-  const agent = createAgentAdapter(options.agent ?? "claude", {
-    offLimits: () => ownFiles(options.dataDir, backups.folders),
-    emptyFolder,
-  });
+  const offLimits = () => ownFiles(options.dataDir, backups.folders);
+  const agent = createAgentAdapter(options.agent ?? "claude", { offLimits, emptyFolder });
+  const uploads = new Uploads(options.dataDir);
+  const messages = new MessageAttachments(
+    attachments,
+    join(absolute(options.dataDir), agentCopiesDir),
+  );
   const known = new KnownPages();
   const sessions = new Sessions({
     db: stores.db,
     projects,
     adapter: agent,
+    messages,
     emptyFolder,
     tools: (sessionId) =>
       loomTools(sessionId, {
@@ -360,6 +376,15 @@ async function startLoom(
         search,
         trash,
         known,
+        texts,
+        attachments,
+        holding: (id) => pagesHolding(stores.db, id),
+        worktree: (id) => workspaces.worktreePath(id),
+        sent: (id) => sessions.attachmentsOf(id),
+        copyOf: (id, attachment) => messages.copies.pathOf(id, attachment),
+        uploads,
+        hasSaid: (id, words) => sessions.hasSaid(id, words),
+        offLimits,
         today: () => today.day,
         turn: (id) => sessions.turnOf(id),
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
@@ -408,7 +433,6 @@ async function startLoom(
     await attachments.tidy();
   };
   const files = new CheckoutFiles({ projects, workspaces });
-  const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
     sessions,
@@ -447,9 +471,10 @@ async function startLoom(
     trash,
     undo,
     files,
-    uploads,
+    messages,
     doctor,
     attachments,
+    pictures: new PictureFetcher(options.web ?? theWeb(), attachments),
     backups,
     devices,
     presence,
@@ -485,7 +510,9 @@ async function startLoom(
   let closed = false;
   void attachments
     .adopt()
+    .then(() => uploads.adopt(stores.db, attachments, (named) => messages.take(named)))
     .then(tidyAttachments)
+    .then(() => texts.catchUp())
     .catch((error: unknown) => console.error("[attachments] Couldn't look them through:", error))
     .finally(() => {
       if (!closed) backups.start();
@@ -518,6 +545,7 @@ async function startLoom(
       stopPruning();
       search.stop();
       attachments.stop();
+      texts.stop();
       notifier.close();
       presence.close();
       ticker.close();

@@ -1,13 +1,12 @@
 // A checkout's files (the Files panel and editing): the tree of a Workspace's
 // Worktree or of a Project's main checkout, one file's content, the lines that
 // hold a text, and saving a draft into a Worktree. A path outside the checkout is refused with the code
-// `outside-checkout`. And a file from the person's computer, uploaded from a
-// browser for the agent to read.
+// `outside-checkout`.
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
-import { fileName, imageTypeOf } from "./prompt-image.ts";
+import { imageTypeOf } from "./prompt-image.ts";
 import { workspaceId } from "./workspace.ts";
 
 /**
@@ -100,21 +99,8 @@ export const foundInCode = z.object({
 });
 export type FoundInCode = z.infer<typeof foundInCode>;
 
-/** A file from the person's computer larger than this isn't uploaded. */
-export const maxUploadBytes = 10 * 1024 * 1024;
-
-export const fileUploadInput = z.object({
-  /** The file's name on the person's computer. */
-  name: fileName,
-  /** Its bytes, in base64. */
-  data: z.base64().max(Math.ceil(maxUploadBytes / 3) * 4),
-});
-
-export const fileUploaded = z.object({
-  /** Where the server keeps it: an absolute path the agent can read. */
-  path: z.string(),
-});
-export type FileUploaded = z.infer<typeof fileUploaded>;
+/** How a message names a file for the agent to read, as Claude Code reads it: a path with a space is quoted. */
+export const fileMention = (path: string): string => (/\s/.test(path) ? `@"${path}"` : `@${path}`);
 
 export const filesContract = defineContract({
   /** The checkout's files. A Workspace refuses with the lifecycle's reason while it has no Worktree. */
@@ -145,15 +131,6 @@ export const filesContract = defineContract({
   save: procedure({ permission: "operate", callers: ["person"] })
     .input(fileSaveInput)
     .output(fileSaved),
-  /**
-   * Keeps a file a browser uploads from the person's computer (dropped on the
-   * composer), so the agent can read it by its path: a folder of its own in
-   * Loom's data folder, under its own name. A name with folders in it is
-   * BAD_REQUEST.
-   */
-  upload: procedure({ permission: "operate", callers: ["person"] })
-    .input(fileUploadInput)
-    .output(fileUploaded),
 });
 
 /**

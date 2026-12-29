@@ -143,7 +143,8 @@ export function valueInWords(
   if (value === null || value === false) return "";
   if (value === true) return "Yes";
   if (typeof value === "number") {
-    return value.toLocaleString("en-GB", { maximumFractionDigits: 4 });
+    // Whole, as every figure may be what was changed; the default ends after three decimals.
+    return value.toLocaleString("en-GB", { maximumSignificantDigits: 21 });
   }
   switch (property.type) {
     case "date":

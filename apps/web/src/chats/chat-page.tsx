@@ -1,9 +1,9 @@
 // A chat as a page: its Session's transcript and composer, under its title and
 // state, in one reading column. A chat of a Project works in the Project's own
-// folder, a chat of a Workspace in its Worktree; a Workspace's current chat is
+// folder, or on its Pages alone, a chat of a Workspace in its Worktree; a Workspace's current chat is
 // on the Workspace's own page instead (`workspace-page.tsx`).
 
-import type { Session } from "@loom/contract";
+import { hasRepository, type Session } from "@loom/contract";
 import { useEffect } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
@@ -47,11 +47,12 @@ export function notHere({ workspaceId }: Checkout): string {
   return `That chat isn't in this ${workspaceId ? "Workspace" : "Project"}. It may have been removed.`;
 }
 
-/** The folder a chat works in: its Workspace's Worktree, or its Project's own. */
+/** The folder a chat works in: its Workspace's Worktree, or its Project's own; null for one that opens no files. */
 export function useChatFolder(session: Session | undefined): string | null {
   const workspace = useWorkspace(session?.workspaceId ?? "");
   const project = useProjects()?.find((candidate) => candidate.id === session?.projectId);
-  return (session?.workspaceId ? workspace?.worktree?.path : project?.path) ?? null;
+  if (session?.toolSet !== "everything") return null;
+  return (session.workspaceId ? workspace?.worktree?.path : project?.path) ?? null;
 }
 
 function OpenChat({ session }: { session: Session }) {
@@ -119,6 +120,7 @@ export function NewChat({
   const { projectId, workspaceId } = checkout;
   const project = useProjects()?.find((candidate) => candidate.id === projectId);
   const workspace = useWorkspace(workspaceId ?? "");
+  const name = project?.name ?? "this Project";
   return (
     <>
       <ChatColumn className="flex flex-col gap-1 pb-3">
@@ -128,7 +130,9 @@ export function NewChat({
           <span>
             {workspaceId
               ? `In ${workspace?.title ?? "this Workspace"}, on its Worktree.`
-              : `In ${project?.name ?? "this Project"}'s own folder.`}
+              : project && !hasRepository(project)
+                ? `In ${name}, with its Pages and the web.`
+                : `In ${name}'s own folder.`}
           </span>
         </p>
       </ChatColumn>

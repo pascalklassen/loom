@@ -271,14 +271,15 @@ export const CantBeRead = meta.story({
 const tree = async (canvas: Canvas) =>
   within(await canvas.findByRole("list", { name: "Projects" }));
 
-/** A Project without a repository, on its page and in the tree: no code, and only Pages to make in it. */
+/** A Project without a repository, on its page and in the tree: no code and no Workspaces. */
 export const WithoutARepository = meta.story({
   ...appAt("/projects/garden"),
   beforeEach: withGarden,
   play: async ({ canvas, userEvent }) => {
     const main = await mainOf(canvas);
     await expect(await main.findByRole("heading", { level: 1, name: "Garden" })).toBeVisible();
-    await expect(main.queryByRole("form")).toBeNull();
+    await expect(main.getByRole("form", { name: "Start a Chat" })).toBeVisible();
+    await expect(main.queryByRole("button", { name: "New Workspace" })).toBeNull();
     const bar = within(canvas.getByRole("banner"));
     await expect(bar.queryByRole("link", { name: "Code" })).toBeNull();
     const rows = await tree(canvas);
@@ -287,7 +288,7 @@ export const WithoutARepository = meta.story({
     rows.getByRole("link", { name: "Garden" }).focus();
     await expect(rows.getByRole("button", { name: "New in Garden" })).toBeVisible();
     await expect(main.getByRole("button", { name: "New Page" })).toBeVisible();
-    // New still offers a chat and a Workspace, in a Project that can have them.
+    // New still offers a Workspace, in a Project that can have one.
     await userEvent.click(canvas.getByRole("button", { name: "New" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Workspace" }));
     const dialog = within(await body().findByRole("dialog", { name: "New Workspace" }));
@@ -351,7 +352,7 @@ export const InSearch = meta.story({
   },
 });
 
-/** Home of a Loom where no Project has a repository: there is nothing to ask Claude about yet. */
+/** Home of a Loom where no Project has a repository: Claude is asked in it all the same. */
 export const HomeWithoutRepositories = meta.story({
   ...appAt("/"),
   beforeEach: [
@@ -362,8 +363,8 @@ export const HomeWithoutRepositories = meta.story({
   ],
   play: async ({ canvas }) => {
     const main = await mainOf(canvas);
-    await expect(await main.findByText(/^Claude can help once/)).toBeVisible();
-    await expect(main.queryByRole("form")).toBeNull();
+    await expect(await main.findByRole("form", { name: "Start a Chat" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Project: Garden" })).toBeVisible();
   },
 });
 
@@ -388,7 +389,7 @@ export const AddingARepository = meta.story({
   },
 });
 
-/** Afterwards it has code in the tree, a message box and Workspaces, and nothing more to add. */
+/** Afterwards it has code in the tree and Workspaces, and nothing more to add. */
 export const ARepositoryAdded = meta.story({
   ...appAt("/projects/garden"),
   beforeEach: [withGarden, inDesktopApp("/home/ada/code/garden-planner")],

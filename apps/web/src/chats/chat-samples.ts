@@ -28,6 +28,7 @@ const base = {
   kind: "chat",
   agent: "claude",
   permissionMode: "ask",
+  toolSet: "everything",
   createdAt: 0,
   updatedAt: 0,
 } as const;
@@ -740,6 +741,97 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
   ),
 };
 
+/** A tool that goes on the web asks first, as every question of Claude Code's does. */
+const askTheWeb = (
+  toolCallId: string,
+  toolName: "WebFetch" | "WebSearch",
+  input: Record<string, unknown>,
+  title: string,
+): TranscriptEvent[] => [
+  { type: "tool-call", toolCallId, name: toolName, input },
+  {
+    type: "waiting",
+    waitingPoint: {
+      kind: "approval",
+      id: `${toolCallId}-w`,
+      toolCallId,
+      toolName,
+      title: `${toolName}: ${title}`,
+      input,
+      options: [
+        { id: "allow", label: "Allow", intent: "allow_once" },
+        { id: "allow-always", label: "Allow for this Session", intent: "allow_always" },
+        { id: "deny", label: "Deny", intent: "reject_once" },
+        { id: "deny-always", label: "Deny for this Session", intent: "reject_always" },
+      ],
+    },
+  },
+];
+
+const inGarden = { projectId: "garden", toolSet: "pages-and-web" } as const;
+const frostUrl =
+  "https://example.com/gardening/calendar/last-frost-dates-by-region?region=upper-valley&year=2026&crop=broad-beans";
+
+/** Chats of a Project without a repository: they have its Pages and the web. */
+export const gardenChats = {
+  sowing: sampleChat(
+    "c0000000-0000-4000-8000-000000000031",
+    "What can I sow in March?",
+    [
+      {
+        type: "user-message",
+        text: "What can I sow in March, from what I have left?",
+        files: ["seeds.csv", "bed-rules.pdf"],
+      },
+      { type: "turn-started" },
+      ...usedLoom("g-f1", "find", { words: "sowing" }, [landing]),
+      {
+        type: "tool-call",
+        toolCallId: "g-t1",
+        name: "WebFetch",
+        input: { url: frostUrl, prompt: "When is the last frost?" },
+      },
+      {
+        type: "tool-result",
+        toolCallId: "g-t1",
+        isError: false,
+        output: "The last frost: 2 April.",
+      },
+      said("g1", "Broad beans and peas. The last frost is on 2 April, so the beets can wait."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    { ...inGarden, createdAt: 2, updatedAt: 2 },
+  ),
+  website: sampleChat(
+    "c0000000-0000-4000-8000-000000000032",
+    "When is the last frost?",
+    [
+      ...asked("When is the last frost here?"),
+      ...askTheWeb(
+        "g-t2",
+        "WebFetch",
+        { url: frostUrl, prompt: "When is the last frost?" },
+        `${frostUrl.slice(0, 79)}…`,
+      ),
+    ],
+    { ...inGarden, ...needsYou, createdAt: 1, updatedAt: 1 },
+  ),
+  search: sampleChat(
+    "c0000000-0000-4000-8000-000000000033",
+    "Who sells old kinds of beans?",
+    [
+      ...asked("Who sells old kinds of beans?"),
+      ...askTheWeb(
+        "g-t3",
+        "WebSearch",
+        { query: "heirloom broad bean seeds small growers" },
+        "heirloom broad bean seeds small growers",
+      ),
+    ],
+    { ...inGarden, ...needsYou },
+  ),
+};
+
 /** The turn in which Claude changed the Pages below. */
 const boatsTurn = "7e000000-0000-4000-8000-000000000001";
 /** The stories' day at ten, so that it can be undone; 31 days before that, it no longer can. */
@@ -943,7 +1035,7 @@ export const sampleLongChat = sampleChat(
 );
 
 const moreChats = [
-  ...Object.values({ ...chatsInStates, ...chatsChangingPages }),
+  ...Object.values({ ...chatsInStates, ...gardenChats, ...chatsChangingPages }),
   sampleDoneChat,
   sampleStoppedChat,
   sampleEndlessChat,

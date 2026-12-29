@@ -83,6 +83,7 @@ export function workspaceSession(
     agent: "claude",
     state,
     permissionMode: "ask",
+    toolSet: "everything",
     lastTurn: state === "idle" ? { verdict: "success", at: updatedAt } : null,
     createdAt: 0,
     updatedAt,

@@ -31,6 +31,7 @@ function session(id: string, title: string, workspaceId?: string): Session {
     agent: "fake",
     state: "needs-you",
     permissionMode: "ask",
+    toolSet: "everything",
     lastTurn: null,
     createdAt: 0,
     updatedAt: 0,

@@ -43,6 +43,7 @@ beforeEach(async () => {
     db: stores.db,
     projects,
     adapter: fakeAdapter({ chunkDelayMs: 1 }),
+    emptyFolder: dataDir,
     flushMs: 5,
   });
   worktrees = new Worktrees({

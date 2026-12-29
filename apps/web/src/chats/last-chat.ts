@@ -30,11 +30,15 @@ export function lastChatLink(router: AnyRouter, checkout: Checkout): NavigateOpt
 
 /**
  * The chat that opens beside a checkout's code: a Workspace's own, the one its
- * page shows, or the one open last in a Project; undefined before there is one.
+ * page shows, or the one open last in a Project; undefined before there is one. One
+ * from before the Project had a repository can't open its code.
  */
 export function checkoutsChat(router: AnyRouter, checkout: Checkout): string | undefined {
   const { workspaceId } = checkout;
-  if (!workspaceId) return lastChat(router, checkout)?.id;
+  if (!workspaceId) {
+    const chat = lastChat(router, checkout);
+    return chat?.toolSet === "everything" ? chat.id : undefined;
+  }
   const workspaces: Workspace[] | undefined = router.options.context.queryClient.getQueryData(
     workspacesQuery.queryKey,
   );

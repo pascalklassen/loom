@@ -6,20 +6,27 @@
 // Session's own stream (`follow`), which also carries its Transcript.
 
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import {
+  fileWeight,
+  hasRepository,
+  maxMessageFilesBytes,
   midTurn,
   providerHandle,
   titleFrom,
+  toolSet as knownToolSet,
   waitingPoint,
   type AgentEvent,
   type AnsweringClient,
   type PermissionMode,
+  type Project,
+  type PromptFile,
   type ProviderHandle,
   type Session,
   type SessionDelta,
   type SessionSnapshot,
   type SessionState,
+  type ToolSet,
   type TranscriptEvent,
   type TurnVerdict,
   type UndonePage,
@@ -30,6 +37,7 @@ import {
 import {
   AgentAnswerError,
   AgentStartError,
+  UnknownToolSetError,
   type AgentAdapter,
   type AgentSession,
   type NamedImage,
@@ -63,6 +71,11 @@ export interface SessionsOptions {
   db: Database;
   projects: Projects;
   adapter: AgentAdapter;
+  /**
+   * Where an agent that opens no files runs: a folder of Loom's own with nothing in
+   * it. It stays the same, since Claude Code keeps conversations by their folder.
+   */
+  emptyFolder: string;
   /** Loom's own tools for a Session's agent, asked for each time one starts. Default: none. */
   tools?: (sessionId: string) => AgentTools;
   /** How long an idle Session keeps its agent process. Default 10 minutes. */
@@ -81,6 +94,7 @@ interface SessionRow {
   handle: string | null;
   state: SessionState;
   permission_mode: PermissionMode;
+  tool_set: ToolSet;
   model: string | null;
   last_verdict: TurnVerdict | null;
   last_error: string | null;
@@ -100,6 +114,7 @@ const fromRow = (row: SessionRow): Session => ({
   agent: row.agent,
   state: row.state,
   permissionMode: row.permission_mode,
+  toolSet: row.tool_set,
   ...(row.model ? { model: row.model } : {}),
   lastTurn:
     row.last_verdict && row.last_turn_at !== null
@@ -146,6 +161,7 @@ export class Sessions {
   readonly #db: Database;
   readonly #projects: Projects;
   readonly #adapter: AgentAdapter;
+  readonly #emptyFolder: string;
   readonly #tools: SessionsOptions["tools"];
   readonly #transcripts: TranscriptStore;
   readonly #idleCloseMs: number;
@@ -159,6 +175,7 @@ export class Sessions {
     this.#db = options.db;
     this.#projects = options.projects;
     this.#adapter = options.adapter;
+    this.#emptyFolder = options.emptyFolder;
     this.#tools = options.tools;
     this.#transcripts = new TranscriptStore(options.db, { flushMs: options.flushMs ?? 100 });
     this.#idleCloseMs = options.idleCloseMs ?? 10 * 60_000;
@@ -264,12 +281,17 @@ export class Sessions {
 
   /** Starts a Chat in a Project, working on its first message. */
   async create(
-    input: NewSession & { text: string; images?: readonly NamedImage[] },
+    input: NewSession & {
+      text: string;
+      images?: readonly NamedImage[];
+      files?: readonly PromptFile[];
+    },
   ): Promise<Session> {
-    const { images, ...rest } = input;
+    const { images, files, ...rest } = input;
     this.#refuseImages(images);
+    this.#refuseTooMuch(toolSetFor(this.#requireProject(input.projectId)), images, files);
     const session = this.add({ ...rest, title: titleFrom(input.text) });
-    return this.send(session.id, input.text, images);
+    return this.send(session.id, input.text, images, files);
   }
 
   /** A closed Workspace's chats stay to be read; nothing more is said in them. */
@@ -291,25 +313,37 @@ export class Sessions {
     }
   }
 
+  /** An agent that opens no files gets what is in them, which has to fit in one message. */
+  #refuseTooMuch(
+    toolSet: ToolSet,
+    images: readonly NamedImage[] = [],
+    files: readonly PromptFile[] = [],
+  ): void {
+    if (toolSet === "everything" && files.length === 0) return;
+    const weight = [...images, ...files].reduce((sum, file) => sum + fileWeight(file), 0);
+    if (weight > maxMessageFilesBytes) {
+      const most = maxMessageFilesBytes / (1024 * 1024);
+      throw new SessionError("invalid", `A message takes ${most} MB of images and files.`);
+    }
+  }
+
   /** Adds an idle Session; its agent starts with the first `send`. */
   add(input: NewSession & { title: string }): Session {
-    if (!this.#projects.get(input.projectId)) {
-      throw new SessionError("not-found", `There's no Project ${input.projectId}`);
-    }
-    // Its agent works in the repository's folder, or in a Worktree of it.
-    this.#projects.withRepository(input.projectId);
+    // Decided here, once: a repository added later changes no chat that is there.
+    const toolSet = toolSetFor(this.#requireProject(input.projectId));
     const now = this.#now();
     const id = randomUUID();
     this.#db.write((tx) =>
       tx.run(
         `INSERT INTO sessions (id, project_id, kind, title, agent, handle, state, permission_mode,
-           model, last_verdict, last_error, last_turn_at, created_at, updated_at, workspace_id, cwd)
-         VALUES (?, ?, 'chat', ?, ?, NULL, 'idle', ?, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
+           tool_set, model, last_verdict, last_error, last_turn_at, created_at, updated_at, workspace_id, cwd)
+         VALUES (?, ?, 'chat', ?, ?, NULL, 'idle', ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
         id,
         input.projectId,
         input.title,
         this.#adapter.definition.id,
         input.permissionMode ?? "ask",
+        toolSet,
         input.model ?? null,
         now,
         now,
@@ -326,9 +360,15 @@ export class Sessions {
    * Sends the person's message, starting or resuming the agent when needed. A
    * workspace's Session refuses to start a turn while another works there.
    */
-  async send(id: string, text: string, images: readonly NamedImage[] = []): Promise<Session> {
+  async send(
+    id: string,
+    text: string,
+    images: readonly NamedImage[] = [],
+    files: readonly PromptFile[] = [],
+  ): Promise<Session> {
     const session = this.#require(id);
     this.#refuseImages(images);
+    this.#refuseTooMuch(session.toolSet, images, files);
     this.#refuseOnceClosed(id);
     const startsTurn = session.state === "idle" || session.state === "interrupted";
     if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
@@ -337,6 +377,7 @@ export class Sessions {
       type: "user-message",
       text,
       ...(images.length > 0 ? { images: images.map((image) => image.name) } : {}),
+      ...(files.length > 0 ? { files: files.map((file) => file.name) } : {}),
     });
     if (startsTurn) this.#update(id, { state: "working" });
     this.#clearIdleTimer(runtime);
@@ -356,6 +397,7 @@ export class Sessions {
     const outcome = await agent.send(
       text,
       images.map(({ mediaType, data }) => ({ mediaType, data })),
+      files,
     );
     if (outcome !== "accepted") {
       const message = "The agent didn't take the message. Send it again.";
@@ -525,6 +567,12 @@ export class Sessions {
     return session;
   }
 
+  #requireProject(id: string): Project {
+    const project = this.#projects.get(id);
+    if (!project) throw new SessionError("not-found", `There's no Project ${id}`);
+    return project;
+  }
+
   #runtime(id: string): Runtime {
     let runtime = this.#runtimes.get(id);
     if (!runtime) {
@@ -549,13 +597,15 @@ export class Sessions {
     if (this.#closing) return Promise.reject(new SessionError("invalid", "Loom is shutting down."));
     runtime.starting ??= (async () => {
       const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id)!;
+      if (!knownToolSet.safeParse(row.tool_set).success) throw new UnknownToolSetError();
       const project = this.#projects.get(row.project_id);
       if (!project) throw new SessionError("invalid", "This chat's Project is in the Trash.");
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(
         {
-          cwd: row.cwd ?? this.#projects.withRepository(project.id).path,
+          cwd: this.#folderOf(row),
           permissionMode: row.permission_mode,
+          toolSet: row.tool_set,
           ...(row.model ? { model: row.model } : {}),
           ...(resume ? { resume } : {}),
           ...(this.#tools ? { tools: this.#tools(id) } : {}),
@@ -573,6 +623,14 @@ export class Sessions {
       runtime.starting = null;
     });
     return runtime.starting;
+  }
+
+  /** A Workspace's Worktree, the Project's own folder, or none of the person's. */
+  #folderOf(row: SessionRow): string {
+    if (row.cwd) return row.cwd;
+    if (row.tool_set === "everything") return this.#projects.withRepository(row.project_id).path;
+    mkdirSync(this.#emptyFolder, { recursive: true });
+    return this.#emptyFolder;
   }
 
   #onAgentEvent(id: string, event: AgentEvent): void {
@@ -771,6 +829,10 @@ export class Sessions {
     }
   }
 }
+
+/** What the agent of a new chat in a Project works with. */
+const toolSetFor = (project: Project): ToolSet =>
+  hasRepository(project) ? "everything" : "pages-and-web";
 
 function parseHandle(json: string | null): ProviderHandle | undefined {
   if (!json) return undefined;

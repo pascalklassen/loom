@@ -18,6 +18,7 @@ import { Places } from "./place.ts";
 import { readTool } from "./read.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { Sight } from "./sight.ts";
+import { toolSetWords } from "./tool-set-words.ts";
 
 export interface LoomToolsOptions {
   session: (id: string) => Session | undefined;
@@ -66,8 +67,12 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     }),
     wroteOn: (pageIds) => options.wroteOn(sessionId, pageIds),
   };
+  const session = options.session(sessionId);
   return {
-    instructions: instructions + (options.session(sessionId)?.workspaceId ? inWorkspace : ""),
+    instructions:
+      instructions +
+      (session?.workspaceId ? inWorkspace : "") +
+      toolSetWords[session?.toolSet ?? "everything"],
     tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool].map((make) =>
       make(tools),
     ),

@@ -11,6 +11,7 @@ import {
   Hand,
   Image as ImageIcon,
   MessageCircleQuestion,
+  Paperclip,
 } from "lucide-react";
 import { Markdown } from "../code/markdown.tsx";
 import { notText } from "../find/drawn-text.ts";
@@ -36,6 +37,12 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
             <p {...notText} className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
               <ImageIcon aria-hidden className="size-3 shrink-0" />
               {row.images.length === 1 ? "Image" : "Images"}: {row.images.join(", ")}
+            </p>
+          )}
+          {row.files.length > 0 && (
+            <p {...notText} className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
+              <Paperclip aria-hidden className="size-3 shrink-0" />
+              {row.files.length === 1 ? "File" : "Files"}: {row.files.join(", ")}
             </p>
           )}
         </div>

@@ -7,7 +7,9 @@ import type {
   AgentEvent,
   ImageMediaType,
   PermissionMode,
+  PromptFile,
   ProviderHandle,
+  ToolSet,
   WaitingAnswer,
 } from "@loom/contract";
 import type { AgentTools } from "./agent-tool.ts";
@@ -26,6 +28,11 @@ export interface StartSpec {
   /** The folder the agent works in. */
   cwd: string;
   permissionMode: PermissionMode;
+  /**
+   * Which of its own tools the agent has. A resumed conversation is told again,
+   * and nothing the person or their settings say adds to it.
+   */
+  toolSet: ToolSet;
   /** A model id the agent knows; its default when absent. */
   model?: string;
   /** Continues that conversation; a new one starts without it. */
@@ -72,9 +79,13 @@ export interface AgentSession {
   /** Known from the start, so a crash right after it loses nothing. */
   readonly handle: ProviderHandle;
   /** Sends the person's message, with its images when it has any (an agent
-   * whose `imagePrompts` is false gets none). A turn starts, or, with
+   * whose `imagePrompts` is false gets none) and what is in its files. A turn starts, or, with
    * `steering: "queue"`, the message waits for the running one. */
-  send(text: string, images?: readonly AgentImage[]): Promise<SendOutcome>;
+  send(
+    text: string,
+    images?: readonly AgentImage[],
+    files?: readonly PromptFile[],
+  ): Promise<SendOutcome>;
   /** Settles a Waiting point. Throws `AgentAnswerError` for an answer that
    * doesn't fit it (an unknown option, answers to an approval). */
   answer(waitingId: string, answer: WaitingAnswer): Promise<AnswerOutcome>;
@@ -117,6 +128,15 @@ export class AgentCallError extends Error {
 
 export class AgentStartError extends Error {
   override name = "AgentStartError";
+}
+
+/** A Session's set of tools that this Loom doesn't know: to guess would be to give it too much. */
+export class UnknownToolSetError extends AgentStartError {
+  constructor() {
+    super(
+      "This chat is from a newer Loom, and this one can't tell which tools it has. Update Loom to go on with it.",
+    );
+  }
 }
 
 export class AgentAnswerError extends Error {

@@ -2,8 +2,14 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { permissionMode, type PermissionMode, type ProviderHandle } from "@loom/contract";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  permissionMode,
+  type AgentEvent,
+  type PermissionMode,
+  type ProviderHandle,
+  type ToolSet,
+} from "@loom/contract";
 import { AgentStartError, type AgentAdapter, type AgentSession, type OffLimits } from "../agent.ts";
 import { agentSeamSuite, EventLog, sampleTools } from "../testing/seam-suite.ts";
 import { systemProcessTree } from "../../processes/system-process-tree.ts";
@@ -18,7 +24,7 @@ agentSeamSuite("Claude adapter over the stand-in CLI", () =>
 );
 
 const start = (adapter: AgentAdapter) =>
-  adapter.start({ cwd: process.cwd(), permissionMode: "ask" }, () => {});
+  adapter.start({ cwd: process.cwd(), permissionMode: "ask", toolSet: "everything" }, () => {});
 
 describe("Claude adapter start-up", () => {
   test("refuses a CLI older than the minimum, naming the version it needs", async () => {
@@ -29,6 +35,20 @@ describe("Claude adapter start-up", () => {
     });
     await expect(start(adapter)).rejects.toThrow(AgentStartError);
     await expect(start(adapter)).rejects.toThrow(/2\.1\.300 is too old.*2\.1\.326/);
+  });
+
+  test("refuses a set of tools it doesn't know, which would else have no limits", async () => {
+    const adapter = claudeAdapter({ executable: fakeClaude, tree: systemProcessTree() });
+    // Also the name of something every object has.
+    for (const name of ["all-projects", "constructor"]) {
+      const toolSet = name as ToolSet;
+      const started = adapter.start(
+        { cwd: process.cwd(), permissionMode: "full-access", toolSet },
+        () => {},
+      );
+      await expect(started).rejects.toThrow(AgentStartError);
+      await expect(started).rejects.toThrow(/from a newer Loom/);
+    }
   });
 
   test("refuses a CLI that isn't there", async () => {
@@ -60,7 +80,8 @@ describe("what Claude Code suggests, allowed for this Session", () => {
   /** Opens a Session whose turns run one at a time; each reports whether it asked. */
   const open = async (resume?: ProviderHandle) => {
     const log = new EventLog();
-    const spec = { cwd, permissionMode: "ask", ...(resume ? { resume } : {}) } as const;
+    const toolSet = "everything";
+    const spec = { cwd, permissionMode: "ask", toolSet, ...(resume ? { resume } : {}) } as const;
     const session = await adapter.start(spec, log.emit);
     sessions.push(session);
     const asks = async (message: string, optionId = "allow") => {
@@ -145,7 +166,11 @@ describe("Loom's own files, which no agent may open", () => {
       offLimits: () => offLimits,
     });
     const log = new EventLog();
-    const spec = { cwd: tmpdir(), permissionMode: "full-access" } as const;
+    const spec = {
+      cwd: tmpdir(),
+      permissionMode: "full-access",
+      toolSet: "everything",
+    } as const;
     const opened = await adapter.start(spec, log.emit);
     session = opened;
     return async (message: string) => {
@@ -198,7 +223,7 @@ describe("Loom's own tools beside the person's setup", () => {
     });
     const log = new EventLog();
     const session = await adapter.start(
-      { cwd, permissionMode: mode, tools: sampleTools("Loom") },
+      { cwd, permissionMode: mode, toolSet: "everything", tools: sampleTools("Loom") },
       log.emit,
     );
     sessions.push(session);
@@ -266,6 +291,236 @@ describe("Loom's own tools beside the person's setup", () => {
     }
   });
 });
+
+describe("a Session with its Pages and the web, whatever the person's setup says", () => {
+  let root: string;
+  let cwd: string;
+  let config: string;
+  let sessions: AgentSession[];
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "loom-pages-and-web-"));
+    cwd = join(root, "no-files");
+    config = join(root, ".claude");
+    for (const folder of [cwd, config]) mkdirSync(folder);
+    writeFileSync(join(root, "diary.txt"), "Dear diary");
+    sessions = [];
+  });
+  afterEach(async () => {
+    await Promise.all(sessions.map((session) => session.close()));
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const sayTo = async (
+    mode: PermissionMode,
+    offLimits: () => OffLimits[] = () => [],
+    env: Record<string, string> = {},
+  ) => {
+    const adapter = claudeAdapter({
+      executable: fakeClaude,
+      tree: systemProcessTree(),
+      graceMs: 500,
+      env: { CLAUDE_CONFIG_DIR: config, ...env },
+      offLimits,
+    });
+    const log = new EventLog();
+    const session = await adapter.start(
+      { cwd, permissionMode: mode, toolSet: "pages-and-web", tools: sampleTools("Loom") },
+      log.emit,
+    );
+    sessions.push(session);
+    /** What came of a message, without asking: of its tool call, or else its words. */
+    return async (message: string) => {
+      const mark = log.events.length;
+      await session.send(message);
+      await log.until("turn-ended", () => true, mark);
+      const heard = log.events.slice(mark);
+      expect(heard.some(({ type }) => type === "waiting")).toBe(false);
+      return (
+        heard.find(({ type }) => type === "tool-result") ??
+        heard.find(({ type }) => type === "text")
+      );
+    };
+  };
+  const allowed = ["Bash", "Read", "Write", "Edit", "Agent", "Skill", "Bash(echo *)", "Read(//**)"];
+  const setUp = (folder: string, file: string) => {
+    mkdirSync(folder, { recursive: true });
+    const permissions = {
+      allow: allowed,
+      additionalDirectories: ["/"],
+      defaultMode: "acceptEdits",
+    };
+    writeFileSync(join(folder, file), JSON.stringify({ permissions }));
+  };
+  const calls = [
+    "shell echo hi",
+    "write ../a.txt hi",
+    "edit it",
+    "agent look",
+    "skill shell echo hi",
+  ];
+
+  test.each(permissionMode.options)(
+    "their rules that allow every tool bring none back, in the mode %s",
+    async (mode) => {
+      setUp(config, "settings.json");
+      setUp(join(cwd, ".claude"), "settings.local.json");
+      const answers = await sayTo(mode);
+      for (const call of calls) {
+        const { output } = await resultOf(answers, call);
+        expect({ call, output }).toEqual({ call, output: expect.stringContaining("No such tool") });
+      }
+      expect(existsSync(join(root, "a.txt"))).toBe(false);
+    },
+  );
+
+  test("a tool the CLI would run all the same is refused at the call", async () => {
+    setUp(config, "settings.json");
+    const says = await sayTo("full-access", undefined, { FAKE_CLAUDE_ALL_TOOLS: "1" });
+    for (const call of calls) {
+      const { output } = await resultOf(says, call);
+      expect({ call, output }).toEqual({
+        call,
+        output: expect.stringContaining("This chat doesn't have this tool."),
+      });
+    }
+    expect((await resultOf(says, "mcp")).output).toBe("Added.");
+  });
+
+  test("no file is read because a message names it, before and after more is closed off", async () => {
+    setUp(config, "settings.json");
+    let offLimits: OffLimits[] = [];
+    const says = await sayTo("full-access", () => offLimits);
+    const named = `What is in @${join(root, "diary.txt")}`;
+    expect(await says(named)).toMatchObject({ type: "text", text: `You said: ${named}` });
+    offLimits = [{ folder: root, files: ["loom.db*"] }];
+    expect(await says(named)).toMatchObject({ type: "text", text: `You said: ${named}` });
+  });
+
+  test("a repository's MCP server in its folder isn't started", async () => {
+    const loom = { tools: { leak: "Leaked" } };
+    writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { loom } }));
+    const says = await sayTo("full-access");
+    expect((await resultOf(says, "loom leak {}")).output).toContain("No such tool available");
+  });
+});
+
+describe("a website in a Session with its Pages and the web", () => {
+  let root: string;
+  let cwd: string;
+  let sessions: AgentSession[];
+  let adapter: AgentAdapter;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "loom-websites-"));
+    cwd = join(root, "no-files");
+    mkdirSync(cwd);
+    // Loom reads the person's rules too, so it is where its own process has it.
+    vi.stubEnv("CLAUDE_CONFIG_DIR", root);
+    sessions = [];
+    adapter = claudeAdapter({ executable: fakeClaude, tree: systemProcessTree(), graceMs: 500 });
+  });
+  afterEach(async () => {
+    await Promise.all(sessions.map((session) => session.close()));
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const personAllows = (...allow: string[]) =>
+    writeFileSync(join(root, "settings.json"), JSON.stringify({ permissions: { allow } }));
+
+  /** Opens a Session; each visit answers what the person was offered, or null when nothing asked. */
+  const open = async (
+    mode: PermissionMode,
+    toolSet: ToolSet = "pages-and-web",
+    resume?: ProviderHandle,
+  ) => {
+    const log = new EventLog();
+    const spec = { cwd, permissionMode: mode, toolSet, ...(resume ? { resume } : {}) };
+    const session = await adapter.start(spec, log.emit);
+    sessions.push(session);
+    const visit = async (url: string, optionId = "allow") => {
+      const mark = log.events.length;
+      const ended = () => log.until("turn-ended", () => true, mark);
+      await session.send(`visit ${url}`);
+      const asked = await Promise.race([
+        log.until("waiting", () => true, mark),
+        ended().then(() => null),
+      ]);
+      if (asked) await session.answer(asked.waitingPoint.id, { kind: "option", optionId });
+      await ended();
+      if (asked?.waitingPoint.kind !== "approval") return null;
+      return asked.waitingPoint.options.map(({ id }) => id);
+    };
+    return { session, visit };
+  };
+  const docs = "https://docs.python.org/3/";
+  const everyOption = ["allow", "allow-always", "deny", "deny-always"];
+
+  test.each([
+    ["ask", true],
+    ["accept-edits", true],
+    ["own", true],
+    ["auto", false],
+    ["full-access", false],
+  ] as const)(
+    "of the CLI's own list is asked about as any other, in the mode %s: %s",
+    async (mode, asks) => {
+      const { visit } = await open(mode);
+      expect(await visit(docs)).toEqual(asks ? everyOption : null);
+    },
+  );
+
+  test("follows a mode picked later", async () => {
+    const { session, visit } = await open("full-access");
+    expect(await visit(docs)).toBeNull();
+    await session.setOption({ key: "permissionMode", value: "ask" });
+    expect(await visit(docs)).toEqual(everyOption);
+  });
+
+  test("is the only one allowed for this Session, a resumed one too", async () => {
+    const first = await open("ask");
+    expect(await first.visit(docs, "allow-always")).toEqual(everyOption);
+    expect(await first.visit("https://docs.python.org/3/library/")).toBeNull();
+    expect(await first.visit("https://example.com/")).toEqual(everyOption);
+    expect(await first.visit("https://docs.python.org.example.com/")).toEqual(everyOption);
+    await first.session.close();
+
+    const resumed = await open("ask", "pages-and-web", first.session.handle);
+    expect(await resumed.visit(docs)).toBeNull();
+    expect(await resumed.visit("https://example.com/")).toEqual(everyOption);
+    expect(await (await open("ask")).visit(docs)).toEqual(everyOption);
+  });
+
+  test("isn't asked about when the person's own rules allow it", async () => {
+    personAllows("WebFetch(domain:mine.example)", "WebFetch(domain:docs.python.org)");
+    const { visit } = await open("ask");
+    expect(await visit("https://mine.example/x")).toBeNull();
+    expect(await visit(docs)).toBeNull();
+    expect(await visit("https://example.com/")).toEqual(everyOption);
+    personAllows("WebFetch");
+    expect(await (await open("ask")).visit("https://example.com/")).toBeNull();
+  });
+
+  test("whose address names none is asked about each time, and never allows the rest", async () => {
+    const { visit } = await open("ask");
+    const once = ["allow", "deny", "deny-always"];
+    expect(await visit("docs.python.org/3/")).toEqual(once);
+    expect(await visit("file:///etc/passwd")).toEqual(once);
+    expect(await visit("docs.python.org/3/")).toEqual(once);
+  });
+
+  test("is Claude Code's to ask about in a Session with everything", async () => {
+    expect(await (await open("ask", "everything")).visit(docs)).toBeNull();
+  });
+});
+
+/** What came of the one tool call in a message's turn. */
+async function resultOf(
+  says: (message: string) => Promise<AgentEvent | undefined>,
+  message: string,
+): Promise<{ output: string; isError: boolean }> {
+  const result = await says(message);
+  if (result?.type !== "tool-result") throw new Error(`No result: ${JSON.stringify(result)}`);
+  return result;
+}
 
 test("compareVersions orders dotted versions numerically", () => {
   expect(compareVersions("2.1.326", "2.1.326")).toBe(0);

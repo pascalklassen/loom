@@ -36,7 +36,7 @@ The branch a Workspace starts from and lands back onto. The person picks it when
 One agent conversation. A Workspace's Sessions work in the Workspace's Worktree, and only one of them is mid-turn at a time: working, or waiting on the person to go on.
 
 **Chat**:
-A Session a person starts outside any Workspace: in one Project, or across all of them as an All Projects chat, which works on every Page and on nothing else. In lower case, a chat is any Session as the person sees it: what was said, with the message box below. A Workspace's chats are its Sessions.
+A Session a person starts outside any Workspace: in one Project, or across all of them as an All Projects chat, which works on every Page and on nothing else. One started in a Project without a repository works on its Pages and has the web, but no shell and no files; it stays so if a repository is added later. In lower case, a chat is any Session as the person sees it: what was said, with the message box below. A Workspace's chats are its Sessions.
 _Avoid_: thread, conversation
 
 **Check**:

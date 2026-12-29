@@ -2,15 +2,7 @@
 // files from the person's computer become chips. Only Loom's own types and OS
 // files are taken, never bare `text/plain`: dropping stray text does nothing.
 
-import {
-  imageMediaType,
-  imageMediaTypeOf,
-  maxImageBytes,
-  maxUploadBytes,
-  type DiffSide,
-  type PanelParams,
-} from "@loom/contract";
-import { toast } from "@loom/ui/components/sonner";
+import { maxUploadBytes, type DiffSide, type PanelParams } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type DragEvent } from "react";
@@ -22,6 +14,7 @@ import { loomPathType, loomSelectionType, loomTabType } from "../workbench/drops
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useComposerStore } from "./composer-store.ts";
+import { base64, chipsOfContent, megabytes, pictureOf, taken } from "./content-chips.ts";
 import { chipOfPath, chipOfTab, type ContextChip } from "./context-chips.ts";
 
 /** What the OS calls a drag of files from the computer. */
@@ -98,31 +91,15 @@ export async function chipsOfDrop(
  * file by its path in the desktop window, or uploaded from a browser. One
  * that can't be taken says why and is left out.
  */
-export async function chipsOfFiles(files: readonly File[]): Promise<ContextChip[]> {
-  const chips = await Promise.all(
-    files.map(async (file): Promise<ContextChip | null> => {
-      try {
-        return await chipOfFile(file);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : `Couldn't add ${file.name}`);
-        return null;
-      }
-    }),
-  );
-  return chips.filter((chip) => chip !== null);
+export function chipsOfFiles(files: readonly File[]): Promise<ContextChip[]> {
+  return taken(files, chipOfFile);
 }
 
 async function chipOfFile(file: File): Promise<ContextChip> {
-  const known = imageMediaType.safeParse(file.type);
-  const mediaType = known.success ? known.data : imageMediaTypeOf(file.name);
-  if (mediaType) {
-    if (file.size > maxImageBytes) {
-      throw new Error(`${file.name} is larger than ${megabytes(maxImageBytes)}, too large to send`);
-    }
-    return { kind: "picture", name: file.name, mediaType, data: base64(await file.arrayBuffer()) };
-  }
+  const picture = await pictureOf(file);
+  if (picture) return picture;
   const path = host.pathForFile(file);
-  if (path) return { kind: "attached", name: file.name, path };
+  if (path) return { kind: "attached", name: file.name, path, file };
   if (file.size > maxUploadBytes) {
     throw new Error(
       `${file.name} is larger than ${megabytes(maxUploadBytes)}, too large to upload`,
@@ -133,7 +110,7 @@ async function chipOfFile(file: File): Promise<ContextChip> {
       name: file.name,
       data: base64(await file.arrayBuffer()),
     });
-    return { kind: "attached", name: file.name, path: uploaded.path };
+    return { kind: "attached", name: file.name, path: uploaded.path, file };
   } catch {
     throw new Error(`Couldn't upload ${file.name}`);
   }
@@ -150,23 +127,6 @@ function selectionOf(value: string): SelectionDrag | null {
   }
 }
 
-function base64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  }
-  return btoa(binary);
-}
-
-function megabytes(bytes: number): string {
-  return `${bytes / (1024 * 1024)} MB`;
-}
-
-function takes(event: DragEvent): boolean {
-  return carriesContext([...event.dataTransfer.types]);
-}
-
 /** Takes a drag: a copy, or a move when that is all the source allows. */
 function allow(event: DragEvent): void {
   event.preventDefault();
@@ -179,13 +139,20 @@ function allow(event: DragEvent): void {
 /**
  * Makes an element a drop target for context: it lights while a drag it takes
  * is over it, and adds the drop's chips to the draft `key`. A drag it doesn't
- * take, bare text among them, is dropped on the floor: nothing is pasted.
+ * take, bare text among them, is dropped on the floor: nothing is pasted. For a
+ * chat that opens no files it takes files of the person's computer alone.
  */
-export function useContextDrop(key: string) {
+export function useContextDrop(key: string, opensFiles: boolean) {
   const [over, setOver] = useState(0);
   const queryClient = useQueryClient();
   const { workspaceId } = useWorkbenchPlace();
   const addChips = useComposerStore((state) => state.addChips);
+  const takes = ({ dataTransfer: { types } }: DragEvent) =>
+    opensFiles ? carriesContext([...types]) : types.includes(osFiles);
+  const chipsOf = (transfer: DataTransfer) =>
+    opensFiles
+      ? chipsOfDrop(transfer, diffSideOf(queryClient, workspaceId))
+      : chipsOfContent([...transfer.files], useComposerStore.getState().chips[key] ?? []);
 
   return {
     dropping: over > 0,
@@ -207,7 +174,7 @@ export function useContextDrop(key: string) {
         setOver(0);
         if (!takes(event)) return;
         event.stopPropagation();
-        void chipsOfDrop(event.dataTransfer, diffSideOf(queryClient, workspaceId)).then((chips) => {
+        void chipsOf(event.dataTransfer).then((chips) => {
           if (chips.length > 0) addChips(key, chips);
         });
       },

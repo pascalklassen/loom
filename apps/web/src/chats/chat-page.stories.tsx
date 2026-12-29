@@ -5,6 +5,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import type { Canvas } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
+import { sent } from "../attachments/attachment-samples.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { databasePage, sixtyRows, tenRows } from "../databases/database-samples.ts";
 import { pageIds, samplePage } from "../pages/page-samples.ts";
@@ -228,7 +229,7 @@ function chipsOn(form: HTMLElement): (string | null)[] {
 
 /**
  * Context chips on the composer, one of each kind: files, lines, a staged
- * change, images and a file from the computer. Each can be removed before
+ * change, an image, and a file and a folder from the computer. Each can be removed before
  * sending; "Add to agent context" in Code adds them (context-drops.stories.tsx).
  */
 export const ContextChips = meta.story({
@@ -240,7 +241,8 @@ export const ContextChips = meta.story({
           { kind: "lines", path: "apps/web/src/chats/thread-view.tsx", start: 12, end: 30 },
           { kind: "diff", path: "README.md", side: "staged" },
           { kind: "image", path: "docs/screenshots/phone.png" },
-          { kind: "attached", name: "spec.pdf", path: "C:\\Users\\me\\Desktop\\spec.pdf" },
+          { kind: "attachment", ...sent(60, "spec.pdf") },
+          { kind: "outside", name: "scans", path: "C:\\Users\\me\\Desktop\\scans" },
         ],
       },
     }),
@@ -252,6 +254,7 @@ export const ContextChips = meta.story({
       "README.md · staged changes",
       "phone.png",
       "spec.pdf",
+      "scans",
     ]);
     await userEvent.click(
       canvas.getByRole("button", { name: "Remove README.md · staged changes" }),

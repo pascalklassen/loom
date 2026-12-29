@@ -6,6 +6,7 @@ import {
   type AttachmentArrival,
   type AttachmentState,
   type FetchedPicture,
+  type SentAttachment,
 } from "@loom/contract";
 import type { FileAttrs, PageDoc, PictureAttrs } from "@loom/pages";
 import type { AttachmentServer } from "./attachment-server.ts";
@@ -34,6 +35,13 @@ export const file = (number: number, name: string, size = 348_000): Block => ({
   type: "file",
   attrs: { id: sampleId(number), name, size } satisfies FileAttrs,
 });
+
+/** One as a message keeps it: a picture with its pixels, a file without. */
+export const sent = (
+  number: number,
+  name: string,
+  more: Partial<SentAttachment> = {},
+): SentAttachment => ({ id: sampleId(number), name, size: 348_000, ...more });
 
 /** Has everything it is asked for, but for what the story says of `states`. */
 export class SampleAttachmentServer implements AttachmentServer {
@@ -82,8 +90,8 @@ export class SampleAttachmentServer implements AttachmentServer {
 
 /** Leaves this device in the middle of sending one: `share` of it has arrived. */
 export function halfSent(number: number, share: number, waits = false): void {
-  const sent = Math.round(share * 1000);
-  const sending = { url: samplePhoto, file: new Blob(["x".repeat(1000)]), sent, waits };
+  const half = { file: new Blob(["x".repeat(1000)]), sent: Math.round(share * 1000) };
+  const sending = { url: samplePhoto, ...half, waits };
   useSending.setState(({ files }) => ({ files: { ...files, [sampleId(number)]: sending } }));
 }
 

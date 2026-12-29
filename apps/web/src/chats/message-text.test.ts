@@ -69,7 +69,14 @@ test("a plan's words are its card's while that is open, then its line's", () => 
 
 test("a chat's words are what the person and Claude wrote", () => {
   const rows: TranscriptRow[] = [
-    { kind: "user", id: "a", text: "Not *Markdown*", images: ["plan.png"], files: [] },
+    {
+      kind: "user",
+      id: "a",
+      text: "Not *Markdown*",
+      attachments: [],
+      images: ["plan.png"],
+      files: [],
+    },
     { kind: "text", id: "b", text: "It *is*", thinking: false, streaming: false },
     { kind: "tool", id: "c", name: "Bash", input: { command: "ls" } },
     question,

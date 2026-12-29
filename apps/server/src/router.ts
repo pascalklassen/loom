@@ -274,14 +274,14 @@ export function createRouter({
         sessions.follow(input.sessionId, lastEventId, signal),
       ),
       create: base.session.create.handler(async ({ input }) => {
-        const attachments = await broughtBy(input, { projectId: input.projectId });
-        return sessions.create({ ...input, attachments });
+        const brought = await broughtBy(input, { projectId: input.projectId });
+        return sessions.create({ ...input, attachments: brought });
       }),
       send: base.session.send.handler(async ({ input }) => {
         const session = sessions.get(input.sessionId);
         // A Session that isn't there is refused by `send` itself.
-        const attachments = await broughtBy(input, session ? checkoutOf(session) : null);
-        return sessions.send(input.sessionId, input.text, attachments);
+        const brought = await broughtBy(input, session ? checkoutOf(session) : null);
+        return sessions.send(input.sessionId, input.text, brought);
       }),
       answer: base.session.answer.handler(({ input }) =>
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
@@ -425,8 +425,8 @@ export function createRouter({
       create: base.workspace.create.handler(async ({ input }) => {
         await workspaces.assertMakeable(input);
         // A path names a file of the Main checkout: the Worktree doesn't exist yet.
-        const attachments = await broughtBy(input, { projectId: input.projectId });
-        return workspaces.create({ ...input, attachments });
+        const brought = await broughtBy(input, { projectId: input.projectId });
+        return workspaces.create({ ...input, attachments: brought });
       }),
       retrySetup: base.workspace.retrySetup.handler(({ input }) =>
         workspaces.retrySetup(input.workspaceId),

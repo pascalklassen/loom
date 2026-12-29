@@ -16,7 +16,7 @@ import type {
 import { attachmentUrl, loomToolId, resultsAtOnce } from "@loom/contract";
 import { valueInWords } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
-import { file, picture, sampleId } from "../attachments/attachment-samples.ts";
+import { file, picture, sampleId, sent } from "../attachments/attachment-samples.ts";
 import { databasePage, eachType, sixtyRows, jobs, tenRows } from "../databases/database-samples.ts";
 import {
   checklist,
@@ -883,6 +883,71 @@ const askTheWeb = (
   },
 ];
 
+const landscape = { size: 1_240_000, width: 1600, height: 1200 };
+/** Chats whose messages have pictures and files with them. */
+export const chatsWithFiles = {
+  aWeekAgo: sampleChat(
+    "c0000000-0000-4000-8000-0000000000f1",
+    "What does the gauge say?",
+    [
+      {
+        type: "user-message",
+        text: "What does the gauge say, and is that too low for the Anna?",
+        attachments: [
+          sent(41, "gauge at low water.jpg", landscape),
+          sent(42, "Survey 2026.pdf", { size: 2_480_000 }),
+        ],
+      },
+      { type: "turn-started" },
+      {
+        type: "tool-call",
+        toolCallId: "f-r1",
+        name: loomToolId("read"),
+        input: { attachment: attachmentUrl(sampleId(41), "gauge at low water.jpg") },
+      },
+      { type: "tool-result", toolCallId: "f-r1", isError: false, output: "1.4 m" },
+      said("f1", "It says 1.4 metres. The survey gives the Anna 1.6, so she waits for the tide."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    -7 * 24 * 60 * 60_000,
+  ),
+  several: sampleChat("c0000000-0000-4000-8000-0000000000f2", "beans.jpg and 4 more", [
+    {
+      type: "user-message",
+      text: "",
+      attachments: [
+        sent(43, "beans.jpg", landscape),
+        sent(44, "peas.jpg", { ...landscape, width: 1200, height: 1600 }),
+        sent(45, "panorama of the whole garden.jpg", { ...landscape, width: 2560, height: 320 }),
+        sent(46, "chard.jpg", landscape),
+        sent(47, "seeds.csv", { size: 4_100 }),
+      ],
+    },
+    said("f2", "Three beds and the whole garden. What shall I look for?"),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  missing: sampleChat("c0000000-0000-4000-8000-0000000000f3", "Which bean is this?", [
+    {
+      type: "user-message",
+      text: "Which bean is this?",
+      attachments: [sent(48, "bean.jpg", landscape), sent(49, "seeds.csv", { size: 4_100 })],
+    },
+    said("f3", "A runner bean."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  namedOnly: sampleChat("c0000000-0000-4000-8000-0000000000f4", "Compare the two beds", [
+    {
+      type: "user-message",
+      text: "Compare the two beds.",
+      images: ["north.jpg", "south.jpg"],
+      files: ["seeds.csv"],
+    },
+    said("f4", "The south bed is a week ahead."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+};
+
 const inGarden = { projectId: "garden", toolSet: "pages-and-web" } as const;
 const frostUrl =
   "https://example.com/gardening/calendar/last-frost-dates-by-region?region=upper-valley&year=2026&crop=broad-beans";
@@ -896,7 +961,7 @@ export const gardenChats = {
       {
         type: "user-message",
         text: "What can I sow in March, from what I have left?",
-        files: ["seeds.csv", "bed-rules.pdf"],
+        attachments: [sent(31, "seeds.csv", { size: 4_100 }), sent(32, "bed-rules.pdf")],
       },
       { type: "turn-started" },
       ...usedLoom("g-f1", "find", { words: "sowing" }, [landing]),
@@ -1304,6 +1369,7 @@ const moreChats = [
   ...Object.values({
     ...chatsInStates,
     ...gardenChats,
+    ...chatsWithFiles,
     ...chatsChangingPages,
     ...chatsChangingRows,
   }),

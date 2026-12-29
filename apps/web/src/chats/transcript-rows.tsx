@@ -16,6 +16,7 @@ import {
 import { Markdown } from "../code/markdown.tsx";
 import { notText } from "../find/drawn-text.ts";
 import { ChangedInTurn } from "./changed-files.tsx";
+import { MessageAttachments } from "./message-attachments.tsx";
 import { ToolLine } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
 import { WaitingCard } from "./waiting-card.tsx";
@@ -32,6 +33,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
     case "user":
       return (
         <div className="mt-4 mb-2 ml-auto max-w-4/5 rounded-2xl bg-card px-3.5 py-2 text-chat wrap-anywhere whitespace-pre-wrap text-strong">
+          <MessageAttachments attachments={row.attachments} />
           {row.text}
           {row.images.length > 0 && (
             <p {...notText} className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">

@@ -18,6 +18,8 @@ interface ComposerState {
   words: Record<string, string>;
   /** The context chips of each composer. */
   chips: Record<string, ContextChip[]>;
+  /** The names of files being made ready for each composer (message-files.ts), a large photo for a moment. */
+  adding: Record<string, string[]>;
   /** How the agent of a chat not started yet will work, as far as the person picked it. */
   ways: Record<string, Partial<AgentWay>>;
   /** The Project a chat not started yet goes to, where the person picks one. */
@@ -33,8 +35,7 @@ interface ComposerState {
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
-  /** Puts other chips in place of some a composer holds. */
-  replaceChips(key: string, gone: readonly ContextChip[], added: readonly ContextChip[]): void;
+  setAdding(key: string, names: string[]): void;
   /**
    * Puts what the person looks at on a composer, in place of what was put there
    * the last time, on this composer or another; null only takes that away.
@@ -54,6 +55,7 @@ interface ComposerState {
 export const useComposerStore = create<ComposerState>()((set, get) => ({
   words: {},
   chips: {},
+  adding: {},
   ways: {},
   projects: {},
   agentComposer: null,
@@ -74,18 +76,7 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         [key]: (state.chips[key] ?? []).filter((other) => chipKey(other) !== chipKey(chip)),
       },
     })),
-  replaceChips: (key, gone, added) => {
-    const keys = new Set(gone.map(chipKey));
-    set((state) => ({
-      chips: {
-        ...state.chips,
-        [key]: merged(
-          (state.chips[key] ?? []).filter((chip) => !keys.has(chipKey(chip))),
-          added,
-        ),
-      },
-    }));
-  },
+  setAdding: (key, names) => set((state) => ({ adding: { ...state.adding, [key]: names } })),
   offer: (key, chip) => {
     const { offered, removeChip } = get();
     if (offered) removeChip(offered.key, offered.chip);

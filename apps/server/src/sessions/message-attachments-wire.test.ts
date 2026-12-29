@@ -257,10 +257,10 @@ test("a message can be a picture alone, and one Loom doesn't have is refused bef
       loom.client.session.create({ projectId, text: "Look", attachments }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   }
-  for await (const event of await loom.client.session.list()) {
-    if (event.type === "snapshot") expect(event.data).toHaveLength(1);
-    break;
-  }
+  const sessions = await loom.client.session.list();
+  const { value } = await sessions.next();
+  expect(value).toMatchObject({ type: "snapshot", data: [{ id: made.id }] });
+  await sessions.return();
 });
 
 test("one in a message from long ago stays, and goes once nothing holds it", async () => {

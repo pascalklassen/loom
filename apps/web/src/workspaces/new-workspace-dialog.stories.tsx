@@ -2,6 +2,7 @@ import type { BaseBranches, CreateFromResults, CreateFromQuery, Workspace } from
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
+import { sent } from "../attachments/attachment-samples.ts";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
 import preview from "../../.storybook/preview";
@@ -490,9 +491,8 @@ export const HowTheAgentWorks = meta.story({
 export const AnAttachedFile = meta.story({
   beforeEach: withData({ name: "Fix login" }, () => {
     const chip: ContextChip = {
-      kind: "attached",
-      name: "safari-console.log",
-      path: "D:\\logs\\safari-console.log",
+      kind: "attachment",
+      ...sent(61, "safari-console.log"),
     };
     useComposerStore.getState().addChips(newWorkspaceComposerKey("loom"), [chip]);
     useComposerStore

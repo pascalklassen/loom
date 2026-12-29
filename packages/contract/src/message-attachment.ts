@@ -9,8 +9,9 @@ import { fileName, promptImages } from "./prompt-image.ts";
 export const messageAttachment = z.object({ id: attachmentId, name: fileName });
 export type MessageAttachment = z.infer<typeof messageAttachment>;
 
-/** Those of one message. */
-export const messageAttachments = z.array(messageAttachment).max(20);
+/** How many go with one message. */
+export const maxMessageAttachments = 20;
+export const messageAttachments = z.array(messageAttachment).max(maxMessageAttachments);
 
 /** One as the message keeps it, so that its place is known before it is there. */
 export const sentAttachment = messageAttachment.extend({

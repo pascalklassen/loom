@@ -146,7 +146,7 @@ export async function link({ client }: Connection, out: Output): Promise<void> {
 export function transcriptLine({ event }: TranscriptEntry, agent: string): string | null {
   switch (event.type) {
     case "user-message":
-      return `You: ${event.text}`;
+      return `You: ${[event.text, ...(event.attachments ?? []).map(({ name }) => `[${name}]`)].filter(Boolean).join(" ")}`;
     case "text":
     case "text-delta":
       return event.kind === "thinking" ? null : `${agent}: ${event.text}`;

@@ -7,6 +7,7 @@
 
 import type {
   AnsweringClient,
+  SentAttachment,
   Session,
   ToolEdit,
   ToolPage,
@@ -40,8 +41,17 @@ export interface Turn {
 }
 
 export type TranscriptRow =
-  /** The person's message, with the names of the images and files sent with it. */
-  | { kind: "user"; id: string; text: string; images: string[]; files: string[] }
+  /** The person's message, with its pictures and files. */
+  | {
+      kind: "user";
+      id: string;
+      text: string;
+      attachments: SentAttachment[];
+      /** The names of images of the checkout, and of a message from before Loom kept them. */
+      images: string[];
+      /** The names of files of such a message. */
+      files: string[];
+    }
   | { kind: "text"; id: string; text: string; thinking: boolean; streaming: boolean }
   | {
       kind: "tool";
@@ -127,6 +137,7 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
         kind: "user",
         id: `user:${entry.seq}`,
         text: event.text,
+        attachments: event.attachments ?? [],
         images: event.images ?? [],
         files: event.files ?? [],
       });

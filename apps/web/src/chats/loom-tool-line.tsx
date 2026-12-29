@@ -1,6 +1,6 @@
 // A call of one of Loom's own tools in the chat: one quiet line that names the
 // Page, such as "Read Landing" or "Searched Pages for quay", and a picture or a file
-// in it: "Looked at beans.jpg in Garden". What a search found, or
+// in it, "Looked at beans.jpg in Garden", or of a message, "Looked at beans.jpg". What a search found, or
 // what a call changed, folds open under it.
 
 import {
@@ -132,10 +132,12 @@ interface Asked {
 function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
   if (tool === "read") {
     const { data } = loomToolInputs.read.safeParse(input);
-    const { page = "", attachment, part = 1 } = data ?? {};
+    const { page, attachment, part = 1 } = data ?? {};
     const file =
       attachment === undefined ? undefined : (attachmentNameFrom(attachment) ?? "a file");
-    return { words: null, pages: [{ id: pageIdFrom(page) }], file, part };
+    // One of a message is in no Page.
+    const pages = page === undefined && file !== undefined ? [] : [{ id: pageIdFrom(page ?? "") }];
+    return { words: null, pages, file, part };
   }
   if (tool === "find") {
     const { data } = loomToolInputs.find.safeParse(input);

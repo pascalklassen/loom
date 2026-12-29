@@ -1,13 +1,12 @@
 // A checkout's files (the Files panel and editing): the tree of a Workspace's
 // Worktree or of a Project's main checkout, one file's content, the lines that
 // hold a text, and saving a draft into a Worktree. A path outside the checkout is refused with the code
-// `outside-checkout`. And a file from the person's computer, uploaded from a
-// browser for the agent to read.
+// `outside-checkout`.
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
-import { fileName, imageTypeOf } from "./prompt-image.ts";
+import { imageTypeOf } from "./prompt-image.ts";
 import { workspaceId } from "./workspace.ts";
 
 /**

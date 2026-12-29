@@ -71,7 +71,7 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
 }
 
 /** Whether this has gone on for more than a second, as long as `SendingLine` waits (page.css). */
-function useTakesLong(goesOn: boolean): boolean {
+export function useTakesLong(goesOn: boolean): boolean {
   const [isLong, setIsLong] = useState(false);
   useEffect(() => {
     if (!goesOn) return;

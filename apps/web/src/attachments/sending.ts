@@ -44,9 +44,12 @@ export function sendAttachment(
   file: Blob,
   { keepAs }: { keepAs?: string } = {},
 ): void {
-  const isKept = keepAs === undefined ? null : keep({ id, name: keepAs, file });
-  start(server, id, file, isKept);
+  if (keepAs !== undefined) keeping.set(id, keep({ id, name: keepAs, file }));
+  start(server, id, file);
 }
+
+/** Those that are a Page's, by id, each until this device has it, so that it can let go of it later. */
+const keeping = new Map<string, Promise<void>>();
 
 async function keep(kept: KeptFile): Promise<void> {
   const { id, name } = kept;
@@ -57,12 +60,7 @@ async function keep(kept: KeptFile): Promise<void> {
   }
 }
 
-function start(
-  server: AttachmentServer,
-  id: string,
-  file: Blob,
-  isKept: Promise<void> | null,
-): void {
+function start(server: AttachmentServer, id: string, file: Blob): void {
   if (useSending.getState().files[id]) return;
   const sending = { url: URL.createObjectURL(file), file, sent: 0, waits: false };
   useSending.setState(({ files }) => ({ files: { ...files, [id]: sending } }));
@@ -71,9 +69,12 @@ function start(
     nextLane = (nextLane + 1) % lanes.length;
     // Another window may have sent it meanwhile. The server says so then.
     await (lanes[lane] = lanes[lane]!.then(() => untilThere(server, id)));
+    const isKept = keeping.get(id);
     if (!isKept) return;
     await isKept;
-    if (!useSending.getState().files[id]) await letGoOf(id);
+    if (useSending.getState().files[id]) return;
+    keeping.delete(id);
+    await letGoOf(id);
   });
 }
 
@@ -83,7 +84,10 @@ function start(
  */
 export function sendKeptFiles(server: AttachmentServer): () => void {
   const goOn = async () => {
-    for (const { id, file } of await keptFiles()) start(server, id, file, Promise.resolve());
+    for (const { id, file } of await keptFiles()) {
+      if (!keeping.has(id)) keeping.set(id, Promise.resolve());
+      start(server, id, file);
+    }
   };
   void goOn();
   const hear = () => void goOn();
@@ -91,9 +95,9 @@ export function sendKeptFiles(server: AttachmentServer): () => void {
   return () => windows.removeEventListener("message", hear);
 }
 
-/** No longer sends one that nothing holds any more, such as a file taken off a message. */
+/** No longer sends one that was taken off a message, unless a Page has it too. */
 export function stopSending(id: string): void {
-  done(id);
+  if (!keeping.has(id)) done(id);
 }
 
 /** Changes how it stands with one. False when nobody waits for it any more. */

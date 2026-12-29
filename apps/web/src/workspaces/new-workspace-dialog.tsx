@@ -49,9 +49,10 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { AgentChoice } from "../chats/agent-choice.tsx";
-import { AttachFiles, ChipList } from "../chats/composer.tsx";
+import { AttachFiles, ChipList, pastesFiles } from "../chats/composer.tsx";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import { contextMessage, type ContextChip } from "../chats/context-chips.ts";
+import { useAddFiles, useOnceThere } from "../chats/message-files.ts";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
 import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -184,13 +185,14 @@ function NewWorkspaceForm({
   });
   const spinner = useAfter(create.isPending, spinnerAfterMs);
 
-  const submit = () => {
+  const onceThere = useOnceThere(composerKey, () => {
     if (!canCreate || create.isPending) return;
     create.mutate({
       projectId,
       ...(draft.name.trim() ? { name: draft.name.trim() } : {}),
       ...(message.text ? { text: message.text } : {}),
       ...(message.images.length > 0 ? { images: message.images } : {}),
+      ...(message.attachments.length > 0 ? { attachments: message.attachments } : {}),
       ...(picked?.kind === "source" ? { source: picked.source } : {}),
       ...(picked?.kind === "branch" ? { branch: picked.name } : {}),
       ...(draft.baseBranch && !isPullRequest(picked) ? { baseBranch: draft.baseBranch } : {}),
@@ -200,7 +202,12 @@ function NewWorkspaceForm({
       permissionMode: draft.permissionMode,
       ...(draft.model ? { model: draft.model } : {}),
     });
+  });
+  const submit = () => {
+    if (canCreate && !create.isPending) onceThere.send();
   };
+  const addFiles = useAddFiles(composerKey, true);
+  const spins = spinner || onceThere.waitsFor !== null;
 
   const pick = (next: Picked) => {
     update({ picked: next, query: "", name: pickedName(next), branchName: null });
@@ -317,13 +324,17 @@ function NewWorkspaceForm({
           />
 
           <div className="flex flex-col gap-1">
-            {chips.length > 0 && <ChipList composerKey={composerKey} chips={chips} />}
+            <ChipList composerKey={composerKey} chips={chips} onceThere={onceThere} />
             <Textarea
               ref={messageRef}
               aria-label="First message"
               placeholder="First message (optional). Without one, it opens for you to work in."
               value={words}
-              onChange={(event) => setWords(composerKey, event.target.value)}
+              onChange={(event) => {
+                onceThere.hold();
+                setWords(composerKey, event.target.value);
+              }}
+              onPaste={pastesFiles(addFiles)}
               className="max-h-48 min-h-20"
             />
             <div className="flex items-center gap-1">
@@ -358,15 +369,13 @@ function NewWorkspaceForm({
         )}
         <Button
           type="submit"
-          disabled={!canCreate || create.isPending}
+          disabled={!canCreate || create.isPending || onceThere.waitsFor !== null}
           aria-keyshortcuts={ariaShortcut("Mod+Enter", platform)}
         >
           {/* The spinner comes in over the label, in the room the label keeps, so Create keeps its width. */}
           <span className="grid place-items-center">
-            <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>Create</span>
-            {spinner && (
-              <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />
-            )}
+            <span className={cn("col-start-1 row-start-1", spins && "opacity-0")}>Create</span>
+            {spins && <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />}
           </span>
           {/* No keys to press it with on a touch screen or a phone; the button says its shortcut itself. */}
           <Kbd aria-hidden className="max-md:hidden touch:hidden">

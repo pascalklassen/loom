@@ -162,6 +162,11 @@ const answers = new Map<string, Answer>(
             settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
           ),
       ],
+      // What this changes shows before it is answered.
+      [
+        orpc.settings.setFavourite.mutationKey(),
+        (client) => client.getQueryData<Settings>(settingsQuery.queryKey),
+      ],
       [
         orpc.page.create.mutationKey(),
         (client, input) => {
@@ -269,17 +274,23 @@ class StoryMutationCache extends MutationCache {
     const mutationFn =
       (key && client.getMutationDefaults(key).mutationFn) ??
       (answer && (async (input: unknown) => answer(client, input)));
-    return super.build(
-      client,
-      mutationFn ? ({ ...options, mutationFn } as typeof options) : options,
-      state,
-    );
+    if (!mutationFn) return super.build(client, options, state);
+    const answered = (asked: typeof options) => ({ ...asked, mutationFn }) as typeof options;
+    const mutation = super.build(client, answered(options), state);
+    // A component that renders before the call goes out gives its options anew.
+    const setOptions = mutation.setOptions.bind(mutation);
+    mutation.setOptions = (asked) => setOptions(answered(asked));
+    return mutation;
   }
 }
 
 export function storyQueryClient(): QueryClient {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+    // As in the app (src/rpc/query-client.ts), a call goes out offline too.
+    defaultOptions: {
+      queries: { staleTime: Infinity, retry: false, networkMode: "always" },
+      mutations: { networkMode: "always" },
+    },
     mutationCache: new StoryMutationCache(),
   });
   queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);

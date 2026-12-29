@@ -1,13 +1,16 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 
 /** A page that is read, such as Settings or a Project: its title, a note, then its sections. Without a title, what is in it brings the `h1`. */
 export function Page({
   title,
+  titleRef,
   icon,
   note,
   children,
 }: {
   title?: string;
+  /** For a page that gives its title the focus once there is nothing else to give it to. */
+  titleRef?: Ref<HTMLHeadingElement>;
   /** Over the title: a Project's mark. */
   icon?: ReactNode;
   note?: string;
@@ -18,7 +21,13 @@ export function Page({
       {title !== undefined && (
         <div className="flex flex-col gap-2">
           {icon}
-          <h1 className="text-page-title wrap-anywhere text-strong">{title}</h1>
+          <h1
+            ref={titleRef}
+            tabIndex={titleRef ? -1 : undefined}
+            className="text-page-title wrap-anywhere text-strong outline-none"
+          >
+            {title}
+          </h1>
           {note && <p className="text-row text-muted-foreground">{note}</p>}
         </div>
       )}

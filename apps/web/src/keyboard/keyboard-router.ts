@@ -10,6 +10,7 @@ import {
   firesInTextField,
   isTextField,
   keepsChordsAttribute,
+  writesWithOption,
 } from "./chords.ts";
 import type { Platform } from "./platform.ts";
 
@@ -73,6 +74,7 @@ export function installKeyboardRouter(
     if (keptByPage(event.target, chord)) return;
     // Plain keys are typing; a text field that had a use for one took it before `bubble`.
     if (phase === "capture" && isTextField(event.target) && !firesInTextField(chord)) return;
+    if (isTextField(event.target) && writesWithOption(event, platform)) return;
     if (action.available && !action.available(context)) return;
     event.preventDefault();
     event.stopPropagation();

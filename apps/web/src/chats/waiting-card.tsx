@@ -50,6 +50,11 @@ function useAnswer(onAnswered?: () => void) {
   });
 }
 
+/** The cards in `root` that still wait, in the order they stand. Each takes the focus from a script. */
+export function openCards(root: HTMLElement | null): HTMLElement[] {
+  return [...(root?.querySelectorAll<HTMLElement>("[data-row][data-open]") ?? [])];
+}
+
 export function WaitingCard({
   sessionId,
   row,
@@ -80,9 +85,11 @@ export function WaitingCard({
     <section
       ref={card}
       data-row={row.id}
+      data-open={open || undefined}
+      tabIndex={open ? -1 : undefined}
       aria-label={of ? `${kind} for ${of}` : kind}
       className={cn(
-        "flex flex-col gap-2.5 rounded-xl px-3.5 py-3 text-row",
+        "flex flex-col gap-2.5 rounded-xl px-3.5 py-3 text-row outline-none focus-visible:ring-2 focus-visible:ring-ring",
         open ? "bg-needs-you text-strong" : "border text-muted-foreground",
       )}
     >

@@ -9,6 +9,7 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { contract, type Contract } from "@loom/contract";
 import { followConnection } from "./connection.ts";
 import { ReconnectingSocket } from "./reconnecting-socket.ts";
+import { noticeSilence } from "./silence.ts";
 
 const httpLink = new HttpLink({ url: new URL("/rpc", location.href).href });
 
@@ -22,7 +23,12 @@ function subscriptionLink(): WebSocketLink<object> {
       `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
     );
     followConnection(socketTarget);
-    webSocketLink = new WebSocketLink({ websocket: socketTarget });
+    const link = new WebSocketLink({ websocket: socketTarget });
+    webSocketLink = link;
+    noticeSilence(socketTarget, () => {
+      // The answer itself says nothing new, nor does having none.
+      link.call(["system", "health"], undefined, { context: {} }).catch(() => {});
+    });
   }
   return webSocketLink;
 }

@@ -115,6 +115,25 @@ export const PreviewTabs = meta.story({
   },
 });
 
+/** The first file opened in a Code with nothing open takes its address: Back leaves Code. */
+export const TheFirstFile = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, canvasElement }) => {
+    const rows = within(await canvas.findByRole("list", { name: "In loom-reimagined" }));
+    await userEvent.click(rows.getByRole("link", { name: "Code" }));
+    const readme = await canvas.findByRole("tab", { name: "README.md" }, slow);
+    await userEvent.click(within(readme).getByTitle("Close"));
+    await waitFor(() => expect(canvas.queryByRole("tab")).toBeNull());
+    const tree = await filesTree(canvasElement);
+    await userEvent.click(tree.getByRole("treeitem", { name: "package.json" }));
+    await expect(await canvas.findByText("Read only", undefined, slow)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(
+      await canvas.findByRole("heading", { name: "loom-reimagined", level: 1 }),
+    ).toBeVisible();
+  },
+});
+
 /** Double-clicking a preview tab keeps it: the next preview opens beside it. */
 export const KeepingATab = meta.story({
   ...appAt("/projects/loom/code?panel=files"),
@@ -413,6 +432,36 @@ export const EditingAPreview = meta.story({
     await expect(await italic(canvasElement, ".gitignore")).toBe(false);
     await expect(useDrafts.getState().drafts[draftKey(busy.id, ".gitignore")]?.base).toBe(
       sampleHash,
+    );
+  },
+});
+
+/**
+ * Typed here in the moment before this window heard of a draft from another
+ * one: the other's text stays, and a toast says so.
+ */
+export const EditedInAnotherWindow = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
+  beforeEach: withDraftOfApp(sampleHash),
+  play: async ({ canvas, canvasElement }) => {
+    await editorText(canvasElement, "loom, edited");
+    const theirs = 'export const app = "loom, from the other window";\n';
+    // The other window's write, as this one finds it before the browser tells it.
+    localStorage.setItem(
+      "loom.drafts",
+      localStorage
+        .getItem("loom.drafts")!
+        .replace(JSON.stringify(draftText), JSON.stringify(theirs)),
+    );
+    const editor = await editorOf("/src/app.ts");
+    editor.focus();
+    editor.trigger("keyboard", "type", { text: "x" });
+    await expect(
+      await canvas.findByText("src/app.ts was edited in another window"),
+    ).toBeInTheDocument();
+    await editorText(canvasElement, "from the other window");
+    await expect(useDrafts.getState().drafts[draftKey(busy.id, "src/app.ts")]?.content).toBe(
+      theirs,
     );
   },
 });

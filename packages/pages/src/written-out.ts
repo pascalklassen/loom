@@ -5,7 +5,7 @@
 //
 // On an entry of its own: no window needs it.
 
-import type { LinkTarget } from "@loom/contract";
+import { webAddress, type LinkTarget } from "@loom/contract";
 import type { JSONContent } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import {
@@ -16,7 +16,6 @@ import {
 } from "./attachment-blocks.ts";
 import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
-import { webAddress } from "./web-address.ts";
 
 /** Words, and where they lead: an address as Markdown has it, or null for words alone. */
 export interface Leading {

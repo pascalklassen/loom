@@ -339,6 +339,63 @@ For a spreadsheet: [Books.csv](Books.csv)
   expect(text("Books/Empty - one.md")).toBe("# Empty | one\n");
 });
 
+test("what is picked for a row is its name, and what it links to leads there", async () => {
+  const projectId = await newProject("Books and people");
+  const people = await newDatabase(projectId, "People");
+  const ursula = await newRow(people, "Le Guin, Ursula");
+  const gone = await newRow(people, "Nobody");
+  const elsewhere = await writtenPage(loom, { projectId: await newProject("Afar") }, "Far away");
+  const books = await newDatabase(projectId, "Novels");
+  const ids = await withProperties(books, {
+    State: "status",
+    Size: "choice",
+    About: "tags",
+    By: "pages",
+    Site: "web",
+  });
+  const option = async (name: string, value: string) => {
+    const of = { databaseId: books.id, propertyId: ids[name]! };
+    return (await loom.client.database.addOption({ ...of, name: value })).option.id;
+  };
+  const [small, sea, sky] = [
+    await option("Size", "Small | thin"),
+    await option("About", "Sea"),
+    await option("About", "Sky"),
+  ];
+  await newRow(books, "Empty");
+  await newRow(books, "Earthsea", {
+    [ids["Size"]!]: small,
+    [ids["About"]!]: [sky, sea],
+    [ids["By"]!]: [ursula.id, gone.id, elsewhere.id],
+    [ids["Site"]!]: "https://www.example.com/a_(b)",
+  });
+  await loom.client.page.remove({ pageId: gone.id });
+
+  const { text } = await read({ kind: "project", id: projectId });
+  const site = String.raw`[example.com/a\_(b)](https://www.example.com/a_\(b\))`;
+  expect(text("Novels/Earthsea.md")).toBe(
+    `# Earthsea
+
+- **State:** To do
+- **Size:** Small | thin
+- **About:** Sea, Sky
+- **By:** [Le Guin, Ursula](../People/Le%20Guin%2C%20Ursula.md), Nobody, Far away
+- **Site:** ${site}
+`,
+  );
+  expect(text("Novels.md").split("\n").slice(-4)).toEqual([
+    "| --- | --- | --- | --- | --- | --- |",
+    `| [Earthsea](Novels/Earthsea.md) | To do | Small \\| thin | Sea, Sky | [Le Guin, Ursula](People/Le%20Guin%2C%20Ursula.md), Nobody, Far away | ${site} |`,
+    "| [Empty](Novels/Empty.md) | To do |  |  |  |  |",
+    "",
+  ]);
+  expect(text("Novels.csv").split("\r\n").slice(1)).toEqual([
+    'Earthsea,To do,Small | thin,"Sea, Sky","Le Guin, Ursula, Nobody, Far away",https://www.example.com/a_(b)',
+    "Empty,To do,,,,",
+    "",
+  ]);
+});
+
 test("no cell of a CSV is a formula, and a Database without rows says so", async () => {
   const projectId = await newProject("Formulas");
   const sums = await newDatabase(projectId, "Sums");
@@ -504,6 +561,7 @@ test("a link to a Workspace or a chat is its name, one to a file its path of tod
   const { id: projectId } = await loom.client.project.add({ name: "Sail", path: repo });
   const work = await loom.client.workspace.create({ projectId, name: "Rigging" });
   const chat = await loom.client.session.create({ projectId, text: "Which rope" });
+  const wide = await loom.client.session.create({ projectId: null, text: "What is due" });
   const mast = { kind: "file", projectId, path: "src/mast.ts" } as const;
   await writtenPage(loom, { projectId }, "Sail", [
     lineOf(
@@ -513,7 +571,11 @@ test("a link to a Workspace or a chat is its name, one to a file its path of tod
     ),
     lineOf(linkOf({ ...mast, lines: null })),
     lineOf(linkOf({ ...mast, lines: { from: 2, to: 3 } })),
-    lineOf(linkOf({ kind: "chat", id: nobody })),
+    lineOf(
+      linkOf({ kind: "chat", id: nobody }),
+      styled(", "),
+      linkOf({ kind: "chat", id: wide.id }),
+    ),
   ]);
   await writtenPage(loom, { projectId, workspaceId: work.id }, "Notes");
   await git("mv", "src/mast.ts", "src/main mast.ts");
@@ -526,7 +588,7 @@ test("a link to a Workspace or a chat is its name, one to a file its path of tod
     "Rigging and Which rope",
     "src/main mast.ts",
     "src/main mast.ts:2–3",
-    "Deleted chat\n",
+    "Deleted chat, What is due\n",
   ]);
 });
 

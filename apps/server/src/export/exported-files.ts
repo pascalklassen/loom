@@ -37,7 +37,7 @@ import { linkNameIn } from "../pages/link-names.ts";
 import { csvOf } from "./csv.ts";
 import { fileNameFrom, Names } from "./file-names.ts";
 import { addressFrom, filesFolder, type Layout } from "./layout.ts";
-import { valueToCount, valueToRead } from "./row-values.ts";
+import { valueToCount, valueToRead, type PageOf } from "./row-values.ts";
 
 export interface ExportedFile {
   /** From the export's folder on, with `/` between its parts. */
@@ -103,19 +103,16 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     const today = await filesNow(page, fileLinksIn(doc));
     signal.throwIfAborted();
 
-    const toPage = (to: Page): Leading => {
-      const there = layout.pages.get(to.id);
-      return { text: pageTitle(to), address: there ? addressFrom(file, there.file) : null };
-    };
     const link = (to: LinkTarget, words: string | null): Leading => {
       if (to.kind === "file") {
         const { path, lines } = today.get(linkKey(to, words)) ?? to;
         return { text: path + (lines ? `:${linesInWords(lines)}` : ""), address: null };
       }
       const there = to.kind === "page" ? layout.pages.get(to.id) : undefined;
-      if (there) return toPage(there.page);
+      if (there) return { text: pageTitle(there.page), address: addressFrom(file, there.file) };
       return { text: linkNameIn(db, to) ?? deletedName[to.kind], address: null };
     };
+    const pageOf: PageOf = (id) => link({ kind: "page", id }, null);
     const attachment = ({ id, name }: FileAttrs): string | null => {
       const path = placed.get(`${id} ${name}`);
       return path ? addressFrom(file, path) : null;
@@ -124,25 +121,25 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     const icon = page.icon === null ? "" : `${page.icon} `;
     const blocks: Block[] = [title(icon + pageTitle(page))];
     const around = page.parentId === null ? null : setupOf(db, page.parentId);
-    if (around) blocks.push(...propertiesWritten(around, valuesOf(db, page.id)));
+    if (around) blocks.push(...propertiesWritten(around, valuesOf(db, page.id), pageOf));
     if (table !== null) {
       const setup = setupOf(db, page.id)!;
       const values = new Map(valuesOfRows(db, page.id).map((row) => [row.page, row.values]));
       const rows = [...layout.pages.values()].flatMap(({ page: row }) =>
         row.parentId === page.id ? [{ row, values: values.get(row.id) ?? {} }] : [],
       );
-      yield { path: table, content: spreadsheet(setup, rows) };
+      yield { path: table, content: spreadsheet(setup, rows, pageOf) };
       blocks.push(
         lineOf("For a spreadsheet: ", { text: basename(table), address: addressFrom(file, table) }),
         ...setup.views.flatMap((view) => [
           ...(setup.views.length > 1 ? [title(view.name, 2)] : []),
-          viewWritten(view, { setup, rows, toPage }),
+          viewWritten(view, { setup, rows, pageOf }),
         ]),
       );
     }
     blocks.push(...writtenOut(doc, { link, attachment }));
     if (elsewhere.length > 0) {
-      const inside = elsewhere.flatMap((each) => [", ", toPage(each)]).slice(1);
+      const inside = elsewhere.flatMap((each) => [", ", pageOf(each.id)]).slice(1);
       blocks.push(lineOf("Pages inside: ", ...inside));
     }
     yield { path: file, content: markdownFile(blocks) };
@@ -157,22 +154,22 @@ interface Row {
 }
 
 /** The Properties of a row that aren't empty, under its title. */
-function propertiesWritten(setup: DatabaseSetup, values: RowValues): Block[] {
+function propertiesWritten(setup: DatabaseSetup, values: RowValues, pageOf: PageOf): Block[] {
   const facts = propertiesOf(setup).flatMap((property) => {
-    const value = valueToRead(property, values);
+    const value = valueToRead(property, values, pageOf);
     return value.length > 0 ? [{ name: property.name, value }] : [];
   });
   return facts.length > 0 ? [listOf(facts)] : [];
 }
 
 /** All rows with all they hold, in the order they were put in by hand. */
-const spreadsheet = (setup: DatabaseSetup, rows: readonly Row[]): string => {
+const spreadsheet = (setup: DatabaseSetup, rows: readonly Row[], pageOf: PageOf): string => {
   const properties = propertiesOf(setup);
   return csvOf([
     ["Title", ...properties.map(({ name }) => name)],
     ...rows.map(({ row, values }) => [
       pageTitle(row),
-      ...properties.map((property) => valueToCount(property, values)),
+      ...properties.map((property) => valueToCount(property, values, pageOf)),
     ]),
   ]);
 };
@@ -185,19 +182,15 @@ const spreadsheet = (setup: DatabaseSetup, rows: readonly Row[]): string => {
  */
 function viewWritten(
   view: Pick<View, "shown">,
-  {
-    setup,
-    rows,
-    toPage,
-  }: { setup: DatabaseSetup; rows: readonly Row[]; toPage: (row: Page) => Leading },
+  { setup, rows, pageOf }: { setup: DatabaseSetup; rows: readonly Row[]; pageOf: PageOf },
 ): Block {
   if (rows.length === 0) return lineOf("No rows.");
   const shown = shownIn(setup, view);
   return tableOf(
     ["Title", ...shown.map(({ name }) => name)],
     rows.map(({ row, values }) => [
-      [toPage(row)],
-      ...shown.map((property) => valueToRead(property, values)),
+      [pageOf(row.id)],
+      ...shown.map((property) => valueToRead(property, values, pageOf)),
     ]),
   );
 }

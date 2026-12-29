@@ -4,20 +4,35 @@
 // give it to both functions as the row's other values come.
 
 import type { Property, RowValues } from "@loom/contract";
-import { valueInWords } from "@loom/databases";
+import { listIn, valueInWords } from "@loom/databases";
 import { words, type Leading } from "@loom/pages/written-out";
 
+/** What a Page is called, and where its file is. */
+export type PageOf = (pageId: string) => Leading;
+
 /** As a person reads it, on whichever day: nothing when it is empty. */
-export function valueToRead(property: Property, values: RowValues): Leading[] {
-  const text = valueInWords(property, values[property.id] ?? null);
-  return text === "" ? [] : [words(text)];
+export function valueToRead(property: Property, values: RowValues, pageOf: PageOf): Leading[] {
+  const value = values[property.id] ?? null;
+  if (property.type === "pages") {
+    return listIn(value).flatMap((id, index) => [...(index > 0 ? [words(", ")] : []), pageOf(id)]);
+  }
+  const text = valueInWords(property, value);
+  if (text === "") return [];
+  return [property.type === "web" ? { text, address: String(value) } : words(text)];
 }
 
-/** For a cell a spreadsheet can count with: a number is one, a day is written as 2026-12-28. */
-export function valueToCount(property: Property, values: RowValues): string | number {
+/**
+ * For a cell a spreadsheet can count with: a number is one, a day is written as
+ * 2026-12-28, and a web address is all of it, as a cell leads nowhere by itself.
+ */
+export function valueToCount(
+  property: Property,
+  values: RowValues,
+  pageOf: PageOf,
+): string | number {
   const value = values[property.id] ?? null;
   if (typeof value === "number") return value;
-  return property.type === "date" && typeof value === "string"
+  return (property.type === "date" || property.type === "web") && typeof value === "string"
     ? value
-    : valueInWords(property, value);
+    : valueInWords(property, value, { titleOf: (id) => pageOf(id).text });
 }

@@ -412,6 +412,33 @@ test("a Page Claude deleted comes back as it was, and Redo deletes it again", as
   expect(await pageOf(cups.id)).toMatchObject({ title: "Cups" });
 });
 
+test("a Page the person made a Database keeps no text, and the rest of the turn is undone", async () => {
+  const { projectId, chat } = await chatIn("Slip");
+  const jobs = await writtenPage(loom, { projectId }, "Jobs", ["Scrape the hull"]);
+  const quay = await writtenPage(loom, { projectId }, "Quay", ["East side"]);
+  const { turn } = await turnOf(
+    chat,
+    read(jobs),
+    read(quay),
+    change(jobs, "Scrape the hull", ""),
+    ["edit", { edits: [{ page: jobs.id, title: "Work" }] }],
+    change(quay, "East side", "West side"),
+  );
+  await loom.client.database.make({ pageId: jobs.id });
+
+  const undone = await undo(chat, turn);
+  expect(undone).toMatchObject([
+    { id: jobs.id, undone: true, left: [{ what: "text", words: "" }] },
+    { id: quay.id, undone: true, left: [] },
+  ]);
+  expect(await pageOf(jobs.id)).toMatchObject({ title: "Jobs", database: true });
+  await serverSays(quay.id, "East side");
+
+  expect(await redo(chat, turn)).toMatchObject([{ left: [] }, { left: [] }]);
+  expect(await pageOf(jobs.id)).toMatchObject({ title: "Work", database: true });
+  await serverSays(quay.id, "West side");
+});
+
 test("one Page of a turn is undone alone; what is in the Trash meanwhile is left there", async () => {
   const { projectId, chat } = await chatIn("Harbour");
   const [one, two, three] = [

@@ -495,7 +495,9 @@ export class PageSync {
 
   /** What a copy has that the server hasn't said it has. */
   #unsent({ client, call, base }: Copy, text: PageText | null): Unsent {
-    const unsent: Unsent = { format: pageFormat, client, called: this.#shownTitle() };
+    const restoredAt = base ? base.restoredAt : this.#restoredAt;
+    const called = this.#shownTitle();
+    const unsent: Unsent = { format: pageFormat, client, called, restoredAt };
     const title = this.#typedTitle ?? (call && "title" in call ? call.title : null);
     if (title !== null) unsent.title = title;
     const icon =

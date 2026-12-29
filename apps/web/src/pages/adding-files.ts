@@ -4,6 +4,7 @@
 // Then it stands there, and is sent from outside the text (attachments/sending.ts).
 
 import { toast } from "@loom/ui/components/sonner";
+import { attachmentOf } from "@loom/pages";
 import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
@@ -11,7 +12,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/p
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { NotAddedError, prepareFile } from "../attachments/prepare-file.ts";
-import { sendAttachment } from "../attachments/sending.ts";
+import { blockComes, blockGoes, sendAttachment, useSending } from "../attachments/sending.ts";
 import { blockAt, held, isBare, put } from "./blocks.ts";
 
 /** Where files go: above or below the block that starts at `at`, or in its place when it has no words. */
@@ -27,6 +28,7 @@ interface Waiting extends Place {
 }
 interface Adding {
   server: AttachmentServer;
+  pageId: string;
   waiting: readonly Waiting[];
 }
 const pluginKey = new PluginKey<Adding>("adding-files");
@@ -63,7 +65,7 @@ function placeOfCaret(state: EditorState): Place | null {
 }
 
 async function addInTurn(view: EditorView, files: readonly File[], key: number): Promise<void> {
-  const { server } = pluginKey.getState(view.state)!;
+  const { server, pageId } = pluginKey.getState(view.state)!;
   for (const [index, file] of files.entries()) {
     const left = files.slice(index + 1).map(({ name }) => name);
     try {
@@ -74,7 +76,7 @@ async function addInTurn(view: EditorView, files: readonly File[], key: number):
         toast.error(`${names} wasn't added, because the Page was closed.`);
         return;
       }
-      sendAttachment(server, attrs.id, ready, { keepAs: attrs.name });
+      sendAttachment(server, attrs.id, ready, { pageId, name: attrs.name });
       const { tr } = view.state;
       const at = insert(tr, waiting, view.state.schema.nodes[type]!.create(attrs));
       view.dispatch(closeHistory(tr.setMeta(pluginKey, { key, at, above: false, names: left })));
@@ -194,8 +196,29 @@ class Landing {
   }
 }
 
-/** The way files come from this device, sent to `server`. */
-export const addingFiles = (server: AttachmentServer) =>
+/** Those of the files that are on their way from this device that stand in the text, with their names. */
+function sentFrom(doc: Node): Map<string, string> {
+  const found = new Map<string, string>();
+  const { files } = useSending.getState();
+  if (Object.keys(files).length === 0) return found;
+  doc.descendants((block) => {
+    const file = attachmentOf(block);
+    if (file && files[file.id]) found.set(file.id, file.name);
+  });
+  return found;
+}
+
+/** What goes out of the text needs no sending, until it is back. */
+function follow(server: AttachmentServer, pageId: string, before: Node | null, now: Node): void {
+  if (before === now) return;
+  const there = sentFrom(now);
+  for (const [id, name] of there) blockComes(server, id, { pageId, name });
+  if (!before) return;
+  for (const id of sentFrom(before).keys()) if (!there.has(id)) blockGoes(id, pageId);
+}
+
+/** The way files come from this device into the text of this Page, sent to `server`. */
+export const addingFiles = (server: AttachmentServer, pageId: string) =>
   Extension.create({
     name: "addingFiles",
     // Before the clipboard, which takes every drop and paste as words.
@@ -206,7 +229,7 @@ export const addingFiles = (server: AttachmentServer) =>
         new Plugin<Adding>({
           key: pluginKey,
           state: {
-            init: () => ({ server, waiting: [] }),
+            init: () => ({ server, pageId, waiting: [] }),
             apply(tr, before) {
               const told = tr.getMeta(pluginKey) as Waiting | undefined;
               let { waiting } = before;
@@ -258,9 +281,11 @@ export const addingFiles = (server: AttachmentServer) =>
             });
             view.dom.parentElement?.append(picker);
             landing = new Landing(view);
+            follow(server, pageId, null, view.state.doc);
             window.addEventListener("dragover", leaveAlone);
             window.addEventListener("drop", leaveAlone);
             return {
+              update: ({ state }, before) => follow(server, pageId, before.doc, state.doc),
               destroy() {
                 window.removeEventListener("dragover", leaveAlone);
                 window.removeEventListener("drop", leaveAlone);

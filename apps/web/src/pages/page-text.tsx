@@ -65,7 +65,7 @@ export function PageText({
   const router = useRouter();
   const [around] = useState(() => pagesAround(queryClient, router, pageId));
   const [extensions] = useState(() =>
-    editorExtensions(page.version, sync.client, { around, attachments }),
+    editorExtensions(page.version, sync.client, { pageId, around, attachments }),
   );
   const atFoot = useWritingAtFoot();
   const editor = useEditor({

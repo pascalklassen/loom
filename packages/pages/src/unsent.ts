@@ -7,7 +7,6 @@ import type { Node } from "@tiptap/pm/model";
 import { EditorState, type Transaction } from "@tiptap/pm/state";
 import { Mapping, Step } from "@tiptap/pm/transform";
 import { collab, receiveTransaction, sendableSteps } from "prosemirror-collab";
-import { attachmentOf } from "./attachment-blocks.ts";
 import {
   migratePage,
   pageFormat,
@@ -18,6 +17,7 @@ import {
   type PageDoc,
   type PageMigration,
 } from "./format.ts";
+import { attachmentOf, type FileAttrs, type PictureAttrs } from "./attachment-blocks.ts";
 import { markedChanges } from "./marked-changes.ts";
 import { linkedBy, type NameOf } from "./links.ts";
 import { stepsBetween } from "./steps-between.ts";
@@ -49,6 +49,8 @@ export interface Unsent {
   client: string;
   /** What the Page was called there, to name it once it is gone. */
   called: string;
+  /** When Loom had last gone back to a backup then; not in what an older build kept. */
+  restoredAt?: number | null;
   title?: string;
   icon?: string | null;
   text?: TypedText;
@@ -248,11 +250,11 @@ export function wordsToCopy(
   return lines.join("\n");
 }
 
-function typedLines({ steps, after }: TypedText, nameOf: NameOf): string[] {
+function typedLines({ before, steps, after }: TypedText, nameOf: NameOf): string[] {
   try {
     const doc = pageSchema.nodeFromJSON(after);
     const read = steps.map((step) => Step.fromJSON(pageSchema, step));
-    const lines = new Map<number, string>();
+    const lines = new Map<number, string>(newCaptions(before, doc));
     for (const { from, to } of typedRanges(read)) {
       for (const { node, at } of textblocksIn(doc, from, to)) lines.set(at, pageText(node, nameOf));
     }
@@ -263,10 +265,26 @@ function typedLines({ steps, after }: TypedText, nameOf: NameOf): string[] {
   }
 }
 
-function linesOf(
-  node: PageDoc | NonNullable<PageDoc["content"]>[number],
-  nameOf: NameOf,
-): string[] {
+type Block = PageDoc | NonNullable<PageDoc["content"]>[number];
+/** The captions that were written, each with the place of its picture. */
+function newCaptions(before: PageDoc, after: Node): [number, string][] {
+  const old = new Set<string>();
+  const each = ({ type, attrs, content }: Block) => {
+    const { id, caption } = (attrs ?? {}) as Partial<PictureAttrs>;
+    if (type === "picture") old.add(`${id} ${caption}`);
+    content?.forEach(each);
+  };
+  each(before);
+  const written: [number, string][] = [];
+  after.descendants((node, at) => {
+    if (node.type.name !== "picture") return;
+    const { id, caption } = node.attrs as PictureAttrs;
+    if (caption && !old.has(`${id} ${caption}`)) written.push([at, caption]);
+  });
+  return written;
+}
+
+function linesOf(node: Block, nameOf: NameOf): string[] {
   const inside = node.content ?? [];
   const words = inside.map(({ type, text, attrs }) => {
     const to = linkedBy(type, attrs);
@@ -274,4 +292,54 @@ function linesOf(
   });
   if (words.some((each) => each !== undefined)) return [words.join("")];
   return inside.flatMap((each) => linesOf(each, nameOf));
+}
+
+// -- to name
+
+/** A change that has no words to copy. */
+export type NamedChange =
+  | { is: "picture" | "file"; name: string }
+  /** Null where it was removed. */
+  | { is: "icon"; icon: string | null }
+  | { is: "deletion" }
+  /** Such as another kind of block, or a tick. */
+  | { is: "other" };
+
+/**
+ * What was changed beside the words of `wordsToCopy`, so that the person knows what is
+ * lost. A deletion, or another look, is named only where it is all there was.
+ */
+export function changesToName(unsent: Unsent): NamedChange[] {
+  const { title, icon, text } = unsent;
+  const named: NamedChange[] = icon === undefined ? [] : [{ is: "icon", icon }];
+  let rest: NamedChange[] = title?.trim() === "" ? [{ is: "deletion" }] : [];
+  try {
+    const [before, after] = text ? [readPage(text.before), readPage(text.after)] : [];
+    if (before && after && !before.eq(after)) {
+      const were = new Set(attachmentsIn(before).map(({ id }) => id));
+      for (const { type, id, name } of attachmentsIn(after)) {
+        if (!were.has(id)) named.push({ is: type, name });
+      }
+      const { doc, marks } = markedChanges(before, after);
+      const went = marks.some(({ kind }) => kind === "removed");
+      const came = marks.filter(({ kind }) => kind === "added");
+      // An empty line is nothing to miss.
+      if (went || came.some(({ from, to }) => said(doc, from, to).trim() !== "")) {
+        rest = [{ is: came.length > 0 ? "other" : "deletion" }];
+      }
+    }
+  } catch {
+    // Another build's.
+    rest = [{ is: "other" }];
+  }
+  return named.length > 0 || wordsToCopy(unsent, () => "Page") !== "" ? named : rest;
+}
+
+function attachmentsIn(doc: Node): (FileAttrs & { type: "picture" | "file" })[] {
+  const found: (FileAttrs & { type: "picture" | "file" })[] = [];
+  doc.descendants((node) => {
+    const attrs = attachmentOf(node);
+    if (attrs) found.push({ ...attrs, type: node.type.name as "picture" | "file" });
+  });
+  return found;
 }

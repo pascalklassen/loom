@@ -786,12 +786,12 @@ export const AnAnswerThatLinksPages = meta.story({
       `/pages/${pageIds.plan}`,
     );
     await expect(answer.getByRole("link", { name: /Landing$/ })).toHaveTextContent("⚓Landing");
-    // It opens in Loom; what is on the web opens as before.
+    // It opens in Loom; what is on the web opens beside it. The desktop app drops a link
+    // that would take Loom's own window there.
     await expect(answer.getByRole("link", { name: /Landing$/ })).not.toHaveAttribute("target");
-    await expect(answer.getByRole("link", { name: "tide tables" })).toHaveAttribute(
-      "href",
-      "https://example.com/tides",
-    );
+    const tides = answer.getByRole("link", { name: "tide tables" });
+    await expect(tides).toHaveAttribute("href", "https://example.com/tides");
+    await expect(tides).toHaveAttribute("target", "_blank");
   },
 });
 
@@ -1184,6 +1184,43 @@ export const SettingUpADatabase = meta.story({
     await expect(
       within(summary).getByRole("button", { name: "Undo in Jobs in the garden" }),
     ).toBeVisible();
+  },
+});
+
+const settingUp = rowsBy.settingUp.session;
+/**
+ * Undone: rows that were filled in since are named with the Database, a few of them, and
+ * so is a value that is back under another name.
+ */
+export const UndoneInADatabase = meta.story({
+  args: { chatId: settingUp.id },
+  beforeEach: [
+    ...withRows(tenRows).beforeEach,
+    seeded((queryClient) =>
+      queryClient.setMutationDefaults(orpc.session.undoTurn.mutationKey(), {
+        mutationFn: async ({ turn, again }: UndoAsked) => {
+          const left: UndonePage["left"] = tenRows
+            .slice(0, 5)
+            .map(({ page }) => ({ what: "held", property: "Size", row: page.title }));
+          left.push({ what: "renamed", name: "Small", now: "Small 2", property: "Size" });
+          const { id, title } = databasePage;
+          const pages = [{ id, title, undone: !again, left }];
+          tell(settingUp, { type: "turn-undone", turn, pages });
+          return { pages };
+        },
+      }),
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: "Undo Page changes" }));
+    await waitFor(() =>
+      expect(within(summary).getByRole("status")).toHaveTextContent(
+        "Jobs in the garden: Size of Prune the apple trees, Size of Mend the fence, " +
+          "Size of Order seed potatoes, Size of 2 more rows and " +
+          "the name Small in Size (it is back as Small 2)",
+      ),
+    );
   },
 });
 

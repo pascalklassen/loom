@@ -1,4 +1,4 @@
-import type { Property } from "@loom/contract";
+import type { Option, Property } from "@loom/contract";
 import { optionsOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, fn, waitFor, within, type userEvent as user } from "storybook/test";
@@ -18,7 +18,9 @@ import { titleOf, type Canvas, type Loaded } from "../../.storybook/page-story.t
 import preview from "../../.storybook/preview.tsx";
 import { orpc } from "../rpc/client.ts";
 import { useSidebar } from "../shell/sidebar-store.ts";
+import { change, withRow } from "./database-query.ts";
 import {
+  databasePage,
   eachPicked,
   optionIn,
   people,
@@ -116,6 +118,24 @@ export const FillingInAChoice = meta.story({
   },
 });
 
+/** The mark is on the value the row has now, so Enter alone keeps what someone else picked. */
+export const PickedMeanwhile = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await filling(canvas, userEvent, "Size of Mend the fence");
+    await waitFor(() => expect(panel.getByRole("combobox")).toHaveFocus());
+    const small = optionIn(picked.size, "Small").id;
+    change(loaded.queryClient as QueryClient, databasePage.id, (now) =>
+      withRow(now, fence!.page.id, { [picked.size.id]: small }),
+    );
+    await panel.findByRole("option", { name: "Small (picked)" });
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(await value(canvas, "Size of Mend the fence")).toHaveTextContent("Small");
+    await expect(valueOf(loaded, fence!, picked.size)).toBe(small);
+  },
+});
+
 /** The list narrows while the person types, Enter takes, and Tab goes on to the next value. */
 export const ChoicePicked = meta.story({
   ...gardenTasks(),
@@ -187,6 +207,40 @@ export const FillingInTags = meta.story({
       "Twine",
       "Edit values",
     ]);
+  },
+});
+
+/** A new Tag and what is picked before it is there both stay, whichever is answered first. */
+export const TagPickedWhileOneIsMade = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const answer = Promise.withResolvers<{ changes: number[]; option: Option }>();
+    queryClient.setMutationDefaults(orpc.database.addOption.mutationKey(), {
+      mutationFn: () => answer.promise,
+    });
+    const kept = fn();
+    queryClient.setMutationDefaults(orpc.database.setValues.mutationKey(), {
+      // Nothing of it is answered before the Tag is.
+      mutationFn: (asked: { rows: unknown[] }) => {
+        kept(asked.rows);
+        return answer.promise.then(() => ({ changes: [9] }));
+      },
+    });
+    const panel = await filling(canvas, userEvent, "Needs of Order seed potatoes");
+    await waitFor(() => expect(panel.getByRole("combobox")).toHaveFocus());
+    await userEvent.keyboard("Twine{Enter}");
+    await userEvent.keyboard("van{Enter}");
+    const twine = { id: crypto.randomUUID(), position: 9, name: "Twine", deleted: false };
+    answer.resolve({ changes: [8], option: twine });
+    const both = [optionIn(picked.needs, "Van").id, twine.id];
+    await waitFor(() =>
+      expect(kept).toHaveBeenLastCalledWith([
+        { page: potatoes!.page.id, values: { [picked.needs.id]: both } },
+      ]),
+    );
+    await expect(await panel.findByRole("option", { name: "Twine (picked)" })).toBeVisible();
+    await expect(lines(panel)).toContain("Van (picked)");
   },
 });
 
@@ -526,6 +580,30 @@ export const DeletingUndone = meta.story({
     await userEvent.click(body().getByRole("button", { name: "Undo", hidden: true }));
     await waitFor(() => expect(takenBack.mock.calls[0]?.[0]).toEqual({ changes: [8] }));
     await expect(panel.getByRole("textbox", { name: "Name" })).toBeVisible();
+  },
+});
+
+/** Its name went to another one meanwhile: the line says what it is called now. */
+export const UndoneUnderAnotherName = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const { id: page } = databasePage;
+    const left = [{ what: "renamed", name: "Small", now: "Small 2", property: "Size" }];
+    queryClient.setMutationDefaults(orpc.database.takeBack.mutationKey(), {
+      mutationFn: async ({ changes }: { changes: number[] }) => ({
+        changes,
+        left: [{ page, left }],
+      }),
+    });
+    const panel = await editColumn(canvas, userEvent, "Size");
+    await userEvent.click(panel.getByRole("button", { name: "More for Small" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
+    await body().findByText("Small is deleted, also from 2 rows.");
+    await userEvent.click(body().getByRole("button", { name: "Undo", hidden: true }));
+    const said = await body().findByText("Small is back as Small 2");
+    await waitFor(() => expect(said).toBeVisible());
+    await expect(body().getByText("Another one has its name by now.")).toBeVisible();
   },
 });
 

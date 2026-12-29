@@ -7,6 +7,7 @@
 // lock, and whoever gets it finds what is left and sends it (`PageSync` with `unsent`).
 
 import {
+  changesToName,
   PageSync,
   wordsToCopy,
   type PageServer,
@@ -182,12 +183,11 @@ function sendOnceFree(
   });
 }
 
-/** Has it shown to copy, or lets go of it when there are no words in it. */
+/** Has it shown, its words to copy, or lets go of it when nothing in it would be missed. */
 function undeliverable(entry: string): Undelivered | null {
   const unsent = read(entry);
   if (!unsent) return null;
-  // A link counts too, whatever it is called.
-  if (wordsToCopy(unsent, () => "Link") === "") {
+  if (!hasWords(unsent) && changesToName(unsent).length === 0) {
     remove(entry);
     return null;
   }
@@ -196,7 +196,10 @@ function undeliverable(entry: string): Undelivered | null {
   return shown;
 }
 
-/** Takes words that were shown to copy off the device. What it returns puts them back. */
+/** Whether there is something to copy. A link counts too, whatever it is called. */
+export const hasWords = (unsent: Unsent): boolean => wordsToCopy(unsent, () => "Link") !== "";
+
+/** Takes what was shown off the device. What it returns puts them back. */
 export function removeUndelivered(entry: string): () => void {
   const json = localStorage.getItem(entry);
   const { [entry]: shown, ...undelivered } = useUnsent.getState().undelivered;
@@ -219,23 +222,42 @@ export function sendKept(
   }
 }
 
+/** What a field holds back for a moment, handed to its Page before that is kept. */
+const heldBack = new Set<() => void>();
+/** `handIn` is called when the window may be about to go. What it returns ends that. */
+export function beforeKeeping(handIn: () => void): () => void {
+  heldBack.add(handIn);
+  return () => heldBack.delete(handIn);
+}
+
 function keepAll(): void {
+  for (const handIn of heldBack) handIn();
   for (const copy of copies) copy.keep();
 }
 
-/** From now on nothing that is typed here stays unsent: not in this tab, nor in one that goes. */
+/**
+ * From now on nothing that is typed here stays unsent: not in this tab, nor in one that
+ * goes. What it returns ends that, which only a story does.
+ */
 export function startSendingKept(
   serverOf: (pageId: string) => PageServer,
   refused: (words: Undelivered) => void,
-): void {
+): () => void {
   sendKept(serverOf, refused);
+  const over = new AbortController();
+  const { signal } = over;
   // What another tab keeps or lets go of.
-  window.addEventListener("storage", ({ key: entry, newValue }) => {
-    if (!entry?.startsWith(prefix)) return;
-    if (newValue !== null) return sendOnceFree(entry, serverOf, refused);
-    const { [entry]: _removed, ...undelivered } = useUnsent.getState().undelivered;
-    useUnsent.setState({ undelivered });
-  });
-  window.addEventListener("pagehide", keepAll);
-  document.addEventListener("visibilitychange", keepAll);
+  window.addEventListener(
+    "storage",
+    ({ key: entry, newValue }) => {
+      if (!entry?.startsWith(prefix)) return;
+      if (newValue !== null) return sendOnceFree(entry, serverOf, refused);
+      const { [entry]: _removed, ...undelivered } = useUnsent.getState().undelivered;
+      useUnsent.setState({ undelivered });
+    },
+    { signal },
+  );
+  window.addEventListener("pagehide", keepAll, { signal });
+  document.addEventListener("visibilitychange", keepAll, { signal });
+  return () => over.abort();
 }

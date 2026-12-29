@@ -4,7 +4,7 @@
 import type { NameOf, Unsent } from "@loom/pages";
 import { create } from "zustand";
 
-/** Words the server won't take any more. They stay here until the person removes them. */
+/** What the server won't take any more. It stays here until the person removes it. */
 export interface Undelivered {
   pageId: string;
   /** What the Page was called. */

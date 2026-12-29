@@ -132,9 +132,10 @@ export function closeLinkList(view: EditorView): void {
 export function leaveLinkList(view: EditorView): void {
   const linking = linkingIn(view.state);
   if (!linking) return;
-  const { from, to, put } = linking;
+  const { from, words, put } = linking;
   const { tr } = view.state;
-  if (put > 0) tr.delete(from + 1 - put, to);
+  // The space before the "@" keeps the words apart from what stands there.
+  if (put > 0) tr.delete(words ? from : from + 1 - put, from + 1);
   view.dispatch(set(tr, { linking: null }));
 }
 

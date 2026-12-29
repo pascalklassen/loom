@@ -12,8 +12,8 @@ import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import type { ChangedPage, TranscriptRow } from "./transcript.ts";
 
-/** How many passages of a Page are named before the rest is only counted. */
-const namedPassages = 3;
+/** How many passages of a Page, or rows of a Database, are named before the rest is only counted. */
+const namedAtMost = 3;
 
 /** What became of a Page's changes, at the end of its row; undefined where it is what the turn did. */
 type Outcome = "In the Trash" | "Deleted for good" | "Undone" | "Undone in part" | "Left as it is";
@@ -137,7 +137,10 @@ export function LeftAsItIs({ undone = [] }: { undone: readonly UndonePage[] | un
 /** The parts of a Page that go by a Property's name. */
 type OfProperty = Extract<LeftAlone, { property: string }>;
 
-const parts: Record<Exclude<LeftAlone["what"], "text" | "view" | OfProperty["what"]>, string> = {
+const parts: Record<
+  Exclude<LeftAlone["what"], "text" | "view" | "renamed" | OfProperty["what"]>,
+  string
+> = {
   title: "its title",
   icon: "its icon",
   place: "where it is",
@@ -147,7 +150,10 @@ const parts: Record<Exclude<LeftAlone["what"], "text" | "view" | OfProperty["wha
   trash: "the whole Page, which is in the Trash",
 };
 
-const ofProperty: Record<Exclude<OfProperty["what"], "option">, (name: string) => string> = {
+const ofProperty: Record<
+  Exclude<OfProperty["what"], "option" | "held">,
+  (name: string) => string
+> = {
   value: (name) => name,
   name: (name) => `the name of ${name}`,
   property: (name) => `the Property ${name}`,
@@ -156,23 +162,47 @@ const ofProperty: Record<Exclude<OfProperty["what"], "option">, (name: string) =
 
 const listed = new Intl.ListFormat("en-GB");
 
+/** "Wood of Skiff", for each row that was filled in since. */
+function rowsInWords(left: readonly LeftAlone[]): string[] {
+  const held = left.filter((each) => each.what === "held");
+  return [...Map.groupBy(held, ({ property }) => property)].flatMap(([property, rows]) => {
+    const more = rows.length - namedAtMost;
+    return [
+      ...rows.slice(0, namedAtMost).map(({ row }) => `${property} of ${row}`),
+      ...(more > 0 ? [`${property} of ${more} more ${more === 1 ? "row" : "rows"}`] : []),
+    ];
+  });
+}
+
+/** One part of a Page or a Database; none for a passage and a row, of which there may be many. */
+function partInWords(left: LeftAlone): string[] {
+  switch (left.what) {
+    case "text":
+    case "held":
+      return [];
+    case "option":
+      return [`${left.option} in ${left.property}`];
+    case "renamed": {
+      const where = left.property ? ` in ${left.property}` : "";
+      return [`the name ${left.name}${where} (it is back as ${left.now})`];
+    }
+    case "view":
+      return [left.view ? `the View “${left.view}”` : "a View that is gone"];
+    default:
+      return ["property" in left ? ofProperty[left.what](left.property) : parts[left.what]];
+  }
+}
+
 /** "“Tell the harbour master”, its title and where it is" */
 function leftInWords(left: readonly LeftAlone[]): string {
   const passages = left.flatMap((each) => (each.what === "text" ? [each.words] : []));
-  const said = passages.slice(0, namedPassages).map((words) => (words ? `“${words}”` : "its text"));
+  const said = passages.slice(0, namedAtMost).map((words) => (words ? `“${words}”` : "its text"));
   const more = passages.length - said.length;
   const all = [
     ...said,
     ...(more > 0 ? [`${more} more ${more === 1 ? "passage" : "passages"}`] : []),
-    ...left.flatMap((each) =>
-      each.what === "text"
-        ? []
-        : each.what === "option"
-          ? [`${each.option} in ${each.property}`]
-          : each.what === "view"
-            ? [each.view ? `the View “${each.view}”` : "a View that is gone"]
-            : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
-    ),
+    ...rowsInWords(left),
+    ...left.flatMap(partInWords),
   ];
   return listed.format(all);
 }

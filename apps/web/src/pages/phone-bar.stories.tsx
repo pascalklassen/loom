@@ -593,6 +593,12 @@ export const APageLinked = meta.story({
     await waitFor(() => expect(doc().textContent).toBe("See @rea"));
     await userEvent.click(await canvas.findByRole("button", { name: "Close" }));
     await expect(screen.queryByRole("listbox")).toBeNull();
+    // The words stay a word on from what stands there.
+    await waitFor(() => expect(doc().textContent).toBe("See rea"));
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}");
+    await userEvent.click(await tool(canvas, "Link a Page"));
+    await waitFor(() => expect(doc().textContent).toBe("See @"));
+    await userEvent.click(await canvas.findByRole("button", { name: "Close" }));
     await waitFor(() => expect(doc().textContent).toBe("See"));
     await userEvent.keyboard(" @rea");
     await userEvent.click(await canvas.findByRole("button", { name: "Close" }));

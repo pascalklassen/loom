@@ -125,7 +125,11 @@ export const drawnBlocks = (around: AroundLinks): Extensions => [
 export function editorExtensions(
   version: number,
   client: string,
-  { around, attachments }: { around: PagesAround; attachments: AttachmentServer },
+  {
+    pageId,
+    around,
+    attachments,
+  }: { pageId: string; around: PagesAround; attachments: AttachmentServer },
 ): Extensions {
   return [
     ...drawnBlocks(around),
@@ -136,7 +140,7 @@ export function editorExtensions(
     LinkEditing.configure({ around }),
     PhonePanel,
     Clipboard.configure({ around }),
-    addingFiles(attachments),
+    addingFiles(attachments, pageId),
     fetchingPictures(attachments),
     CodeEditing,
     TableEditing,

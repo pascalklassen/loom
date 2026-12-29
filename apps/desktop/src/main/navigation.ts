@@ -1,6 +1,8 @@
 // The window stays on the server's origin. Pure, so the rules are testable
 // without Electron.
 
+import { webAddress } from "@loom/contract";
+
 /** Whether the window may navigate to `url`: only within `origin`. */
 export function mayNavigate(url: string, origin: string): boolean {
   return URL.canParse(url) && new URL(url).origin === origin;
@@ -14,7 +16,11 @@ export function opensInLoom(url: string, origin: string): boolean {
   );
 }
 
-/** Whether a link the page tries to open in a new window goes to the OS browser. */
-export function opensExternally(url: string): boolean {
-  return URL.canParse(url) && new URL(url).protocol === "https:";
+/**
+ * The address of a link the page tries to open in a new window, for the system's own
+ * program: the browser, the mail or the phone. Null for any that a link in a Page may
+ * not have, and for a place in Loom, where the system's browser isn't signed in.
+ */
+export function opensExternally(url: string, origin: string): string | null {
+  return mayNavigate(url, origin) ? null : webAddress(url);
 }

@@ -64,7 +64,7 @@ interface Opened {
 }
 
 /** Whether there is more to set up than its name. */
-const hasSetup = (type: PropertyType) => hasOptions(type) || type === "pages";
+const hasSetup = (type: PropertyType) => hasOptions(type) || type === "pages" || type === "number";
 
 export interface PropertyPanels {
   /** At a row's value, `row` is that row: a Formula is tried on it. */
@@ -308,6 +308,7 @@ function NewProperty({
     <>
       <NameField
         name={name}
+        autoFocus={!touchSized()}
         onName={setName}
         trouble={trouble}
         onKeyDown={(event) => {
@@ -390,8 +391,8 @@ function PropertySetup({
     <>
       <OtherName
         name={property.name}
-        // What was just made goes on to its values, and a thumb may want those too.
-        autoFocus={!isNew && !isFormula && !(hasSetup(property.type) && touchSized())}
+        // What was just made goes on to its setup, and under a thumb no keyboard covers that.
+        autoFocus={!isNew && !isFormula && !touchSized()}
         troubleWith={(name) => nameTrouble(name, properties, property.id)}
         keep={(name) => void changeProperty(queryClient, databaseId, property, { name })}
         close={close}

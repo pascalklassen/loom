@@ -45,7 +45,7 @@ export function AskFirst({
       tabIndex={-1}
       aria-label={label}
       aria-describedby={words}
-      className="flex flex-col gap-2.5 rounded-lg bg-card p-2.5 outline-none"
+      className="flex flex-col gap-2.5 rounded-lg bg-chip p-2.5 outline-none"
     >
       <div id={words} className="flex flex-col gap-1 wrap-anywhere">
         {children}

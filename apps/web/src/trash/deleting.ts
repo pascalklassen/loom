@@ -14,7 +14,7 @@ import {
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useIsMutating, type QueryClient } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
-import { remember, rememberChanges, type Way } from "../databases/ways-back.ts";
+import { isBack, remember, rememberChanges, saidGone, type Way } from "../databases/ways-back.ts";
 import { addMade } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -43,6 +43,7 @@ export async function deletePage(queryClient: QueryClient, page: Page): Promise<
     action: { label: "Undo", onClick: undo },
   });
   act?.saidBy(line);
+  saidGone(page.id, line);
 }
 
 /** The way back from making a row, and from having it back: it goes into the Trash. */
@@ -89,10 +90,11 @@ export async function removeProject(queryClient: QueryClient, project: Project):
   const pages = knownNow(queryClient).pages.filter((page) => page.projectId === id);
   const by = { kind: "person" } as const;
   intoTrash(queryClient, { kind: "project", id, at: Date.now(), by, project, pages });
-  toast(`Removed ${name}`, {
+  const line = toast(`Removed ${name}`, {
     description: `It's in the Trash.${hasRepository(project) ? " Its files are untouched." : ""}`,
     action: { label: "Undo", onClick: () => void restoreAndSay(queryClient, id) },
   });
+  saidGone(id, line);
 }
 
 /** Puts something in the Trash back where it was. Null when that failed, which it says. */
@@ -123,6 +125,7 @@ export async function restore(queryClient: QueryClient, id: string): Promise<Res
   const itsPage = trash.find((each) => each.id === page?.id);
   if (itsPage) outOfTrash(queryClient, itsPage, page!);
   if (property) goneFromTrash(queryClient, [property.id]);
+  for (const each of [page, project, property]) if (each) isBack(each.id);
   return back;
 }
 

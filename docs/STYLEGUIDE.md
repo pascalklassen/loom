@@ -18,7 +18,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, a file or a diff with its row of tabs and the status line |
 | Side areas | `sidebar` | the sidebar; Code's right sidebar with Files, Changes and Search; code blocks |
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, callouts, shortcut keys |
-| Chips | `chip` | a picked item or an attached file, on the page or in a dialog |
+| Chips | `chip` | a picked item or an attached file, on the page or in a dialog; the question in a `Panel` |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
 | Strong text | `strong` | titles, the item in use, the line that marks what shows |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
@@ -180,7 +180,8 @@ Every action has a quiet way back:
   asks first, in the `Panel` it was made in.
 - In a Database `Ctrl+Z` takes back the person's last change there, and `Ctrl+Shift+Z`
   does it again: what this window did since it opened, on a row's own page too. In a
-  field both keys stay the field's. The line that offered Undo goes with it.
+  field both keys stay the field's. The line that offered Undo goes with it, and so does
+  the one that says something is in the Trash once that is restored.
 - What can be hidden comes back where it went: the button that hides the
   sidebar, or Code's right sidebar, shows it again.
 
@@ -573,7 +574,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
 - A Property has one small `Panel` wherever its name shows: a name, then a type, what
   that type has to set up, and "Delete" at the foot.
-  It keeps each change at once and has no Save. Each type has a sign (`TypeSign`),
+  It keeps each change at once and has no Save but a Formula's. Each type has a sign (`TypeSign`),
   before its name and before a Property's. On a phone the `Panel` is a sheet at the
   bottom edge, and toasts come at the top while it is open.
   A type with something to set up goes on to that once it is made.
@@ -594,6 +595,18 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   are in the way.
 - A Number has a look (plain, percent or a currency) and its decimals, for the whole
   column. What the person types is read in that look: 15 is 15% under percent.
+- A Formula's `Panel` is wider and has its line, typed in the code's font
+  (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
+  Enter or Tab. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it
+  was opened at, or else the first; or what is wrong, in a sentence, with a wavy line
+  under its letters. While a word is being typed nothing is wrong with it yet. A new one
+  is made once its line works.
+- Save is off until the line works. Leaving the `Panel` saves too, and says so with Undo,
+  and stays while the line doesn't work; Cancel, or Esc, leaves it as it was.
+- What a Formula gives looks like any value of that kind, but can only be read; a tick is
+  "Yes" or "No". A press opens its line with that row. Where it can't be worked out,
+  Excel's code stands in secondary text, `#DIV/0!`, with the sentence in its tooltip and,
+  after a press, under the line. A list on a narrow screen leaves it out.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

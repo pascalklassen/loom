@@ -1214,11 +1214,11 @@ export const AskedToChangeTypes = meta.story({
   play: async ({ canvas }) => {
     const card = await canvas.findByRole("region", { name: "Approval" });
     for (const line of [
-      "Add Cost (Number, shown as Euro, with 0 decimals)",
+      "Add Cost (Number, shown as Euro, with no decimals)",
       "Change Hours to Checkbox. Up to 6 values would be empty; the old ones go to the Trash.",
       "Delete Who, into the Trash",
       "Share: shown as Percent",
-      "Share: with all its decimals",
+      "Share: with decimals as needed",
     ]) {
       await expect(within(card).getByText(line)).toBeVisible();
     }

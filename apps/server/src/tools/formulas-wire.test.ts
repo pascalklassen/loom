@@ -140,7 +140,7 @@ test("What a mentioned row's Formula reads beyond that row isn't told", async ()
     database: databaseId,
     add: [{ name: "Goes with", type: "pages", linksTo: databaseId }],
   });
-  const [mast, rope] = rows as [{ id: string }, { id: string }];
+  const [mast, rope] = [rows[0]!, rows[1]!];
   const link = { page: mast.id, values: { "Goes with": [`/pages/${rope.id}`] } };
   await did(chat, "edit", { edits: [link] });
   await did(chat, "change_database", {

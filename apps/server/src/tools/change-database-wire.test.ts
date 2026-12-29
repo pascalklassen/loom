@@ -543,7 +543,7 @@ test("another type is told what it would empty first, and all of it is undone wi
     chat,
     ...call({ change: [{ property: "Length", type: "number", name: "Metres" }] }),
   );
-  expect(asked).toContain("1 of 3 values can't become a Number");
+  expect(asked).toContain("1 of 3 values doesn't fit Number");
   expect(asked).toContain("`emptying`: 1");
   expect(asked).toContain("“about 300”");
   expect(property("Length").type).toBe("text");

@@ -138,17 +138,31 @@ async function take(done: Done, act: Act, again: boolean): Promise<boolean> {
   return true;
 }
 
+/** The lines that say something went into the Trash, by its id. */
+const saidOf = new Map<string, string | number>();
+
+/** Names the line that says something went into the Trash, for `isBack`. */
+export const saidGone = (id: string, line: string | number) => void saidOf.set(id, line);
+
+/** Something is out of the Trash again, so the line that said it went there is over. */
+export function isBack(id: string): void {
+  const line = saidOf.get(id);
+  if (line !== undefined) toast.dismiss(line);
+  saidOf.delete(id);
+}
+
 /** Says what an act did, with its Undo. */
 export function did(
   queryClient: QueryClient,
   words: string,
   changes: number[],
-  description?: string,
+  { description, inTrash }: { description?: string | undefined; inTrash?: string | null } = {},
 ): void {
   const act = remembered.get(changes);
   const undo = act?.undo ?? (() => void backFrom(queryClient, changes)().catch(() => {}));
   const line = toast(words, { description, action: { label: "Undo", onClick: undo } });
   act?.saidBy(line);
+  if (inTrash) saidGone(inTrash, line);
 }
 
 /** Null when it was refused; throws without a connection. It says either. */

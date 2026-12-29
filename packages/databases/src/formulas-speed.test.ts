@@ -2,9 +2,9 @@
 // one and sorts by another: all of it is worked out anew whenever the Database changes.
 // The limit leaves room for a machine that is busy with other tests.
 
-import type { Property, RowValues, View } from "@loom/contract";
+import type { Property, RowValues } from "@loom/contract";
 import { expect, test } from "vitest";
-import { rowsOf, valueInWords, workedOut } from "./index.ts";
+import { newView, rowsOf, valueInWords, workedOut } from "./index.ts";
 
 const today = "2026-12-29";
 const property = (id: string, type: Property["type"], more: Partial<Property> = {}): Property => ({
@@ -48,16 +48,16 @@ const held = new Map<string, RowValues>(
     },
   ]),
 );
-const view: View = {
-  id: "view",
-  position: 0,
-  name: "Table",
-  filters: [{ property: "late", test: "ticked" }],
-  match: "all",
-  sorts: [{ property: "taxed", down: true }],
-  shown: setup.properties.map(({ id }) => id),
-  widths: {},
-};
+const view = newView(
+  {
+    name: "Table",
+    filters: [{ property: "late", test: "ticked" }],
+    sorts: [{ property: "taxed", down: true }],
+    shown: setup.properties.map(({ id }) => id),
+  },
+  0,
+  "view",
+);
 
 test("1,000 rows with 5 Formulas, filtered by one and sorted by one", () => {
   const measure = () => {
@@ -73,7 +73,9 @@ test("1,000 rows with 5 Formulas, filtered by one and sorted by one", () => {
     const rows = rowsOf(pages, { setup: known, view, valuesOf, today });
     const words = rows
       .slice(0, 50)
-      .map(({ id }) => known.properties.map((each) => valueInWords(each, valuesOf(id)[each.id])));
+      .map(({ id }) =>
+        known.properties.map((each) => valueInWords(each, valuesOf(id)[each.id] ?? null)),
+      );
     return { took: performance.now() - start, rows, words };
   };
   const { took: first, rows, words } = measure();

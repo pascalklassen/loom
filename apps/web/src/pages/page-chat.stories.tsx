@@ -138,8 +138,22 @@ export const BesideADatabasesView = meta.story({
     await userEvent.click(await canvas.findByRole("tab", { name: "By the bed" }));
     await second();
     await userEvent.click(await inTopBar(canvas));
-    const chat = await chatBeside(canvas);
+    await expect(await chatBeside(canvas)).toBeVisible();
     await expect(await second()).toBeVisible();
+  },
+});
+
+/** Closing it leaves the View alone too. */
+export const ClosedBesideADatabasesView = meta.story({
+  ...gardenJobs({
+    views: [{ name: "Table" }, { name: "By the bed" }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const second = () => canvas.findByRole("tab", { name: "By the bed", selected: true });
+    await userEvent.click(await canvas.findByRole("tab", { name: "By the bed" }));
+    await second();
+    await userEvent.click(await inTopBar(canvas));
+    const chat = await chatBeside(canvas);
     await userEvent.click(within(chat).getByRole("button", { name: "Close the chat" }));
     await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
     await expect(await second()).toBeVisible();

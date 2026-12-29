@@ -49,6 +49,9 @@ const fieldsIn = (list: HTMLElement) =>
   within(list)
     .getAllByRole<HTMLInputElement>("textbox")
     .map((field) => field.value);
+/** A line goes at once, and doesn't wait for the few seconds it has. */
+const isOver = (line: string) =>
+  waitFor(() => expect(body().queryByText(line)).toBeNull(), { timeout: 1000 });
 const undoLine = () => body().getByRole("button", { name: "Undo", hidden: true });
 
 /** Every value fits: a Text becomes a Choice at once, with one value for each different text. */
@@ -57,13 +60,24 @@ export const ATypeThatFits = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     const panel = await editColumn(canvas, userEvent, "Who");
     await pick(panel, userEvent, "Type", "Choice");
-    await body().findByText("Who is a Choice now.");
+    await waitFor(() => expect(body().getByText("Changed Who to Choice.")).toBeVisible());
     const list = panel.getByRole("list", { name: "Values" });
     await expect(fieldsIn(list)).toEqual(expect.arrayContaining(["Robin", "Kim", "Kim and Robin"]));
     await expect(columns(loaded)).toEqual(["Who: choice", "Takes: text"]);
     await expect(inTrash(loaded)).toEqual([]);
+  },
+});
+
+/** The Undo in its line gives the Property its old type again. */
+export const ATypeTakenBack = meta.story({
+  ...written(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Who");
+    await pick(panel, userEvent, "Type", "Choice");
+    await body().findByText("Changed Who to Choice.");
     await userEvent.click(undoLine());
     await waitFor(() => expect(columns(loaded)).toEqual(["Who: text", "Takes: text"]));
+    await expect(panel.getByRole("button", { name: "Type: Text" })).toBeVisible();
   },
 });
 
@@ -102,7 +116,7 @@ export const AnotherTypeAllTheSame = meta.story({
     const panel = await editColumn(canvas, userEvent, "Takes");
     await pick(panel, userEvent, "Type", "Number");
     await userEvent.click(await panel.findByRole("button", { name: "Change to Number" }));
-    await body().findByText("Takes is a Number now.");
+    await body().findByText("Changed Takes to Number.");
     await waitFor(() => expect(body().getByText("The old one is in the Trash.")).toBeVisible());
     await expect(columns(loaded)).toEqual(["Who: text", "Takes: number"]);
     await expect(inTrash(loaded)).toEqual(["Takes (Text): 9"]);
@@ -122,7 +136,7 @@ export const BothColumns = meta.story({
     const panel = await editColumn(canvas, userEvent, "Takes");
     await pick(panel, userEvent, "Type", "Number");
     await userEvent.click(await panel.findByRole("button", { name: "Change to Number" }));
-    await body().findByText("Takes is a Number now.");
+    await body().findByText("Changed Takes to Number.");
     await userEvent.click(panel.getByRole("button", { name: "Close Property" }));
     const [old] = queryClient.getQueryData(trashQuery.queryKey)!;
     const { restore } = await import("../trash/deleting.ts");
@@ -132,6 +146,8 @@ export const BothColumns = meta.story({
     await expect(await value(canvas, "Takes \\(Text\\) of Sharpen the shears")).toHaveTextContent(
       "two hours",
     );
+    // The line that said it was in the Trash is over, long before its time.
+    await isOver("Changed Takes to Number.");
   },
 });
 
@@ -147,10 +163,13 @@ const tasks = (properties = [jobs.who, picked.size]) =>
 /** A Choice's values are all under To do as a Status, and every row is a Task. */
 export const AChoiceAsAStatus = meta.story({
   ...tasks(),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, userEvent, loaded }) => {
     const panel = await editColumn(canvas, userEvent, "Size");
     await pick(panel, userEvent, "Type", "Status");
-    await body().findByText("Size is a Status now, and its 10 rows are Tasks.");
+    await body().findByText("Changed Size to Status.");
+    await waitFor(() => expect(body().getByText("Its 10 rows are Tasks now.")).toBeVisible());
+    for (const { values } of known(loaded).rows)
+      await expect(values).toHaveProperty(picked.size.id);
     // The last field is the one for another value.
     await expect(fieldsIn(panel.getByRole("list", { name: "To do" }))).toEqual([
       "Small",
@@ -245,6 +264,8 @@ export const RestoredFromAFilter = meta.story({
     await userEvent.click(panel.getByRole("button", { name: "Restore Takes" }));
     await expect(await panel.findByRole("button", { name: /^What Takes must be/ })).toBeVisible();
     await waitFor(() => expect(inTrash(loaded)).toEqual([]));
+    // The line that said it was deleted is over with its Undo, long before its time.
+    await isOver("Takes is in the Trash.");
   },
 });
 
@@ -419,10 +440,39 @@ export const OnARowsPage = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Takes" }));
     const panel = within(await body().findByRole("dialog", { name: "Property" }));
+    await waitFor(() => expect(panel.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await expect(panel.getByRole("button", { name: "Type: Text" })).toBeVisible();
+  },
+});
+
+/** Deleted there, its line is gone from the row's page, and Ctrl+Z has it back. */
+export const TakenBackOnARowsPage = meta.story({
+  ...gardenJobs({
+    rows: tenThatTake,
+    properties: [jobs.who, takes],
+    at: tenThatTake[1]!.page,
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Takes" }));
+    const panel = within(await body().findByRole("dialog", { name: "Property" }));
     await userEvent.click(panel.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Takes" })).toBeNull());
     await userEvent.keyboard("{Control>}z{/Control}");
     await expect(await canvas.findByRole("button", { name: "Takes" })).toBeVisible();
+  },
+});
+
+/** A new Number goes on to how it looks. */
+export const ANewNumber = meta.story({
+  ...gardenJobs({ rows: costs, properties: [jobs.cost] }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await nameIn(canvas, "Add a Property"));
+    await userEvent.keyboard("Share");
+    await userEvent.click(body().getByRole("button", { name: "Number" }));
+    const panel = within(await body().findByRole("dialog", { name: "Property" }));
+    await expect(panel.getByRole("textbox", { name: "Name" })).toHaveValue("Share");
+    await pick(panel, userEvent, "Looks like", "Percent");
+    await expect(await panel.findByRole("button", { name: "Looks like: Percent" })).toBeVisible();
   },
 });
 
@@ -436,6 +486,8 @@ export const TheQuestionOnAPhone = meta.story({
     const list = within(await body().findByRole("dialog", { name: "Properties" }));
     await userEvent.click(list.getByRole("button", { name: "Takes" }));
     const panel = within(await body().findByRole("dialog", { name: "Property" }));
+    // No field opens the keyboard by itself.
+    await expect(panel.getByRole("textbox", { name: "Name" })).not.toHaveFocus();
     await pick(panel, userEvent, "Type", "Number");
     await expect(await panel.findByRole("button", { name: "Change to Number" })).toBeVisible();
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
@@ -476,5 +528,6 @@ export const ANumbersLookOnAPhone = meta.story({
     await userEvent.click(list.getByRole("button", { name: "Cost" }));
     const panel = within(await body().findByRole("dialog", { name: "Property" }));
     await expect(panel.getByRole("button", { name: "Looks like: Euro" })).toBeVisible();
+    await expect(panel.getByRole("textbox", { name: "Name" })).not.toHaveFocus();
   },
 });

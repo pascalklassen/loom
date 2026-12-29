@@ -1,4 +1,4 @@
-import type { Page, Project, Session } from "@loom/contract";
+import type { Page, Project, Session, TrashEntry, UndonePage } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { gardenJobs } from "../../.storybook/database-story.ts";
@@ -8,17 +8,26 @@ import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/pa
 import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, garden, ids } from "../../.storybook/sidebar-data.ts";
-import { gardenChats } from "../chats/chat-samples.ts";
+import {
+  chatsSplittingAPage,
+  gardenChats,
+  sixTasks,
+  specPage,
+  tasksPage,
+  tell,
+} from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { rememberChat } from "../chats/last-chat.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
-import { orpc } from "../rpc/client.ts";
+import { client, orpc } from "../rpc/client.ts";
+import { trashQuery } from "../trash/trash-query.ts";
 import {
   sampleWorkspace,
   seedSampleWorkspace,
   workingChat,
 } from "../workspaces/workspace-samples.ts";
+import { pagesQuery } from "./pages-query.ts";
 import {
   bullets,
   docOf,
@@ -33,7 +42,7 @@ import {
 // "Ask Claude" on a Page: a chat beside it, with the Page on its message box, and the
 // words or blocks it was asked about.
 
-const page = samplePage(pageIds.plan, "Beds for next year", 50, { icon: "🌱" });
+const page = specPage;
 const inAWorkspace = samplePage(pageIds.workspace, "Sources", 5, {
   workspaceId: sampleWorkspace.id,
 });
@@ -429,3 +438,149 @@ export const InThePhonesBar = meta.story({
 
 /** An empty Page on a phone. */
 export const EmptyOnAPhone = OnAnEmptyPage.extend({ globals: phone });
+
+type UndoAsked = Parameters<typeof client.session.undoTurn>[0];
+
+/**
+ * The Page as a spec that Claude just split into six Tasks, in the chat beside it. The
+ * Undo of that turn is answered as the server answers it: all it made goes into the Trash.
+ */
+function splitUp({ session }: { session: Session }, made: readonly Page[]) {
+  const story = asking(page, text);
+  return {
+    ...story,
+    beforeEach: ({ loaded }: { loaded: Loaded }) => {
+      const undo = story.beforeEach({ loaded });
+      const queryClient = loaded.queryClient as QueryClient;
+      const without = queryClient.getQueryData<Page[]>(pagesQuery.queryKey)!;
+      const withThem = [...without, tasksPage, ...sixTasks];
+      queryClient.setQueryData<Page[]>(pagesQuery.queryKey, withThem);
+      queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (all) => [...all!, session]);
+      queryClient.setMutationDefaults(orpc.session.undoTurn.mutationKey(), {
+        mutationFn: async ({ turn, again }: UndoAsked) => {
+          const pages = made.map(({ id, title }): UndonePage => ({
+            id,
+            title,
+            undone: !again,
+            left: [],
+          }));
+          const gone = new Set(made.map(({ id }) => id));
+          queryClient.setQueryData<Page[]>(
+            pagesQuery.queryKey,
+            again ? withThem : withThem.filter(({ id }) => !gone.has(id)),
+          );
+          // A Database takes its rows along.
+          const entries = made[0]!.database ? [made] : made.map((each) => [each]);
+          queryClient.setQueryData<TrashEntry[]>(
+            trashQuery.queryKey,
+            (again ? [] : entries).map((along) => ({
+              kind: "page",
+              id: along[0]!.id,
+              at: 0,
+              by: { kind: "person" },
+              pages: [...along],
+            })),
+          );
+          tell(session, { type: "turn-undone", turn, pages });
+          return { pages };
+        },
+      });
+      rememberChat({ projectId: "loom" }, session.id);
+      return undo;
+    },
+  };
+}
+
+/** The chat beside the Page, with the summary of its turn. */
+async function summaryBeside(canvas: Canvas, userEvent: { click: (on: Element) => Promise<void> }) {
+  await textOf(canvas);
+  await userEvent.click(await inTopBar(canvas));
+  return within(await chatBeside(canvas)).findByRole("group", { name: "Changed in this turn" });
+}
+const linesOf = (summary: HTMLElement) =>
+  within(within(summary).getByRole("list", { name: "Changed Pages" }))
+    .getAllByRole("button", { expanded: false })
+    .map((row) => row.innerText.replaceAll(/\s+/g, " ").trim());
+
+/** Split into Tasks: six rows of the Project's Database are one line, and the Page says what links to it. */
+export const SplitIntoTasks = meta.story({
+  ...splitUp(chatsSplittingAPage.intoTheDatabase, sixTasks),
+  play: async ({ canvas, userEvent }) => {
+    const summary = await summaryBeside(canvas, userEvent);
+    await expect(summary).toHaveTextContent(/^6 changed rows/);
+    await expect(linesOf(summary)).toEqual(["📋 Tasks 6 rows"]);
+    await expect(within(summary).getByRole("button", { name: "Undo Page changes" })).toBeVisible();
+    await expect(canvas.getByText("Linked from 6 Pages")).toBeVisible();
+  },
+});
+
+/** One Undo takes all six back, and Redo brings them again. */
+export const SplitIntoTasksUndone = meta.story({
+  ...splitUp(chatsSplittingAPage.intoTheDatabase, sixTasks),
+  play: async ({ canvas, userEvent }) => {
+    const summary = await summaryBeside(canvas, userEvent);
+    const button = within(summary).getByRole("button", { name: "Undo Page changes" });
+    const linked = () => canvas.queryByText("Linked from 6 Pages");
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toHaveAccessibleName("Redo Page changes"));
+    await expect(linesOf(summary)).toEqual(["📋 Tasks 6 rows In the Trash"]);
+    await waitFor(() => expect(linked()).toBeNull());
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toHaveAccessibleName("Undo Page changes"));
+    await waitFor(() => expect(linked()).toBeVisible());
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toHaveAccessibleName("Redo Page changes"));
+  },
+});
+
+/** The line folds open to the six, and one of them to what it says, with its link to the Page. */
+export const OneOfTheTasks = meta.story({
+  ...splitUp(chatsSplittingAPage.intoTheDatabase, sixTasks),
+  play: async ({ canvas, userEvent }) => {
+    const summary = within(await summaryBeside(canvas, userEvent));
+    await userEvent.click(summary.getByRole("button", { name: /Tasks/ }));
+    const rows = within(summary.getByRole("list", { name: "Rows of Tasks" }));
+    await expect(rows.getAllByRole("listitem")).toHaveLength(6);
+    await userEvent.click(rows.getByRole("button", { name: /^Dig over the long bed/ }));
+    const says = rows.getByRole("region", { name: "What Dig over the long bed said" });
+    await expect(within(says).getByRole("link", { name: /Beds for next year/ })).toBeVisible();
+  },
+});
+
+/** The Project had no Database for Tasks: the one Claude made is the same line, and goes with the same Undo. */
+export const SplitIntoANewDatabase = meta.story({
+  ...splitUp(chatsSplittingAPage.intoANewDatabase, [tasksPage, ...sixTasks]),
+  play: async ({ canvas, userEvent }) => {
+    const summary = await summaryBeside(canvas, userEvent);
+    await expect(summary).toHaveTextContent(/^1 changed Page6 changed rows/);
+    await expect(linesOf(summary)).toEqual(["📋 Tasks 6 rows New"]);
+    await userEvent.click(within(summary).getByRole("button", { name: /Tasks/ }));
+    await expect(within(summary).getByText(/^From the Template/)).toHaveTextContent("“Tasks”");
+    await expect(within(summary).getByText(/^Properties:/)).toHaveTextContent("Status, Due");
+  },
+});
+
+/** On a phone the chat covers the Page, with the same line and its Undo. */
+export const SplitIntoTasksOnAPhone = meta.story({
+  ...splitUp(chatsSplittingAPage.intoTheDatabase, sixTasks),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const summary = await summaryBeside(canvas, userEvent);
+    await expect(linesOf(summary)).toEqual(["📋 Tasks 6 rows"]);
+    const undo = within(summary).getByRole("button", { name: "Undo Page changes" });
+    await expect(undo).toBeVisible();
+    await expect(undo.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+    await expect(summary.scrollWidth).toBeLessThanOrEqual(summary.clientWidth);
+  },
+});
+
+/** Undone there, with the Database that Claude made for them. */
+export const SplitIntoTasksUndoneOnAPhone = meta.story({
+  ...splitUp(chatsSplittingAPage.intoANewDatabase, [tasksPage, ...sixTasks]),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const summary = await summaryBeside(canvas, userEvent);
+    await userEvent.click(within(summary).getByRole("button", { name: "Undo Page changes" }));
+    await waitFor(() => expect(linesOf(summary)).toEqual(["Tasks 6 rows In the Trash"]));
+  },
+});

@@ -18,7 +18,6 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
   const key = commitMessageKey(workspace.id);
   const message = useComposerStore((state) => state.words[key] ?? "");
   const setWords = useComposerStore((state) => state.setWords);
-  const clearWords = useComposerStore((state) => state.clearWords);
   const commit = useCommit(workspace.id);
   const draft = useDraftMessage(workspace.id);
   const ids = useId();
@@ -40,7 +39,7 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
   const run = () => {
     if (!canCommit) return;
     draft.reset();
-    commit.mutate(message.trim(), { onSuccess: () => clearWords(key) });
+    commit.mutate({ workspaceId: workspace.id, message: message.trim() });
   };
 
   return (
@@ -82,7 +81,7 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
           disabled={!canDraft || busy}
           onDraft={() => {
             commit.reset();
-            draft.mutate(undefined, { onSuccess: (drafted) => setWords(key, drafted) });
+            draft.mutate({ workspaceId: workspace.id });
           }}
         />
         <Button

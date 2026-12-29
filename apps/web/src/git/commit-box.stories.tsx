@@ -1,13 +1,14 @@
 import type { GitStatus, Workspace } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { commitMessageKey, useComposerStore } from "../chats/composer-store.ts";
 import { CommitBox, DraftButton, DraftingWords } from "./commit-box.tsx";
+import { orpc } from "../rpc/client.ts";
 import { conflictedStatus, mixedStatus } from "./git-samples.ts";
 
 // The commit box at the foot of the Changes panel: a message, Draft message,
-// and Commit staged. No story presses Commit or Draft message: both call the
-// server, and no story has one.
+// and Commit staged.
 
 const open: Workspace = {
   id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
@@ -127,5 +128,67 @@ export const Drafting = meta.story({
     await expect(
       await canvas.findByText("Drafting a message from the staged change…", {}, { timeout: 5000 }),
     ).toBeVisible();
+  },
+});
+
+type Loaded = Record<string, unknown>;
+/** A call hangs until the story answers it. */
+function hanging<T>(loaded: Loaded, mutationKey: readonly unknown[]) {
+  const answer = Promise.withResolvers<T>();
+  (loaded.queryClient as QueryClient).setMutationDefaults(mutationKey, {
+    mutationFn: () => answer.promise,
+  });
+  return answer;
+}
+
+/** What is typed while a commit is made is the next one's message. */
+export const TypedWhileCommitting = meta.story({
+  play: async ({ canvas, loaded, userEvent }) => {
+    const answer = hanging(loaded, orpc.git.commit.mutationKey());
+    const message = canvas.getByRole("textbox", { name: "Commit message" });
+    await userEvent.type(message, "Count lines{Control>}{Enter}{/Control}");
+    await userEvent.type(message, "Count words");
+    answer.resolve({ status: staged });
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Commit staged (2)" })).toBeEnabled(),
+    );
+    await expect(message).toHaveValue("Count words");
+  },
+});
+
+/** A commit that fails gives its message back, before what was typed since. */
+export const CommitFails = meta.story({
+  play: async ({ canvas, loaded, userEvent }) => {
+    const answer = hanging(loaded, orpc.git.commit.mutationKey());
+    const message = canvas.getByRole("textbox", { name: "Commit message" });
+    await userEvent.type(message, "Count lines{Control>}{Enter}{/Control}");
+    await userEvent.type(message, "In streams");
+    answer.reject(new Error("A hook refused it"));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Couldn't commit. A hook refused it",
+    );
+    await expect(message).toHaveValue("Count lines\n\nIn streams");
+  },
+});
+
+/** A message drafted takes the place of what was there, and comes before what was typed since. */
+export const TypedWhileDrafting = meta.story({
+  play: async ({ canvas, loaded, userEvent }) => {
+    const message = canvas.getByRole("textbox", { name: "Commit message" });
+    const draft = canvas.getByRole("button", { name: "Draft message" });
+    const first = hanging<{ message: string }>(loaded, orpc.git.draftMessage.mutationKey());
+    await userEvent.type(message, "wip");
+    await userEvent.click(draft);
+    first.resolve({ message: "Count lines in streams" });
+    await waitFor(() => expect(message).toHaveValue("Count lines in streams"));
+    const second = hanging<{ message: string }>(loaded, orpc.git.draftMessage.mutationKey());
+    await userEvent.clear(message);
+    await userEvent.click(draft);
+    await userEvent.type(message, "Closes #12");
+    second.resolve({ message: "Count words" });
+    await waitFor(() => expect(message).toHaveValue("Count words\n\nCloses #12"));
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Commit staged (2)" }).getAnimations()).toEqual([]),
+    );
   },
 });

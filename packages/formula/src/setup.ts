@@ -40,6 +40,11 @@ export interface DatabaseSetup {
    * that are kept go on reading it; `namesOf` tells which of them would say its names.
    */
   unseen?: string | undefined;
+  /**
+   * What it is kept apart in, by any name. That its Pages link somewhere is a name there
+   * only for what is in the same.
+   */
+  within?: string | undefined;
   /** In the Trash. Leave it in, as with a Property. */
   deleted?: boolean | undefined;
 }

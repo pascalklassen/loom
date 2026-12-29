@@ -16,7 +16,7 @@ import {
   type UnsentKeeper,
 } from "@loom/pages";
 import { z } from "zod";
-import { useUnsent, type Undelivered } from "./unsent-store.ts";
+import { copies, useUnsent, type Undelivered } from "./unsent-store.ts";
 
 // -- the entries
 
@@ -68,9 +68,6 @@ const isThere = (entry: string) => {
 };
 
 // -- the copies in this tab
-
-/** The copies that may still have something to keep. */
-const copies = new Set<PageSync>();
 
 /** Keeps for one copy, under `entry`. `done` hears once the copy is over. */
 function keeperOf(entry: string, done: () => void): UnsentKeeper {
@@ -135,7 +132,7 @@ export function openCopy(pageId: string, server: PageServer, window: PageWindow)
       }),
     },
   );
-  copies.add(copy);
+  copies.set(copy, pageId);
   return copy;
 }
 
@@ -178,7 +175,7 @@ function sendOnceFree(
         }),
       },
     );
-    copies.add(copy);
+    copies.set(copy, pageOf(entry));
     return over;
   });
 }
@@ -232,7 +229,7 @@ export function beforeKeeping(handIn: () => void): () => void {
 
 function keepAll(): void {
   for (const handIn of heldBack) handIn();
-  for (const copy of copies) copy.keep();
+  for (const copy of copies.keys()) copy.keep();
 }
 
 /**

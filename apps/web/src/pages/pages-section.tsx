@@ -2,7 +2,13 @@
 // Workspaces, also closed ones, which have no place in the tree. The one that
 // changed last is on top. It is there while empty too, with the way to a first one.
 
-import { directlyIn, pagesAbove, pageTitle, type PagePlace } from "@loom/contract";
+import {
+  directlyIn,
+  outsideTemplates,
+  pagesAbove,
+  pageTitle,
+  type PagePlace,
+} from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -19,7 +25,7 @@ export function PagesSection({ projectId }: { projectId: string }) {
   const workspaces = useQuery(workspacesQuery).data ?? [];
   const all = usePages();
   if (!all) return null;
-  const pages = withoutRows(all)
+  const pages = outsideTemplates(withoutRows(all))
     .filter((page) => page.projectId === projectId)
     .toSorted((a, b) => b.updatedAt - a.updatedAt);
   return (

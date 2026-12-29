@@ -1,4 +1,5 @@
 import {
+  ChevronDown,
   ChevronRight,
   Columns2,
   Files,
@@ -253,6 +254,18 @@ export const Sizes = meta.story({
         ))}
       </div>
     </div>
+  ),
+});
+
+/** What it does, and beside it what else it can do: the two halves of one button. */
+export const Split = meta.story({
+  render: () => (
+    <span className="flex gap-px">
+      <Button size="sm-split">New</Button>
+      <Button size="icon-split" aria-label="Templates">
+        <ChevronDown />
+      </Button>
+    </span>
   ),
 });
 

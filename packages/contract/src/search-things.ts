@@ -2,6 +2,7 @@
 // chat and Page with its name and where its text is.
 
 import { pageTitle, type Page } from "./page.ts";
+import { outsideTemplates } from "./page-tree.ts";
 import type { Project } from "./project.ts";
 import { findThings, type Findable, type FindableTexts } from "./search-order.ts";
 import type { Session } from "./session.ts";
@@ -22,8 +23,15 @@ export interface ToFindIn {
   pages: readonly Page[];
 }
 
-/** Everything in the Projects given, and what is in none; what others held is left out. */
-export function thingsToFind({ projects, workspaces, sessions, pages }: ToFindIn): Findable[] {
+/**
+ * Everything in the Projects given, and what is in none; what others held is left out. So
+ * are Templates and what is in them, but for whoever asks for them `withTemplates`.
+ */
+export function thingsToFind(
+  { projects, workspaces, sessions, pages: all }: ToFindIn,
+  { withTemplates = false } = {},
+): Findable[] {
+  const pages = withTemplates ? all : outsideTemplates(all);
   const projectNames = new Map(projects.map(({ id, name }) => [id, name]));
   const closed = new Set(
     workspaces.filter(({ state }) => workspaceStateFacts[state].ended).map(({ id }) => id),
@@ -80,7 +88,10 @@ export function thingsToFind({ projects, workspaces, sessions, pages }: ToFindIn
   ];
 }
 
-/** The entries of the Trash that hold a match, each by its id: its own name, or anything that went with it. */
+/**
+ * The entries of the Trash that hold a match, each by its id: its own name, or anything that
+ * went with it. The Trash lists Templates too, so it finds them.
+ */
 export function entriesFound(
   trash: readonly TrashEntry[],
   { projects, workspaces, sessions }: Omit<ToFindIn, "pages">,
@@ -99,13 +110,12 @@ export function entriesFound(
       : projectId === null
         ? undefined
         : entryOf.get(`project:${projectId}`);
-  const things = thingsToFind({
-    // A Page deleted by itself is found by its Project's name too, and that is still there.
-    projects: [...projects, ...removed],
-    workspaces,
-    sessions,
-    pages: trash.flatMap(({ pages }) => pages),
-  }).filter((thing) => holding(thing) !== undefined);
+  // A Page deleted by itself is found by its Project's name too, and that is still there.
+  const has = { projects: [...projects, ...removed], workspaces, sessions };
+  const things = thingsToFind(
+    { ...has, pages: trash.flatMap(({ pages }) => pages) },
+    { withTemplates: true },
+  ).filter((thing) => holding(thing) !== undefined);
   const found = findThings(things, words, texts, { projectId: null, recent: [] });
   return [...new Set(found.map(({ thing }) => holding(thing)!))];
 }

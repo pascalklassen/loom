@@ -82,12 +82,11 @@ export class Search {
   ): { page: Page; passage: () => string | null }[] {
     const words = searchWords(typed);
     const byId = new Map(among.map((page) => [page.id, page]));
-    const things = thingsToFind({
-      projects: this.#has.projects(),
-      workspaces: this.#has.workspaces(),
-      sessions: [],
-      pages: among,
-    }).filter(({ kind }) => kind === "page");
+    const has = { projects: this.#has.projects(), workspaces: this.#has.workspaces() };
+    const things = thingsToFind(
+      { ...has, sessions: [], pages: among },
+      { withTemplates: true },
+    ).filter(({ kind }) => kind === "page");
     const texts = this.#index.naming(isNamed);
     return findThings(things, words, texts, { projectId: null, recent: [] }).map((each) => ({
       page: byId.get(each.thing.id)!,

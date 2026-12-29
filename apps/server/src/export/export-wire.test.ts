@@ -398,6 +398,35 @@ test("what is picked for a row is its name, and what it links to leads there", a
   ]);
 });
 
+test("a Template is in no export but its own, and then with all that is in it", async () => {
+  const projectId = await newProject("Kitchen");
+  const recipes = await newDatabase(projectId, "Recipes");
+  await newRow(recipes, "Quince jelly");
+  const soup = await writtenPage(loom, { projectId }, "Soup");
+  await writtenPage(loom, inside(soup), "Shopping");
+  await loom.client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: recipes.id,
+    title: "Any recipe",
+    template: true,
+  });
+  const template = await loom.client.page.saveAsTemplate({ pageId: soup.id });
+
+  const all = ["Recipes.csv", "Recipes.md", "Recipes/Quince jelly.md", "Soup.md"];
+  const project = await read({ kind: "project", id: projectId });
+  expect(project.files).toEqual([...all, "Soup/Shopping.md"]);
+  expect(project.text("Recipes.csv")).not.toContain("Any recipe");
+  expect(project.text("Recipes.md")).not.toContain("Any recipe");
+  const database = await read({ kind: "page", id: recipes.id });
+  expect(database.files).toEqual(["Quince jelly.md", "Recipes.csv", "Recipes.md"]);
+  const everything = await read({ kind: "everything" });
+  expect(everything.files.filter((path) => path.startsWith("Kitchen/"))).toHaveLength(5);
+
+  const own = await read({ kind: "page", id: template.id });
+  expect(own.files).toEqual(["Shopping.md", "Soup.md"]);
+});
+
 test("each View is the rows that fit it, in its order, and the CSV has them all", async () => {
   const projectId = await newProject("Errands");
   const jobs = await newDatabase(projectId, "Jobs");

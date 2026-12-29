@@ -4,9 +4,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { insideOf } from "@loom/contract";
 import { readPage } from "@loom/pages";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Clock } from "../clock.ts";
+import { setupOf, valuesOf } from "../databases/database-table.ts";
 import { openStores, type Stores } from "../db/stores.ts";
 import { Pages } from "../pages/pages.ts";
 import { Projects } from "../projects/projects.ts";
@@ -73,4 +75,42 @@ test("a day whose note can't take a paragraph gets none", () => {
   const text = readPage({ type: "doc", content: [line("fine")] });
   expect(() => notes.addTo("2026-12-28", [text], person)).toThrow("Invalid content");
   expect(pages.list()).toHaveLength(1);
+});
+
+test("a Template for every new row is what a day's note starts from, and is itself the note of no day", () => {
+  const today = "2026-12-29";
+  const database = notes.keepIn("home", person);
+  const [day] = setupOf(stores.db, database.id)!.properties;
+  const template = pages.create(
+    {
+      ...insideOf(database),
+      title: "Day",
+      doc: readPage({ type: "doc", content: [line("Three things:")] }),
+      values: { [day!.id]: today },
+      template: true,
+    },
+    person,
+  );
+  pages.together(person, ({ setUp }) =>
+    setUp(database.id, {
+      type: "setup",
+      of: "database",
+      id: database.id,
+      field: "everyTemplate",
+      to: template.id,
+    }),
+  );
+  expect(notes.known().todaysId).toBeNull();
+
+  const note = notes.openToday(person)!;
+  expect(note.id).not.toBe(template.id);
+  expect(note.title).toBe("Tuesday, 29 December 2026");
+  expect(wordsOf(note.id)).toEqual(["Three things:"]);
+  expect(valuesOf(stores.db, note.id)).toEqual({ [day!.id]: today });
+  const yesterdays = notes.addTo("2026-12-28", paragraph("21:40 Rain"), person)!;
+  expect(wordsOf(yesterdays.id)).toEqual(["Three things:", "21:40 Rain"]);
+
+  // Another row that starts from it has no day, as today's is taken.
+  const row = pages.create({ ...insideOf(database), title: "Another" }, person);
+  expect(valuesOf(stores.db, row.id)).toEqual({});
 });

@@ -17,7 +17,7 @@ import {
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
-import { pageInTrash, propertyIdInTrash } from "../trash/trash-table.ts";
+import { pageInTemplate, pageInTrash, propertyIdInTrash } from "../trash/trash-table.ts";
 import { propertyOf, statusesOf } from "./database-table.ts";
 
 interface TaskRow {
@@ -128,7 +128,7 @@ export class OpenTasks {
        WHERE statuses.type = 'status' AND statuses.taken_back = 0 AND NOT ${propertyIdInTrash("statuses.id")}
          AND ((held.property_id, held.value) NOT IN done
            OR pages.id IN (SELECT value FROM json_each(?)))
-         AND NOT ${pageInTrash}
+         AND NOT ${pageInTrash} AND NOT (${pageInTemplate})
          AND (pages.workspace_id IS NULL OR pages.workspace_id NOT IN (
            SELECT id FROM workspaces WHERE state IN (SELECT value FROM json_each(?))))`,
       JSON.stringify([...this.#told.keys()]),

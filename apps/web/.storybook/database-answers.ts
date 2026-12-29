@@ -124,6 +124,7 @@ export function changeType(client: QueryClient, input: unknown) {
   };
   setIn(client, databaseId, (known) => ({
     setup: {
+      ...known.setup,
       properties: known.setup.properties.flatMap((each) =>
         each.id === propertyId
           ? [

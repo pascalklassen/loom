@@ -167,6 +167,10 @@ export const databaseContract = defineContract({
   make: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId }))
     .output(did),
+  /** Has every new row start from this Template of the Database's, or with null from nothing. */
+  setEveryTemplate: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, template: pageId.nullable() }))
+    .output(did),
   /**
    * Adds a Property after the others: called after its type without a name. It
    * shows in `view`, last, and in no View without one. A Status comes with a

@@ -3,6 +3,7 @@
 import {
   counted,
   hasRepository,
+  isTemplate,
   pageTitle,
   type Page,
   type PageAuthor,
@@ -50,8 +51,8 @@ export const pagesInside = (count: number): string =>
   count > 1 ? `the ${counted(count, "Page")} inside it` : count === 1 ? "the Page inside it" : "";
 
 /**
- * The same for an entry, or "its 5 rows". What else is in the rows of a Database
- * makes all of them Pages.
+ * The same for an entry, or "its 5 rows". What else is in the rows of a Database, and
+ * its Templates, make all of them Pages.
  */
 export function pagesInIt({ pages }: TrashEntry): string {
   const inside = pages.length - 1;
@@ -59,7 +60,8 @@ export function pagesInIt({ pages }: TrashEntry): string {
   return inside === 1 ? "its row" : `its ${counted(inside, "row")}`;
 }
 const onlyRows = ([first, ...inside]: readonly Page[]) =>
-  Boolean(first?.database) && inside.every(({ parentId }) => parentId === first!.id);
+  Boolean(first?.database) &&
+  inside.every((page) => page.parentId === first!.id && !isTemplate(page));
 
 export function entryTitle(entry: TrashEntry): string {
   if (entry.kind === "page") return pageTitle(entry.pages[0]!);

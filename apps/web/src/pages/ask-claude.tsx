@@ -4,7 +4,7 @@
 import { Button } from "@loom/ui/components/button";
 import { wordsOfAttachment, type TextRange } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
-import { useEditorState, type Editor } from "@tiptap/react";
+import type { Editor } from "@tiptap/react";
 import { Sparkles } from "lucide-react";
 import { use } from "react";
 import { selectedWords } from "./link-editing.ts";
@@ -45,17 +45,14 @@ export function AskAboutWords({ editor }: { editor: Editor }) {
   );
 }
 
-/** Under the first line of a Page without text, until its first letter. */
-export function AskToWrite({ editor }: { editor: Editor }) {
+/** On a Page without text. */
+export function AskToWrite() {
   const ask = use(AskClaude);
-  const empty = useEditorState({ editor, selector: (now) => now.editor.isEmpty });
-  if (!ask || !empty) return null;
+  if (!ask) return null;
   return (
-    <div className="absolute top-9 -left-2.5 touch:-left-4 sm:left-11.5 sm:touch:left-10">
-      <Button variant="ghost" size="sm" onClick={() => ask()}>
-        <Sparkles />
-        Ask Claude to write it
-      </Button>
-    </div>
+    <Button variant="ghost" size="sm" onClick={() => ask()}>
+      <Sparkles />
+      Ask Claude to write it
+    </Button>
   );
 }

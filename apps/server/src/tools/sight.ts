@@ -27,6 +27,8 @@ export interface SightOptions {
   mentioned: () => readonly string[];
   /** Every Page but those in the Trash. */
   pages: () => readonly Page[];
+  /** One of them, by its id. */
+  pageById: (id: string) => Page | undefined;
   workspaces: () => readonly Workspace[];
 }
 
@@ -79,18 +81,23 @@ export class Sight {
 
   /** The Page at an address, if the Session sees it. One it doesn't is refused as one that isn't there. */
   page(address: string): Page {
-    return this.#named(address, this.pages());
+    return this.#named(address, () => this.pages());
   }
 
-  #named(address: string, among: readonly Page[]): Page {
+  /** Its Project's, of which it sees and may change every one: known without the list of them all. */
+  #isOwn(page: Page): boolean {
+    return page.projectId === this.#has.session()?.projectId;
+  }
+
+  #named(address: string, among: () => readonly Page[]): Page {
     const id = pageIdFrom(address);
     if (id === null) {
       throw new ToolRefusal(
         "That isn't a Page's address, which looks like /pages/<id>. Look for the Page with find.",
       );
     }
-    const page = among.find((candidate) => candidate.id === id);
-    if (!page) {
+    const page = this.#has.pageById(id);
+    if (!page || !(this.#isOwn(page) || among().some((each) => each.id === id))) {
       throw new ToolRefusal(
         `This chat sees no Page at /pages/${id}. It may be in another Project, or deleted.`,
       );
@@ -100,7 +107,7 @@ export class Sight {
 
   /** The same for a Page the Session wants to change, or to put something into. */
   pageToChange(address: string): Page {
-    return this.#named(address, this.changeable());
+    return this.#named(address, () => this.changeable());
   }
 
   /**
@@ -108,11 +115,8 @@ export class Sight {
    * holds them both, which the right to a mentioned Page doesn't reach.
    */
   pageToStandBeside(address: string): Page {
-    const changeable = this.changeable();
-    const page = this.#named(address, changeable);
-    const { parentId, projectId } = page;
-    const isWithin =
-      projectId === this.#has.session()?.projectId || changeable.some(({ id }) => id === parentId);
+    const page = this.pageToChange(address);
+    const isWithin = this.#isOwn(page) || this.changeable().some(({ id }) => id === page.parentId);
     if (!isWithin) {
       throw new ToolRefusal(
         "This chat may change that Page and what is in it, but put nothing beside it. Put it inside that Page, or elsewhere.",

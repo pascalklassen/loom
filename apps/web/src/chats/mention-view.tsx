@@ -10,10 +10,10 @@ import { pageLink } from "../shell/links.ts";
 /**
  * As a link to a Page looks in a Page (page.css): in ink, over a quiet line. The icon
  * stands in room that the name has before its first letter, so no line ends between them,
- * and in the middle of the line, whose height it takes over to find it.
+ * and is as high as the line, in whose middle it is drawn.
  */
 const look =
-  "pl-5 font-medium text-strong [&>:first-child]:absolute [&>:first-child]:-ml-5 [&>:first-child]:mt-[calc((1lh-1rem)/2)] [&>:first-child]:inline-flex [&>:first-child]:size-4 [&>:first-child]:[font-size:inherit] [&>:first-child]:[line-height:inherit]";
+  "pl-5 font-medium text-strong [&>:first-child]:absolute [&>:first-child]:-ml-5 [&>:first-child]:inline-flex [&>:first-child]:h-lh [&>:first-child]:w-4 [&>:first-child]:[font-size:inherit] [&>:first-child]:[line-height:inherit]";
 
 function IconAndName({ id, title }: { id: string; title: string }) {
   const page = usePages()?.find((each) => each.id === id);

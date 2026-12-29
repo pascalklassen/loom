@@ -1,0 +1,101 @@
+// Databases: Pages whose rows, the Pages directly in them, share Properties.
+// Making, moving and deleting a Database or a row is the Page's (page.ts); here
+// is what it holds besides: its setup and its rows' values
+// (database-setup.ts). Names and what a value has to be are checked by the
+// server, by the same rules a window has at hand (`@loom/databases`).
+
+import { z } from "zod";
+import {
+  databaseSetup,
+  maxPropertyName,
+  property,
+  propertyId,
+  propertyType,
+  rowValues,
+  storedValue,
+  viewId,
+} from "./database-setup.ts";
+import { liveOutput } from "./live.ts";
+import { pageId } from "./page.ts";
+import { defineContract, procedure } from "./procedure.ts";
+import { leftAlone } from "./turn-undo.ts";
+
+/** What one row holds, all of it. */
+export const valuesOfRow = z.object({ page: pageId, values: rowValues });
+export type ValuesOfRow = z.infer<typeof valuesOfRow>;
+
+/**
+ * A Database's setup, and what its rows hold. Which Pages are its rows, their
+ * titles, icons and order are in `page.list`: a row without values here has
+ * none, and values of a Page that isn't a row (it may be in the Trash) count for nothing.
+ */
+export const databaseSnapshot = z.object({ setup: databaseSetup, rows: z.array(valuesOfRow) });
+export type DatabaseSnapshot = z.infer<typeof databaseSnapshot>;
+
+/** All that one act changed: the whole setup, when any of it did, and each row whose values did. */
+export const databaseDelta = databaseSnapshot.partial();
+export type DatabaseDelta = z.infer<typeof databaseDelta>;
+
+/** How many rows one call sets values in. */
+export const rowsAtOnce = 1000;
+
+const propertyName = z
+  .string()
+  .max(maxPropertyName)
+  .regex(/^[^\n\r]*$/, { error: "A name is one line" });
+
+/** The single changes an act made, for `takeBack`. None where everything was so already. */
+const changes = z.array(z.int().positive());
+const did = z.object({ changes });
+
+export const databaseContract = defineContract({
+  /** One Database's setup and values, kept live: one delta for each act. */
+  subscribe: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ databaseId: pageId }))
+    .output(liveOutput(databaseSnapshot, databaseDelta)),
+  /**
+   * Makes a Page without text a Database, with one table. What is inside it are
+   * its rows from then on. Taking it back works for as long as it has no
+   * Properties.
+   */
+  make: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(did),
+  /**
+   * Adds a Property after the others: called after its type without a name. It
+   * shows in `view`, last, and in no View without one.
+   */
+  addProperty: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      z.object({
+        databaseId: pageId,
+        name: propertyName.optional(),
+        type: propertyType,
+        view: viewId.optional(),
+      }),
+    )
+    .output(did.extend({ property })),
+  /** Changes what is given. */
+  changeProperty: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, propertyId, name: propertyName.optional() }))
+    .output(did),
+  /** Gives rows values, all or none. Null empties one; what isn't named stays. */
+  setValues: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      z.object({
+        rows: z
+          .array(z.object({ page: pageId, values: z.record(propertyId, storedValue.nullable()) }))
+          .min(1)
+          .max(rowsAtOnce),
+      }),
+    )
+    .output(did),
+  /**
+   * Takes back what an act changed, by the ids it answered with. What was
+   * changed again since stays as it is, and is named in `left`, by Page. The
+   * answer's own `changes`, taken back, do the act again.
+   */
+  takeBack: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ changes: changes.min(1).max(100_000) }))
+    .output(did.extend({ left: z.array(z.object({ page: pageId, left: z.array(leftAlone) })) })),
+});

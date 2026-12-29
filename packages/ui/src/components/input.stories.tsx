@@ -62,3 +62,28 @@ export const Branch = meta.story({
     await expect(getComputedStyle(input).fontFamily).toMatch(/mono/i);
   },
 });
+
+/** A row's value, typed where it stands: it lies on the row. */
+export const InPlace = meta.story({
+  args: { variant: "inPlace", "aria-label": "Length of Harbour wall", defaultValue: "1,200" },
+});
+
+/** A number typed in a table: at its column's end, as it stood there. */
+export const NumberInPlace = meta.story({
+  args: { variant: "numberInPlace", "aria-label": "Hours of Harbour wall", defaultValue: "3.5" },
+  render: (args) => (
+    <table className="w-40">
+      <tbody>
+        <tr>
+          <td>
+            <Input {...args} />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  ),
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("textbox", { name: "Hours of Harbour wall" });
+    await expect(getComputedStyle(field).textAlign).toBe("end");
+  },
+});

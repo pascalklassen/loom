@@ -10,7 +10,8 @@ import { usePages } from "./pages-query.ts";
 
 export function PageEnd({ page }: { page: Page }) {
   const pages = usePages() ?? [];
-  const inside = pagesIn(pages, insideOf(page));
+  // A Database's are its rows, over this.
+  const inside = page.database ? [] : pagesIn(pages, insideOf(page));
   const linking = pages
     .filter(({ id, linksTo }) => id !== page.id && linksTo.includes(page.id))
     .toSorted((a, b) => pageTitle(a).localeCompare(pageTitle(b)));
@@ -42,7 +43,7 @@ function PagesList({ title, pages }: { title: string; pages: readonly Page[] }) 
               {...pageLink(page)}
               className="flex min-h-row w-fit max-w-full items-center gap-2 rounded-lg px-1.5 text-row outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
             >
-              <PageIcon icon={page.icon} />
+              <PageIcon {...page} />
               <span className="truncate">{pageTitle(page)}</span>
             </Link>
           </li>

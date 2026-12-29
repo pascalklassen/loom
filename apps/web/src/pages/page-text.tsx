@@ -6,8 +6,16 @@ import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useQueryClient } from "@tanstack/react-query";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
-import { use, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import {
+  use,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { useWritingAtFoot } from "../shell/use-wide-screen.ts";
 import { AddList } from "./add-list.tsx";
@@ -35,6 +43,7 @@ export function PageText({
   sync,
   readOnly,
   onLeave,
+  offers,
   ref,
 }: {
   /** The Page as the copy starts. Another one needs another `PageText`. */
@@ -44,6 +53,8 @@ export function PageText({
   readOnly: boolean;
   /** The person goes up out of the first line. */
   onLeave: () => void;
+  /** What else the Page could become, under its first line for as long as nothing is written. */
+  offers?: ReactNode;
   ref: Ref<PageTextHandle>;
 }) {
   const queryClient = useQueryClient();
@@ -90,6 +101,13 @@ export function PageText({
   useEffect(() => {
     sync.attach({ state: () => editor.state, dispatch: (tr) => editor.view.dispatch(tr) });
   }, [editor, sync]);
+  const nothingWritten = useEditorState({
+    editor,
+    selector: ({ editor: { state } }) =>
+      state.doc.childCount === 1 &&
+      state.doc.firstChild!.type.name === "paragraph" &&
+      state.doc.firstChild!.content.size === 0,
+  });
   const frame = useRef<HTMLDivElement>(null);
   // A phone's keyboard, a panel in its place and a list over it shrink the page as they
   // come up, without moving the caret into sight.
@@ -112,6 +130,13 @@ export function PageText({
       <EditorContent editor={editor} />
       {!readOnly && (
         <>
+          {nothingWritten && (
+            // Under the first line, until the first letter.
+            <div className="absolute top-9 -ml-2.5 flex flex-wrap touch:-ml-4">
+              <AskToWrite />
+              {offers}
+            </div>
+          )}
           <AddList editor={editor} frame={frame} />
           <LinkList editor={editor} frame={frame} pageId={pageId} around={around} atFoot={atFoot} />
           {atFoot ? (
@@ -121,7 +146,6 @@ export function PageText({
           )}
           <LinkCard editor={editor} frame={frame} around={around} />
           <BlockGrip editor={editor} frame={frame} />
-          <AskToWrite editor={editor} />
         </>
       )}
     </div>

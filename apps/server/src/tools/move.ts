@@ -34,7 +34,7 @@ export function moveTool(tools: SessionTools): AgentTool {
           });
         }),
       );
-      return answered("Moved.", done);
+      return answered("Moved.", done, sight.pages());
     },
   });
 }

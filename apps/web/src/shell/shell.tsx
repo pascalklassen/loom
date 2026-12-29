@@ -21,6 +21,7 @@ import { FootContext } from "./foot.tsx";
 import { NewDialogs } from "./new-dialogs.tsx";
 import { useNew } from "./new-store.ts";
 import { useRememberThings } from "./recent-things.ts";
+import { useSamePlace } from "./same-place.ts";
 import { toggleSidebar, useSidebar } from "./sidebar-store.ts";
 import { Sidebar } from "./sidebar.tsx";
 import { TopBar, TopBarEndContext } from "./top-bar.tsx";
@@ -38,6 +39,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useRememberThings();
   useDrawerMakesWay();
   const docked = wide && !hidden;
+  useSamePlace(main);
 
   return (
     <div className="flex h-svh overflow-hidden bg-background text-foreground">

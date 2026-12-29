@@ -30,6 +30,8 @@ export interface ChangedFile {
 export interface ChangedPage {
   id: string;
   title: string;
+  /** The Database it was a row of. */
+  rowOf?: ToolPage["rowOf"];
   changes: ToolPageChange[];
 }
 
@@ -293,11 +295,11 @@ function closeTurn(
       cutOff.push(callId);
       continue;
     }
-    for (const { id: pageId, title, change } of row.result.pages ?? []) {
+    for (const { id: pageId, title, rowOf, change } of row.result.pages ?? []) {
       if (!change) continue;
       summed.add(callId);
       const changes = [...(pages.get(pageId)?.changes ?? []), change];
-      pages.set(pageId, { id: pageId, title, changes });
+      pages.set(pageId, { id: pageId, title, ...(rowOf ? { rowOf } : {}), changes });
     }
     if (!row.result.isError && row.edits?.length) {
       summed.add(callId);

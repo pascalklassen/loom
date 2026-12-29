@@ -2,7 +2,7 @@
 // words in their name, a few Workspaces, chats and files with them, and last a new Page
 // inside this one.
 
-import { nameOfFile, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
+import { allProjects, nameOfFile, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Plus } from "lucide-react";
@@ -36,9 +36,12 @@ export function LinkList({
   if (!linking) return null;
   const choices = linkChoices(linkable, files?.paths, pageId, linking.words);
   const here = linkable.pages?.find(({ id }) => id === pageId)?.projectId;
-  /** Of another Project it says which. */
-  const projectOf = ({ projectId }: { projectId: string }) =>
-    projectId === here ? undefined : linkable.projects?.find(({ id }) => id === projectId)?.name;
+  /** Of another Project it says which, or that it is across all of them. */
+  const projectOf = ({ projectId }: InProject) => {
+    if (projectId === null) return allProjects;
+    if (projectId === here) return undefined;
+    return linkable.projects?.find(({ id }) => id === projectId)?.name;
+  };
   return (
     <CaretList
       editor={editor}
@@ -77,12 +80,14 @@ export function LinkList({
   );
 }
 
+type InProject = { projectId: string | null };
+
 /** What is there already: its sign, its name, and at the end what tells it from others. */
 function Existing({
   in: projectOf,
   ...choice
 }: Exclude<LinkChoice, { kind: "new" }> & {
-  in: (thing: { projectId: string }) => string | undefined;
+  in: (thing: InProject) => string | undefined;
 }) {
   const row = (name: string, aside: string | undefined, sign?: Pick<Page, "icon" | "database">) => (
     <>

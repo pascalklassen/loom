@@ -9,6 +9,8 @@ import { cn } from "@loom/ui/lib/class-names";
 import { Children, isValidElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MessageLink } from "../chats/all-projects.tsx";
+import { outsideAddress, wordsForPicture } from "../outside-address.ts";
 import { LoomLink } from "../pages/page-link.tsx";
 import { CodeBlock } from "./code-block.tsx";
 
@@ -93,9 +95,16 @@ const messageComponents: Components = {
   // Claude names a Page, or what else there is, by a link to it.
   a: (link) => {
     const to = targetOf(link.href);
-    if (to === null) return shared.a(link);
+    if (to === null) return <MessageLink href={link.href}>{link.children}</MessageLink>;
     return <LoomLink to={to}>{link.children}</LoomLink>;
   },
+  // To load a picture from elsewhere is to send its address there: its words stand for it.
+  img: ({ src, alt }) =>
+    outsideAddress(src) === null ? (
+      <img src={src} alt={alt ?? ""} className="max-w-full" />
+    ) : (
+      <span className="text-muted-foreground in-[a]:text-inherit">{wordsForPicture(alt)}</span>
+    ),
   h1: messageHeading,
   h2: messageHeading,
   h3: messageHeading,

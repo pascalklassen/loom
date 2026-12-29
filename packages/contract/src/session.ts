@@ -1,5 +1,5 @@
 // Sessions and their Transcripts. A Chat is a Session a person starts in a
-// Project.
+// Project, or across all of them.
 
 import { z } from "zod";
 import {
@@ -43,7 +43,8 @@ export function midTurn(state: SessionState | undefined): boolean {
 
 export const session = z.object({
   id: sessionId,
-  projectId,
+  /** Null for an All Projects chat, which is in none and works on the Pages of all. */
+  projectId: projectId.nullable(),
   kind: z.literal("chat"),
   /** The workspace whose Worktree the Session works in; absent for a Project's own Chats. */
   workspaceId: z.uuid().optional(),
@@ -53,8 +54,11 @@ export const session = z.object({
   agent: z.string().min(1),
   state: sessionState,
   permissionMode,
-  /** What its agent works with: without a repository there is no shell and no files. */
-  toolSet,
+  /**
+   * What its agent works with: without a repository there is no shell and no files. Null
+   * for a set only a newer Loom knows: the chat can be read, but no agent starts in it.
+   */
+  toolSet: toolSet.nullable(),
   /** The model asked for; the agent's default when absent. */
   model: z.string().min(1).optional(),
   /** How the last turn ended; null before the first one ends. */
@@ -124,7 +128,8 @@ export type SessionDelta = z.infer<typeof sessionDelta>;
 const messageText = z.string().trim().min(1).max(100_000);
 
 export const sessionCreateInput = z.object({
-  projectId,
+  /** Null for an All Projects chat. It is decided here, once: no chat changes to one or back. */
+  projectId: projectId.nullable(),
   /** The first message; the Session starts working on it at once. */
   text: messageText,
   /** Sent with the message, as images. */
@@ -179,7 +184,7 @@ export const sessionContract = defineContract({
     .input(sessionRef)
     .output(liveOutput(sessionSnapshot, sessionDelta)),
   /**
-   * Starts a Chat in a Project with its first message. An image naming a file
+   * Starts a Chat in a Project, or across all of them, with its first message. An image naming a file
    * refuses as `files.read` does (`outside-checkout`), and with BAD_REQUEST
    * when the file isn't an image an agent takes.
    */

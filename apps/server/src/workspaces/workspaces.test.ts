@@ -143,7 +143,7 @@ test("Run setup runs it later in an open Workspace, which stays as it was", asyn
   const created = workspaces.create({ projectId, name: "No setup", runSetup: false });
   await until(created.id, "open");
   expect(() => workspaces.runSetup(created.id)).toThrow(
-    "The Project has no setup command. Set one on its page.",
+    "The Project has no setup command. Set one in Project settings.",
   );
 
   projects.update({ id: projectId, setupCommand: "echo ran> setup-ran.txt" });

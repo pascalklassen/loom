@@ -55,7 +55,8 @@ interface Findable {
   name: string;
   /** Words may be in here too, as long as one is in the name: a file's folder. */
   within: string | null;
-  projectId: string;
+  /** Null for a chat across all Projects. */
+  projectId: string | null;
   /** Among those that match alike, more of it comes first. */
   weight: number;
 }
@@ -132,8 +133,8 @@ function othersToLink(
 ): LinkChoice[] {
   if (searchWords(words).length === 0) return [];
   /** Not in the Trash. */
-  const isThere = (thing: { projectId: string }) =>
-    projects.some(({ id }) => id === thing.projectId);
+  const isThere = ({ projectId: own }: { projectId: string | null }) =>
+    own === null || projects.some(({ id }) => id === own);
   // A Workspace is its current chat: one of the two is enough, by the Workspace's name.
   const current = new Set(workspaces.map(({ sessionId }) => sessionId));
   // A path is typed as a whole; else some of the words may name its folders.

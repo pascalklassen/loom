@@ -19,6 +19,7 @@ const vapid = generateVapidKeys().keys;
 const ids = {
   shop: "11111111-1111-4111-8111-111111111111",
   blog: "22222222-2222-4222-8222-222222222222",
+  across: "33333333-3333-4333-8333-333333333333",
 };
 
 function session(id: string, title: string, workspaceId?: string): Session {
@@ -52,6 +53,7 @@ function world() {
   const sessions = new Map<string, Session>([
     [ids.shop, session(ids.shop, "approve the write")],
     [ids.blog, session(ids.blog, "ask which colour", "t1")],
+    [ids.across, { ...session(ids.across, "ask where it goes"), projectId: null }],
   ]);
   let open: { sessionId: string; point: WaitingPoint }[] = [];
   const waitingListeners = new Set<(sessionId: string, point: WaitingPoint) => void>();
@@ -161,6 +163,14 @@ test("a new Waiting point is pushed to every Device with push on, while the owne
       },
     ]);
   }
+});
+
+test("one of a chat across all Projects says so, and leads to the chat", async () => {
+  const phone = w.device("phone");
+  await w.openPoint(ids.across, approval("w1"));
+  expect(phone.pushes()).toMatchObject([
+    { title: "All Projects: ask where it goes", path: `/chats/${ids.across}` },
+  ]);
 });
 
 test("while the owner is present nothing is pushed", async () => {

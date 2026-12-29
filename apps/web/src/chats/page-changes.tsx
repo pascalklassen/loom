@@ -2,7 +2,7 @@
 // and what changed in it, folded open there or under the line of the call. It is
 // what the call reported then, whatever has become of the Page since.
 
-import type { ToolPageChange } from "@loom/contract";
+import { counted, type ToolPageChange } from "@loom/contract";
 import {
   markedChanges,
   migratePage,
@@ -13,14 +13,18 @@ import {
 } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
-import { useMemo, type ReactNode } from "react";
+import { use, useMemo, type ReactNode } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { PageOfTextContext } from "../pages/linked.ts";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
+import { useProjects } from "../projects/projects-query.ts";
 import { pageLink } from "../shell/links.ts";
+import { entryOfPage, useTrash } from "../trash/trash-query.ts";
+import { pagesInside } from "../trash/trash-words.ts";
+import { AllProjectsContext } from "./all-projects.tsx";
 import { FoldRow } from "./fold-row.tsx";
 import { useFold } from "./folds.ts";
 import type { ChangedPage } from "./transcript.ts";
@@ -85,6 +89,7 @@ function ChangedRowsRow({
 }) {
   const { id, itself, rows } = group;
   const title = usePageTitle(id, group.title) ?? group.title;
+  const projectName = useProjectOfPage(id);
   const all = useFold(`${fold} all`);
   const about = itself ? [itself, ...rows] : rows;
   const outcomes = new Set(about.map((page) => undone?.outcomeOf(page)));
@@ -97,9 +102,12 @@ function ChangedRowsRow({
       icon={<PageSign id={id} database />}
       name={title}
       beside={
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {rows.length === 1 ? "1 row" : `${rows.length} rows`}
-        </span>
+        <>
+          {projectName !== null && <ProjectName>{projectName}</ProjectName>}
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {counted(rows.length, "row")}
+          </span>
+        </>
       }
       end={<Became>{became ?? (isNew && outcomes.has(undefined) ? "New" : null)}</Became>}
       fold={useFold(fold)}
@@ -147,6 +155,9 @@ function ChangedPageRow({
   const { id, title: then, rowOf, changes } = page;
   const title = usePageTitle(id, then) ?? then;
   const was = (type: ToolPageChange["type"]) => changes.some((change) => change.type === type);
+  const projectName = useProjectOfPage(id);
+  /** The Database a row is in, for one that was neither made nor moved. */
+  const within = rowOf ? [projectName, rowOf.title].filter(Boolean).join(between) : null;
   const outcome = undone?.outcomeOf(page);
   const undo = undone?.undoOf([page]);
   const deleted = was("deleted") && (!outcome || outcome === "Deleted for good");
@@ -158,9 +169,9 @@ function ChangedPageRow({
       name={title}
       deleted={deleted}
       beside={
-        <FolderPath
-          path={(!inGroup && !outcome && (placeOf(changes) ?? rowOf?.title)) || ""}
-          className="min-w-0 flex-1 text-xs"
+        <WhereItIs
+          place={inGroup || outcome ? null : (placeOf(changes) ?? within)}
+          projectName={inGroup ? null : projectName}
         />
       }
       end={<Became>{became}</Became>}
@@ -172,6 +183,43 @@ function ChangedPageRow({
       </PageChanges>
     </FoldRow>
   );
+}
+
+const between = " › ";
+
+/** The Project's name, whole wherever it fits. */
+const ProjectName = ({ children }: { children: string }) => (
+  <span className="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">{children}</span>
+);
+
+/**
+ * Where a Page is, as far as there is room. Across all Projects its Project stands
+ * whole before the way down to it, which is cut.
+ */
+function WhereItIs({ place, projectName }: { place: string | null; projectName: string | null }) {
+  const way = "min-w-0 flex-1 text-xs";
+  if (projectName === null) return <FolderPath path={place ?? ""} className={way} />;
+  // The place says which Project it was put in, wherever it went since.
+  const [project = "", ...inside] = (place ?? projectName).split(between);
+  return (
+    <>
+      <ProjectName>{project}</ProjectName>
+      <FolderPath path={inside.length > 0 ? `› ${inside.join(between)}` : ""} className={way} />
+    </>
+  );
+}
+
+/** In a chat across all Projects, the name of the one a Page is in now, or was in when it was deleted. */
+function useProjectOfPage(id: string): string | null {
+  const across = use(AllProjectsContext);
+  const pages = usePages();
+  const trash = useTrash();
+  const projects = useProjects();
+  if (!across) return null;
+  const page = [...(pages ?? []), ...(entryOfPage(trash, id)?.pages ?? [])].find(
+    (each) => each.id === id,
+  );
+  return projects?.find((project) => project.id === page?.projectId)?.name ?? null;
 }
 
 /** What became of it, at its row's end. */
@@ -271,7 +319,7 @@ function PageChange({
     case "deleted":
       return (
         <p className={quiet}>
-          Went into the Trash{change.along > 0 && `, with ${insideOf(change.along)}`}.
+          Went into the Trash{change.along > 0 && `, with ${pagesInside(change.along)}`}.
         </p>
       );
     case "created":
@@ -352,9 +400,6 @@ const Values = ({ of: row, children }: { of: string; children: ReactNode }) => (
 /** A Database has no text, and a row often none. */
 const saysSomething = (text: Blocks) =>
   text.some(({ type, content }) => type !== "paragraph" || content?.length);
-
-const insideOf = (count: number) =>
-  count === 1 ? "the Page inside it" : `the ${count} Pages inside it`;
 
 /** The words of a change, on a sheet of their own. It scrolls by itself, so the keyboard has to reach it. */
 function Said({ label, children }: { label: string; children: ReactNode }) {

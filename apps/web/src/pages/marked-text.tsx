@@ -4,13 +4,15 @@
 
 import { changedWords, type MarkedDoc } from "@loom/pages";
 import { cn } from "@loom/ui/lib/class-names";
-import { Extension } from "@tiptap/core";
+import { Extension, type AnyExtension, type Mark } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { use, useRef, useState } from "react";
+import { AllProjectsContext } from "../chats/all-projects.tsx";
+import { asksFirst, outsideAddress } from "../outside-address.ts";
 import { drawnBlocks } from "./editor-extensions.ts";
 import { FileCard } from "./file-card.tsx";
 import { LinkCard } from "./link-card.tsx";
@@ -31,10 +33,11 @@ export function MarkedText({
   const queryClient = useQueryClient();
   const router = useRouter();
   const pageId = usePageOfText();
-  const [extensions] = useState(() => [
-    ...drawnBlocks(pagesLinked(queryClient, router, pageId)),
-    marking(text, inChat),
-  ]);
+  const across = use(AllProjectsContext);
+  const [extensions] = useState(() => {
+    const blocks = drawnBlocks(pagesLinked(queryClient, router, pageId));
+    return [...(across ? blocks.map(askingLinks) : blocks), marking(text, inChat)];
+  });
   const editor = useEditor({
     extensions,
     content: text.doc.toJSON(),
@@ -56,6 +59,19 @@ export function MarkedText({
     </div>
   );
 }
+
+/** In a chat across all Projects a link asks before it opens, as those in its messages do. */
+const askingLinks = (block: AnyExtension): AnyExtension =>
+  block.name === "link"
+    ? (block as Mark).extend({
+        renderHTML({ mark, HTMLAttributes }) {
+          const outside = outsideAddress(mark.attrs["href"] as string);
+          return outside === null
+            ? ["a", HTMLAttributes, 0]
+            : ["a", { role: "link", tabindex: "0", title: outside, [asksFirst]: outside }, 0];
+        },
+      })
+    : block;
 
 /** A line of words, such as a title. */
 export function MarkedWords({ was, is }: { was: string; is: string }) {

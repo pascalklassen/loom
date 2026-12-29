@@ -16,9 +16,10 @@ import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
   deletedName,
+  directlyIn,
   movePage,
   pagesAbove,
-  pagesByHolder,
+  pagesFromTheTop,
   pagesUnder,
   placeOfTarget,
   positionOnTop,
@@ -80,6 +81,8 @@ export interface PagesOptions {
   hasProject: (id: string) => boolean;
   workspace: (id: string) => Workspace | undefined;
   now: () => number;
+  /** When Loom last went back to a backup. Default: never. */
+  restoredAt?: number | null;
   /** From format 1 on. Default: this build's. */
   migrations?: readonly PageMigration[];
 }
@@ -242,6 +245,7 @@ export class Pages {
   readonly #hasProject: PagesOptions["hasProject"];
   readonly #workspace: PagesOptions["workspace"];
   readonly #now: () => number;
+  readonly #restoredAt: number | null;
   readonly #format: number;
   readonly #history: PageHistory;
   readonly #watched = new Map<string, Watched>();
@@ -255,6 +259,7 @@ export class Pages {
     this.#hasProject = options.hasProject;
     this.#workspace = options.workspace;
     this.#now = options.now;
+    this.#restoredAt = options.restoredAt ?? null;
     const migrations = options.migrations ?? pageMigrations;
     this.#format = formatAfter(migrations);
     this.#history = new PageHistory(this.#db, migrations);
@@ -289,7 +294,12 @@ export class Pages {
       this.#rows(pageInTrash),
       (row) => row.trashed_with ?? row.project_id,
     );
-    return new Map([...entries].map(([id, rows]) => [id, fromTheTop(rows.map(fromRow))]));
+    return new Map(
+      [...entries].map(([id, rows]) => [
+        id,
+        pagesFromTheTop(rows.map(fromRow)).map(({ page }) => page),
+      ]),
+    );
   }
 
   /** Calls `listener` with each Page that changes while it is in the Trash: its place, or its title. */
@@ -543,16 +553,27 @@ export class Pages {
 
   /**
    * Adds steps made against `version` to the text, all or none. Not `accepted`
-   * when others came first: they have to be made again on top of those.
+   * when others came first: they have to be made again on top of those. Nor when
+   * `version` counts from before a restore.
    */
   write(
-    { pageId, version, steps }: { pageId: string; version: number; steps: readonly unknown[] },
+    {
+      pageId,
+      version,
+      steps,
+      restoredAt = this.#restoredAt,
+    }: {
+      pageId: string;
+      version: number;
+      steps: readonly unknown[];
+      restoredAt?: number | null | undefined;
+    },
     by: ChangedBy,
   ): { accepted: boolean } {
     return this.#change((change) => {
       const { version: newest } = this.#row(pageId);
       if (this.#takenBefore(by)) return { accepted: true };
-      if (newest !== version) return { accepted: false };
+      if (newest !== version || restoredAt !== this.#restoredAt) return { accepted: false };
       let read: Step[];
       try {
         read = steps.map((step) => Step.fromJSON(pageSchema, step));
@@ -656,8 +677,7 @@ export class Pages {
       takeFromTrash(tx, pageId);
       const { project_id: projectId, parent_id: parentId } = this.#row(pageId);
       if (parentId === null || this.#there(parentId).length > 0) return;
-      const directly = { projectId, workspaceId: null, parentId: null };
-      change(pageId, { type: "moved", to: { in: directly } }, by);
+      change(pageId, { type: "moved", to: { in: directlyIn(projectId) } }, by);
     });
     this.#db.afterWrite(() => {
       for (const { id } of back) this.#tellLists(fromRow(this.#row(id)));
@@ -688,8 +708,7 @@ export class Pages {
       pageId,
     );
     const moved = left.flatMap(({ id, project_id: projectId }) => {
-      const directly = { projectId, workspaceId: null, parentId: null };
-      return this.#putInPlace(tx, id, { in: directly });
+      return this.#putInPlace(tx, id, { in: directlyIn(projectId) });
     });
     tx.run("DELETE FROM pages WHERE trashed_with = ?", pageId);
     takeFromTrash(tx, pageId);
@@ -758,9 +777,17 @@ export class Pages {
     if (!this.#db.readOnly) this.#history.thinOut(this.#now());
   }
 
-  /** The changes to the text since `version`, or null when they aren't all kept. */
-  changesSince(pageId: string, version: number): PageChange[] | null {
+  /**
+   * The changes to the text since `version`, or null when they aren't all kept, or
+   * when that counts from before a restore.
+   */
+  changesSince(
+    pageId: string,
+    version: number,
+    restoredAt = this.#restoredAt,
+  ): PageChange[] | null {
     const { version: newest } = this.#row(pageId);
+    if (restoredAt !== this.#restoredAt) return null;
     const changes = this.#db
       .all<ChangeRow>(
         "SELECT * FROM page_changes WHERE page_id = ? AND version >= ? ORDER BY id",
@@ -1048,6 +1075,7 @@ export class Pages {
       format,
       doc: JSON.parse(doc) as PageDoc,
       version,
+      restoredAt: this.#restoredAt,
     };
   }
 
@@ -1140,20 +1168,6 @@ const spotOf = ({ projectId, workspaceId, parentId, position }: Page) => ({
   parentId,
   position,
 });
-
-/** Those of one entry, each before the ones inside it. */
-function fromTheTop(pages: readonly Page[]): Page[] {
-  const ids = new Set(pages.map(({ id }) => id));
-  const held = pagesByHolder(pages);
-  const withInside = (page: Page): Page[] => [
-    page,
-    ...(held.get(page.id) ?? []).flatMap(withInside),
-  ];
-  return pages
-    .filter(({ parentId }) => parentId === null || !ids.has(parentId))
-    .toSorted((a, b) => a.position - b.position)
-    .flatMap(withInside);
-}
 
 const noTextInDatabase = () =>
   new PageError("conflict", "A Database has no text of its own: only its rows do.");

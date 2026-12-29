@@ -17,7 +17,8 @@ export const loomServer = (pageId: string): PageServer => ({
   follow: (resumeFrom, signal) =>
     streamOf(client.page.subscribe({ pageId }, { lastEventId: resumeFrom, signal })),
   write: (input) => client.page.write({ pageId, ...input }, givenUp()),
-  changesSince: (version) => client.page.changesSince({ pageId, version }, givenUp()),
+  changesSince: (version, restoredAt) =>
+    client.page.changesSince({ pageId, version, restoredAt }, givenUp()),
   update: (input) => client.page.update({ pageId, ...input }, givenUp()),
   setIcon: (input) => client.page.setIcon({ pageId, ...input }, givenUp()),
   endCopy: (input) => client.page.endCopy({ pageId, ...input }, givenUp()),

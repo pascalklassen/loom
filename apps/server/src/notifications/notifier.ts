@@ -14,7 +14,13 @@
 //
 // Logs carry a Device's id and the push service's status, never a payload.
 
-import type { PushMessage, PushSubscription, Session, WaitingPoint } from "@loom/contract";
+import {
+  allProjects,
+  type PushMessage,
+  type PushSubscription,
+  type Session,
+  type WaitingPoint,
+} from "@loom/contract";
 
 export interface NotifierDeps {
   sessions: {
@@ -127,19 +133,18 @@ export class Notifier {
   #message(sessionId: string, point: WaitingPoint): PushMessage | null {
     const session = this.#deps.sessions.get(sessionId);
     if (!session) return null;
-    const project = this.#deps.projects.get(session.projectId)?.name ?? "Loom";
+    const { projectId, workspaceId } = session;
+    const project =
+      projectId === null ? allProjects : (this.#deps.projects.get(projectId)?.name ?? "Loom");
+    // Up to the Session's own page.
+    const inProject = projectId === null ? "" : `/projects/${projectId}`;
     const body =
       point.kind === "approval" ? point.title : (point.questions[0]?.question ?? "A question");
     return {
       title: shorten(`${project}: ${session.title}`, titleLimit),
       body: shorten(body, bodyLimit),
       tag: `waiting:${point.id}`,
-      // The Session's own page.
-      path: `${
-        session.workspaceId
-          ? `/projects/${session.projectId}/workspaces/${session.workspaceId}`
-          : `/projects/${session.projectId}`
-      }/chats/${session.id}`,
+      path: `${inProject}${workspaceId ? `/workspaces/${workspaceId}` : ""}/chats/${session.id}`,
       open: this.#openTags(),
     };
   }

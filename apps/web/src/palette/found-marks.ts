@@ -3,78 +3,30 @@
 // React notices. The look is `::highlight(found)` in globals.css. A browser without
 // them (Firefox before 140) still goes to the passage.
 
-import { fold, passageIn } from "@loom/contract";
-
-/** What an element says, a line for each block in it, and the way back to where it stands. */
-export function drawnText(root: Element): {
-  text: string;
-  range: (start: number, end: number) => Range;
-} {
-  const nodes: { node: Text; start: number }[] = [];
-  const blocks = new Map<Element, Element>();
-  let text = "";
-  let before: Element | null = null;
-  const walker = document.createTreeWalker(
-    root,
-    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
-    // What is only drawn, such as the icon in a link to a Page, is no part of what was found.
-    (node) =>
-      node instanceof Element
-        ? node.matches("[data-not-text], [aria-hidden=true]")
-          ? NodeFilter.FILTER_REJECT
-          : NodeFilter.FILTER_SKIP
-        : NodeFilter.FILTER_ACCEPT,
-  );
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
-    const block = blockOf(node.parentElement!, blocks);
-    if (before && block !== before) text += "\n";
-    before = block;
-    nodes.push({ node, start: text.length });
-    text += node.data;
-  }
-  const at = (index: number) => {
-    const found = nodes.findLast(({ start }) => start <= index)!;
-    return [found.node, Math.min(index - found.start, found.node.length)] as const;
-  };
-  return {
-    text,
-    range: (start, end) => {
-      const range = document.createRange();
-      range.setStart(...at(start));
-      const [node, offset] = at(end - 1);
-      range.setEnd(node, offset + 1);
-      return range;
-    },
-  };
-}
-
-/** The nearest element around some text that isn't part of its line. */
-function blockOf(element: Element, known: Map<Element, Element>): Element {
-  const seen = known.get(element);
-  if (seen) return seen;
-  const parent = element.parentElement;
-  const inLine = getComputedStyle(element).display.startsWith("inline");
-  const block = inLine && parent ? blockOf(parent, known) : element;
-  known.set(element, block);
-  return block;
-}
+import { holdsEvery, passageIn } from "@loom/contract";
+import { bringIntoSight, drawnText, rangeOf } from "../find/drawn-text.ts";
 
 const name = "found";
 
 /**
  * Brings the passage the words lead to into sight and marks them in it, until the
- * person clicks or types. Answers how to take the marks away before; null when the
- * words aren't there.
+ * person clicks or types. `scroller` is what scrolls the element. Answers how to take
+ * the marks away before; null when the words aren't there.
  */
-export function markPassage(root: Element, words: readonly string[]): (() => void) | null {
-  const { text, range } = drawnText(root);
-  const passage = passageIn([text], words);
+export function markPassage(
+  root: Element,
+  words: readonly string[],
+  scroller: HTMLElement,
+): (() => void) | null {
+  const drawn = drawnText(root);
+  const range = (start: number, end: number) => rangeOf(drawn, { start, end });
+  const passage = passageIn([drawn.text], words);
   // A line with only some of the words is no match when a picture has all of them.
-  const toPicture = passage && hasAll(passage.line, words) ? null : showNamed(root, words);
+  const toPicture =
+    passage && holdsEvery(passage.line, words) ? null : showNamed(root, words, scroller);
   if (toPicture || !passage) return toPicture;
   const { start, marks, from } = passage;
-  bringIntoSight(range(start + from, start + from + 1));
+  bringIntoSight(range(start + from, start + from + 1), scroller);
   if (!("highlights" in CSS)) return () => {};
 
   const highlight = new Highlight(
@@ -95,29 +47,17 @@ export function markPassage(root: Element, words: readonly string[]): (() => voi
   return clear;
 }
 
-const hasAll = (text: string, words: readonly string[]): boolean => {
-  const folded = fold(text);
-  return words.every((word) => folded.includes(word));
-};
-
 /** A picture's name isn't drawn, so the picture itself is brought into sight. */
-function showNamed(root: Element, words: readonly string[]): (() => void) | null {
+function showNamed(
+  root: Element,
+  words: readonly string[],
+  scroller: HTMLElement,
+): (() => void) | null {
   const named = [...root.querySelectorAll<HTMLElement>("[data-name]")];
-  const found = named.find(({ dataset }) => hasAll(dataset["name"]!, words));
+  const found = named.find(({ dataset }) => holdsEvery(dataset["name"]!, words));
   if (!found) return null;
   const range = document.createRange();
   range.selectNodeContents(found);
-  bringIntoSight(range);
+  bringIntoSight(range, scroller);
   return () => {};
-}
-
-/** Scrolls what the range is in, so that it stands a third down from its top. */
-function bringIntoSight(range: Range): void {
-  let scroller: Element | null = range.startContainer.parentElement;
-  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
-    scroller = scroller.parentElement;
-  }
-  if (!scroller) return;
-  const { top, height } = scroller.getBoundingClientRect();
-  scroller.scrollTop += range.getBoundingClientRect().top - top - height / 3;
 }

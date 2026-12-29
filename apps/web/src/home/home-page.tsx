@@ -1,17 +1,18 @@
-// Home, where Loom opens: a message box for any Project, what waits for the
-// person, what they had open, and the latest chats of every Project. A section
+// Home, where Loom opens: a message box for any Project or all of them, what waits for
+// the person, what they had open, and the latest chats of every Project. A section
 // with nothing in it isn't shown. Without a Project, it asks for the first.
 
-import type { Project } from "@loom/contract";
+import { allProjects, type Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, MessageCircle, Search } from "lucide-react";
 import { useState } from "react";
 import { RestoreFromFolder } from "../backups/restore-from-folder.tsx";
 import { ChatRows } from "../chats/chat-rows.tsx";
@@ -119,10 +120,14 @@ function greeting(now: Date): string {
 function HomeComposer({ projects, first }: { projects: Project[]; first: string }) {
   const picked = useComposerStore((state) => state.projects[homeComposerKey]);
   const pick = useComposerStore((state) => state.setProject);
-  const project = projects.find(({ id }) => id === (picked ?? first)) ?? projects[0]!;
+  // Null once the person picked all of them.
+  const project =
+    picked === null ? null : (projects.find(({ id }) => id === (picked ?? first)) ?? projects[0]!);
+  const name = project?.name ?? allProjects;
+  const mark = project ? <ProjectMark project={project} /> : <MessageCircle aria-hidden />;
   return (
     <NewChatComposer
-      projectId={project.id}
+      projectId={project?.id ?? null}
       composerKey={homeComposerKey}
       placeholder="Ask Claude, or say what should change"
     >
@@ -133,10 +138,10 @@ function HomeComposer({ projects, first }: { projects: Project[]; first: string 
             variant="ghost"
             size="xs"
             className="min-w-0 shrink"
-            aria-label={`Project: ${project.name}`}
+            aria-label={`Project: ${name}`}
           >
-            <ProjectMark project={project} />
-            <span className="truncate">{project.name}</span>
+            {mark}
+            <span className="truncate">{name}</span>
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
@@ -145,9 +150,15 @@ function HomeComposer({ projects, first }: { projects: Project[]; first: string 
             <DropdownMenuItem key={each.id} onSelect={() => pick(homeComposerKey, each.id)}>
               <ProjectMark project={each} />
               <span className="flex-1">{each.name}</span>
-              {each.id === project.id && <Check aria-hidden />}
+              {each.id === project?.id && <Check aria-hidden />}
             </DropdownMenuItem>
           ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => pick(homeComposerKey, null)}>
+            <MessageCircle aria-hidden />
+            <span className="flex-1">{allProjects}</span>
+            {!project && <Check aria-hidden />}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </NewChatComposer>
@@ -178,14 +189,17 @@ function ThingCard({ thing }: { thing: Thing }) {
 
 const chatsAtFirst = 3;
 
-/** The Chats of every Project, the one that moved last first. */
+/** The Chats of every Project and those across all of them, the one that moved last first. */
 function LatestChats({ projects }: { projects: Project[] }) {
   const [all, setAll] = useState(false);
   const placeOf = usePlaceOfChat();
   const known = new Set(projects.map(({ id }) => id));
   // A Workspace's chats are reached through it; a removed Project's are gone with it.
   const chats = (useSessions() ?? [])
-    .filter((session) => !session.workspaceId && known.has(session.projectId))
+    .filter(
+      (session) =>
+        !session.workspaceId && (session.projectId === null || known.has(session.projectId)),
+    )
     .toSorted((a, b) => b.updatedAt - a.updatedAt);
   if (chats.length === 0) return null;
   return (

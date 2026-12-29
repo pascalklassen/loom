@@ -9,7 +9,8 @@ import { fold, isLongEnough, matchName, type Named } from "./search-match.ts";
 export interface Findable extends Named {
   kind: "project" | "workspace" | "page" | "chat";
   id: string;
-  projectId: string;
+  /** Null for a chat across all Projects. */
+  projectId: string | null;
   /** Its Workspace is over: it comes after what matches as well. */
   closed: boolean;
   changedAt: number;
@@ -65,7 +66,7 @@ export function findThings<T extends Findable>(
             ? 3
             : 4,
       Number(thing.closed),
-      Number(thing.projectId !== projectId),
+      Number(projectId === null || thing.projectId !== projectId),
       opened === -1 ? recent.length : opened,
       -thing.changedAt,
     ];

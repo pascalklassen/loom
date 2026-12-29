@@ -141,9 +141,9 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
   };
 }
 
-/** Whether a Project is in the Trash or gone, and with it all that it held. */
-const isGone = (projectId: string, { projects }: Linkable): boolean =>
-  projects !== undefined && !projects.some(({ id }) => id === projectId);
+/** Whether a Project is in the Trash or gone, and with it all that it held. A chat across all goes with none. */
+const isGone = (projectId: string | null, { projects }: Linkable): boolean =>
+  projectId !== null && projects !== undefined && !projects.some(({ id }) => id === projectId);
 
 // ---------------------------------------------------------------- files
 

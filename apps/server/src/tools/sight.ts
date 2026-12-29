@@ -6,10 +6,12 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   deletedName,
+  directlyIn,
   insideOf,
   linesInWords,
   linkAddressOf,
   pageIdFrom,
+  projectIdFrom,
   workspaceIdFrom,
   workspaceStateFacts,
   type CheckoutRef,
@@ -75,8 +77,20 @@ const stateInWords = ({ state, landing }: Workspace): string => {
   }
 };
 
-/** Whether a Session sees a Page: those of its Project, its Workspaces' included. */
-const sees = (session: Session, page: Page): boolean => page.projectId === session.projectId;
+interface NamedPlace {
+  id: string;
+  name: string;
+  address: string;
+  place: PagePlace;
+}
+
+/**
+ * Whether a Session sees a Page: those of its Project, its Workspaces' included.
+ * One in no Project sees those of all, but only where nothing else is in its reach,
+ * whatever else may go wrong.
+ */
+const sees = (session: Session, page: Page): boolean =>
+  session.projectId === null ? session.toolSet === "pages" : page.projectId === session.projectId;
 
 export class Sight {
   readonly #has: SightOptions;
@@ -115,8 +129,9 @@ export class Sight {
   async filesNow(links: readonly FileLinkIn[]): Promise<FilesNow> {
     const found = new Map<string, Extract<FileNow, { state: "there" }>>();
     const session = this.#has.session();
-    if (session?.toolSet !== "everything") return found;
-    const { projectId, workspaceId } = session;
+    const projectId = session?.projectId ?? null;
+    if (projectId === null || session?.toolSet !== "everything") return found;
+    const { workspaceId } = session;
     const checkout: CheckoutRef = workspaceId ? { workspaceId } : { projectId };
     const looking = links
       .filter(({ to }) => to.projectId === projectId)
@@ -153,7 +168,10 @@ export class Sight {
         return project ? `${file} in ${project.name}` : file;
       }
       const thing = things[to.kind].find(({ id }) => id === to.id);
-      return thing && projects.has(thing.projectId) ? thing.title : null;
+      if (!thing) return null;
+      // A chat across all Projects goes with none of them.
+      const isThere = thing.projectId === null || projects.has(thing.projectId);
+      return isThere ? thing.title : null;
     };
   }
 
@@ -228,9 +246,11 @@ export class Sight {
     const session = this.#has.session();
     const page = this.#has.pageById(id);
     if (!page || !session || !sees(session, page)) {
-      throw new ToolRefusal(
-        `This chat sees no Page at /pages/${id}. It may be in another Project, or deleted.`,
-      );
+      const why =
+        session?.projectId === null
+          ? "It may be deleted."
+          : "It may be in another Project, or deleted.";
+      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${why}`);
     }
     return page;
   }
@@ -242,35 +262,69 @@ export class Sight {
 
   /**
    * Where the Session may put a Page. Without words for it that is its own
-   * Workspace, or its Project when it has none.
+   * Workspace, or its Project when it has none. A chat across all Projects has
+   * neither, so there it has to be said.
    */
   place(where?: string): PagePlace {
     const session = this.#has.session();
     if (!session) throw new ToolRefusal("This chat is no longer in Loom.");
-    const { projectId, workspaceId: own = null } = session;
-    const directly = { projectId, workspaceId: null, parentId: null };
-    if (where === undefined) return { ...directly, workspaceId: own };
-    const word = where.trim().toLowerCase();
-    if (word === "project") return directly;
-    if (word === "workspace" && own !== null) return { ...directly, workspaceId: own };
-    if (pageIdFrom(where) !== null) return insideOf(this.pageToChange(where));
+    const { projectId } = session;
+    const own =
+      projectId === null
+        ? null
+        : { ...directlyIn(projectId), workspaceId: session.workspaceId ?? null };
+    const word = where?.trim().toLowerCase();
+    if (own) {
+      if (word === undefined) return own;
+      if (word === "project") return { ...own, workspaceId: null };
+      if (word === "workspace" && own.workspaceId !== null) return own;
+    }
+    if (where !== undefined && pageIdFrom(where) !== null) {
+      return insideOf(this.pageToChange(where));
+    }
 
-    const open = this.#has
-      .workspaces()
-      .filter((each) => each.projectId === projectId && !workspaceStateFacts[each.state].ended);
-    const id = workspaceIdFrom(where);
-    const meant = open.filter((each) =>
-      id === null ? each.title.trim().toLowerCase() === word : each.id === id,
+    const named = this.#named(projectId);
+    const id = workspaceIdFrom(where ?? "") ?? projectIdFrom(where ?? "");
+    const meant = named.filter((each) =>
+      id === null ? each.name.trim().toLowerCase() === word : each.id === id,
     );
-    if (meant.length === 1) return { ...directly, workspaceId: meant[0]!.id };
+    if (meant.length === 1) return meant[0]!.place;
+    const kinds = own ? "open Workspace" : "Project or open Workspace";
     const why =
-      meant.length > 1
-        ? "More than one open Workspace is called that."
-        : "There's no such place for a Page.";
-    const names = open.map((each) => `- ${each.title}: /workspaces/${each.id}`);
+      where === undefined
+        ? "This chat is in no Project, so say in `in` where the Page goes. Ask the person if you can't tell."
+        : meant.length > 1
+          ? `More than one ${kinds} is called that.`
+          : "There's no such place for a Page.";
+    const words = own ? `, “project”${own.workspaceId === null ? "" : ", “workspace”"}` : "";
+    const names = named.map((each) => `- ${each.name}: ${each.address}`);
     throw new ToolRefusal(
-      `${why} Name a Page by its address, “project”${own === null ? "" : ", “workspace”"}, or an open Workspace${names.length === 0 ? "; there are none now." : `:\n${asContent(names.join("\n"))}`}`,
+      `${why} Name a Page by its address${words}, or ${own ? "an" : "a"} ${kinds}${names.length === 0 ? "; there are none now." : `:\n${asContent(names.join("\n"))}`}`,
     );
+  }
+
+  /** The places that go by a name: a Project's open Workspaces, or without one every Project and all of theirs. */
+  #named(projectId: string | null): NamedPlace[] {
+    const projects =
+      projectId === null
+        ? this.#has.projects().map(({ id, name }): NamedPlace => ({
+            id,
+            name,
+            address: `/projects/${id}`,
+            place: directlyIn(id),
+          }))
+        : [];
+    const inReach = new Set(projectId === null ? projects.map(({ id }) => id) : [projectId]);
+    const workspaces = this.#has
+      .workspaces()
+      .filter((each) => inReach.has(each.projectId) && !workspaceStateFacts[each.state].ended)
+      .map((each): NamedPlace => ({
+        id: each.id,
+        name: each.title,
+        address: `/workspaces/${each.id}`,
+        place: { ...directlyIn(each.projectId), workspaceId: each.id },
+      }));
+    return [...projects, ...workspaces];
   }
 }
 

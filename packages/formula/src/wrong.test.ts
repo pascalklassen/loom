@@ -376,13 +376,73 @@ test("the name of a deleted Property is told when it is typed", () => {
   expect(said("[price]*2", "tasks", setup)).toBe("«[price]»*2 Price was deleted.");
 });
 
-test("A Database whose Properties can't be read here says why, and its Pages still count", () => {
-  const setup: DatabaseSetup[] = [
-    ...databases.filter(({ id }) => id !== "specs"),
-    { id: "specs", name: "", properties: [], unread: "Those are kept elsewhere." },
+describe("a Database that whoever writes the line doesn't see", () => {
+  const unseen = "You don't see that one.";
+  const hide = (id: string, more: PropertySetup[] = []): DatabaseSetup[] =>
+    databases.map((each) => ({
+      ...each,
+      ...(each.id === id ? { unseen } : {}),
+      ...(each.id === "tasks" ? { properties: [...each.properties, ...more] } : {}),
+    }));
+  const area = { id: "its", name: "Its area", type: "formula" as const };
+  const stage = [{ ...area, formula: "{property:spec}.{property:area}" }];
+
+  test.each([
+    // The same answer to a name that is there and to one that isn't.
+    ["[Spec].[Budget]*2", "[Spec].«[Budget]»*2 You don't see that one."],
+    ["[Spec].[Budgit]*2", "[Spec].«[Budgit]»*2 You don't see that one."],
+    ["COUNTA([Spec].[Tasks])", "COUNTA([Spec].«[Tasks]») You don't see that one."],
+    ['[Its area]="App"', '[Its area]=«"App"» You don\'t see that one.'],
+    ['[Its area]="Nope"', '[Its area]=«"Nope"» You don\'t see that one.'],
+    ['COUNTIF([Its area],"<>App")', 'COUNTIF([Its area],«"<>App"») You don\'t see that one.'],
+    ['COUNTIF([Its area],">App")', 'COUNTIF([Its area],«">App"») You don\'t see that one.'],
+    // Its Pages can be counted and named, and a Formula that is there can be read.
+    ["COUNTA([Spec])&[Spec].[Title]", "It works."],
+    ['[Its area]&"!"', "It works."],
+  ])("%s", (line, answer) => {
+    expect(said(line, "tasks", hide("specs", stage))).toBe(answer);
+  });
+
+  test("what links in from there is no name here", () => {
+    const setup = hide("tasks");
+    const nothing = "COUNTA(«[Tasks]») There is no Property called Tasks.";
+    expect(said("COUNTA([Tasks])", "specs", setup)).toBe(nothing);
+    const formulas = formulasOf(setup);
+    const { items } = formulas.suggest("[", 1, { database: "specs" });
+    expect(items.map(({ name }) => name)).not.toContain("Tasks");
+    // A line that is kept goes on working, and says whose names are in it.
+    expect(formulas.of("open").formula?.kind).toBe("pages");
+    expect([...formulas.namesOf("open").own]).toEqual(["tasks"]);
+  });
+
+  test("no names of its values are suggested", () => {
+    const formulas = formulasOf(hide("specs", stage));
+    const line = '[Its area]="';
+    expect(formulas.suggest(line, line.length, { database: "tasks" }).items).toEqual([]);
+    expect(formulas.suggest("[Spec].[", 8, { database: "tasks" }).items).toHaveLength(1);
+  });
+});
+
+test("whose names a line says, and those of the Formulas it reads", () => {
+  const more: PropertySetup[] = [
+    { id: "a", name: "A", type: "formula", formula: "{property:spec}.{property:area}" },
+    { id: "b", name: "B", type: "formula", formula: "{property:a}={value:area:app}" },
+    { id: "c", name: "C", type: "formula", formula: "{property:a}&{property:gone}" },
   ];
-  expect(said("[Spec].[Budget]*2", "tasks", setup)).toBe(
-    "[Spec].«[Budget]»*2 Those are kept elsewhere.",
+  const formulas = formulasOf(
+    databases.map((each) =>
+      each.id === "tasks" ? { ...each, properties: [...each.properties, ...more] } : each,
+    ),
   );
-  expect(said("COUNTA([Spec])&[Spec].[Title]", "tasks", setup)).toBe("It works.");
+  const of = (id: string) => {
+    const { own, inAll } = formulas.namesOf(id);
+    return [[...own].toSorted(), [...inAll].toSorted()];
+  };
+  expect(of("total")).toEqual([["tasks"], ["tasks"]]);
+  expect(of("a")).toEqual([
+    ["specs", "tasks"],
+    ["specs", "tasks"],
+  ]);
+  expect(of("b")[0]).toEqual(["specs", "tasks"]);
+  expect(of("c")).toEqual([["tasks"], ["specs", "tasks"]]);
 });

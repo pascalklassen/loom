@@ -24,6 +24,8 @@ import {
   valuesOfNew,
   valueInWords,
   workedOut,
+  type NamedDatabase,
+  type ToWorkOut,
   type WorkedOut,
 } from "./index.ts";
 
@@ -48,6 +50,16 @@ const property = (
     ...rest,
   };
 };
+const plans = {
+  id: "drawings",
+  name: "Drawings",
+  properties: [
+    property("pages", "number"),
+    property("stage", "choice", { values: ["Draft", "Built"] }),
+    property("boat", "pages", { linksTo: home }),
+    property("double", "formula", { formula: "{property:pages}*2" }),
+  ],
+};
 const plain = [
   property("price", "number"),
   property("amount", "number"),
@@ -63,9 +75,8 @@ const plain = [
 function kept(line: string, properties: readonly Property[] = plain): string {
   const { formula, problem } = formulasAmong([
     { id: home, name: "Boats", properties: [...properties] },
-  ]).read(line, {
-    database: home,
-  });
+    plans,
+  ]).read(line, { database: home });
   if (!formula) throw new Error(problem.message);
   return formula.stored;
 }
@@ -77,18 +88,27 @@ const rows: Record<string, RowValues> = {
   punt: { price: 9, amount: 0, paid: true, wood: "Ash", plans: ["hull", "elsewhere"] },
   canoe: { amount: 2, waits: ["punt"] },
 };
+const drawings: Record<string, RowValues> = {
+  hull: { pages: 3, stage: "Built", boat: ["raft"] },
+  sail: { pages: 5, stage: "Draft", boat: ["raft", "canoe"] },
+};
 const pages = [
   ...Object.keys(rows).map((id) => ({ id, title: `The ${id}`, parentId: home })),
   { id: "hull", title: "Hull plan", parentId: "drawings" },
+  { id: "sail", title: "Sail plan", parentId: "drawings" },
   { id: "elsewhere", title: "No drawing", parentId: null },
 ];
 
-function look(properties: Property[], more: { sees?: (id: string) => boolean } = {}): WorkedOut {
+function look(
+  properties: Property[],
+  more: Partial<ToWorkOut<WorkedOut["setup"]>> = {},
+): WorkedOut {
   return workedOut({
     id: home,
     name: "Boats",
     setup: { properties, views: [] },
-    valuesOf: (id) => rows[id] ?? {},
+    others: [plans],
+    valuesOf: (id, databaseId) => (databaseId === home ? rows : drawings)[id] ?? {},
     pages: () => pages,
     today,
     ...more,
@@ -120,11 +140,19 @@ describe("over a row", () => {
     expect(gives(line)).toEqual(given);
   });
 
-  test("Titles of Pages elsewhere can be read through a link, and not their Properties yet", () => {
-    expect(gives('TEXTJOIN(", ",TRUE,[Plans].[Title])')).toEqual([null, "Hull plan", null]);
-    expect(() => kept("[Plans].[Pages]")).toThrow(
-      "Formulas can't read the Properties of another Database yet.",
-    );
+  test.each<[string, unknown[]]>([
+    // Into another Database, and back from there.
+    ['TEXTJOIN(", ",TRUE,[Plans].[Title])', [null, "Hull plan", null]],
+    ["SUM([Plans].[Pages])", [0, 3, 0]],
+    ["COUNTA([Drawings])", [2, 0, 1]],
+    ["SUM([Drawings].[Double])", [16, 0, 10]],
+    ['COUNTIF([Drawings].[Stage],"Built")/COUNTA([Drawings])', [0.5, "#DIV/0!", 0]],
+    ['SUMIF([Drawings].[Stage],"Draft",[Drawings].[Pages])', [5, 0, 5]],
+    ['FILTER([Drawings],[Drawings].[Stage]="Built")', [["hull"], null, null]],
+    ["SUM([Waits].[Plans].[Pages])", [3, 0, 3]],
+    ["COUNTA([Plans].[Boat].[Drawings])", [0, 2, 0]],
+  ])("through links: %s", (line, given) => {
+    expect(gives(line)).toEqual(given);
   });
 
   test("A Formula reads another one, and what each row holds beside them stays", () => {
@@ -167,6 +195,59 @@ test("What a Session doesn't see is neither read nor counted, past IFERROR too",
   expect(valuesOf("raft")["through"]).toBeUndefined();
   const hidden = look(properties, { sees: (id) => id === "punt" });
   expect(hidden.failureOf("punt", "into")).toMatchObject({ error: "reads another Project" });
+});
+
+describe("What a Session doesn't see, of another Database", () => {
+  const all = [
+    formula("out", "SUM([Plans].[Pages])"),
+    formula("title", 'TEXTJOIN(",",TRUE,[Plans].[Title])'),
+    formula("into", "COUNTA([Drawings])"),
+    formula("built", 'COUNTIF([Drawings].[Stage],"Built")'),
+  ];
+  const chain = property("chain", "formula", {
+    formula: kept("IFERROR([Into],0)+1", [...plain, ...all]),
+  });
+  const own = formula("own", 'IF([Wood]="Oak",1,2)');
+  const more = property("more", "formula", { formula: "{property:into}*{property:gone}" });
+  const properties = [...plain, ...all, chain, own, more];
+  const why = (sees: (id: string) => boolean) =>
+    look(properties, { sees }).failureOf("raft", "more");
+  const errors = (row: string, unseen: string[]) => {
+    const { failureOf } = look(properties, { sees: (id) => !unseen.includes(id) });
+    return [...all, chain, own].flatMap(({ id }) => (failureOf(row, id)?.hidden ? id : []));
+  };
+
+  test("No Page of it is read, counted or named", () => {
+    expect(errors("raft", [])).toEqual([]);
+    expect(errors("raft", ["sail"])).toEqual(["into", "built", "chain"]);
+    expect(errors("punt", ["hull"])).toEqual(["out", "title"]);
+    // That nothing there links here is told by the Database.
+    expect(errors("punt", ["drawings"])).toEqual(["into", "built", "chain"]);
+  });
+
+  test("What is wrong with a line is told only without its names", () => {
+    expect(why(() => true)).toMatchObject({ why: "What stood here was deleted for good." });
+    expect(why((id) => id !== "drawings")).toMatchObject({ hidden: true });
+  });
+});
+
+test("While the rows of a Database aren't there, nothing says what they would give", () => {
+  const properties = [
+    ...plain,
+    formula("own", "[Price]*2"),
+    formula("title", 'TEXTJOIN(",",TRUE,[Plans].[Title])'),
+    formula("into", "COUNTA([Drawings])"),
+    formula("sum", "IFERROR(SUM([Drawings].[Pages]),0)"),
+  ];
+  const { waits, valuesOf, failureOf, give, formulas } = look(properties, {
+    isThere: (id) => id !== "drawings",
+    valuesOf: (id) => rows[id] ?? {},
+  });
+  expect(properties.map(({ id }) => id).filter(waits)).toEqual(["into", "sum"]);
+  expect(valuesOf("raft")).toMatchObject({ own: 8, into: undefined, sum: undefined });
+  expect(failureOf("raft", "sum")).toMatchObject({ waits: true });
+  const { formula: tried } = formulas.read("SUM([Drawings].[Pages])", { database: home });
+  expect(give(tried!, "raft")).toMatchObject({ waits: true });
 });
 
 describe("in a View", () => {
@@ -263,7 +344,9 @@ describe("what it says after another type", () => {
       name: "Boats",
       properties: [...all, formula("it", line), ...more],
     }));
-    const lines = formulasPutRight(was!, after!);
+    const lines = new Map(
+      formulasPutRight(home, [was!], [after!]).map((each) => [each.propertyId, each.formula]),
+    );
     const properties = after!.properties.map((each) => ({
       ...each,
       ...(lines.has(each.id) ? { formula: lines.get(each.id)! } : {}),
@@ -295,7 +378,8 @@ describe("what it says after another type", () => {
       ...was,
       properties: was.properties.map((each) => (each.id === "wood" ? text : each)),
     };
-    expect([...formulasPutRight(was, now).keys()].toSorted()).toEqual(["is", "it"]);
+    const ids = formulasPutRight(home, [was], [now]).map(({ propertyId }) => propertyId);
+    expect(ids).toEqual(["is", "it"]);
   });
 
   test("A Text that became a Choice is asked for its value from then on", () => {
@@ -310,7 +394,36 @@ describe("what it says after another type", () => {
       name: "Boats",
       properties,
     }));
-    expect(formulasPutRight(before!, after!).get("it")).toBe(kept('[Wood]="Oak"'));
+    const [right] = formulasPutRight(home, [before!], [after!]);
+    expect(right?.formula).toBe(kept('[Wood]="Oak"'));
+  });
+
+  test("Those of another Database that read it follow, after the ones they read", () => {
+    const boats = {
+      id: home,
+      name: "Boats",
+      properties: [...plain, formula("is", '[Wood]="Oak"')],
+    };
+    const line = 'IF([Boat].[Is],1,COUNTIF([Boat].[Wood],"Ash"))';
+    const read = (database: NamedDatabase) =>
+      formulasAmong([boats, database]).read(line, { database: "drawings" }).formula!.stored;
+    const single = plans.properties.map((each) =>
+      each.id === "boat" ? { ...each, single: true } : each,
+    );
+    const drawn = { ...plans, properties: single };
+    const reads = property("reads", "formula", { formula: read(drawn) });
+    const other = { ...drawn, properties: [...single, reads] };
+    const text = { ...plain[4]!, type: "text" as const, options: gone };
+    const now = {
+      ...boats,
+      properties: boats.properties.map((each) => (each.id === "wood" ? text : each)),
+    };
+    const right = formulasPutRight(home, [other, boats], [other, now]);
+    expect(right.map(({ databaseId, propertyId }) => `${databaseId} ${propertyId}`)).toEqual([
+      "boats is",
+      "drawings reads",
+    ]);
+    expect(right[1]!.formula).toContain('"Ash"');
   });
 });
 

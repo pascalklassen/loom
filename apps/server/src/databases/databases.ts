@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import type {
   databaseContract,
   DatabaseDelta,
+  DatabaseListed,
   DatabaseSetup,
   DatabaseSnapshot,
   Day,
@@ -47,6 +48,7 @@ import {
 } from "@loom/databases";
 import type { z } from "zod";
 import type { Database } from "../db/database.ts";
+import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import { PageError } from "../pages/page-error.ts";
 import {
@@ -59,9 +61,9 @@ import {
 import { asType, giveKind, type KindGiven, type KindToGive } from "./change-type.ts";
 import { giveTypeBack, typeBefore } from "./type-before.ts";
 import {
+  everyDatabase,
   areRowsTogether,
   givesIn,
-  namedDatabase,
   noSuchOption,
   noSuchProperty,
   noSuchView,
@@ -91,16 +93,23 @@ export class Databases {
   readonly #db: Database;
   readonly #pages: Pages;
   readonly #today: () => Day;
+  /** Every Database with its Properties, for the Formulas of the others. */
+  readonly live: LiveList<DatabaseListed>;
   readonly #followed = new Map<string, LiveStream<DatabaseSnapshot, DatabaseDelta>>();
 
   constructor({ db, pages, today }: { db: Database; pages: Pages; today: () => Day }) {
     this.#db = db;
     this.#pages = pages;
     this.#today = today;
-    pages.onChanged((changed) => this.#tell(changed));
-    pages.onPropertyForgotten((databaseId) => {
+    this.live = new LiveList(() => this.#listed());
+    pages.onChanged((changed) => {
+      this.#tell(changed);
+      this.#tellList(changed);
+    });
+    pages.onForgotten((databaseId) => {
       const setup = setupOf(db, databaseId);
       if (setup) this.#followed.get(databaseId)?.publish({ setup });
+      this.#tellListOf([databaseId]);
     });
   }
 
@@ -122,6 +131,29 @@ export class Databases {
       this.#followed.set(databaseId, stream);
     }
     return stream.follow(resumeFrom, signal);
+  }
+
+  #listed(): DatabaseListed[] {
+    return everyDatabase(this.#db).map(({ id, name, properties }) => ({ id, name, properties }));
+  }
+
+  /** What a Database is called, or its Properties. Whether it is in the Trash says the list of Pages. */
+  #tellList(changed: readonly PageChanged[]): void {
+    const told = changed.flatMap(({ page, edit }) => {
+      const isIn = edit.type === "setup" || (page.database && listedEdits.has(edit.type));
+      return isIn && !(edit.type === "setup" && edit.of === "view") ? [page.id] : [];
+    });
+    this.#tellListOf(told);
+  }
+
+  #tellListOf(databaseIds: readonly string[]): void {
+    if (databaseIds.length === 0) return;
+    const all = new Map(this.#listed().map((each) => [each.id, each]));
+    for (const id of new Set(databaseIds)) {
+      const database = all.get(id);
+      if (database) this.live.upserted(database);
+      else this.live.removed(id);
+    }
   }
 
   #tell(changed: readonly PageChanged[]): void {
@@ -350,9 +382,14 @@ export class Databases {
     return setupOf(this.#db, databaseId);
   }
 
-  /** The Properties of a setup as those of this Database, for the Formulas that name them. */
-  named(databaseId: string, setup: DatabaseSetup): NamedDatabase {
-    return namedDatabase(this.#db, databaseId, setup);
+  /**
+   * Every Database there is, for whoever sees these Pages to write a Formula with: of the
+   * others no name can be told or guessed. Those of `own` are known in any case.
+   */
+  everyOne(sees: (pageId: string) => boolean, own?: string): NamedDatabase[] {
+    return everyDatabase(this.#db).map((each) =>
+      each.id === own || sees(each.id) ? each : { ...each, unseen },
+    );
   }
 
   /** A setup with what each of its Formulas gives, as a View goes by it. */
@@ -370,10 +407,20 @@ export class Databases {
   ): WorkedOut<DatabaseSetup> | null {
     const setup = setupOf(this.#db, databaseId);
     if (!setup) return null;
+    const all = this.everyOne(sees, databaseId);
+    const rowsOf = new Map(held && [[databaseId, held]]);
+    const heldIn = (of: string) => {
+      const rows = rowsOf.get(of) ?? this.valuesOfRows(of);
+      rowsOf.set(of, rows);
+      return rows;
+    };
     return workedOut({
-      ...namedDatabase(this.#db, databaseId, setup),
+      id: databaseId,
+      name: all.find(({ id }) => id === databaseId)!.name,
       setup,
-      valuesOf: held ? (rowId) => held.get(rowId) ?? {} : (rowId) => valuesOf(this.#db, rowId),
+      others: all.filter(({ id }) => id !== databaseId),
+      valuesOf: (rowId, of) =>
+        of === databaseId && !held ? valuesOf(this.#db, rowId) : (heldIn(of).get(rowId) ?? {}),
       pages: () => this.#pages.list(),
       today: this.#today(),
       sees,
@@ -390,6 +437,12 @@ export class Databases {
     return new Map(valuesOfRows(this.#db, databaseId).map(({ page, values }) => [page, values]));
   }
 }
+
+/** What whoever writes a Formula reads that names something of a Database they don't see. */
+const unseen = "This chat doesn't see that Database.";
+
+/** The changes besides its setup that a list of Databases tells. */
+const listedEdits: ReadonlySet<string> = new Set(["made", "title"]);
 
 /** Whether a Property isn't shown any more after this, or not yet. */
 const isGone = (edit: SetupEdit & { of: "property" }): boolean =>

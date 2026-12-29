@@ -44,6 +44,7 @@ import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMore, useMost } from "./show-more.tsx";
 import { useBoardColumns } from "./use-board-columns.ts";
 import { useCardMoves } from "./use-card-moves.ts";
+import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
 import { useStayingRow } from "./use-staying-row.ts";
@@ -104,12 +105,16 @@ export function ViewFrame({
   const queryClient = useQueryClient();
   const { ref, narrow } = useNarrow();
   const pages = usePages();
-  const { setup, valuesOf } = database;
+  const { setup, valuesOf, waits } = database;
   const all = useMemo(() => rowsIn(pages ?? [], page), [pages, page]);
-  const fitting = useMemo(
-    () => rowsOf(all, { setup, view, valuesOf, today }),
-    [all, setup, view, valuesOf, today],
-  );
+  // Which rows fit isn't known while a Formula it asks for waits; how they are sorted can come later.
+  const unsure = conditionsOf(setup, view).some(({ property }) => waits(property));
+  const fitting = useMemo(() => {
+    if (unsure) return [];
+    const sorts = view.sorts.filter(({ property }) => !waits(property));
+    return rowsOf(all, { setup, view: { ...view, sorts }, valuesOf, today });
+  }, [all, setup, view, valuesOf, waits, unsure, today]);
+  const slow = useAfter(unsure, spinnerAfterMs);
   const {
     rows: listed,
     stayOnTop,
@@ -176,6 +181,10 @@ export function ViewFrame({
     }
     start(at, column);
   };
+
+  const filtered = conditionsOf(setup, view).length > 0;
+  const working = slow && "Working out which rows fit this filter…";
+  const noRows = unsure ? working : filtered ? "No row fits this filter." : "No rows yet.";
 
   const shown: ShownRows = { label: view.name, rows, properties, valuesOf, today, naming, order };
   const layouts: MenuOfChoices = {
@@ -305,10 +314,8 @@ export function ViewFrame({
             Add values to {by.name}
           </Button>
         )}
-        {listed.length === 0 && !naming && (by || !isBoard) && (
-          <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>
-            {conditionsOf(setup, view).length > 0 ? "No row fits this filter." : "No rows yet."}
-          </p>
+        {listed.length === 0 && !naming && noRows && (by || !isBoard) && (
+          <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>{noRows}</p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}
         {narrow && !isBoard && propertiesOf(setup).length === 0 && (

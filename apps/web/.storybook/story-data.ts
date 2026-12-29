@@ -52,6 +52,7 @@ import { backupsQuery } from "../src/backups/backups-query.ts";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { databaseQuery } from "../src/databases/database-query.ts";
+import { databasesQuery } from "../src/databases/database-query.ts";
 import { seedNewDatabase, seedToday } from "../src/databases/database-samples.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { samplePage } from "../src/pages/page-samples.ts";
@@ -428,6 +429,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(pagesQuery.queryKey, []);
+  queryClient.setQueryData(databasesQuery.queryKey, []);
   queryClient.setQueryData(trashQuery.queryKey, []);
   seedToday(queryClient);
   queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);

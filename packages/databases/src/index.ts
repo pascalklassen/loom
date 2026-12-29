@@ -29,6 +29,7 @@ export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { sameName } from "./names.ts";
 export { addDays, dayInWords, readDay } from "./days.ts";
 export {
+  databasesRead,
   formulasAmong,
   formulasPutRight,
   typeToGiveBack,
@@ -39,6 +40,7 @@ export {
   type Failure,
   type Gives,
   type KindBefore,
+  type LinePutRight,
   type NamedDatabase,
   type ToWorkOut,
   type WorkedOut,

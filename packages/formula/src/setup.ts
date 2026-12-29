@@ -35,10 +35,11 @@ export interface DatabaseSetup {
   name: string;
   properties: readonly PropertySetup[];
   /**
-   * Why its Properties can't be read here, as a sentence for whoever tries: give it with
-   * none then. Its Pages can be counted and named all the same.
+   * For one that whoever writes a line may not know of: the sentence that says so. No
+   * name out of it is found, suggested or told apart from one that isn't there. Formulas
+   * that are kept go on reading it; `namesOf` tells which of them would say its names.
    */
-  unread?: string | undefined;
+  unseen?: string | undefined;
   /** In the Trash. Leave it in, as with a Property. */
   deleted?: boolean | undefined;
 }

@@ -15,6 +15,7 @@ import {
   type LinkedFile,
   type LinkTarget,
   type Page,
+  type RowValues,
   type View,
 } from "@loom/contract";
 import {
@@ -39,7 +40,7 @@ import {
 } from "@loom/pages/written-out";
 import type { Node } from "@tiptap/pm/model";
 import type { Attachments } from "../attachments/attachments.ts";
-import { namedDatabase, setupOf, valuesOfRows } from "../databases/database-table.ts";
+import { everyDatabase, setupOf, valuesOfRows } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { csvOf } from "./csv.ts";
@@ -165,17 +166,28 @@ type Worked = WorkedOut<DatabaseSetup>;
 /** Gives a Database with its Formulas worked out, null for a Page that is none. */
 function databasesIn({ db, pages, today }: ExportSource): (id: string) => Worked | null {
   const known = new Map<string, Worked | null>();
+  // Formulas read others too, also those that aren't exported.
+  let every: ReturnType<typeof everyDatabase> | undefined;
+  const held = new Map<string, Map<string, RowValues>>();
+  const heldIn = (id: string) => {
+    const values =
+      held.get(id) ?? new Map(valuesOfRows(db, id).map((row) => [row.page, row.values]));
+    held.set(id, values);
+    return values;
+  };
   return (id) => {
     const found = known.get(id);
     if (found !== undefined) return found;
     const setup = setupOf(db, id);
     let worked: Worked | null = null;
     if (setup) {
-      const values = new Map(valuesOfRows(db, id).map((row) => [row.page, row.values]));
+      every ??= everyDatabase(db);
       worked = workedOut({
-        ...namedDatabase(db, id, setup),
+        id,
+        name: every.find((each) => each.id === id)!.name,
         setup,
-        valuesOf: (row) => values.get(row) ?? {},
+        others: every.filter((each) => each.id !== id),
+        valuesOf: (row, of) => heldIn(of).get(row) ?? {},
         pages: () => pages,
         today,
       });

@@ -52,7 +52,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 );
               }
               const given = around ? valuesGiven(around, values, { today: today(), sight }) : [];
-              const setup = database && setupGiven(database.properties, sight);
+              const setup = database && setupGiven(database.properties, tools);
               const held = Object.fromEntries(
                 given.map(({ property, value }) => [property.id, value]),
               );

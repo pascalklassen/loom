@@ -341,6 +341,12 @@ function PageChange({
               In <span className="text-foreground">{change.in}</span>
             </p>
           )}
+          {change.template && <p className={quiet}>A Template</p>}
+          {change.from !== undefined && (
+            <p className={quiet}>
+              From the Template <span className="text-foreground">{change.from}</span>
+            </p>
+          )}
           {change.properties && change.properties.length > 0 && (
             <p className={quiet}>
               Properties:{" "}

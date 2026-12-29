@@ -252,7 +252,7 @@ function settingsIn(
   const filters = () =>
     of("filters")?.map((each) => {
       if (!("skipped" in each)) {
-        return conditionGiven(properties, each, { inPage: true, had, refuseUnseen });
+        return conditionGiven(setup, each, { inPage: true, had, refuseUnseen });
       }
       const there = like?.view.filters.find((one) => isDeepStrictEqual(one, each.skipped));
       if (there) return there;

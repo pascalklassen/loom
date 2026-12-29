@@ -108,22 +108,69 @@ export function newCondition(property: Property, inPage = false): ViewCondition 
   };
 }
 
-const noProperty = "There's no such Property in this Database any more.";
+/**
+ * What is wrong with a setting of a View. Whoever tells it has words of its own; the rules
+ * are here alone.
+ */
+export type ViewFault =
+  /** There is no such Property, it asks for this Page where there is none, or it sorts by one twice. */
+  | { is: "gone" | "this-page" | "twice"; property?: undefined }
+  /** A Formula that doesn't work now, by which it would filter or sort. */
+  | { is: "broken"; in: "filters" | "sorts"; property: Property }
+  /** `tests` are what can be asked of it. */
+  | { is: "test"; property: Property; tests: readonly ConditionTest[] }
+  /** It has no such value, or it sorts by Pages, or its board would have no columns from it. */
+  | { is: "value" | "pages" | "columns"; property: Property };
 
-/** Why a condition can't be asked of a Property, whether or not that is still there; null when it can. */
-export function conditionTrouble(
+function conditionFault(
   property: Property | undefined,
   { test, value }: Pick<ViewCondition, "test" | "value">,
-): string | null {
-  if (!property) return noProperty;
-  if (!testsInPage(shownType(property)).includes(test)) {
-    return `That can't be asked of ${property.name}.`;
-  }
+  inPage: boolean,
+): ViewFault | null {
+  if (!inPage && test === "this-page") return { is: "this-page" };
+  if (!property) return { is: "gone" };
+  const type = shownType(property);
+  if (type === "formula") return { is: "broken", in: "filters", property };
+  const tests = inPage ? testsInPage(type) : testsFor[type];
+  if (!tests.includes(test)) return { is: "test", property, tests };
   if (!asksForValue(test)) return null;
   const known = isPart(value)
     ? property.type === "status"
     : property.options?.some(({ id }) => id === value);
-  return known ? null : `${property.name} has no such value any more.`;
+  return known ? null : { is: "value", property };
+}
+
+function faultInWords(fault: ViewFault): string {
+  const name = fault.property?.name ?? "";
+  switch (fault.is) {
+    case "gone":
+      return "There's no such Property in this Database any more.";
+    case "this-page":
+      return "Only a View in a Page's text can ask for this Page.";
+    case "twice":
+      return "A View sorts by a Property only once.";
+    case "broken":
+      return fault.in === "sorts"
+        ? `Rows can't be sorted by ${name}, which doesn't work now.`
+        : `${name} doesn't work now, so nothing can be asked of it.`;
+    case "test":
+      return `That can't be asked of ${name}.`;
+    case "value":
+      return `${name} has no such value any more.`;
+    case "pages":
+      return `Rows can't be sorted by ${name}, which holds Pages.`;
+    case "columns":
+      return `A board's columns come from a Status or a Choice, not from ${name}.`;
+  }
+}
+
+/** Why a condition can't be asked of a Property, whether or not that is still there; null when it can. */
+export function conditionTrouble(
+  property: Property | undefined,
+  asked: Pick<ViewCondition, "test" | "value">,
+): string | null {
+  const fault = conditionFault(property, asked, true);
+  return fault && faultInWords(fault);
 }
 
 /** Why a condition or a sorting counts for nothing now, as it stands after the name; null when it counts. */
@@ -211,7 +258,17 @@ function fitsIn({ setup, view, ...at }: Omit<Viewed, "valuesOf">): (values: RowV
 
 /** Of Pages there may be several, whose titles say nothing about the row; a Formula has to work. */
 export const isSortable = (property: Pick<Property, "type"> & Gives): boolean =>
-  !["pages", "formula"].includes(shownType(property));
+  unsorted[shownType(property)] === undefined;
+const unsorted: Partial<Record<PropertyType, "pages" | "broken">> = {
+  pages: "pages",
+  formula: "broken",
+};
+function sortFault(property: Property | undefined): ViewFault | null {
+  if (!property) return { is: "gone" };
+  const is = unsorted[shownType(property)];
+  if (!is) return null;
+  return is === "broken" ? { is, in: "sorts", property } : { is, property };
+}
 
 /** What the two ways to sort by a Property are called: as it is, and the other way round. */
 export function sortWays(property: Pick<Property, "type"> & Gives): readonly [string, string] {
@@ -433,40 +490,45 @@ export function viewPlaced(setup: Views, id: string, before: string | null): Map
 const isKept = <Asked extends object>(all: readonly Asked[], asked: Asked) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
+type Settings = Pick<View, "filters" | "sorts"> & Partial<Pick<View, "by">>;
+
 /**
- * Why a View that is kept with its Database can't be set to this, or null. What stands in it already may stay,
- * whatever became of its Property since.
+ * What is wrong with what a View is to be set to, or null. What stands in it already may
+ * stay, whatever became of its Property since. `inPage` is for one in a Page's text.
  */
-export function viewTrouble(
+export function viewFault(
   setup: Properties,
-  was: Pick<View, "filters" | "sorts"> & Partial<Pick<View, "by">>,
-  to: Partial<Pick<View, "filters" | "sorts" | "by">>,
-): string | null {
+  was: Settings,
+  to: Partial<Settings>,
+  inPage = false,
+): ViewFault | null {
   if (to.by && to.by !== was.by) {
     const property = propertyIn(setup, to.by);
-    if (!property) return noProperty;
-    if (!makesColumns(property)) {
-      return `A board's columns come from a Status or a Choice, not from ${property.name}.`;
-    }
+    if (!property) return { is: "gone" };
+    if (!makesColumns(property)) return { is: "columns", property };
   }
   for (const condition of to.filters ?? []) {
-    if (condition.test === "this-page") {
-      return "Only a View in a Page's text can ask for this Page.";
-    }
-    if (isKept(was.filters, condition)) continue;
-    const trouble = conditionTrouble(propertyIn(setup, condition.property), condition);
-    if (trouble !== null) return trouble;
+    const fault = conditionFault(propertyIn(setup, condition.property), condition, inPage);
+    // A View without a Page never had that.
+    if (fault && (fault.is === "this-page" || !isKept(was.filters, condition))) return fault;
   }
   const sorted = (to.sorts ?? []).map(({ property }) => property);
-  if (new Set(sorted).size < sorted.length) return "A View sorts by a Property only once.";
+  if (new Set(sorted).size < sorted.length) return { is: "twice" };
   for (const sort of to.sorts ?? []) {
-    if (isKept(was.sorts, sort)) continue;
-    const property = propertyIn(setup, sort.property);
-    if (!property) return noProperty;
-    if (!isSortable(property))
-      return `Rows can't be sorted by ${property.name}, which holds Pages.`;
+    const fault = sortFault(propertyIn(setup, sort.property));
+    if (fault && !isKept(was.sorts, sort)) return fault;
   }
   return null;
+}
+
+/** Why a View that is kept with its Database can't be set to this, in a sentence, or null. */
+export function viewTrouble(
+  setup: Properties,
+  was: Settings,
+  to: Partial<Settings>,
+): string | null {
+  const fault = viewFault(setup, was, to);
+  return fault && faultInWords(fault);
 }
 
 /** "Status is not any under Done", for a condition that counts or not. */

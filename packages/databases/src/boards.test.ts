@@ -92,6 +92,13 @@ describe("a board has a column for each value", () => {
     // A value that was deleted is none.
     expect(columns({ a: { size: "Huge" } })[0]).toBe("none a");
   });
+  test("but no Task is without a status, also before its values are known", () => {
+    expect(columns({ a: { status: "Done" }, b: {} }, status)).toEqual([
+      "Waiting b",
+      "Doing",
+      "Done a",
+    ]);
+  });
   test("and that one also while a new row is made in it", () => {
     expect(columns({}, size, true)[0]).toBe("none");
   });

@@ -1,4 +1,5 @@
 import type { Property, View } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import {
   body,
@@ -12,7 +13,10 @@ import {
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
+import { orpc } from "../rpc/client.ts";
+import { databaseQuery, withDelta } from "./database-query.ts";
 import {
+  databasePage,
   jobs,
   optionIn,
   picked,
@@ -198,6 +202,48 @@ export const DroppedOnAFoldedColumn = meta.story({
     await canvas.findByRole("button", { name: "Done 3 rows" });
     await expect(viewNow(loaded).folded).toEqual([idOf(state, "Done")]);
     await waitFor(() => expect(valueOf(loaded, fence, state)).toBe(idOf(state, "Done")));
+  },
+});
+
+/** A drop that is refused goes back whole: the card's value and its place. */
+export const DropRefused = meta.story({
+  ...onBoard(),
+  play: async ({ canvas, loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    queryClient.setMutationDefaults(orpc.database.setValues.mutationKey(), {
+      mutationFn: async () => Promise.reject(new Error("There's no such row any more.")),
+    });
+    const notStarted = await column(canvas, "Not started");
+    const before = cardsIn(canvas, "Not started");
+    const card = cardOf(canvas, "Plan the beds");
+    const drag = dragging(card, cardOf(canvas, "Prune the apple trees"), { y: 3 });
+    await drag.over();
+    drag.drop();
+    const trouble = await body().findByText("Couldn't change State of “Plan the beds”");
+    await waitFor(() => expect(trouble).toBeVisible());
+    await waitFor(() => expect(cardsIn(canvas, "Not started")).toEqual(before));
+    await expect(notStarted).not.toHaveClass("bg-chosen");
+  },
+});
+
+/** Another window moves the card that is dragged here: this board lets go of it. */
+export const MovedElsewhereWhileDragged = meta.story({
+  ...onBoard(),
+  play: async ({ canvas, loaded }) => {
+    const done = await column(canvas, "Done");
+    const drag = dragging(cardOf(canvas, "Mend the fence"), done, { y: 50 });
+    await drag.over();
+    await waitFor(() => expect(done).toHaveClass("bg-chosen"));
+    const values = { ...fence.values, [state.id]: idOf(state, "Waiting for parts") };
+    (loaded.queryClient as QueryClient).setQueryData(
+      databaseQuery(databasePage.id).queryKey,
+      (now) => now && withDelta(now, { rows: [{ page: fence.page.id, values }] }),
+    );
+    await waitFor(() => expect(cardsIn(canvas, "Waiting for parts")).toContain("Mend the fence"));
+    // What was dragged is gone from there, and so its drag ends without a word.
+    document.body.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    await waitFor(() => expect(done).not.toHaveClass("bg-chosen"));
+    await expect(cardOf(canvas, "Mend the fence")).not.toHaveClass("opacity-50");
   },
 });
 
@@ -546,6 +592,19 @@ export const NewOnAPhone = meta.story({
       expect(cardsIn(canvas, "Under way")).toEqual(["Oil the gate", "Mend the fence"]),
     );
     await expect(canvas.getByRole("button", { name: "Under way 2" })).toBeVisible();
+  },
+});
+
+/** Folding is for where all columns show: New here leaves one folded for the wide ones. */
+export const NewInAFoldedColumnOnAPhone = meta.story({
+  ...onBoard({ ...byState, folded: [idOf(state, "Under way")] }),
+  globals: phone,
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Under way 1" }));
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.keyboard("Oil the gate{Enter}");
+    await canvas.findByRole("button", { name: "Under way 2" });
+    await expect(viewNow(loaded).folded).toEqual([idOf(state, "Under way")]);
   },
 });
 

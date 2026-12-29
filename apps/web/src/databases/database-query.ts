@@ -162,7 +162,8 @@ export const change = (
 
 /**
  * Gives a row a value, or with null empties it. `to` puts it beside another row in the
- * same act, as a card is that is dropped in another column of a board.
+ * same act, as a card is that is dropped in another column of a board. False when that
+ * failed, which it says.
  */
 export async function setValue(
   queryClient: QueryClient,
@@ -170,7 +171,7 @@ export async function setValue(
   property: Property,
   value: StoredValue | null,
   to?: BesidePage,
-): Promise<void> {
+): Promise<boolean> {
   const values = { [property.id]: value };
   const setting = new MutationObserver(
     queryClient,
@@ -187,6 +188,7 @@ export async function setValue(
     typed ? `“${valueInWords(property, value)}” wasn't kept. ` : "",
   );
   if (!answer) putBack?.();
+  return answer !== null;
 }
 const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 

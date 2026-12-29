@@ -109,7 +109,14 @@ export function ViewFrame({
     () => rowsOf(all, { setup, view, valuesOf, today }),
     [all, setup, view, valuesOf, today],
   );
-  const { rows: listed, stayOnTop, placed, stay, staying } = useStayingRow(fitting, all, view.id);
+  const {
+    rows: listed,
+    stayOnTop,
+    placed,
+    stay,
+    letGo,
+    staying,
+  } = useStayingRow(fitting, all, view.id);
   const most = useMost(view.id, rowsAtOnce);
   const rows = listed.slice(0, most);
   const isSorted = sortsOf(setup, view).length > 0;
@@ -158,10 +165,10 @@ export function ViewFrame({
     withNone: naming?.column === noValueColumn,
     staying,
   });
-  const moves = useCardMoves({ by, columns: columns.all, isSorted, stay });
-  /** Has a new card start in this column, which folds open for it. */
+  const moves = useCardMoves({ by, columns: columns.all, isSorted, stay, letGo });
+  /** Has a new card start in this column, which folds open for it; where one shows, none is folded. */
   const startIn = (column: string, at: HTMLElement) => {
-    if (view.folded.some((id) => id === column)) {
+    if (!narrow && view.folded.some((id) => id === column)) {
       change({ folded: view.folded.filter((id) => id !== column) });
     }
     start(at, column);
@@ -174,6 +181,7 @@ export function ViewFrame({
       label: layoutNames[layout],
       picked: layout === view.layout,
       run: () => {
+        if (layout === view.layout) return;
         const first = columnProperties(setup)[0]?.id ?? view.by;
         change(layout === "board" ? { layout, by: from.by?.id ?? first } : { layout });
       },

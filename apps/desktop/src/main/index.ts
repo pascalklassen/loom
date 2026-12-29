@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, session, shell } from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
-import { mayNavigate, opensExternally } from "./navigation.ts";
+import { mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { installShellUi } from "./shell-ui.ts";
 import { inTrayFlag, startAtSignIn } from "./start-at-sign-in.ts";
@@ -223,8 +223,19 @@ function createWindow(origin: () => string): BrowserWindow {
     if (!mayNavigate(url, origin())) event.preventDefault();
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
+    if (opensInLoom(url, origin())) {
+      // Without the preload, and `plugins` is what shows a PDF.
+      const webPreferences = { contextIsolation: true, sandbox: true, plugins: true };
+      return { action: "allow", overrideBrowserWindowOptions: { webPreferences } };
+    }
     if (opensExternally(url)) void shell.openExternal(url);
     return { action: "deny" };
+  });
+  window.webContents.on("did-create-window", ({ webContents }) => {
+    webContents.on("will-navigate", (event, url) => {
+      if (!opensInLoom(url, origin())) event.preventDefault();
+    });
+    webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   });
   return window;
 }

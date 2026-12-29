@@ -64,7 +64,7 @@ test("Claude finds a Page by its words, and reads it", async () => {
   );
 
   const nothing = await chat.calls("find", { words: "marzipan" });
-  expect(nothing).toMatchObject({ isError: false, pages: [] });
+  expect(nothing).toMatchObject({ isError: false, pages: [], found: 0 });
 });
 
 test("Find matches and orders as Search does, but knows no chats and nothing in the Trash", async () => {
@@ -106,9 +106,11 @@ test("Find comes in parts of twenty, and says how to go on", async () => {
   const chat = await AgentChat.start(loom, projectId);
   const first = await chat.calls("find", { words: "lantern" });
   expect(first.pages).toHaveLength(20);
+  expect(first.found).toBe(23);
   expect(first.text).toContain("3 more: call find again with after: 20.");
   const rest = await chat.calls("find", { words: "lantern", after: 20 });
   expect(rest.pages).toHaveLength(3);
+  expect(rest.found).toBe(23);
   expect(rest.text).not.toContain("more:");
   const all = [...first.pages!, ...rest.pages!].map(({ title }) => title);
   expect(new Set(all).size).toBe(23);
@@ -182,6 +184,13 @@ const table = (...rows: Block[][]): Block => ({
 test("Read gives every kind of block as Markdown", async () => {
   const projectId = await project("Blocks");
   const fence = await writtenPage(loom, { projectId }, "Fence");
+  const photo = {
+    id: "a".repeat(64),
+    name: "beans.jpg",
+    size: 1_240_000,
+    width: 1600,
+    height: 1200,
+  };
   const blocks: Block[] = [
     { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Beds" }] },
     line("First line"),
@@ -241,6 +250,12 @@ test("Read gives every kind of block as Markdown", async () => {
       [cell("Squash")],
     ),
     table([cell("No headings", { colspan: 2 })], [cell("a"), cell("")]),
+    {
+      type: "picture",
+      attrs: { ...photo, shown: "medium", caption: "The beans [along the fence]" },
+    },
+    { type: "picture", attrs: { ...photo, name: "IMG 4711.jpg" } },
+    { type: "file", attrs: { id: "b".repeat(64), name: "Seed order.pdf", size: 348_000 } },
   ];
   // A new kind belongs in here, or an agent may never see it.
   const written = JSON.stringify({ type: "doc", content: blocks });
@@ -296,6 +311,12 @@ See [the seeds](https://example.com/seeds_\\(old\\)).
 | --- | --- |
 | No headings |  |
 | a |  |
+
+![The beans \\[along the fence\\]](/attachments/${"a".repeat(64)}/beans.jpg "1600×1200, medium, 1240000 bytes")
+
+![IMG 4711.jpg](/attachments/${"a".repeat(64)}/IMG%204711.jpg "1600×1200, full, 1240000 bytes")
+
+[Seed order.pdf](/attachments/${"b".repeat(64)}/Seed%20order.pdf "348000 bytes")
 `,
   );
   const empty = await writtenPage(loom, { projectId, parentId: page.id }, "");

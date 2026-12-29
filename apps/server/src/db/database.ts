@@ -72,6 +72,8 @@ export class Database {
   readonly fileVersion: number;
   readonly #db: DatabaseSync;
   #writes = 0;
+  /** What to call once the write under way has worked. */
+  #afterwards: (() => void)[] = [];
 
   constructor(path: string, db: DatabaseSync, mode: DatabaseMode, fileVersion: number) {
     this.path = path;
@@ -106,21 +108,41 @@ export class Database {
   }
 
   /**
-   * Runs `fn` in one write transaction. Throws `ReadOnlyDatabaseError` without
-   * calling `fn` when this build must not write.
+   * Runs `fn` in one write transaction. Called inside another it is part of that
+   * one: when it throws, only what it did itself is taken back, and when the
+   * outer one throws, all of it. Throws `ReadOnlyDatabaseError` without calling
+   * `fn` when this build must not write.
    */
   write<T>(fn: (tx: WriteTransaction) => T): T {
     if (this.readOnly) throw new ReadOnlyDatabaseError(this.path);
     this.#writes += 1;
-    return transaction(this.#db, () =>
-      fn({
-        run: (sql, ...params) => {
-          this.#db.prepare(sql).run(...params);
-        },
-        all: (sql, ...params) => this.all(sql, ...params),
-        get: (sql, ...params) => this.get(sql, ...params),
-      }),
-    );
+    const before = this.#afterwards.length;
+    let result: T;
+    try {
+      result = transaction(this.#db, () =>
+        fn({
+          run: (sql, ...params) => {
+            this.#db.prepare(sql).run(...params);
+          },
+          all: (sql, ...params) => this.all(sql, ...params),
+          get: (sql, ...params) => this.get(sql, ...params),
+        }),
+      );
+    } catch (error) {
+      this.#afterwards.length = before;
+      throw error;
+    }
+    if (!this.#db.isTransaction) for (const tell of this.#afterwards.splice(0)) tell();
+    return result;
+  }
+
+  /**
+   * Calls `tell` once what was written is there for good: now, or when the write
+   * that is under way has worked. Not at all when that is taken back.
+   */
+  afterWrite(tell: () => void): void {
+    if (this.#db.isTransaction) this.#afterwards.push(tell);
+    else tell();
   }
 
   close(): void {
@@ -236,13 +258,16 @@ function writeWriteFloor(db: DatabaseSync, floor: number): void {
 }
 
 function transaction<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec("BEGIN IMMEDIATE");
+  const [begin, commit, rollback] = db.isTransaction
+    ? ["SAVEPOINT part", "RELEASE part", "ROLLBACK TO part; RELEASE part"]
+    : ["BEGIN IMMEDIATE", "COMMIT", "ROLLBACK"];
+  db.exec(begin);
   try {
     const result = fn();
-    db.exec("COMMIT");
+    db.exec(commit);
     return result;
   } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec(rollback);
     throw error;
   }
 }

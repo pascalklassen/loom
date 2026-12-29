@@ -7,7 +7,7 @@ import type { MiddlewareHandler } from "hono";
 
 /** Starts at `default-src 'self'`. */
 export const contentSecurityPolicy =
-  "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
+  "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
 
 export const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();

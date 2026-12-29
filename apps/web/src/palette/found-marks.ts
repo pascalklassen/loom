@@ -3,7 +3,7 @@
 // React notices. The look is `::highlight(found)` in globals.css. A browser without
 // them (Firefox before 140) still goes to the passage.
 
-import { passageIn } from "@loom/contract";
+import { fold, passageIn } from "@loom/contract";
 
 /** What an element says, a line for each block in it, and the way back to where it stands. */
 export function drawnText(root: Element): {
@@ -70,7 +70,9 @@ const name = "found";
 export function markPassage(root: Element, words: readonly string[]): (() => void) | null {
   const { text, range } = drawnText(root);
   const passage = passageIn([text], words);
-  if (!passage) return null;
+  // A line with only some of the words is no match when a picture has all of them.
+  const toPicture = passage && hasAll(passage.line, words) ? null : showNamed(root, words);
+  if (toPicture || !passage) return toPicture;
   const { start, marks, from } = passage;
   bringIntoSight(range(start + from, start + from + 1));
   if (!("highlights" in CSS)) return () => {};
@@ -93,9 +95,25 @@ export function markPassage(root: Element, words: readonly string[]): (() => voi
   return clear;
 }
 
+const hasAll = (text: string, words: readonly string[]): boolean => {
+  const folded = fold(text);
+  return words.every((word) => folded.includes(word));
+};
+
+/** A picture's name isn't drawn, so the picture itself is brought into sight. */
+function showNamed(root: Element, words: readonly string[]): (() => void) | null {
+  const named = [...root.querySelectorAll<HTMLElement>("[data-name]")];
+  const found = named.find(({ dataset }) => hasAll(dataset["name"]!, words));
+  if (!found) return null;
+  const range = document.createRange();
+  range.selectNodeContents(found);
+  bringIntoSight(range);
+  return () => {};
+}
+
 /** Scrolls what the range is in, so that it stands a third down from its top. */
 function bringIntoSight(range: Range): void {
-  let scroller = range.startContainer.parentElement;
+  let scroller: Element | null = range.startContainer.parentElement;
   while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
     scroller = scroller.parentElement;
   }

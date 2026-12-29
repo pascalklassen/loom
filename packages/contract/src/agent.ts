@@ -181,6 +181,8 @@ export const agentEvent = z.discriminatedUnion("type", [
     edits: z.array(toolEdit).optional(),
     /** The Pages a tool of Loom's own found, read or changed, in its order; empty when it found none. */
     pages: z.array(toolPage).optional(),
+    /** How many Pages a search found in all; `pages` has at most a part of them at once. */
+    found: z.int().nonnegative().optional(),
   }),
   /** The Session waits for the person. */
   z.object({ type: z.literal("waiting"), waitingPoint }),

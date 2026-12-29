@@ -444,6 +444,7 @@ test("Markdown a Page has no block for keeps its words, and lines that only look
   for (const words of ["const a = 1;", "one", "two", "odd_name"]) expect(said).toContain(words);
 });
 
+const anAttachment = `/attachments/${"ab".repeat(32)}`;
 /** Every kind of block, look and link as Read shows it, each with "words" in it that a change can name. */
 const everyKind = (page: string) => `# Large words
 
@@ -457,6 +458,7 @@ Linking words to [Tide \\[1\\] \\*high\\*](${page}), **bold words [Tide \\[1\\] 
 
 - Bullet words
   - Inner words
+    ![inner.jpg](${anAttachment}/inner.jpg "1600×1200, small, 1240000 bytes")
     \`\`\`
     inner code
     \`\`\`
@@ -501,6 +503,12 @@ const code = "words \\ & <br> | *";
 | Unheaded words | b |
 
 >🎉 words, and still a quote
+
+![Pictured words \\[in July\\]](${anAttachment}/IMG%20%281%29.jpg "3×4, medium, 1240000 bytes")
+
+![IMG_4711.jpg](${anAttachment}/IMG_4711.jpg "1600×1200, full, 0 bytes")
+
+[Seed order.pdf](${anAttachment}/Seed%20order.pdf "348211 bytes")
 
 The address https://example.com/a\\_b alone`;
 
@@ -687,6 +695,35 @@ test("a link Claude writes leads where a link in a Page may, and any other keeps
     [["[Page](/pages/1)"]],
     [["https://example.com"]],
   ]);
+});
+
+test("a picture or a file Claude writes is one only as a whole line that Read gave, and else its words", async () => {
+  const projectId = await project("Prints");
+  const chat = await AgentChat.start(loom, projectId);
+  const blocksOf = async (text: string) => {
+    const [made] = (await did(chat, "create", { pages: [{ title: "Prints", text }] })).pages!;
+    return (await open(made!.id)).state.doc.children.map(({ type, attrs, textContent }) =>
+      attrs["name"] ? `${type.name}: ${attrs["name"]}` : textContent,
+    );
+  };
+  const quay = `![Quay](${anAttachment}/quay.jpg "4×3, small, 9 bytes")`;
+  expect(await blocksOf(`The quay:\n${quay}\nAt noon.`)).toEqual([
+    "The quay:",
+    "picture: quay.jpg",
+    "At noon.",
+  ]);
+  // A quote holds lines alone.
+  expect(await blocksOf(`> ${quay}`)).toEqual(["Quayquay.jpg"]);
+  for (const words of [
+    `See ${quay}`,
+    `![Quay](${anAttachment}/quay.jpg)`,
+    `![Quay](${anAttachment}/quay.jpg "4×0, small, 9 bytes")`,
+    `![Quay](${anAttachment}/%E0%A4%A.jpg "4×3, small, 9 bytes")`,
+    '![Quay](https://example.com/quay.jpg "4×3, small, 9 bytes")',
+    `[Plan](/attachments/12/plan.pdf "9 bytes")`,
+  ]) {
+    expect(await blocksOf(words)).toEqual([words]);
+  }
 });
 
 const cell = (words: string, colspan: number): Block => ({

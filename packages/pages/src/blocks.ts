@@ -17,6 +17,7 @@ import { BulletList, ListItem, OrderedList, TaskItem, TaskList } from "@tiptap/e
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { Strike } from "@tiptap/extension-strike";
 import { Text } from "@tiptap/extension-text";
+import { attachmentBlocks } from "./attachment-blocks.ts";
 import { PageLink } from "./page-link.ts";
 import { tableBlocks } from "./table-blocks.ts";
 import { webAddress } from "./web-address.ts";
@@ -195,6 +196,7 @@ export const pageBlocks: Extensions = [
   Callout,
   CodeBlock,
   ...tableBlocks,
+  ...attachmentBlocks,
   HorizontalRule,
   BulletList,
   OrderedList,

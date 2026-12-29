@@ -1,0 +1,159 @@
+// Pictures and files for the stories, and a server for them that lives in the story.
+
+import {
+  attachmentUrl,
+  imageTypeOf,
+  type AttachmentArrival,
+  type AttachmentState,
+} from "@loom/contract";
+import type { FileAttrs, PageDoc, PictureAttrs } from "@loom/pages";
+import type { AttachmentServer } from "./attachment-server.ts";
+import samplePhoto from "./sample-photo.svg";
+import { useSending } from "./sending.ts";
+
+type Block = NonNullable<PageDoc["content"]>[number];
+
+/** An id for a story's Attachment, from any number. */
+export const sampleId = (number: number): string => number.toString(16).padStart(64, "0");
+
+export const picture = (number: number, name: string, more: Partial<PictureAttrs> = {}): Block => ({
+  type: "picture",
+  attrs: {
+    id: sampleId(number),
+    name,
+    size: 1_240_000,
+    width: 1600,
+    height: 1200,
+    shown: "full",
+    caption: "",
+    ...more,
+  },
+});
+export const file = (number: number, name: string, size = 348_000): Block => ({
+  type: "file",
+  attrs: { id: sampleId(number), name, size } satisfies FileAttrs,
+});
+
+/** Has everything it is asked for, but for what the story says of `states`. */
+export class SampleAttachmentServer implements AttachmentServer {
+  /** How it stands with these; any other is here. */
+  readonly stands = new Map<string, AttachmentState>();
+  /** What has arrived, whole. */
+  readonly arrived = new Map<string, Blob>();
+  readonly #parts = new Map<string, Blob>();
+  /** As if the connection were lost: nothing arrives. */
+  isGone = false;
+
+  states = async (ids: string[]) =>
+    ids.map((id) => ({ id, state: this.stands.get(id) ?? ("here" as const) }));
+
+  begin = async (id: string, size: number): Promise<AttachmentArrival> => {
+    if (this.isGone) throw new Error("Failed to fetch");
+    return { have: this.#parts.get(id)?.size ?? 0, here: size === 0 };
+  };
+
+  send = async (id: string, size: number, at: number, part: Blob): Promise<AttachmentArrival> => {
+    if (this.isGone) throw new Error("Failed to fetch");
+    const before = this.#parts.get(id) ?? new Blob();
+    if (at !== before.size) return { have: before.size, here: false };
+    const now = new Blob([before, part]);
+    this.#parts.set(id, now);
+    if (now.size < size) return { have: now.size, here: false };
+    this.arrived.set(id, now);
+    return { have: size, here: true };
+  };
+
+  url = (id: string, name: string, options?: { save?: boolean }): string => {
+    const arrived = this.arrived.get(id);
+    if (!imageTypeOf(name) || options?.save) return attachmentUrl(id, name, options);
+    return arrived ? URL.createObjectURL(arrived) : samplePhoto;
+  };
+}
+
+/** Leaves this device in the middle of sending one: `share` of it has arrived. */
+export function halfSent(number: number, share: number, waits = false): void {
+  const sent = Math.round(share * 1000);
+  const sending = { url: samplePhoto, file: new Blob(["x".repeat(1000)]), sent, waits };
+  useSending.setState(({ files }) => ({ files: { ...files, [sampleId(number)]: sending } }));
+}
+
+/** The colours of the test photo's corners, as it is held upright: from the top left, clockwise. */
+export const photoCorners = ["red", "green", "blue", "yellow"] as const;
+
+/**
+ * A photo as a phone makes it: 4000 × 3000 pixels, lying on its side, with a note to
+ * turn it by a quarter, and with the place it was taken.
+ */
+export async function phonePhoto(name: string, long = 4000): Promise<File> {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [long, long * 0.75];
+  const context = canvas.getContext("2d")!;
+  const { width, height } = canvas;
+  const light = context.createLinearGradient(0, 0, width, height);
+  light.addColorStop(0, "#8fb9dd");
+  light.addColorStop(1, "#4c3524");
+  context.fillStyle = light;
+  context.fillRect(0, 0, width, height);
+  // Leaves, so that it weighs what a photo does.
+  for (let leaf = 0; leaf < 1500; leaf += 1) {
+    const [x, y] = [(leaf * 7919) % width, (leaf * 6101) % height];
+    context.fillStyle = `hsl(${80 + (leaf % 60)} 45% ${25 + (leaf % 40)}%)`;
+    context.fillRect(x, y, 19 + (leaf % 43), 15 + (leaf % 61));
+  }
+  // Turned by a quarter to the right, the bottom left corner comes to the top left.
+  const [topLeft, topRight, bottomRight, bottomLeft] = photoCorners;
+  const side = height / 4;
+  for (const [colour, x, y] of [
+    [topLeft, 0, height - side],
+    [topRight, 0, 0],
+    [bottomRight, width - side, 0],
+    [bottomLeft, width - side, height - side],
+  ] as const) {
+    context.fillStyle = colour;
+    context.fillRect(x, y, side, side);
+  }
+  const drawn = await new Promise<Blob>((resolve) =>
+    canvas.toBlob((blob) => resolve(blob!), "image/jpeg", 0.92),
+  );
+  const bytes = new Uint8Array(await drawn.arrayBuffer());
+  // After the two bytes every JPEG begins with.
+  return new File([bytes.slice(0, 2), exif(), bytes.slice(2)], name, { type: "image/jpeg" });
+}
+
+/** The part of a JPEG that says how it was held (6: a quarter to the right) and where: 52.5° N, 13.4° E. */
+function exif(): Uint8Array<ArrayBuffer> {
+  const tiff = new DataView(new ArrayBuffer(140));
+  let at = 0;
+  const short = (value: number) => (tiff.setUint16(at, value), (at += 2));
+  const long = (value: number) => (tiff.setUint32(at, value), (at += 4));
+  const entry = (tag: number, type: number, count: number, value: () => void) => {
+    const end = at + 12;
+    short(tag);
+    short(type);
+    long(count);
+    value();
+    at = end;
+  };
+  const letters = (text: string) => () => {
+    for (const letter of text) tiff.setUint8(at++, letter.charCodeAt(0));
+  };
+  short(0x4d4d);
+  short(42);
+  long(8);
+  const place = 38;
+  short(2);
+  entry(0x0112, 3, 1, () => short(6));
+  entry(0x8825, 4, 1, () => long(place));
+  long(0);
+  at = place;
+  short(4);
+  entry(1, 2, 2, letters("N"));
+  entry(2, 5, 3, () => long(92));
+  entry(3, 2, 2, letters("E"));
+  entry(4, 5, 3, () => long(116));
+  long(0);
+  at = 92;
+  for (const part of [52, 1, 30, 1, 0, 1, 13, 1, 24, 1, 0, 1]) long(part);
+  const head = [0xff, 0xe1, 0, 2 + 6 + tiff.byteLength, ...new TextEncoder().encode("Exif\0\0")];
+  return new Uint8Array([...head, ...new Uint8Array(tiff.buffer)]);
+}

@@ -363,7 +363,7 @@ export function remove(tr: Transaction, blocks: Held): void {
 }
 
 /** Whether nothing is written in the block yet, and any kind can still come of it. */
-const isBare = (block: Node): boolean =>
+export const isBare = (block: Node): boolean =>
   hasLines(block) && !block.type.spec.code && block.textContent === "" && block.childCount <= 1;
 
 /** Puts the caret in a new line below the block at `at`; one without words is used as it is. */

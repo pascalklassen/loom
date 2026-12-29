@@ -17,6 +17,7 @@ import { cellAround } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { editorKeys } from "../keyboard/chords.ts";
 import { kindKeys } from "../keyboard/text-keys.ts";
+import { pickFiles } from "./adding-files.ts";
 import { kindsFor, turnsInto, type BlockKind } from "./block-kinds.ts";
 import {
   addBelow,
@@ -51,7 +52,8 @@ export interface Adding {
 /** The block the grip holds, for its menu or in a drag. */
 export interface Gripped {
   at: number;
-  by: "menu" | "drag";
+  /** `corner` is the button on a picture or a file itself, `caption` a caption being written. */
+  by: "menu" | "drag" | "corner" | "caption";
 }
 
 interface Editing {
@@ -132,13 +134,10 @@ export function pick(view: EditorView, kind: BlockKind): void {
   const adding = addingIn(view.state);
   if (!adding) return;
   tr.delete(adding.from, adding.to);
-  change(tr, held(tr)!, kind);
+  if ("make" in kind) turnInto(tr, held(tr)!, kind.make);
+  else if ("put" in kind) put(tr, held(tr)!, kind.put(tr.doc.type.schema));
   view.dispatch(set(closeHistory(tr), { adding: null }).scrollIntoView());
-}
-
-function change(tr: Transaction, blocks: { from: number; to: number }, kind: BlockKind): void {
-  if ("make" in kind) turnInto(tr, blocks, kind.make);
-  else put(tr, blocks, kind.put(tr.doc.type.schema));
+  if ("accept" in kind) pickFiles(view, kind.accept);
 }
 
 /** A new line below the block at `at`, with the list open on it. */
@@ -187,7 +186,9 @@ export function closeMenu(view: EditorView): void {
   const { tr } = view.state;
   const { selection } = tr;
   if (selection instanceof MarkedBlocks && isOne(selection)) unmark(tr);
-  view.dispatch(set(tr, { gripped: null }));
+  // What the menu was left for goes on.
+  const stays = grippedIn(view.state)?.by === "caption";
+  view.dispatch(stays ? tr : set(tr, { gripped: null }));
 }
 
 /** Does something to the blocks the grip holds, as a step of its own to take back. */

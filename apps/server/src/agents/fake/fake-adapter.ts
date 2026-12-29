@@ -296,16 +296,16 @@ class FakeSession implements AgentSession {
     const {
       isError,
       text: output,
-      pages,
+      ...about
     } = tool
       ? await callTool(tool, input)
-      : { isError: true, text: `No such tool available: ${id}`, pages: undefined };
+      : { isError: true, text: `No such tool available: ${id}` };
     this.#emit({
       type: "tool-result",
       toolCallId,
       isError,
       output,
-      ...(pages ? { pages } : {}),
+      ...about,
     });
   }
 

@@ -35,7 +35,12 @@ export function findTool({
       const { shown, ...answered } =
         words.trim() === ""
           ? listed({ seen, pages, parent, after }, places())
-          : found({ seen, linked: sight.linked(), pages, parent, after }, words, search, places());
+          : matched(
+              { seen, linked: sight.linked(), pages, parent, after },
+              words,
+              search,
+              places(),
+            );
       for (const page of shown) known.saw(page);
       return { ...answered, pages: shown.map(toolPage) };
     },
@@ -56,12 +61,14 @@ interface LookedThrough {
 interface Looked {
   text: string;
   shown: readonly Page[];
+  /** How many there are in all. */
+  found: number;
 }
 
 const toolPage = (page: Page): ToolPage => ({ id: page.id, title: pageTitle(page) });
 const count = (pages: number) => (pages === 1 ? "1 Page" : `${pages} Pages`);
 
-function found(
+function matched(
   {
     seen,
     linked,
@@ -79,7 +86,7 @@ function found(
   const results = search.findPages(words, pages, linked);
   if (results.length === 0) {
     const where = parent ? "inside that Page" : "of those this chat sees";
-    return { text: `No Page ${where} has all of these words.`, shown: [] };
+    return { text: `No Page ${where} has all of these words.`, shown: [], found: 0 };
   }
   const shown = results.slice(after, after + resultsAtOnce);
   const lines = shown.map(({ page, passage }) => {
@@ -87,9 +94,9 @@ function found(
     const around = passage();
     return around === null ? line : `${line}\n  ${around}`;
   });
-  return answer(`${count(results.length)}, the best match first.`, lines, {
+  return answer("the best match first", lines, {
+    found: results.length,
     pages: shown.map(({ page }) => page),
-    left: results.length - after - shown.length,
     next: after + shown.length,
   });
 }
@@ -115,27 +122,29 @@ function listed({ pages, parent, after }: LookedThrough, places: Places): Looked
     return {
       text: parent ? "There are no Pages inside that one." : "This chat sees no Pages yet.",
       shown: [],
+      found: 0,
     };
   }
   const shown = lines.slice(after, after + listedAtOnce);
   return answer(
-    `${count(lines.length)}, as they are arranged.`,
+    "as they are arranged",
     shown.map(({ line }) => line),
     {
+      found: lines.length,
       pages: shown.map(({ page }) => page),
-      left: lines.length - after - shown.length,
       next: after + shown.length,
     },
   );
 }
 
 function answer(
-  head: string,
+  order: string,
   lines: readonly string[],
-  { pages, left, next }: { pages: readonly Page[]; left: number; next: number },
+  { pages, found, next }: { pages: readonly Page[]; found: number; next: number },
 ): Looked {
-  const text = [head];
+  const left = found - next;
+  const text = [`${count(found)}, ${order}.`];
   if (lines.length > 0) text.push(asContent(lines.join("\n")));
   if (left > 0) text.push(`${left} more: call find again with after: ${next}.`);
-  return { text: text.join("\n"), shown: pages };
+  return { text: text.join("\n"), shown: pages, found };
 }

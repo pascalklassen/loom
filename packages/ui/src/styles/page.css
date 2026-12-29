@@ -203,6 +203,246 @@
   box-decoration-break: clone;
 }
 
+/*
+ * -- a picture, and a file (picture-view.tsx, attached-file-view.tsx). A picture is
+ * never drawn larger than it is; its frame has its shape before it is there.
+ */
+.page-text figure {
+  position: relative;
+  width: min(var(--own-width), 100% * var(--share));
+  max-width: 100%;
+}
+.page-text .picture-frame {
+  position: relative;
+  border-radius: var(--radius-lg);
+}
+.page-text .picture-frame > button {
+  display: block;
+  width: 100%;
+  border-radius: inherit;
+  outline-offset: 2px;
+  cursor: zoom-in;
+}
+.page-text .picture-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: inherit;
+  background-color: var(--card);
+}
+/* It says what is missing, so it is never narrower than its words need. */
+.page-text figure:has(.picture-gone) {
+  width: max(min(var(--own-width), 100% * var(--share)), min(16rem, 100%));
+}
+.page-text .picture-gone {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  min-height: 9rem;
+  padding: 1rem;
+  background-color: var(--card);
+  color: var(--muted-foreground);
+  font-size: var(--text-row);
+  line-height: var(--text-row--line-height);
+  text-align: center;
+}
+.page-text .picture-gone svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.page-text .unsent-tag {
+  position: absolute;
+  inset: auto auto 0.5rem 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  font-size: var(--text-row);
+  line-height: var(--text-row--line-height);
+}
+.page-text .unsent-tag svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.page-text [data-edge] {
+  position: absolute;
+  inset-block: 0;
+  width: 1rem;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.page-text [data-edge="left"] {
+  left: 0;
+}
+.page-text [data-edge="right"] {
+  right: 0;
+}
+.page-text [data-edge]::after {
+  position: absolute;
+  inset-block: calc(50% - 1.25rem);
+  inset-inline: 0.375rem;
+  border-radius: 999px;
+  background-color: var(--popover);
+  box-shadow: 0 0 0 1px var(--input);
+  content: "";
+  opacity: 0;
+}
+.page-text .picture-frame:hover [data-edge]::after {
+  opacity: 1;
+}
+@variant touch {
+  .page-text [data-edge] {
+    display: none;
+  }
+}
+.page-text figcaption {
+  margin-top: 0.375rem;
+  color: var(--muted-foreground);
+  font-size: var(--text-row);
+  line-height: var(--text-row--line-height);
+}
+.page-text figcaption > button {
+  width: 100%;
+  cursor: text;
+  text-align: start;
+}
+@variant touch {
+  .page-text figcaption > button {
+    min-height: var(--thumb);
+  }
+}
+/* In a dialog, as large as the window allows. */
+.picture-large {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 7rem);
+  border-radius: var(--radius-sm);
+}
+
+.page-text .attached-file {
+  position: relative;
+}
+.page-text .file-line {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--sidebar);
+  color: var(--foreground);
+  text-decoration: none;
+}
+.page-text a.file-line:hover {
+  background-color: var(--muted);
+}
+.page-text .file-line svg {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+.page-text .file-name {
+  min-width: 0;
+}
+.page-text .file-size {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+  font-size: var(--text-row);
+  font-variant-numeric: tabular-nums;
+}
+.page-text [data-state="missing"] .file-line {
+  color: var(--muted-foreground);
+}
+
+/* How much of it has arrived, once that takes longer than a moment. */
+.page-text .sending-line {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: var(--popover);
+  box-shadow: 0 0 0 1px var(--input);
+  animation: appear 0s 1s both;
+}
+.page-text .attached-file .sending-line {
+  inset: auto 0.75rem 0.125rem;
+  height: 0.125rem;
+  box-shadow: none;
+}
+.page-text .sending-line > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--primary);
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* With a mouse the grip has its menu, so it shows for the keyboard and under touch. */
+.page-text .attachment-corner {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+}
+.page-text .attachment-corner:not(:has(:focus-visible, [data-state="open"])) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* In the middle of the line, as its sign and size are, also when a long name wraps. */
+.page-text .attached-file .attachment-corner {
+  inset-block: 0;
+  height: fit-content;
+  margin-block: auto;
+}
+@variant touch {
+  .page-text .attachment-corner:not(:has(:focus-visible, [data-state="open"])) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .page-text :is(.picture, .attached-file) .attachment-corner {
+    top: 0;
+    right: 0;
+  }
+  .page-text .file-line {
+    min-height: var(--thumb);
+    padding-inline-end: 3.25rem;
+  }
+}
+
+/* The place of files that are being made ready, and of those that are dropped. */
+.page-text .adding-files {
+  color: var(--muted-foreground);
+  font-size: var(--text-row);
+  animation: appear 0s 300ms both;
+}
+.file-landing {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 999px;
+  background-color: var(--strong);
+  pointer-events: none;
+}
+@variant sm {
+  .file-landing {
+    right: 3.5rem;
+    left: 3.5rem;
+  }
+}
+
 /* -- a link to a website */
 .page-text a {
   color: var(--link);
@@ -278,6 +518,16 @@
   border-radius: var(--radius-sm);
   background-color: var(--chosen);
   box-shadow: 0 0 0 0.125rem var(--chosen);
+}
+
+/* A fill would lie behind a picture, so a line in ink goes around it, and around a file's own fill. */
+.page-text :is(.picture, .attached-file):is([data-marked], .ProseMirror-selectednode) {
+  background-color: transparent;
+  box-shadow: none;
+}
+.page-text :is([data-marked], .ProseMirror-selectednode) :is(.picture-frame, .file-line) {
+  outline: 2px solid var(--strong);
+  outline-offset: 2px;
 }
 
 /*

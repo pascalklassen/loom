@@ -11,7 +11,7 @@ import type {
   TranscriptEntry,
   TranscriptEvent,
 } from "@loom/contract";
-import { loomToolId } from "@loom/contract";
+import { loomToolId, resultsAtOnce } from "@loom/contract";
 import { pageFormat } from "@loom/pages";
 import {
   checklist,
@@ -274,8 +274,8 @@ const waitingChatEntries: TranscriptEntry[] = (
   ] satisfies TranscriptEvent[]
 ).map((event, index) => ({ seq: index + 1, at: 0, event }));
 
-const entriesOf = (happened: TranscriptEvent[]): TranscriptEntry[] =>
-  happened.map((event, index) => ({ seq: index + 1, at: 0, event }));
+const entriesOf = (happened: TranscriptEvent[], at = 0): TranscriptEntry[] =>
+  happened.map((event, index) => ({ seq: index + 1, at, event }));
 
 const checkout = "D:\\loom-reimagined\\";
 
@@ -349,9 +349,9 @@ const smallEdits = [
   edited(`s-m${index}`, path, 8 + index * 20, "  tries: 1,\n", "  tries: 3,\n  pause: 500,\n"),
 );
 
-const asked = (text: string): TranscriptEvent[] => [
+const asked = (text: string, turn?: string): TranscriptEvent[] => [
   { type: "user-message", text },
-  { type: "turn-started" },
+  { type: "turn-started", ...(turn ? { turn } : {}) },
 ];
 const said = (blockId: string, text: string): TranscriptEvent => ({
   type: "text",
@@ -370,17 +370,26 @@ const usedLoom = (
   tool: LoomToolName,
   input: Record<string, unknown>,
   pages: ToolPage[],
+  /** What a search found in all, where it isn't these alone. */
+  found?: number,
 ): TranscriptEvent[] => [
   { type: "tool-call", toolCallId: id, name: loomToolId(tool), input },
-  { type: "tool-result", toolCallId: id, isError: false, output: "For Claude alone.", pages },
+  {
+    type: "tool-result",
+    toolCallId: id,
+    isError: false,
+    output: "For Claude alone.",
+    pages,
+    ...(found === undefined ? {} : { found }),
+  },
 ];
 
-const landing = { id: pageIds.plan, title: "Landing" };
+export const landing = { id: pageIds.plan, title: "Landing" };
 const quayWall = { id: pageIds.long, title: "The quay wall" };
 
-const boats = { id: pageIds.workspace, title: "Boats this week" };
-const oldQuay = { id: "9a000000-0000-4000-8000-0000000000b1", title: "The quay in 2019" };
-const ropes = { id: "9a000000-0000-4000-8000-0000000000b2", title: "Ropes and fenders" };
+export const boats = { id: pageIds.workspace, title: "Boats this week" };
+export const oldQuay = { id: "9a000000-0000-4000-8000-0000000000b1", title: "The quay in 2019" };
+export const ropes = { id: "9a000000-0000-4000-8000-0000000000b2", title: "Ropes and fenders" };
 
 const nowSays = (page: { id: string; title: string }, change: ToolPageChange): ToolPage => ({
   ...page,
@@ -499,6 +508,8 @@ function sampleChat(
   title: string,
   happened: TranscriptEvent[],
   record: Partial<Session> = {},
+  /** When it all happened. */
+  at = 0,
 ) {
   const session: Session = {
     ...base,
@@ -508,7 +519,7 @@ function sampleChat(
     lastTurn: { verdict: "success", at: 0 },
     ...record,
   };
-  return { session, entries: entriesOf(happened) };
+  return { session, entries: entriesOf(happened, at) };
 }
 
 const working = { state: "working", lastTurn: null } as const;
@@ -653,6 +664,34 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     said("n2", "None of your Pages says what the rope cost."),
     { type: "turn-ended", verdict: "success" },
   ]),
+  foundMany: sampleChat(
+    "c0000000-0000-4000-8000-000000000027",
+    "Which boats came in?",
+    [
+      ...asked("Which boats came in this year?"),
+      ...usedLoom(
+        "n-f4",
+        "find",
+        { words: "boats" },
+        Array.from({ length: resultsAtOnce }, (_, week) => ({
+          id: `9a000000-0000-4000-8000-0000000001${10 + week}`,
+          title: `Boats in week ${week + 1}`,
+        })),
+        34,
+      ),
+    ],
+    working,
+  ),
+  listedPages: sampleChat(
+    "c0000000-0000-4000-8000-000000000028",
+    "What do I have on the harbour?",
+    [
+      ...asked("What do I have on the harbour?"),
+      ...usedLoom("n-f5", "find", {}, [landing, boats, quayWall], 3),
+      ...usedLoom("n-f6", "find", { in: landing.id }, [boats], 1),
+    ],
+    working,
+  ),
   pageNotRead: sampleChat("c0000000-0000-4000-8000-000000000012", "Read the harbour rules", [
     ...asked("Read the harbour rules."),
     {
@@ -701,6 +740,34 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
   ),
 };
 
+/** The turn in which Claude changed the Pages below. */
+const boatsTurn = "7e000000-0000-4000-8000-000000000001";
+/** The stories' day at ten, so that it can be undone; 31 days before that, it no longer can. */
+const today = Date.UTC(2026, 11, 15, 10);
+const monthAgo = Date.UTC(2026, 10, 14, 10);
+
+const boatsPages = [
+  ...usedLoom("w-5", "edit", { edits: [{ page: landing.id }] }, [landingChanged]),
+  ...usedLoom("w-6", "create", { pages: [{ title: boats.title }] }, [boatsMade]),
+  ...usedLoom("w-7", "move", { moves: [{ page: oldQuay.id, in: landing.id }] }, [quayMoved]),
+  ...usedLoom("w-8", "delete", { pages: [ropes.id] }, [ropesDeleted]),
+];
+/** A chat whose one turn changed four Pages, with what happened after it. */
+const boatsChat = (id: string, at: number, ...after: TranscriptEvent[]) =>
+  sampleChat(
+    id,
+    "The boats land in the west",
+    [
+      ...asked("The boats land in the west now. Bring the Pages up to that.", boatsTurn),
+      ...boatsPages,
+      said("w2", "Landing says so now, and this week's boats have a Page of their own."),
+      { type: "turn-ended", verdict: "success" },
+      ...after,
+    ],
+    {},
+    at,
+  );
+
 /** Chats in which Claude changes Pages. */
 export const chatsChangingPages = {
   changing: sampleChat(
@@ -742,16 +809,53 @@ export const chatsChangingPages = {
     ],
     { ...working, editing: [landing.id] },
   ),
-  pagesAndFiles: sampleChat("c0000000-0000-4000-8000-000000000022", "The boats land in the west", [
-    ...asked("The boats land in the west now. Bring the Pages and the app up to that."),
-    ...usedLoom("w-5", "edit", { edits: [{ page: landing.id }] }, [landingChanged]),
-    ...usedLoom("w-6", "create", { pages: [{ title: boats.title }] }, [boatsMade]),
-    ...usedLoom("w-7", "move", { moves: [{ page: oldQuay.id, in: landing.id }] }, [quayMoved]),
-    ...usedLoom("w-8", "delete", { pages: [ropes.id] }, [ropesDeleted]),
-    ...retryEdits,
-    said("w1", "Landing says so now, this week's boats have a Page, and the app shows both."),
-    { type: "turn-ended", verdict: "success" },
-  ]),
+  changed: sampleChat(
+    "c0000000-0000-4000-8000-000000000029",
+    "The boats land in the west",
+    [
+      ...asked("The boats land in the west now. Bring the Pages up to that."),
+      ...usedLoom("w-10", "edit", { edits: [{ page: landing.id, title: "Landing" }] }, [
+        landingChanged,
+      ]),
+      ...usedLoom("w-11", "delete", { pages: [ropes.id] }, [ropesDeleted]),
+    ],
+    working,
+  ),
+  pagesAndFiles: sampleChat(
+    "c0000000-0000-4000-8000-000000000022",
+    "The boats land in the west",
+    [
+      ...asked(
+        "The boats land in the west now. Bring the Pages and the app up to that.",
+        boatsTurn,
+      ),
+      ...boatsPages,
+      ...retryEdits,
+      said("w1", "Landing says so now, this week's boats have a Page, and the app shows both."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
+  pages: boatsChat("c0000000-0000-4000-8000-000000000024", today),
+  undoneInPart: boatsChat("c0000000-0000-4000-8000-000000000025", today, {
+    type: "turn-undone",
+    turn: boatsTurn,
+    pages: [
+      {
+        ...landing,
+        undone: true,
+        left: [
+          { what: "text", words: "Boats land at the west side, three hours before high water." },
+          { what: "title" },
+        ],
+      },
+      { ...boats, undone: true, left: [{ what: "page" }] },
+      { ...oldQuay, undone: true, left: [] },
+      { ...ropes, undone: true, left: [] },
+    ],
+  }),
+  monthAgo: boatsChat("c0000000-0000-4000-8000-000000000026", monthAgo),
   askedToEdit: sampleChat(
     "c0000000-0000-4000-8000-000000000023",
     "Rename the quay wall",

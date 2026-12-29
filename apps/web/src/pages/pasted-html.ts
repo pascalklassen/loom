@@ -24,6 +24,10 @@ export function cleaned(html: string, isPage: IsPage): string {
 export function cleanedToLines(html: string, isPage: IsPage): string {
   const body = read(html);
   clean(body, isPage);
+  // No picture stands in a line, so its name does.
+  for (const own of body.querySelectorAll("[data-attachment]")) {
+    renamed(own, "p").textContent = own.getAttribute("alt") || own.getAttribute("data-name");
+  }
   body.replaceChildren(...linesIn(body));
   return body.innerHTML;
 }
@@ -49,6 +53,12 @@ export function addressHtml(address: string): string {
   link.setAttribute("href", address);
   link.append(address);
   return link.outerHTML;
+}
+
+/** Whether this is one picture and nothing else, as "Copy image" in a browser gives it. */
+export function isPictureAlone(html: string): boolean {
+  const body = read(html);
+  return body.textContent.trim() === "" && body.querySelectorAll("img").length === 1;
 }
 
 export function codeHtml(code: string, language: string): string {
@@ -128,7 +138,14 @@ function clean(body: HTMLElement, isPage: IsPage): void {
   // Copied from a Page: it has its shape already, a cell by itself say.
   const isOwn = body.querySelector("[data-pm-slice]") !== null;
   for (const each of body.querySelectorAll(nothingToRead)) each.remove();
-  for (const picture of body.querySelectorAll("img")) toLink(picture);
+  if (!isOwn) {
+    for (const each of body.querySelectorAll("[data-attachment]")) {
+      each.removeAttribute("data-attachment");
+    }
+  }
+  for (const picture of body.querySelectorAll("img:not([data-attachment])")) {
+    toLink(picture as HTMLImageElement);
+  }
   // How heavy a heading is, is the Page's own.
   for (const heading of body.querySelectorAll(`${headings}, th`)) heading.removeAttribute("style");
   // Google Docs wraps all it copies in a <b> that isn't bold.
@@ -156,7 +173,7 @@ function clean(body: HTMLElement, isPage: IsPage): void {
   for (const lines of body.querySelectorAll("td, th, blockquote, [data-callout] > div")) {
     lines.replaceChildren(...linesIn(lines));
   }
-  for (const link of body.querySelectorAll("a")) {
+  for (const link of body.querySelectorAll("a:not([data-attachment])")) {
     const pageId = link.getAttribute("data-page") ?? pageAddressed(link.getAttribute("href"));
     if (pageId !== null && (link.hasAttribute("data-page") || isPage(pageId))) {
       toPageLink(link, pageId);
@@ -169,10 +186,11 @@ function clean(body: HTMLElement, isPage: IsPage): void {
   doc.normalize();
 }
 
-function renamed(element: Element, tag: string): void {
+function renamed(element: Element, tag: string): Element {
   const other = element.ownerDocument.createElement(tag);
   other.append(...element.childNodes);
   element.replaceWith(other);
+  return other;
 }
 
 /** A picture becomes a link to it, beside the link it was in. An emoji drawn as one is that emoji. */

@@ -16,6 +16,8 @@ export interface ToolAnswer {
   text: string;
   /** The Pages it is about, for the chat's line of it. The agent isn't given these. */
   pages?: ToolPage[];
+  /** How many a search found in all, for that line too. */
+  found?: number;
 }
 
 export interface AgentTool {

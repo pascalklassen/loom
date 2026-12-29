@@ -197,7 +197,34 @@ export const TurnsOfAChat = meta.story({
   },
 });
 
-/** The same on a phone. */
+/** An Undo in a chat is the person's, and says whose changes it took back; so is a Redo. */
+export const AnUndoneTurn = meta.story({
+  ...withHistory([
+    ...week.slice(0, 2),
+    { at: at(12, 14, 16, 10), by: by.claude, content: { title: titled.first, doc: planned } },
+    ...[false, true].map((again) => ({
+      at: at(12, 14, 16, again ? 24 : 20),
+      reason: { type: "undid", sessionId: sampleSessions[0]!.id, again } as const,
+      content: { title: titled.first, doc: again ? planned : cut },
+    })),
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const [chat] = sampleSessions;
+    const list = await openHistory(canvas, userEvent);
+    await expect(rows(list)[0]).toEqual([
+      "Yesterday",
+      `4:24 PM You, as it is now Did Claude's changes again ${chat!.title}`,
+      `4:20 PM You Undid Claude's changes ${chat!.title}`,
+      `4:10 PM Claude ${chat!.title}`,
+    ]);
+    await choose(list, /4:20 PM/, userEvent);
+    const version = await oldVersion(canvas);
+    await expect(await within(version).findByText("Tools")).toBeVisible();
+    await expect(changed(version, "del")).toContain("Tools");
+  },
+});
+
+/** A chat's turns on a phone. */
 export const TurnsOfAChatOnAPhone = meta.story({
   ...turns,
   globals: { viewport: { value: "phone" } },

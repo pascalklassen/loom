@@ -25,12 +25,17 @@ export function reasonInWords({ reason }: PageVersion, now: number): string | un
   if (reason?.type === "restored") {
     return `Restored ${dayInWords(reason.at, now)}, ${timeInWords(reason.at)}`;
   }
+  if (reason?.type === "undid") {
+    return reason.again ? "Did Claude's changes again" : "Undid Claude's changes";
+  }
   return reason?.type === "did" ? reason.what : undefined;
 }
 
-/** The chat it was made in, if that is still there. */
-export const chatOf = (
-  { by }: PageVersion,
+/** The chat it was made in, or whose changes it undid, if that is still there. */
+export function chatOf(
+  { by, reason }: PageVersion,
   sessions: readonly Session[] | undefined,
-): Session | undefined =>
-  by.kind === "session" ? sessions?.find(({ id }) => id === by.sessionId) : undefined;
+): Session | undefined {
+  const from = by.kind === "session" ? by : reason?.type === "undid" ? reason : undefined;
+  return from && sessions?.find(({ id }) => id === from.sessionId);
+}

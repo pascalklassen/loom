@@ -8,6 +8,7 @@ import { pageAddressOf, pageIdFrom } from "@loom/contract";
 import { Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { Fragment, type Node, type NodeType } from "@tiptap/pm/model";
+import { wordsOfAttachment } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
 import { pageSchema } from "./format.ts";
 import { PageLink } from "./page-link.ts";
@@ -196,6 +197,8 @@ function made(kind: NodeType, attrs: JSONContent["attrs"], content: Node[]): Nod
 
 /** The words of a block, each of its lines a paragraph. */
 function asLines(node: Node): Node[] {
+  const attachment = wordsOfAttachment(node);
+  if (attachment) return attachment.split("\n").map((words) => paragraph(pageSchema.text(words)));
   if (!node.isTextblock) return node.children.flatMap(asLines);
   if (!node.type.spec.code) return [paragraph(...node.children)];
   return node.textContent

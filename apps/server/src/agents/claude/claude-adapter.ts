@@ -458,7 +458,7 @@ class ClaudeSession implements AgentSession {
         const content = message.message.content;
         if (!Array.isArray(content)) return;
         const edits = resultEdits(message.tool_use_result);
-        const pages = resultPages(message.tool_use_result);
+        const about = resultPages(message.tool_use_result);
         for (const block of content) {
           if (block.type !== "tool_result") continue;
           this.#emit({
@@ -467,7 +467,7 @@ class ClaudeSession implements AgentSession {
             isError: block.is_error === true,
             output: resultText(block.content),
             ...(edits ? { edits } : {}),
-            ...(pages ? { pages } : {}),
+            ...about,
           });
         }
         return;

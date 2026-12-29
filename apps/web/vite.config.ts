@@ -28,6 +28,8 @@ export default defineConfig({
       "/auth": { target },
       // An image tab's bytes.
       "/files/image": { target },
+      // The pictures and files in Pages.
+      "/attachments": { target },
     },
   },
   // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts),

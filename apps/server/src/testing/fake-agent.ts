@@ -19,6 +19,7 @@ export interface ToolAnswered {
   text: string;
   isError: boolean;
   pages: ToolPage[] | undefined;
+  found: number | undefined;
 }
 
 export class AgentChat {
@@ -102,7 +103,8 @@ export class AgentChat {
     const events = await this.say(`loom ${tool} ${JSON.stringify(input)}`);
     const result = events.find((event) => event.type === "tool-result");
     if (!result) throw new Error(`No answer came: ${JSON.stringify(events)}`);
-    return { text: result.output, isError: result.isError, pages: result.pages };
+    const { output: text, isError, pages, found } = result;
+    return { text, isError, pages, found };
   }
 
   /** The events after those heard already, once the last turn there is has ended. */

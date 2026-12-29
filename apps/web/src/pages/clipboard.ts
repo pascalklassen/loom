@@ -8,6 +8,7 @@ import type { Fragment, Node, Slice } from "@tiptap/pm/model";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { isInTable } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
+import { addFiles, filesIn } from "./adding-files.ts";
 import { linkWords, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
 import {
@@ -16,6 +17,7 @@ import {
   cleanedToLines,
   codeHtml,
   isMarkdown,
+  isPictureAlone,
   isTable,
   markdownHtml,
   wordsOf,
@@ -63,6 +65,13 @@ function paste(
 ): void {
   const data = event.clipboardData;
   if (!data || !view.editable) return;
+  const files = filesIn(data);
+  const copied = data.getData("text/html");
+  // A program that copies words may add a picture of them. The words are meant then.
+  if (files.length > 0 && !wordsAlone && (!copied || isPictureAlone(copied))) {
+    addFiles(view, files);
+    return;
+  }
   const { state } = view;
   // Over words an address is where they lead.
   const words = wordsAlone ? null : selectedWords(state);
@@ -91,6 +100,10 @@ function linesOf(node: Node): string[] {
   switch (type.name) {
     case "horizontalRule":
       return ["---"];
+    case "picture":
+      return [(attrs["caption"] as string) || (attrs["name"] as string)];
+    case "file":
+      return [attrs["name"] as string];
     case "blockquote":
       return inside().map((line) => `> ${line}`);
     case "callout":

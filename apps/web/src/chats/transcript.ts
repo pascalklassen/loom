@@ -13,6 +13,7 @@ import type {
   ToolPageChange,
   TranscriptEntry,
   TurnVerdict,
+  UndonePage,
   WaitingAnswer,
   WaitingPoint,
 } from "@loom/contract";
@@ -28,6 +29,12 @@ export interface ChangedPage {
   id: string;
   title: string;
   changes: ToolPageChange[];
+}
+
+/** Loom's name for a turn, and when it began. */
+export interface Turn {
+  id: string;
+  at: number;
 }
 
 export type TranscriptRow =
@@ -48,13 +55,24 @@ export type TranscriptRow =
         output: string;
         /** What a tool of Loom's own found, read or changed. */
         pages?: ToolPage[];
+        /** How many a search found in all. */
+        found?: number;
       };
       /** It waits for the person to allow it. */
       asks?: true;
       /** Its turn ended before it did. */
       cutOff?: true;
     }
-  | { kind: "changes"; id: string; pages: ChangedPage[]; files: ChangedFile[] }
+  | {
+      kind: "changes";
+      id: string;
+      pages: ChangedPage[];
+      files: ChangedFile[];
+      /** Which turn it was. Absent for one from before Loom named them, which can't be undone. */
+      turn?: Turn;
+      /** The Pages whose changes were undone, or done again since. */
+      undone?: UndonePage[];
+    }
   | {
       kind: "waiting";
       id: string;
@@ -74,6 +92,8 @@ export interface TranscriptState {
   rows: Map<string, TranscriptRow>;
   /** The tool calls of the turn that runs, or of the last one. */
   turnCalls: string[];
+  /** That turn, where Loom named it. */
+  turn: Turn | null;
 }
 
 /** What one entry changed: the row it touched, and whether the order changed for it. */
@@ -85,7 +105,7 @@ export interface EntryEffect {
 }
 
 export function emptyTranscript(session: Session): TranscriptState {
-  return { session, order: [], rows: new Map(), turnCalls: [] };
+  return { session, order: [], rows: new Map(), turnCalls: [], turn: null };
 }
 
 /** Folds one entry into `state`, in place. Rows are replaced, never mutated. */
@@ -150,6 +170,7 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
           isError: event.isError,
           output: event.output,
           ...(event.pages ? { pages: event.pages } : {}),
+          ...(event.found === undefined ? {} : { found: event.found }),
         },
       });
     }
@@ -207,7 +228,20 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
       return put({ kind: "notice", id: `notice:${entry.seq}`, level: "error", text: event.error });
     case "turn-started":
       state.turnCalls = [];
+      state.turn = event.turn ? { id: event.turn, at: entry.at } : null;
       return none;
+    case "turn-undone": {
+      // The newest turns are at the end, and are undone the most.
+      const rowId = state.order.findLast((id) => {
+        const row = state.rows.get(id);
+        return row?.kind === "changes" && row.turn?.id === event.turn;
+      });
+      const row = state.rows.get(rowId ?? "");
+      if (row?.kind !== "changes") return none;
+      const undone = new Map((row.undone ?? []).map((page) => [page.id, page]));
+      for (const page of event.pages) undone.set(page.id, page);
+      return put({ ...row, undone: [...undone.values()] });
+    }
   }
 }
 
@@ -267,6 +301,7 @@ function closeTurn(
     id,
     pages: [...pages.values()],
     files: [...files.values()],
+    ...(state.turn ? { turn: state.turn } : {}),
   });
   state.order = [...state.order.filter((rowId) => !summed.has(rowId)), id];
   for (const callId of summed) state.rows.delete(callId);

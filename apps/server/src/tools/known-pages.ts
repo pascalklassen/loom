@@ -37,9 +37,10 @@ export class KnownPages {
     };
   }
 
-  /** The Session has to read this Page again before it changes it. */
-  forget(sessionId: string, pageId: string): void {
-    this.#kept.delete(key(sessionId, pageId));
+  /** Every Session has to read this Page again before it changes it. */
+  forget(pageId: string): void {
+    for (const each of this.#kept.keys())
+      if (each.endsWith(key("", pageId))) this.#kept.delete(each);
   }
 
   #set(at: string, known: KnownPage): void {

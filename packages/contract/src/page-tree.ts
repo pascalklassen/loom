@@ -2,7 +2,7 @@
 // of them (docs/adr/0005-pages-have-one-place.md). The server and a window work
 // it out the same way, so a window shows a move before the server has answered.
 
-import type { Page, PagePlace, PageTarget } from "./page.ts";
+import type { Page, PagePlace, PageSpot, PageTarget } from "./page.ts";
 
 /** What holds a place's Pages, by its id: a Page, a Workspace, or the Project. */
 export function pageHolder({ projectId, workspaceId, parentId }: PagePlace): string {
@@ -58,11 +58,14 @@ export function pagesUnder(pages: readonly Page[], pageId: string): Page[] {
   return [...found.values()];
 }
 
+/** Where a move leads: where the person or an agent says, or right to where a Page was once. */
+export type MoveTarget = PageTarget | { at: PageSpot };
+
 /** The place a move leads to; undefined when the Page it names isn't there. */
-export function placeOfTarget(pages: readonly Page[], to: PageTarget): PagePlace | undefined {
-  if ("in" in to) {
-    const { parentId } = to.in;
-    if (parentId === null) return to.in;
+export function placeOfTarget(pages: readonly Page[], to: MoveTarget): PagePlace | undefined {
+  if (!("beside" in to)) {
+    const { projectId, workspaceId, parentId } = "at" in to ? to.at : to.in;
+    if (parentId === null) return { projectId, workspaceId, parentId };
     const parent = pages.find(({ id }) => id === parentId);
     // Where a Page is, is its own to say.
     return parent && insideOf(parent);
@@ -90,7 +93,7 @@ export function positionOnTop(like: readonly Page[]): number {
 export function movePage(
   pages: readonly Page[],
   pageId: string,
-  to: PageTarget,
+  to: MoveTarget,
 ): Page[] | "not-found" | "inside-itself" {
   const page = pages.find(({ id }) => id === pageId);
   const place = placeOfTarget(pages, to);
@@ -102,14 +105,13 @@ export function movePage(
     return "inside-itself";
 
   const like = pagesIn(pages, place).filter(({ id }) => id !== pageId);
-  const at =
-    "in" in to ? 0 : like.findIndex(({ id }) => id === to.beside) + (to.edge === "after" ? 1 : 0);
+  const at = indexIn(like, to);
   const [before, after] = [like[at - 1]?.position, like[at]?.position];
   const { projectId, workspaceId } = place;
   const carried = under
     .filter((each) => each.projectId !== projectId || each.workspaceId !== workspaceId)
     .map((each) => ({ ...each, projectId, workspaceId }));
-  const position = between(before, after);
+  const position = "at" in to && after !== to.at.position ? to.at.position : between(before, after);
   if (position !== undefined) return [{ ...page, ...place, position }, ...carried];
   // No number is left between the two: all of them are counted anew.
   const counted = like.map((each, index) => ({
@@ -117,6 +119,13 @@ export function movePage(
     position: index < at ? index : index + 1,
   }));
   return [{ ...page, ...place, position: at }, ...carried, ...counted];
+}
+
+/** How many of a place's Pages, in their order, stand before the one that comes. */
+function indexIn(like: readonly Page[], to: MoveTarget): number {
+  if ("in" in to) return 0;
+  if ("at" in to) return like.filter(({ position }) => position < to.at.position).length;
+  return like.findIndex(({ id }) => id === to.beside) + (to.edge === "after" ? 1 : 0);
 }
 
 /** A number between two that may be missing; undefined when none is left. */

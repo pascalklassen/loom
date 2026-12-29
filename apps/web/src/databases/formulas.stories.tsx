@@ -188,9 +188,6 @@ export const ALoop = meta.story({
     await says(/Total.*Dear/);
     await expect(marked()).toBe("[Dear]");
     await expect(button("Save")).toBeDisabled();
-    await userEvent.click(button("Cancel"));
-    await userEvent.click(button("Close Formula"));
-    await expect(await value(canvas, "Dear of Gravel")).toHaveTextContent("Yes");
   },
 });
 

@@ -10,7 +10,9 @@ import { sampleSessions } from "../chats/chat-samples.ts";
 import { seedHistory, type SampleRestore, type SampleVersion } from "../pages/history-samples.ts";
 import { docOf, line, SamplePageServer, type SamplePageServers } from "../pages/page-samples.ts";
 import {
+  buying,
   databasePage,
+  fiveToBuy,
   jobs,
   optionIn,
   people,
@@ -216,6 +218,42 @@ export const APropertyAndAViewGone = meta.story({
     await within(version).findByRole("table", { name: "Views then" });
     await expect(changed(version, "del")).toEqual(expect.arrayContaining(["Who", "Text", "Open"]));
     await expect(changed(version, "ins")).toEqual([]);
+  },
+});
+
+const { price, amount, total, dear } = buying;
+const cost: Property = { ...price, name: "Costs" };
+const halved: Property = { ...total, formula: `${total.formula!}/2` };
+/** A Formula says its line by the names of then, and counts in a View as what it gives. */
+export const AFormulaThen = meta.story({
+  ...withHistory(
+    { page: databasePage, address: "?history=2", rows: fiveToBuy, properties: [cost, amount] },
+    [
+      { at: at(14, 9), content: said(setupOf([price, amount, total])) },
+      {
+        at: at(15, 9),
+        by: claude,
+        content: said(
+          having([cost, amount, halved, dear], {
+            name: "Dear ones",
+            filters: [{ property: dear.id, test: "ticked" }],
+            sorts: [{ property: total.id, down: true }],
+          }),
+        ),
+      },
+    ],
+  ),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    const list = await within(version).findByRole("list", { name: "What changed" });
+    await expect(list).toHaveTextContent("Changed the Formula of Total");
+    await expect(rowsIn(version, "Properties then").slice(2)).toEqual([
+      ["Total", "Formula", "[PriceCosts]*[Amount]/2, Euro"],
+      ["Dear", "Formula", "[Total]>30"],
+    ]);
+    await expect(within(version).getByRole("table", { name: "Views then" })).toHaveTextContent(
+      "Dear is ticked",
+    );
   },
 });
 

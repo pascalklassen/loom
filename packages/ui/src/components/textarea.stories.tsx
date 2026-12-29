@@ -1,6 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
-import { Textarea } from "./textarea.tsx";
+import { MarkedTextarea, Textarea } from "./textarea.tsx";
 
 const meta = preview.meta({
   component: Textarea,
@@ -53,4 +53,38 @@ export const Caption = meta.story({
 /** Before it has any words. */
 export const TitleWithoutWords = meta.story({
   args: { variant: "title", rows: 1, "aria-label": "Page title", placeholder: "Untitled" },
+});
+
+/** A Formula's line, with the letters that are wrong underlined, over as many lines as it takes. */
+export const Marked = meta.story({
+  render: () => (
+    <MarkedTextarea
+      aria-label="Formula"
+      aria-invalid
+      value="IF([Amount]>2,ROUND([Prise]*[Amount],2),[Price]*[Amount])"
+      marked={{ from: 20, to: 27 }}
+      onChange={() => {}}
+    />
+  ),
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("textbox", { name: "Formula" });
+    const under = field.previousElementSibling as HTMLElement;
+    await expect(under.querySelector("mark")).toHaveTextContent("[Prise]");
+    // Both break their lines at the same letters.
+    await expect(under.offsetHeight).toBe(field.offsetHeight);
+    await expect(field.scrollHeight).toBeLessThanOrEqual(field.offsetHeight);
+  },
+});
+
+/** Something is missing where nothing stands: the place itself is underlined. */
+export const MarkedAtItsEnd = meta.story({
+  render: () => (
+    <MarkedTextarea
+      aria-label="Formula"
+      aria-invalid
+      value="[Price]*"
+      marked={{ from: 8, to: 8 }}
+      onChange={() => {}}
+    />
+  ),
 });

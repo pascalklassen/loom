@@ -184,7 +184,7 @@ export function FormulaField({
           )}
         </p>
         {wrong?.deleted && <Restore id={wrong.deleted.property ?? wrong.deleted.database} />}
-        {isChanged && !formula && kept && (
+        {isChanged && wrong && kept && (
           <Button
             variant="ghost"
             size="sm"

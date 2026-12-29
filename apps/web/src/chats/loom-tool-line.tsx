@@ -11,9 +11,7 @@ import {
 } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, FilePen, FilePlus2, FolderInput, Search, Trash2 } from "lucide-react";
-import { PageIcon } from "../pages/page-icon.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
-import { usePages } from "../pages/pages-query.ts";
 import { pageLink } from "../shell/links.ts";
 import {
   LineFrame,
@@ -23,7 +21,7 @@ import {
   type ToolRow,
   type ToolWords,
 } from "./tool-line.tsx";
-import { ChangedPages, PageChanges } from "./page-changes.tsx";
+import { ChangedPages, PageChanges, PageSign } from "./page-changes.tsx";
 import type { ChangedPage } from "./transcript.ts";
 
 const searching: ToolWords = {
@@ -133,6 +131,7 @@ export function LoomToolSubject({
   input,
   before,
   made,
+  rowsOf,
   linked = false,
 }: {
   tool: LoomToolName;
@@ -141,6 +140,8 @@ export function LoomToolSubject({
   before?: string | undefined;
   /** The Page a call made, which it couldn't name yet. */
   made?: string | undefined;
+  /** The Database that all of them are rows of. */
+  rowsOf?: ToolPage["rowOf"];
   /** The Page's name leads to it. */
   linked?: boolean;
 }) {
@@ -148,6 +149,7 @@ export function LoomToolSubject({
   const [page] = pages as { id: string | null; title?: string }[];
   const id = page?.id ?? made ?? null;
   const title = usePageTitle(id, before ?? page?.title) ?? "a Page";
+  const home = usePageTitle(rowsOf?.id ?? null, rowsOf?.title);
   const name = "min-w-0 truncate text-foreground";
   return (
     <>
@@ -159,7 +161,9 @@ export function LoomToolSubject({
       )}
       {tool === "find" && page && <span className="shrink-0">in</span>}
       {pages.length > 1 ? (
-        <span className={name}>{pages.length} Pages</span>
+        <span className={name}>
+          {pages.length} {rowsOf ? `rows of ${home}` : "Pages"}
+        </span>
       ) : linked && id ? (
         <Link
           {...pageLink({ id })}
@@ -182,8 +186,8 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
   const found = tool === "find" && row.result && !isError ? pages : undefined;
   // An older answer doesn't say how many there are.
   const inAll = row.result?.found ?? pages.length;
-  const changed = pages.flatMap(({ id, title, change }) =>
-    change ? [{ id, title, changes: [change] }] : [],
+  const changed = pages.flatMap(({ change, ...page }) =>
+    change ? [{ ...page, changes: [change] }] : [],
   );
   const folds = isError || Boolean(found?.length) || changed.length > 0;
   return (
@@ -199,6 +203,7 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
             input={row.input}
             before={tool === "find" ? undefined : pages[0]?.title}
             made={tool === "create" ? pages[0]?.id : undefined}
+            rowsOf={sharedBy(pages)}
             linked
           />
           {found && (
@@ -220,6 +225,14 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
   );
 }
 
+/** The Database that every one of these is a row of, if there is one. */
+function sharedBy(pages: readonly ToolPage[]): ToolPage["rowOf"] {
+  const [first] = pages;
+  return pages.every(({ rowOf }) => rowOf && rowOf.id === first?.rowOf?.id)
+    ? first?.rowOf
+    : undefined;
+}
+
 /** What a call changed: of one Page that itself, of several a row for each. */
 function Changed({ pages, fold }: { pages: readonly ChangedPage[]; fold: string }) {
   const [only, ...more] = pages;
@@ -233,7 +246,6 @@ function Changed({ pages, fold }: { pages: readonly ChangedPage[]; fold: string 
 
 /** The Pages a search found, each the way to it; of many, those Claude was given. */
 function FoundPages({ pages, inAll }: { pages: readonly ToolPage[]; inAll: number }) {
-  const known = usePages();
   return (
     <>
       <ul aria-label="Found Pages" className="flex w-full flex-col pl-6">
@@ -243,7 +255,7 @@ function FoundPages({ pages, inAll }: { pages: readonly ToolPage[]; inAll: numbe
               {...pageLink({ id })}
               className="flex min-h-7 max-w-full items-center gap-2 rounded-lg px-1.5 text-row text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
             >
-              <PageIcon icon={known?.find((page) => page.id === id)?.icon ?? null} />
+              <PageSign id={id} />
               <span className="truncate">{title}</span>
             </Link>
           </li>

@@ -53,7 +53,7 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
             variant="inPlace"
             // Its column stays as wide as it is.
             size={1}
-            className="min-w-20"
+            className="min-w-16"
             autoFocus
             aria-label={label}
             aria-invalid={trouble !== null || undefined}

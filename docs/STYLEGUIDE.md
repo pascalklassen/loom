@@ -302,6 +302,10 @@ message box, in `text-chat` (15 px at 1.6).
   "Moved", "Deleted". The place shortens from its start (`FolderPath`). The row
   folds open (`PageChanges`) to the place in full, to the Page's passages in a
   message's size, marked as an old Version marks them, and to "Open Page".
+- Several rows of one Database are one line under its name, "50 rows", which folds
+  open to ten of them and "Show 40 more", with one Undo for all. A row says what it
+  holds, or "Who:" with the value struck through and the one that came. A call on
+  rows alone says "Made 50 rows of Jobs in the garden".
 - What a turn changed in Pages has one Undo at the end of the summary's head
   ("Undo Page changes" where files are listed too), and each Page its own beside
   "Open Page" (`UndoButton`). Undone, the same button says "Redo", and the row

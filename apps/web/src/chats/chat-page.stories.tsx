@@ -5,6 +5,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { loadHighlighter } from "../code/highlighter.ts";
+import { databasePage, sixtyRows, tenRows } from "../databases/database-samples.ts";
 import { pageIds, samplePage } from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
@@ -20,6 +21,7 @@ import { ChatPage, NewChat, NewChatPage } from "./chat-page.tsx";
 import {
   boats,
   chatsChangingPages,
+  chatsChangingRows,
   chatsInStates,
   landing,
   oldQuay,
@@ -55,7 +57,9 @@ const meta = preview.meta({
       const undo = seedSampleWorkspace(queryClient);
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions = []) => [
         ...sessions,
-        ...Object.values({ ...chatsInStates, ...chatsChangingPages }).map((chat) => chat.session),
+        ...Object.values({ ...chatsInStates, ...chatsChangingPages, ...chatsChangingRows }).map(
+          (chat) => chat.session,
+        ),
       ]);
       return undo;
     }),
@@ -980,6 +984,77 @@ export const AnUndoneTurn = meta.story({
   },
 });
 
+const rowsBy = chatsChangingRows;
+/** The Database and its rows are there, as Claude made them. */
+const withRows = (rows: typeof tenRows) => ({
+  beforeEach: [
+    seeded((queryClient) => {
+      seedPages(queryClient);
+      queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (all = []) => [
+        ...all,
+        databasePage,
+        ...rows.map(({ page }) => page),
+      ]);
+    }),
+  ],
+});
+
+/** Claude makes a Database and rows in it, and changes one: rows are named by their Database. */
+export const ChangingRows = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.making.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const made = await canvas.findByRole("button", { name: "Made Jobs in the garden" });
+    await userEvent.click(made);
+    await expect(canvas.getByText(/^Properties:/)).toHaveTextContent("Who, Hours, Done, Due");
+    await expect(canvas.getByRole("link", { name: "Open Database" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Made 50 rows of Jobs in the garden" }),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Edited Mend the fence" }));
+    const changed = canvas.getByRole("region", { name: "What changed in Mend the fence" });
+    await expect(wordsThat(changed, "del")).toEqual(["Kim", "Tomorrow"]);
+    await expect(wordsThat(changed, "ins")).toEqual(["Robin", "Yes"]);
+  },
+});
+
+/** A row Claude made, in the turn's summary: its Database beside it, folded open what it holds. */
+export const ARowMadeByClaude = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.oneRow.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(summary).toHaveTextContent(/^1 changed row/);
+    await expect(pageRows(summary)).toEqual([
+      "Mend the fence loom-reimagined › Jobs in the garden New",
+    ]);
+    const shown = within(summary);
+    await userEvent.click(shown.getByRole("button", { name: /^Mend the fence/ }));
+    await expect(shown.getByText(/^Hours:/)).toHaveTextContent("Hours: 6");
+    await expect(shown.getByRole("region", { name: "What Mend the fence said" })).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Undo in Mend the fence" })).toBeVisible();
+  },
+});
+
+/** Many rows are one line under their Database, which folds open to ten of them. */
+export const FiftyRowsMadeByClaude = meta.story({
+  ...withRows(sixtyRows.slice(0, 50)),
+  args: { chatId: rowsBy.manyRows.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(summary).toHaveTextContent(/^2 changed Pages50 changed rows/);
+    await expect(pageRows(summary)).toEqual(["Jobs in the garden 50 rows New", "⚓ Landing"]);
+    const shown = within(summary);
+    await userEvent.click(shown.getByRole("button", { name: /^Jobs in the garden/ }));
+    const rows = within(shown.getByRole("list", { name: "Rows of Jobs in the garden" }));
+    await expect(rows.getAllByRole("listitem")).toHaveLength(10);
+    await userEvent.click(shown.getByRole("button", { name: "Show 40 more" }));
+    await expect(rows.getAllByRole("listitem")).toHaveLength(50);
+    await expect(rows.getByRole("button", { name: /^Bed 11/ })).toHaveFocus();
+    await expect(shown.getByRole("button", { name: "Undo in Jobs in the garden" })).toBeVisible();
+  },
+});
+
 /** What was changed since stays as it is, and the summary names it for as long as the Undo stands. */
 export const ATurnUndoneInPart = meta.story({
   ...withUndo(wrote.undoneInPart.session, true),
@@ -1191,6 +1266,20 @@ export const WhereAPageWasPutOnAPhone = meta.story({
     }
     await expect(summary.getByText(/^In/)).toHaveTextContent(/^In loom-reimagined › Landing$/);
     await expect(summary.getByText(/^From/)).toHaveTextContent(/Landing › Old plans$/);
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** Rows Claude made, on a phone. */
+export const RowsMadeOnAPhone = meta.story({
+  ...onAPhone,
+  ...withRows(sixtyRows.slice(0, 50)),
+  args: { chatId: rowsBy.manyRows.session.id },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const summary = within(await canvas.findByRole("group", { name: summaryName }));
+    await userEvent.click(summary.getByRole("button", { name: /^Jobs in the garden/ }));
+    await userEvent.click(summary.getByRole("button", { name: /^Bed 1 / }));
+    await expect(await summary.findByText(/^Hours:/)).toBeVisible();
     await fitsThePhone(canvasElement);
   },
 });

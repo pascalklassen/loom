@@ -27,8 +27,8 @@ interface Undo {
 
 export interface UndoneInTurn {
   outcomeOf: (page: ChangedPage) => Outcome | undefined;
-  /** The Undo of one Page, or of all the turn changed. Null where there is none. */
-  undoOf: (page?: ChangedPage) => Undo | null;
+  /** The Undo of some Pages, or of all the turn changed. Null where there is none. */
+  undoOf: (some?: readonly ChangedPage[]) => Undo | null;
   /** Its 30 days are over. */
   ended: boolean;
 }
@@ -60,14 +60,14 @@ export function useUndoneInTurn(
       if (left.length > 0) return "Undone in part";
       return entryOfPage(trash, page.id) ? "In the Trash" : "Undone";
     },
-    undoOf: (page) => {
-      const about = (page ? [page] : pages).filter((each) => !isGone(each));
+    undoOf: (some) => {
+      const about = (some ?? pages).filter((each) => !isGone(each));
       if (!turn || ended || about.length === 0) return null;
       return {
         sessionId,
         turn: turn.id,
         again: about.every(isUndone),
-        ...(page ? { pageIds: [page.id] } : {}),
+        ...(some ? { pageIds: about.map(({ id }) => id) } : {}),
       };
     },
   };

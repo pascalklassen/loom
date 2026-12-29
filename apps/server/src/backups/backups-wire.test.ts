@@ -234,6 +234,39 @@ test("7 daily, 4 weekly and 12 monthly ones stay, in both places, and nothing Lo
   for (const name of strangers) expect(readFileSync(join(picked, name), "utf8")).toBe("not Loom's");
 }, 120_000);
 
+test("copies in a folder picked before go when their time is up, once it can be reached", async () => {
+  const [server, client] = await start(day(11, 2, 9, 2025));
+  const [first, second] = [folder("first"), folder("second")];
+  const strangers = ["loom-2025-11-01T12-00-00Z.db", "holiday.jpg"];
+  for (const name of strangers) writeFileSync(join(first, name), "not Loom's");
+  let changes = 0;
+  const nextDay = async (at: Date) => {
+    await client.settings.update({ favourites: [`project:${(changes += 1)}`] });
+    await server.setClock(at);
+  };
+  await client.backup.pickFolder({ folder: first });
+  for (let date = 3; date <= 9; date += 1) await nextDay(day(11, date, 9, 2025));
+  await client.backup.pickFolder({ folder: second });
+  expect(daysIn(first, "year")).toEqual(
+    ["01", "02", "03", "04", "05", "06", "07", "08", "09"].map((date) => `2025-11-${date}`),
+  );
+
+  // The last of a week stays as it does beside the database.
+  for (let date = 10; date <= 16; date += 1) await nextDay(day(11, date, 9, 2025));
+  expect(daysIn(first, "year")).toEqual(["2025-11-01", "2025-11-02", "2025-11-09"]);
+  expect(daysIn(beside(), "year").slice(0, 2)).toEqual(["2025-11-02", "2025-11-09"]);
+
+  // A year on, its disk is away, and comes back.
+  renameSync(first, `${first}-away`);
+  for (let month = 1; month <= 14; month += 1) await nextDay(day(11 + month, 20, 9, 2025));
+  expect(existsSync(first)).toBe(false);
+  expect(await status(client)).toMatchObject({ secondCopy: { folder: second, problem: null } });
+  renameSync(`${first}-away`, first);
+  await server.setClock(day(11 + 14, 20, 10, 2025));
+  expect(readdirSync(first).toSorted()).toEqual(strangers.toSorted());
+  expect(daysIn(second)).toEqual(daysIn(beside()));
+}, 60_000);
+
 /** A Loom that has a backup of each of the first eight days of December. */
 async function eightDays(): Promise<[SpawnedServer, WsClient["client"]]> {
   const [server, client] = await start(day(12, 1));
@@ -513,6 +546,13 @@ test.skipIf(process.platform === "win32")(
     expect(await reading(join(dataDir, "loom.db-wal"))).toBe("refused");
     expect(await reading(join(dataDir, "server.json"))).toBe("refused");
     expect(await reading(join(beside(), name!))).toBe("refused");
+    expect(await reading(join(picked, name!))).toBe("refused");
+    expect(await reading(join(picked, "holiday.jpg"))).toBe("read");
+
+    // The copies in a folder picked before are no less Loom's.
+    const next = folder("next-disk");
+    await client.backup.pickFolder({ folder: next });
+    expect(await reading(join(next, backupsIn(next)[0]!))).toBe("refused");
     expect(await reading(join(picked, name!))).toBe("refused");
     expect(await reading(join(picked, "holiday.jpg"))).toBe("read");
   },

@@ -119,7 +119,11 @@ export class Backups implements BackupDesk {
 
   /** Looks now whether something is due, and every few minutes from then on. */
   start(): void {
-    const look = () => this.#inTurn(() => this.#look());
+    const look = async () => {
+      await this.#inTurn(() => this.#look());
+      // Not in turn: an old drive that hangs costs no backup.
+      await this.#store.thinOutEarlier(this.#clock.now());
+    };
     this.#stopLooking = this.#clock.every(lookEveryMs, look);
     void look();
   }
@@ -154,6 +158,11 @@ export class Backups implements BackupDesk {
   /** The folder the person picked for the second copy. */
   get folder(): string | null {
     return this.#store.state.folder;
+  }
+
+  /** Every folder outside Loom's own that holds copies Loom made. */
+  get folders(): readonly string[] {
+    return this.#store.folders;
   }
 
   /** Makes a backup and its second copy. The status says whether that worked. */

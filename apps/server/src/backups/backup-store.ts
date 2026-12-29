@@ -12,6 +12,7 @@ import { folderGone, inWords } from "./backup-error.ts";
 import {
   backupNameAt,
   copyBackupFile,
+  madeAtOf,
   makeBackupFile,
   readBackups,
   readBackupSizes,
@@ -30,6 +31,8 @@ export class BackupStore {
   /** Those beside the database, newest first. */
   #backups: BackupFile[];
   #closed = false;
+  /** Earlier folders being thinned out: a drive that hangs keeps only its own waiting. */
+  readonly #thinning = new Set<string>();
   /** Each change of the notes writes them whole, so it starts from what the one before it left. */
   #changing: Promise<void> = Promise.resolve();
 
@@ -51,6 +54,12 @@ export class BackupStore {
 
   get state(): Readonly<BackupState> {
     return this.#state;
+  }
+
+  /** Where copies lie: the picked folder, and those picked before that still hold some Loom made. */
+  get folders(): string[] {
+    const { folder, copied } = this.#state;
+    return [...new Set([...(folder ? [folder] : []), ...Object.keys(copied)])];
   }
 
   /**
@@ -143,13 +152,57 @@ export class BackupStore {
     const newest = this.#backups[0];
     if (!folder || !newest) return;
     const copied = [...(this.#state.copied[folder] ?? []), newest.name];
-    await this.#change({ copied: { ...this.#state.copied, [folder]: [...new Set(copied)] } });
+    await this.#change(({ copied: noted }) => ({
+      copied: { ...noted, [folder]: [...new Set(copied)] },
+    }));
     await copyBackupFile(join(this.dir, newest.name), folder);
     const left = await thinOut(folder, copied, now);
-    await this.#change({
+    await this.#change(({ copied: noted }) => ({
       copiedAt: now,
       goodAt: now,
-      copied: { ...this.#state.copied, [folder]: left },
+      copied: { ...noted, [folder]: left },
+    }));
+  }
+
+  /**
+   * Removes the copies in folders picked before that would be gone by now had
+   * the copies gone on there: a deleted Page isn't to stay in them for good. A
+   * folder that can't be reached is tried again the next time. Unlike the rest
+   * here, it may run while something else does.
+   */
+  async thinOutEarlier(now: number): Promise<void> {
+    const earlier = this.folders.filter(
+      (folder) => folder !== this.#state.folder && !this.#thinning.has(folder),
+    );
+    await Promise.all(
+      earlier.map(async (folder) => {
+        this.#thinning.add(folder);
+        try {
+          await this.#thinOutEarlier(folder, now);
+        } catch {
+          // Its disk is away, or doesn't let Loom write there.
+        } finally {
+          this.#thinning.delete(folder);
+        }
+      }),
+    );
+  }
+
+  async #thinOutEarlier(folder: string, now: number): Promise<void> {
+    const copies = this.#state.copied[folder] ?? [];
+    const keep = backupsToKeep(allOf([...copies, ...this.#backups.map(({ name }) => name)]), now);
+    const keptNames = new Set([...keep].map(({ name }) => name));
+    const old = copies.filter((name) => !keptNames.has(name));
+    if (old.length === 0) return;
+    // One that isn't there is only away, as in `thinOut`.
+    const there = new Set((await readBackups(folder)).map(({ name }) => name));
+    const gone = new Set(old.filter((name) => there.has(name)));
+    if (this.#closed) return;
+    await removeBackupFiles(folder, old);
+    if (gone.size === 0) return;
+    await this.#change(({ copied: { [folder]: noted = [], ...others } }) => {
+      const left = noted.filter((name) => !gone.has(name));
+      return { copied: left.length > 0 ? { ...others, [folder]: left } : others };
     });
   }
 
@@ -158,10 +211,13 @@ export class BackupStore {
     if (dayOf(this.#state.goodAt) !== dayOf(now)) await this.#change({ goodAt: now });
   }
 
-  #change(change: Partial<BackupState>): Promise<void> {
+  #change(
+    change: Partial<BackupState> | ((state: BackupState) => Partial<BackupState>),
+  ): Promise<void> {
     const changed = this.#changing.then(async () => {
       if (this.#closed) return;
-      const next = { ...this.#state, ...change };
+      const changes = typeof change === "function" ? change(this.#state) : change;
+      const next = { ...this.#state, ...changes };
       await writeBackupState(this.dir, next);
       this.#state = next;
     });
@@ -170,6 +226,13 @@ export class BackupStore {
     return changed;
   }
 }
+
+/** The backups of these names, each once. */
+const allOf = (names: readonly string[]): BackupFile[] =>
+  [...new Set(names)].flatMap((name) => {
+    const madeAt = madeAtOf(name);
+    return madeAt === null ? [] : [{ name, madeAt }];
+  });
 
 /** Why the picked folder can't be used, as a sentence. */
 export function noFolder(error: unknown): string {

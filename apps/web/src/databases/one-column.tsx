@@ -1,0 +1,102 @@
+// A board where there is room for one column only: that one is a list, and the others are
+// pills on top. A press on a card's value moves it to another.
+
+import { noValueColumn, type Property } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import { useEffect } from "react";
+import { useRowFacts } from "./row-facts.ts";
+import { RowMenu } from "./row-menu.tsx";
+import { ShowMore } from "./show-more.tsx";
+import { useShownRows } from "./shown-rows.ts";
+import { cardsAtOnce, cardsOf } from "./use-board-columns.ts";
+import { columnMark } from "./use-card-moves.ts";
+import { RowValue } from "./values/row-value.tsx";
+import { isNewIn, type BoardProps } from "./view-board.tsx";
+import { ListRow, NewListRow } from "./view-list.tsx";
+
+/** One less than in a list: the value that moves it stands beside them. */
+const factsShown = 2;
+
+export function OneColumn({
+  columns: { all, picked },
+  moves,
+  by,
+  properties,
+  valuesOf,
+  today,
+  naming,
+  view,
+  setUp,
+}: BoardProps & {
+  by: Property;
+  /** Opens the panel of the columns' Property. */
+  setUp: (at: HTMLElement) => void;
+}) {
+  const factsOf = useRowFacts(properties, valuesOf, today);
+  const { pick } = useShownRows.getState();
+  const pickedId = picked?.id;
+  // It goes on showing when its last card goes.
+  useEffect(() => {
+    if (pickedId) useShownRows.getState().pick(view.id, pickedId);
+  }, [view.id, pickedId]);
+  if (!picked) return null;
+  const newRow = isNewIn(naming, picked);
+  return (
+    <div className="flex flex-col">
+      <div role="group" aria-label={by.name} className="flex flex-wrap gap-0.5 pb-2">
+        {all.map((column) => (
+          <Button
+            key={column.id}
+            variant="pill"
+            size="pill"
+            {...columnMark(column.id)}
+            {...moves.target(column)}
+            aria-pressed={column === picked}
+            title={column.name}
+            data-over={moves.isOver(column.id) || undefined}
+            className="max-w-56"
+            onClick={() => pick(view.id, column.id)}
+          >
+            <span className="truncate">{column.name}</span>
+            <span className="font-normal text-muted-foreground tabular-nums">
+              {column.rows.length}
+            </span>
+          </Button>
+        ))}
+      </div>
+      {(picked.shown.length > 0 || newRow) && (
+        <ul aria-label={picked.name} className="flex flex-col border-t" {...moves.target(picked)}>
+          {newRow && <NewListRow naming={newRow} />}
+          {picked.shown.map((row) => (
+            <ListRow
+              key={row.id}
+              row={row}
+              facts={factsOf(row.id).slice(0, factsShown)}
+              isDragged={moves.isDragged(row.id)}
+              line={moves.lineAt(row.id)}
+              {...moves.source(row.id)}
+              onKeyDown={moves.onKeyDown(row.id)}
+            >
+              <span className="flex max-w-36 shrink-0">
+                <RowValue
+                  row={row}
+                  property={by}
+                  value={valuesOf(row.id)[by.id]}
+                  today={today}
+                  empty={`No ${by.name}`}
+                  setUp={setUp}
+                  onKept={(value) => moves.goes(row.id, String(value ?? noValueColumn))}
+                />
+              </span>
+              <RowMenu row={row} order={moves} into={moves.into(row.id)} />
+            </ListRow>
+          ))}
+        </ul>
+      )}
+      {picked.rows.length === 0 && !newRow && (
+        <p className="py-3 text-row text-muted-foreground">Nothing in {picked.name}.</p>
+      )}
+      <ShowMore of={cardsOf(view.id, picked.id)} hidden={picked.hidden} atOnce={cardsAtOnce} />
+    </div>
+  );
+}

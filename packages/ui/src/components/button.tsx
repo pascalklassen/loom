@@ -35,8 +35,9 @@ const buttonVariants = cva(
         // with role="tab": the selected one is marked by a line underneath.
         tab: "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:text-strong aria-selected:shadow-mark-below",
         // The Views over a Database's rows (apps/web/src/databases/view-pills.tsx), with
-        // role="tab" too: the one that shows is filled.
-        pill: "rounded-full text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:bg-chosen aria-selected:text-chosen-foreground",
+        // role="tab" too: the one that shows is filled. A board's columns, where one shows
+        // at a time, are pressed (one-column.tsx there), and filled while a drop would go there.
+        pill: "rounded-full text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:bg-chosen aria-selected:text-chosen-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground data-over:bg-chosen data-over:text-chosen-foreground",
         // Files, Changes and Search over Code's right sidebar
         // (apps/web/src/workbench/side-sections.tsx): the one that shows is filled.
         section:

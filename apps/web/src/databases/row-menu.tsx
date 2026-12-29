@@ -11,13 +11,22 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { pageLink } from "../shell/links.ts";
-import { TreeDropdownItems } from "../shell/tree-menu.tsx";
+import { TreeDropdownItems, type MenuOfChoices } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
 import type { RowOrder } from "./use-row-order.ts";
 
 const platform = detectPlatform();
 
-export function RowMenu({ row, order }: { row: Page; order: RowOrder }) {
+export function RowMenu({
+  row,
+  order,
+  into,
+}: {
+  row: Page;
+  order: Pick<RowOrder, "withheld" | "step">;
+  /** Of a card: the columns it can go to. */
+  into?: MenuOfChoices;
+}) {
   const router = useRouter();
   const queryClient = useQueryClient();
   return (
@@ -37,6 +46,7 @@ export function RowMenu({ row, order }: { row: Page; order: RowOrder }) {
       <TreeDropdownItems
         items={[
           { label: "Open", run: () => void router.navigate(pageLink(row)) },
+          ...(into ? [into] : []),
           {
             label: "Move up",
             separated: true,

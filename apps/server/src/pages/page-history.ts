@@ -57,6 +57,12 @@ export interface MadeBy {
   reason?: VersionReason;
 }
 
+/** One change of a row's value, and which it is. */
+export type ValueChanged = Extract<PageEdit, { type: "value" }> & {
+  id: number;
+  turn: string | null;
+};
+
 interface VersionRow extends AuthorColumns {
   id: number;
   at: number;
@@ -298,6 +304,26 @@ export class PageHistory {
     if (!first || changes.some(({ format }) => format !== this.#format)) return null;
     const before = previous ? this.#read(previous, page) : madeAs(changeFrom(first).edit);
     return before && { before, changes: changes.map(changeFrom) };
+  }
+
+  /** Each change of what these rows held for a Property, by row, as far as they are kept. */
+  valueChanges(propertyId: string, rows: readonly string[]): Map<string, ValueChanged[]> {
+    const changes = this.#db.all<
+      Pick<ChangeRow, "id" | "edit"> & { page_id: string; turn: string }
+    >(
+      `SELECT id, page_id, turn, edit FROM page_changes
+       WHERE page_id IN (SELECT value FROM json_each(?))
+         AND edit ->> 'type' = 'value' AND edit ->> 'property' = ? ORDER BY id`,
+      JSON.stringify(rows),
+      propertyId,
+    );
+    const read = changes.map(({ id, page_id: row, turn, edit }) => ({
+      ...(JSON.parse(edit) as Extract<PageEdit, { type: "value" }>),
+      row,
+      id,
+      turn,
+    }));
+    return Map.groupBy(read, ({ row }) => row);
   }
 
   /**

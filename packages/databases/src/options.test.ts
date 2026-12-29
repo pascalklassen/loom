@@ -14,6 +14,7 @@ import {
   readValue,
   sameValue,
   settled,
+  settledSince,
   setupInWords,
   startOf,
   statusOf,
@@ -173,6 +174,20 @@ test.each<[Property, StoredValue | null, StoredValue | null]>([
   [links, [a], [a]],
   [property("text"), null, null],
 ])("%o settles %j as %j", (of, value, then) => expect(settled(of, value)).toEqual(then));
+
+test.each<[Property, (StoredValue | null)[], StoredValue | null]>([
+  // What a row held since it was given a value, that one first: "o3" and "gone" were deleted.
+  [shelf, ["o1", null], "o1"],
+  [shelf, ["o3", null], null],
+  [labels, [["o1", "o2"], ["o2"], null], ["o1", "o2"]],
+  [labels, [["o1", "o3"], ["o3"]], ["o1"]],
+  [shelf, ["To read", "o1"], "o1"],
+  [state, ["s1", "s4"], "s1"],
+  [state, ["gone", "s1", "s4"], "s1"],
+  [state, ["gone", "s0"], "s4"],
+  [state, [null, "s1"], "s1"],
+  [state, [null], "s4"],
+])("%o with %j since holds %j", (of, held, then) => expect(settledSince(of, held)).toEqual(then));
 
 test.each<[StoredValue | null, StoredValue | null, boolean]>([
   [["a", "b"], ["a", "b"], true],

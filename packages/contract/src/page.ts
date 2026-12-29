@@ -121,6 +121,8 @@ export const pageEdit = z.discriminatedUnion("type", [
     property: propertyId,
     value: storedValue.nullable(),
     before: storedValue.nullable(),
+    /** Nobody gave it: it followed from what the Property can hold (`settled`, `@loom/databases`). */
+    settled: z.literal(true).optional(),
   }),
   /** One setting of a Database's. */
   setupEdit,

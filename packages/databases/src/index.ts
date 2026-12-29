@@ -31,6 +31,7 @@ export {
   placed,
   positionAtEnd,
   settled,
+  settledSince,
   startOf,
   statusOf,
 } from "./options.ts";

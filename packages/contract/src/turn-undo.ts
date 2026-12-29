@@ -18,6 +18,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("place") }),
   /** A row's value, by its Property's name. */
   z.object({ what: z.literal("value"), property: z.string() }),
+  /** What a row held before a value was deleted, by its Property's name and its title: it was filled in since. */
+  z.object({ what: z.literal("held"), property: z.string(), row: z.string() }),
   /** A Property's name, by what it is called now. */
   z.object({ what: z.literal("name"), property: z.string() }),
   /** A Property, which would have gone: someone filled it in, or renamed it. */

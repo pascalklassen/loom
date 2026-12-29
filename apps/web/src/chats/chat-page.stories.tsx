@@ -1087,6 +1087,38 @@ export const SettingUpADatabase = meta.story({
   },
 });
 
+const settingUp = rowsBy.settingUp.session;
+/** Undone: rows that were filled in since are named with the Database, a few of them. */
+export const UndoneInADatabase = meta.story({
+  args: { chatId: settingUp.id },
+  beforeEach: [
+    ...withRows(tenRows).beforeEach,
+    seeded((queryClient) =>
+      queryClient.setMutationDefaults(orpc.session.undoTurn.mutationKey(), {
+        mutationFn: async ({ turn, again }: UndoAsked) => {
+          const left: UndonePage["left"] = tenRows
+            .slice(0, 5)
+            .map(({ page }) => ({ what: "held", property: "Size", row: page.title }));
+          const { id, title } = databasePage;
+          const pages = [{ id, title, undone: !again, left }];
+          tell(settingUp, { type: "turn-undone", turn, pages });
+          return { pages };
+        },
+      }),
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: "Undo Page changes" }));
+    await waitFor(() =>
+      expect(within(summary).getByRole("status")).toHaveTextContent(
+        "Jobs in the garden: Size of Prune the apple trees, Size of Mend the fence, " +
+          "Size of Order seed potatoes and Size of 2 more rows",
+      ),
+    );
+  },
+});
+
 /** The same, when a rule of the person's own has Claude ask first. */
 export const AskedToSetUpADatabase = meta.story({
   ...withRows(tenRows),

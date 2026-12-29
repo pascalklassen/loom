@@ -381,6 +381,52 @@ test("Undo of a turn brings back values it deleted, with the rows that had them"
   expect(holds(punt)).toEqual({ Wood: "Ash", State: "To do" });
 });
 
+test("Undo gives a value back to rows that were away when it was deleted, and names the one filled in since", async () => {
+  const { projectId, chat, database, rows, values, holds, person, property, call } = await yard(
+    "Keel",
+    ["Skiff", "Punt", "Raft"].map((title) => ({ title, values: { Wood: "Oak", State: "Drying" } })),
+  );
+  const [skiff, punt, raft] = rows as [Page, Page, Page];
+  const { page } = loom.client;
+  await page.remove({ pageId: skiff.id });
+  for (const { id } of [punt, raft]) {
+    await page.move({ pageId: id, to: { in: { projectId, workspaceId: null, parentId: null } } });
+  }
+  const { turn } = await turnOf(chat, [
+    ...call({
+      change: [
+        { property: "Wood", choices: [{ choice: "Oak", delete: true }] },
+        { property: "State", choices: [{ choice: "Drying", delete: true }] },
+      ],
+    }),
+  ]);
+  await loom.client.trash.restore({ id: skiff.id });
+  for (const { id } of [punt, raft]) {
+    await page.move({
+      pageId: id,
+      to: { in: { projectId, workspaceId: null, parentId: database.id } },
+    });
+  }
+  await vi.waitFor(() => {
+    for (const row of rows) expect(holds(row)).toEqual({ State: "Sawing" });
+  });
+  await person(raft, "Wood", optionsOf(property("Wood")).find(({ name }) => name === "Ash")!.id);
+
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([{ what: "held", property: "Wood", row: "Raft" }]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak", "Ash"]));
+  expect(holds(skiff)).toEqual({ Wood: "Oak", State: "Drying" });
+  expect(holds(punt)).toEqual({ Wood: "Oak", State: "Drying" });
+  expect(holds(raft)).toEqual({ Wood: "Ash", State: "Drying" });
+
+  // Done again and undone once more, it is the same.
+  await undo(chat, turn, true);
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ State: "Sawing" }));
+  await undo(chat, turn);
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ Wood: "Oak", State: "Drying" }));
+  expect(holds(raft)).toEqual({ Wood: "Ash", State: "Drying" });
+});
+
 test("Undo leaves a new value that the person picked since, and names it", async () => {
   const { chat, rows, values, holds, person, property, call } = await yard("Oar", [
     { title: "Skiff" },

@@ -12,8 +12,8 @@ import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import type { ChangedPage, TranscriptRow } from "./transcript.ts";
 
-/** How many passages of a Page are named before the rest is only counted. */
-const namedPassages = 3;
+/** How many passages of a Page, or rows of a Database, are named before the rest is only counted. */
+const namedAtMost = 3;
 
 /** What became of a Page's changes, at the end of its row; undefined where it is what the turn did. */
 type Outcome = "In the Trash" | "Deleted for good" | "Undone" | "Undone in part" | "Left as it is";
@@ -147,7 +147,10 @@ const parts: Record<Exclude<LeftAlone["what"], "text" | "view" | OfProperty["wha
   trash: "the whole Page, which is in the Trash",
 };
 
-const ofProperty: Record<Exclude<OfProperty["what"], "option">, (name: string) => string> = {
+const ofProperty: Record<
+  Exclude<OfProperty["what"], "option" | "held">,
+  (name: string) => string
+> = {
   value: (name) => name,
   name: (name) => `the name of ${name}`,
   property: (name) => `the Property ${name}`,
@@ -156,22 +159,37 @@ const ofProperty: Record<Exclude<OfProperty["what"], "option">, (name: string) =
 
 const listed = new Intl.ListFormat("en-GB");
 
+/** "Wood of Skiff", for each row that was filled in since. */
+function rowsInWords(left: readonly LeftAlone[]): string[] {
+  const held = left.filter((each) => each.what === "held");
+  return [...Map.groupBy(held, ({ property }) => property)].flatMap(([property, rows]) => {
+    const more = rows.length - namedAtMost;
+    return [
+      ...rows.slice(0, namedAtMost).map(({ row }) => `${property} of ${row}`),
+      ...(more > 0 ? [`${property} of ${more} more ${more === 1 ? "row" : "rows"}`] : []),
+    ];
+  });
+}
+
 /** "“Tell the harbour master”, its title and where it is" */
 function leftInWords(left: readonly LeftAlone[]): string {
   const passages = left.flatMap((each) => (each.what === "text" ? [each.words] : []));
-  const said = passages.slice(0, namedPassages).map((words) => (words ? `“${words}”` : "its text"));
+  const said = passages.slice(0, namedAtMost).map((words) => (words ? `“${words}”` : "its text"));
   const more = passages.length - said.length;
   const all = [
     ...said,
     ...(more > 0 ? [`${more} more ${more === 1 ? "passage" : "passages"}`] : []),
+    ...rowsInWords(left),
     ...left.flatMap((each) =>
       each.what === "text"
         ? []
         : each.what === "option"
           ? [`${each.option} in ${each.property}`]
-          : each.what === "view"
-            ? [each.view ? `the View “${each.view}”` : "a View that is gone"]
-            : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
+          : each.what === "held"
+            ? []
+            : each.what === "view"
+              ? [each.view ? `the View “${each.view}”` : "a View that is gone"]
+              : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
     ),
   ];
   return listed.format(all);

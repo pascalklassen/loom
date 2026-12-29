@@ -41,6 +41,7 @@ export const loomTemplates: Readonly<Record<LoomTemplate, FromLoom>> = {
             shown: [status!.id, due!.id],
           },
         ],
+        { dueDate: "Due" },
       ),
   },
   "daily-notes": {
@@ -83,8 +84,9 @@ function withViews(
   newId: () => string,
   asked: readonly NewProperty[],
   views: (properties: readonly Property[]) => readonly NewView[],
+  more: Parameters<typeof newSetup>[2] = {},
 ): DatabaseSetup {
-  const setup = newSetup(asked, newId);
+  const setup = newSetup(asked, newId, more);
   return {
     ...setup,
     views: views(setup.properties).map((each, position) => newView(each, position, newId())),

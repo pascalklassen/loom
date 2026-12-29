@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import {
   columnsOf,
   columnsFrom,
+  dueDateOf,
   fromLooms,
   loomTemplates,
   loomTemplateNamed,
@@ -56,6 +57,12 @@ test.each([
   ["reading-list", ["Shelf: Choice (To read, Reading, Read)", "Author: Text", "Finished: Date"]],
 ] as const)("%s has these Properties", (template, properties) => {
   expect(inWords(setupFrom(template))).toEqual(properties);
+});
+
+test("only Tasks has a due date", () => {
+  expect(dueDateOf(setupFrom("tasks"))?.name).toBe("Due");
+  expect(setupFrom("daily-notes")).not.toHaveProperty("dueDate");
+  expect(setupFrom("reading-list")).not.toHaveProperty("dueDate");
 });
 
 test.each([

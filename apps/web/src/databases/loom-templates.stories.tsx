@@ -66,6 +66,7 @@ export const TasksByDueDate = meta.story({
     await userEvent.click(canvas.getByRole("tab", { name: "By due date" }));
     await expect(await canvas.findByRole("button", { name: /^Filter/ })).toHaveTextContent("1");
     await expect(canvas.getByRole("button", { name: /^Sort/ })).toHaveTextContent("1");
+    await expect(canvas.getByRole("button", { name: "Due date Due" })).toBeVisible();
     // There is nothing yet that the filter could leave out.
     await expect(canvas.getByText("No rows yet.")).toBeVisible();
   },

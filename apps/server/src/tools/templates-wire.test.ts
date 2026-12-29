@@ -219,6 +219,7 @@ test("create makes a Database from one of Loom's own Templates, by its name, and
   });
   // The answer says what it takes to make rows, and to change it, without a read in between.
   expect(made.text).toContain("Status (Status; todo: To do; doing: In progress; done: Done)");
+  expect(made.text).toContain("Due (Date; the due date)");
   await did(chat, "create", {
     pages: [
       { title: "Buy nails", in: errands!.id, values: { Status: "In progress", Due: "2026-12-30" } },

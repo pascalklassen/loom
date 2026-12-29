@@ -357,3 +357,71 @@ test("a turn is one Version of a row, with what the person filled in meanwhile",
     ).toSorted(),
   ).toEqual([1, "Clarke"]);
 });
+
+/** What each Version of a row held, newest first, by the names of its Database's Properties. */
+async function heldBy(row: Pick<Page, "id">, named: Record<string, string>) {
+  const { client } = loom;
+  const held = [];
+  for (const { id } of await client.page.versions({ pageId: row.id })) {
+    const { content } = await client.page.version({ pageId: row.id, versionId: id });
+    const values = Object.entries(content.values ?? {});
+    held.push(Object.fromEntries(values.map(([property, value]) => [named[property], value])));
+  }
+  return held;
+}
+/** The person changes a title. */
+const retitle = (page: Pick<Page, "id">, title: string) =>
+  loom.client.page.update({ pageId: page.id, title, client: "window" });
+const namedIn = ({ setup }: DatabaseWindow) =>
+  Object.fromEntries(setup!.properties.map(({ id, name }) => [id, name]));
+
+test("a row's Version keeps what it held, also when the row was moved before the next one", async () => {
+  const { projectId, database, rows, window } = await library("Annex");
+  const row = rows[1]!;
+  const named = namedIn(window);
+  const values = window.holds(row);
+  const to = (parentId: string | null) =>
+    loom.client.page.move({
+      pageId: row.id,
+      to: { in: { projectId, workspaceId: null, parentId } },
+    });
+  await to(null);
+  // The newest one is the Page as it is now.
+  expect(await heldBy(row, named)).toEqual([{}]);
+  await retitle(row, "Lent out");
+  expect(await heldBy(row, named)).toEqual([{}, values]);
+
+  // Back in, it holds them again; when it was outside, it didn't.
+  await to(database.id);
+  expect(await heldBy(row, named)).toEqual([values, values]);
+  await server.setClock(new Date(2026, 11, 28, 11));
+  await retitle(row, "Back again");
+  expect(await heldBy(row, named)).toEqual([values, {}, values]);
+});
+
+test("a row's Version keeps the value of a Property whose making was undone since", async () => {
+  const { chat, database, window } = await library("Store");
+  const { client } = loom;
+  await did(chat, "read", { page: database.id });
+  const { turn, made } = await turnOf(
+    chat,
+    ["change_database", { database: database.id, add: [{ name: "Shelf", type: "text" }] }],
+    ["create", { pages: [{ title: "Emma", in: database.id, values: { Shelf: "Top" } }] }],
+  );
+  await vi.waitFor(() => expect(Object.values(namedIn(window))).toContain("Shelf"));
+  const named = namedIn(window);
+  const emma = made.find(({ title }) => title === "Emma")!;
+  const [undone] = (
+    await client.session.undoTurn({
+      sessionId: chat.id,
+      turn,
+      again: false,
+      pageIds: [database.id],
+    })
+  ).pages;
+  expect(undone).toMatchObject({ id: database.id, left: [] });
+  await vi.waitFor(() => expect(Object.values(namedIn(window))).not.toContain("Shelf"));
+  expect(await heldBy(emma, named)).toEqual([{}]);
+  await retitle(emma, "Persuasion");
+  expect(await heldBy(emma, named)).toEqual([{}, { Shelf: "Top" }]);
+});

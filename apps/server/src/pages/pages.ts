@@ -1042,6 +1042,12 @@ export class Pages {
       }
       case "setup":
         if (edit.of === "database" && !isEmpty(this.#docOf(row))) throw noTextInDatabase();
+        // Its rows hold something else with it, and their Versions are from before that.
+        if (edit.of === "property" && edit.field === "there") {
+          for (const id of pagesWithValue(tx, edit.id)) {
+            this.#history.keepNewest(tx, this.#asKept(this.#row(id)));
+          }
+        }
         kept = changeSetup(tx, pageId, edit);
         if (edit.of === "database") page.database = edit.to !== null;
         break;
@@ -1069,6 +1075,8 @@ export class Pages {
   #saveMove(tx: WriteTransaction, row: KeptRow, to: MoveTarget, by: ChangedBy): Saved {
     this.#placeOf(to);
     const [page, ...along] = this.#putInPlace(tx, row.id, to) as [Page, ...Page[]];
+    // Elsewhere it holds other values: its Version is from before that.
+    if (page.parentId !== row.parent_id) this.#history.keepNewest(tx, row);
     const kept: PageEdit = { type: "moved", to: spotOf(page), before: spotOf(fromRow(row)) };
     const after = this.#afterSave(tx, row, page, undefined, kept, by, this.#now());
     page.linksTo = this.#linksOf(page.id);

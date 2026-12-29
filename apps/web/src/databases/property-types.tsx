@@ -9,6 +9,7 @@ import {
   Globe,
   Hash,
   SquareCheck,
+  SquareFunction,
   Tags,
   Type,
   type LucideIcon,
@@ -24,6 +25,7 @@ const signs: Record<PropertyType, LucideIcon> = {
   tags: Tags,
   status: CircleCheck,
   pages: AtSign,
+  formula: SquareFunction,
 };
 
 export function TypeSign({ type }: { type: PropertyType }) {

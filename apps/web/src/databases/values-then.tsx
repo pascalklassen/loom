@@ -19,8 +19,10 @@ export function ValuesThen({
   const heldBefore = before ? (before.values ?? {}) : held;
   const inWords = (property: Property | undefined, value: StoredValue | null) =>
     property ? valueInWords(property, value, { titleOf: nameOf, whole: true }) : "";
+  // What a Formula gave is kept nowhere.
+  const kept = ({ type }: Property) => type !== "formula";
   const lines = [
-    ...properties,
+    ...properties.filter(kept),
     // It went, or the row did, and what it held there with it.
     ...propertiesBefore.filter(
       ({ id }) => id in heldBefore && !properties.some((each) => each.id === id),

@@ -9,7 +9,7 @@ import {
   type Property,
   type View,
 } from "@loom/contract";
-import { isSortable, sortWays } from "@loom/databases";
+import { isSortable, shownType, sortWays } from "@loom/databases";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -220,7 +220,7 @@ export function ColumnName({
           event.preventDefault();
           step(by);
         }}
-        className={cn(nameClass, type === "number" && "justify-end")}
+        className={cn(nameClass, shownType(property) === "number" && "justify-end")}
         menu={<TreeDropdownItems align="start" items={items} />}
       >
         <TypeSign type={type} />

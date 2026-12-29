@@ -5,11 +5,12 @@
 
 import type { Day, Page, Property, PropertyType, StoredValue } from "@loom/contract";
 import { pageTitle } from "@loom/contract";
-import { sameValue } from "@loom/databases";
+import { sameValue, type Failure } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 import { setValue } from "../database-query.ts";
 import { DateValue } from "./date-value.tsx";
+import { FormulaValue } from "./formula-value.tsx";
 import { valueSpot } from "./from-value-to-value.ts";
 import { PagesValue } from "./pages-value.tsx";
 import { PickedValue } from "./picked-value.tsx";
@@ -20,6 +21,8 @@ export interface ValueProps {
   row: Page;
   property: Property;
   value: StoredValue | null;
+  /** Why a Formula has none. */
+  failure: Failure | undefined;
   today: Day;
   /** "Length of Harbour wall" */
   label: string;
@@ -28,7 +31,7 @@ export interface ValueProps {
   /** What stands there while it is empty. */
   empty: string | undefined;
   keep: (value: StoredValue | null) => void;
-  /** Opens the panel of its Property at the value, to set up what can be picked. */
+  /** Opens the panel of its Property at the value: what can be picked, or a Formula's line. */
   setUp: (at: HTMLElement) => void;
 }
 
@@ -42,12 +45,14 @@ const ways: Record<PropertyType, ComponentType<ValueProps>> = {
   tags: PickedValue,
   status: PickedValue,
   pages: PagesValue,
+  formula: FormulaValue,
 };
 
 export function RowValue({
   row,
   property,
   value,
+  failure,
   today,
   empty,
   setUp,
@@ -55,6 +60,7 @@ export function RowValue({
   row: Page;
   property: Property;
   value: StoredValue | undefined;
+  failure?: Failure | undefined;
   today: Day;
   empty?: string;
   setUp: ValueProps["setUp"];
@@ -67,6 +73,7 @@ export function RowValue({
       row={row}
       property={property}
       value={now}
+      failure={failure}
       today={today}
       label={`${property.name} of ${pageTitle(row)}`}
       spot={valueSpot(row.id, property.id)}

@@ -1,7 +1,7 @@
 // A Version in the Page's place: the Page as it stood, with what that Version
 // added and removed marked, and the way back to it on top.
 
-import type { OpenedVersion, Page } from "@loom/contract";
+import { pageTitle, type OpenedVersion, type Page } from "@loom/contract";
 import { markedChanges, pageFormat, readPage, type MarkedDoc } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -55,7 +55,7 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
           <ReloadNote>A newer Loom wrote on this Page. Reload to see its history.</ReloadNote>
         </div>
       ) : (
-        <AsItStood key={version.id} version={version} />
+        <AsItStood key={version.id} pageId={page.id} version={version} />
       )}
     </section>
   );
@@ -125,7 +125,7 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
 }
 
 /** The icon, the title and the text, or how a Database was set up and what a row held, with what the Version changed in them. */
-function AsItStood({ version }: { version: OpenedVersion }) {
+function AsItStood({ pageId, version }: { pageId: string; version: OpenedVersion }) {
   const { content, before, did } = version;
   const text = useMemo((): MarkedDoc => {
     const doc = readPage(content.doc);
@@ -146,7 +146,13 @@ function AsItStood({ version }: { version: OpenedVersion }) {
       </h1>
       <ValuesThen version={version} />
       {content.setup ? (
-        <SetupThen did={did} setup={content.setup} before={before?.setup} />
+        <SetupThen
+          databaseId={pageId}
+          name={pageTitle(content)}
+          did={did}
+          setup={content.setup}
+          before={before?.setup}
+        />
       ) : (
         <MarkedText text={text} />
       )}

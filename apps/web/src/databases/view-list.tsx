@@ -2,7 +2,7 @@
 // its Properties. All of it opens the row, where the values are changed, but for its "…".
 
 import { pageTitle, type Property, type StoredValue } from "@loom/contract";
-import { valueInWords } from "@loom/databases";
+import { shownType, valueInWords } from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
 import { useLinkNames } from "../pages/linked-pages.ts";
@@ -21,9 +21,10 @@ export function ViewList({ label, rows, properties, valuesOf, today, naming, ord
   if (rows.length === 0 && !naming) return null;
   /** No column says here what a bare number is, nor what is ticked. */
   const fact = (property: Property, value: StoredValue) => {
-    if (property.type === "checkbox") return property.name;
+    const type = shownType(property);
+    if (type === "checkbox") return value === true ? property.name : "";
     const words = valueInWords(property, value, { today, titleOf });
-    return property.type === "number" ? `${property.name} ${words}` : words;
+    return type === "number" ? `${property.name} ${words}` : words;
   };
   return (
     <ul aria-label={label} className="flex flex-col border-t">

@@ -7,10 +7,12 @@ import { statusParts } from "@loom/contract";
 import {
   asksForValue,
   conditionValueInWords,
+  isAskable,
   isSortable,
   newCondition,
   optionsOf,
   propertiesOf,
+  shownType,
   skippedBecause,
   sortsOf,
   sortWays,
@@ -83,6 +85,7 @@ const signed = ({ id, name, type }: Property) => ({ id, name, sign: <TypeSign ty
 function Filters({ setup, view, change }: Of) {
   const { filters, match } = view;
   const properties = propertiesOf(setup);
+  const askable = properties.filter(isAskable);
   const set = (next: ViewCondition[]) => change({ filters: next });
   return (
     <>
@@ -134,12 +137,12 @@ function Filters({ setup, view, change }: Of) {
           })}
         </ul>
       )}
-      {properties.length === 0 ? (
+      {askable.length === 0 ? (
         <p className="px-1 text-muted-foreground">There is no Property to ask about yet.</p>
       ) : (
         <AddFrom
           label="Add a condition"
-          choices={properties.map(signed)}
+          choices={askable.map(signed)}
           onAdd={(id) =>
             set([...filters, newCondition(properties.find((each) => each.id === id)!)])
           }
@@ -151,7 +154,9 @@ function Filters({ setup, view, change }: Of) {
 
 /** Without values there is none that it could be. */
 const testsOf = (property: Property): ConditionTest[] =>
-  testsFor[property.type].filter((test) => !asksForValue(test) || optionsOf(property).length > 0);
+  testsFor[shownType(property)].filter(
+    (test) => !asksForValue(test) || optionsOf(property).length > 0,
+  );
 
 /** The same condition with another question, and the value it had if that takes one. */
 function retested(property: Property, was: ViewCondition, test: ConditionTest): ViewCondition {

@@ -1,20 +1,43 @@
 // The one small panel for a Property, wherever its name shows: a new one gets a name
 // and then a type, one that is there gets another name. Changes are kept at once.
 // What a type has to set up is under its name, and a new one goes on with it. From a
+// A Formula alone has a Save: its line counts once it works (formula-field.tsx). From a
 // View it starts at the list of all of them, and each step leads back there.
 
 import { propertyTypes, type Property, type PropertyType, type View } from "@loom/contract";
-import { hasOptions, nameTrouble, propertiesOf, typeNames, typeTrouble } from "@loom/databases";
+import {
+  hasOptions,
+  nameTrouble,
+  propertiesOf,
+  shownType,
+  typeNames,
+  typeTrouble,
+} from "@loom/databases";
+import type { Formula } from "@loom/formula";
 import { Button } from "@loom/ui/components/button";
 import { Panel, type PanelProps } from "@loom/ui/components/panel";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { OpenDatabase } from "./database-query.ts";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { did, type OpenDatabase } from "./database-query.ts";
+import { FormulaField, type Guard } from "./formula-field.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
 import { PagesSetup } from "./pages-setup.tsx";
-import { addProperty, changeProperty, removeProperty } from "./property-changes.ts";
+import {
+  addProperty,
+  changeFormula,
+  changeProperty,
+  lostLine,
+  removeProperty,
+} from "./property-changes.ts";
 import { PropertyList } from "./property-list.tsx";
 import { NumberSetup } from "./number-setup.tsx";
 import { PropertyOptions } from "./property-options.tsx";
@@ -28,7 +51,7 @@ export const nameOf = (propertyId: string) => ({ "data-property-name": propertyI
 /** What the panel shows: all Properties of the View, a new one, or one that is there. */
 type Step =
   | { is: "list"; /** The one the person comes back from. */ from?: string }
-  | { is: "new" }
+  | { is: "new"; /** It is a Formula, whose line is written first. */ formula?: boolean }
   | { is: "setup"; property: string; /** It was just made. */ isNew?: boolean };
 
 interface Opened {
@@ -36,13 +59,16 @@ interface Opened {
   at: HTMLElement;
   /** It began at the list, and leads back there. */
   fromList?: boolean;
+  /** The row it was opened at. */
+  row?: string | undefined;
 }
 
 /** Whether there is more to set up than its name. */
 const hasSetup = (type: PropertyType) => hasOptions(type) || type === "pages";
 
 export interface PropertyPanels {
-  open: (property: Property | null, at: HTMLElement) => void;
+  /** At a row's value, `row` is that row: a Formula is tried on it. */
+  open: (property: Property | null, at: HTMLElement, row?: string) => void;
   /** Opens the list of all of them, for a View. */
   openList: (at: HTMLElement) => void;
   /** Whether it is open for this Property, or with null for a new one. */
@@ -58,6 +84,7 @@ export function usePropertyPanel({
   view,
   change,
   side = "bottom",
+  row,
   onMade,
 }: {
   databaseId: string;
@@ -67,6 +94,8 @@ export function usePropertyPanel({
   /** Changes that View: which Properties it shows, and in which order. */
   change?: ViewHandle["change"];
   side?: NonNullable<PanelProps["side"]>;
+  /** The row a Formula is tried on, unless it is opened at another one's value. */
+  row?: string | undefined;
   /** For a place where a new one doesn't show by itself. */
   onMade?: (property: Property) => void;
 }): PropertyPanels {
@@ -90,11 +119,16 @@ export function usePropertyPanel({
   const step = opened?.step;
   const property =
     step?.is === "setup" ? properties.find(({ id }) => id === step.property) : undefined;
+  /** What is typed and not kept yet may keep the panel where it is. */
+  const guard = useRef<Guard | null>(null);
+  const unlessHeld = (go: () => void) => (by: "esc" | "leaving") => {
+    if (guard.current?.(by) ?? true) go();
+  };
   const go = (next: Step) => setOpened((now) => now && { ...now, step: next });
   const back = opened?.fromList
     ? {
         label: "Properties",
-        go: () => go(property ? { is: "list", from: property.id } : { is: "list" }),
+        go: unlessHeld(() => go(property ? { is: "list", from: property.id } : { is: "list" })),
       }
     : undefined;
   const madeOne = (added: Property) => {
@@ -112,7 +146,7 @@ export function usePropertyPanel({
   };
   const shared = { databaseId, database, properties };
   const drawn = ():
-    | { title: string; key: string; back?: PanelProps["back"]; inside: ReactNode }
+    | (Pick<PanelProps, "title" | "kind" | "back"> & { key: string; inside: ReactNode })
     | undefined => {
     switch (step?.is) {
       case "list":
@@ -133,13 +167,31 @@ export function usePropertyPanel({
         return {
           title: "New Property",
           key: "new",
-          back,
-          inside: <NewProperty {...shared} view={view} change={change} onMade={madeOne} />,
+          ...(step.formula
+            ? {
+                kind: "formula",
+                back: { label: "All types", go: unlessHeld(() => go({ is: "new" })) },
+              }
+            : { back }),
+          inside: (
+            <NewProperty
+              {...shared}
+              view={view}
+              change={change}
+              onMade={madeOne}
+              isFormula={step.formula ?? false}
+              toFormula={() => go({ is: "new", formula: true })}
+              row={row}
+              guard={guard}
+            />
+          ),
         };
       case "setup":
         return (
           property && {
-            title: "Property",
+            ...(property.type === "formula"
+              ? { title: "Formula", kind: "formula" }
+              : { title: "Property" }),
             key: property.id,
             back,
             inside: (
@@ -147,7 +199,10 @@ export function usePropertyPanel({
                 {...shared}
                 property={property}
                 isNew={step.isNew ?? false}
+                row={opened?.row ?? row}
+                guard={guard}
                 close={close}
+                done={() => (opened?.fromList ? go({ is: "list", from: property.id }) : close())}
                 goes={() => (opened?.fromList ? go({ is: "list" }) : close())}
               />
             ),
@@ -159,8 +214,12 @@ export function usePropertyPanel({
   };
   const content = drawn();
   return {
-    open: (which, at) =>
-      setOpened({ step: which ? { is: "setup", property: which.id } : { is: "new" }, at }),
+    open: (which, at, atRow) =>
+      setOpened({
+        step: which ? { is: "setup", property: which.id } : { is: "new" },
+        at,
+        row: atRow,
+      }),
     openList: (at) => setOpened({ step: { is: "list" }, at, fromList: true }),
     isOpen: (which) =>
       which === null ? step?.is === "new" : step?.is === "setup" && step.property === which.id,
@@ -171,9 +230,10 @@ export function usePropertyPanel({
         open
         anchor={opened.at}
         title={content.title}
+        kind={content.kind ?? "setup"}
         side={step?.is === "setup" && !opened.fromList ? side : "bottom"}
         back={content.back}
-        onClose={close}
+        onClose={unlessHeld(close)}
       >
         <div key={content.key} className="contents">
           {content.inside}
@@ -187,6 +247,9 @@ interface InPanel {
   databaseId: string;
   database: OpenDatabase;
   properties: readonly Property[];
+  /** The row a Formula is tried on. */
+  row: string | undefined;
+  guard: RefObject<Guard | null>;
 }
 
 function NewProperty({
@@ -196,17 +259,26 @@ function NewProperty({
   view,
   change,
   onMade,
+  isFormula,
+  toFormula,
+  row,
+  guard,
 }: InPanel & {
   view: View | undefined;
   change: ViewHandle["change"] | undefined;
   onMade: (property: Property) => void;
+  /** Its line is written now. */
+  isFormula: boolean;
+  toFormula: () => void;
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [making, setMaking] = useState(false);
+  /** A Formula's line, which stays while the person looks at the types again. */
+  const [line, setLine] = useState<string | null>(null);
   const types = useRef<HTMLDivElement>(null);
   const trouble = nameTrouble(name, properties);
-  const make = async (type: PropertyType) => {
+  const make = async (type: PropertyType, formula?: Formula, by?: "save" | "leaving") => {
     if (trouble || making) return;
     setMaking(true);
     // A View kept elsewhere, in a Page's text, is no part of the Database's act.
@@ -214,12 +286,14 @@ function NewProperty({
     const made = await addProperty(queryClient, databaseId, {
       name,
       type,
+      ...(formula && { formula: formula.stored, lost: lostLine(formula) }),
       view: isItsOwn ? view : undefined,
     });
     setMaking(false);
     if (!made) return;
-    if (view && !isItsOwn) change?.({ shown: [...view.shown, made.id] });
-    onMade(made);
+    if (view && !isItsOwn) change?.({ shown: [...view.shown, made.property.id] });
+    if (by === "leaving") did(queryClient, `Added ${made.property.name}.`, made.changes);
+    else onMade(made.property);
   };
   const choices = () => [...types.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")];
   const byArrows = (event: KeyboardEvent) => {
@@ -242,35 +316,48 @@ function NewProperty({
           choices()[0]?.focus();
         }}
       />
-      <div
-        ref={types}
-        role="group"
-        aria-label="Type"
-        className="-mx-1 flex flex-col"
-        onKeyDown={byArrows}
-      >
-        {propertyTypes.map((type) => {
-          const why = typeTrouble(type, properties);
-          const about = why ?? (type === "status" ? "Makes every row a Task" : null);
-          return (
-            <button
-              key={type}
-              type="button"
-              disabled={trouble !== null || why !== null || making}
-              onClick={() => void make(type)}
-              className="flex min-h-row items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none group/type"
-            >
-              <span className="flex items-center gap-2 group-disabled/type:opacity-50">
-                <TypeSign type={type} />
-                {typeNames[type]}
-              </span>
-              {about && (
-                <span className="ml-auto truncate text-xs text-muted-foreground">{about}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {isFormula ? (
+        <FormulaField
+          databaseId={databaseId}
+          database={database}
+          rowId={row}
+          typed={line}
+          onTyped={setLine}
+          withheld={trouble !== null || making}
+          guard={guard}
+          save={(formula, by) => void make("formula", formula, by)}
+        />
+      ) : (
+        <div
+          ref={types}
+          role="group"
+          aria-label="Type"
+          className="-mx-1 flex flex-col"
+          onKeyDown={byArrows}
+        >
+          {propertyTypes.map((type) => {
+            const why = typeTrouble(type, properties);
+            const about = why ?? (type === "status" ? "Makes every row a Task" : null);
+            return (
+              <button
+                key={type}
+                type="button"
+                disabled={trouble !== null || why !== null || making}
+                onClick={() => (type === "formula" ? toFormula() : void make(type))}
+                className="flex min-h-row items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none group/type"
+              >
+                <span className="flex items-center gap-2 group-disabled/type:opacity-50">
+                  <TypeSign type={type} />
+                  {typeNames[type]}
+                </span>
+                {about && (
+                  <span className="ml-auto truncate text-xs text-muted-foreground">{about}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
@@ -281,28 +368,55 @@ function PropertySetup({
   properties,
   property,
   isNew,
+  row,
+  guard,
   close,
+  done,
   goes,
 }: InPanel & {
   property: Property;
   isNew: boolean;
   close: () => void;
+  /** A Formula is saved. */
+  done: () => void;
   /** It is deleted, and what shows instead comes. */
   goes: () => void;
 }) {
   const queryClient = useQueryClient();
+  /** What was typed of a Formula's line. */
+  const [line, setLine] = useState<string | null>(null);
+  const isFormula = property.type === "formula";
   return (
     <>
       <OtherName
         name={property.name}
         // What was just made goes on to its values, and a thumb may want those too.
-        autoFocus={!isNew && !(hasSetup(property.type) && touchSized())}
+        autoFocus={!isNew && !isFormula && !(hasSetup(property.type) && touchSized())}
         troubleWith={(name) => nameTrouble(name, properties, property.id)}
         keep={(name) => void changeProperty(queryClient, databaseId, property, { name })}
         close={close}
       />
-      <PropertyTypeSetup databaseId={databaseId} properties={properties} property={property} />
-      {property.type === "number" && <NumberSetup databaseId={databaseId} property={property} />}
+      {isFormula ? (
+        <FormulaField
+          databaseId={databaseId}
+          database={database}
+          property={property}
+          rowId={row}
+          typed={line}
+          onTyped={setLine}
+          guard={guard}
+          save={(formula, by) => {
+            void changeFormula(queryClient, databaseId, property, formula);
+            // Left, the panel goes by itself.
+            if (by === "save") done();
+          }}
+        />
+      ) : (
+        <PropertyTypeSetup databaseId={databaseId} properties={properties} property={property} />
+      )}
+      {shownType(property) === "number" && (
+        <NumberSetup databaseId={databaseId} property={property} />
+      )}
       {hasOptions(property.type) && (
         <PropertyOptions databaseId={databaseId} property={property} isNew={isNew} />
       )}

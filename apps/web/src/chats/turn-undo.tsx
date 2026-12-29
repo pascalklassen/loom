@@ -155,6 +155,7 @@ const ofProperty: Record<Exclude<OfProperty["what"], "option">, (name: string) =
   type: (name) => `the type of ${name}`,
   look: (name) => `how ${name} looks`,
   limit: (name) => `what ${name} links to`,
+  formula: (name) => `the Formula of ${name}`,
 };
 
 const listed = new Intl.ListFormat("en-GB");

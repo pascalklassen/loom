@@ -218,10 +218,11 @@ const answers = new Map<string, Answer>(
       [
         orpc.database.addProperty.mutationKey(),
         (client, input) => {
-          const { databaseId, name, type } = input as {
+          const { databaseId, name, type, formula } = input as {
             databaseId: string;
             name?: string;
             type: PropertyType;
+            formula?: string;
           };
           const known = client.getQueryData(databaseQuery(databaseId).queryKey)!.setup.properties;
           const property: Property = {
@@ -230,6 +231,7 @@ const answers = new Map<string, Answer>(
             name: name ?? freeName(typeNames[type], known),
             type,
             ...startOf(type, () => crypto.randomUUID()),
+            ...(formula === undefined ? {} : { formula }),
             deleted: false,
           };
           return { changes: [3], property };

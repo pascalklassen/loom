@@ -96,6 +96,7 @@ export function ViewFrame({
     database,
     view,
     change,
+    row: rows[0]?.id,
     // A list has no place for it before a row has a value.
     onMade: ({ name }) => toast(`Every row has the Property “${name}” now.`),
   });

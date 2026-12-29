@@ -37,4 +37,54 @@ function Textarea({
   );
 }
 
-export { Textarea };
+/** The letters over each other: the field, and under it the same ones with their mark. */
+const letters =
+  "col-start-1 row-start-1 min-h-0 px-2.5 py-2 font-mono wrap-anywhere whitespace-pre-wrap md:text-row";
+
+/**
+ * A line of code, a Formula (apps/web/src/databases/formula-field.tsx), that grows with
+ * its words and can have some of its letters underlined as wrong.
+ */
+function MarkedTextarea({
+  marked,
+  value,
+  className,
+  ...props
+}: Omit<React.ComponentProps<"textarea">, "value"> & {
+  value: string;
+  /** From the letter at `from` up to the one at `to`. Without any it is the place at `from`. */
+  marked?: { from: number; to: number } | undefined;
+}) {
+  const to = marked && Math.max(marked.to, marked.from + 1);
+  return (
+    <div className={cn("grid", className)}>
+      <div
+        aria-hidden
+        className={cn(letters, "border border-transparent text-base text-transparent")}
+      >
+        {marked ? (
+          <>
+            {value.slice(0, marked.from)}
+            <mark className="bg-transparent text-transparent underline decoration-destructive decoration-wavy underline-offset-4">
+              {value.slice(marked.from, to) || "\u00a0"}
+            </mark>
+            {value.slice(to)}
+          </>
+        ) : (
+          value
+        )}
+      </div>
+      <Textarea
+        {...props}
+        value={value}
+        rows={1}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        className={cn(letters, "resize-none overflow-hidden touch:min-h-11")}
+      />
+    </div>
+  );
+}
+
+export { MarkedTextarea, Textarea };

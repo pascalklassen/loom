@@ -2,7 +2,8 @@
 // they are found again once they have moved. The person's own links get it in the
 // browser (apps/web/src/pages/lines-said.ts). The agent isn't told any of it.
 
-import { linkAddressOf } from "@loom/contract";
+import { isDeepStrictEqual } from "node:util";
+import { linkAddressOf, type LinesSaid } from "@loom/contract";
 import { fileLinksIn, type FileLinkIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { Transform } from "@tiptap/pm/transform";
@@ -30,7 +31,7 @@ class NewLinks {
    * agent wrote it anew; it is absent where the Page has more to this address than
    * before, as nothing says then which one is new.
    */
-  in(doc: Node): (FileLinkIn & { had?: string | null })[] {
+  in(doc: Node): (FileLinkIn & { had?: LinesSaid | null })[] {
     return [...linesLinkedIn(doc)].flatMap(([address, links]) => {
       const unsaid = links.filter(({ words }) => !words);
       const before = this.#before.get(address) ?? [];
@@ -43,7 +44,7 @@ class NewLinks {
 }
 
 function removeOne<T>(list: T[], item: T): void {
-  const at = list.indexOf(item);
+  const at = list.findIndex((each) => isDeepStrictEqual(each, item));
   if (at !== -1) list.splice(at, 1);
 }
 

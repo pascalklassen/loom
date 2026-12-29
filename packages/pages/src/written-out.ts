@@ -5,7 +5,7 @@
 //
 // On an entry of its own: no window needs it.
 
-import { webAddress, type LinkTarget } from "@loom/contract";
+import { webAddress, type LinkTarget, type LinesSaid } from "@loom/contract";
 import type { JSONContent } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import {
@@ -26,7 +26,7 @@ export interface Leading {
 
 /** What becomes of what a text only refers to. */
 export interface WrittenOut {
-  link(to: LinkTarget, words: string | null): Leading;
+  link(to: LinkTarget, words: LinesSaid | null): Leading;
   /** Where the file of an Attachment is, or null when Loom doesn't have it. */
   attachment(file: FileAttrs): string | null;
   /** What stands for a View of a Database. */
@@ -87,7 +87,7 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
     if (view) return how.view(view);
     const to = linkTargetOf(node);
     if (to) {
-      const words = (node.attrs["words"] as string | null | undefined) ?? null;
+      const words = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;
       return leading(how.link(to, words), marksOf(node));
     }
     if (

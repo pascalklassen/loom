@@ -18,6 +18,7 @@ import {
   type Page,
   type RowValues,
   type ViewSettings,
+  type LinesSaid,
 } from "@loom/contract";
 import { conditionsOf, propertiesOf, rowsOf, shownIn, viewsOf } from "@loom/databases";
 import {
@@ -115,7 +116,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     const today = await filesNow(page, fileLinksIn(doc));
     signal.throwIfAborted();
 
-    const link = (to: LinkTarget, words: string | null): Leading => {
+    const link = (to: LinkTarget, words: LinesSaid | null): Leading => {
       if (to.kind === "file") {
         const { path, lines } = today.get(linkKey(to, words)) ?? to;
         return { text: path + (lines ? `:${linesInWords(lines)}` : ""), address: null };
@@ -245,7 +246,7 @@ function attachmentsOf(doc: Node): FileAttrs[] {
   return found;
 }
 
-const linkKey = (to: LinkedFile, words: string | null): string => JSON.stringify([to, words]);
+const linkKey = (to: LinkedFile, words: LinesSaid | null): string => JSON.stringify([to, words]);
 
 /** Says where linked files are today, until all the asking took too long or is over. */
 function finder(fileNow: ExportSource["fileNow"], signal: AbortSignal) {

@@ -21,7 +21,7 @@ import { tabChipOf } from "../chats/context-drop.ts";
 import { useEditorStatus } from "../code/editor-status.ts";
 import { checkoutOf, fileModelPath } from "../files/files-query.ts";
 import { useMarkdownView } from "../files/markdown-tab.tsx";
-import { wordsOf } from "../code/selection-link.ts";
+import { saidBy } from "../code/selection-link.ts";
 import type { CodeSearch } from "../search.ts";
 import { addToAgentContext } from "./agent-context.ts";
 import { ChatBeside } from "./chat-beside.tsx";
@@ -136,7 +136,7 @@ function FileMenu({
                   copyFileLink(router, place, {
                     path,
                     lines: { from: selected.start, to: selected.end },
-                    words: wordsOf(model, selected),
+                    words: saidBy(model, selected),
                   })
                 }
               >

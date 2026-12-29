@@ -14,6 +14,7 @@ import {
   type Page,
   type Session,
   type Workspace,
+  type LinesSaid,
 } from "@loom/contract";
 import type { NameOf } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
@@ -247,7 +248,7 @@ export function targetOf(choice: Exclude<LinkChoice, { kind: "new" }>): LinkTarg
 export interface PagesAround {
   nameOf: NameOf;
   /** What the lines say now that a link leads to, or null when that can't be known. */
-  wordsOf: (to: LinkedFile) => Promise<string | null>;
+  wordsOf: (to: LinkedFile) => Promise<LinesSaid | null>;
   /** Its address for other programs, of a file that of the copy this Page is about. `words` as in `NameOf`. */
   addressOf: NameOf;
   /** Whether Loom has it, in the Trash too. */
@@ -263,7 +264,7 @@ export function pagesLinked(
   router: AnyRouter,
   pageId: string | null,
 ): Pick<PagesAround, "nameOf" | "addressOf" | "has"> {
-  const linked = (to: LinkTarget, words?: string | null) =>
+  const linked = (to: LinkTarget, words?: LinesSaid | null) =>
     linkedOf(to, linkableNow(queryClient, words ?? null), pageId);
   return {
     nameOf: (to, words) => nameOfLinked(to, linkableNow(queryClient, words ?? null), pageId),

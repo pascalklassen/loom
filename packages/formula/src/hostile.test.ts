@@ -374,13 +374,32 @@ test("20,000 lines put together at random", () => {
   expect(worked).toBeGreaterThan(500);
 });
 
+/** So many Tasks of one Spec, which all wait for one another. */
+const taskPages = (count: number): Source => {
+  const pages = Array.from({ length: count }, (_, index) => `t${index}`);
+  return {
+    today: "2026-12-28",
+    title: () => null,
+    value: (_, property) =>
+      property === "hours" ? 1 : property === "spec" ? "s" : property === "waits" ? pages : null,
+    linksTo: () => pages,
+  };
+};
+
+function soon<Result>(does: () => Result): Result {
+  const start = performance.now();
+  const result = does();
+  expect(performance.now() - start).toBeLessThan(2000);
+  return result;
+}
+
 describe("Formulas that read Formulas on a great many Pages", () => {
   const spec: DatabaseSetup = {
     id: "specs",
     name: "Specs",
     properties: [{ id: "count", name: "Count", type: "number" }],
   };
-  const tasksWith = (...formulas: [id: string, formula: string][]): DatabaseSetup[] => [
+  const tasksWith = (...lines: [id: string, formula: string][]): DatabaseSetup[] => [
     spec,
     {
       id: "tasks",
@@ -389,22 +408,24 @@ describe("Formulas that read Formulas on a great many Pages", () => {
         { id: "hours", name: "Hours", type: "number" },
         { id: "spec", name: "Spec", type: "pages", linksTo: "specs", single: true },
         { id: "waits", name: "Waits for", type: "pages", linksTo: "tasks" },
-        ...formulas.map(([id, formula]) => ({ id, name: id, type: "formula" as const, formula })),
+        ...lines.map(([id, formula]) => ({ id, name: id, type: "formula" as const, formula })),
       ],
     },
   ];
   const tooMuch = { error: "#CALC!", why: "It reads too many values to be worked out." };
-  /** So many Tasks of one Spec, which all wait for one another. */
-  const taskPages = (count: number): Source => {
-    const pages = Array.from({ length: count }, (_, index) => `t${index}`);
-    return {
-      today: "2026-12-28",
-      title: () => null,
-      value: (_, property) =>
-        property === "hours" ? 1 : property === "spec" ? "s" : property === "waits" ? pages : null,
-      linksTo: () => pages,
-    };
-  };
+  const share = tasksWith([
+    "Share",
+    "{property:hours}/SUM({property:spec}.{linked:spec}.{property:hours})",
+  ]);
+
+  test("have one limit together", () => {
+    const given = giving("specs", taskPages(25_000), share);
+    expect(soon(() => given.whole("SUM([Tasks].[Share])", "s"))).toEqual(tooMuch);
+    // Asked again it is known, and what reads less still has all there is to spend.
+    expect(soon(() => given.whole("SUM([Tasks].[Share])", "s"))).toEqual(tooMuch);
+    expect(given("SUM([Tasks].[Hours])", "s")).toBe(25_000);
+    expect(giving("specs", taskPages(100), share)("SUM([Tasks].[Share])", "s")).toBe(1);
+  });
 
   test.each([
     "IFERROR([Far],0)",
@@ -418,5 +439,12 @@ describe("Formulas that read Formulas on a great many Pages", () => {
     const far = tasksWith(["Far", `COUNTA(${steps})`], ["Near", "IFERROR({property:Far},0)"]);
     const wide = line.includes("IFERROR([Waits") ? `SUM(${line})` : line;
     expect(giving("tasks", taskPages(100), far).whole(wide, "t0")).toEqual(tooMuch);
+  });
+
+  test("lists that are known already count each time they are gone through", () => {
+    const everyone = tasksWith(["All", "{property:waits}"]);
+    const given = giving("tasks", taskPages(1000), everyone);
+    expect(soon(() => given.whole("COUNTA([Waits for].[Waits for].[All])", "t0"))).toEqual(tooMuch);
+    expect(given("COUNTA([Waits for].[All])", "t0")).toBe(1_000_000);
   });
 });

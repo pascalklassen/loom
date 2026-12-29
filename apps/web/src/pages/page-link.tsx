@@ -27,7 +27,7 @@ export function PageLink({ id, children }: { id: string; children: ReactNode }) 
         "[&>span]:mr-1 [&>span]:inline-flex [&>span]:align-text-bottom [&>svg]:mr-1 [&>svg]:inline [&>svg]:size-4 [&>svg]:align-text-bottom",
       )}
     >
-      <PageIcon icon={page?.icon ?? null} />
+      <PageIcon icon={null} {...page} />
       {children}
     </Link>
   );

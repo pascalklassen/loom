@@ -1,12 +1,18 @@
 // A Page, open: its title and its text, both typed where they stand and kept
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
-// what changes elsewhere shows as it happens. Its history opens beside it.
+// what changes elsewhere shows as it happens. Its history opens beside it. A Database
+// has its rows in the text's place, and a row its Properties under the title.
 
 import type { Page, PageSnapshot } from "@loom/contract";
 import { PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { DatabaseRows } from "../databases/database-rows.tsx";
+import { MakeItADatabase } from "../databases/make-it-a-database.tsx";
+import { RowProperties } from "../databases/row-properties.tsx";
+import { toNewRow } from "../databases/view-frame.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
@@ -69,7 +75,8 @@ function WithHistory({ page, history }: { page: Page } & PageSearch) {
         <PageMenu page={page} historyShows={history !== undefined} />
       </TopBarEnd>
       <FindInPage pageId={page.id}>
-        <Writing page={page} />
+        {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
+        <Writing key={String(page.database)} page={page} />
       </FindInPage>
     </WithSide>
   );
@@ -115,6 +122,7 @@ function Writing({ page }: { page: Page }) {
     if (opened && wasJustNamed(page.id)) text.current?.enter();
   }, [opened, page.id]);
 
+  const closed = useClosedWorkspaceOf(page) !== undefined;
   const article = useRef<HTMLElement>(null);
   const drawn = useCallback(() => article.current?.querySelector(".page-text") ?? null, []);
   useShownPassage(step.page(page.id), opened, drawn);
@@ -129,7 +137,11 @@ function Writing({ page }: { page: Page }) {
     <article
       ref={article}
       aria-busy={copy === null && stopped === null}
-      className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10"
+      className={cn(
+        "mx-auto flex w-full flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10",
+        // A Database has more to lay out than a column of text.
+        page.database ? "max-w-288" : "max-w-200",
+      )}
     >
       {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
       <InAClosedWorkspace page={page} />
@@ -142,9 +154,11 @@ function Writing({ page }: { page: Page }) {
           setTitle(typed);
           sync?.retitle(typed);
         }}
-        onLeave={() => text.current?.enter()}
+        onLeave={() => (page.database ? toNewRow() : text.current?.enter())}
       />
-      {copy && (
+      <RowProperties page={page} />
+      {page.database && <DatabaseRows page={page} mayAdd={!closed} />}
+      {copy && !page.database && (
         <PageText
           key={copy.taken}
           ref={text}
@@ -152,9 +166,10 @@ function Writing({ page }: { page: Page }) {
           sync={copy.sync}
           readOnly={stopped !== null}
           onLeave={toTitle}
+          offers={!closed && <MakeItADatabase page={page} />}
         />
       )}
-      {copy && <PageEnd page={page} />}
+      {copy && !page.database && <PageEnd page={page} />}
     </article>
   );
 }

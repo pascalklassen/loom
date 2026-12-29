@@ -157,7 +157,11 @@ export function valueName(token: TextToken, names: Names): string {
   const named = names.valuesOf(property).find(({ id }) => id === value);
   if (named) return named.name;
   const found = names.property(property);
-  if (!found) throw new Wrong("It names a value of a Property that was deleted for good.", token);
-  const now = found.property.values ? " that was deleted" : ", which has none now";
-  throw new Wrong(`It names a value of ${found.property.name}${now}.`, token);
+  if (!found) {
+    const message = "It names a value of a Property that was deleted for good.";
+    throw new Wrong(message, token, { gone: true });
+  }
+  const { name, values } = found.property;
+  if (!values) throw new Wrong(`It names a value of ${name}, which has none now.`, token);
+  throw new Wrong(`It names a value of ${name} that was deleted.`, token, { gone: true });
 }

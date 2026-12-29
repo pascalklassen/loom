@@ -234,7 +234,7 @@ test.each([
   // A whole line gives one value.
   [
     "[Tags]",
-    "«[Tags]» This can be several values, and a Formula gives one. A function such as TEXTJOIN or COUNTIF makes one text of them.",
+    "«[Tags]» This can be several values, and a Formula gives one. A function such as TEXTJOIN makes one text of them, and COUNTIF counts them.",
   ],
   [
     "[Waits for].[Price]",

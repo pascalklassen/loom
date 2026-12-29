@@ -169,12 +169,19 @@ describe("over a row", () => {
     expect(failureOf("raft", "price")).toBeUndefined();
   });
 
-  test.each<[string, Partial<Property>, object]>([
+  test.each<[string, Partial<Property> | null, object]>([
     ["deleted", { deleted: true }, { error: "#REF!", why: "Price was deleted." }],
     ["of another type", { type: "pages" }, { error: "#VALUE!" }],
+    [
+      "deleted for good",
+      null,
+      { error: "#REF!", why: "A Property it reads was deleted for good." },
+    ],
   ])("One whose Property is %s says so in each row", (_, now, failure) => {
     const total = formula("total", "[Price]*[Amount]");
-    const after = plain.map((each) => (each.id === "price" ? { ...each, ...now } : each));
+    const after = plain.flatMap((each) =>
+      each.id !== "price" ? each : now ? { ...each, ...now } : [],
+    );
     const { setup, valuesOf, failureOf } = look([...after, total]);
     expect(failureOf("raft", "total")).toMatchObject(failure);
     expect(valuesOf("raft")["total"]).toBeUndefined();

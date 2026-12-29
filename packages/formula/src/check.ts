@@ -6,7 +6,6 @@ import { nearest, type Names } from "./names.ts";
 import {
   heightOver,
   kindInWords,
-  oneOf,
   perPageToo,
   sharedRows,
   wants,
@@ -407,7 +406,7 @@ function wayOf(
         ? `${home.name.trim() || "Untitled"} was deleted.`
         : "The Database it reads was deleted for good.",
       token,
-      home ? { deleted: { database: id } } : {},
+      home ? { deleted: { database: id } } : { gone: true },
     );
   };
   if (!token.meaning) {
@@ -437,7 +436,7 @@ function wayOf(
   }
 
   const found = names.property(meaning.property);
-  if (!found) throw new Wrong("A Property it reads was deleted for good.", token);
+  if (!found) throw new Wrong("A Property it reads was deleted for good.", token, { gone: true });
   const { property } = found;
   const home = found.database.id;
   deletedOr(home);
@@ -510,11 +509,11 @@ function throughFormula(property: PropertySetup, token: NameToken, around: Surro
   const { part, problem } = around.other(property.id);
   if (problem) {
     // The one at the bottom is what has to be put right, however far down.
-    const { broken = property.id, deleted } = problem;
+    const { broken = property.id, deleted, gone } = problem;
     const message = problem.broken
       ? problem.message
       : `${nameOf(broken)} doesn't work: ${problem.message}`;
-    throw new Wrong(message, token, { broken, deleted });
+    throw new Wrong(message, token, { broken, deleted, gone });
   }
   const { run } = part;
   return {
@@ -534,13 +533,13 @@ export function whole(part: Part) {
   if (of === "nothing") throw new Wrong("This never gives anything.", part.node);
   if (many === undefined || of === "pages") return of;
   const way = {
-    number: "SUM or MAX",
-    date: "MIN or MAX",
-    text: "TEXTJOIN or COUNTIF",
-    checkbox: "AND or OR",
+    number: "SUM or MAX makes one of them",
+    date: "MIN or MAX makes one of them",
+    text: "TEXTJOIN makes one text of them, and COUNTIF counts them",
+    checkbox: "AND or OR makes one of them",
   }[of];
   throw new Wrong(
-    `This can be several values, and a Formula gives one. A function such as ${way} makes ${oneOf(of) === "text" ? "one text" : "one"} of them.`,
+    `This can be several values, and a Formula gives one. A function such as ${way}.`,
     part.node,
   );
 }

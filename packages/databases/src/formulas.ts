@@ -202,7 +202,7 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties">>(
     const { formula, problem } = formulas.of(propertyId);
     if (formula) return give(formula, rowId);
     if (namesUnseen(propertyId).problem) return brokenUnseen;
-    return { error: problem.deleted ? "#REF!" : "#VALUE!", why: problem.message };
+    return { error: problem.deleted || problem.gone ? "#REF!" : "#VALUE!", why: problem.message };
   };
 
   const known = new Map<string, RowValues>();

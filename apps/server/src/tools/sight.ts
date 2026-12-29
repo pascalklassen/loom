@@ -122,13 +122,16 @@ export class Sight {
     }
     const page = this.#has.pageById(id);
     if (!page || !(this.#isOwn(page) || among().some((each) => each.id === id))) {
-      const why =
-        this.#has.session()?.projectId === null
-          ? "It may be deleted."
-          : "It may be in another Project, or deleted.";
-      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${why}`);
+      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${this.whyUnseen()}`);
     }
     return page;
+  }
+
+  /** What may be with a Page it doesn't see: as much of one that is hidden as of one that isn't there. */
+  whyUnseen(): string {
+    return this.#has.session()?.projectId === null
+      ? "It may be deleted."
+      : "It may be in another Project, or deleted.";
   }
 
   /** The same for a Page the Session wants to change, or to put something into. */

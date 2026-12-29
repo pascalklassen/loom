@@ -400,13 +400,23 @@ no Save button and nothing that says "saved".
   never shows over code.
 - `@` opens the Pages under the caret (`link-list.tsx`), in the look of "/"
   (`CaretList`): this Project's first, one of another with its Project's name,
-  and last "New Page", which goes inside the open one. That line is always there. The
-  list closes once the words read as a sentence, so that Enter ends its line: no
+  and last "New Page", which goes inside the open one. That line is always there. With
+  words typed, at most three Workspaces, chats and files stand between them, all
+  together: the best of each kind first, a closed Workspace with "Landed" or "Closed"
+  at its end, a file with its folder. Files are the Page's own Project's. The list closes once the words read as a sentence, so that Enter ends its line: no
   Page has them, and they hold a full stop, a comma or another such sign, or are more
   than three words.
-- A link to a Page is its icon and its name, in ink over a quiet line. A link to
-  a website has the link colour. One whose Page was deleted is in secondary text,
-  with "deleted" after it, and still leads there.
+- A link to a Page, a Workspace, a chat or a file is its sign and its name, in ink
+  over a quiet line; lines of a file follow its name, as "landing.ts:40–52". A link to
+  a website has the link colour. One to something deleted is in secondary text, with
+  "deleted" after it, and still leads there; gone for good it is "Deleted chat", say,
+  without a line where nothing is left to open. A closed Workspace's says "landed" or
+  "closed" (`linked.ts`).
+- Resting on a link to a file shows its path, its lines and its Project
+  (`file-card.tsx`). A click opens it in Code, at its lines, which are marked: in a
+  Workspace's Page the Workspace's copy while it is open, everywhere else the Project's.
+- "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
+  file and of the selected lines. Pasted into a Page, the address becomes such a link.
 - Resting on a link to a website shows its address with Copy, Edit and Remove
   (`link-card.tsx`), and in an old Version with Copy alone. A click opens it. Words
   that are selected have the bar, and no card.

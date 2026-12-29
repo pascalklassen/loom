@@ -15,16 +15,17 @@ import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
+  deletedName,
   movePage,
   pagesAbove,
   pagesByHolder,
-  pageTitle,
   pagesUnder,
   placeOfTarget,
   positionOnTop,
   workspaceStateFacts,
   type DatabaseSetup,
   type LeftAlone,
+  type LinkTarget,
   type MoveTarget,
   type OpenedVersion,
   type Page,
@@ -68,6 +69,7 @@ import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import { pageInTrash, putInTrash, takeFromTrash, type Deletion } from "../trash/trash-table.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
+import { linkNameIn } from "./link-names.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept } from "./page-history.ts";
 import { othersWrote, pageTakenBack } from "./page-undo.ts";
@@ -358,17 +360,13 @@ export class Pages {
 
   #takeBack(ours: Ours, change: (pageId: string, edit: Edit) => void): Map<string, LeftAlone[]> {
     const left = new Map<string, LeftAlone[]>();
+    const linkName = (to: LinkTarget) =>
+      linkNameIn(this.#db, to) ?? (to.kind === "file" ? "" : deletedName[to.kind]);
     const edits: [pageId: string, edit: Edit][] = [];
     let moves: [pageId: string, move: Edit][] = [];
     for (const [pageId, { from, isOurs }] of this.#oursByPage(ours)) {
       const back = pageTakenBack(this.#history.since(this.#readableRow(pageId), from, isOurs), {
-        titleOf: (id) => {
-          const linked = this.#db.get<{ title: string }>(
-            "SELECT title FROM pages WHERE id = ?",
-            id,
-          );
-          return linked ? pageTitle(linked) : "Deleted Page";
-        },
+        linkName,
         nameOf: (id) => propertyOf(this.#db, id)?.property.name ?? "",
         properties: () => setupOf(this.#db, pageId)?.properties.map(({ id }) => id) ?? [],
         othersFilledIn: (id) => this.#othersFilledIn(id, from, ours),

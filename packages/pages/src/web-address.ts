@@ -1,6 +1,6 @@
-// Which addresses a link in a Page may lead to, and which are a Page's own.
+// Which addresses a link in a Page may lead to, and which are Loom's own.
 
-import { pageId } from "@loom/contract";
+import { linkTargetAt, type LinkTarget } from "@loom/contract";
 
 /** What a click may open: a website, a mail or a call. Never a script, a file or a place in Loom. */
 const opened = ["https:", "http:", "mailto:", "tel:"];
@@ -24,13 +24,12 @@ export function typedAddress(typed: string): string | null {
 }
 
 /**
- * The id of the Page whose address this is, or null for any other. Whether Loom has
- * that Page is for the caller to say: the same Loom has another address on each
- * device, so where it stands isn't looked at.
+ * What an address of Loom's leads to, or null for any other. Whether Loom has that is
+ * for the caller to say: the same Loom has another address on each device, so where it
+ * stands isn't looked at.
  */
-export function pageAddressed(address: string | null | undefined): string | null {
+export function loomAddressed(address: string | null | undefined): LinkTarget | null {
   const url = URL.parse(address ?? "");
-  const [, id] = /^\/pages\/([^/]+)\/?$/.exec(url?.pathname ?? "") ?? [];
-  if (!url || !/^https?:$/.test(url.protocol) || !pageId.safeParse(id).success) return null;
-  return id!.toLowerCase();
+  if (!url || !/^https?:$/.test(url.protocol)) return null;
+  return linkTargetAt(url.pathname + url.search + url.hash);
 }

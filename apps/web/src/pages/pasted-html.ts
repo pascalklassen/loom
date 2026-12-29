@@ -3,27 +3,28 @@
 // browser runs and fetches nothing, and no picture, frame or style leaves here, so
 // what is pasted never makes the browser ask another website for anything.
 
-import { pageAddressed, webAddress } from "@loom/pages";
+import type { LinkTarget } from "@loom/contract";
+import { linkAttributes, loomAddressed, webAddress } from "@loom/pages";
 import { isValidElement, type ReactNode } from "react";
 import markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 const read = (html: string): HTMLElement => new DOMParser().parseFromString(html, "text/html").body;
 
-/** Whether Loom has a Page with this id. */
-type IsPage = (id: string) => boolean;
+/** Whether Loom has what an address leads to. */
+type Has = (to: LinkTarget) => boolean;
 
 /** Pasted HTML as a Page can take it. The kinds of block themselves drop fonts and colours. */
-export function cleaned(html: string, isPage: IsPage): string {
+export function cleaned(html: string, has: Has): string {
   const body = read(html);
-  clean(body, isPage);
+  clean(body, has);
   return body.innerHTML;
 }
 
 /** The same as lines alone, for a cell, a quote or a callout, which hold nothing else. */
-export function cleanedToLines(html: string, isPage: IsPage): string {
+export function cleanedToLines(html: string, has: Has): string {
   const body = read(html);
-  clean(body, isPage);
+  clean(body, has);
   // No picture stands in a line, so its name does.
   for (const own of body.querySelectorAll("[data-attachment]")) {
     renamed(own, "p").textContent = own.getAttribute("alt") || own.getAttribute("data-name");
@@ -124,6 +125,8 @@ function drawnIn(doc: Document, node: ReactNode): (Element | string)[] {
 
 const nothingToRead =
   "script, style, noscript, template, link, meta, base, title, iframe, object, embed, audio, video, canvas, svg, math, button, select, textarea, input:not([type=checkbox])";
+/** A link to something in Loom, as a Page keeps it (`linkAttributes`). */
+const ownLink = "[data-page], [data-workspace], [data-chat], [data-file]";
 const headings = "h1, h2, h3, h4, h5, h6";
 const blockTags = new Set(
   "address article aside blockquote body caption dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul".split(
@@ -133,7 +136,7 @@ const blockTags = new Set(
 const isBlock = (node: Node): boolean => blockTags.has(node.nodeName.toLowerCase());
 const isEmpty = (element: Element): boolean => element.textContent.trim() === "";
 
-function clean(body: HTMLElement, isPage: IsPage): void {
+function clean(body: HTMLElement, has: Has): void {
   const doc = body.ownerDocument;
   // Copied from a Page: it has its shape already, a cell by itself say.
   const isOwn = body.querySelector("[data-pm-slice]") !== null;
@@ -174,9 +177,15 @@ function clean(body: HTMLElement, isPage: IsPage): void {
     lines.replaceChildren(...linesIn(lines));
   }
   for (const link of body.querySelectorAll("a:not([data-attachment])")) {
-    const pageId = link.getAttribute("data-page") ?? pageAddressed(link.getAttribute("href"));
-    if (pageId !== null && (link.hasAttribute("data-page") || isPage(pageId))) {
-      toPageLink(link, pageId);
+    if (!link.matches(ownLink)) {
+      const to = loomAddressed(link.getAttribute("href"));
+      for (const [name, value] of Object.entries(to && has(to) ? linkAttributes(to) : {})) {
+        link.setAttribute(name, value);
+      }
+    }
+    if (link.matches(ownLink)) {
+      // It says the name of what it leads to, whatever words it had. In one piece, as it is one thing.
+      link.textContent = link.textContent.trim() || "Link";
       continue;
     }
     const href = webAddress(link.getAttribute("href"));
@@ -215,12 +224,6 @@ function toLink(picture: HTMLImageElement): void {
     } else picture.replaceWith(" ", link, " ");
   }
   if (around && isEmpty(around)) around.remove();
-}
-
-/** A link to a Page says the Page's name, whatever words it had. In one piece, as it is one thing. */
-function toPageLink(link: Element, pageId: string): void {
-  link.setAttribute("data-page", pageId);
-  link.textContent = link.textContent.trim() || "Page";
 }
 
 const codeOf = (doc: Document, code: string, language: string): HTMLElement => {

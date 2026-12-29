@@ -29,7 +29,7 @@ import {
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
-import { asContent, linkTo } from "./content.ts";
+import { asContent, linkToPage } from "./content.ts";
 import type { KnownValues } from "./known-pages.ts";
 
 /** A value for one Property of a row. */
@@ -172,7 +172,7 @@ export function rowsAsTable(
     lines: rows.map((row) => {
       const values = valuesOf(row);
       return line([
-        linkTo(row),
+        linkToPage(row),
         ...properties.map(({ id }) => (id in values ? inList(values[id]!) : "")),
       ]);
     }),

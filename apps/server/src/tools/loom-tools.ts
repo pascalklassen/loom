@@ -2,7 +2,13 @@
 // made for that Session, so each knows who asks, and what the Session may see and
 // change is decided in one place (sight.ts).
 
-import type { Day, Project, Session, Workspace } from "@loom/contract";
+import {
+  linkAddressOf,
+  type Day,
+  type Project,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import type { AgentTools } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
 import type { Pages } from "../pages/pages.ts";
@@ -25,6 +31,7 @@ export interface LoomToolsOptions {
   session: (id: string) => Session | undefined;
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
+  sessions: () => readonly Session[];
   pages: Pages;
   databases: Databases;
   search: Search;
@@ -46,9 +53,17 @@ const instructions = `Loom is the app the person talks to you in. They keep Page
 - Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.
 - ${contentRule}`;
 
+/** What else a link in a Page may lead to, for a Session of this Project. */
+const linkWords = ({ id, projectId, toolSet }: Session): string => `
+- A link in a Page may also lead to a Workspace or a chat of this Project, [its name](/workspaces/<id>) and [its name](/chats/<id>); this chat is at /chats/${id}. It always shows the name as it is now. Of a chat, and of a Workspace of another Project, you get only the name.${
+  toolSet === "everything"
+    ? ` To a file of this Project it is [its path](/projects/${projectId}/files/<path>), with #L40-L52 at the end for lines, and means the file as it is today: read it in your own copy of the code. Of a file of another Project you get only the path.`
+    : " Of a file you get only the path."
+}`;
+
 /** What an agent at work in a Workspace is told besides. */
-const inWorkspace = `
-- This chat works in a Workspace. Pages you make go into the Workspace, unless the person names another place.
+const inWorkspace = (id: string): string => `
+- This chat works in a Workspace, which is at ${linkAddressOf({ kind: "workspace", id })}. Pages you make go into the Workspace, unless the person names another place.
 - Pages have no branch. What you change in the Project's own Pages applies at once and stays, even if this Workspace never lands. Change those only when the work calls for it.`;
 
 export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
@@ -63,7 +78,9 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       session: () => options.session(sessionId),
       pages: () => pages.list(),
       pageById: (id) => pages.find(id),
+      projects: options.projects,
       workspaces: options.workspaces,
+      sessions: options.sessions,
     }),
     known: options.known.of(sessionId),
     today: options.today,
@@ -78,7 +95,8 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
   return {
     instructions:
       instructions +
-      (session?.workspaceId ? inWorkspace : "") +
+      (session ? linkWords(session) : "") +
+      (session?.workspaceId ? inWorkspace(session.workspaceId) : "") +
       toolSetWords[session?.toolSet ?? "everything"],
     tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool].map((make) =>
       make(tools),

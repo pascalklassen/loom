@@ -1,8 +1,8 @@
 // Test helper: a Page with a title and text, there at once, for a test that isn't
 // about writing (that is page-window.ts).
 
-import type { Page, PagePlace } from "@loom/contract";
-import { emptyPage, readPage, type PageDoc } from "@loom/pages";
+import type { LinkTarget, Page, PagePlace } from "@loom/contract";
+import { emptyPage, linkNode, pageSchema, readPage, type PageDoc } from "@loom/pages";
 import { Transform } from "@tiptap/pm/transform";
 import type { WsClient } from "./ws-client.ts";
 
@@ -27,6 +27,8 @@ export const linkTo = (id: string, ...marks: string[]): Block => ({
   attrs: { id },
   ...looking(marks),
 });
+/** A link to anything a Page can link to. */
+export const linkOf = (to: LinkTarget): Block => linkNode(pageSchema, to).toJSON() as Block;
 export const lineOf = (...content: Block[]): Block => ({ type: "paragraph", content });
 
 /** Makes a Page directly in a Project unless `place` says otherwise; a line of text is a paragraph. */

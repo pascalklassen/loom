@@ -6,7 +6,7 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { copyText } from "../shell/copy-text.ts";
-import { useLinkNames } from "./linked-pages.ts";
+import { useLinkNames } from "./linked.ts";
 import { useUnsent } from "./unsent-store.ts";
 
 /** What the caret's line has below it at least, as while typing (page-text.tsx). */

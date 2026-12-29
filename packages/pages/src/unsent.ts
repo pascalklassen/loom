@@ -18,7 +18,7 @@ import {
   type PageMigration,
 } from "./format.ts";
 import { markedChanges } from "./marked-changes.ts";
-import { PageLink } from "./page-link.ts";
+import { linkedBy, type NameOf } from "./links.ts";
 import { stepsBetween } from "./steps-between.ts";
 
 export type StepJson = { stepType: string };
@@ -217,18 +217,18 @@ function textblocksIn(doc: Node, from: number, to: number): { node: Node; at: nu
 
 /**
  * What was typed, as plain lines: the title, then each block of the text that was
- * typed in, whole. `nameOf` says what a link to a Page shows.
+ * typed in, whole. `nameOf` says what a link shows.
  */
 export function wordsToCopy(
   { title, text }: Pick<Unsent, "title" | "text">,
-  nameOf: (pageId: string) => string,
+  nameOf: NameOf,
 ): string {
   const lines = title?.trim() ? [title.trim()] : [];
   if (text) lines.push(...typedLines(text, nameOf));
   return lines.join("\n");
 }
 
-function typedLines({ steps, after }: TypedText, nameOf: (pageId: string) => string): string[] {
+function typedLines({ steps, after }: TypedText, nameOf: NameOf): string[] {
   try {
     const doc = pageSchema.nodeFromJSON(after);
     const read = steps.map((step) => Step.fromJSON(pageSchema, step));
@@ -245,12 +245,13 @@ function typedLines({ steps, after }: TypedText, nameOf: (pageId: string) => str
 
 function linesOf(
   node: PageDoc | NonNullable<PageDoc["content"]>[number],
-  nameOf: (pageId: string) => string,
+  nameOf: NameOf,
 ): string[] {
   const inside = node.content ?? [];
-  const words = inside.map(({ type, text, attrs }) =>
-    type === PageLink.name ? nameOf(String(attrs?.["id"])) : text,
-  );
+  const words = inside.map(({ type, text, attrs }) => {
+    const to = linkedBy(type, attrs);
+    return to ? nameOf(to) : text;
+  });
   if (words.some((each) => each !== undefined)) return [words.join("")];
   return inside.flatMap((each) => linesOf(each, nameOf));
 }

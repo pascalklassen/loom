@@ -4,6 +4,7 @@
 // smallest steps. If it doesn't read as the agent knows it any more, nothing is
 // changed (docs/adr/0008-pages-live-in-looms-database.md).
 
+import { linkAddressOf, linkTargetAt } from "@loom/contract";
 import type { Node } from "@tiptap/pm/model";
 import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
@@ -11,13 +12,16 @@ import { blocksMarkdown as markdownOf, docOf, readMarkdown } from "./markdown.ts
 import { stepsBetween } from "./steps-between.ts";
 
 /**
- * A link to a Page is that link by its address alone: its name may have been changed
- * since, and an agent may have written others words for it.
+ * A link of Loom's own is that link by its address alone: the name of what it leads to
+ * may have been changed since, and an agent may have written other words for it.
  */
-const linkWords = "Page";
+const linkWords = "Link";
 const blocksMarkdown = (blocks: readonly Node[]) => markdownOf(blocks, () => linkWords);
 const withLinkWords = (text: string) =>
-  text.replaceAll(/\[(?:\\.|[^\\[\]])*\](?=\(\/pages\/[\da-f-]{36}\))/gi, `[${linkWords}]`);
+  text.replaceAll(/\[(?:\\.|[^\\[\]])*\]\((\/[^\s()\\]+)\)/g, (link, address: string) => {
+    const to = linkTargetAt(address);
+    return to ? `[${linkWords}](${linkAddressOf(to)})` : link;
+  });
 
 export interface Passage {
   /** As the agent read it; absent to add `new` at the end. */

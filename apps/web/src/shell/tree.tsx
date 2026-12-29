@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useRef, type DragEvent, type ReactNode } fr
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
-import { copyText } from "./copy-text.ts";
+import { copyLinkItem } from "./copy-link.ts";
 import { useFavourite } from "./favourites.ts";
 import { sameCode } from "./links.ts";
 import { useSidebar } from "./sidebar-store.ts";
@@ -236,12 +236,7 @@ function Row({ node, ...tree }: RowProps) {
           },
         ]
       : []),
-    {
-      label: "Copy link",
-      run: () =>
-        copyText(new URL(router.buildLocation(node.link).href, location.origin).href, "Link"),
-      separated: !favourite,
-    },
+    { ...copyLinkItem(router, node.link), separated: !favourite },
     ...(node.menu ?? []),
   ];
 

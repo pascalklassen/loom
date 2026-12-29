@@ -1,0 +1,38 @@
+// The address of a file in Code, at some of its lines or not, and "Copy link", which
+// puts it on the clipboard. Pasted into a Page it is a link to that file: with the
+// lines goes what they say, so that they can be found again once they have moved.
+
+import { linesInAddress, linkedFileName, type LinkedFile } from "@loom/contract";
+import { linkAttributes } from "@loom/pages";
+import type { AnyRouter } from "@tanstack/react-router";
+import { windowAddress } from "../shell/copy-link.ts";
+import { copyText } from "../shell/copy-text.ts";
+import { codeLink, type Checkout } from "../shell/links.ts";
+import { fileTabOf, panelId } from "./panel-kinds.ts";
+import type { WorkbenchPlace } from "./place.ts";
+
+/** A file in Code, at its lines if any are meant. Those are the source's: an SVG is text then. */
+export function fileLink({ path, lines }: Pick<LinkedFile, "path" | "lines">, checkout: Checkout) {
+  const tab = fileTabOf(path);
+  return codeLink(checkout, {
+    tab: panelId(lines && tab.kind === "image" ? { kind: "file", path } : tab),
+    ...(lines ? { lines: linesInAddress(lines) } : {}),
+  });
+}
+
+/** Copies the link to a file of the checkout at `place`, or to lines of it that say `words`. */
+export function copyFileLink(
+  router: AnyRouter,
+  { projectId, workspaceId }: WorkbenchPlace,
+  { path, lines, words }: Pick<LinkedFile, "path" | "lines"> & { words?: string },
+): void {
+  if (projectId === null) return;
+  const address = windowAddress(router, fileLink({ path, lines }, { projectId, workspaceId }));
+  const link = document.createElement("a");
+  const to = { kind: "file", projectId, path, lines } as const;
+  for (const [name, value] of Object.entries({ href: address, ...linkAttributes(to, words) })) {
+    link.setAttribute(name, value);
+  }
+  link.append(linkedFileName(to));
+  copyText(address, "Link", lines ? link.outerHTML : undefined);
+}

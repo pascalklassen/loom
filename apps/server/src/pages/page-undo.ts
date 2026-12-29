@@ -7,7 +7,7 @@
 import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
 import type { LeftAlone, PageEdit } from "@loom/contract";
-import { takenBack, type WrittenRun } from "@loom/pages";
+import { takenBack, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
 
@@ -27,8 +27,8 @@ export interface PageTakenBack {
 
 /** What else has to be known to take back what was done to a Page, and to name what is left. */
 export interface AboutPage {
-  /** What a link to a Page shows, by that Page's id. */
-  titleOf: (pageId: string) => string;
+  /** What a link shows. */
+  linkName: NameOf;
   /** What a Property is called now, by its id. */
   nameOf: (propertyId: string) => string;
   /** The ids of the Properties it has as a Database. */
@@ -41,7 +41,7 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   const did: PageTakenBack = { edits: [], move: null, left: [] };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {
-      const { steps, left } = takenBack(text, runsOf(text, changes), about.titleOf);
+      const { steps, left } = takenBack(text, runsOf(text, changes), about.linkName);
       if (steps.length > 0) did.edits.push({ type: "steps", steps });
       did.left.push(...left.map((words) => ({ what: "text", words }) as const));
     } else did.left.push({ what: "text", words: "" });

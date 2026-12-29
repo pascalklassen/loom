@@ -1,6 +1,7 @@
 // Claude's Read: what one Page says, a long one in parts.
 
 import {
+  linkAddressOf,
   pageAddressOf,
   pageTitle,
   rowsIn,
@@ -9,12 +10,13 @@ import {
   type RowValues,
 } from "@loom/contract";
 import { propertiesOf, typeNames } from "@loom/databases";
+import { linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
-import { asContent, titleIn, titleLine } from "./content.ts";
+import { asContent, titleIn } from "./content.ts";
 import { knownValues, rowOf, rowsAsTable, setupAround, valuesAsList } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 
@@ -42,16 +44,11 @@ export function readTool({
       const setup = databases.setup(page.id);
       const around = setupAround(databases, page);
       const doc = textOf(pages, page.id);
-      const linked = sight.linked();
-      const nameOf = (id: string) => {
-        const to = linked.get(id);
-        return to ? titleLine(to) : "Deleted Page";
-      };
       const rows = setup ? rowsIn(seen, page) : [];
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const { parts, shown } = setup
         ? tableInParts(setup, rows, (row) => held.get(row.id) ?? {})
-        : { parts: inParts(pageMarkdown(doc, nameOf)), shown: [] };
+        : { parts: inParts(pageMarkdown(doc, sight.linkWords())), shown: [] };
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(
@@ -85,12 +82,19 @@ export function readTool({
         `# ${titleIn(page)}\nIn ${places().of(page, seen)}`,
         ...(around && around.properties.length > 0 ? [valuesAsList(around, values)] : []),
       ].join("\n\n");
+      const workspaces = sight.workspacesBehind(
+        linksIn(doc).filter((to) => text.includes(`](${linkAddressOf(to)})`)),
+      );
+      const behind =
+        workspaces.length > 0
+          ? `\nThe Workspaces of this Project it links to, and how they are now:\n${asContent(workspaces.join("\n"))}`
+          : "";
       const more =
         part < parts.length
           ? `\n${setup ? "The table" : "The text"} goes on: call read again with part: ${part + 1}.`
           : "";
       return {
-        text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${more}`,
+        text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${behind}${more}`,
         pages: [{ id: page.id, title: pageTitle(page), ...rowOf(seen, page) }],
       };
     },

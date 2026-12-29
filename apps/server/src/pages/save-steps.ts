@@ -5,6 +5,7 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Page, PageAuthor, PageEdit } from "@loom/contract";
+import { linksIn } from "@loom/pages";
 import { pagesWithValue } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { indexPage, indexValues } from "../search/search-index.ts";
@@ -42,20 +43,29 @@ const keepChange: SaveStep = (tx, { page, format, turn, change: { at, by, client
   );
 };
 
-/** Keeps which Pages it links to. */
-const keepLinks: SaveStep = (tx, { page, change: { edit } }) => {
-  if (edit.type !== "made" && edit.type !== "steps") return;
-  const now = JSON.stringify(page.linksTo);
-  tx.run(
-    "DELETE FROM page_links WHERE from_page = ? AND to_page NOT IN (SELECT value FROM json_each(?))",
-    page.id,
-    now,
+/** Keeps which Pages, Workspaces and chats it links to. */
+const keepLinks: SaveStep = (tx, { page, doc, change: { edit } }) => {
+  // Both have the document.
+  if (!doc || (edit.type !== "made" && edit.type !== "steps")) return;
+  const work = linksIn(doc).flatMap((to) =>
+    to.kind === "workspace" || to.kind === "chat" ? [to.id] : [],
   );
-  tx.run(
-    "INSERT OR IGNORE INTO page_links (from_page, to_page) SELECT ?, value FROM json_each(?)",
-    page.id,
-    now,
-  );
+  for (const [table, column, ids] of [
+    ["page_links", "to_page", page.linksTo],
+    ["page_work_links", "to_id", work],
+  ] as const) {
+    const now = JSON.stringify(ids);
+    tx.run(
+      `DELETE FROM ${table} WHERE from_page = ? AND ${column} NOT IN (SELECT value FROM json_each(?))`,
+      page.id,
+      now,
+    );
+    tx.run(
+      `INSERT OR IGNORE INTO ${table} (from_page, ${column}) SELECT ?, value FROM json_each(?)`,
+      page.id,
+      now,
+    );
+  }
 };
 
 /** Has Search find what it says now. Its title Search reads from the Page itself. */

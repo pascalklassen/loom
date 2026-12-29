@@ -1,0 +1,317 @@
+// What an agent gets from a link in a Page, and which links it can write: a test for
+// each row of the table "What Claude gets from a link"
+// (https://github.com/pascalklassen/loom/issues/48, docs/adr/0007-agents-see-one-project.md).
+// A link to a Page is in find-and-read-wire.test.ts and write-wire.test.ts.
+
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { linkAddressOf, type LinkTarget, type Page, type Workspace } from "@loom/contract";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { AgentChat } from "../testing/fake-agent.ts";
+import { makeRepo } from "../testing/git-repo.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { lineOf, linkOf, styled, writtenPage } from "../testing/written-page.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+let server: SpawnedServer;
+let loom: WsClient;
+/** What to delete at the end. */
+const folders: string[] = [];
+beforeAll(async () => {
+  folders.push(mkdtempSync(join(tmpdir(), "loom-links-worktrees-")));
+  server = await spawnServer(["--agent", "fake", "--worktree-root", folders[0]!]);
+  loom = await connectClient(server);
+});
+afterAll(async () => {
+  loom?.close();
+  await server?.stop();
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+});
+
+const nowhere = "00000000-0000-4000-8000-000000000000";
+
+async function project(name: string): Promise<string> {
+  const path = await makeRepo(name.toLowerCase());
+  folders.push(dirname(path));
+  return (await loom.client.project.add({ path, name })).id;
+}
+
+const file = (projectId: string, path: string, lines?: [number, number]): LinkTarget => ({
+  kind: "file",
+  projectId,
+  path,
+  lines: lines ? { from: lines[0], to: lines[1] } : null,
+});
+const workspaceAt = (id: string): LinkTarget => ({ kind: "workspace", id });
+const chatAt = (id: string): LinkTarget => ({ kind: "chat", id });
+
+/** A Workspace of the person's own, once it is open; its state follows. */
+async function workspace(projectId: string, name: string): Promise<Workspace> {
+  const { id } = await loom.client.workspace.create({ projectId, name });
+  return inState(id, "open");
+}
+async function inState(id: string, state: Workspace["state"]): Promise<Workspace> {
+  for await (const event of await loom.client.workspace.subscribe({ workspaceId: id })) {
+    const { data } = event;
+    const now = "workspace" in data ? data.workspace : null;
+    if (now?.state === state) return now;
+  }
+  throw new Error("The stream ended");
+}
+async function land(id: string): Promise<void> {
+  const { worktree } = await inState(id, "open");
+  writeFileSync(join(worktree!.path, "landed.txt"), "Done\n");
+  await loom.client.workspace.land({ workspaceId: id, route: "local", checkOverride: "A test" });
+  await inState(id, "closed");
+}
+
+/** A Page with one link. */
+const pageWith = (projectId: string, to: LinkTarget, title = "Plan"): Promise<Page> =>
+  writtenPage(loom, { projectId }, title, [lineOf(styled("See "), linkOf(to), styled("."))]);
+
+/** All that a chat gets of a link: where its Page is read, and where it is found by its text. */
+async function gets(chat: AgentChat, page: Page): Promise<string> {
+  const read = await chat.calls("read", { page: page.id });
+  const found = await chat.calls("find", { words: "see" });
+  expect([read.isError, found.isError]).toEqual([false, false]);
+  return [read.text, found.text, JSON.stringify([read.pages, found.pages])].join("\n");
+}
+
+describe("from a link Claude gets", () => {
+  test("of a file in its own Project the path and the lines, which it reads in its own copy", async () => {
+    const projectId = await project("Mill");
+    const page = await pageWith(projectId, file(projectId, "src/wheel.ts", [40, 52]));
+    const inProject = await AgentChat.start(loom, projectId);
+    const work = await loom.client.workspace.create({ projectId, name: "Turn", text: "hello" });
+    const inWorkspace = await AgentChat.inWorkspace(loom, work.id);
+    for (const chat of [inProject, inWorkspace]) {
+      expect(await gets(chat, page)).toContain(
+        `See [src/wheel.ts:40–52](/projects/${projectId}/files/src/wheel.ts#L40-L52).`,
+      );
+    }
+  });
+
+  test("of a file in another Project the path and that Project's name", async () => {
+    const [mine, theirs] = [await project("Dairy"), await project("Stable")];
+    const link = linkOf(file(theirs, "src/horse.ts", [3, 4]));
+    // What the lines said is the person's to see, not Claude's.
+    link.attrs = { ...link.attrs, words: "const secretName = 'Marzipan';" };
+    const page = await writtenPage(loom, { projectId: mine }, "Plan", [
+      lineOf(styled("See "), link, styled(".")),
+    ]);
+    const all = await gets(await AgentChat.start(loom, mine, "full-access"), page);
+    expect(all).toContain(
+      `See [src/horse.ts:3–4 in Stable](/projects/${theirs}/files/src/horse.ts#L3-L4).`,
+    );
+    expect(all).not.toMatch(/marzipan|secretName/i);
+  });
+
+  test("of a Workspace in its own Project the name and the state, also once it landed", async () => {
+    const projectId = await project("Forge");
+    const work = await workspace(projectId, "Hotter coals");
+    const page = await pageWith(projectId, workspaceAt(work.id));
+    const chat = await AgentChat.start(loom, projectId);
+    const link = `[Hotter coals](/workspaces/${work.id})`;
+    const open = await gets(chat, page);
+    expect(open).toContain(`See ${link}.`);
+    expect(open).toContain(`- ${link}: open`);
+    await land(work.id);
+    expect(await gets(chat, page)).toContain(`- ${link}: landed`);
+
+    const dropped = await workspace(projectId, "Colder coals");
+    const other = await pageWith(projectId, workspaceAt(dropped.id), "Other");
+    await loom.client.workspace.close({ workspaceId: dropped.id });
+    await inState(dropped.id, "closed");
+    expect(await gets(chat, other)).toContain(
+      `- [Colder coals](/workspaces/${dropped.id}): closed without landing`,
+    );
+  });
+
+  test("of a Workspace in another Project the name, and nothing of how it is", async () => {
+    const [mine, theirs] = [await project("Bakery"), await project("Cellar")];
+    const work = await workspace(theirs, "Older cheese");
+    const page = await pageWith(mine, workspaceAt(work.id));
+    const chat = await AgentChat.start(loom, mine, "full-access");
+    const all = await gets(chat, page);
+    expect(all).toContain(`See [Older cheese](/workspaces/${work.id}).`);
+    expect(all).not.toMatch(/cellar|open|landed|closed/i);
+  });
+
+  test("of a chat the name, and nothing of what was said", async () => {
+    const [mine, theirs] = [await project("Loft"), await project("Vault")];
+    const said = (projectId: string) =>
+      loom.client.session.create({ projectId, text: "Why the roof leaks\nIt is the marzipan" });
+    const chat = await AgentChat.start(loom, mine, "full-access");
+    for (const projectId of [mine, theirs]) {
+      const { id } = await said(projectId);
+      const page = await pageWith(mine, chatAt(id), projectId === mine ? "Ours" : "Theirs");
+      const all = await gets(chat, page);
+      expect(all).toContain(`See [Why the roof leaks](/chats/${id}).`);
+      expect(all).not.toMatch(/marzipan|vault/i);
+    }
+  });
+
+  test("of what is deleted, for good or not, that it is, as of what was never there", async () => {
+    const [mine, theirs] = [await project("Pier"), await project("Wreck")];
+    const work = await workspace(theirs, "Hidden hull");
+    const talk = await loom.client.session.create({ projectId: theirs, text: "Hidden talk" });
+    const links = [
+      workspaceAt(work.id),
+      workspaceAt(nowhere),
+      chatAt(talk.id),
+      chatAt(nowhere),
+      file(theirs, "src/keel.ts"),
+    ];
+    const page = await writtenPage(loom, { projectId: mine }, "Plan", [
+      lineOf(styled("See "), ...links.map(linkOf)),
+    ]);
+    const chat = await AgentChat.start(loom, mine);
+    const shown = [
+      `[Deleted Workspace](/workspaces/${work.id})`,
+      `[Deleted Workspace](/workspaces/${nowhere})`,
+      `[Deleted chat](/chats/${talk.id})`,
+      `[Deleted chat](/chats/${nowhere})`,
+      `[src/keel.ts](/projects/${theirs}/files/src/keel.ts)`,
+    ].join("");
+    const isDeleted = async () => {
+      const all = await gets(chat, page);
+      expect(all).toContain(`See ${shown}`);
+      expect(all.replaceAll(/\(\/.*?\)/g, "")).not.toMatch(/hidden|wreck/i);
+      expect((await chat.calls("find", { words: "hidden" })).pages).toEqual([]);
+    };
+    expect((await chat.calls("find", { words: "hidden" })).pages).toHaveLength(1);
+    await loom.client.project.remove({ id: theirs });
+    await isDeleted();
+    await loom.client.trash.deleteForGood({ ids: [theirs] });
+    await isDeleted();
+  });
+
+  test("in a chat that opens no files the path of one, and no way to write it", async () => {
+    const [mine, theirs] = [
+      (await loom.client.project.add({ name: "Herbs" })).id,
+      await project("Greenhouse"),
+    ];
+    const chat = await AgentChat.start(loom, mine);
+    // The Project gets a repository, and the chat stays as it is.
+    const path = await makeRepo("herbs");
+    folders.push(dirname(path));
+    await loom.client.project.addRepository({ id: mine, path });
+    const page = await writtenPage(loom, { projectId: mine }, "Plan", [
+      lineOf(styled("See "), linkOf(file(mine, "README.md", [1, 1])), linkOf(file(theirs, "a.ts"))),
+    ]);
+    expect(await gets(chat, page)).toContain(
+      `See [README.md:1](/projects/${mine}/files/README.md#L1)[a.ts in Greenhouse](/projects/${theirs}/files/a.ts)`,
+    );
+    for (const projectId of [mine, theirs, "nowhere"]) {
+      const text = `[a](/projects/${projectId}/files/README.md)`;
+      const { isError, text: why } = await chat.calls("create", {
+        pages: [{ title: "New", text }],
+      });
+      expect([isError, why]).toEqual([
+        true,
+        "Nothing was changed, in no Page. Page 1 of these: This chat opens no files, so it can't link to one.",
+      ]);
+    }
+  });
+});
+
+const pages = async (): Promise<Page[]> => {
+  for await (const event of await loom.client.page.list()) {
+    if (event.type === "snapshot") return event.data;
+  }
+  throw new Error("The stream ended");
+};
+
+test("Claude writes a link to a Workspace, a chat and a file of its own Project", async () => {
+  const projectId = await project("Quarry");
+  const work = await workspace(projectId, "Deeper pit");
+  const chat = await AgentChat.start(loom, projectId);
+  const links = [
+    workspaceAt(work.id),
+    chatAt(chat.id),
+    file(projectId, "src/pit.ts"),
+    file(projectId, "src/pit.ts", [4, 9]),
+  ];
+  const text = `As in ${links.map((to) => `[it](${linkAddressOf(to)})`).join("")}`;
+  const { pages: made, text: said } = await chat.calls("create", {
+    pages: [{ title: "Notes", text }],
+  });
+  expect(said).toContain("Made.");
+  const page = (await pages()).find(({ id }) => id === made![0]!.id)!;
+  const { text: read } = await chat.calls("read", { page: page.id });
+  expect(read).toContain(
+    `As in [Deeper pit](/workspaces/${work.id})[hello](/chats/${chat.id})[src/pit.ts](/projects/${projectId}/files/src/pit.ts)[src/pit.ts:4–9](/projects/${projectId}/files/src/pit.ts#L4-L9)`,
+  );
+  // No link among them is one to a Page.
+  expect(page.linksTo).toEqual([]);
+
+  // A change beside them leaves them, and their names in the passage may be other ones.
+  const edit = async (old: string, words: string) =>
+    chat.calls("edit", { edits: [{ page: page.id, passages: [{ old, new: words }] }] });
+  expect((await edit(`As in [Pit](/workspaces/${work.id})`, "Not that")).isError).toBe(false);
+  expect((await edit("[src/pit.ts:4–9]", "[lines]")).isError).toBe(true);
+  expect((await chat.calls("read", { page: page.id })).text).toContain(
+    `Not that[hello](/chats/${chat.id})[src/pit.ts]`,
+  );
+});
+
+/** A refusal as it reads whatever the link was. */
+const withoutAddress = (refusal: string, to: LinkTarget): string =>
+  refusal
+    .replaceAll(linkAddressOf(to), "<address>")
+    .replaceAll(/page-content-\w+/g, "page-content");
+
+test("no link Claude writes shows it more than it may see", async () => {
+  const [mine, theirs] = [await project("Island"), await project("Trove")];
+  const work = await workspace(theirs, "Hidden chest");
+  const talk = await loom.client.session.create({ projectId: theirs, text: "Hidden map" });
+  const own = await workspace(mine, "Our boat");
+  const chat = await AgentChat.start(loom, mine, "full-access");
+  const page = await writtenPage(loom, { projectId: mine }, "Plan", ["The shore"]);
+  await chat.calls("read", { page: page.id });
+
+  /** A link that is refused, and one to what isn't there, which has to be refused alike. */
+  const refused: [hidden: LinkTarget, missing: LinkTarget][] = [
+    [workspaceAt(work.id), workspaceAt(nowhere)],
+    [chatAt(talk.id), chatAt(nowhere)],
+    [file(theirs, "src/gold.ts"), file("nowhere", "src/gold.ts")],
+    [file(theirs, "src/silver.ts", [1, 2]), file("nowhere", "src/silver.ts", [1, 2])],
+  ];
+  for (const [hidden, missing] of refused) {
+    const inPages = (to: LinkTarget) => {
+      const text = `[this](${linkAddressOf(to)})`;
+      return [
+        ["create", { pages: [{ title: "New", text }] }],
+        ["create", { pages: [{ title: "New", text: `| ${text} |\n| --- |` }] }],
+        ["edit", { edits: [{ page: page.id, passages: [{ new: text }] }] }],
+        ["edit", { edits: [{ page: page.id, passages: [{ old: "The shore", new: text }] }] }],
+      ] as const;
+    };
+    for (const [at, [tool, input]] of inPages(hidden).entries()) {
+      const { isError, text } = await chat.calls(tool, input);
+      expect(isError).toBe(true);
+      const [, asMissing] = inPages(missing)[at]!;
+      const other = await chat.calls(tool, asMissing);
+      expect(withoutAddress(text, hidden)).toBe(withoutAddress(other.text, missing));
+      expect(text).not.toMatch(/hidden|trove(?!\/files)/i);
+    }
+  }
+  // Refused a Workspace, it hears of those it may link to.
+  const { text } = await chat.calls("create", {
+    pages: [{ title: "New", text: `[this](${linkAddressOf(workspaceAt(nowhere))})` }],
+  });
+  expect(text).toContain(`- [Our boat](/workspaces/${own.id}): open`);
+  expect((await pages()).filter(({ projectId }) => projectId === mine)).toHaveLength(1);
+});
+
+test("a path that leads out of the Project stays words", async () => {
+  const projectId = await project("Fence");
+  const chat = await AgentChat.start(loom, projectId);
+  const outside = `[this](/projects/${projectId}/files/..%2f..%2fsecrets)`;
+  const { pages: made } = await chat.calls("create", {
+    pages: [{ title: "Notes", text: outside }],
+  });
+  const { text } = await chat.calls("read", { page: made![0]!.id });
+  expect(text).toContain(`\n\\[this\\](/projects/${projectId}/files/..%2f..%2fsecrets)\n`);
+});

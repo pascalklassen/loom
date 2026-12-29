@@ -6,7 +6,6 @@ import {
   entriesFound,
   excerptOf,
   findThings,
-  pageTitle,
   passageIn,
   resultsAtOnce,
   searchWords,
@@ -14,6 +13,7 @@ import {
   thingsToFind,
   type Findable,
   type FoundThing,
+  type LinkTarget,
   type Page,
   type Project,
   type SearchedFrom,
@@ -26,6 +26,7 @@ import {
 import { pageText } from "@loom/pages";
 import { valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
+import { linkNameIn } from "../pages/link-names.ts";
 import { readable, SearchIndex, type IsNamed } from "./search-index.ts";
 
 export interface SearchOptions {
@@ -65,12 +66,12 @@ export class Search {
   /**
    * Those of a few Pages that hold every word, the best match first, as `find`
    * has them. For one found by its text, `passage` says the words around it. A
-   * link in them says something only if it leads to one of `linked`.
+   * link in them says something only if `isNamed` has a name for it.
    */
   findPages(
     typed: string,
     among: readonly Page[],
-    linked: ReadonlyMap<string, Page>,
+    isNamed: IsNamed,
   ): { page: Page; passage: () => string | null }[] {
     const words = searchWords(typed);
     const byId = new Map(among.map((page) => [page.id, page]));
@@ -80,7 +81,6 @@ export class Search {
       sessions: [],
       pages: among,
     }).filter(({ kind }) => kind === "page");
-    const isNamed = (id: string) => linked.has(id);
     const texts = this.#index.naming(isNamed);
     return findThings(things, words, texts, { projectId: null, recent: [] }).map((each) => ({
       page: byId.get(each.thing.id)!,
@@ -118,11 +118,7 @@ export class Search {
     const doc = row && readable(row.doc);
     const values = valuesToFind(this.#db, pageId, { typed: false });
     // One deleted for good has no name any more.
-    const nameOf = (id: string) => {
-      if (!isNamed(id)) return "";
-      const linked = this.#db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", id);
-      return linked ? pageTitle(linked) : "";
-    };
+    const nameOf = (to: LinkTarget) => (isNamed(to) && linkNameIn(this.#db, to)) || "";
     return [...(doc ? [pageText(doc, nameOf)] : []), ...values];
   }
 }

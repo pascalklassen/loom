@@ -5,7 +5,15 @@
 
 import { setImmediate } from "node:timers/promises";
 import type { Node } from "@tiptap/pm/model";
-import { fold, pageTitle, plainText, textKeys, type FindableTexts } from "@loom/contract";
+import {
+  fold,
+  linkedFileName,
+  pageTitle,
+  plainText,
+  textKeys,
+  type FindableTexts,
+  type LinkTarget,
+} from "@loom/contract";
 import { pageText, readPage } from "@loom/pages";
 import { valuesToFind } from "../databases/database-table.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
@@ -31,9 +39,12 @@ export function indexValues(tx: WriteTransaction, pageId: string): void {
 }
 
 /**
- * Puts a Page's text into the index, in place of what it said before. The names its
- * links show aren't in it: they change without this Page (`SearchIndex.#linkingBy`).
+ * What the index has of a link's name: a file's, which the link holds itself. Those of
+ * Pages, Workspaces and chats change without this Page (`SearchIndex.#linkingBy`).
  */
+const nameInText = (to: LinkTarget): string => (to.kind === "file" ? linkedFileName(to) : "");
+
+/** Puts a Page's text into the index, in place of what it said before. */
 export function indexPage(tx: WriteTransaction, pageId: string, doc: Node | null): void {
   const { version } = tx.get<{ version: number }>(
     "SELECT version FROM pages WHERE id = ?",
@@ -43,7 +54,7 @@ export function indexPage(tx: WriteTransaction, pageId: string, doc: Node | null
   tx.run(
     "INSERT OR REPLACE INTO search_index (rowid, text) VALUES (?, ?)",
     number * rowsEach,
-    doc ? fold(pageText(doc, () => "")) : "",
+    doc ? fold(pageText(doc, nameInText)) : "",
   );
 }
 
@@ -110,8 +121,8 @@ function reached(tx: WriteTransaction, key: string, upto: number): { number: num
   )!;
 }
 
-/** Whether a link to a Page shows its name to whoever searches. */
-export type IsNamed = (pageId: string) => boolean;
+/** Whether a link shows its name to whoever searches. */
+export type IsNamed = (to: LinkTarget) => boolean;
 
 /** The index as Search looks words up in it. */
 export class SearchIndex implements FindableTexts {
@@ -155,13 +166,20 @@ export class SearchIndex implements FindableTexts {
   /** The Pages with a link that shows a name with this word. */
   #linkingBy(word: string, isNamed: IsNamed = () => true): ReadonlySet<string> {
     const named = this.#db
-      .all<{ id: string; title: string }>(
-        "SELECT id, title FROM pages WHERE id IN (SELECT to_page FROM page_links)",
+      .all<{ kind: "page" | "workspace" | "chat"; id: string; title: string }>(
+        `SELECT 'page' AS kind, id, title FROM pages WHERE id IN (SELECT to_page FROM page_links)
+         UNION ALL SELECT 'workspace', id, title FROM workspaces
+           WHERE id IN (SELECT to_id FROM page_work_links)
+         UNION ALL SELECT 'chat', id, title FROM sessions
+           WHERE id IN (SELECT to_id FROM page_work_links)`,
       )
-      .filter((page) => isNamed(page.id) && fold(pageTitle(page)).includes(word));
+      .filter(({ kind, id, title }) => {
+        return fold(pageTitle({ title })).includes(word) && isNamed({ kind, id });
+      });
     return this.#keys(
-      `SELECT DISTINCT 'page:' || from_page AS key FROM page_links
-       WHERE to_page IN (SELECT value FROM json_each(?))`,
+      `WITH named AS (SELECT value FROM json_each(?))
+       SELECT 'page:' || from_page AS key FROM page_links WHERE to_page IN named
+       UNION SELECT 'page:' || from_page FROM page_work_links WHERE to_id IN named`,
       JSON.stringify(named.map(({ id }) => id)),
     );
   }

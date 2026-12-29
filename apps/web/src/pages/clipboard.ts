@@ -35,7 +35,7 @@ function copiedCode(data: DataTransfer): string | null {
   }
 }
 
-/** The address of a website or a Page, if the text is one and nothing else. */
+/** The address of a website or of something in Loom, if the text is one and nothing else. */
 const addressIn = (text: string): string | null =>
   /^\s*https?:\/\/\S+\s*$/i.test(text) ? webAddress(text.trim()) : null;
 
@@ -85,7 +85,7 @@ function paste(
   if (html === null) {
     view.pasteText(data.getData("text/plain") || wordsOf(data.getData("text/html")), event);
   } else if (takesOnlyLines(state) && !(isInTable(state) && isTable(html))) {
-    view.pasteHTML(cleanedToLines(html, around.isPage), event);
+    view.pasteHTML(cleanedToLines(html, around.has), event);
   } else view.pasteHTML(html, event);
 }
 
@@ -182,7 +182,7 @@ export const Clipboard = Extension.create<{ around: PagesAround }>({
             },
           },
           // What is dropped goes through here too.
-          transformPastedHTML: (html) => cleaned(html, around.isPage),
+          transformPastedHTML: (html) => cleaned(html, around.has),
           clipboardTextSerializer: textOf,
         },
       }),

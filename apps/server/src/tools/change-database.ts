@@ -1,27 +1,41 @@
 // Claude's Change a Database: its Properties, the values a Choice, Tags or a Status
 // can have, and its Views (change-views.ts). What its rows hold follows by itself, and
-// it is all undone with the turn. Another type for a Property (#89) comes into it too.
+// it is all undone with the turn. No value is lost: another type that some don't fit is
+// given only once the agent has said how many may go, and the old ones are in the Trash.
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  counted,
   rowsIn,
   type DatabaseSetup,
   type LoomToolInput,
   type Page,
   type Property,
+  type PropertyFit,
+  type PropertyType,
   type RowValues,
 } from "@loom/contract";
-import { asLine, optionNamed, propertiesOf, sameValue } from "@loom/databases";
+import {
+  asLine,
+  optionNamed,
+  propertiesOf,
+  sameValue,
+  shownType,
+  typeNames,
+} from "@loom/databases";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import {
   addOptionTo,
   addTo,
   changeOptionOf,
+  changeSettings,
   removeOptionOf,
+  removePropertyOf,
   showIn,
 } from "../databases/databases.ts";
 import { changeView } from "./change-views.ts";
 import { asContent } from "./content.ts";
+import { formulaGiven, howFormulas } from "./formula-lines.ts";
 import {
   databaseSeen,
   noSuchOption,
@@ -40,8 +54,7 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description:
-      "Changes how a Database is set up: adds Properties, renames them, limits what a Pages Property links to, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit.",
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
     run: ({ database: address, add = [], change = [], views = [] }) => {
       const page = part("The Database", () => sight.pageToChange(address));
@@ -68,7 +81,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
             changeProperty(told, property, asked, tools);
           }
           for (const [index, given] of add.entries()) {
-            const beside = propertiesOf(pages.setup(page.id));
+            const beside = databases.named(page.id, pages.setup(page.id));
             const property = propertyGiven(given, `New Property ${index + 1}`, beside, sight);
             told.run(() => {
               const added = addTo(told.pages, page.id, property);
@@ -79,7 +92,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
               showIn(told.pages, page.id, view.id, added);
             });
           }
-          for (const asked of views) changeView(told, asked, knows);
+          for (const asked of views) changeView(told, asked, knows, databases);
           return told.did;
         });
       });
@@ -87,6 +100,8 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       rowsFollow(tools, page, setup, before);
       wroteOn([page.id]);
       const seen = sight.pages();
+      // Of its rows nothing is told here.
+      const worked = databases.workedOut(page.id, { sees: () => false })!;
       const answer = answered(
         did.length === 0 ? "It was so already." : "Changed.",
         [{ page, change: { type: "setup", did } }],
@@ -94,7 +109,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       );
       return {
         ...answer,
-        text: `${answer.text}\n${asContent(`${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}`)}`,
+        text: `${answer.text}\n${asContent(`${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}`)}`,
       };
     },
   });
@@ -127,26 +142,62 @@ function rowsFollow(
 function changeProperty(
   told: Told,
   { id, name: was }: Property,
-  { name: words, linksTo, single, choices = [] }: AskedOfProperty,
-  { sight }: SessionTools,
+  {
+    name: words,
+    type,
+    emptying = 0,
+    delete: goes,
+    linksTo,
+    choices = [],
+    formula: line,
+    ...settings
+  }: AskedOfProperty,
+  { sight, databases }: SessionTools,
 ): void {
   const setting = { type: "setup", of: "property", id } as const;
   const { pages, databaseId } = told;
+  if (goes) {
+    told.run(() => removePropertyOf(pages, databaseId, id));
+    return;
+  }
   if (words !== undefined) {
     const to = asLine(words);
     if (to === "") throw new ToolRefusal("A Property needs a name.");
     if (to !== was) told.run(() => pages.setUp(databaseId, { ...setting, field: "name", to }));
   }
-  if (linksTo !== undefined) {
-    const to = linksTo === null ? null : databaseSeen(linksTo, sight).id;
-    if (to !== (told.property(id).linksTo ?? null)) {
-      told.run(() => pages.setUp(databaseId, { ...setting, field: "linksTo", to }));
+  if (type !== undefined) {
+    told.run(() => {
+      const { asks } = databases.giveType(pages, { databaseId, propertyId: id, type, emptying });
+      if (asks) throw losing(told.property(id), type, asks);
+    });
+  }
+  const to = linksTo ? databaseSeen(linksTo, sight).id : linksTo;
+  const formula =
+    line === undefined
+      ? undefined
+      : formulaGiven(line, "`formula`", databases.named(databaseId, pages.setup(databaseId)), id)
+          .formula;
+  told.run(() => {
+    changeSettings(pages, databaseId, id, { linksTo: to, ...settings, formula });
+    const now = databases.gives(databaseId, pages.setup(databaseId)).properties;
+    const gives = shownType(now.find((each) => each.id === id)!);
+    // Another kind of value would never show it.
+    if ((settings.look || settings.decimals != null) && gives !== "number") {
+      throw new ToolRefusal("`look` and `decimals` are for a Number, or a Formula that gives one.");
     }
-  }
-  if (single !== undefined && single !== (told.property(id).single ?? false)) {
-    told.run(() => pages.setUp(databaseId, { ...setting, field: "single", to: single }));
-  }
+  });
   for (const asked of choices) changeOption(told, id, asked);
+}
+
+/** What another type would lose, for the agent to decide whether that is right. */
+function losing(
+  { name, type: was }: Property,
+  type: PropertyType,
+  { values, misfits, examples }: PropertyFit,
+): ToolRefusal {
+  return new ToolRefusal(
+    `${misfits} of ${counted(values, "value")} ${misfits === 1 ? "doesn't" : "don't"} fit ${typeNames[type]}. ${misfits === 1 ? "It" : "They"} would be empty, and the Property as it is now (${typeNames[was]}) would be kept in the Trash. If that is right, call again with \`emptying\`: ${misfits}.\n${asContent(`${name}: ${examples.map((each) => `“${each}”`).join(", ")}`)}`,
+  );
 }
 
 function changeOption(

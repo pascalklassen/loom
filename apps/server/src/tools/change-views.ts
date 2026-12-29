@@ -25,6 +25,7 @@ import {
   newView,
   optionNamed,
   propertiesOf,
+  shownType,
   testsFor,
   testsInPage,
   typeNames,
@@ -32,7 +33,7 @@ import {
   viewsOf,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
-import { addViewTo, changeViewOf, removeViewOf } from "../databases/databases.ts";
+import { addViewTo, changeViewOf, removeViewOf, type Databases } from "../databases/databases.ts";
 import { asContent } from "./content.ts";
 import { noSuchOption, propertyNamed } from "./row-values.ts";
 import type { Told } from "./told.ts";
@@ -43,9 +44,14 @@ type AskedCondition = Omit<NonNullable<AskedOfView["filters"]>[number], "test"> 
 };
 
 /** Does what is asked of one View. `knows` is the setup as the agent last read it. */
-export function changeView(told: Told, asked: AskedOfView, knows: DatabaseSetup): void {
+export function changeView(
+  told: Told,
+  asked: AskedOfView,
+  knows: DatabaseSetup,
+  databases: Databases,
+): void {
   const { pages, databaseId } = told;
-  const setup = () => pages.setup(databaseId);
+  const setup = () => databases.gives(databaseId, pages.setup(databaseId));
   const idOf = (name: string): string => {
     const found = viewNamed(name, setup());
     if (found) return found.id;
@@ -120,7 +126,13 @@ export function settingsGiven(
   if (sorts) {
     given.sorts = sorts.map(({ property: name, down = false }): ViewSort => {
       const property = propertyNamed(properties, name);
-      if (!isSortable(property)) throw new ToolRefusal("Rows can't be sorted by a Pages Property.");
+      if (!isSortable(property)) {
+        throw new ToolRefusal(
+          shownType(property) === "pages"
+            ? "Rows can't be sorted by a Pages Property."
+            : "Rows can't be sorted by a Formula that doesn't work.",
+        );
+      }
       return { property: property.id, down };
     });
     if (new Set(given.sorts.map(({ property }) => property)).size < sorts.length) {
@@ -176,7 +188,9 @@ export function conditionGiven(
   inPage = false,
 ): ViewCondition {
   const property = propertyNamed(properties, name);
-  const { id, type } = property;
+  const { id } = property;
+  const type = shownType(property);
+  if (type === "formula") throw new ToolRefusal("A Formula that doesn't work can't be asked.");
   const tests = inPage ? testsInPage(type) : testsFor[type];
   if (!tests.includes(test)) {
     throw new ToolRefusal(

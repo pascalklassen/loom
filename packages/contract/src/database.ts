@@ -7,6 +7,7 @@
 import { z } from "zod";
 import {
   databaseSetup,
+  formulaLine,
   maxOptionName,
   maxPropertyName,
   maxViewName,
@@ -53,6 +54,16 @@ const propertyName = z
   .regex(oneLine, { error: "A name is one line" });
 const optionName = z.string().max(maxOptionName).regex(oneLine, { error: "A name is one line" });
 const viewName = z.string().max(maxViewName).regex(oneLine, { error: "A name is one line" });
+/** What a Property would lose as another type: how many of its values don't fit there. */
+export const propertyFit = z.object({
+  /** How many rows hold a value now. */
+  values: z.int().nonnegative(),
+  misfits: z.int().positive(),
+  /** Two that differ, as they are shown; one when all are the same. */
+  examples: z.array(z.string()).min(1).max(2),
+});
+export type PropertyFit = z.infer<typeof propertyFit>;
+
 /** An option of a Property's. */
 const oneOption = z.object({ databaseId: pageId, propertyId, optionId: option.shape.id });
 
@@ -89,7 +100,8 @@ export const databaseContract = defineContract({
   /**
    * Adds a Property after the others: called after its type without a name. It
    * shows in `view`, last, and in no View without one. A Status comes with a
-   * value for each part, and every row has the first one from then on.
+   * value for each part, and every row has the first one from then on. A Formula
+   * needs its line, and only one that works is taken.
    */
   addProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -97,6 +109,7 @@ export const databaseContract = defineContract({
         databaseId: pageId,
         name: propertyName.optional(),
         type: propertyType,
+        formula: formulaLine.optional(),
         view: viewId.optional(),
       }),
     )
@@ -104,6 +117,9 @@ export const databaseContract = defineContract({
   /**
    * Changes what is given. `linksTo` and `single` are for Pages, and are refused
    * while a row has a link that doesn't fit; null lets it link to any Page again.
+   * `look` and `decimals` are a Number's or a Formula's; null for a plain one, or all
+   * decimals. `formula` is a Formula's line as it is kept, with ids for names: one that
+   * doesn't work is refused.
    */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -113,8 +129,31 @@ export const databaseContract = defineContract({
         name: propertyName.optional(),
         linksTo: pageId.nullable().optional(),
         single: z.boolean().optional(),
+        look: property.shape.look.unwrap().nullable().optional(),
+        decimals: property.shape.decimals.unwrap().nullable().optional(),
+        formula: formulaLine.optional(),
       }),
     )
+    .output(did),
+  /**
+   * Gives a Property another type. Its values become that where they fit, and a Choice,
+   * Tags or a Status gets a value for each different one. While more values don't fit
+   * than `emptying` says, nothing changes and `asks` says how many. Those that don't are
+   * empty then, and a copy of the Property as it was goes into the Trash, `kept`.
+   */
+  changeType: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      z.object({
+        databaseId: pageId,
+        propertyId,
+        type: propertyType,
+        emptying: z.int().nonnegative().default(0),
+      }),
+    )
+    .output(did.extend({ asks: propertyFit.nullable(), kept: propertyId.nullable() })),
+  /** Puts a Property into the Trash with its values (`trash.restore` takes it out). */
+  removeProperty: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, propertyId }))
     .output(did),
   /**
    * Adds a value to a Choice, Tags or a Status, after the others; one of a Status

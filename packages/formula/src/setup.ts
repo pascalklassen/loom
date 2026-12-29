@@ -34,6 +34,11 @@ export interface DatabaseSetup {
   id: string;
   name: string;
   properties: readonly PropertySetup[];
+  /**
+   * Why its Properties can't be read here, as a sentence for whoever tries: give it with
+   * none then. Its Pages can be counted and named all the same.
+   */
+  unread?: string | undefined;
   /** In the Trash. Leave it in, as with a Property. */
   deleted?: boolean | undefined;
 }

@@ -2,7 +2,7 @@
 // them: in a list and on a board's cards.
 
 import type { Day, Property, RowValues, StoredValue } from "@loom/contract";
-import { valueInWords } from "@loom/databases";
+import { shownType, valueInWords } from "@loom/databases";
 import { usePageNames } from "../pages/linked.ts";
 
 /** Answers with a row's values in words, those that say anything, in the View's order. */
@@ -14,10 +14,11 @@ export function useRowFacts(
   const titleOf = usePageNames();
   /** Nothing else says what a bare number is, nor what is ticked. */
   const fact = (property: Property, value: StoredValue) => {
-    if (property.type === "checkbox") return property.name;
+    const type = shownType(property);
+    if (type === "checkbox") return value === true ? property.name : "";
     const words = valueInWords(property, value, { today, titleOf });
     // On one line with its name.
-    return property.type === "number" ? `${property.name}\u00a0${words}` : words;
+    return type === "number" ? `${property.name}\u00a0${words}` : words;
   };
   return (rowId) => {
     const values = valuesOf(rowId);

@@ -18,7 +18,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, a file or a diff with its row of tabs and the status line |
 | Side areas | `sidebar` | the sidebar; Code's right sidebar with Files, Changes and Search; code blocks |
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, callouts, shortcut keys |
-| Chips | `chip` | a picked item or an attached file, on the page or in a dialog |
+| Chips | `chip` | a picked item or an attached file, on the page or in a dialog; the question in a `Panel` |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
 | Strong text | `strong` | titles, the item in use, the line that marks what shows |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
@@ -176,6 +176,12 @@ Every action has a quiet way back:
   which asks first only to say what goes along when it holds Pages. Neither is
   red: what is deleted is in the Trash. Only what leaves the Trash for good asks
   and is `destructive`, and it says that backups keep it for up to 12 months.
+- Deleting a Property is the same. So is a change that would empty values, though that
+  asks first, in the `Panel` it was made in.
+- In a Database `Ctrl+Z` takes back the person's last change there, and `Ctrl+Shift+Z`
+  does it again: what this window did since it opened, on a row's own page too. In a
+  field both keys stay the field's. The line that offered Undo goes with it, and so does
+  the one that says something is in the Trash once that is restored.
 - What can be hidden comes back where it went: the button that hides the
   sidebar, or Code's right sidebar, shows it again.
 
@@ -541,7 +547,7 @@ no Save button and nothing that says "saved".
   holds what didn't get into it: words to copy, and by name what has none ("The picture
   beans.jpg"). It says whether the Page was deleted, or Loom went back to a backup since.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
-  Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
+  Version. One of Claude's names its chat, a link to it with a chat's sign; "Claude and you" is a turn
   the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
 - Ask Claude (`page-chat.ts`) is in its top bar, over selected words, in the grip's
@@ -550,7 +556,8 @@ no Save button and nothing that says "saved".
   the Page, with the Page and what it was asked about as chips.
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
-  The icon before stands struck through beside the new one.
+  The icon before stands struck through beside the new one. A row's values stand in
+  their lines as on its page, marked the same way.
 
 ## An export
 
@@ -582,7 +589,8 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   are dragged, or moved with `Alt` and an arrow, or from their menu.
 - Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
-  A line whose Property or value was deleted says so as a sentence and is skipped.
+  A line whose Property or value was deleted says so as a sentence and is skipped. While
+  that Property is in the Trash, the line has its Restore.
 - A board has a column for each value of a Status or a Choice, 13 to 20rem wide (from
   18rem on a touch screen, so that its name has room beside the two buttons), on the
   sidebar's tone, with its cards lifted off it. Its head is the value's tag, the count, and
@@ -603,10 +611,19 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - "Properties" lists all of them, those the View shows first, each with arrows and a
   switch. A press goes on to one's setup in the same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
-  width, "Hide in this View". Its right edge drags it wider. Without a width a column
+  width, "Hide in this View" and, last, "Delete". Its right edge drags it wider. Without a width a column
   fits what is in it, and the titles take the room that is left.
 - A row that doesn't fit its View any more, or would be sorted elsewhere, stays while the
   person is at it, and goes once they press or focus something else on the page.
+- Its history says in words what each Version changed in the setup, by
+  `setupChangesInWords` of `packages/databases`: up to three lines, else two and "and 6
+  more changes", and widths only where nothing else changed. An old Version has all of
+  them under the title, then its Properties and its Views as two tables, marked as an old
+  Version's words are, and says that the rows are today's.
+- What empties values asks first, in place (`AskFirst`): how many don't fit, with one or
+  two of them, what becomes of them, and "Cancel" beside the button that does it. So do a
+  Property's new type and restoring a Version. What a Version couldn't bring back stands
+  under "Restored the Version of …", in the line that has Undo.
 - Where a filter leaves nothing it says "No row fits this filter.", and never "No rows
   yet."
 - A row is a hairline and `h-list-row`. Its title is the way to its page. The titles
@@ -628,11 +645,18 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   changes it; an empty one is typed in place.
 - Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A
   Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
-- A Property has one small `Panel` wherever its name shows: a name, then a type.
-  It keeps each change at once and has no Save. Each type has a sign (`TypeSign`),
+- A Property has one small `Panel` wherever its name shows: a name, then a type, what
+  that type has to set up, and "Delete" at the foot.
+  It keeps each change at once and has no Save but a Formula's. Each type has a sign (`TypeSign`),
   before its name and before a Property's. On a phone the `Panel` is a sheet at the
   bottom edge, and toasts come at the top while it is open.
   A type with something to set up goes on to that once it is made.
+- Another type counts at once when every value fits. When some don't, a filled group under
+  the type says how many, with an example, and what becomes of them; it takes the focus,
+  and "Change to Number" is what goes on. The old column is then in the Trash whole, as
+  "Takes (Text)". A type it can't have stays in the menu, faint, with the reason.
+- A row that is moved where some of its Properties aren't says so in a toast that names
+  them and holds Undo. It doesn't ask before.
 - What a Choice, Tags or a Status can be is a list of names in that `Panel`, typed in
   place, in one group for each part of a Status. A name moves by dragging, by
   `Alt+↑` and `Alt+↓`, or from its "…"; to another part by dragging or "…". Under a
@@ -642,6 +666,22 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   its "…" says why.
 - A limit that doesn't fit isn't set, and the reason right under it says how many rows
   are in the way.
+- A Number has a look (plain, percent or a currency) and its decimals, for the whole
+  column. What the person types is read in that look: 15 is 15% under percent.
+- A Formula's `Panel` is wider and has its line, typed in the code's font
+  (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
+  Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it
+  was opened at, or else the first; or what is wrong, in a sentence, with a wavy line
+  under its letters. While a word is being typed nothing is wrong with it yet. A new one
+  is made once its line works.
+- Save is off until the line works. Leaving the `Panel` saves too, and says so with Undo,
+  and stays while the line doesn't work; Cancel, there once something was changed, or
+  Esc leaves it as it was, and drops a new one. The way back to the types makes nothing,
+  and the line waits there.
+- What a Formula gives looks like any value of that kind, but can only be read; a tick is
+  "Yes" or "No". A press opens its line with that row. Where it can't be worked out,
+  Excel's code stands in secondary text, `#DIV/0!`, with the sentence in its tooltip and,
+  after a press, under the line. A list on a narrow screen leaves it out.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

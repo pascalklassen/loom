@@ -34,7 +34,7 @@ import type { Databases } from "../databases/databases.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
 import { changedLines } from "./changed-lines.ts";
 import { asContent, linkToPage, titleIn } from "./content.ts";
-import { setupAround, valuesAsList } from "./row-values.ts";
+import { valuesAsList } from "./row-values.ts";
 import type { Sight } from "./sight.ts";
 import { viewWords } from "./views-in-text.ts";
 
@@ -265,14 +265,22 @@ export class SourceNews {
     };
     const linkOf = (id: string) =>
       linked.has(id) ? linkToPage(linked.get(id)!) : nameOf({ kind: "page", id });
-    const setup = setupAround(databases, page);
+    const seen = new Set(
+      sight(sessionId)
+        .pages()
+        .map(({ id }) => id),
+    );
+    const others = page.parentId === null ? null : databases.valuesOfRows(page.parentId);
+    /** What the row says while it holds these values, as its Formulas give it now. */
+    const asRow = (values: RowValues): string[] => {
+      const held = new Map(others).set(page.id, values);
+      const worked =
+        page.parentId && databases.workedOut(page.parentId, { sees: (id) => seen.has(id), held });
+      return worked ? [valuesAsList(worked, page.id, linkOf)] : [];
+    };
     const views = viewWords({ sight: sight(sessionId), databases }, () => []);
     const asRead = ({ title, text, values }: Said): string =>
-      [
-        `# ${titleIn({ title })}`,
-        ...(setup ? [valuesAsList(setup, values, linkOf)] : []),
-        pageMarkdown(text, nameOf, views),
-      ].join("\n\n");
+      [`# ${titleIn({ title })}`, ...asRow(values), pageMarkdown(text, nameOf, views)].join("\n\n");
     return [asRead(known), asRead(now)];
   }
 

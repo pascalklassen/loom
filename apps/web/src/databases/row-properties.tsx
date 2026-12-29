@@ -55,6 +55,7 @@ function Properties({
     // A Database with one View has nowhere else to show it yet. With several, those
     // stay as they are (issue 43).
     view: views.length === 1 ? views[0] : undefined,
+    row: row.id,
   });
   const values = database.valuesOf(row.id);
   return (
@@ -79,6 +80,7 @@ function Properties({
                 row={row}
                 property={property}
                 value={values[property.id]}
+                failure={database.failureOf(row.id, property.id)}
                 today={today}
                 empty="Empty"
                 setUp={(at) => panels.open(property, at)}

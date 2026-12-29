@@ -2,6 +2,7 @@
 // call changed is in this window's lists before the server's word of it arrives.
 
 import {
+  databaseOf,
   hasRepository,
   pagesUnder,
   pageTitle,
@@ -13,6 +14,7 @@ import {
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useIsMutating, type QueryClient } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { isBack, remember, rememberChanges, saidGone, type Way } from "../databases/ways-back.ts";
 import { addMade } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -23,6 +25,43 @@ import { backWords, entryTitle, pagesInIt } from "./trash-words.ts";
 
 /** Deletes a Page with all in it, at once; a line says so and offers Undo. */
 export async function deletePage(queryClient: QueryClient, page: Page): Promise<void> {
+  const database = databaseOf(queryClient.getQueryData(pagesQuery.queryKey) ?? [], page);
+  const going = intoTheTrash(queryClient, page);
+  const act =
+    database &&
+    remember(
+      queryClient,
+      database.id,
+      going.then((entry) => entry && rowComes(queryClient, page)),
+    );
+  const entry = await going;
+  if (!entry) return;
+  const inside = pagesInIt(entry);
+  const undo = act?.undo ?? (() => void restoreAndSay(queryClient, page.id));
+  const line = toast(`Deleted “${pageTitle(page)}”`, {
+    description: `It's in the Trash${inside && `, with ${inside}`}.`,
+    action: { label: "Undo", onClick: undo },
+  });
+  act?.saidBy(line);
+  saidGone(page.id, line);
+}
+
+/** The way back from making a row, and from having it back: it goes into the Trash. */
+export const rowGoes =
+  (queryClient: QueryClient, row: Page): Way =>
+  async () => {
+    const now = queryClient.getQueryData(pagesQuery.queryKey)?.find(({ id }) => id === row.id);
+    return now && (await intoTheTrash(queryClient, now)) ? rowComes(queryClient, now) : null;
+  };
+
+/** The way back from deleting one. */
+const rowComes =
+  (queryClient: QueryClient, row: Page): Way =>
+  async () =>
+    (await restore(queryClient, row.id)) && rowGoes(queryClient, row);
+
+/** Null when that failed, which it says. */
+async function intoTheTrash(queryClient: QueryClient, page: Page): Promise<TrashEntry | null> {
   const { id } = page;
   const pages = [page, ...pagesUnder(queryClient.getQueryData(pagesQuery.queryKey) ?? [], id)];
   const entry: TrashEntry = { kind: "page", id, at: Date.now(), by: { kind: "person" }, pages };
@@ -33,13 +72,9 @@ export async function deletePage(queryClient: QueryClient, page: Page): Promise<
   } catch (error) {
     outOfTrash(queryClient, entry);
     toast.error(`Couldn't delete “${pageTitle(page)}”: ${(error as Error).message}`);
-    return;
+    return null;
   }
-  const inside = pagesInIt(entry);
-  toast(`Deleted “${pageTitle(page)}”`, {
-    description: `It's in the Trash${inside && `, with ${inside}`}.`,
-    action: { label: "Undo", onClick: () => void restoreAndSay(queryClient, id) },
-  });
+  return entry;
 }
 
 /** Takes a Project out of Loom, into the Trash; a line says so and offers Undo. */
@@ -55,10 +90,11 @@ export async function removeProject(queryClient: QueryClient, project: Project):
   const pages = knownNow(queryClient).pages.filter((page) => page.projectId === id);
   const by = { kind: "person" } as const;
   intoTrash(queryClient, { kind: "project", id, at: Date.now(), by, project, pages });
-  toast(`Removed ${name}`, {
+  const line = toast(`Removed ${name}`, {
     description: `It's in the Trash.${hasRepository(project) ? " Its files are untouched." : ""}`,
     action: { label: "Undo", onClick: () => void restoreAndSay(queryClient, id) },
   });
+  saidGone(id, line);
 }
 
 /** Puts something in the Trash back where it was. Null when that failed, which it says. */
@@ -67,17 +103,29 @@ export async function restore(queryClient: QueryClient, id: string): Promise<Res
   const entry = trash.find((each) => each.id === id);
   const restoring = new MutationObserver(queryClient, orpc.trash.restore.mutationOptions());
   let back: Restored;
+  const call = restoring.mutate({ id });
+  if (entry?.kind === "property") {
+    const { databaseId } = entry;
+    rememberChanges(
+      queryClient,
+      databaseId,
+      call.then(({ property }) => property),
+    );
+  }
   try {
-    back = await restoring.mutate({ id });
+    back = await call;
   } catch (error) {
     const title = entry ? `“${entryTitle(entry)}”` : "it";
     toast.error(`Couldn't restore ${title}: ${(error as Error).message}`);
     return null;
   }
-  const { page, project } = back;
+  const { page, project, property } = back;
   const itsProject = trash.find((each) => each.id === project?.id);
   if (itsProject) outOfTrash(queryClient, itsProject);
-  if (page && entry) outOfTrash(queryClient, entry, page);
+  const itsPage = trash.find((each) => each.id === page?.id);
+  if (itsPage) outOfTrash(queryClient, itsPage, page!);
+  if (property) goneFromTrash(queryClient, [property.id]);
+  for (const each of [page, project, property]) if (each) isBack(each.id);
   return back;
 }
 
@@ -111,7 +159,7 @@ function intoTrash(queryClient: QueryClient, entry: TrashEntry): void {
   queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
     pages?.filter(({ id }) => !gone.has(id)),
   );
-  if (entry.kind === "page") return;
+  if (entry.kind !== "project") return;
   queryClient.setQueryData<Project[]>(projectsQuery.queryKey, (projects) =>
     projects?.filter(({ id }) => id !== entry.id),
   );

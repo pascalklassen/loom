@@ -463,3 +463,48 @@ test("a row takes along what its new Database has too, and leaves the rest until
   const beside = { beside: from.rows.Bee!.id, edge: "after" } as const;
   expect((await client.page.move({ pageId, to: beside })).left).toEqual([]);
 });
+
+/** Has a row be away, and back again. */
+const away = {
+  "in the Trash": (id: string) => ({
+    go: () => loom.client.page.remove({ pageId: id }),
+    back: () => loom.client.trash.restore({ id }),
+  }),
+  "moved out": (id: string, databaseId: string) => ({
+    go: () => loom.client.page.move({ pageId: id, to: { in: place() } }),
+    back: () => loom.client.page.move({ pageId: id, to: { in: place(databaseId) } }),
+  }),
+};
+const ways = Object.entries(away);
+
+test.each(ways)(
+  "a row that was %s comes back with a value left out, and Undo gives that back",
+  async (_, awayFrom) => {
+    const { client } = loom;
+    const { of, now, column, database, rows } = await databaseOf({ Length: "text" }, lengths);
+    const bee = awayFrom(rows.Bee!.id, database.id);
+    await bee.go();
+    const type = await client.database.changeType({ ...of("Length"), type: "number" });
+    await bee.back();
+    await vi.waitFor(() => expect(column("Length")).toMatchObject({ Ark: 12, Bee: null }));
+    const undone = await client.database.takeBack({ changes: type.changes });
+    expect(undone.left).toEqual([]);
+    await vi.waitFor(() => expect(now("Length").type).toBe("text"));
+    expect(column("Length")).toEqual({ Ark: "12", Bee: "about 300", Cog: "1,200.5", Dory: null });
+    expect(await inTrash(type.kept!)).toBeUndefined();
+  },
+);
+
+test("a text that reads the same as a Date is that text again after an Undo", async () => {
+  const { client } = loom;
+  const { of, now, column } = await databaseOf(
+    { Due: "text" },
+    { Ark: { Due: "2026-07-15" }, Bee: { Due: "15 Jul 2026" } },
+  );
+  const type = await client.database.changeType({ ...of("Due"), type: "date" });
+  await vi.waitFor(() => expect(column("Due")).toEqual({ Ark: "2026-07-15", Bee: "2026-07-15" }));
+  const undone = await client.database.takeBack({ changes: type.changes });
+  expect(undone.left).toEqual([]);
+  await vi.waitFor(() => expect(now("Due").type).toBe("text"));
+  expect(column("Due")).toEqual({ Ark: "2026-07-15", Bee: "15 Jul 2026" });
+});

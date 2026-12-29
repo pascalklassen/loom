@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { markdownText, wordsOfRow } from "./message-text.ts";
+import { indexedText, markdownText, wordsOfRow } from "./message-text.ts";
 import type { TranscriptRow } from "./transcript.ts";
 
 const table: [what: string, text: string, reads: string[]][] = [
@@ -84,4 +84,30 @@ test("a chat's words are what the person and Claude wrote", () => {
     "Which day?\nMonday",
     undefined,
   ]);
+});
+
+test("Find and Search cover the messages, and only Find what else Claude says", () => {
+  const covered: [row: TranscriptRow, find: string | undefined, search: string][] = [
+    [
+      { kind: "user", id: "a", text: "Not *Markdown*", images: [] },
+      "Not *Markdown*",
+      "Not *Markdown*",
+    ],
+    [
+      { kind: "text", id: "b", text: "It *is*", thinking: false, streaming: false },
+      "It is",
+      "It is",
+    ],
+    [
+      { kind: "text", id: "c", text: "Hm, a list", thinking: true, streaming: false },
+      "Hm, a list",
+      "",
+    ],
+    [{ ...question, answered: null }, "Which day?\nMonday", ""],
+    [{ ...planCall, input: { plan: "The *tests*" } }, "The tests", ""],
+    [{ kind: "tool", id: "d", name: "Bash", input: { command: "ls" } }, undefined, ""],
+  ];
+  for (const [row, find, search] of covered) {
+    expect([wordsOfRow(row)?.text, indexedText(row)]).toEqual([find, search]);
+  }
 });

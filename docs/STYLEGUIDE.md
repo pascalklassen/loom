@@ -488,6 +488,20 @@ no Save button and nothing that says "saved".
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one.
 
+## An export
+
+`apps/web/src/export`: "Export…" stands before Delete or Remove in the "…" of a Page
+and a Project, and in Settings for everything. All open the shell's one `ExportDialog`
+(`askToExport`).
+
+- The dialog goes from what comes out, to how far it is, to where it lies. How far is a
+  line filled by the Pages done, with their count and the size under it. Close is its
+  default, never Stop.
+- It goes on when the dialog is closed; "Export…" shows it again, and a toast in the
+  window that began it says how it ended. While one is made, every "Export…" shows that one.
+- A folder that is there already is no failure: the dialog names the new one, and offers
+  another place. What didn't work says what is left on the disk.
+
 ## A Database
 
 `apps/web/src/databases`: a Page with its rows in the place of a text. The page is up

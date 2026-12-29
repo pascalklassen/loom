@@ -10,17 +10,20 @@ import { systemProcessTree } from "../processes/system-process-tree.ts";
 export const agentChoices = ["claude", "fake"] as const;
 export type AgentChoice = (typeof agentChoices)[number];
 
-/** `offLimits` names what no agent may open; the fake one opens nothing. */
+/**
+ * `offLimits` names what no agent may open, and `emptyFolder` where those run that open
+ * no files, whose conversations no agent may open either; the fake one opens nothing.
+ */
 export function createAgentAdapter(
   choice: AgentChoice,
-  offLimits: () => readonly OffLimits[],
+  closed: { offLimits: () => readonly OffLimits[]; emptyFolder: string },
 ): AgentAdapter {
-  return choice === "fake" ? fakeAdapter() : claudeFromPath(offLimits);
+  return choice === "fake" ? fakeAdapter() : claudeFromPath(closed);
 }
 
 /** Claude Code as found on PATH when a Session starts, so installing it needs
  * no restart. */
-function claudeFromPath(offLimits: () => readonly OffLimits[]): AgentAdapter {
+function claudeFromPath(closed: Parameters<typeof createAgentAdapter>[1]): AgentAdapter {
   let adapter: { executable: string; adapter: AgentAdapter } | undefined;
   const current = (): AgentAdapter => {
     const executable = findClaudeExecutable();
@@ -32,7 +35,7 @@ function claudeFromPath(offLimits: () => readonly OffLimits[]): AgentAdapter {
     if (adapter?.executable !== executable) {
       adapter = {
         executable,
-        adapter: claudeAdapter({ executable, tree: systemProcessTree(), offLimits }),
+        adapter: claudeAdapter({ executable, tree: systemProcessTree(), ...closed }),
       };
     }
     return adapter.adapter;

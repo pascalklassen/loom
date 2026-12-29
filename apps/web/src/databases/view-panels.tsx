@@ -1,16 +1,18 @@
 // "Filter" and "Sort" over a View: a button that says how many count, and the panel
 // it opens. Each change counts at once, and there is no Save. A line whose Property or
-// value is gone says so and is skipped.
+// value is gone says so and is skipped; a Property comes back from there.
 
 import type { ConditionTest, Property, ViewCondition, ViewSort } from "@loom/contract";
 import { statusParts } from "@loom/contract";
 import {
   asksForValue,
   conditionValueInWords,
+  isAskable,
   isSortable,
   newCondition,
   optionsOf,
   propertiesOf,
+  shownType,
   skippedBecause,
   sortsOf,
   sortWays,
@@ -20,9 +22,11 @@ import {
 } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, ListFilter, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { restore, useRestoring } from "../trash/deleting.ts";
 import type { OpenDatabase } from "./database-query.ts";
 import { AddFrom, Picker } from "./picker.tsx";
 import { TypeSign } from "./property-types.tsx";
@@ -84,6 +88,7 @@ const signed = ({ id, name, type }: Property) => ({ id, name, sign: <TypeSign ty
 function Filters({ setup, view, change, inPage }: Asked) {
   const { filters, match } = view;
   const properties = propertiesOf(setup);
+  const askable = properties.filter(isAskable);
   const set = (next: ViewCondition[]) => change({ filters: next });
   return (
     <>
@@ -110,7 +115,10 @@ function Filters({ setup, view, change, inPage }: Asked) {
             const skipped = skippedBecause(setup, condition);
             // Two on one Property are two lines all the same.
             const key = `${condition.property} ${index}`;
-            if (skipped || !property) return <Skipped key={key} skipped={skipped!} drop={drop} />;
+            if (skipped || !property) {
+              const gone = inTrash(setup, condition);
+              return <Skipped key={key} skipped={skipped!} drop={drop} inTrash={gone} />;
+            }
             return (
               <Line key={key} name={property.name} drop={drop} dropLabel="Remove the condition on">
                 <Picker
@@ -132,12 +140,12 @@ function Filters({ setup, view, change, inPage }: Asked) {
           })}
         </ul>
       )}
-      {properties.length === 0 ? (
+      {askable.length === 0 ? (
         <p className="px-1 text-muted-foreground">There is no Property to ask about yet.</p>
       ) : (
         <AddFrom
           label="Add a condition"
-          choices={properties.map(signed)}
+          choices={askable.map(signed)}
           onAdd={(id) =>
             set([
               ...filters,
@@ -154,10 +162,12 @@ function Filters({ setup, view, change, inPage }: Asked) {
 }
 
 /** Without values there is none that it could be. */
-const testsOf = (property: Property, inPage: boolean): ConditionTest[] =>
-  (inPage ? testsInPage(property.type) : testsFor[property.type]).filter(
+const testsOf = (property: Property, inPage: boolean): ConditionTest[] => {
+  const type = shownType(property);
+  return (inPage ? testsInPage(type) : testsFor[type]).filter(
     (test) => !asksForValue(test) || optionsOf(property).length > 0,
   );
+};
 
 /** The same condition with another question, and the value it had if that takes one. */
 function retested(property: Property, was: ViewCondition, test: ConditionTest): ViewCondition {
@@ -187,8 +197,10 @@ function Sorts({ setup, view, change }: Of) {
             const drop = () => set(sorts.toSpliced(index, 1));
             const property = properties.find(({ id }) => id === sort.property);
             const skipped = skippedBecause(setup, sort);
-            if (skipped || !property)
-              return <Skipped key={sort.property} skipped={skipped!} drop={drop} />;
+            if (skipped || !property) {
+              const gone = inTrash(setup, sort);
+              return <Skipped key={sort.property} skipped={skipped!} drop={drop} inTrash={gone} />;
+            }
             const [asItIs, turned] = sortWays(property);
             return (
               <Line
@@ -274,19 +286,38 @@ function Drop({ label, drop }: { label: string; drop: () => void }) {
   );
 }
 
-/** A condition or a sorting that counts for nothing now, and why. */
+/** The id of what a line names, while that is in the Trash; null when it isn't. */
+const inTrash = ({ properties }: OpenDatabase["setup"], { property }: { property: string }) =>
+  properties.some(({ id, deleted }) => id === property && deleted) ? property : null;
+
+/** A condition or a sorting that counts for nothing now, and why, with the way back if there is one. */
 function Skipped({
   skipped: { name, why },
   drop,
+  inTrash: propertyId,
 }: {
   skipped: { name: string; why: string };
   drop: () => void;
+  inTrash: string | null;
 }) {
+  const queryClient = useQueryClient();
+  const restoring = useRestoring(propertyId ?? "");
   return (
     <li className="flex items-start gap-1.5">
       <p className="min-w-0 flex-1 px-1 py-1 text-muted-foreground touch:py-3">
         <span className="font-medium text-strong">{name}</span> {why}
       </p>
+      {propertyId && (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Restore ${name}`}
+          disabled={restoring}
+          onClick={() => void restore(queryClient, propertyId)}
+        >
+          Restore
+        </Button>
+      )}
       <Drop label={`Remove what asks for ${name}`} drop={drop} />
     </li>
   );

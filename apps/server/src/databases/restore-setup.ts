@@ -1,0 +1,318 @@
+// How a Database was set up, brought back, and what a row held: by the same changes the
+// person makes by hand, inside a `together`. So what a Property's rows hold that its old
+// kind can't is asked for first, and kept in the Trash; a Property that came since goes
+// there too. What was deleted for good stays gone, and is named.
+
+import {
+  type DatabaseSetup,
+  type Day,
+  type LeftAlone,
+  type OpenedVersion,
+  type Page,
+  type Property,
+  type RestoreAsks,
+  type StoredValue,
+  type View,
+} from "@loom/contract";
+import {
+  broughtBack,
+  freeName,
+  freeViewName,
+  kindAgain,
+  kindOf,
+  kindTrouble,
+  listIn,
+  propertiesOf,
+  sameName,
+  setupChanges,
+  viewTrouble,
+} from "@loom/databases";
+import { PageError } from "../pages/page-error.ts";
+import type { TogetherPages } from "../pages/pages.ts";
+import { giveKind } from "./change-type.ts";
+import { changeSettings, changeViewOf, removePropertyOf, removeViewOf } from "./databases.ts";
+import {
+  givesIn,
+  linkTrouble,
+  noSuchProperty,
+  oneStatus,
+  propertyOf,
+  setupOf,
+  valueOf,
+  type Reader,
+} from "./database-table.ts";
+
+/** One thing to bring back, and what to name when it can't be. */
+interface Step {
+  bring: () => void;
+  left: LeftAlone;
+}
+
+/**
+ * Does these, and answers with those that can't be done. One may only wait for another,
+ * so it is tried again for as long as that helps.
+ */
+function waitingAfter(steps: readonly Step[]): readonly Step[] {
+  const isRefused = ({ bring }: Step) => {
+    try {
+      bring();
+      return false;
+    } catch (error) {
+      if (error instanceof PageError) return true;
+      throw error;
+    }
+  };
+  let waiting = steps;
+  for (let count = Infinity; waiting.length < count;) {
+    count = waiting.length;
+    waiting = waiting.filter(isRefused);
+  }
+  return waiting;
+}
+const leftAfter = (steps: readonly Step[]) => waitingAfter(steps).map(({ left }) => left);
+
+const byId = <Each extends { id: string }>(all: readonly Each[], id: string) =>
+  all.find((each) => each.id === id);
+
+interface Asked {
+  /** How many of a Property's values may be empty then, by its id. */
+  emptying: Readonly<Record<string, number>>;
+  today: Day;
+}
+
+/** While it asks, some of it is done already: whoever calls takes all of it back then. */
+export function restoreSetup(
+  db: Reader,
+  pages: TogetherPages,
+  databaseId: string,
+  then: DatabaseSetup,
+  asked: Asked,
+): { asks: RestoreAsks[]; left: LeftAlone[] } {
+  const had = propertiesOf(then);
+  for (const { id } of propertiesOf(pages.setup(databaseId))) {
+    if (!byId(had, id)) removePropertyOf(pages, databaseId, id);
+  }
+  const isGone = ({ id }: Property) => propertyOf(db, id)?.databaseId !== databaseId;
+  const left = had
+    .filter(isGone)
+    .map(({ name }): LeftAlone => ({ what: "property", property: name }));
+  const kept = had.filter((each) => !isGone(each));
+  const asks: RestoreAsks[] = [];
+  left.push(
+    ...leftAfter(
+      kept.flatMap((each) => [
+        {
+          bring: () => bringProperty(db, pages, databaseId, each.id),
+          left: { what: "property", property: each.name },
+        },
+        ...kindSteps(db, pages, databaseId, each, asked, asks),
+      ]),
+    ),
+  );
+  if (asks.length > 0) return { asks, left };
+  const nowOf = (id: string) => byId(propertiesOf(pages.setup(databaseId)), id);
+  bringNames(
+    kept.filter(({ id }) => nowOf(id)),
+    {
+      nowOf: (id) => nowOf(id)!.name,
+      free: (name) => freeName(name, pages.setup(databaseId).properties),
+      give: (id, to) =>
+        pages.setUp(databaseId, { type: "setup", of: "property", id, field: "name", to }),
+    },
+  );
+  return { asks, left: [...left, ...restoreViews(db, pages, databaseId, then.views)] };
+}
+
+/** Has a Property there again that is in the Trash, or was taken back. */
+function bringProperty(db: Reader, pages: TogetherPages, databaseId: string, id: string): void {
+  const { property, takenBack } = propertyOf(db, id)!;
+  const setting = { type: "setup", of: "property", id } as const;
+  if (takenBack) pages.setUp(databaseId, { ...setting, field: "there", to: property });
+  else if (property.deleted) pages.setUp(databaseId, { ...setting, field: "deleted", to: false });
+}
+
+/** What makes a Property the kind it was: a type with its values, or the limits of one for Pages. */
+function kindSteps(
+  db: Reader,
+  pages: TogetherPages,
+  databaseId: string,
+  then: Property,
+  { emptying, today }: Asked,
+  asks: RestoreAsks[],
+): Step[] {
+  const { id, name } = then;
+  if (then.type === "pages") {
+    const { linksTo = null, single = false } = then;
+    const limit: LeftAlone = { what: "limit", property: name };
+    return [{ linksTo }, { single }].map((to) => ({
+      bring: () => changeSettings(pages, databaseId, id, to),
+      left: limit,
+    }));
+  }
+  if (then.type === "formula") {
+    const { look = null, decimals = null, formula } = then;
+    return [
+      { to: { formula }, left: { what: "formula", property: name } },
+      { to: { look, decimals }, left: { what: "look", property: name } },
+    ].map(({ to, left }) => ({
+      bring: () => changeSettings(pages, databaseId, id, to),
+      left: left as LeftAlone,
+    }));
+  }
+  const giveBack = () => {
+    const { properties } = pages.setup(databaseId);
+    const now = byId(properties, id);
+    if (!now || now.deleted) throw noSuchProperty();
+    if (isSameKind(then, now)) return;
+    // Known before a copy of it is made.
+    if (kindTrouble(now, then.type, properties) !== null) {
+      throw new PageError("conflict", oneStatus);
+    }
+    const { asks: fit } = giveKind(db, pages, {
+      databaseId,
+      propertyId: id,
+      to: () => kindAgain(kindOf(then), kindOf(now)),
+      emptying: emptying[id] ?? 0,
+      today,
+    });
+    if (fit) asks.push({ propertyId: id, property: now.name, type: then.type, ...fit });
+  };
+  return [{ bring: giveBack, left: { what: "type", property: name } }];
+}
+
+/** Whether nothing of a Property's kind is to be changed; its name is another matter. */
+const isSameKind = (then: Property, now: Property): boolean =>
+  setupChanges(
+    { properties: [now], views: [] },
+    { properties: [{ ...then, name: now.name }], views: [] },
+  ).length === 0;
+
+/** Gives things the names they had, no two of which are the same. */
+function bringNames(
+  had: readonly { id: string; name: string }[],
+  {
+    nowOf,
+    free,
+    give,
+  }: {
+    nowOf: (id: string) => string;
+    free: (name: string) => string;
+    give: (id: string, name: string) => unknown;
+  },
+): void {
+  const otherwise = had.filter(({ id, name }) => nowOf(id) !== name);
+  const stepOf = ({ id, name }: { id: string; name: string }): Step => ({
+    bring: () => void give(id, name),
+    left: { what: "name", property: name },
+  });
+  const waiting = waitingAfter(otherwise.map(stepOf));
+  if (waiting.length === 0) return;
+  // Those that swapped their names each need another one on the way.
+  const swapped = otherwise.filter(({ id, name }) => nowOf(id) !== name);
+  for (const { id } of swapped) give(id, free(nowOf(id)));
+  waitingAfter(swapped.map(stepOf));
+}
+
+/** The Views as they were: one that is gone comes back, one that came since goes. */
+function restoreViews(
+  db: Reader,
+  pages: TogetherPages,
+  databaseId: string,
+  then: readonly View[],
+): LeftAlone[] {
+  const now = () => pages.setup(databaseId).views;
+  for (const view of then) {
+    if (byId(now(), view.id)) continue;
+    const { id } = view;
+    pages.setUp(databaseId, { type: "setup", of: "view", id, field: "there", to: view });
+  }
+  for (const { id } of now()) if (!byId(then, id)) removeViewOf(pages, databaseId, id);
+  bringNames(then, {
+    nowOf: (id) => byId(now(), id)!.name,
+    free: (name) => freeViewName(name, pages.setup(databaseId)),
+    give: (id, to) => pages.setUp(databaseId, { type: "setup", of: "view", id, field: "name", to }),
+  });
+  return leftAfter(
+    then.map((view) => ({
+      bring: () => bringSettings(db, pages, databaseId, view),
+      left: { what: "view", view: view.name },
+    })),
+  );
+}
+
+/** What a View asks for and shows, but for what names a Property or a value that is gone. */
+function bringSettings(
+  db: Reader,
+  pages: TogetherPages,
+  databaseId: string,
+  { id, name, position, ...then }: View,
+): void {
+  const setup = givesIn(db, databaseId, pages.setup(databaseId));
+  const now = byId(setup.views, id)!;
+  const isThere = (propertyId: string) => byId(setup.properties, propertyId) !== undefined;
+  changeViewOf(pages, databaseId, id, {
+    name,
+    ...then,
+    filters: then.filters.filter((each) => viewTrouble(setup, now, { filters: [each] }) === null),
+    sorts: then.sorts.filter((each) => viewTrouble(setup, now, { sorts: [each] }) === null),
+    shown: then.shown.filter(isThere),
+  });
+  if (position === now.position) return;
+  pages.setUp(databaseId, { type: "setup", of: "view", id, field: "position", to: position });
+}
+
+/**
+ * What a row held, brought back where its Property is still there: the same one, or once
+ * the row is elsewhere or that is gone for good, one of the same name and type. What came
+ * since the Version is left as it is; what has no place is named.
+ */
+export function restoreValues(
+  db: Reader,
+  pages: TogetherPages,
+  { id: pageId, parentId }: Page,
+  { content: { values: held = {} }, properties: then = [] }: OpenedVersion,
+  today: Day,
+): LeftAlone[] {
+  const home = parentId === null ? null : setupOf(db, parentId);
+  const left = new Set(Object.keys(held));
+  const names: LeftAlone[] = [];
+  const leave = (property: string) => names.push({ what: "value", property });
+  for (const property of home ? propertiesOf(home) : []) {
+    const was =
+      byId(then, property.id) ??
+      then.find(
+        (each) =>
+          each.type === property.type &&
+          sameName(each.name, property.name) &&
+          propertyOf(db, each.id)?.databaseId !== parentId,
+      );
+    if (!was) continue;
+    left.delete(was.id);
+    const value = held[was.id] ?? null;
+    // A Task always has a status.
+    if (value === null && property.type === "status") continue;
+    const back =
+      value === null ? { value, whole: true } : backIn(db, pageId, was, property, value, today);
+    if (!back.whole) leave(property.name);
+    if (back.whole || back.value !== null) pages.setValue(pageId, property.id, back.value);
+  }
+  for (const id of left) leave(byId(then, id)?.name ?? "");
+  return names;
+}
+
+/** What of a value a Property can hold by now; a link has to lead to a Page that is there. */
+function backIn(
+  db: Reader,
+  pageId: string,
+  was: Property,
+  now: Property,
+  value: StoredValue,
+  today: Day,
+): { value: StoredValue | null; whole: boolean } {
+  if (now.type !== "pages") return broughtBack(kindOf(was), kindOf(now), value, today);
+  const links = listIn(value);
+  const linked = listIn(valueOf(db, pageId, now.id));
+  const there = links.filter((id) => linked.includes(id) || linkTrouble(db, now, [id]) === null);
+  const some = now.single ? there.slice(0, 1) : there;
+  return { value: some.length > 0 ? some : null, whole: some.length === links.length };
+}

@@ -192,6 +192,25 @@ describe("a View Claude sees the Database of", () => {
     expect(after.text).not.toContain("Tar the hull");
   });
 
+  test("goes by what a Formula gives, and shows it", async () => {
+    await did(chat, "read", { page: own.database.id });
+    await did(chat, "change_database", {
+      database: own.database.id,
+      add: [{ name: "Long", type: "formula", formula: "LEN([Title])" }],
+    });
+    await did(chat, "read", { page: plan.id });
+    const placed = written(
+      `database: ${address(own.database)}`,
+      'filters: [{"property":"Long","test":"filled"}]',
+      'sorts: [{"property":"Long"}]',
+      'shown: ["Long"]',
+    );
+    await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });
+    const { text } = await did(chat, "read", { page: plan.id });
+    expect(text).toContain('filters: [{"property":"Long","test":"filled"}]');
+    expect(text).toMatch(/Paint oars\]\S+ \| 10 \|\n.*\| 12 \|\n.*\| 12 \|/);
+  });
+
   test("tells Claude enough of a row to change it", async () => {
     const page = await writtenPage(loom, { projectId }, "Today", [
       viewOf(own.database, { shown: [own.idOf("Berth")] }),
@@ -615,6 +634,48 @@ describe("a View in the Page of another Project that a Workspace was started fro
     const mine = await readBy(chat, made![0]!);
     expect(mine).toContain("shows 1 row that this chat sees");
     expect(mine).not.toMatch(/splice|oars/i);
+  });
+
+  test("says no rows where it goes by a Formula that reads Pages the chat doesn't see", async () => {
+    const maker = await AgentChat.start(loom, elsewhere, "full-access");
+    const database = hidden.database.id;
+    const hull = hidden.rows["Tar the hull"]!;
+    await did(maker, "read", { page: database });
+    await did(maker, "change_database", {
+      database,
+      add: [
+        { name: "After", type: "pages", linksTo: address(hidden.database) },
+        { name: "Cost", type: "number" },
+        { name: "Named", type: "formula", formula: "LEN([Title])" },
+        { name: "Waits", type: "formula", formula: "SUM([After].[Cost])" },
+      ],
+    });
+    const ropes = hidden.rows["Splice ropes"]!;
+    await did(maker, "edit", {
+      edits: [
+        { page: hull, values: { After: [address({ id: ropes })] } },
+        { page: ropes, values: { Cost: 36.25 } },
+      ],
+    });
+    const { setup } = await DatabaseWindow.open(loom, database);
+    const idOf = (name: string) => setup!.properties.find((each) => each.name === name)!.id;
+    const by = (name: string) =>
+      viewOf(hidden.database, {
+        filters: [{ property: idOf(name), test: "filled" }],
+        shown: [idOf("Named"), idOf("Waits")],
+      });
+    const linked = lineOf(linkTo(database), linkTo(hull));
+    const spec = await writtenPage(loom, { projectId: elsewhere }, "Spec", [
+      by("Named"),
+      by("Waits"),
+      linked,
+    ]);
+    expect(await readBy(maker, spec)).toMatch(/\| 12 \| 36\.25 \|/);
+
+    const text = await readBy(await startedFrom(spec), spec);
+    expect(text).toMatch(/\| 12 \| reads another Project \|/);
+    expect(text).toContain("goes by a Formula that reads Pages this chat doesn't see");
+    expect(text).not.toMatch(/splice|36\.25/i);
   });
 
   test("lets nothing be changed of a Database that is there to be read alone", async () => {

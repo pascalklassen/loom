@@ -8,13 +8,14 @@ import {
   type PageTarget,
 } from "@loom/contract";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
+import { asContent, linkToPage } from "./content.ts";
 import type { Sight } from "./sight.ts";
 import { answered, inOneGo, named, part, type Done, type SessionTools } from "./session-tools.ts";
 
 export function moveTool(tools: SessionTools): AgentTool {
   const { sight, places } = tools;
   return loomTool("move", {
-    description: `Moves Pages, each with everything inside it, up to ${pagesAtOnce} in one call: all of them or none. Those you move into the same place stand there in the order you give. Links to them keep working. It doesn't ask the person first.`,
+    description: `Moves Pages, each with everything inside it, up to ${pagesAtOnce} in one call: all of them or none. Those you move into the same place stand there in the order you give. Links to them keep working. A row that goes into another Database takes the values of each Property that has the same name and type there; you are told which it leaves. It doesn't ask the person first.`,
     readOnly: false,
     run: ({ moves }) => {
       /** The last Page this call put in each place, which the next one goes after. */
@@ -24,17 +25,32 @@ export function moveTool(tools: SessionTools): AgentTool {
           const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(asked.page));
           return part(named(page), () => {
             const from = places().of(page, sight.pages());
-            pages.move(page.id, targetOf(sight, asked, page, last));
+            const left = pages.move(page.id, targetOf(sight, asked, page, last));
             const seen = sight.pages();
             const moved = seen.find(({ id }) => id === page.id) ?? page;
             return {
               page: moved,
-              change: { type: "moved", from, to: places().of(moved, seen) },
+              change: {
+                type: "moved",
+                from,
+                to: places().of(moved, seen),
+                ...(left.length > 0 ? { left } : {}),
+              },
             };
           });
         }),
       );
-      return answered("Moved.", done, sight.pages());
+      const answer = answered("Moved.", done, sight.pages());
+      const stay = done.flatMap(({ page, change }) =>
+        change.type === "moved" && change.left
+          ? [`- ${linkToPage(page)}: ${change.left.join(", ")}`]
+          : [],
+      );
+      if (stay.length === 0) return answer;
+      return {
+        ...answer,
+        text: `${answer.text}\nWhere they are now there is no place for these values. Loom keeps them for when the row comes back:\n${asContent(stay.join("\n"))}`,
+      };
     },
   });
 }

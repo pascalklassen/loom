@@ -19,6 +19,8 @@ const panelVariants = cva("overflow-y-auto overscroll-contain text-row", {
     kind: {
       // A Property's name, type and setup.
       setup: "gap-2.5 p-3",
+      // The same for a Formula, whose line needs more room.
+      formula: "gap-2.5 p-3",
       // A View's filter or sorting (apps/web/src/databases): a few lines to pick in.
       lines: "gap-2 p-3",
       // One value: no head but on a phone, as what it is about stands beside it.
@@ -28,6 +30,7 @@ const panelVariants = cva("overflow-y-auto overscroll-contain text-row", {
   },
   compoundVariants: [
     { kind: "setup", wide: true, className: "w-76" },
+    { kind: "formula", wide: true, className: "w-108" },
     { kind: "lines", wide: true, className: "w-100" },
     { kind: "value", wide: true, className: "w-75" },
     // As a sheet it has a head, which stands as it does in every other.
@@ -43,14 +46,14 @@ interface PanelProps {
   title: string;
   /** What it is, for a screen reader, where the head alone doesn't say. */
   label?: string;
-  kind?: "setup" | "lines" | "value";
+  kind?: "setup" | "formula" | "lines" | "value";
   /** Where it stands at its anchor. It turns round where it doesn't fit. */
   side?: "bottom" | "right";
   /** The way back to the step before, which Esc takes too. */
-  back?: { label: string; go: () => void } | undefined;
+  back?: { label: string; go: (by: "esc" | "leaving") => void } | undefined;
   /**
    * It is asked to close, by Esc or by leaving it: its Close, or a press beside it.
-   * Leaving takes the focus out of its field first, so what was typed can be kept.
+   * Leaving, by the way back too, takes the focus out of its field first, so what was typed can be kept.
    * It stays open until `open` says otherwise.
    */
   onClose: (by: "esc" | "leaving") => void;
@@ -84,10 +87,10 @@ function OpenPanel({
     if (document.activeElement === document.body) frame.current?.focus({ preventScroll: true });
   });
 
-  const leave = () => {
+  const leave = (go: (by: "leaving") => void) => {
     const field = document.activeElement;
     if (field instanceof HTMLElement && frame.current?.contains(field)) field.blur();
-    onClose("leaving");
+    go("leaving");
   };
   const shared = {
     ref: frame,
@@ -107,13 +110,13 @@ function OpenPanel({
     },
     onEscapeKeyDown: (event: Event) => {
       event.preventDefault();
-      if (back) back.go();
+      if (back) back.go("esc");
       else onClose("esc");
     },
     onPointerDownOutside: (event: Event) => {
       // A toast is about what was done, and is over everything.
       if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) return;
-      leave();
+      leave(onClose);
     },
     onKeyDown: (event: React.KeyboardEvent) => {
       if (!onTab || event.key !== "Tab" || event.defaultPrevented) return;
@@ -126,7 +129,12 @@ function OpenPanel({
       {(kind !== "value" || sheet) && (
         <div className="sticky -top-3 z-10 -mx-1 -mt-1.5 -mb-1 flex min-h-7 shrink-0 items-center gap-1 bg-popover text-xs text-muted-foreground">
           {back && (
-            <Button variant="ghost" size="icon-sm" aria-label={back.label} onClick={back.go}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={back.label}
+              onClick={() => leave(back.go)}
+            >
               <ArrowLeft />
             </Button>
           )}
@@ -134,7 +142,12 @@ function OpenPanel({
           <span className={cn("min-w-0 flex-1 truncate pl-1", kind === "lines" && "pl-2")}>
             {title}
           </span>
-          <Button variant="ghost" size="icon-sm" aria-label={`Close ${title}`} onClick={leave}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Close ${title}`}
+            onClick={() => leave(onClose)}
+          >
             <X />
           </Button>
         </div>

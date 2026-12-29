@@ -90,7 +90,11 @@ async function openLoom(on = server) {
     get trash() {
       return Object.fromEntries(
         lists.trash.items!.map((entry) => [
-          entry.kind === "page" ? entry.pages[0]!.title : entry.project.name,
+          entry.kind === "page"
+            ? entry.pages[0]!.title
+            : entry.kind === "project"
+              ? entry.project.name
+              : entry.property.name,
           entry.pages.map(({ title }) => title),
         ]),
       );

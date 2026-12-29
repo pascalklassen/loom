@@ -53,7 +53,14 @@ export function ViewTable({
   const onlyToRead = use(OnlyToRead);
   const names = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
-  const panels = usePropertyPanel({ databaseId, database, view, change, side: "right" });
+  const panels = usePropertyPanel({
+    databaseId,
+    database,
+    view,
+    change,
+    side: "right",
+    row: rows[0]?.id,
+  });
   const ids = properties.map(({ id }) => id);
   useSameWidths(table, names, ids.join(" "));
   const focusAfter = useFocusAfter(ids);
@@ -111,6 +118,7 @@ export function ViewTable({
           {properties.map((property) => (
             <ColumnName
               key={property.id}
+              databaseId={databaseId}
               view={view}
               change={change}
               property={property}
@@ -226,8 +234,9 @@ export function ViewTable({
                         row={row}
                         property={property}
                         value={values[property.id]}
+                        failure={database.failureOf(row.id, property.id)}
                         today={today}
-                        setUp={(at) => panels.open(property, at)}
+                        setUp={(at) => panels.open(property, at, row.id)}
                       />
                     </td>
                   ))}

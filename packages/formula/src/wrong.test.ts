@@ -348,3 +348,14 @@ test("the name of a deleted Property is told when it is typed", () => {
   }));
   expect(said("[price]*2", "tasks", setup)).toBe("«[price]»*2 Price was deleted.");
 });
+
+test("A Database whose Properties can't be read here says why, and its Pages still count", () => {
+  const setup: DatabaseSetup[] = [
+    ...databases.filter(({ id }) => id !== "specs"),
+    { id: "specs", name: "", properties: [], unread: "Those are kept elsewhere." },
+  ];
+  expect(said("[Spec].[Budget]*2", "tasks", setup)).toBe(
+    "[Spec].«[Budget]»*2 Those are kept elsewhere.",
+  );
+  expect(said("COUNTA([Spec])&[Spec].[Title]", "tasks", setup)).toBe("It works.");
+});

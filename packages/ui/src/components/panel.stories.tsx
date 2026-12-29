@@ -12,7 +12,7 @@ function Name({
   kind,
   side,
   onTab,
-}: Pick<PanelProps, "kind" | "side" | "onTab"> & { kind: "setup" | "value" }) {
+}: Pick<PanelProps, "kind" | "side" | "onTab"> & { kind: "setup" | "formula" | "value" }) {
   const [step, setStep] = useState<"name" | "type">();
   const opener = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -81,6 +81,16 @@ export const Open = meta.story({
     const panel = within(await body.findByRole("dialog", { name: "Property" }));
     await waitFor(() => expect(panel.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await expect(panel.getByRole("button", { name: "Close Property" })).toBeVisible();
+  },
+});
+
+/** Wider, for a Formula's line. */
+export const ForAFormula = meta.story({
+  render: () => <Name kind="formula" />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Length" }));
+    const panel = await body.findByRole("dialog", { name: "Property" });
+    await expect(panel.offsetWidth).toBe(432);
   },
 });
 

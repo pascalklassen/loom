@@ -9,6 +9,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
+import { propertiesOf } from "@loom/databases";
 import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
@@ -67,18 +68,21 @@ export function readTool(
       // From here on it is as it stands at this moment.
       const page = sight.page(address);
       const seen = sight.pages();
+      const seeing = new Set(seen.map(({ id }) => id));
+      const sees = (id: string) => seeing.has(id);
       const setup = databases.setup(page.id);
       const around = setupAround(databases, page);
       const doc = textOf(pages, page.id);
       const linkOf = linksSeen(sight);
       const rows = setup ? rowsIn(seen, page) : [];
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
-      const { parts, shown } = setup
+      const worked = setup && databases.workedOut(page.id, { sees, held });
+      const { parts, shown } = worked
         ? tableInParts({
-            about: `${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}${rows.length === 0 ? "\n\n(It has no rows yet.)" : ""}`,
-            setup,
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${rows.length === 0 ? "\n\n(It has no rows yet.)" : ""}`,
+            worked,
             rows,
-            valuesOf: (row) => held.get(row.id) ?? {},
+            held,
             linkOf,
           })
         : textInParts(
@@ -127,7 +131,9 @@ export function readTool(
       ];
       const title = [
         `# ${titleIn(page)}\nIn ${places().of(page, seen)}`,
-        ...(around && around.properties.length > 0 ? [valuesAsList(around, values, linkOf)] : []),
+        ...(around && propertiesOf(around).length > 0
+          ? [valuesAsList(databases.workedOut(page.parentId!, { sees })!, page.id, linkOf)]
+          : []),
         ...startedFrom(sight, page),
       ].join("\n\n");
       const workspaces = sight.workspacesBehind(

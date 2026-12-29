@@ -15,6 +15,7 @@ import {
   pagesUnder,
   rowsIn,
   type LeftAlone,
+  type Page,
   type UndonePage,
 } from "@loom/contract";
 import type { Database } from "../db/database.ts";
@@ -120,13 +121,17 @@ export class TurnUndo {
       const last = did.get(id)!.undos.slice(-1);
       return [id, again ? new Set(last) : allTurns(id)] as const;
     });
-    const leftIn = pages.together(by, (together) => together.takeBack({ turns: new Map(turns) }));
+    const toGo = about.filter((id) => !stays(id) && !trash.entryOf(id));
+    const goingFrom = (list: readonly Page[]) =>
+      this.#going(list, toGo, (id) =>
+        pages.othersWrote(id, allTurns(id), again ? did.get(id)!.changeId : 0),
+      );
+    const leftIn = pages.together(by, (together) =>
+      together.takeBack({ turns: new Map(turns), going: (list) => goingFrom(list).pages }),
+    );
     for (const [id, stayed] of leftIn) left.get(id)?.push(...stayed);
 
-    const going = this.#going(
-      about.filter((id) => !stays(id) && !trash.entryOf(id)),
-      (id) => pages.othersWrote(id, allTurns(id), again ? did.get(id)!.changeId : 0),
-    );
+    const going = goingFrom(pages.list());
     for (const [id, stayed] of going.left) left.get(id)!.push(stayed);
     if (going.pages.length > 0) trash.removePages(going.pages, { by: by.by, turn: undo });
 
@@ -224,12 +229,15 @@ export class TurnUndo {
     return [...did.keys()].filter((id) => about.has(id));
   }
 
-  /** Which of these Pages can go into the Trash: none that someone wrote in, or that holds one that stays. */
+  /**
+   * Which of these Pages can go into the Trash, by all that are there: none that someone
+   * wrote in, or that holds one that stays.
+   */
   #going(
+    list: readonly Page[],
     ids: readonly string[],
     othersWrote: (id: string) => boolean,
   ): { pages: string[]; left: [string, LeftAlone][] } {
-    const list = this.#options.pages.list();
     const left = new Map<string, LeftAlone>(
       ids.filter(othersWrote).map((id) => [id, { what: "page" }]),
     );

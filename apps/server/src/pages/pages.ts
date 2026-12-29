@@ -76,12 +76,14 @@ import { isTakenDay, refuseTakenDay } from "../daily-notes/daily-table.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import {
   changeSetup,
+  everyDatabase,
   forgetProperty,
   linksWithin,
   linkTrouble,
   noSuchOption,
   noSuchProperty,
   pageIsDatabase,
+  pagesNaming,
   pagesWithValue,
   propertyOf,
   putSetup,
@@ -115,8 +117,10 @@ import {
   keyOf,
   leftOf,
   othersWrote,
-  pageTakenBack,
+  takenBackTogether,
   type AboutPage,
+  type Elsewhere,
+  type PageSince,
 } from "./page-undo.ts";
 import { keepHeld, saveSteps } from "./save-steps.ts";
 
@@ -277,8 +281,16 @@ export interface TogetherPages {
   changes(): number[];
 }
 
-/** What is to be taken back: turns, by Page, or single changes. */
-type Ours = { turns: ReadonlyMap<string, ReadonlySet<string>> } | { changes: ReadonlySet<number> };
+/**
+ * What is to be taken back: turns, by Page, or single changes. `going` says which Pages go
+ * into the Trash right after, by how all that are there stand then.
+ */
+type Ours =
+  | {
+      turns: ReadonlyMap<string, ReadonlySet<string>>;
+      going: (there: readonly Page[]) => readonly string[];
+    }
+  | { changes: ReadonlySet<number> };
 
 /** One change that was made to a Page, and what the Page is after all of them. */
 export interface PageChanged {
@@ -713,6 +725,7 @@ export class Pages {
     const pages = [...this.#oursByPage(ours)];
     const there = pages.filter(([pageId]) => !this.#isInTrash(pageId));
     if (there.length === 0) for (const [pageId] of pages) this.#refuseInTrash(this.#row(pageId));
+    const toTakeBack = new Map<string, { since: PageSince; about: AboutPage }>();
     for (const [pageId, { from: first, isOurs }] of pages) {
       if (this.#isInTrash(pageId)) {
         left.set(pageId, [{ what: "trash" }]);
@@ -728,7 +741,10 @@ export class Pages {
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, first, ours, optionId),
       } satisfies AboutPage;
       const since = this.#history.since(this.#readableRow(pageId), first, isOurs);
-      const back = pageTakenBack(since, about);
+      toTakeBack.set(pageId, { since, about });
+    }
+    for (const [pageId, back] of takenBackTogether(toTakeBack, this.#elsewhere(ours))) {
+      const { about } = toTakeBack.get(pageId)!;
       for (const edit of back.edits) edits.push([pageId, edit, about]);
       if (back.move) moves.push([pageId, back.move, about]);
       left.set(pageId, back.left);
@@ -783,6 +799,23 @@ export class Pages {
     const setups = new Map<string, DatabaseSetup | null>();
     for (const pageId of left.keys()) this.#settle(pageId, change, setups);
     return new Map([...left].map(([pageId, each]) => [pageId, eachOnce(each)]));
+  }
+
+  /** What can need a Property or a value that an Undo would take away. */
+  #elsewhere(ours: Ours): Elsewhere {
+    return {
+      databases: () => everyDatabase(this.#db).filter(({ deleted }) => !deleted),
+      textsNaming: (ids) =>
+        pagesNaming(this.#db, ids).map((id) => ({ id, text: this.#docOf(this.#row(id)) })),
+      going: (moves) => {
+        if ("changes" in ours) return new Set();
+        const there = this.list().map((page) => {
+          const to = moves.get(page.id);
+          return to && "at" in to ? { ...page, ...to.at } : page;
+        });
+        return new Set(ours.going(there));
+      },
+    };
   }
 
   /**

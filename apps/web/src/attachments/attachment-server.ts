@@ -14,7 +14,10 @@ import { client } from "../rpc/client.ts";
 import { useConnection } from "../rpc/connection.ts";
 
 export interface AttachmentServer {
-  states: (ids: string[]) => Promise<{ id: string; state: AttachmentState }[]>;
+  states: (
+    ids: string[],
+    signal?: AbortSignal,
+  ) => Promise<{ id: string; state: AttachmentState }[]>;
   /** Says how much of one is there already. */
   begin: (id: string, size: number) => Promise<AttachmentArrival>;
   /**
@@ -32,7 +35,7 @@ export interface AttachmentServer {
 }
 
 export const loomAttachments: AttachmentServer = {
-  states: (ids) => client.attachment.states({ ids }),
+  states: (ids, signal) => client.attachment.states({ ids }, { signal }),
   begin: (id, size) => whileItHolds((signal) => client.attachment.begin({ id, size }, { signal })),
   async send(id, size, at, part) {
     const response = await whileItHolds((signal) =>

@@ -66,22 +66,61 @@ const sendFour = () =>
 test.each([
   ["a full disk", 500],
   ["a refusal", 400],
-])(
-  "%s is no lost connection: it isn't tried again by itself, and the next ones go",
-  async (_, status) => {
-    server.trouble.set(name("a"), refusing(status));
-    server.trouble.set(name("b"), refusing(status));
-    sendFour();
-    await arrives(name("c"), name("c"));
-    await arrives(name("d"), name("d"));
-    expect(standing(name("a"))?.trouble).toBe("refused");
+])("%s is no lost connection: it says so, and the next ones go", async (_, status) => {
+  server.trouble.set(name("a"), refusing(status));
+  server.trouble.set(name("b"), refusing(status));
+  sendFour();
+  await arrives(name("c"), name("c"));
+  await arrives(name("d"), name("d"));
+  expect(standing(name("a"))?.trouble).toBe("refused");
 
+  server.trouble.clear();
+  tryAgain(server, name("a"));
+  expect(standing(name("a"))?.trouble).toBeNull();
+  await arrives(name("a"), name("a"));
+});
+
+test("what Loom failed with is tried again by itself, after longer and longer", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    server.trouble.set(name("a"), refusing(500));
+    sendAttachment(server, name("a"), new Blob(["beans"]), aPage);
+    const tries = () => server.calls.length;
+    await vi.waitFor(() => expect(tries()).toBe(1));
+    await vi.advanceTimersByTimeAsync(6_000);
+    await vi.waitFor(() => expect(tries()).toBe(2));
+    expect(standing(name("a"))?.trouble).toBe("refused");
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(tries()).toBe(2);
     server.trouble.clear();
-    tryAgain(server, name("a"));
-    expect(standing(name("a"))?.trouble).toBeNull();
-    await arrives(name("a"), name("a"));
-  },
-);
+    await vi.advanceTimersByTimeAsync(6_000);
+    await arrives(name("a"), "beans");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a file that nothing shows any more isn't tried again", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    server.trouble.set(name("a"), refusing(500));
+    sendAttachment(server, name("a"), new Blob(["beans"]), aPage);
+    await vi.waitFor(() => expect(standing(name("a"))?.trouble).toBe("refused"));
+    blockGoes(name("a"), aPage.pageId);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(server.calls).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a tunnel that can't reach Loom is waited for, though the connection still looks open", async () => {
+  server.trouble.set(name("a"), refusing(530));
+  sendAttachment(server, name("a"), new Blob(["beans"]), aPage);
+  await vi.waitFor(() => expect(standing(name("a"))?.waits).toBe(true));
+  server.trouble.clear();
+  await vi.waitFor(() => expect(server.parts.get(name("a"))).toBe("beans"), 3_000);
+});
 
 test("a file that changed or went away on this device isn't sent, and says so", async () => {
   sendAttachment(server, name("a"), goneFile("beans"), aPage);

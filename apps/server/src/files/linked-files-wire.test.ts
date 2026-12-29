@@ -357,6 +357,9 @@ describe("a file only an open Workspace has", () => {
     await work.repo.move("src/wheel.ts", "src/round.ts").commit("Name it");
     expect(await now({ projectId }, "src/wheel.ts")).toEqual(there(inWork, "src/round.ts"));
     await work.repo.move("src/round.ts", "src/wheel.ts").commit("Name it back");
+    // Landing commits as the person, whom a CI machine doesn't know.
+    await work.repo.git("config", "user.name", "Loom Test");
+    await work.repo.git("config", "user.email", "test@loom.invalid");
     await loom.client.workspace.land({
       workspaceId: work.id,
       route: "local",

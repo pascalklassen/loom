@@ -1,6 +1,7 @@
 // The installable app: registers /sw.js in a browser, and opens the place a
 // notification click names. The service worker handles push and notification
-// clicks only. The desktop window needs none of it.
+// clicks only; the Quick note's page on a phone has another one for itself. The desktop
+// window needs none of it.
 
 import { host } from "../host.ts";
 
@@ -27,6 +28,18 @@ export function registerServiceWorker(
   navigator.serviceWorker.register("/sw.js").catch(() => {
     // Without it Loom still works; only installing and push need it.
   });
+  void replaceKeptPage().catch(() => {});
+}
+
+/**
+ * The Quick note's page that this device keeps (quick-note/phone/worker.js) belongs to the
+ * Loom from its last opening. After an update it is replaced now, and not only once it
+ * opens again, when the computer may be asleep.
+ */
+async function replaceKeptPage(): Promise<void> {
+  const kept = await navigator.serviceWorker.getRegistration("/quick-note/");
+  // Without one, the worker of all of Loom is named.
+  if (kept?.scope.endsWith("/quick-note/")) await kept.update();
 }
 
 /** Closes the notifications of Waiting points that are no longer open. */

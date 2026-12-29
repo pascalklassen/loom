@@ -15,8 +15,11 @@ import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { whyFailed } from "../failure.ts";
 import { hasSomething, takeKept, useQuickNote, writtenNow } from "./quick-note-store.ts";
 
-/** Writes one, once however often it is sent. Throws when that failed. */
-export type WriteQuickNote = (note: QuickNote) => Promise<QuickNoteAnswer>;
+/**
+ * Writes one, once however often it is sent. Throws when that failed. It `waits` when this
+ * device has taken it, files included, and sends it by itself.
+ */
+export type WriteQuickNote = (note: QuickNote) => Promise<QuickNoteAnswer | { outcome: "waits" }>;
 
 /**
  * A server can hang with its connection open: then the words are the person's again.
@@ -24,7 +27,7 @@ export type WriteQuickNote = (note: QuickNote) => Promise<QuickNoteAnswer>;
  */
 const answerMs = 15_000;
 
-function inTime(answer: Promise<QuickNoteAnswer>): Promise<QuickNoteAnswer> {
+function inTime<Answer>(answer: Promise<Answer>): Promise<Answer> {
   const late = Promise.withResolvers<never>();
   const timer = setTimeout(() => late.reject(new Error("Loom doesn't answer")), answerMs);
   return Promise.race([answer, late.promise]).finally(() => clearTimeout(timer));
@@ -34,7 +37,7 @@ function inTime(answer: Promise<QuickNoteAnswer>): Promise<QuickNoteAnswer> {
 export async function saveQuickNote(
   server: AttachmentServer,
   write: WriteQuickNote,
-  database: TaskDatabase | null,
+  database: Pick<TaskDatabase, "id" | "title" | "hasDueDate"> | null,
 ): Promise<void> {
   const { saving, databaseId, due } = useQuickNote.getState();
   const written = writtenNow();
@@ -56,8 +59,8 @@ export async function saveQuickNote(
       useQuickNote.setState({ outcome: { kind: "asks", asks, database: title } });
       return;
     }
-    const { page, day } = answer;
-    handOver(server, note.files, page);
+    if (answer.outcome === "waits") for (const { id } of note.files) stopSending(id);
+    else handOver(server, note.files, answer.page);
     // What was written in another window or added meanwhile is the next one's.
     takeKept();
     const { setWords, removeChip } = useComposerStore.getState();
@@ -69,7 +72,10 @@ export async function saveQuickNote(
       databaseId: now.databaseId === databaseId ? null : now.databaseId,
       due: now.due === due ? null : now.due,
       tried: now.tried?.id === note.id ? null : now.tried,
-      outcome: { kind: "saved", page, day, database: title },
+      outcome:
+        answer.outcome === "waits"
+          ? { kind: "waits" }
+          : { kind: "saved", page: answer.page, day: answer.day, database: title },
     });
   } catch (error) {
     useQuickNote.setState({ outcome: { kind: "failed", why: whyFailed(error) } });

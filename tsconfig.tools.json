@@ -13,6 +13,8 @@
     "apps/*/*.config.ts",
     // Imported by apps/web/vitest.config.ts; runs in Node, beside the browser.
     "apps/web/.storybook/touch-command.ts",
+    // Imported by apps/web/vite.quick-note.config.ts.
+    "apps/web/scripts/*.ts",
     "packages/*/*.config.ts"
   ],
   "references": [{ "path": "apps/server" }]

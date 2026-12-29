@@ -82,6 +82,11 @@ test("a click opens its place in a Loom window that is open, or in a new one", a
   const closed = load([{ url: "https://elsewhere.example/" }]);
   await closed.fire("notificationclick", { notification });
   expect(closed.self.clients.openWindow).toHaveBeenCalledWith("/needs-you");
+
+  // The Quick note's page has none of Loom's places.
+  const noting = load([{ url: "https://loom.example.ts.net/quick-note/" }]);
+  await noting.fire("notificationclick", { notification });
+  expect(noting.self.clients.openWindow).toHaveBeenCalledWith("/needs-you");
 });
 
 test("a push closes the notifications of Waiting points no longer open", async () => {

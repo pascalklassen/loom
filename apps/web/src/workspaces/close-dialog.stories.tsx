@@ -69,6 +69,21 @@ export const EverythingCommitted = meta.story({
   },
 });
 
+/** Started from a Task that Loom moved: closing puts that back, and the question says so. */
+export const WithATask = meta.story({
+  beforeEach: seeded((queryClient) =>
+    seedSampleWorkspace(queryClient, { ...doneWorkspace, putsTaskBack: true }),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askToClose(canvas, userEvent);
+    await expect(
+      dialog.getByText(
+        /its chat stays to read\. Its Task goes back to the status it had before, unless that was changed since\.$/,
+      ),
+    ).toBeVisible();
+  },
+});
+
 /** Drafts in Code: they are in the browser alone, and go with the Worktree. They are named too. */
 export const WouldLoseDrafts = meta.story({
   beforeEach: [

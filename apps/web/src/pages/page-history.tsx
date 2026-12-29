@@ -5,17 +5,19 @@ import { keptWholeSince, type Page, type PageVersion } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
+import { GitPullRequestArrow } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { dayInWords, timeInWords } from "../day-words.ts";
-import { chatLink } from "../shell/links.ts";
+import { chatLink, workspaceLink } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { SidePlace } from "../shell/side-place.tsx";
 import { capitalized } from "../words.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
+import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { closeHistory, showVersion } from "./history-place.ts";
 import { versionsQuery } from "./history-query.ts";
-import { authorInWords, chatOf, reasonInWords } from "./version-words.ts";
+import { authorInWords, chatOf, reasonInWords, workspaceOf } from "./version-words.ts";
 
 export function PageHistory({
   page,
@@ -117,6 +119,10 @@ function VersionRow({
   const when = isOlder ? capitalized(dayInWords(version.at, now)) : timeInWords(version.at);
   const reason = reasonInWords(version, now);
   const chat = chatOf(version, useSessions());
+  const workspace = workspaceOf(version, useQuery(workspacesQuery).data);
+  const from =
+    (chat && { title: chat.title, link: chatLink(chat) }) ??
+    (workspace && { title: workspace.title, link: workspaceLink(workspace) });
   const whenWidth = isOlder ? "min-w-22" : "min-w-18";
   return (
     <li
@@ -125,14 +131,14 @@ function VersionRow({
         isChosen ? "chosen-row" : "hover:bg-accent",
       )}
     >
-      {/* All of the row chooses it, but for the way to its chat. */}
+      {/* All of the row chooses it, but for the way to its chat, or its Workspace. */}
       <button
         type="button"
         aria-current={isChosen}
         onClick={choose}
         className={cn(
           "flex w-full items-baseline gap-3 px-2 pt-2 text-start outline-none after:absolute after:inset-0",
-          chat ? "pb-0" : "pb-2",
+          from ? "pb-0" : "pb-2",
         )}
       >
         <span className={cn("shrink-0 tabular-nums", whenWidth)}>{when}</span>
@@ -142,14 +148,18 @@ function VersionRow({
           {reason && <span className="block text-muted-foreground">{reason}</span>}
         </span>
       </button>
-      {chat && (
+      {from && (
         <p className="flex gap-3 px-2 pb-2 touch:pb-0">
           <span aria-hidden className={cn("shrink-0", whenWidth)} />
           <Link
-            {...chatLink(chat)}
+            {...from.link}
             className="relative z-10 min-w-0 rounded-sm wrap-anywhere text-muted-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:py-3"
           >
-            {chat.title}
+            {/* Its name is often the Page's own, so its sign says what it is. */}
+            {!chat && (
+              <GitPullRequestArrow aria-hidden className="mr-1.5 inline size-3.5 align-[-0.15em]" />
+            )}
+            {from.title}
           </Link>
         </p>
       )}

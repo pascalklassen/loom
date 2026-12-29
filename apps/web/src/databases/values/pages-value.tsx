@@ -6,10 +6,11 @@ import { listIn } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { Withheld } from "@loom/ui/components/withheld";
+import { touchSized } from "@loom/ui/lib/touch";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { pagesToLink, useLinkNames, whyNoNewPage } from "../../pages/linked-pages.ts";
 import { PageIcon } from "../../pages/page-icon.tsx";
@@ -103,9 +104,26 @@ function Pages({
   /** Where a new one goes: into the one Database it may link to, or else into this row. */
   const into = linksTo === undefined ? row : home;
   const withheld = whyNoNewPage(workspaces, into);
+  const inside = useRef<HTMLDivElement>(null);
+  const field = () => inside.current?.querySelector<HTMLElement>("input") ?? null;
+  /** Shift+Tab goes up from the field to those linked now, and Tab down again; else both leave. */
+  const byTab = (event: KeyboardEvent) => {
+    if (event.key !== "Tab") return;
+    const all = [...(inside.current?.querySelectorAll<HTMLElement>("li a, li button") ?? [])];
+    const stops = [...all, field()];
+    const at = stops.indexOf(document.activeElement as HTMLElement);
+    const next = at === -1 ? undefined : stops[at + (event.shiftKey ? -1 : 1)];
+    if (!next) return;
+    event.preventDefault();
+    // The panel would send it round, or on to the next value.
+    event.stopPropagation();
+    next.focus();
+  };
   const takeOut = (id: string) => {
     const left = linked.filter((each) => each !== id);
     keep(left.length > 0 ? left : null);
+    // What was pressed goes with it. A thumb gets no keyboard for that.
+    if (!touchSized()) field()?.focus();
   };
   const link = (id: string, beside: readonly string[]) => {
     keep(single ? [id] : [...beside, id]);
@@ -153,15 +171,15 @@ function Pages({
     ];
   };
   return (
-    <>
+    <div ref={inside} className="flex flex-col gap-1.5" onKeyDown={byTab}>
       {linked.length > 0 && (
-        <ul aria-label="Linked now" className="flex flex-col px-1">
+        <ul aria-label="Linked now" className="-mx-2 flex flex-col border-b px-2 pb-1.5">
           {linked.map((id) => (
             <li key={id} className="flex items-center">
               <Link
                 {...pageLink({ id })}
                 onClick={close}
-                className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-link outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0"
+                className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-strong outline-none hover:bg-accent [&>:last-child]:underline [&>:last-child]:decoration-current/35 [&>:last-child]:underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0"
               >
                 <PageName id={id} />
               </Link>
@@ -185,7 +203,7 @@ function Pages({
         linesFor={linesFor}
         takeLast={linked.length > 0 ? () => takeOut(linked.at(-1)!) : undefined}
       />
-    </>
+    </div>
   );
 }
 

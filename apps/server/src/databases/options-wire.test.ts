@@ -344,3 +344,54 @@ test("a web address is kept as it opens, and nothing else is one", async () => {
   await vi.waitFor(() => expect(held(rows[0]!)).toBe("https://example.com/tar"));
   await expect(fill(rows[0]!, "javascript:alert(1)")).rejects.toThrow("This isn't a Web address.");
 });
+
+test("a row that outlives its Database holds nothing any more, so it links nowhere", async () => {
+  const { client } = loom;
+  const { database, rows, fill } = await databaseWith("About", "pages", ["Hull"]);
+  const [hull] = rows as [Page];
+  const shelf = await client.database.addProperty({
+    databaseId: database.id,
+    name: "Shelf",
+    type: "text",
+  });
+  const tar = await writtenPage(loom, { projectId }, "Tar");
+  await fill(hull, [tar.id]);
+  await client.database.setValues({
+    rows: [{ page: hull.id, values: { [shelf.property.id]: "Quadrant" } }],
+  });
+  await client.page.remove({ pageId: hull.id });
+  await client.page.remove({ pageId: database.id });
+  await client.trash.deleteForGood({ ids: [database.id] });
+  await client.trash.restore({ id: hull.id });
+  expect(await linked(tar)).toEqual([]);
+  const { results } = await client.search.find({ text: "quadrant", projectId: null, recent: [] });
+  expect(results).toEqual([]);
+});
+
+test("Undo of a deleted value passes over a row that is in the Trash, and says so", async () => {
+  const { client } = loom;
+  const { rows, of, names, add, held, idOf } = await databaseWith("Shelf", "choice", [
+    "Hull",
+    "Mast",
+  ]);
+  const [hull, mast] = rows as [Page, Page];
+  for (const row of rows) await add("Lent", { row: row.id });
+  await vi.waitFor(() => expect(names()).toEqual(["Lent"]));
+  const { changes } = await client.database.removeOption({ ...of, optionId: idOf("Lent") });
+  await client.page.remove({ pageId: mast.id });
+  expect((await client.database.takeBack({ changes })).left).toEqual([
+    { page: mast.id, left: [{ what: "trash" }] },
+  ]);
+  await vi.waitFor(() => expect(names()).toEqual(["Lent"]));
+  expect(held(hull)).toBe("Lent");
+});
+
+test("a Property goes again with the values it was given, also in a row someone else made", async () => {
+  const { client } = loom;
+  const { database, changes, fill, window } = await databaseWith("Shelf", "text");
+  const row = await client.page.create({ ...place(database.id), title: "Hull" });
+  const filled = await fill(row, "Top");
+  const back = await client.database.takeBack({ changes: [...changes, ...filled.changes] });
+  expect(back.left).toEqual([]);
+  await vi.waitFor(() => expect(window.names).toEqual([]));
+});

@@ -320,14 +320,8 @@ function refuseLimit(
     );
   if (to && !home) throw new PageError("not-found", "There's no such Database to link to.");
   const lists = rowsHolding(tx, databaseId, property.id).map(({ value }) => listIn(value));
-  const trouble = limitTrouble(limit, lists, {
-    title: home ? pageTitle(home) : "",
-    homeOf: (id) =>
-      tx.get<{ home: string | null }>(
-        `SELECT parent_id AS home FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
-        id,
-      )?.home,
-  });
+  const title = home ? pageTitle(home) : "";
+  const trouble = limitTrouble(limit, lists, { title, homeOf: homeIn(tx) });
   if (trouble !== null) throw new PageError("conflict", trouble);
 }
 
@@ -370,6 +364,21 @@ function changeView(
   putView(tx, databaseId, { ...view, [change.field]: change.to });
   return { ...change, before: view[change.field] } as SetupEdit;
 }
+
+/** Throws when a value that comes back has a link that its Property is limited against by now. */
+export function refuseLinks(db: Reader, propertyId: string, value: StoredValue | null): void {
+  const property = propertyOf(db, propertyId)?.property;
+  if (property?.type !== "pages") return;
+  const trouble = limitTrouble(property, [listIn(value)], { title: "", homeOf: homeIn(db) });
+  if (trouble !== null) throw new PageError("conflict", "This Property is limited to other Pages.");
+}
+
+/** What a Page is directly in; undefined for one that isn't there. */
+const homeIn = (db: Reader) => (pageId: string) =>
+  db.get<{ home: string | null }>(
+    `SELECT parent_id AS home FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
+    pageId,
+  )?.home;
 
 /** The same for one of the values a Choice, Tags or a Status has. */
 function changeOption(

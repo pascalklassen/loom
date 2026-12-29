@@ -32,8 +32,8 @@ export function PickList({
   label: string;
   placeholder: string;
   linesFor: (words: string) => PickLine[];
-  /** What stands there when nothing has the typed words. */
-  nothing: string;
+  /** What stands there without a line. */
+  nothing?: string;
   /** Backspace in the empty field takes out the last one that is picked. */
   takeLast?: (() => void) | undefined;
 }) {
@@ -48,7 +48,8 @@ export function PickList({
       label={label}
       value={at}
       onValueChange={setAt}
-      className="-m-1 h-auto w-auto"
+      // In a sheet its field stands under the sheet's head.
+      className="-m-1 h-auto w-auto max-md:-mx-2"
     >
       <CommandInput
         // A thumb picks from the list, half of which the keyboard would cover.
@@ -58,12 +59,13 @@ export function PickList({
         value={words}
         onValueChange={setWords}
         onKeyDown={(event) => {
-          if (event.key === "Backspace" && words === "") takeLast?.();
+          // Held to empty the field, it goes no further.
+          if (event.key === "Backspace" && words === "" && !event.repeat) takeLast?.();
         }}
       />
       <CommandList label={label} className="max-h-72">
         {/* An option, since a list box without any is none. */}
-        {lines.length === 0 && (
+        {lines.length === 0 && nothing && (
           <CommandGroup>
             <CommandItem disabled value="none">
               {nothing}

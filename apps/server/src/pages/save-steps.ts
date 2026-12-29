@@ -43,12 +43,9 @@ const keepChange: SaveStep = (tx, { page, format, turn, change: { at, by, client
   );
 };
 
-/** Keeps which Pages it links to, by its text and by what it holds as a row. */
-const keepLinks: SaveStep = (tx, { page, doc, change: { edit } }) => {
+/** Keeps which Pages its text links to. */
+const keepLinks: SaveStep = (tx, { page, doc }) => {
   if (doc) putLinks(tx, page.id, "in_text", pagesLinkedIn(doc));
-  for (const row of holdsOther(tx, page.id, edit)) {
-    putLinks(tx, row, "in_values", pagesHeld(tx, row));
-  }
 };
 
 function putLinks(
@@ -95,10 +92,16 @@ const indexText: SaveStep = (tx, { page, doc }) => {
   if (doc) indexPage(tx, page.id, doc);
 };
 
-/** The same for what it holds as a row, which another place may show and a Property take along. */
-const indexHeld: SaveStep = (tx, { page, change: { edit } }) => {
-  for (const row of holdsOther(tx, page.id, edit)) indexValues(tx, row);
+/** Keeps the links and Search's index of what a Page holds now as a row. */
+export function keepHeld(tx: WriteTransaction, pageId: string): void {
+  putLinks(tx, pageId, "in_values", pagesHeld(tx, pageId));
+  indexValues(tx, pageId);
+}
+
+/** The same after a change: another place may show other values, and a Property take them along. */
+const followHeld: SaveStep = (tx, { page, change: { edit } }) => {
+  for (const row of holdsOther(tx, page.id, edit)) keepHeld(tx, row);
 };
 
 /** Run in this order. */
-export const saveSteps: readonly SaveStep[] = [keepChange, keepLinks, indexText, indexHeld];
+export const saveSteps: readonly SaveStep[] = [keepChange, keepLinks, indexText, followHeld];

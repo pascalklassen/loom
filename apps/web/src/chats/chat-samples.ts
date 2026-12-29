@@ -1052,6 +1052,14 @@ const setupAsked = {
     { property: "Size", choices: [{ choice: "Small", name: "An hour" }, { name: "A week" }] },
   ],
 };
+/** With a limit too, for the card that asks. */
+const limitAsked = {
+  ...setupAsked,
+  change: [
+    ...setupAsked.change,
+    { property: "After", linksTo: `/pages/${jobsPage.id}`, single: true },
+  ],
+};
 const setUp = nowSays(jobsPage, {
   type: "setup",
   did: [
@@ -1147,7 +1155,7 @@ export const chatsChangingRows = {
     "Keep track of the garden",
     [
       ...asked("Make tasks of the jobs in the garden, and rename Small to An hour."),
-      ...asksFirst("d-9", setupAsked),
+      ...asksFirst("d-9", limitAsked),
     ],
     needsYou,
   ),

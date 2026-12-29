@@ -58,9 +58,11 @@ export function PropertyOptions({
   const which = { databaseId, property };
   const move = (option: Option, to: Parameters<typeof changeOption>[3]) =>
     void changeOption(queryClient, which, option, to);
-  const step = (option: Option, among: readonly Option[], by: 1 | -1) => {
+  const step = (option: Option, among: readonly Option[], by: 1 | -1, focus?: string) => {
     const at = among.indexOf(option);
-    if (among[at + by]) move(option, { before: among[by === 1 ? at + 2 : at - 1]?.id ?? null });
+    if (!among[at + by]) return;
+    toFocus.current = focus ?? null;
+    move(option, { before: among[by === 1 ? at + 2 : at - 1]?.id ?? null });
   };
 
   const drop = (event: DragEvent) => {
@@ -148,8 +150,7 @@ export function PropertyOptions({
                   const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
                   if (!event.altKey || !by) return;
                   event.preventDefault();
-                  toFocus.current = `name ${option.id}`;
-                  step(option, options, by);
+                  step(option, options, by, `name ${option.id}`);
                 }}
               >
                 {spot && spot.part === part && spot.before === option.id && <DropLine />}
@@ -196,7 +197,7 @@ export function PropertyOptions({
             {spot && spot.part === part && spot.before === null && <DropLine />}
             <span
               aria-hidden
-              className="flex h-8 w-5 shrink-0 items-center justify-center text-muted-foreground touch:h-11"
+              className="flex h-8 w-5 shrink-0 items-center justify-center text-muted-foreground touch:hidden"
             >
               <Plus className="size-3.5" />
             </span>

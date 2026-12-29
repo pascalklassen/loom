@@ -427,3 +427,81 @@ test("a new Status makes every row a Task, and Undo makes them rows again", asyn
   await undo(chat, turn);
   await vi.waitFor(() => expect(window.names).toEqual([]));
 });
+
+test("Undo brings a limit back with the links that fit it, and no link that a newer one rules out", async () => {
+  const { chat, plan, database, rows, window, property, call } = await yard("Stern", [
+    { title: "Skiff" },
+    { title: "Punt" },
+  ]);
+  const [skiff, punt] = rows as [Page, Page];
+  const link = (...ids: string[]): [LoomToolName, Record<string, unknown>] => [
+    "edit",
+    { edits: [{ page: skiff.id, values: { Plans: ids } }] },
+  ];
+  const limits = (linksTo: string | null, single: boolean) =>
+    call({ change: [{ property: "Plans", linksTo, single }] });
+  await did(chat, ...link(punt.id));
+  await did(chat, ...limits(database.id, true));
+  const lifted = await turnOf(chat, [...limits(null, false)], link(punt.id, plan.id));
+  await vi.waitFor(() => expect(window.holds(skiff)).toMatchObject({ Plans: [punt.id, plan.id] }));
+  const undone = await undo(chat, lifted.turn);
+  expect(undone.map(({ left }) => left)).toEqual([[], []]);
+  await vi.waitFor(() =>
+    expect(property("Plans")).toMatchObject({ linksTo: database.id, single: true }),
+  );
+  expect(window.holds(skiff)).toMatchObject({ Plans: [punt.id] });
+
+  // The other way round: the link that the turn took out doesn't fit any more.
+  await did(chat, "read", { page: database.id });
+  await did(chat, ...limits(null, false));
+  await did(chat, ...link(plan.id));
+  const other = await turnOf(chat, link(punt.id));
+  await loom.client.database.changeProperty({
+    databaseId: database.id,
+    propertyId: property("Plans").id,
+    linksTo: database.id,
+  });
+  const [left] = await undo(chat, other.turn);
+  expect(left!.left).toEqual([{ what: "value", property: "Plans" }]);
+  expect(window.holds(skiff)).toMatchObject({ Plans: [punt.id] });
+});
+
+test("Redo of a new value alone gives it to the rows again that its Undo took it from", async () => {
+  const { chat, database, window, values, holds, call } = await yard("Thwart");
+  const { turn } = await turnOf(
+    chat,
+    [...call({ change: [{ property: "Wood", choices: [{ name: "Teak" }] }] })],
+    ["create", { pages: [{ title: "Skiff", in: database.id, values: { Wood: "Teak" } }] }],
+  );
+  await vi.waitFor(() => expect(values("Wood")).toContain("Teak"));
+  const skiff = rowsIn(await pages(), database)[0]!;
+  await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Wood: "Teak" }));
+  await undo(chat, turn, false, [database.id]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak", "Ash"]));
+  expect(window.holds(skiff)).not.toHaveProperty("Wood");
+  const again = await undo(chat, turn, true, [database.id]);
+  expect(again.map(({ title, left }) => [title, left])).toEqual([["Boats", []]]);
+  await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Wood: "Teak" }));
+  // And of all of it, with the row in the Trash meanwhile.
+  await undo(chat, turn);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak", "Ash"]));
+  await undo(chat, turn, true);
+  await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Wood: "Teak" }));
+});
+
+test("Undo puts names back that were handed on from one Property to another", async () => {
+  const { chat, window, call } = await yard("Gaff");
+  const before = window.names;
+  const { turn } = await turnOf(chat, [
+    ...call({
+      change: [
+        { property: "Shop", name: "Seller" },
+        { property: "Plans", name: "Shop" },
+      ],
+    }),
+  ]);
+  await vi.waitFor(() => expect(window.names).toContain("Seller"));
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([]);
+  await vi.waitFor(() => expect(window.names).toEqual(before));
+});

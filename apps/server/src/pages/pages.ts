@@ -73,6 +73,7 @@ import {
   propertyOf,
   putSetup,
   putValue,
+  refuseLinks,
   rowsHolding,
   setupOf,
   valueOf,
@@ -86,7 +87,7 @@ import { changeFrom, type ChangeRow } from "./change-row.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept } from "./page-history.ts";
 import { eachOnce, leftOf, othersWrote, pageTakenBack, type AboutPage } from "./page-undo.ts";
-import { saveSteps } from "./save-steps.ts";
+import { keepHeld, saveSteps } from "./save-steps.ts";
 
 export interface PagesOptions {
   db: Database;
@@ -230,6 +231,9 @@ export interface PageChanged {
   page: Page;
   edit: PageEdit;
 }
+
+/** What an Undo has to change in a Page, and what is known to name it when it stays. */
+type Back = [pageId: string, edit: Edit, about: AboutPage];
 
 /** What a turn did to a Page, as far as its changes are kept. */
 export interface ChangedInTurn {
@@ -427,9 +431,16 @@ export class Pages {
 
   #takeBack(ours: Ours, change: (pageId: string, edit: Edit) => void): Map<string, LeftAlone[]> {
     const left = new Map<string, LeftAlone[]>();
-    const edits: [pageId: string, edit: Edit, about: AboutPage][] = [];
-    let moves: [pageId: string, move: Edit][] = [];
-    for (const [pageId, { from, isOurs }] of this.#oursByPage(ours)) {
+    const edits: Back[] = [];
+    const moves: Back[] = [];
+    const pages = [...this.#oursByPage(ours)];
+    const there = pages.filter(([pageId]) => !this.#isInTrash(pageId));
+    if (there.length === 0) for (const [pageId] of pages) this.#refuseInTrash(this.#row(pageId));
+    for (const [pageId, { from, isOurs }] of pages) {
+      if (this.#isInTrash(pageId)) {
+        left.set(pageId, [{ what: "trash" }]);
+        continue;
+      }
       const about = {
         titleOf: (id) => {
           const linked = this.#db.get<{ title: string }>(
@@ -450,41 +461,51 @@ export class Pages {
       const since = this.#history.since(this.#readableRow(pageId), from, isOurs);
       const back = pageTakenBack(since, about);
       for (const edit of back.edits) edits.push([pageId, edit, about]);
-      if (back.move) moves.push([pageId, back.move]);
+      if (back.move) moves.push([pageId, back.move, about]);
       left.set(pageId, back.left);
     }
     // A value needs its Property, and a Property its Database.
-    for (const [pageId, edit, about] of edits.toSorted(([, a], [, b]) => turnOf(a) - turnOf(b))) {
-      if (edit.type === "value") {
-        if (sameValue(edit.value, valueOf(this.#db, pageId, edit.property))) continue;
-        change(pageId, edit);
-      } else if (edit.type === "setup") {
-        // What came since may rule it out: a name that is taken, a link that doesn't fit.
-        try {
-          change(pageId, edit);
-        } catch (error) {
-          if (!(error instanceof PageError)) throw error;
-          left.get(pageId)!.push(leftOf(edit, about));
-        }
-      } else change(pageId, edit);
+    const inTurn = edits.toSorted(([, a], [, b]) => turnOf(a) - turnOf(b));
+    for (const each of [inTurn, moves]) {
+      for (const [pageId, edit, about] of this.#takenOneByOne(each, change)) {
+        if (edit.type !== "steps") left.get(pageId)!.push(leftOf(edit, about));
+      }
     }
-    // One Page may have to leave another before that can go into it.
-    for (let count = Infinity; moves.length < count;) {
-      count = moves.length;
-      moves = moves.filter(([pageId, move]) => {
-        try {
-          change(pageId, move);
-          return false;
-        } catch (error) {
-          if (error instanceof PageError) return true;
-          throw error;
-        }
-      });
-    }
-    for (const [pageId] of moves) left.get(pageId)!.push({ what: "place" });
     // What a row gets back may be gone since.
     for (const pageId of left.keys()) this.#settle(pageId, change);
     return new Map([...left].map(([pageId, each]) => [pageId, eachOnce(each)]));
+  }
+
+  /**
+   * Makes the changes of an Undo, and answers with those that what came since rules
+   * out: a name that is taken, a link that doesn't fit, a Page that is inside this one.
+   * One may only wait for another, so it is tried again for as long as that helps.
+   */
+  #takenOneByOne(
+    edits: readonly Back[],
+    change: (pageId: string, edit: Edit) => void,
+  ): readonly Back[] {
+    const isRefused = ([pageId, edit]: Back): boolean => {
+      try {
+        if (edit.type === "value") {
+          const { property, value } = edit;
+          if (sameValue(value, valueOf(this.#db, pageId, property))) return false;
+          refuseLinks(this.#db, property, value);
+        }
+        change(pageId, edit);
+        return false;
+      } catch (error) {
+        const mayBe = edit.type === "value" || edit.type === "setup" || edit.type === "moved";
+        if (mayBe && error instanceof PageError) return true;
+        throw error;
+      }
+    };
+    let waiting = edits;
+    for (let count = Infinity; waiting.length < count;) {
+      count = waiting.length;
+      waiting = waiting.filter(isRefused);
+    }
+    return waiting;
   }
 
   /** The Pages with anything to take back: from which of their changes on, and which of those it is. */
@@ -521,8 +542,8 @@ export class Pages {
       `SELECT page_changes.id, page_changes.turn FROM property_values
        JOIN page_changes ON page_changes.page_id = property_values.page_id AND page_changes.id >= ?2
        WHERE property_id = ?1 AND instr(property_values.value, ?3) > 0 AND CASE edit ->> 'type'
-         WHEN 'value' THEN edit ->> 'property' = ?1 AND instr(coalesce(edit -> 'value', ''), ?3) > 0
-         WHEN 'made' THEN instr(coalesce(edit -> ('$.content.values."' || ?1 || '"'), ''), ?3) > 0
+         WHEN 'value' THEN edit ->> 'property' = ?1 AND instr(edit ->> 'value', ?3) > 0
+         WHEN 'made' THEN instr(edit ->> ('$.content.values."' || ?1 || '"'), ?3) > 0
          ELSE 0 END`,
       propertyId,
       from,
@@ -549,6 +570,13 @@ export class Pages {
         made: made === 1,
         setUp: setUp === 1,
       }));
+  }
+
+  /** The Pages that have a change of a turn. */
+  changedBy(turn: string): string[] {
+    return this.#db
+      .all<{ page_id: string }>("SELECT DISTINCT page_id FROM page_changes WHERE turn = ?", turn)
+      .map(({ page_id }) => page_id);
   }
 
   /** The id of a Page's newest change. */
@@ -797,6 +825,8 @@ export class Pages {
     });
     tx.run("DELETE FROM pages WHERE trashed_with = ?", pageId);
     takeFromTrash(tx, pageId);
+    // One that was a row holds nothing without its Database.
+    for (const { id } of left) keepHeld(tx, id);
     return () => {
       for (const { id } of moved) {
         // It may have been deleted for good in the same step.

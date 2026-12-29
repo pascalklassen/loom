@@ -27,7 +27,8 @@ export function PagesSetup({
   const nameOf = useLinkNames();
   const pages = usePages() ?? [];
   const projects = useProjects() ?? [];
-  const [trouble, setTrouble] = useState<string | null>(null);
+  /** Why a limit wasn't set, and which. */
+  const [trouble, setTrouble] = useState<{ of: "linksTo" | "single"; why: string } | null>(null);
   const { linksTo, single = false } = property;
   const projectName = ({ projectId }: Page) => projects.find(({ id }) => id === projectId)?.name;
   const databases = pages
@@ -46,9 +47,15 @@ export function PagesSetup({
       title: next.linksTo ? nameOf(next.linksTo) : "",
       homeOf: (id) => pages.find((page) => page.id === id)?.parentId,
     });
-    setTrouble(why);
+    setTrouble(why === null ? null : { of: to.single === undefined ? "linksTo" : "single", why });
     if (why === null) void changeProperty(queryClient, databaseId, property, to);
   };
+  const troubleOf = (of: "linksTo" | "single") =>
+    trouble?.of === of && (
+      <p role="alert" className="px-1 text-xs text-destructive">
+        {trouble.why}
+      </p>
+    );
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex min-h-row items-center gap-2 px-1">
@@ -69,14 +76,11 @@ export function PagesSetup({
           onPick={(id) => limit({ linksTo: id })}
         />
       </div>
+      {troubleOf("linksTo")}
       <Checkbox className="mx-1" checked={single} onCheckedChange={(on) => limit({ single: on })}>
         Only one Page
       </Checkbox>
-      {trouble !== null && (
-        <p role="alert" className="px-1 text-xs text-destructive">
-          {trouble}
-        </p>
-      )}
+      {troubleOf("single")}
     </div>
   );
 }

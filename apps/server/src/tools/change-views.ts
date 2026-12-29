@@ -38,6 +38,7 @@ import { addViewTo, changeViewOf, removeViewOf } from "../databases/databases.ts
 import { asContent } from "./content.ts";
 import { noSuchOption, propertyNamed } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
+import { goesByUnseen } from "./sight.ts";
 import type { Told } from "./told.ts";
 
 type AskedOfView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
@@ -129,10 +130,8 @@ export const refusingUnseen =
       sees: sight.seeing(),
       held: databases.valuesOfRows(databaseId),
     })!;
-    const isHidden =
-      worked.namesUnseen(id).problem ||
-      rowsIn(sight.pages(), { id: databaseId }).some((row) => worked.failureOf(row.id, id)?.hidden);
-    if (!isHidden) return;
+    const rows = rowsIn(sight.pages(), { id: databaseId });
+    if (!goesByUnseen(worked, id, rows, { kept: true })) return;
     throw new ToolRefusal(
       `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it.\n${asContent(name)}`,
     );

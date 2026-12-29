@@ -2,6 +2,10 @@
 // (docs/adr/0007-agents-see-one-project.md). Every tool of Loom's asks here and
 // has no rule of its own; what it isn't given here, it can't tell from what isn't
 // there. It is worked out anew for each call, since Pages move while a chat runs.
+//
+// What a Formula gives out of Pages it doesn't see is left out as that is worked out, by
+// the same `seeing`. A tool that picks or sorts rows by a Property asks `goesByUnseen`
+// first; the words for a Formula's line are in formula-lines.ts.
 
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -29,6 +33,7 @@ import {
   type WorkspaceState,
   type LinesSaid,
 } from "@loom/contract";
+import type { WorkedOut } from "@loom/databases";
 import type { FileLinkIn, NameOf } from "@loom/pages";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { filesNow, linkKey, type FilesNow } from "../files/files-now.ts";
@@ -59,6 +64,22 @@ export interface SightOptions {
   /** The Pages that hold an Attachment now, by their ids. */
   holding: (attachmentId: string) => readonly string[];
 }
+
+/**
+ * Whether these rows can't be picked or sorted by a Property, for a Session that `worked`
+ * is worked out for: where a Formula gives one of them something it isn't told, which rows
+ * there are, or their order, would tell it (docs/adr/0009-one-formula-language-of-looms-own.md).
+ * What is `kept`, as a View's filter is, goes on for rows that are yet to come. So there it
+ * is enough that the Formula has to do with a Database the Session doesn't see.
+ */
+export const goesByUnseen = (
+  { failureOf, namesUnseen }: Pick<WorkedOut, "failureOf" | "namesUnseen">,
+  propertyId: string,
+  rows: readonly Pick<Page, "id">[],
+  { kept = false }: { kept?: boolean } = {},
+): boolean =>
+  (kept && namesUnseen(propertyId).problem) ||
+  rows.some(({ id }) => failureOf(id, propertyId)?.hidden);
 
 /** So long a tool waits for git to find files that were moved. */
 const findsFilesForMs = 5_000;

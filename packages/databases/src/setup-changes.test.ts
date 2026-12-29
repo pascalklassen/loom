@@ -72,6 +72,11 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
     { ...plain, everyTemplate: id(99) },
     ["Every new row starts from the Template “Tasks”"],
   ],
+  [
+    "a due date with its mark",
+    { ...withProperties(...all, property(5, "Due", "date")), dueDate: id(5) },
+    ["Added Due", "Made Due the due date"],
+  ],
   ["another name", having(price, { name: "Cost" }), ["Renamed Price to Cost"]],
   [
     "another type, and what is kept of the old one",

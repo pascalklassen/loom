@@ -17,6 +17,7 @@ import {
 } from "@loom/contract";
 import {
   broughtBack,
+  dueDateOf,
   freeName,
   freeViewName,
   kindAgain,
@@ -31,7 +32,13 @@ import {
 import { PageError } from "../pages/page-error.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { giveKind } from "./change-type.ts";
-import { changeSettings, changeViewOf, removePropertyOf, removeViewOf } from "./databases.ts";
+import {
+  changeSettings,
+  changeViewOf,
+  removePropertyOf,
+  removeViewOf,
+  setDueDateOf,
+} from "./databases.ts";
 import {
   isTemplateOf,
   linkTrouble,
@@ -123,6 +130,7 @@ export function restoreSetup(
   );
   left.push(...restoreViews(pages, databaseId, then.views));
   left.push(...restoreEveryTemplate(db, pages, databaseId, then));
+  left.push(...restoreDueDate(pages, databaseId, then));
   return { asks, left };
 }
 
@@ -140,6 +148,19 @@ function restoreEveryTemplate(
   }
   const setting = { type: "setup", of: "database", id: databaseId } as const;
   pages.setUp(databaseId, { ...setting, field: "everyTemplate", to: everyTemplate });
+  return [];
+}
+
+/** Which Date is the due date, or none, as long as that is there and a Date. */
+function restoreDueDate(
+  pages: TogetherPages,
+  databaseId: string,
+  then: DatabaseSetup,
+): LeftAlone[] {
+  const dueDate = dueDateOf(then)?.id;
+  const { properties } = pages.setup(databaseId);
+  if (dueDate !== undefined && !dueDateOf({ properties, dueDate })) return [{ what: "due-date" }];
+  setDueDateOf(pages, databaseId, dueDate ?? null);
   return [];
 }
 

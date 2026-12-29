@@ -147,7 +147,9 @@ const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each
 /** What the things are called that a change is about, by their names after it. */
 function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
   if (edit.of === "view") return { view: named(edit.id, to.views, from.views)?.name };
-  const property = named(edit.of === "option" ? edit.in : edit.id, to.properties, from.properties);
+  const about =
+    edit.of === "option" ? edit.in : edit.field === "dueDate" ? (edit.to ?? edit.before) : edit.id;
+  const property = about === null ? undefined : named(about, to.properties, from.properties);
   return { property: property?.name, option: named(edit.id, property?.options ?? [])?.name };
 }
 

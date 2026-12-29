@@ -362,6 +362,26 @@ test("which Template every new row starts from goes back too, as long as that is
   expect((await now()).everyTemplate).toBe(chore.id);
 });
 
+test("which Date is the due date goes back too, as long as that is there", async () => {
+  const { client } = loom;
+  const { database, databaseId, ids, now } = await databaseOf({ Until: "date", Bought: "date" });
+  const due = (propertyId: string | null) => client.database.setDueDate({ databaseId, propertyId });
+  await due(ids["Until"]!);
+  const old = await newest(database);
+  await later();
+  await due(ids["Bought"]!);
+  await client.database.removeProperty({ databaseId, propertyId: ids["Until"]! });
+  const done = await restore(database, old.id);
+  expect(done).toMatchObject({ restored: true, left: [] });
+  expect((await now()).dueDate).toBe(ids["Until"]!);
+  await takeBack(done.changes);
+  expect((await now()).dueDate).toBe(ids["Bought"]!);
+  await client.trash.deleteForGood({ ids: [ids["Until"]!] });
+  const { left } = await restore(database, old.id);
+  expect(left).toEqual([{ what: "property", property: "Until" }, { what: "due-date" }]);
+  expect((await now()).dueDate).toBe(ids["Bought"]!);
+});
+
 test("names that were swapped go back too, a View's as well", async () => {
   const { client } = loom;
   const { database, databaseId, of, now } = await databaseOf({ Length: "text", Width: "text" });

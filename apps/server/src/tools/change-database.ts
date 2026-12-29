@@ -173,7 +173,7 @@ function losing(
   { values, misfits, examples }: PropertyFit,
 ): ToolRefusal {
   return new ToolRefusal(
-    `${misfits} of ${counted(values, "value")} can't become a ${typeNames[type]}. ${misfits === 1 ? "It" : "They"} would be empty, and the Property as it is now, a ${typeNames[was]}, would be kept in the Trash. If that is right, call again with \`emptying\`: ${misfits}.\n${asContent(`${name}: ${examples.map((each) => `“${each}”`).join(", ")}`)}`,
+    `${misfits} of ${counted(values, "value")} ${misfits === 1 ? "doesn't" : "don't"} fit ${typeNames[type]}. ${misfits === 1 ? "It" : "They"} would be empty, and the Property as it is now (${typeNames[was]}) would be kept in the Trash. If that is right, call again with \`emptying\`: ${misfits}.\n${asContent(`${name}: ${examples.map((each) => `“${each}”`).join(", ")}`)}`,
   );
 }
 

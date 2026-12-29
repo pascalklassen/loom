@@ -927,3 +927,27 @@ test("what is due shows on Home and in All tasks until it is done", async ({ win
   await expect(group("No date")).toHaveText(["Lay the path"]);
   await expect(group("Overdue")).toHaveCount(0);
 });
+
+test("an empty Project starts with Loom's Daily notes, and New and Today open one note there", async ({
+  window,
+}) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const main = window.getByRole("main");
+  await main.getByRole("button", { name: "Daily notes" }).click();
+  const title = window.getByRole("textbox", { name: "Page title" });
+  await expect(title).toHaveValue("Daily notes");
+  await expect(main.getByRole("button", { name: "New row" })).toBeFocused();
+  await window.keyboard.press("Enter");
+  await expect(title).toHaveValue(/^\w+day, \d/);
+  const note = await title.inputValue();
+
+  const nav = await sidebar(window);
+  await treeRow(nav, "Daily notes").click();
+  await expect(main.getByRole("link", { name: note })).toBeVisible();
+  // No question which Project keeps them.
+  await nav.getByRole("link", { name: "Today", exact: true }).click();
+  await expect(title).toHaveValue(note);
+  await expect(main.getByText("Which Project")).toHaveCount(0);
+});

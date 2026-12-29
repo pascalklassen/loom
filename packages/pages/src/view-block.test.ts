@@ -2,7 +2,11 @@
 // Undo takes back one setting and not the other, and a copy looks at another Database.
 
 import { viewSettings, type ViewSettings } from "@loom/contract";
+import { closeHistory, history, redo, undo as undoOne } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
+import { EditorState, type Command } from "@tiptap/pm/state";
+import type { Step } from "@tiptap/pm/transform";
+import { collab, getVersion, receiveTransaction, sendableSteps } from "prosemirror-collab";
 import { expect, test } from "vitest";
 import { pageSchema, readPage } from "./format.ts";
 import { stepsBetween } from "./steps-between.ts";
@@ -48,6 +52,84 @@ test("another setting of a View is a step of its own, beside whatever else is ch
   expect(viewsIn(applied(sorted, ours))).toEqual([
     view({ shown: [due], layout: "board", by: state, sorts: [{ property: due, down: true }] }),
   ]);
+});
+
+/** Windows on one text, as a server without the wire keeps them together. */
+function windowsOn(doc: Node, ...names: string[]) {
+  const all: { step: Step; by: string }[] = [];
+  return names.map((clientID) => {
+    let text = EditorState.create({
+      doc,
+      plugins: [history(), collab({ version: 0, clientID })],
+    });
+    const receive = () => {
+      const news = all.slice(getVersion(text));
+      const [steps, by] = [news.map(({ step }) => step), news.map((each) => each.by)];
+      text = text.apply(receiveTransaction(text, steps, by));
+    };
+    const run = (command: Command) =>
+      command(text, (tr) => {
+        text = text.apply(tr);
+      });
+    return {
+      set: (name: keyof ViewSettings, value: unknown) => {
+        text = text.apply(closeHistory(text.tr.setNodeAttribute(0, name, value)));
+      },
+      erase: () => {
+        text = text.apply(closeHistory(text.tr.delete(0, 1)));
+      },
+      undo: () => run(undoOne),
+      redo: () => run(redo),
+      receive,
+      send: () => {
+        receive();
+        for (const step of sendableSteps(text)?.steps ?? []) all.push({ step, by: clientID });
+        receive();
+      },
+      get views() {
+        return viewsIn(text.doc);
+      },
+    };
+  });
+}
+
+test("two windows set up one View at once, and each takes back its own settings one by one", () => {
+  const [here, there] = windowsOn(page(view(), "End"), "here", "there");
+  const sorts = [{ property: due, down: true }];
+  here!.set("layout", "board");
+  here!.set("match", "any");
+  there!.set("sorts", sorts);
+  there!.send();
+  here!.send();
+  there!.receive();
+  expect(there!.views).toEqual([view({ layout: "board", match: "any", sorts })]);
+  expect(here!.views).toEqual(there!.views);
+
+  here!.undo();
+  expect(here!.views).toEqual([view({ layout: "board", sorts })]);
+  here!.undo();
+  expect(here!.views).toEqual([view({ sorts })]);
+  here!.redo();
+  here!.send();
+  there!.receive();
+  there!.undo();
+  expect(there!.views).toEqual([view({ layout: "board" })]);
+});
+
+test("one that another window takes out meanwhile comes back with what was set there first", () => {
+  const [here, there] = windowsOn(page(view(), "End"), "here", "there");
+  here!.erase();
+  there!.set("layout", "board");
+  there!.send();
+  here!.send();
+  there!.receive();
+  expect([here!.views, there!.views]).toEqual([[], []]);
+  there!.undo();
+  expect(there!.views).toEqual([]);
+  here!.undo();
+  here!.send();
+  there!.receive();
+  expect(there!.views).toEqual([view({ layout: "board" })]);
 });
 
 test("a View of another Database is another View", () => {

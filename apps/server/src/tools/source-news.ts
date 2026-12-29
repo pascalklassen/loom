@@ -182,6 +182,10 @@ export class SourceNews {
   #onChanged({ page, edit, by, textBefore }: PageChanged): void {
     for (const [sessionId, known] of this.#known) {
       if (known.pageId !== page.id) continue;
+      if (this.#options.sourceOf(sessionId) !== page.id) {
+        this.#look(sessionId);
+        continue;
+      }
       const isOwn = by.kind === "session" && by.sessionId === sessionId;
       // A status Loom moves only says what becomes of the Workspace itself.
       if (edit.type === "value" && (isOwn || by.kind === "loom")) {
@@ -207,10 +211,18 @@ export class SourceNews {
     this.#looking.set(sessionId, timer);
   }
 
-  /** Works out whether there is news, and says so where that is new. */
+  /**
+   * Works out whether there is news, and says so where that is new. A chat whose Workspace
+   * ended, or that is gone for good, knows nothing any more.
+   */
   #look(sessionId: string): void {
     clearTimeout(this.#looking.get(sessionId));
     this.#looking.delete(sessionId);
+    const known = this.#known.get(sessionId);
+    if (known && this.#options.sourceOf(sessionId) !== known.pageId) {
+      this.#known.delete(sessionId);
+      this.#reading.delete(sessionId);
+    }
     const isThere = this.#hasNews(sessionId);
     if (isThere === this.#there.has(sessionId)) return;
     if (isThere) this.#there.add(sessionId);

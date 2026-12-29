@@ -65,6 +65,14 @@ afterAll(async () => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
+async function anotherRepo(): Promise<string> {
+  const path = await makeRepo("another");
+  folders.push(dirname(path));
+  await runGit(["config", "user.name", "Person"], { cwd: path, kind: "write" });
+  await runGit(["config", "user.email", "person@example.invalid"], { cwd: path, kind: "write" });
+  return path;
+}
+
 /** Kills Loom, and starts it again; `meanwhile` is done in between. */
 async function restart(meanwhile = () => {}): Promise<void> {
   const exited = new Promise((resolve) => server.child.once("exit", resolve));
@@ -401,7 +409,18 @@ test("without a status any more, or in the Trash, the Page stays as it is and st
     await client.page.remove({ pageId: task.id });
     await client.trash.deleteForGood({ ids: [task.id] });
   };
-  for (const goes of [movedOut, toAnother, deleted, withItsDatabase, forGood]) {
+  const itsStatus = async ({ of }: Jobs) => void (await client.database.removeProperty(of));
+  const toChoice = async ({ of }: Jobs) =>
+    void (await client.database.changeType({ ...of, type: "choice" }));
+  for (const goes of [
+    movedOut,
+    toAnother,
+    deleted,
+    withItsDatabase,
+    forGood,
+    itsStatus,
+    toChoice,
+  ]) {
     for (const end of [close, land]) {
       const jobs = await taskIn("To do");
       const workspace = await atWork(jobs.task);
@@ -413,6 +432,53 @@ test("without a status any more, or in the Trash, the Page stays as it is and st
       expect(await didBy(jobs.task)).toEqual([["Moved to In progress", workspace.id]]);
     }
   }
+});
+
+test("a chat that is gone for good with its Project stops no start and no landing of the Page it was about", async () => {
+  const { client } = loom;
+  const { task, now } = await taskIn("Next");
+  const other = (await client.project.add({ path: await anotherRepo(), name: "Barn" })).id;
+  const { id } = await client.workspace.create({
+    projectId: other,
+    source: { kind: "page", pageId: task.id },
+    text: "hello",
+  });
+  const chat = await AgentChat.inWorkspace(loom, id);
+  await until({ id }, "open");
+  await did(chat, "read", { page: task.id });
+  await client.project.remove({ id: other });
+  await client.trash.deleteForGood({ ids: [other] });
+  // Its Workspace is gone, and so ended without landing.
+  expect(await now()).toBe("Next");
+  expect((await didBy(task)).slice(-1)).toEqual([["Moved back to Next", id]]);
+
+  const next = await atWork(task);
+  expect(await now()).toBe("In progress");
+  expect(await land(next)).toMatchObject({ state: "closed", lastError: null });
+  expect(await now()).toBe("Done");
+});
+
+test("a Project deleted for good puts back only what nobody changed since", async () => {
+  const { client } = loom;
+  const [changed, landed] = [await taskIn("Next"), await taskIn("Next")];
+  const other = (await client.project.add({ path: await anotherRepo(), name: "Mill" })).id;
+  const from = async ({ task }: Jobs) => {
+    const { id } = await client.workspace.create({
+      projectId: other,
+      source: { kind: "page", pageId: task.id },
+      text: "write words.txt words",
+      permissionMode: "full-access",
+    });
+    await AgentChat.inWorkspace(loom, id);
+    return until({ id }, "open");
+  };
+  await from(changed);
+  await changed.give("In review");
+  await land(await from(landed));
+  await client.project.remove({ id: other });
+  await client.trash.deleteForGood({ ids: [other] });
+  expect(await changed.now()).toBe("In review");
+  expect(await landed.now()).toBe("Done");
 });
 
 test("moved to another Database with a Status, a Task that lands is done there, and one that closes stays", async () => {

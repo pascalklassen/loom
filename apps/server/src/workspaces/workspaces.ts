@@ -1287,13 +1287,14 @@ export class Workspaces {
   /**
    * Deletes a Project's Workspaces for good, with their chats, once `stopIn` has
    * ended what ran in them. Their Worktrees stay as they are, folder and branch,
-   * and Loom still knows the paths. Call what this returns once the transaction
-   * has worked.
+   * and Loom still knows the paths. A Task in another Project goes back, as when
+   * its Workspace is closed. Call what this returns once the transaction has worked.
    */
   forgetProject(tx: WriteTransaction, projectId: string): () => void {
     const ids = tx
       .all<{ id: string }>("SELECT id FROM workspaces WHERE project_id = ?", projectId)
       .map(({ id }) => id);
+    for (const id of ids) this.#moveTask(tx, id, { state: "closed" });
     const chatsForgotten = this.#sessions.forgetProject(tx, projectId);
     this.#worktrees.forgetRuns(tx, projectId);
     tx.run("DELETE FROM workspaces WHERE project_id = ?", projectId);

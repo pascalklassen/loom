@@ -6,9 +6,18 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
-import type { LeftAlone, PageEdit, Property, View, ViewCondition, ViewSort } from "@loom/contract";
+import type {
+  LeftAlone,
+  MoveTarget,
+  PageEdit,
+  Property,
+  View,
+  ViewCondition,
+  ViewSettings,
+  ViewSort,
+} from "@loom/contract";
 import { namedIn, valuesNamedIn } from "@loom/formula";
-import { takenBack, type NameOf, type WrittenRun } from "@loom/pages";
+import { takenBack, viewsIn, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
 
@@ -46,7 +55,76 @@ export interface AboutPage {
   othersFilledIn: (propertyId: string, optionId?: string) => boolean;
 }
 
-export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): PageTakenBack {
+/** What there is beside the Pages an Undo is about, asked for only once a Property or a value would go. */
+export interface Elsewhere {
+  /** Every Database that isn't in the Trash. */
+  databases: () => readonly { id: string; properties: readonly Property[] }[];
+  /** The texts that may name one of these Properties or values, of Pages that aren't in the Trash. */
+  textsNaming: (ids: readonly string[]) => readonly { id: string; text: Node }[];
+  /** Which Pages go into the Trash with the same Undo, once these have moved back. */
+  going: (moves: ReadonlyMap<string, MoveTarget>) => ReadonlySet<string>;
+}
+
+/**
+ * What has to change in all the Pages of one Undo. A Property or a value stays where a
+ * Formula of any Database or a View in any text needs it, unless that goes along; one that
+ * stays may be a Formula itself, so this goes on until nothing more has to stay.
+ */
+export function takenBackTogether(
+  pages: ReadonlyMap<string, { since: PageSince; about: AboutPage }>,
+  elsewhere: Elsewhere,
+): Map<string, PageTakenBack> {
+  const backs = new Map(
+    [...pages].map(([id, { since, about }]) => [id, pageTakenBack(since, about)]),
+  );
+  const goes = [...backs.values()].flatMap(goneWith);
+  if (goes.length === 0) return backs;
+  const moves = [...backs].flatMap(([id, { move }]) => (move ? [[id, move.to] as const] : []));
+  const going = elsewhere.going(new Map(moves));
+  const stay = <Each extends { id: string }>(all: readonly Each[]) =>
+    all.filter(({ id }) => !going.has(id));
+  const editsOf = (id: string) => backs.get(id)?.edits ?? [];
+  const texts = stay(elsewhere.textsNaming(goes)).flatMap(({ id, text }) =>
+    viewsIn(textOnceBack(text, editsOf(id))).flatMap(askedBy),
+  );
+  const databases = stay(elsewhere.databases());
+  const asked = [...texts];
+  for (;;) {
+    for (const { id, properties } of databases) {
+      const edits = editsOf(id);
+      asked.push(...readOnceBack(properties, edits, new Set(goneWith({ edits }))));
+    }
+    const needed = new Set(
+      asked.flatMap((each) => [each.property, ...("value" in each ? [each.value] : [])]),
+    );
+    const again = [...backs].filter(([, back]) => goneWith(back).some((id) => needed.has(id)));
+    if (again.length === 0) return backs;
+    for (const [id] of again) {
+      const { since, about } = pages.get(id)!;
+      backs.set(id, pageTakenBack(since, about, asked));
+    }
+  }
+}
+
+/** The Properties and the values that go. */
+const goneWith = ({ edits }: Pick<PageTakenBack, "edits">): string[] =>
+  edits.flatMap((edit) =>
+    edit.type === "setup" && (edit.of === "property" || edit.of === "option") && takesAway(edit)
+      ? edit.id
+      : [],
+  );
+
+const textOnceBack = (text: Node, edits: readonly Edit[]): Node =>
+  edits
+    .flatMap((edit) => (edit.type === "steps" ? edit.steps : []))
+    .reduce((doc, step) => step.apply(doc).doc!, text);
+
+/** The same for one Page; `elsewhere` is what others need of it. */
+function pageTakenBack(
+  { text, changes }: PageSince,
+  about: AboutPage,
+  elsewhere: readonly Asked[] = [],
+): PageTakenBack {
   const did: PageTakenBack = { edits: [], move: null, left: [], from: new Map() };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {
@@ -128,7 +206,7 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     if (isChanged) did.left.push(leftOf(edit, about));
     wholeViews.add(edit.id);
   }
-  const asked = askedOnceBack(about.views(), did.edits);
+  const asked = [...askedOnceBack(about.views(), did.edits), ...elsewhere];
   /** What the Formulas read that don't go. */
   const read = () => readOnceBack(about.properties(), did.edits, goes);
   // One that stays may be a Formula, and then what it reads stays too.
@@ -200,13 +278,18 @@ function askedOnceBack(views: readonly View[], edits: readonly Edit[]): Asked[] 
   return [...views, ...back].flatMap((view) => {
     const own = setTo.filter(({ id }) => id === view.id);
     if (own.some(takesAway)) return [];
-    const { filters, sorts, layout, by } = Object.assign(
-      { ...view },
-      ...own.filter(({ field }) => field !== "there").map(({ field, to }) => ({ [field]: to })),
-    ) as View;
-    const columns = layout === "board" && by !== null ? [{ property: by }] : [];
-    return [...filters, ...sorts, ...columns];
+    return askedBy(
+      Object.assign(
+        { ...view },
+        ...own.filter(({ field }) => field !== "there").map(({ field, to }) => ({ [field]: to })),
+      ) as View,
+    );
   });
+}
+
+function askedBy({ filters, sorts, layout, by }: ViewSettings): Asked[] {
+  const columns = layout === "board" && by !== null ? [{ property: by }] : [];
+  return [...filters, ...sorts, ...columns];
 }
 
 /** The same for the lines of the Formulas, but for those of Properties that go and those in the Trash. */

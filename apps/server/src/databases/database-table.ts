@@ -251,13 +251,6 @@ export function valuesKept(db: Reader, pageId: string): Map<string, StoredValue>
   );
 }
 
-/** Every value kept for a Property, those of Pages in the Trash and elsewhere too. */
-export function valuesKeptFor(db: Reader, propertyId: string): StoredValue[] {
-  return db
-    .all<{ value: string }>("SELECT value FROM property_values WHERE property_id = ?", propertyId)
-    .map(({ value }) => JSON.parse(value) as StoredValue);
-}
-
 /** The Properties in the Trash, each with how many rows hold something for it. */
 export function propertiesInTrash(
   db: Reader,
@@ -296,6 +289,31 @@ export function pagesWithValue(db: Reader, propertyId: string, optionId = ""): s
       optionId,
     )
     .map(({ page_id }) => page_id);
+}
+
+/**
+ * The Pages whose text may name one of these Properties or options, but for those in the
+ * Trash. Only a change since the first of them came can have put its name there, so no
+ * text is read for it, however many there are.
+ */
+export function pagesNaming(db: Reader, ids: readonly string[]): string[] {
+  const all = JSON.stringify(ids);
+  const first = db.get<{ id: number | null }>(
+    `SELECT min(id) AS id FROM page_changes
+     WHERE page_id IN (SELECT page_id FROM databases) AND edit ->> 'type' = 'setup'
+       AND edit ->> 'field' = 'there' AND edit ->> 'id' IN (SELECT value FROM json_each(?))`,
+    all,
+  );
+  return db
+    .all<{ id: string }>(
+      `SELECT id FROM pages WHERE NOT ${pageInTrash} AND id IN (
+         SELECT page_id FROM page_changes
+         WHERE id > ? AND edit ->> 'type' IN ('made', 'steps')
+           AND EXISTS (SELECT 1 FROM json_each(?) WHERE instr(edit, value) > 0))`,
+      first?.id ?? 0,
+      all,
+    )
+    .map(({ id }) => id);
 }
 
 /** What each row of a Database holds for one of its Properties, but for those in the Trash. */

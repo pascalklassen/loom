@@ -4,6 +4,7 @@
 import { pageTitle, type Property, type StoredValue } from "@loom/contract";
 import { valueInWords } from "@loom/databases";
 import { Link } from "@tanstack/react-router";
+import { useLinkNames } from "../pages/linked-pages.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { NewRowTitle, titleMark } from "./new-row.tsx";
@@ -12,11 +13,12 @@ import type { ShownRows } from "./view-frame.tsx";
 const factsShown = 3;
 
 export function ViewList({ label, rows, properties, valuesOf, today, naming }: ShownRows) {
+  const titleOf = useLinkNames();
   if (rows.length === 0 && !naming) return null;
   /** No column says here what a bare number is, nor what is ticked. */
   const fact = (property: Property, value: StoredValue) => {
     if (property.type === "checkbox") return property.name;
-    const words = valueInWords(property, value, today);
+    const words = valueInWords(property, value, { today, titleOf });
     return property.type === "number" ? `${property.name} ${words}` : words;
   };
   return (
@@ -34,7 +36,7 @@ export function ViewList({ label, rows, properties, valuesOf, today, naming }: S
         const facts = properties
           .flatMap((property) => {
             const value = values[property.id];
-            return value === undefined ? [] : [fact(property, value)];
+            return (value !== undefined && fact(property, value)) || [];
           })
           .slice(0, factsShown);
         return (

@@ -10,6 +10,7 @@ import {
   type DoctorCheck,
   type DoctorReport,
   type KeptBackup,
+  type Option,
   type Page,
   type PagePlace,
   type Property,
@@ -17,9 +18,10 @@ import {
   type Restored,
   type Settings,
   type SettingsPatch,
+  type StatusPart,
   type TrashEntry,
 } from "@loom/contract";
-import { freeName, typeNames } from "@loom/databases";
+import { freeName, insteadOf, positionAtEnd, startOf, typeNames } from "@loom/databases";
 import {
   hashKey,
   MutationCache,
@@ -205,9 +207,48 @@ const answers = new Map<string, Answer>(
             position: known.length + 10,
             name: name ?? freeName(typeNames[type], known),
             type,
+            ...startOf(type, () => crypto.randomUUID()),
             deleted: false,
           };
           return { changes: [3], property };
+        },
+      ],
+      [
+        orpc.database.addOption.mutationKey(),
+        (client, input) => {
+          const { databaseId, propertyId, name, part } = input as {
+            databaseId: string;
+            propertyId: string;
+            name: string;
+            part?: StatusPart;
+          };
+          const { setup } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
+          const property = setup.properties.find(({ id }) => id === propertyId)!;
+          const option: Option = {
+            id: crypto.randomUUID(),
+            position: positionAtEnd(property),
+            name,
+            ...(part ? { part } : {}),
+            deleted: false,
+          };
+          return { changes: [6], option };
+        },
+      ],
+      [orpc.database.changeOption.mutationKey(), () => ({ changes: [7] })],
+      [
+        orpc.database.removeOption.mutationKey(),
+        (client, input) => {
+          const { databaseId, propertyId, optionId } = input as {
+            databaseId: string;
+            propertyId: string;
+            optionId: string;
+          };
+          const { setup, rows } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
+          const property = setup.properties.find(({ id }) => id === propertyId)!;
+          const having = rows.filter(({ values }) =>
+            [values[propertyId]].flat().includes(optionId),
+          );
+          return { changes: [8], rows: having.length, to: insteadOf(property, optionId) };
         },
       ],
       [orpc.database.changeProperty.mutationKey(), () => ({ changes: [4] })],

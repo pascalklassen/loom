@@ -4,14 +4,9 @@
 
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import {
-  rowsIn,
-  type LoomToolName,
-  type Page,
-  type StoredValue,
-  type TranscriptEvent,
-} from "@loom/contract";
+import { rowsIn, type LoomToolName, type Page, type StoredValue } from "@loom/contract";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { did, refused, turnOf } from "../testing/claude-calls.ts";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
@@ -45,19 +40,6 @@ async function pages(): Promise<Page[]> {
     if (type === "snapshot") return data;
   }
   throw new Error("The stream ended");
-}
-
-/** A call that worked. */
-async function did(chat: AgentChat, ...call: Parameters<AgentChat["calls"]>) {
-  const answered = await chat.calls(...call);
-  expect(answered).toMatchObject({ isError: false });
-  return answered;
-}
-/** Why a call was refused. */
-async function refused(chat: AgentChat, ...call: Parameters<AgentChat["calls"]>) {
-  const answered = await chat.calls(...call);
-  expect(answered.isError).toBe(true);
-  return answered.text;
 }
 
 const books = [
@@ -229,6 +211,14 @@ test("Find picks rows by what they hold, and lists a Database without its rows",
     "This isn't a day.",
   );
   expect(await refused(chat, "find", where({ property: "Due" }))).toContain("Say what");
+  // An empty bound would leave no row out.
+  for (const empty of [
+    { property: "Due", from: "" },
+    { property: "Pages", to: " " },
+    { property: "Pages", from: 300, to: "" },
+  ]) {
+    expect(await refused(chat, "find", where(empty))).toContain("`from` and `to` need");
+  }
   expect(await refused(chat, "find", where({ property: "Due" }, rows[0]))).toContain("a Database");
 });
 
@@ -293,19 +283,6 @@ test("Edit changes values it knows, all or none, and none the person changed sin
   expect((await pages()).filter((page) => page.projectId === projectId)).toHaveLength(5);
 });
 
-const nameOf = (events: readonly TranscriptEvent[]): string => {
-  const started = events.find((event) => event.type === "turn-started");
-  if (!started?.turn) throw new Error("The turn has no name");
-  return started.turn;
-};
-/** A turn in which the agent makes these calls. */
-async function turnOf(chat: AgentChat, ...calls: [LoomToolName, unknown][]) {
-  const text = calls.map(([tool, input]) => `loom ${tool} ${JSON.stringify(input)}`).join("\n");
-  const events = await chat.say(text);
-  const results = events.filter((event) => event.type === "tool-result");
-  expect(results.filter(({ isError }) => isError)).toEqual([]);
-  return { turn: nameOf(events), made: results.flatMap(({ pages: about }) => about ?? []) };
-}
 const create = (...made: object[]): [LoomToolName, unknown] => ["create", { pages: made }];
 const undo = async (chat: AgentChat, turn: string, again = false) =>
   (await loom.client.session.undoTurn({ sessionId: chat.id, turn, again })).pages;
@@ -387,4 +364,86 @@ test("a turn is one Version of a row, with what the person filled in meanwhile",
       (await client.page.version({ pageId: row.id, versionId: newest!.id })).content.values!,
     ).toSorted(),
   ).toEqual([1, "Clarke"]);
+});
+
+/** What each Version of a row held, newest first, by the names of its Database's Properties. */
+async function heldBy(row: Pick<Page, "id">, named: Record<string, string>) {
+  const { client } = loom;
+  const held = [];
+  for (const { id } of await client.page.versions({ pageId: row.id })) {
+    const { content } = await client.page.version({ pageId: row.id, versionId: id });
+    const values = Object.entries(content.values ?? {});
+    held.push(Object.fromEntries(values.map(([of, value]) => [named[of], value])));
+  }
+  return held;
+}
+/** The person changes a title. */
+const retitle = (page: Pick<Page, "id">, title: string) =>
+  loom.client.page.update({ pageId: page.id, title, client: "window" });
+const namedIn = ({ setup }: DatabaseWindow) =>
+  Object.fromEntries(setup!.properties.map(({ id, name }) => [id, name]));
+
+test("a row's Version keeps what it held, also when the row was moved before the next one", async () => {
+  const { projectId, database, rows, window } = await library("Annex");
+  const row = rows[1]!;
+  const named = namedIn(window);
+  const values = window.holds(row);
+  const to = (parentId: string | null) =>
+    loom.client.page.move({
+      pageId: row.id,
+      to: { in: { projectId, workspaceId: null, parentId } },
+    });
+  await to(null);
+  // The newest one is the Page as it is now.
+  expect(await heldBy(row, named)).toEqual([{}]);
+  await retitle(row, "Lent out");
+  expect(await heldBy(row, named)).toEqual([{}, values]);
+
+  // Back in, it holds them again; when it was outside, it didn't.
+  await to(database.id);
+  expect(await heldBy(row, named)).toEqual([values, values]);
+  await server.setClock(new Date(2026, 11, 28, 11));
+  await retitle(row, "Back again");
+  expect(await heldBy(row, named)).toEqual([values, {}, values]);
+});
+
+test("a row's Version keeps the value of a Property whose making was undone since", async () => {
+  const { chat, database, window } = await library("Store");
+  const { client } = loom;
+  await did(chat, "read", { page: database.id });
+  const { turn, made } = await turnOf(
+    chat,
+    ["change_database", { database: database.id, add: [{ name: "Shelf", type: "text" }] }],
+    ["create", { pages: [{ title: "Emma", in: database.id, values: { Shelf: "Top" } }] }],
+  );
+  await vi.waitFor(() => expect(Object.values(namedIn(window))).toContain("Shelf"));
+  const named = namedIn(window);
+  const emma = made.find(({ title }) => title === "Emma")!;
+  const [undone] = (
+    await client.session.undoTurn({
+      sessionId: chat.id,
+      turn,
+      again: false,
+      pageIds: [database.id],
+    })
+  ).pages;
+  expect(undone).toMatchObject({ id: database.id, left: [] });
+  await vi.waitFor(() => expect(Object.values(namedIn(window))).not.toContain("Shelf"));
+  expect(await heldBy(emma, named)).toEqual([{}]);
+  await retitle(emma, "Persuasion");
+  expect(await heldBy(emma, named)).toEqual([{}, { Shelf: "Top" }]);
+});
+
+test("a row's Version keeps what it held, also once its Database is deleted for good", async () => {
+  const { database, rows, window } = await library("Kiosk");
+  const { client } = loom;
+  const row = rows[1]!;
+  const named = namedIn(window);
+  const values = window.holds(row);
+  await client.page.remove({ pageId: row.id });
+  await client.page.remove({ pageId: database.id });
+  await client.trash.deleteForGood({ ids: [database.id] });
+  await client.trash.restore({ id: row.id });
+  await retitle(row, "Alone");
+  expect(await heldBy(row, named)).toEqual([{}, values]);
 });

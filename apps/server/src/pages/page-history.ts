@@ -4,7 +4,8 @@
 // The newest Version is the Page as it is now, so it holds no content. As
 // someone else's change comes in, what the Page said before it is put into that
 // Version, and the next one starts. A save therefore costs one small row, and
-// nothing anyone wrote goes by without a Version.
+// nothing anyone wrote goes by without a Version. What changes a Page without a
+// Version of its own (a row moved to another Database) puts it in before (`keepNewest`).
 
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Schema } from "@tiptap/pm/model";
@@ -129,7 +130,7 @@ export class PageHistory {
       !(isTogether(newest) && this.#takesTyped(tx, pageId, newest, changeId, change))
     ) {
       tx.run(
-        "UPDATE page_versions SET at = ?, change_id = ? WHERE id = ?",
+        "UPDATE page_versions SET at = ?, change_id = ?, format = NULL, content = NULL WHERE id = ?",
         change.at,
         changeId,
         newest.id,
@@ -137,14 +138,7 @@ export class PageHistory {
       return false;
     }
     if (this.#rejoined(tx, pageId, changeId, change)) return true;
-    if (newest && before) {
-      tx.run(
-        "UPDATE page_versions SET format = ?, content = ? WHERE id = ?",
-        before.format,
-        deflateRawSync(JSON.stringify(contentOf(before))),
-        newest.id,
-      );
-    }
+    if (before) this.keepNewest(tx, before);
     const { author, author_id } = authorColumns(change.by);
     tx.run(
       `INSERT INTO page_versions (page_id, at, author, author_id, turn, reason, change_id)
@@ -158,6 +152,21 @@ export class PageHistory {
       changeId,
     );
     return true;
+  }
+
+  /**
+   * Puts into the newest Version what the Page says: before the next one starts, or
+   * before something changes that without a change to the Page itself. What is in it
+   * already stays, until the Version goes on.
+   */
+  keepNewest(tx: WriteTransaction, page: PageAsKept): void {
+    tx.run(
+      `UPDATE page_versions SET format = ?, content = ?
+       WHERE id = (SELECT max(id) FROM page_versions WHERE page_id = ?) AND content IS NULL`,
+      page.format,
+      deflateRawSync(JSON.stringify(contentOf(page))),
+      page.id,
+    );
   }
 
   /**
@@ -256,10 +265,15 @@ export class PageHistory {
   /** What a Version said, and the one before it. */
   open(page: PageAsKept, versionId: number): OpenedVersion {
     const [version, before] = this.#withBefore(page.id, versionId);
+    const isNewest = !this.#db.get(
+      "SELECT 1 FROM page_versions WHERE page_id = ? AND id > ? LIMIT 1",
+      page.id,
+      versionId,
+    );
     return {
       ...versionFrom(version),
       format: this.#format,
-      content: this.#read(version, page),
+      content: isNewest ? contentOf(page) : this.#read(version, page),
       before: before ? this.#read(before, page) : null,
     };
   }

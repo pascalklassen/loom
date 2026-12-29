@@ -731,12 +731,12 @@ export const AnAnswerThatLinksPages = meta.story({
       `/pages/${pageIds.plan}`,
     );
     await expect(answer.getByRole("link", { name: /Landing$/ })).toHaveTextContent("⚓Landing");
-    // It opens in Loom; what is on the web opens as before.
+    // It opens in Loom; what is on the web opens beside it. The desktop app drops a link
+    // that would take Loom's own window there.
     await expect(answer.getByRole("link", { name: /Landing$/ })).not.toHaveAttribute("target");
-    await expect(answer.getByRole("link", { name: "tide tables" })).toHaveAttribute(
-      "href",
-      "https://example.com/tides",
-    );
+    const tides = answer.getByRole("link", { name: "tide tables" });
+    await expect(tides).toHaveAttribute("href", "https://example.com/tides");
+    await expect(tides).toHaveAttribute("target", "_blank");
   },
 });
 
@@ -1058,6 +1058,51 @@ export const ChangingRows = meta.story({
     const changed = canvas.getByRole("group", { name: "Values of Mend the fence" });
     await expect(wordsThat(changed, "del")).toEqual(["Kim", "16 Dec 2026"]);
     await expect(wordsThat(changed, "ins")).toEqual(["Robin", "Yes"]);
+  },
+});
+
+/** Claude set up a Database: what it did to it, a line each, in the turn's summary. */
+export const SettingUpADatabase = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.settingUp.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: /^Jobs in the garden/ }));
+    const did = within(summary).getByRole("list", { name: "Setup of Jobs in the garden" });
+    await expect(
+      within(did)
+        .getAllByRole("listitem")
+        .map((each) => each.textContent),
+    ).toEqual([
+      "Renamed Small to An hour in Size",
+      "Added A week to Size",
+      "Added State, so 10 rows are Tasks now",
+      "Added Shop",
+    ]);
+    await expect(within(summary).getByRole("link", { name: "Open Database" })).toBeVisible();
+    await expect(
+      within(summary).getByRole("button", { name: "Undo in Jobs in the garden" }),
+    ).toBeVisible();
+  },
+});
+
+/** The same, when a rule of the person's own has Claude ask first. */
+export const AskedToSetUpADatabase = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToSetUp.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Set up this Database\?Jobs in the garden/);
+    for (const line of [
+      "Add State (Status), so every row is a Task; In progress: Under way",
+      "Add Shop (Web address)",
+      "Size: rename Small to An hour",
+      "Size: add A week",
+      "After: link to Pages only from Jobs in the garden",
+      "After: link to one Page at most",
+    ]) {
+      await expect(within(card).getByText(line)).toBeVisible();
+    }
   },
 });
 

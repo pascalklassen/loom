@@ -338,15 +338,17 @@ async function startLoom(
     storedPublicOrigins: () => settings.read().publicOrigins,
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
-  const agent = createAgentAdapter(options.agent ?? "claude", () =>
-    ownFiles(options.dataDir, backups.folders),
-  );
+  const emptyFolder = join(absolute(options.dataDir), "no-files");
+  const agent = createAgentAdapter(options.agent ?? "claude", {
+    offLimits: () => ownFiles(options.dataDir, backups.folders),
+    emptyFolder,
+  });
   const known = new KnownPages();
   const sessions = new Sessions({
     db: stores.db,
     projects,
     adapter: agent,
-    emptyFolder: join(absolute(options.dataDir), "no-files"),
+    emptyFolder,
     tools: (sessionId) =>
       loomTools(sessionId, {
         session: (id) => sessions.get(id),

@@ -1,23 +1,30 @@
-import type { Page, Property } from "@loom/contract";
+import type { Property, StoredValue } from "@loom/contract";
 import { propertiesOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
-import { appAt } from "../../.storybook/app-at.ts";
+import {
+  body,
+  gardenJobs,
+  known,
+  nameIn,
+  names,
+  phone,
+  rowTitles,
+  table,
+  value,
+  valueOf,
+} from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
-import { titleOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
+import { titleOf, writingOn, type Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
-import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { ids } from "../../.storybook/sidebar-data.ts";
 import { samplePage } from "../pages/page-samples.ts";
-import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { databaseQuery } from "./database-query.ts";
+import { change, withProperty, withRow } from "./database-query.ts";
 import {
   databasePage,
-  eachType,
   jobs,
   nine,
-  seedDatabase,
-  setupOf,
   sixtyRows,
   tenRows,
   type SampleRow,
@@ -31,59 +38,11 @@ const meta = preview.meta({
   decorators: [withKeyboardShortcuts],
 });
 
-const phone = { viewport: { value: "phone" } };
-const body = () => within(document.body);
-const readingList = samplePage("9a000000-0000-4000-8000-0000000000aa", "Reading list", 9000);
-
-/** The app at the Database, or at one of its rows. */
-function gardenJobs({
-  rows = tenRows,
-  properties = eachType,
-  at = databasePage,
-  known = true,
-  workspaceId = null,
-  linked = false,
-}: {
-  rows?: SampleRow[];
-  properties?: readonly Property[];
-  at?: Page;
-  /** Whether the server has told what is in the Database. */
-  known?: boolean;
-  /** Where the Database is, if in a Workspace. */
-  workspaceId?: string | null;
-  /** Whether another Page links to the Database. */
-  linked?: boolean;
-} = {}) {
-  return {
-    ...appAt(`/pages/${at.id}`),
-    beforeEach: ({ loaded }: { loaded: Loaded }) => {
-      const queryClient = loaded.queryClient as QueryClient;
-      const undo = seedSidebar(queryClient);
-      queryClient.setQueryData(pagesQuery.queryKey, [
-        { ...readingList, linksTo: linked ? [databasePage.id] : [] },
-        ...[databasePage, ...rows.map(({ page }) => page)].map((page) => ({
-          ...page,
-          workspaceId,
-        })),
-      ]);
-      if (known) seedDatabase(queryClient, databasePage.id, setupOf(properties), rows);
-      return undo;
-    },
-  };
-}
-
-const known = (loaded: Loaded, id = databasePage.id) =>
-  (loaded.queryClient as QueryClient).getQueryData(databaseQuery(id).queryKey)!;
-const valueOf = (loaded: Loaded, row: SampleRow, property: Property) =>
-  known(loaded).rows.find(({ page }) => page === row.page.id)?.values[property.id];
-const table = (canvas: Canvas) => canvas.findByRole("table");
-const names = (canvas: Canvas) => canvas.findByRole("group", { name: "Properties" });
-const nameIn = async (canvas: Canvas, name: string) =>
-  within(await names(canvas)).getByRole("button", { name });
-const value = (canvas: Canvas, label: string) =>
-  canvas.findByRole("button", { name: new RegExp(`^${label}: `) });
-const rowTitles = (canvas: Canvas) =>
-  canvas.getAllByRole("rowheader").map((each: HTMLElement) => each.textContent);
+/** A value that another window or Claude changes meanwhile. */
+const elsewhere = (loaded: Loaded, { page }: SampleRow, { id }: Property, next: StoredValue) =>
+  change(loaded.queryClient as QueryClient, databasePage.id, (now) =>
+    withRow(now, page.id, { [id]: next }),
+  );
 
 /** One that was just made: the title's column, and what to do next written out. */
 export const New = meta.story({
@@ -460,6 +419,50 @@ export const DateTyped = meta.story({
     await userEvent.click(await value(canvas, "Due of Order seed potatoes"));
     await userEvent.click(await body().findByRole("button", { name: "No date" }));
     await waitFor(() => expect(valueOf(loaded, potatoes, jobs.due)).toBeUndefined());
+  },
+});
+
+/** What someone else wrote while a field was only open stays: nothing was typed over it. */
+export const LeftWithoutTyping = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const [pruned, , potatoes] = tenRows as [SampleRow, SampleRow, SampleRow];
+    const hours = () => canvas.getByRole("textbox", { name: "Hours of Prune the apple trees" });
+    await userEvent.click(await value(canvas, "Hours of Prune the apple trees"));
+    await waitFor(() => expect(hours()).toHaveFocus());
+    elsewhere(loaded, pruned, jobs.hours, 77);
+    await userEvent.keyboard("{Tab}");
+    await expect(await value(canvas, "Hours of Prune the apple trees")).toHaveTextContent("77");
+    await userEvent.click(await value(canvas, "Hours of Prune the apple trees"));
+    await waitFor(() => expect(hours()).toHaveFocus());
+    elsewhere(loaded, pruned, jobs.hours, 78);
+    await userEvent.click(canvas.getByRole("rowheader", { name: "Order seed potatoes" }));
+    await expect(await value(canvas, "Hours of Prune the apple trees")).toHaveTextContent("78");
+
+    await userEvent.click(await value(canvas, "Due of Order seed potatoes"));
+    await body().findByRole("dialog", { name: "Due of Order seed potatoes" });
+    elsewhere(loaded, potatoes, jobs.due, "2027-03-09");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(await value(canvas, "Due of Order seed potatoes")).toHaveTextContent("9 Mar");
+    await expect(valueOf(loaded, potatoes, jobs.due)).toBe("2027-03-09");
+  },
+});
+
+/** A Property's name that only stood in its field stays as someone else made it meanwhile. */
+export const NameLeftWithoutTyping = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await nameIn(canvas, "Who"));
+    const field = await body().findByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(field).toHaveFocus());
+    change(loaded.queryClient as QueryClient, databasePage.id, (now) =>
+      withProperty(now, jobs.who.id, (each) => ({ ...each, name: "Helper" })),
+    );
+    await waitFor(() => expect(field).toHaveValue("Helper"));
+    await userEvent.keyboard("{Enter}");
+    await expect(await nameIn(canvas, "Helper")).toBeVisible();
+    await expect(known(loaded).setup.properties[0]!.name).toBe("Helper");
   },
 });
 

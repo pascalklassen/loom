@@ -12,6 +12,7 @@ import {
   type PageDoc,
 } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
 import { use, useMemo, type ReactNode } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
@@ -249,7 +250,9 @@ export function PageChanges({
   /** What else can be done, beside the way to it. */
   children?: ReactNode;
 }) {
-  const isDatabase = page.changes.some((change) => "properties" in change && change.properties);
+  const isDatabase = page.changes.some(
+    (change) => change.type === "setup" || (change.type === "created" && change.properties),
+  );
   return (
     <>
       <Changes page={page} title={page.title} inGroup={inGroup} />
@@ -351,6 +354,16 @@ function PageChange({
             </Said>
           )}
         </>
+      );
+    case "setup":
+      return (
+        <ul aria-label={`Setup of ${title}`}>
+          {change.did.map((words, at) => (
+            <li key={at} className={cn(quiet, "text-foreground")}>
+              {words}
+            </li>
+          ))}
+        </ul>
       );
     case "edited":
       return (

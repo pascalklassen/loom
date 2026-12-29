@@ -17,6 +17,7 @@
     ".storybook/trash-data.ts",
     ".storybook/app-at.ts",
     ".storybook/clock.ts",
+    ".storybook/database-story.ts",
     ".storybook/follow-links.ts",
     ".storybook/keyboard-shortcuts.tsx",
     ".storybook/no-server.ts",

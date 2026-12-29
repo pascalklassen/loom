@@ -322,11 +322,12 @@ function Tried({
   };
   const words =
     "error" in given
-      ? `${given.error}. ${given.why}`
+      ? given.error
       : valueInWords(shownAs, given.value, { today, titleOf, whole: true });
   return (
     <>
       “{pageTitle(row)}” gives <span className="font-medium text-strong">{words || "nothing"}</span>
+      {"error" in given && `. ${given.why}`}
     </>
   );
 }

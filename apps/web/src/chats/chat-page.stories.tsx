@@ -3,8 +3,8 @@ import { Toaster } from "@loom/ui/components/sonner";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import type { Canvas } from "../../.storybook/page-story.ts";
-import { wordsOf } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sent } from "../attachments/attachment-samples.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
@@ -40,7 +40,7 @@ const [needsYou, idle] = sampleSessions as [Session, Session];
 const inTheWorkspace = { projectId: "loom", workspaceId: sampleWorkspace.id };
 
 function resetComposers() {
-  useComposerStore.setState({ words: {}, chips: {}, ways: {}, waiting: [], agentComposer: null });
+  useComposerStore.setState(useComposerStore.getInitialState());
 }
 
 const meta = preview.meta({
@@ -170,7 +170,7 @@ export const TypedWhileSendingFails = meta.story({
     await userEvent.type(message, "Look at the harbour{Enter}");
     await userEvent.type(message, "And at the boats");
     fail();
-    await waitFor(() => expect(wordsOf(message)).toBe("Look at the harbour\n\nAnd at the boats"));
+    await waitFor(() => expect(writtenIn(message)).toBe("Look at the harbour\n\nAnd at the boats"));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled());
   },
 });
@@ -184,10 +184,10 @@ export const TypedWhileAChatFailsToStart = meta.story({
     const fail = hangingSend(loaded.queryClient as QueryClient, orpc.session.create.mutationKey());
     const message = await canvas.findByRole("textbox", { name: "Message" });
     await userEvent.type(message, "Look at the harbour{Enter}");
-    await waitFor(() => expect(wordsOf(message)).toBe(""));
+    await waitFor(() => expect(writtenIn(message)).toBe(""));
     await userEvent.type(message, "And at the boats");
     fail();
-    await waitFor(() => expect(wordsOf(message)).toBe("Look at the harbour\n\nAnd at the boats"));
+    await waitFor(() => expect(writtenIn(message)).toBe("Look at the harbour\n\nAnd at the boats"));
     await expect(canvas.getByRole("button", { name: "Model: Opus" })).toBeVisible();
     await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled());
   },

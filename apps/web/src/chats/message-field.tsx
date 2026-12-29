@@ -5,13 +5,12 @@
 import { pageTitle } from "@loom/contract";
 import { MessageBoxField } from "@loom/ui/components/message-box";
 import { splitBlock } from "@tiptap/pm/commands";
-import { Selection, TextSelection } from "@tiptap/pm/state";
+import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import {
   useEffect,
   useEffectEvent,
-  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -22,6 +21,7 @@ import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { useCheckoutReadable } from "../git/git-query.ts";
 import { usePages } from "../pages/pages-query.ts";
 import type { Checkout } from "../shell/links.ts";
+import { useCaretKept } from "./caret-kept.ts";
 import { useComposerStore } from "./composer-store.ts";
 import { chipOfPath, type PlacedMention } from "./context-chips.ts";
 import { mentionChoices, type MentionChoice } from "./mention-choices.ts";
@@ -42,16 +42,8 @@ import {
 
 const nothing: readonly PlacedMention[] = [];
 
-/** Where the caret is in a message box, or what is selected there. */
-export type CaretPlace = { from: number; to: number };
-export interface MessageCaret {
-  /** Null while the focus is elsewhere. */
-  place: () => CaretPlace | null;
-  put: (place: CaretPlace) => void;
-}
-
 export function MessageField({
-  caret,
+  ownKey,
   composerKey,
   label = "Message",
   placeholder,
@@ -63,8 +55,9 @@ export function MessageField({
   onFiles,
   onSend,
 }: {
-  /** Says where the caret is, and puts it there. */
-  caret?: RefObject<MessageCaret | null>;
+  /** The message box's own key, by which the caret comes to it from the one before; none in a dialog. */
+  ownKey?: string;
+  /** What the words are kept by: the chat's, once this has started one. */
   composerKey: string;
   label?: string;
   placeholder: string;
@@ -186,24 +179,7 @@ export function MessageField({
     const words = { text, mentions };
     if (!sameWords(wordsIn(editor.state.doc), words)) showWords(editor.view, words);
   }, [editor, text, mentions]);
-
-  useImperativeHandle(
-    caret,
-    () => ({
-      place: () => {
-        const { from, to } = editor.state.selection;
-        return editor.view.hasFocus() ? { from, to } : null;
-      },
-      put: ({ from, to }) => {
-        const { state, view } = editor;
-        const end = state.doc.content.size - 1;
-        const selection = TextSelection.create(state.doc, Math.min(from, end), Math.min(to, end));
-        view.dispatch(state.tr.setSelection(selection));
-        view.focus();
-      },
-    }),
-    [editor],
-  );
+  useCaretKept(ownKey, editor);
 
   // Not Tiptap's own `focus`, which waits a frame: the next letter would be lost.
   const takeFocus = useEffectEvent(() => {
@@ -212,8 +188,9 @@ export function MessageField({
     view.focus();
   });
   useEffect(() => {
-    if (autoFocus) takeFocus();
-  }, [autoFocus]);
+    // It has it already where the caret came along from the box before it.
+    if (autoFocus && !editor.view.hasFocus()) takeFocus();
+  }, [autoFocus, editor]);
   const focusAsked = useComposerStore((state) => state.focusAsked === composerKey);
   const askForFocus = useComposerStore((state) => state.askForFocus);
   useEffect(() => {

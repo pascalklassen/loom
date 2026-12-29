@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
-import { wordsOf } from "../../.storybook/message-box.ts";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { garden, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { beansGone, everything } from "../../.storybook/trash-data.ts";
@@ -333,7 +333,7 @@ export const AskingClaudeInstead = meta.story({
     await userEvent.click(box.getByRole("option", { name: /^Ask Claude/ }));
     // The Project's page may still be there, with a message box of its own.
     const message = () => canvas.getByRole("textbox", { name: "Message" });
-    await waitFor(() => expect(wordsOf(message())).toBe("Something else\nWinter reading"));
+    await waitFor(() => expect(writtenIn(message())).toBe("Something else\nWinter reading"));
     await waitFor(() => expect(message()).toHaveFocus());
     await expect(canvas.getByRole("button", { name: "Project: All Projects" })).toBeVisible();
   },
@@ -350,7 +350,7 @@ export const AskingClaudeOnHome = meta.story({
     await userEvent.keyboard("{ArrowDown}{Enter}");
     const message = await canvas.findByRole("textbox", { name: "Message" });
     await waitFor(() => expect(message).toHaveFocus());
-    await expect(wordsOf(message)).toBe("Winter reading");
+    await expect(writtenIn(message)).toBe("Winter reading");
   },
 });
 

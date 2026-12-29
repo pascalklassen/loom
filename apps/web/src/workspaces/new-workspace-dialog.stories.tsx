@@ -2,7 +2,7 @@ import type { BaseBranches, CreateFromResults, CreateFromQuery, Workspace } from
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
-import { pasteInto, wordsOf } from "../../.storybook/message-box.ts";
+import { pasteInto, writtenIn } from "../../.storybook/message-box.ts";
 import { gardenPhoto, sent } from "../attachments/attachment-samples.ts";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
@@ -590,7 +590,7 @@ export const CreatingWithEverything = WithEverything.extend({
       attachments: [{ name: "login.svg" }, { name: "console.csv" }],
     });
     await waitFor(() => expect(dialog.queryByRole("list", { name: "Context" })).toBeNull());
-    await expect(wordsOf(dialog.getByRole("textbox", { name: "First message" }))).toBe("");
+    await expect(writtenIn(dialog.getByRole("textbox", { name: "First message" }))).toBe("");
   },
 });
 

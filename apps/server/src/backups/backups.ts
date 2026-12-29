@@ -11,6 +11,7 @@ import { copyDatabase, needsMigration, type Database } from "../db/database.ts";
 import { databaseFile, loomMigrations } from "../db/stores.ts";
 import { LiveStream } from "../live-stream.ts";
 import { leadsInto } from "../paths.ts";
+import { dayAt } from "../today.ts";
 import { BackupError, inWords, isDamage } from "./backup-error.ts";
 import { madeAtOf, readBackupSizes } from "./backup-files.ts";
 import { BackupStore, noFolder } from "./backup-store.ts";
@@ -22,7 +23,7 @@ import {
   type Present,
   type StagedRestore,
 } from "./restore.ts";
-import { dayOf, daysBetween } from "./retention.ts";
+import { daysBetween } from "./retention.ts";
 
 /** The database is older than this Loom, and couldn't be backed up before changing it. */
 export class UpdateStoppedError extends Error {
@@ -269,14 +270,14 @@ export class Backups implements BackupDesk {
   }
 
   async #look(): Promise<void> {
-    const today = dayOf(this.#clock.now());
+    const today = dayAt(this.#clock.now());
     // Before a backup, so that it gets what was put back.
-    if (dayOf(Math.max(this.#checkedAt, this.#store.state.checkedAt)) !== today) {
+    if (dayAt(Math.max(this.#checkedAt, this.#store.state.checkedAt)) !== today) {
       if (await this.#options.checkAttachments()) this.#checkedAt = this.#clock.now();
       // A folder that takes no note shows when the backup fails.
       await this.#store.noteChecked(this.#checkedAt).catch(() => {});
     }
-    const madeToday = this.#store.backups.some(({ madeAt }) => dayOf(madeAt) === today);
+    const madeToday = this.#store.backups.some(({ madeAt }) => dayAt(madeAt) === today);
     if (!madeToday && this.#db.writes !== this.#writesSeen) {
       await this.#make({ onlyIfChanged: true });
     }

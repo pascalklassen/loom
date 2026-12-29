@@ -2,6 +2,7 @@
 // computer's own time zone. The weekly ones are older than the daily ones, and
 // the monthly ones older than those, so 23 reach back more than a year.
 
+import { dayAt } from "../today.ts";
 import type { BackupFile } from "./backup-files.ts";
 
 const kept = { daily: 7, weekly: 4, monthly: 12 };
@@ -12,8 +13,8 @@ const kept = { daily: 7, weekly: 4, monthly: 12 };
  * wrong.
  */
 export function backupsToKeep(backups: readonly BackupFile[], now: number): Set<BackupFile> {
-  const today = dayOf(now);
-  const keep = new Set(backups.filter(({ madeAt }) => dayOf(madeAt) === today));
+  const today = dayAt(now);
+  const keep = new Set(backups.filter(({ madeAt }) => dayAt(madeAt) === today));
 
   let older = backups.toSorted((a, b) => b.madeAt - a.madeAt);
   /** Keeps the last one of each of the newest `count` spans; `older` is what lies before them. */
@@ -28,15 +29,10 @@ export function backupsToKeep(backups: readonly BackupFile[], now: number): Set<
       return false;
     });
   };
-  keepLastOf(kept.daily, dayOf);
+  keepLastOf(kept.daily, dayAt);
   keepLastOf(kept.weekly, weekOf);
   keepLastOf(kept.monthly, monthOf);
   return keep;
-}
-
-export function dayOf(at: number): string {
-  const date = new Date(at);
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join("-");
 }
 
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
@@ -51,12 +47,10 @@ export function daysBetween(from: number, to: number): number {
 function weekOf(at: number): string {
   const date = new Date(at);
   const sinceMonday = (date.getDay() + 6) % 7;
-  return dayOf(
+  return dayAt(
     new Date(date.getFullYear(), date.getMonth(), date.getDate() - sinceMonday).getTime(),
   );
 }
 
-function monthOf(at: number): string {
-  const date = new Date(at);
-  return [date.getFullYear(), date.getMonth() + 1].join("-");
-}
+/** "2026-12" */
+const monthOf = (at: number): string => dayAt(at).slice(0, -3);

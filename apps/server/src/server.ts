@@ -30,7 +30,6 @@ import { BackupStore, backupsDir } from "./backups/backup-store.ts";
 import { Backups, backUpBeforeUpdate, type Restart } from "./backups/backups.ts";
 import { describeTrouble, findTrouble } from "./backups/database-trouble.ts";
 import { Recovery } from "./backups/recovery.ts";
-import { dayOf } from "./backups/retention.ts";
 import { removeStaged } from "./backups/restore.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
@@ -500,9 +499,8 @@ async function startLoom(
   let tidiedOn = "";
   /** Once a day, and after the history let go of what it no longer keeps. */
   const tidyAttachments = async () => {
-    const day = dayOf(now());
-    if (day === tidiedOn) return;
-    tidiedOn = day;
+    if (tidiedOn === today.day) return;
+    tidiedOn = today.day;
     await attachments.tidy();
   };
   const vapidKeys = await loadVapidKeys(options.dataDir);

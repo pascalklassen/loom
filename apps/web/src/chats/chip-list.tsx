@@ -1,5 +1,7 @@
 // What goes with a message besides its words, over them in the box: a chip for each file,
 // lines, diff or Page, how far the person's own files are, and the button that picks more.
+// Without the chat or the editor behind them, since the page a phone keeps
+// (quick-note/phone) shows them too.
 
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";

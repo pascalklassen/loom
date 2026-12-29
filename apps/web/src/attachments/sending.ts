@@ -1,7 +1,8 @@
 // The Attachments this device is still sending. They stand in their Page at once, by
 // the hash of their content, and are sent a part at a time while the person goes on,
 // also on another Page. What the connection cuts off goes on from where it was; any
-// other trouble ends it until the person tries again, and lets the next one go. So does
+// other trouble lets the next one go. What went wrong at Loom, as with a full disk, is
+// tried again now and then; what it refuses only once the person tries again. So does
 // taking it out of the last Page and message that show it, until it is back. Those in a
 // Page, or of a message that waits for them, are kept on this device until they are
 // there (kept-files.ts), so that closing Loom doesn't end it either: any window of it
@@ -10,7 +11,7 @@
 import { create } from "zustand";
 import { useConnection } from "../rpc/connection.ts";
 import type { AttachmentServer } from "./attachment-server.ts";
-import { goneFrom, keepFile, keptFile, keptFiles, letGoOf } from "./kept-files.ts";
+import { alsoFor, arrived, goneFrom, keepFile, keptFile, keptFiles } from "./kept-files.ts";
 
 export interface Sending {
   /** Shows it from this device, while it isn't on the server. */
@@ -23,7 +24,10 @@ export interface Sending {
    * that it goes on by itself.
    */
   waits: boolean;
-  /** Why it isn't sent and won't be by itself: `refused`, or this device can't read the file any more. */
+  /**
+   * Why it isn't sent: `refused`, which also stands while Loom fails with it and it is tried
+   * again now and then, or this device can't read the file any more.
+   */
   trouble: SendingTrouble | null;
 }
 export type SendingTrouble = "refused" | "unreadable";
@@ -36,6 +40,8 @@ export const useSending = create<{
 
 const partBytes = 1024 * 1024;
 const [firstWaitMs, longestWaitMs] = [1000, 30_000];
+/** Loom itself failed with it: a full disk isn't sent the same part every few seconds. */
+const [firstPauseMs, longestPauseMs] = [5_000, 300_000];
 /** So many go at a time; the others wait their turn. */
 const lanes: Promise<void>[] = [Promise.resolve(), Promise.resolve()];
 let nextLane = 0;
@@ -46,6 +52,8 @@ const turns = new Map<string, object>();
 const underWay = new Set<string>();
 /** Those that nothing shows any more, before they were sent. */
 const stopped = new Set<string>();
+/** How long those rest that Loom failed with, until they are tried again. */
+const pauses = new Map<string, number>();
 /** What shows one, as far as this window knows: Pages by their id, and messages being written. */
 const shownIn = new Map<string, Set<string>>();
 const messages = "messages";
@@ -80,8 +88,11 @@ export function sendAttachment(
 
 /** Sends one again that was refused or couldn't be read. */
 export function tryAgain(server: AttachmentServer, id: string): void {
-  if (turns.has(id) || !change(id, { waits: false, trouble: null })) return;
-  takeTurn(server, id);
+  // One that is just tried again by itself shows its trouble until that went well.
+  if (turns.has(id) && !useSending.getState().files[id]?.trouble) return;
+  if (!change(id, { waits: false, trouble: null })) return;
+  pauses.delete(id);
+  if (!turns.has(id)) takeTurn(server, id);
 }
 
 /** A block that shows one is in this Page. */
@@ -111,6 +122,23 @@ export function keepForMessage(id: string, name: string): void {
   ofMessages.add(id);
   shows(id, messages);
   keep(id, name, messages);
+}
+
+/**
+ * Keeps one for a quick note, also once it has arrived, until `letGoFor` it: nothing at Loom
+ * holds it before the note is written, so it may be cleaned up there while that waits.
+ */
+export function holdFor(id: string, name: string, note: string): void {
+  if (useSending.getState().files[id]) {
+    shows(id, note);
+    keep(id, name, note);
+  } else settle(id, () => alsoFor(id, note));
+}
+
+/** That quick note doesn't need it any more. */
+export function letGoFor(id: string, note: string): void {
+  settle(id, () => goneFrom(id, note));
+  hides(id, note);
 }
 
 /** No message that is being written, or waits, has it any more. */
@@ -155,6 +183,24 @@ function keep(id: string, name: string, pageId: string): void {
   });
 }
 
+/** Whether this device keeps one of this window's until it is there, or it is there already. */
+export async function isKept(id: string): Promise<boolean> {
+  await keeping.get(id);
+  return useSending.getState().notKept[id] === undefined;
+}
+
+/** Whether one is there, or nothing shows it any more. While a window is sending it, that is waited for. */
+export async function hasLeft(id: string): Promise<boolean> {
+  await navigator.locks.request(turnOf(id), () => {});
+  return !(await isToSend(id));
+}
+
+/** Whether this device keeps one that Loom doesn't have yet. */
+async function isToSend(id: string): Promise<boolean> {
+  const kept = await keptFile(id);
+  return kept !== undefined && !kept.hasArrived;
+}
+
 /** Whether this device could keep it matters no more. */
 function isSettled(id: string): void {
   const { [id]: name, ...notKept } = useSending.getState().notKept;
@@ -174,8 +220,8 @@ export function sendKeptFiles(server: AttachmentServer): () => void {
 
 /** The same once, with all that it keeps now. */
 export async function sendKeptNow(server: AttachmentServer): Promise<void> {
-  for (const { id, file, pageIds } of await keptFiles()) {
-    if (stopped.has(id)) continue;
+  for (const { id, file, pageIds, hasArrived } of await keptFiles()) {
+    if (stopped.has(id) || hasArrived) continue;
     const isHere = useSending.getState().files[id] !== undefined;
     if (!isHere) shownIn.set(id, new Set());
     for (const pageId of pageIds) shows(id, pageId);
@@ -183,7 +229,7 @@ export async function sendKeptNow(server: AttachmentServer): Promise<void> {
     if (isHere) continue;
     begins(id, file);
     // By the time it is its turn, another window may have sent it, or let go of it.
-    takeTurn(server, id, async () => (await keptFile(id)) !== undefined);
+    takeTurn(server, id, () => isToSend(id));
   }
 }
 
@@ -193,6 +239,9 @@ function begins(id: string, file: Blob): void {
   const sending = { url: URL.createObjectURL(file), file, sent: 0, waits: false, trouble: null };
   useSending.setState(({ files }) => ({ files: { ...files, [id]: sending } }));
 }
+
+/** The lock that the window has which sends it. */
+const turnOf = (id: string) => `loom.attachment.${id}`;
 
 /** Has it sent once no other window sends it, and no other file is before it. */
 function takeTurn(
@@ -205,12 +254,12 @@ function takeTurn(
   turns.set(id, turn);
   tellTheRest();
   const isOver = () => turns.get(id) !== turn || !useSending.getState().files[id];
-  void navigator.locks.request(`loom.attachment.${id}`, async () => {
+  void navigator.locks.request(turnOf(id), async () => {
     if (await isWanted()) await inALane(() => untilThere(server, id, isOver), id);
     else if (!isOver()) done(id);
     const isHere = () => useSending.getState().files[id] !== undefined;
     if (isHere()) return;
-    if (keeping.has(id)) settle(id, () => letGoOf(id));
+    if (keeping.has(id)) settle(id, () => arrived(id));
     await keeping.get(id);
     if (!isHere()) for (const known of [stopped, shownIn, keeping, ofMessages]) known.delete(id);
   });
@@ -252,6 +301,7 @@ async function untilThere(
         ({ have, here } = await server.send(id, file.size, at, part));
         if (!here && have === at) return fails("refused");
         waitMs = firstWaitMs;
+        if (pauses.delete(id)) change(id, { trouble: null });
       }
       if (here) return done(id);
       // This device may have a copy of its own.
@@ -260,13 +310,32 @@ async function untilThere(
       isCopy = true;
       change(id, { file: copy, url: URL.createObjectURL(copy) });
     } catch (error) {
-      if (!mayPass(error)) return fails("refused");
       if (isOver()) return;
+      if (!mayPass(error)) {
+        fails("refused");
+        if ((error as { status?: number }).status === 500) triesLater(server, id);
+        return;
+      }
       change(id, { waits: true });
       await soon(waitMs, isOver);
       waitMs = Math.min(waitMs * 2, longestWaitMs);
     }
   }
+}
+
+/** Has one that Loom failed with sent again after a while, longer each time. The others go meanwhile. */
+function triesLater(server: AttachmentServer, id: string): void {
+  const pauseMs = pauses.get(id) ?? firstPauseMs;
+  pauses.set(id, Math.min(pauseMs * 2, longestPauseMs));
+  const { url } = useSending.getState().files[id]!;
+  const isOver = () => {
+    const now = useSending.getState().files[id];
+    // Sent by hand meanwhile, or added anew, or nothing shows it any more.
+    return turns.has(id) || now?.url !== url || !shownIn.get(id)?.size;
+  };
+  void soon(pauseMs, isOver).then(() => {
+    if (!isOver()) takeTurn(server, id);
+  });
 }
 
 /**
@@ -284,11 +353,14 @@ async function copyOf(id: string): Promise<Blob | undefined> {
   return (await keptFile(id))?.file;
 }
 
-/** Whether it goes on by itself: Loom can't be reached or is starting, or this device is signed out. */
+/**
+ * Whether it goes on by itself: Loom can't be reached or is starting, or this device is
+ * signed out. What stands before Loom, as Cloudflare does, has numbers of its own from 500 on.
+ */
 function mayPass(error: unknown): boolean {
   const { status } = error as { status?: number };
   if (status === undefined || !useConnection.getState().open) return true;
-  return [401, 408, 429, 502, 503, 504].includes(status);
+  return [401, 408, 429].includes(status) || status > 500;
 }
 
 /** Changes how it stands with one. False when it isn't on its way from here. */
@@ -318,6 +390,7 @@ function done(id: string): void {
   useSending.setState({ files });
   isSettled(id);
   turns.delete(id);
+  pauses.delete(id);
   // What shows it goes on showing it until the server's own is loaded.
   if (sent) setTimeout(() => URL.revokeObjectURL(sent.url), 60_000);
 }

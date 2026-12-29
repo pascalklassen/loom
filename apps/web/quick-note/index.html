@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#191919" />
+    <script src="/first-paint.js"></script>
+    <!-- The icon of its own. With this line and what it names gone, the page is one without an icon. -->
+    <link rel="manifest" href="/quick-note/manifest.webmanifest" />
+    <link rel="icon" href="/quick-note/icon.svg" type="image/svg+xml" />
+    <title>Quick note</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/quick-note/phone/phone-main.tsx"></script>
+  </body>
+</html>

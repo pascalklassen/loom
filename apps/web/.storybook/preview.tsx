@@ -31,6 +31,8 @@ import { SampleSearchServer } from "../src/palette/search-samples.ts";
 import { SearchServerContext } from "../src/palette/search-server.ts";
 import { useRemoveProject } from "../src/projects/remove-project-store.ts";
 import { useQuickNote } from "../src/quick-note/quick-note-store.ts";
+import { NotesServerContext } from "../src/quick-note/waiting/notes-server.ts";
+import { SampleNotesServer } from "../src/quick-note/waiting/waiting-samples.ts";
 import { useNew } from "../src/shell/new-store.ts";
 import { useRecent } from "../src/shell/recent-things.ts";
 import { useSidebar } from "../src/shell/sidebar-store.ts";
@@ -66,6 +68,7 @@ export default definePreview({
         attachments: new SampleAttachmentServer(),
         pageServers: new SamplePageServers(queryClient),
         search: new SampleSearchServer(queryClient),
+        notes: new SampleNotesServer(queryClient),
       };
     },
   ],
@@ -115,7 +118,9 @@ export default definePreview({
             <PageServerContext value={loaded.pageServers.of}>
               <AttachmentServerContext value={loaded.attachments}>
                 <SearchServerContext value={loaded.search}>
-                  <Story />
+                  <NotesServerContext value={loaded.notes}>
+                    <Story />
+                  </NotesServerContext>
                 </SearchServerContext>
               </AttachmentServerContext>
             </PageServerContext>

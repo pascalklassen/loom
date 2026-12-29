@@ -11,9 +11,13 @@ import {
 } from "@loom/contract";
 import { createContext } from "react";
 import { client } from "../rpc/client.ts";
+import { useConnection } from "../rpc/connection.ts";
 
 export interface AttachmentServer {
-  states: (ids: string[]) => Promise<{ id: string; state: AttachmentState }[]>;
+  states: (
+    ids: string[],
+    signal?: AbortSignal,
+  ) => Promise<{ id: string; state: AttachmentState }[]>;
   /** Says how much of one is there already. */
   begin: (id: string, size: number) => Promise<AttachmentArrival>;
   /**
@@ -31,13 +35,12 @@ export interface AttachmentServer {
 }
 
 export const loomAttachments: AttachmentServer = {
-  states: (ids) => client.attachment.states({ ids }),
-  begin: (id, size) => client.attachment.begin({ id, size }),
+  states: (ids, signal) => client.attachment.states({ ids }, { signal }),
+  begin: (id, size) => whileItHolds((signal) => client.attachment.begin({ id, size }, { signal })),
   async send(id, size, at, part) {
-    const response = await fetch(attachmentPartUrl(id, { size, at }), {
-      method: "POST",
-      body: part,
-    });
+    const response = await whileItHolds((signal) =>
+      fetch(attachmentPartUrl(id, { size, at }), { method: "POST", body: part, signal }),
+    );
     // 409: it has another number of them, and says how many.
     if (!response.ok && response.status !== 409) {
       throw Object.assign(new Error(await response.text()), { status: response.status });
@@ -47,5 +50,30 @@ export const loomAttachments: AttachmentServer = {
   fetchPicture: async (address) => (await client.attachment.fetchPicture({ address })).picture,
   url: attachmentUrl,
 };
+
+/** What is still under way this long after the connection came back went into the old one. */
+const lateMs = 5_000;
+
+/**
+ * Gives up a call once the connection is gone. One to a computer that fell asleep doesn't
+ * fail for minutes, and whoever made it couldn't go on when that is awake again.
+ */
+async function whileItHolds<Answer>(
+  call: (signal: AbortSignal) => Promise<Answer>,
+): Promise<Answer> {
+  const cut = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = useConnection.subscribe(({ open }) => {
+    clearTimeout(timer);
+    if (open) timer = setTimeout(() => cut.abort(), lateMs);
+    else cut.abort();
+  });
+  try {
+    return await call(cut.signal);
+  } finally {
+    stop();
+    clearTimeout(timer);
+  }
+}
 
 export const AttachmentServerContext = createContext(loomAttachments);

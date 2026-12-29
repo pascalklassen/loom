@@ -1,0 +1,437 @@
+import type { Page, QuickNoteAnswer } from "@loom/contract";
+import { ORPCError } from "@orpc/client";
+import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
+import { seeded } from "../../../.storybook/app-at.ts";
+import { pasteInto } from "../../../.storybook/message-box.ts";
+import type { Loaded } from "../../../.storybook/page-story.ts";
+import preview from "../../../.storybook/preview.tsx";
+import { seedSidebar } from "../../../.storybook/sidebar-data.ts";
+import { gardenPhoto, type SampleAttachmentServer } from "../../attachments/attachment-samples.ts";
+import { letGoOf } from "../../attachments/kept-files.ts";
+import { dailyNotesQuery } from "../../daily-notes/daily-notes-query.ts";
+import { seedDailyNotes } from "../../daily-notes/daily-notes-samples.ts";
+import { garden, moving, seedTaskDatabases } from "../quick-note-samples.ts";
+import type { WaitingNote } from "../waiting/kept-notes.ts";
+import {
+  cellar,
+  keepWaitingNotes,
+  keys,
+  meter,
+  type SampleNotesServer,
+} from "../waiting/waiting-samples.ts";
+import { keepPlaces } from "./kept-places.ts";
+import { PhoneQuickNote } from "./phone-quick-note.tsx";
+
+// The page behind the Quick note's own icon, on a phone. The stories' day is Tuesday,
+// 15 December 2026.
+
+const onOpen = fn<(page: Page) => void>();
+const loomOf = ({ loaded }: { loaded: Loaded }) => loaded.notes as SampleNotesServer;
+const filesOf = ({ loaded }: { loaded: Loaded }) => loaded.attachments as SampleAttachmentServer;
+
+const meta = preview.meta({
+  component: PhoneQuickNote,
+  args: { onOpen },
+  globals: { viewport: { value: "phone" } },
+  parameters: { layout: "fullscreen" },
+  beforeEach: [
+    seeded(seedSidebar),
+    seeded((queryClient) => seedDailyNotes(queryClient)),
+    seeded((queryClient) => seedTaskDatabases(queryClient)),
+    () => void onOpen.mockReset(),
+    // The browser keeps its promise, unless the story says otherwise.
+    () => {
+      const promises = [
+        spyOn(navigator.storage, "persisted").mockResolvedValue(true),
+        spyOn(navigator.storage, "persist").mockResolvedValue(true),
+      ];
+      return () => promises.forEach((promise) => promise.mockRestore());
+    },
+  ],
+});
+
+/** The computer sleeps, and these wait on the phone. */
+const asleep =
+  (...notes: WaitingNote[]) =>
+  async (story: { loaded: Loaded }) => {
+    loomOf(story).is = "asleep";
+    filesOf(story).isGone = true;
+    // As Loom said them the last time.
+    keepPlaces({ databases: [garden, moving], last: moving.id });
+    await keepWaitingNotes(...notes);
+  };
+/** The computer is awake, and these waited until now. */
+const kept =
+  (...notes: WaitingNote[]) =>
+  () =>
+    keepWaitingNotes(...notes);
+/** Loom asks about every note first, until it is sent as something else. */
+const asks =
+  (about: WaitingNote, why: Extract<QuickNoteAnswer, { outcome: "asks" }>["asks"]) =>
+  (story: { loaded: Loaded }) => {
+    const before = JSON.stringify(about.note);
+    loomOf(story).answers = (note) =>
+      JSON.stringify(note) === before ? { outcome: "asks", asks: why } : null;
+  };
+
+/** The box alone: nothing else of Loom, and nothing waits. */
+export const TheBox = meta.story({
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Note" })).toHaveFocus());
+    await expect(canvas.getByRole("heading", { level: 1, name: "Quick note" })).toBeVisible();
+    await expect(canvas.queryByRole("navigation")).toBeNull();
+    await expect(canvas.queryByRole("region")).toBeNull();
+  },
+});
+
+/** With the computer awake it is there in a moment, and nobody hears that it waited. */
+export const Saved = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.type(field, "Ask the landlord");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field).toHaveValue(""));
+    await expect(await canvas.findByText("Saved to today")).toBeVisible();
+    await expect(canvas.queryByText(/^Waiting on/)).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Open" }));
+    await expect(onOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Tuesday, 15 December 2026" }),
+    );
+    // The next words take the place of what was said of the last.
+    await userEvent.type(field, "Milk");
+    await expect(canvas.queryByText("Saved to today")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText("Saved to today")).toBeVisible();
+  },
+});
+
+/** While it sleeps the box is free again at once, and a Task keeps the day that was picked. */
+export const SavedWhileAsleep = meta.story({
+  beforeEach: asleep(),
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: "Task" }));
+    const field = canvas.getByRole("textbox", { name: "Task" });
+    await userEvent.type(field, "Hand over the keys");
+    pasteInto(field, [await gardenPhoto("keys.svg")]);
+    await canvas.findByText("keys.svg");
+    await userEvent.click(canvas.getByRole("button", { name: "Due date: No date" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Tomorrow" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field).toHaveValue(""));
+    const waiting = within(await canvas.findByRole("region", { name: "Waiting on this phone: 1" }));
+    await expect(waiting.getByRole("listitem")).toHaveTextContent("Hand over the keys");
+    await expect(waiting.getByRole("listitem")).toHaveTextContent("for Tasks · 1 photo");
+    await expect(loomOf(story).written).toEqual([]);
+  },
+});
+
+/** From last night and this morning, one with a photo. */
+export const TwoWaiting = meta.story({
+  beforeEach: asleep(meter, keys),
+  play: async ({ canvas }) => {
+    const waiting = within(await canvas.findByRole("region", { name: "Waiting on this phone: 2" }));
+    const [first, second] = waiting.getAllByRole("listitem");
+    await expect(first).toHaveTextContent("The meter reads 4210Yesterday, ");
+    await expect(first).toHaveTextContent("1 photo");
+    await expect(second).toHaveTextContent("for Tasks");
+    await expect(
+      waiting.getByText(/^They are sent the next time Quick note or Loom is open/),
+    ).toBeVisible();
+  },
+});
+
+/** The computer woke up. */
+export const BeingSent = meta.story({
+  beforeEach: [
+    kept(meter, keys),
+    (story) => {
+      // It answers once the story is over, so that the next one gets its turn to send.
+      const { promise, resolve } = Promise.withResolvers<QuickNoteAnswer>();
+      loomOf(story).answers = () => promise;
+      return () => resolve({ outcome: "asks", asks: "database" });
+    },
+  ],
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("region", { name: "Sending from this phone: 2" }),
+    ).toBeVisible();
+  },
+});
+
+/** Each once, as it was saved, in the order they were written. */
+export const Sent = meta.story({
+  beforeEach: kept(keys, meter, cellar),
+  play: async (story) => {
+    const { canvas } = story;
+    await expect(await canvas.findByText("3 saved to Loom")).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole("region")).toBeNull());
+    await expect(loomOf(story).written).toEqual([meter.note, keys.note, cellar.note]);
+    await waitFor(() => expect(filesOf(story).arrived.size).toBe(1));
+  },
+});
+
+/** Its words are in Loom, and its photo isn't yet. */
+export const APhotoOnItsWay = meta.story({
+  beforeEach: [
+    kept(meter),
+    (story) => {
+      filesOf(story).isGone = true;
+    },
+  ],
+  play: async ({ canvas }) => {
+    const waiting = await canvas.findByRole("region", { name: "Waiting on this phone: 1" });
+    await waitFor(() => expect(waiting).toHaveTextContent("still on the way to its Page"));
+    await expect(waiting).toHaveTextContent("The rest is sent the next time");
+    await expect(canvas.getByText("Saved to yesterday")).toBeVisible();
+  },
+});
+
+/** The phone has no room to keep a photo: that is said before anybody relies on it. */
+export const NoRoomForAPhoto = meta.story({
+  beforeEach: [
+    asleep(),
+    () => {
+      const put = IDBObjectStore.prototype.put;
+      const full = spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+        this: IDBObjectStore,
+        value,
+      ) {
+        if (this.name === "files-to-send") throw new DOMException("No room", "QuotaExceededError");
+        return put.call(this, value);
+      });
+      return () => full.mockRestore();
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.type(field, "The gate");
+    pasteInto(field, [await gardenPhoto("gate.svg")]);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "This device has no room to keep gate.svg. Leave Quick note open until Loom has it.",
+    );
+    await expect(localStorage.getItem("loom.quick-note")).not.toContain("gate.svg");
+  },
+});
+
+/** The browser threw the photo away before Loom had it. The words don't go without a word about that. */
+export const ItsPhotoIsGone = meta.story({
+  beforeEach: [
+    kept(meter),
+    async (story) => {
+      await letGoOf(meter.note.files[0]!.id);
+      filesOf(story).stands.set(meter.note.files[0]!.id, "unsent");
+    },
+  ],
+  play: async (story) => {
+    const waiting = within(
+      await story.canvas.findByRole("region", { name: "Waiting on this phone: 1" }),
+    );
+    await expect(
+      await waiting.findByText("meter.jpg is gone from this phone, and Loom doesn't have it."),
+    ).toBeVisible();
+    await expect(loomOf(story).written).toEqual([]);
+  },
+});
+export const SentWithoutIt = meta.story({
+  beforeEach: ItsPhotoIsGone.input.beforeEach,
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: /^Send it without/ }));
+    await expect(await canvas.findByText("Saved to yesterday")).toBeVisible();
+    await expect(loomOf(story).written).toEqual([{ ...meter.note, files: [] }]);
+  },
+});
+
+/** The Database of a Task is gone by now: Loom asks, and the box stays free to write in. */
+export const NeedsAPlace = meta.story({
+  beforeEach: [kept(keys), asks(keys, "database")],
+  play: async ({ canvas }) => {
+    const question = within(
+      await canvas.findByRole("region", { name: "Where does “Hand over the keys” go?" }),
+    );
+    await expect(question.getByText("“Tasks” takes no Tasks any more.")).toBeVisible();
+    // It was for a day, which this one has no place for.
+    await expect(question.getByRole("button", { name: /Jobs before winter/ })).toHaveTextContent(
+      "without its due date",
+    );
+    await expect(question.queryByRole("button", { name: /Moving/ })).toBeNull();
+    await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveFocus();
+  },
+});
+
+export const PickingItsPlace = meta.story({
+  beforeEach: NeedsAPlace.input.beforeEach,
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: /Jobs before winter/ }));
+    await expect(await canvas.findByText("Saved to Jobs before winter")).toBeVisible();
+    await expect(canvas.queryByRole("region")).toBeNull();
+    // It is the same note, of the same time.
+    await expect(loomOf(story).written.at(-1)).toEqual({
+      ...keys.note,
+      task: { databaseId: garden.id, due: null },
+    });
+  },
+});
+
+/** Put off, it waits on, and says how to answer. */
+export const LaterThen = meta.story({
+  beforeEach: NeedsAPlace.input.beforeEach,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Later" }));
+    const waiting = within(await canvas.findByRole("region", { name: "Waiting on this phone: 1" }));
+    await userEvent.click(waiting.getByRole("button", { name: "Pick its place" }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^The note of its day/ }));
+    await expect(await canvas.findByText("Saved to today")).toBeVisible();
+  },
+});
+export const PutOff = meta.story({
+  beforeEach: NeedsAPlace.input.beforeEach,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Later" }));
+    await expect(await canvas.findByRole("button", { name: "Pick its place" })).toBeVisible();
+  },
+});
+
+/** Its Database has no due date any more. */
+export const ItsDueDateIsGone = meta.story({
+  beforeEach: [kept(keys), asks(keys, "due-date")],
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "“Tasks” has no due date any more, and this was due Wednesday, 16 December 2026.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Put it elsewhere" })).toBeVisible();
+  },
+});
+export const LeavingTheDateOut = meta.story({
+  beforeEach: ItsDueDateIsGone.input.beforeEach,
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: "Leave the date out" }));
+    await expect(await canvas.findByText("Saved to Tasks")).toBeVisible();
+    await expect(loomOf(story).written.at(-1)!.task).toEqual({ databaseId: moving.id, due: null });
+  },
+});
+
+/** Nobody has said yet where the daily notes are kept: one answer settles both. */
+export const TheFirstQuestion = meta.story({
+  beforeEach: [
+    kept(meter, cellar),
+    seeded((queryClient) =>
+      queryClient.setQueryData(dailyNotesQuery.queryKey, { databaseId: null, todaysId: null }),
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const question = await canvas.findByRole("region", {
+      name: "Which Project keeps your daily notes?",
+    });
+    await expect(within(question).getByRole("button", { name: "loom-docs" })).toBeVisible();
+    await expect(
+      await canvas.findByRole("region", { name: "Waiting on this phone: 2" }),
+    ).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveFocus();
+  },
+});
+export const AnsweringIt = meta.story({
+  beforeEach: TheFirstQuestion.input.beforeEach,
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: "loom-docs" }));
+    await expect(await canvas.findByText("2 saved to Loom")).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole("region")).toBeNull());
+  },
+});
+
+/** The phone was removed in Settings, or not used for 30 days. The names of Databases are gone from it. */
+export const SignedOut = meta.story({
+  beforeEach: [
+    kept(cellar),
+    (story) => {
+      loomOf(story).is = "signed-out";
+    },
+  ],
+  play: async (story) => {
+    const { canvas } = story;
+    await expect(await canvas.findByText("This phone is signed out")).toBeVisible();
+    await expect(
+      await canvas.findByRole("region", { name: "Waiting on this phone: 1" }),
+    ).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Task" })).toBeNull());
+    await expect(localStorage.getItem("loom.quick-note.places")).toBeNull();
+    // Nor do they come back once Loom is stopped after that, with the page still open.
+    loomOf(story).is = "asleep";
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(canvas.queryByText("This phone is signed out")).toBeNull());
+    await expect(localStorage.getItem("loom.quick-note.places")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Task" })).toBeNull();
+    loomOf(story).is = "signed-out";
+    window.dispatchEvent(new Event("online"));
+    await expect(await canvas.findByText("This phone is signed out")).toBeVisible();
+  },
+});
+
+/** A private window: that is said before anything is written, and what can't be sent stays in the box. */
+export const NothingCanWait = meta.story({
+  beforeEach: [
+    asleep(),
+    (story) => {
+      loomOf(story).answers = () => Promise.reject(new TypeError("Failed to fetch"));
+      const nothing = spyOn(indexedDB, "open").mockImplementation(() => {
+        throw new DOMException("A mutation operation was attempted", "InvalidStateError");
+      });
+      return () => nothing.mockRestore();
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText("Nothing can wait on this phone")).toBeVisible();
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.type(field, "Ask the landlord");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Couldn't save it: Loom can't be reached.",
+    );
+    await expect(field).toHaveValue("Ask the landlord");
+  },
+});
+
+/** The browser doesn't promise to keep them, so it is said while they wait. */
+export const TheBrowserMayRemoveThem = meta.story({
+  beforeEach: [
+    asleep(meter, cellar),
+    () => {
+      spyOn(navigator.storage, "persisted").mockResolvedValue(false);
+    },
+  ],
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("This browser may remove them if the phone runs out of room."),
+    ).toBeVisible();
+  },
+});
+
+/** A newer Loom doesn't take it as this page sends it: it stays, and its words can go on. */
+export const NotTaken = meta.story({
+  beforeEach: [
+    kept(cellar),
+    (story) => {
+      loomOf(story).answers = () =>
+        Promise.reject(new ORPCError("BAD_REQUEST", { message: "Input validation failed" }));
+    },
+  ],
+  play: async ({ canvas }) => {
+    const waiting = within(await canvas.findByRole("region", { name: "Waiting on this phone: 1" }));
+    await expect(await waiting.findByText(/^Loom didn't take it as it is\./)).toBeVisible();
+    await expect(waiting.getByRole("button", { name: /^Try again/ })).toBeVisible();
+  },
+});
+export const BackInTheBox = meta.story({
+  beforeEach: NotTaken.input.beforeEach,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /back in the box$/ }));
+    await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveValue(cellar.note.text);
+    await waitFor(() => expect(canvas.queryByRole("region")).toBeNull());
+  },
+});

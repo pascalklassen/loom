@@ -230,6 +230,17 @@
   border-radius: inherit;
   background-color: var(--card);
 }
+/* Loom is still getting it from a website. The link it takes the place of waits under it. */
+.page-text .picture-on-its-way {
+  display: block;
+  width: min(var(--own-width), 100%);
+  margin-block: 0.75rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--card);
+}
+.page-text a:has(> .link-of-picture) {
+  display: none;
+}
 /* It says what is missing, so it is never narrower than its words need. */
 .page-text figure:has(.picture-gone) {
   width: max(min(var(--own-width), 100% * var(--share)), min(16rem, 100%));

@@ -5,6 +5,7 @@ import {
   imageTypeOf,
   type AttachmentArrival,
   type AttachmentState,
+  type FetchedPicture,
 } from "@loom/contract";
 import type { FileAttrs, PageDoc, PictureAttrs } from "@loom/pages";
 import type { AttachmentServer } from "./attachment-server.ts";
@@ -43,6 +44,10 @@ export class SampleAttachmentServer implements AttachmentServer {
   readonly #parts = new Map<string, Blob>();
   /** As if the connection were lost: nothing arrives. */
   isGone = false;
+  /** The pictures it can fetch from websites, by their address. One can take its time. */
+  readonly websites = new Map<string, FetchedPicture | Promise<FetchedPicture | null>>();
+  /** The addresses it was asked to fetch. */
+  readonly fetched: string[] = [];
 
   states = async (ids: string[]) =>
     ids.map((id) => ({ id, state: this.stands.get(id) ?? ("here" as const) }));
@@ -61,6 +66,11 @@ export class SampleAttachmentServer implements AttachmentServer {
     if (now.size < size) return { have: now.size, here: false };
     this.arrived.set(id, now);
     return { have: size, here: true };
+  };
+
+  fetchPicture = async (address: string): Promise<FetchedPicture | null> => {
+    this.fetched.push(address);
+    return (await this.websites.get(address)) ?? null;
   };
 
   url = (id: string, name: string, options?: { save?: boolean }): string => {

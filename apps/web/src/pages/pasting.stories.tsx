@@ -1,12 +1,15 @@
 import { DOMSerializer } from "@tiptap/pm/model";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import type { SampleAttachmentServer } from "../attachments/attachment-samples.ts";
 import {
   caretIn,
+  paste,
   serverOf,
   textOf,
   writingOn,
   type Canvas,
+  type Copied,
   type Loaded,
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -49,19 +52,6 @@ const lines = (blocks: string) =>
   blocks.split(/(?<=>)(?=<(?:h[1-3]|p|ul|ol|li|pre|table|tr|div|hr|blockquote)\b)/);
 const becomes = (loaded: Loaded, ...blocks: string[]) =>
   waitFor(() => expect(lines(html(loaded))).toEqual(lines(blocks.join(""))));
-
-type Copied = Partial<Record<"text/html" | "text/plain" | "vscode-editor-data", string>>;
-
-/** Pastes at the caret, as the browser does with this on the clipboard. */
-async function paste(canvas: Canvas, copied: Copied): Promise<ClipboardEvent> {
-  const clipboardData = new DataTransfer();
-  for (const [type, data] of Object.entries(copied)) clipboardData.setData(type, data);
-  const event = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
-  const text = await textOf(canvas);
-  text.focus();
-  text.dispatchEvent(event);
-  return event;
-}
 
 /** What copying the selection puts on the clipboard. */
 async function copy(canvas: Canvas): Promise<DataTransfer> {
@@ -309,6 +299,11 @@ export const NothingIsFetched = meta.story({
         shown.remove();
       });
       await expect(askedOf("https://pasted")).toEqual([]);
+      // Loom's server was asked instead, for what the HTML of a website had in the text itself.
+      const { fetched } = loaded.attachments as SampleAttachmentServer;
+      await expect(new Set(fetched)).toEqual(
+        new Set(["img", "picture"].map((name) => `${from}/${name}.png`)),
+      );
       await expect(
         (await textOf(canvas)).querySelector("img, picture, svg image, iframe, video"),
       ).toBeNull();

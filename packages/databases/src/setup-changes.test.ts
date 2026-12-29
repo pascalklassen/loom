@@ -273,7 +273,7 @@ test("what a View shows, in words", () => {
   expect(viewInWords(withProperties(size, state), asked)).toMatchObject({
     order: "By State, in its own order",
   });
-  const board: View = { ...open, layout: "board", by: state.id };
+  const board: View = { ...table, layout: "board", by: state.id };
   expect(viewInWords(plain, board)).toMatchObject({
     layout: "Board, with columns from State",
     shown: "Price, Size, Spec",

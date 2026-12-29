@@ -14,6 +14,8 @@ test.each([
   ],
   ["the same after a backslash", "/\\example.com/a", expect.stringMatching(/example\.com\/a$/)],
   ["this computer at another port", "http://localhost:1/a", "http://localhost:1/a"],
+  ["another website without encryption", "http://example.com/a?b", "http://example.com/a?b"],
+  ["a call", "tel:+4930123456", "tel:+4930123456"],
   ["a mail", "mailto:someone@example.com", "mailto:someone@example.com"],
   ["a sign-in before the host", `${origin}@example.com/`, expect.stringContaining("@example.com")],
   ["what is no address", "https://", "https://"],

@@ -253,6 +253,10 @@ export const AChatOfAProject = meta.story({
       "href",
       `/projects/${ofAProject.projectId}/chats/${ofAProject.id}`,
     );
+    // The way over it is the chat's own.
+    const bar = within(canvas.getByRole("banner"));
+    await expect(bar.getByRole("link", { name: "loom-reimagined" })).toBeVisible();
+    await expect(bar.queryByText("All Projects")).toBeNull();
   },
 });
 

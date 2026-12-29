@@ -9,7 +9,7 @@ import {
 import type { FileAttrs, PageDoc, PictureAttrs } from "@loom/pages";
 import type { AttachmentServer } from "./attachment-server.ts";
 import samplePhoto from "./sample-photo.svg";
-import { useSending } from "./sending.ts";
+import { useSending, type SendingTrouble } from "./sending.ts";
 
 type Block = NonNullable<PageDoc["content"]>[number];
 
@@ -43,17 +43,20 @@ export class SampleAttachmentServer implements AttachmentServer {
   readonly #parts = new Map<string, Blob>();
   /** As if the connection were lost: nothing arrives. */
   isGone = false;
+  /** As if its disk were full. */
+  isFull = false;
 
   states = async (ids: string[]) =>
     ids.map((id) => ({ id, state: this.stands.get(id) ?? ("here" as const) }));
 
   begin = async (id: string, size: number): Promise<AttachmentArrival> => {
-    if (this.isGone) throw new Error("Failed to fetch");
+    if (this.isGone) throw new TypeError("Failed to fetch");
     return { have: this.#parts.get(id)?.size ?? 0, here: size === 0 };
   };
 
   send = async (id: string, size: number, at: number, part: Blob): Promise<AttachmentArrival> => {
-    if (this.isGone) throw new Error("Failed to fetch");
+    if (this.isGone) throw new TypeError("Failed to fetch");
+    if (this.isFull) throw Object.assign(new Error("Internal Server Error"), { status: 500 });
     const before = this.#parts.get(id) ?? new Blob();
     if (at !== before.size) return { have: before.size, here: false };
     const now = new Blob([before, part]);
@@ -71,9 +74,14 @@ export class SampleAttachmentServer implements AttachmentServer {
 }
 
 /** Leaves this device in the middle of sending one: `share` of it has arrived. */
-export function halfSent(number: number, share: number, waits = false): void {
+export function halfSent(
+  number: number,
+  share: number,
+  { waits = false, trouble = null }: { waits?: boolean; trouble?: SendingTrouble | null } = {},
+): void {
   const sent = Math.round(share * 1000);
-  const sending = { url: samplePhoto, file: new Blob(["x".repeat(1000)]), sent, waits };
+  const kept = new Blob(["x".repeat(1000)]);
+  const sending = { url: samplePhoto, file: kept, sent, waits, trouble };
   useSending.setState(({ files }) => ({ files: { ...files, [sampleId(number)]: sending } }));
 }
 

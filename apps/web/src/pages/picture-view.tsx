@@ -15,14 +15,22 @@ import { Textarea } from "@loom/ui/components/textarea";
 import { TextSelection } from "@tiptap/pm/state";
 import { NodeViewWrapper, type Editor, type ReactNodeViewProps } from "@tiptap/react";
 import { CloudOff, ImageOff, X } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
 import { isText, notText } from "../find/drawn-text.ts";
-import { SendingLine } from "./attached-file-view.tsx";
+import { NotSent, SendingLine } from "./attached-file-view.tsx";
 import { AttachmentCorner } from "./attachment-corner.tsx";
 import { missingWords, unsentWords } from "./attachment-words.ts";
 import { grip, grippedIn } from "./block-editing.ts";
 import { addBelow } from "./blocks.ts";
+import { beforeKeeping } from "./unsent.ts";
 import { changeBlock, useAttachedBlock } from "./use-attached-block.ts";
 
 /** How much of the text's width each one takes. */
@@ -30,7 +38,7 @@ const shares: Record<PictureWidth, number> = { small: 1 / 3, medium: 2 / 3, full
 
 export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
   const { id, name, width, height, shown, caption } = node.attrs as PictureAttrs;
-  const { state, url, share } = useAttachment(id, name);
+  const { state, url, share, trouble } = useAttachment(id, name);
   const { editable, held } = useAttachedBlock({ editor, getPos });
   /** The width an edge is dragged to, until it is let go. */
   const [dragged, setDragged] = useState<PictureWidth | null>(null);
@@ -123,7 +131,14 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
             const at = getPos();
             if (at !== undefined) grip(editor.view, { at, by: "caption" });
           }}
-          onChange={(words) => changeBlock({ editor, getPos }, "caption", words)}
+          onChange={(words) => {
+            // As the Page is left, the block is no longer drawn, and has its place in the text alone.
+            const at = () => {
+              const gripped = grippedIn(editor.state);
+              return getPos() ?? (gripped?.by === "caption" ? gripped.at : undefined);
+            };
+            changeBlock({ editor, getPos: at }, "caption", words);
+          }}
           onDone={(by) => {
             const { view } = editor;
             if (view.isDestroyed) return;
@@ -135,6 +150,7 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
           }}
         />
       </figure>
+      {trouble && <NotSent id={id} name={name} trouble={trouble} />}
     </NodeViewWrapper>
   );
 }
@@ -265,6 +281,14 @@ function CaptionField({
     const timer = setTimeout(keep, 400);
     return () => clearTimeout(timer);
   }, [words]);
+  // There is no time for that when the window goes, nor when the Page is left.
+  useLayoutEffect(() => {
+    const over = beforeKeeping(keep);
+    return () => {
+      over();
+      keep();
+    };
+  }, []);
   return (
     <Textarea
       ref={field}

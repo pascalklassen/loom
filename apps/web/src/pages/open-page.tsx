@@ -4,11 +4,12 @@
 // has its rows in the text's place, and a row its Properties under the title.
 
 import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
-import type { PageSync, StoppedBecause } from "@loom/pages";
+import type { PageSync, StoppedBecause, Unsent } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useBackups } from "../backups/backups-query.ts";
 import { DatabaseRows } from "../databases/database-rows.tsx";
 import { MakeItADatabase } from "../databases/make-it-a-database.tsx";
 import { RowProperties, usePropertiesKnown } from "../databases/row-properties.tsx";
@@ -61,15 +62,28 @@ export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
 
 /** A Page that isn't in Loom any more. What was typed in it and not sent still knows its name. */
 function GonePage({ pageId }: { pageId: string }) {
-  const called = useUnsent(
-    ({ undelivered }) => Object.values(undelivered).find((kept) => kept.pageId === pageId)?.called,
+  const kept = useUnsent(({ undelivered }) =>
+    Object.values(undelivered).find((each) => each.pageId === pageId),
   );
-  if (called === undefined) return <Gone note="This Page is no longer in Loom." />;
+  const restoredAt = useBackups()?.restoredAt ?? null;
+  if (!kept) return <Gone note={noLongerHere} />;
   return (
-    <Gone title={pageTitle({ title: called })} note="This Page was deleted for good.">
+    <Gone title={pageTitle({ title: kept.called })} note={whyGone(kept.unsent, restoredAt)}>
       <UnsentWords pageId={pageId} />
     </Gone>
   );
+}
+
+const noLongerHere = "This Page is no longer in Loom.";
+
+/** Why it isn't here, by when Loom last went back to a backup: before it was written on, or since. */
+function whyGone(unsent: Unsent, restoredAt: number | null): string {
+  if (unsent.restoredAt === restoredAt || restoredAt === null) {
+    return "This Page was deleted for good.";
+  }
+  // An older build didn't say.
+  if (unsent.restoredAt === undefined) return noLongerHere;
+  return "Loom has gone back to a backup since, and no longer has this Page.";
 }
 
 /** The Page, and once its history is open that beside it, or an old Version over it. */
@@ -243,7 +257,6 @@ function isEmpty({ doc }: PageSnapshot): boolean {
 
 const whyStopped: Record<StoppedBecause, string> = {
   outdated: "A newer Loom wrote on this Page. Reload to go on.",
-  refused:
-    "Loom couldn't keep the last words you typed here. Copy them if you need them, then reload.",
-  gone: "This Page was deleted for good, so what you typed last wasn't sent.",
+  refused: "Loom couldn't keep what you changed here last. Copy the words you need, then reload.",
+  gone: "This Page was deleted for good, so what you changed last wasn't sent.",
 };

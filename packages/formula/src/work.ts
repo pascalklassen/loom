@@ -29,8 +29,12 @@ export interface Source {
 /** What one part of a formula gives for a Page. */
 export type Run = (work: Work, page: string) => Value;
 
-/** What a formula reads and makes for one Page at most, so that none runs on and on. */
+/**
+ * What a formula reads and makes for one Page at most, all the formulas it goes
+ * through included, so that none runs on and on.
+ */
 const most = 5_000_000;
+/** Never a value on its way: a function such as IFERROR would take it for one it can replace. */
 class TooMuch extends Error {}
 
 export class Work {
@@ -38,7 +42,7 @@ export class Work {
   readonly today: number;
   #left = most;
   /** Every formula's value for every Page is worked out once, however many read it. */
-  readonly #known = new Map<Run, Map<string, Value>>();
+  readonly #known = new Map<Run, Map<string, Value | TooMuch>>();
 
   constructor(source: Source) {
     const today = dayFrom(source.today);
@@ -53,25 +57,34 @@ export class Work {
     if (this.#left < 0) throw new TooMuch();
   }
 
-  formula(run: Run, page: string): Value {
-    let known = this.#known.get(run);
-    if (!known) this.#known.set(run, (known = new Map()));
-    const before = known.get(page);
-    if (before !== undefined) return before;
-    // Each has as much to spend, whoever asks first.
-    const left = this.#left;
+  /** What someone asks for, with all there is to spend. */
+  whole(run: Run, page: string): Value {
     this.#left = most;
-    let value: Value;
     try {
-      value = run(this, page);
+      return this.formula(run, page);
     } catch (error) {
       if (!(error instanceof TooMuch)) throw error;
-      value = failures.tooMuch;
-    } finally {
-      this.#left = left;
+      // Only for the one asked: those it reads may well work by themselves.
+      this.#of(run).set(page, error);
+      return failures.tooMuch;
     }
+  }
+
+  /** What another formula reads, out of what is left to that one. */
+  formula(run: Run, page: string): Value {
+    const known = this.#of(run);
+    const before = known.get(page);
+    if (before instanceof TooMuch) throw before;
+    if (before !== undefined) return before;
+    const value = run(this, page);
     known.set(page, value);
     return value;
+  }
+
+  #of(run: Run) {
+    let known = this.#known.get(run);
+    if (!known) this.#known.set(run, (known = new Map()));
+    return known;
   }
 }
 

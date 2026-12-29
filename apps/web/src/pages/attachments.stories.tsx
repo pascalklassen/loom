@@ -1,5 +1,6 @@
 import { maxAttachmentBytes } from "@loom/contract";
 import type { PageDoc, PictureAttrs } from "@loom/pages";
+import type { AnyRouter } from "@tanstack/react-router";
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
 import {
   caretIn,
@@ -22,7 +23,16 @@ import {
 import { useSending } from "../attachments/sending.ts";
 import { showPassage } from "../palette/passage-to-show.ts";
 import { useConnection } from "../rpc/connection.ts";
-import { docOf, heading, line, longText, pageIds, samplePage } from "./page-samples.ts";
+import {
+  docOf,
+  heading,
+  line,
+  longText,
+  pageIds,
+  samplePage,
+  type SamplePageServers,
+} from "./page-samples.ts";
+import { startSendingKept } from "./unsent.ts";
 import { step } from "../shell/trail.ts";
 
 // Pictures and files in a Page: how each looks in every state, how one gets there, and
@@ -169,6 +179,55 @@ export const EscLeavesTheCaption = meta.story({
       "Along well the fence:",
       "picture beans.jpg 1600×1200 full: Runner beans",
     );
+  },
+});
+
+/** Opens the caption's field and types over what is there, without a pause after it. */
+async function typeACaption(canvas: Canvas, user: User, words: string) {
+  await pictures(canvas, 1);
+  await user.click(canvas.getByRole("button", { name: beans, description: /caption/ }));
+  const field = await canvas.findByRole("textbox", { name: "Caption" });
+  await waitFor(() => expect(field).toHaveFocus());
+  await fireEvent.change(field, { target: { value: words } });
+}
+
+/** Back, by its keys, right after the last letter of a caption: the Page has all of it. */
+export const LeftWhileWritingACaption = meta.story({
+  ...pageWith(captioned),
+  play: async ({ canvas, loaded, userEvent, ...context }) => {
+    const { tanstackRouter } = context as unknown as { tanstackRouter: AnyRouter };
+    await typeACaption(canvas, userEvent, "Runner beans, in July");
+    await tanstackRouter.navigate({ to: "/settings" });
+    await expect(await canvas.findByRole("heading", { level: 1 })).toHaveTextContent("Settings");
+    await becomes(
+      loaded,
+      "Along the fence:",
+      "picture beans.jpg 1600×1200 medium: Runner beans, in July",
+      "They were done by August.",
+    );
+  },
+});
+
+/** A reload right after the last letter of a caption, without a connection: this device keeps all of it. */
+export const ReloadedWhileWritingACaption = meta.story({
+  ...pageWith(captioned),
+  beforeEach: [
+    pageWith(captioned).beforeEach,
+    ({ loaded }: { loaded: Loaded }) =>
+      startSendingKept((loaded.pageServers as SamplePageServers).of, () => {}),
+    // What it leaves unsent is sent as it ends.
+    ({ loaded }: { loaded: Loaded }) =>
+      () => {
+        serverOf(loaded, page.id).reachable = true;
+      },
+  ],
+  play: async ({ canvas, loaded, userEvent }) => {
+    await pictures(canvas, 1);
+    serverOf(loaded, page.id).reachable = false;
+    await typeACaption(canvas, userEvent, "Runner beans, before a reload");
+    window.dispatchEvent(new Event("pagehide"));
+    // At once, as the window is gone by then.
+    await expect(Object.values(localStorage).join()).toContain("Runner beans, before a reload");
   },
 });
 

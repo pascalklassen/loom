@@ -219,23 +219,42 @@ export function sendKept(
   }
 }
 
+/** What a field holds back for a moment, handed to its Page before that is kept. */
+const heldBack = new Set<() => void>();
+/** `handIn` is called when the window may be about to go. What it returns ends that. */
+export function beforeKeeping(handIn: () => void): () => void {
+  heldBack.add(handIn);
+  return () => heldBack.delete(handIn);
+}
+
 function keepAll(): void {
+  for (const handIn of heldBack) handIn();
   for (const copy of copies) copy.keep();
 }
 
-/** From now on nothing that is typed here stays unsent: not in this tab, nor in one that goes. */
+/**
+ * From now on nothing that is typed here stays unsent: not in this tab, nor in one that
+ * goes. What it returns ends that, which only a story does.
+ */
 export function startSendingKept(
   serverOf: (pageId: string) => PageServer,
   refused: (words: Undelivered) => void,
-): void {
+): () => void {
   sendKept(serverOf, refused);
+  const over = new AbortController();
+  const { signal } = over;
   // What another tab keeps or lets go of.
-  window.addEventListener("storage", ({ key: entry, newValue }) => {
-    if (!entry?.startsWith(prefix)) return;
-    if (newValue !== null) return sendOnceFree(entry, serverOf, refused);
-    const { [entry]: _removed, ...undelivered } = useUnsent.getState().undelivered;
-    useUnsent.setState({ undelivered });
-  });
-  window.addEventListener("pagehide", keepAll);
-  document.addEventListener("visibilitychange", keepAll);
+  window.addEventListener(
+    "storage",
+    ({ key: entry, newValue }) => {
+      if (!entry?.startsWith(prefix)) return;
+      if (newValue !== null) return sendOnceFree(entry, serverOf, refused);
+      const { [entry]: _removed, ...undelivered } = useUnsent.getState().undelivered;
+      useUnsent.setState({ undelivered });
+    },
+    { signal },
+  );
+  window.addEventListener("pagehide", keepAll, { signal });
+  document.addEventListener("visibilitychange", keepAll, { signal });
+  return () => over.abort();
 }

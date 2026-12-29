@@ -324,6 +324,10 @@ message box, in `text-chat` (15 px at 1.6).
   bar: what goes with the message at its start, Send at its end. Send and Stop
   are round (`size="send"`) and share one place; Stop moves beside Send once
   there are words to send.
+- Send empties the box, and what is written from then on is the next message: it
+  stays there, after the words of one that failed, or goes on to the chat that
+  started, with the caret. New Workspace and the commit box do the same.
+  Who has gone elsewhere meanwhile, or closed the dialog, isn't pulled back.
 - What Ask Claude attaches is a chip like any other, and can be removed. It is
   attached once, on opening; the next time, what shows then takes its place.
 - Following a chat down stops when the person scrolls up or folds something

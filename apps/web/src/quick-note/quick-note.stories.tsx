@@ -537,10 +537,10 @@ export const FromSearch = meta.story({
 });
 
 /** What another window keeps of the note both of them have; `heard` once this one was told. */
-function writtenElsewhere(words: string, heard = true): void {
+function writtenElsewhere(text: string, heard = true): void {
   const key = "loom.quick-note";
   const kept = JSON.parse(localStorage.getItem(key)!) as object;
-  localStorage.setItem(key, JSON.stringify({ ...kept, words }));
+  localStorage.setItem(key, JSON.stringify({ ...kept, words: text }));
   if (heard) dispatchEvent(new StorageEvent("storage", { key }));
 }
 

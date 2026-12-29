@@ -192,7 +192,7 @@ export const AQuickNoteComesMeanwhile = meta.story({
     await userEvent.keyboard("Eggs");
     const lines = ["14:07 And the bike cellar", "Milk", "14:09 Who has the spare key?", "Eggs"];
     await waitFor(() => expect(server.text.split("\n").slice(-4)).toEqual(lines));
-    await expect([...text.children].slice(-4).map((line) => line.textContent)).toEqual(lines);
+    await expect([...text.children].slice(-4).map(({ textContent }) => textContent)).toEqual(lines);
   },
 });
 

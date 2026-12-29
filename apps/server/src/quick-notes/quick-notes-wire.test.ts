@@ -288,31 +288,30 @@ async function openBox() {
   void (async () => {
     for await (const { data } of events) box.shows = data;
   })().catch(() => {});
-  return {
-    offers: (now: object) => vi.waitFor(() => expect(box.shows).toMatchObject(now)),
-  };
+  return box;
 }
 
 test("a box that stays open hears of each Database for Tasks as it comes, changes and goes", async () => {
   const { client } = loom;
   const box = await openBox();
-  await box.offers({ databases: [], last: null });
+  const offers = (now: object) => vi.waitFor(() => expect(box.shows).toMatchObject(now));
+  await offers({ databases: [], last: null });
   // In another window the first one is made; it takes Tasks once it has a Status.
   const tasks = await taskDatabase("Tasks");
-  await box.offers({ databases: [{ id: tasks.id, projectName: "Moving" }], last: null });
+  await offers({ databases: [{ id: tasks.id, projectName: "Moving" }], last: null });
   await client.page.update({ pageId: tasks.id, client: "a window", nth: 1, title: "To do" });
-  await box.offers({ databases: [{ title: "To do" }] });
+  await offers({ databases: [{ title: "To do" }] });
 
   const { id: other } = await client.project.add({ name: "Garden" });
   const jobs = await taskDatabase("Jobs", other);
   await written(note("Prune", { task: { databaseId: jobs.id, due: null } }));
-  await box.offers({ databases: [{ id: jobs.id }, { id: tasks.id }], last: jobs.id });
+  await offers({ databases: [{ id: jobs.id }, { id: tasks.id }], last: jobs.id });
   await client.page.remove({ pageId: jobs.id });
-  await box.offers({ databases: [{ id: tasks.id }], last: null });
+  await offers({ databases: [{ id: tasks.id }], last: null });
   await client.trash.restore({ id: jobs.id });
-  await box.offers({ databases: [{ id: jobs.id }, { id: tasks.id }], last: jobs.id });
+  await offers({ databases: [{ id: jobs.id }, { id: tasks.id }], last: jobs.id });
   await client.database.removeProperty({ databaseId: tasks.id, propertyId: tasks.status.id });
-  await box.offers({ databases: [{ id: jobs.id }] });
+  await offers({ databases: [{ id: jobs.id }] });
 });
 
 test("the box offers every Database whose rows are Tasks, and which got the last one", async () => {

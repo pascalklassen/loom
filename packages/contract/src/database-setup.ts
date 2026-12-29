@@ -223,6 +223,12 @@ export const databaseSetup = z.object({
   properties: z.array(property),
   /** At least one. */
   views: z.array(view),
+  /**
+   * The Date that says when its Tasks are due, by the mark the person put on it. It may
+   * be in the Trash or of another type by now: `dueDateOf` (`@loom/databases`) says
+   * whether it counts.
+   */
+  dueDate: propertyId.optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -254,7 +260,10 @@ const viewSetting = <Field extends keyof ViewSettings>(field: Field) =>
  * windows that change different ones don't disturb each other.
  */
 export const setupEdit = z.discriminatedUnion("of", [
-  setting("database", "there", databaseSetup.nullable()),
+  z.discriminatedUnion("field", [
+    setting("database", "there", databaseSetup.nullable()),
+    setting("database", "dueDate", propertyId.nullable()),
+  ]),
   z.discriminatedUnion("field", [
     setting("property", "there", property.nullable()).extend({
       /** What it starts with: what the rows hold for this other one as it is made. */

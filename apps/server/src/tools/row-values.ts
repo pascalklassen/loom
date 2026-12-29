@@ -22,6 +22,7 @@ import {
 } from "@loom/contract";
 import {
   asLine,
+  dueDateOf,
   fits,
   fittingValue,
   hasOptions,
@@ -197,9 +198,18 @@ export function rowsWhere(
     });
 }
 
+/** The Date of this name, to be the due date. */
+export function dueDateNamed(properties: readonly Property[], name: string): Property {
+  const property = propertyNamed(properties, name);
+  if (property.type === "date") return property;
+  throw new ToolRefusal(
+    `Only a Date can be the due date, and this Property is a ${typeNames[property.type]}:\n${asContent(property.name)}`,
+  );
+}
+
 /** A new Database with these Properties, as an agent names them. */
 export function setupGiven(
-  properties: readonly GivenProperty[],
+  { properties, dueDate }: { properties: readonly GivenProperty[]; dueDate?: string | undefined },
   { sight, databases }: { sight: Sight; databases: Databases },
 ): DatabaseSetup {
   const made: Property[] = [];
@@ -211,7 +221,10 @@ export function setupGiven(
     made.push(newProperty(property, index, randomUUID));
   }
   // With the ids they have, which their Formulas name.
-  return newSetup(made, randomUUID);
+  const setup = newSetup(made, randomUUID, { dueDate });
+  // Refuses the name of what can't be one.
+  if (dueDate !== undefined) dueDateNamed(setup.properties, dueDate);
+  return setup;
 }
 
 /** A new Property as an agent asks for it, beside those that are there. */
@@ -324,6 +337,7 @@ export function propertiesForAgent(
   worked: Pick<WorkedOut<DatabaseSetup>, "setup" | "formulas" | "namesUnseen">,
   seen: readonly Page[],
 ): string {
+  const dueDate = dueDateOf(worked.setup)?.id;
   const each = propertiesOf(worked.setup).map((property) => {
     const { id, name, type, linksTo, single, look, decimals } = property;
     const about: string[] = [typeNames[type]];
@@ -340,6 +354,7 @@ export function propertiesForAgent(
       about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
     }
     if (single) about.push("one at most");
+    if (property.id === dueDate) about.push("the due date");
     if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
     if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
     return `${name} (${about.join("; ")})`;

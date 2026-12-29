@@ -7,6 +7,7 @@
 import { z } from "zod";
 import {
   databaseSetup,
+  day,
   formulaLine,
   maxOptionName,
   maxPropertyName,
@@ -55,6 +56,37 @@ export const databaseListed = z.object({
   properties: databaseSetup.shape.properties,
 });
 export type DatabaseListed = z.infer<typeof databaseListed>;
+
+/** A Task, as far as the list of open ones goes by it. What it is called and where it is are in `page.list`. */
+export const listedTask = z.object({
+  /** Its row. */
+  page: pageId,
+  databaseId: pageId,
+  status: option.shape.id,
+  /** When it is due; null without a day, and in a Database without a due date. */
+  due: day.nullable(),
+});
+export type ListedTask = z.infer<typeof listedTask>;
+
+/** The open Tasks of every Database, in no order: what isn't in the Trash, a closed Workspace, or done. */
+export const openTasks = z.object({
+  /** The Status of each Database that has one: what its Tasks can be, and what counts as done. */
+  statuses: z.array(z.object({ databaseId: pageId, status: property })),
+  tasks: z.array(listedTask),
+});
+export type OpenTasks = z.infer<typeof openTasks>;
+
+/**
+ * What changed: all of `statuses` when any of it did, each Task that is another now, and
+ * the Pages that are gone from the list. One that was just done comes among `tasks` with
+ * its new status, so that whoever has it on the screen can leave it there.
+ */
+export const openTasksDelta = z.object({
+  statuses: openTasks.shape.statuses.optional(),
+  tasks: z.array(listedTask),
+  gone: z.array(pageId),
+});
+export type OpenTasksDelta = z.infer<typeof openTasksDelta>;
 
 /** How many rows one call sets values in. */
 export const rowsAtOnce = 1000;
@@ -159,6 +191,17 @@ export const databaseContract = defineContract({
       }),
     )
     .output(did),
+  /**
+   * Marks a Date as the one that says when the Database's Tasks are due, in place of any
+   * other; with null none is.
+   */
+  setDueDate: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, propertyId: propertyId.nullable() }))
+    .output(did),
+  /** The open Tasks of every Database, kept live. */
+  openTasks: procedure({ permission: "read", callers: ["person"] }).output(
+    liveOutput(openTasks, openTasksDelta),
+  ),
   /**
    * Gives a Property another type. Its values become that where they fit, and a Choice,
    * Tags or a Status gets a value for each different one. While more values don't fit

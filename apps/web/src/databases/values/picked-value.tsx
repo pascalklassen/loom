@@ -58,10 +58,13 @@ export function PickedValue(props: ValueProps) {
           <Options
             {...props}
             close={close}
-            toSetup={() => {
-              close();
-              props.setUp(at);
-            }}
+            toSetup={
+              props.setUp &&
+              (() => {
+                close();
+                props.setUp?.(at);
+              })
+            }
           />
         </Panel>
       )}
@@ -81,7 +84,7 @@ function Options({
   keep,
   close,
   toSetup,
-}: ValueProps & { close: () => void; toSetup: () => void }) {
+}: ValueProps & { close: () => void; toSetup: (() => void) | undefined }) {
   const queryClient = useQueryClient();
   const isTags = property.type === "tags";
   const tags = listIn(value).filter((id) => optionOf(property, id));
@@ -113,21 +116,25 @@ function Options({
         picked: [value].flat().includes(option.id),
         run: () => pick(option.id),
       }));
-    const setup: PickLine = {
-      id: "setup",
-      apart: true,
-      show: (
-        <>
-          <Settings2 aria-hidden />
-          {property.type === "status" ? "Edit statuses" : "Edit values"}
-        </>
-      ),
-      run: toSetup,
-    };
+    const setup: PickLine[] = toSetup
+      ? [
+          {
+            id: "setup",
+            apart: true,
+            show: (
+              <>
+                <Settings2 aria-hidden />
+                {property.type === "status" ? "Edit statuses" : "Edit values"}
+              </>
+            ),
+            run: toSetup,
+          },
+        ]
+      : [];
     if (words !== "") {
       if (property.type === "status" && options.length === 0) {
         const none = "There is no such status.";
-        return [{ id: "nothing", disabled: true, show: none, run: () => {} }, setup];
+        return [{ id: "nothing", disabled: true, show: none, run: () => {} }, ...setup];
       }
       if (property.type === "status" || optionNamed(property, words)) return options;
       const making: PickLine = {
@@ -150,7 +157,7 @@ function Options({
         close();
       },
     };
-    return [...options, ...(property.type === "choice" && value !== null ? [none] : []), setup];
+    return [...options, ...(property.type === "choice" && value !== null ? [none] : []), ...setup];
   };
   return (
     <PickList

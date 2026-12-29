@@ -581,7 +581,7 @@ export class Pages {
       let setup: DatabaseSetup | null | undefined;
       if (edit.type === "made") setup = edit.content?.setup;
       else if (edit.type !== "setup") continue;
-      else if (edit.of === "database") setup = edit.to;
+      else if (edit.of === "database") setup = edit.field === "there" ? edit.to : null;
       else if (edit.of === "property" && edit.id === propertyId) {
         if (edit.field === "name") return edit.to;
         if (edit.field === "there") return (edit.to ?? edit.before)?.name ?? "";
@@ -1395,14 +1395,15 @@ export class Pages {
         break;
       }
       case "setup":
-        if (edit.of === "database" && !isEmpty(this.#docOf(row))) throw noTextInDatabase();
+        if (makesDatabase(edit) && !isEmpty(this.#docOf(row))) throw noTextInDatabase();
+        // Its rows hold something else with it, and their Versions are from before that.
         if (comesOrGoes(edit)) {
           for (const id of pagesWithValue(tx, edit.id)) {
             this.#history.keepNewest(tx, this.#asKept(this.#row(id)));
           }
         }
         kept = changeSetup(tx, pageId, edit, { by: by.by, at: page.updatedAt, turn: by.turn });
-        if (edit.of === "database") page.database = edit.to !== null;
+        if (makesDatabase(edit)) page.database = edit.to !== null;
         break;
     }
     tx.run(
@@ -1655,7 +1656,11 @@ export const comesOrGoes = (edit: Edit | PageEdit): edit is SetupEdit & { of: "p
 
 /** Whether the lists of Pages show something else after it. */
 const showsInLists = ({ type, ...edit }: PageEdit): boolean =>
-  type === "setup" ? "of" in edit && edit.of === "database" : type !== "steps" && type !== "value";
+  type === "setup" ? "of" in edit && makesDatabase(edit) : type !== "steps" && type !== "value";
+
+/** Whether it is about a Page being a Database at all. */
+const makesDatabase = ({ of, field }: Pick<SetupChange, "of" | "field">): boolean =>
+  of === "database" && field === "there";
 
 type ComesBack = Extract<SetupChange, { field: "there"; of: "property" | "option" | "view" }>;
 /** Something that an Undo brought back into a Database, and what it is called there. */

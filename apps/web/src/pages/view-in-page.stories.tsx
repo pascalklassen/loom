@@ -438,6 +438,7 @@ export const ItsMenu = meta.story({
     await expect(names).toEqual([
       "Properties",
       expect.stringMatching(/^Layout/),
+      "Due date",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),
       "Remove from this Page",

@@ -18,7 +18,7 @@ import { CloudOff, ImageOff, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
 import { isText, notText } from "../find/drawn-text.ts";
-import { SendingLine } from "./attached-file-view.tsx";
+import { NotSent, SendingLine } from "./attached-file-view.tsx";
 import { AttachmentCorner } from "./attachment-corner.tsx";
 import { missingWords, unsentWords } from "./attachment-words.ts";
 import { grip, grippedIn } from "./block-editing.ts";
@@ -30,7 +30,7 @@ const shares: Record<PictureWidth, number> = { small: 1 / 3, medium: 2 / 3, full
 
 export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
   const { id, name, width, height, shown, caption } = node.attrs as PictureAttrs;
-  const { state, url, share } = useAttachment(id, name);
+  const { state, url, share, trouble } = useAttachment(id, name);
   const { editable, held } = useAttachedBlock({ editor, getPos });
   /** The width an edge is dragged to, until it is let go. */
   const [dragged, setDragged] = useState<PictureWidth | null>(null);
@@ -135,6 +135,7 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
           }}
         />
       </figure>
+      {trouble && <NotSent id={id} name={name} trouble={trouble} />}
     </NodeViewWrapper>
   );
 }

@@ -433,7 +433,8 @@ no Save button and nothing that says "saved".
   browser, anything else is saved.
 - Both stand in the text as soon as they are added. A line shows how far one is
   sent once that takes over a second, and what waits for a connection says "Not
-  sent yet". One that is gone names itself: "kitchen.jpg is missing. No backup
+  sent yet". What Loom or this device refuses has a line under it, "Not sent", with
+  "Try again". One that is gone names itself: "kitchen.jpg is missing. No backup
   has it."
 - When marked, they get a line in ink around them instead of the fill. "…" in
   their corner opens their menu under touch and from the keyboard.

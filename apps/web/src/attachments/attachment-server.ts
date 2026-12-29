@@ -15,7 +15,10 @@ export interface AttachmentServer {
   states: (ids: string[]) => Promise<{ id: string; state: AttachmentState }[]>;
   /** Says how much of one is there already. */
   begin: (id: string, size: number) => Promise<AttachmentArrival>;
-  /** Sends the bytes from `at` on. The answer says from where to go on. */
+  /**
+   * Sends the bytes from `at` on. The answer says from where to go on. An error with a
+   * `status` is the server's own; any other means that it wasn't reached.
+   */
   send: (id: string, size: number, at: number, part: Blob) => Promise<AttachmentArrival>;
   /** Where one is shown from, or saved from. */
   url: (id: string, name: string, options?: { save?: boolean }) => string;
@@ -30,7 +33,9 @@ const loomAttachments: AttachmentServer = {
       body: part,
     });
     // 409: it has another number of them, and says how many.
-    if (!response.ok && response.status !== 409) throw new Error(await response.text());
+    if (!response.ok && response.status !== 409) {
+      throw Object.assign(new Error(await response.text()), { status: response.status });
+    }
     return attachmentArrival.parse(await response.json());
   },
   url: attachmentUrl,

@@ -43,6 +43,9 @@ export class AttachmentError extends Error {
   }
 }
 
+/** The connection was lost in the middle of a part. What came of it stays, and it goes on from there. */
+export class CutOffError extends Error {}
+
 export interface AttachmentsOptions {
   db: Database;
   /** The folder they lie in. */
@@ -346,7 +349,7 @@ async function* flowing(bytes: AsyncIterable<Uint8Array>): AsyncIterable<Uint8Ar
   for (;;) {
     let timer: NodeJS.Timeout | undefined;
     const stalled = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("The rest never came")), stalledMs);
+      timer = setTimeout(() => reject(new CutOffError("The rest never came")), stalledMs);
     });
     let next: IteratorResult<Uint8Array>;
     try {

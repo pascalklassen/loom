@@ -966,6 +966,7 @@ export class Pages {
         viewNameOf: (id) => this.#nameOf({ of: "view", id }),
         views: () => setupOf(this.#db, pageId)?.views ?? [],
         properties: () => setupOf(this.#db, pageId)?.properties ?? [],
+        hasTemplates: () => this.#rows("parent_id = ? AND template = id", pageId).length > 0,
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, first, ours, optionId),
       } satisfies AboutPage;
       const since = this.#history.since(this.#readableRow(pageId), first, isOurs);

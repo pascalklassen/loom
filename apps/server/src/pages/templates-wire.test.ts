@@ -524,6 +524,91 @@ test("an empty Page is filled from a Template, and keeps its title and what it h
   expect((await DatabaseWindow.open(loom, page.id)).names).toEqual(["Shop"]);
 });
 
+/** A Page that became a Database from a Template, and the way back. */
+async function becameDatabase() {
+  const { client } = loom;
+  const lists = await create({ ...directly(), title: "List", database: true, template: true });
+  const shop = await add(lists, "Shop", "choice");
+  const market = await option(lists, shop.id, "Market");
+  const price = await add(lists, "Price", "number");
+  await client.database.addProperty({
+    databaseId: lists.id,
+    name: "Twice",
+    type: "formula",
+    formula: `{property:${price.id}}*2`,
+  });
+  const [view] = (await setupOf(lists)).views;
+  await client.database.changeView({
+    databaseId: lists.id,
+    viewId: view!.id,
+    layout: "board",
+    by: shop.id,
+    filters: [{ property: shop.id, test: "is", value: market }],
+  });
+  await create({ ...within(lists), title: "Bread", values: { [shop.id]: market } });
+  const page = await create({ ...directly(), title: "Weekend" });
+  const { changes } = await client.page.startFrom({ pageId: page.id, template: lists.id });
+  return { page, undo: () => client.database.takeBack({ changes }) };
+}
+const stays = (page: Page) => [{ page: page.id, left: [{ what: "database" }] }];
+
+describe("a Page that became a Database from a Template", () => {
+  test("is an empty Page again after Undo, with the Pages that came along", async () => {
+    const { page, undo } = await becameDatabase();
+    expect(await pageOf(page.id)).toMatchObject({ database: true });
+    expect(await undo()).toMatchObject({ left: [] });
+    expect(await pageOf(page.id)).toMatchObject({ title: "Weekend", database: false });
+    expect((await inside(page)).map(({ title }) => title)).toEqual(["Bread"]);
+    await write(page, "Nothing planned.");
+  });
+
+  test("stays one, whole, once anyone set it up further or gave a row a value", async () => {
+    const { client } = loom;
+    const renamed = await becameDatabase();
+    const [shop, price] = (await setupOf(renamed.page)).properties;
+    await client.database.changeProperty({
+      databaseId: renamed.page.id,
+      propertyId: shop!.id,
+      name: "Where",
+    });
+    expect((await renamed.undo()).left).toEqual(stays(renamed.page));
+    expect(await propertyNames(renamed.page)).toEqual(["Where", "Price", "Twice"]);
+    expect(price!.name).toBe("Price");
+
+    const filled = await becameDatabase();
+    const [bread] = await inside(filled.page);
+    await fill(bread!, { [(await setupOf(filled.page)).properties[1]!.id]: 3 });
+    expect((await filled.undo()).left).toEqual(stays(filled.page));
+    expect(await holds(bread!)).toMatchObject({ Price: 3 });
+
+    const more = await becameDatabase();
+    await newTemplate(more.page, "Loaf");
+    expect((await more.undo()).left).toEqual(stays(more.page));
+    expect(await propertyNames(more.page)).toEqual(["Shop", "Price", "Twice"]);
+  });
+
+  test("stays one where a Formula elsewhere reads it by now", async () => {
+    const { page, undo } = await becameDatabase();
+    const { client } = loom;
+    const price = (await setupOf(page)).properties[1]!;
+    const trips = await newDatabase("Trips");
+    const buys = await add(trips, "Buys", "pages");
+    await client.database.changeProperty({
+      databaseId: trips.id,
+      propertyId: buys.id,
+      linksTo: page.id,
+    });
+    await client.database.addProperty({
+      databaseId: trips.id,
+      name: "Total",
+      type: "formula",
+      formula: `SUM({property:${buys.id}}.{property:${price.id}})`,
+    });
+    expect((await undo()).left).toEqual(stays(page));
+    expect(await propertyNames(page)).toEqual(["Shop", "Price", "Twice"]);
+  });
+});
+
 test("a copied Database's Formulas read its own Properties, and one that broke stays so", async () => {
   const { client } = loom;
   const costs = await create({ ...directly(), title: "Costs", database: true, template: true });

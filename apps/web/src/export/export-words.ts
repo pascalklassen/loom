@@ -27,4 +27,8 @@ export const howFar = ({ pages: { done, all }, size }: ExportStatus): string =>
 export const howMuch = ({ pages: { all }, size }: ExportStatus): string =>
   `${counted(all, "Page")}, ${sizeInWords(size)}`;
 
+/** "3 pictures and files are missing from Loom." */
+export const whatIsMissing = (missing: number): string =>
+  `${missing === 1 ? "A picture or file is" : `${missing} pictures and files are`} missing from Loom.`;
+
 export const zipName = ({ name }: ExportStatus): string => `${name}.zip`;

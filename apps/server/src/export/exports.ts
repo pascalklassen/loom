@@ -7,7 +7,7 @@
 // removed again. A browser gets a zip file, made while it fetches it.
 
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, rm } from "node:fs/promises";
+import { lstat, mkdir, realpath, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import {
@@ -25,7 +25,7 @@ import {
 } from "@loom/contract";
 import type { FileLinkIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
-import { moveFile, writeUnfinished } from "../atomic-file.ts";
+import { moveFinished, writeUnfinished } from "../atomic-file.ts";
 import type { Attachments } from "../attachments/attachments.ts";
 import { inWords } from "../backups/backup-error.ts";
 import { folderAt } from "../backups/backups.ts";
@@ -149,7 +149,9 @@ export class Exports {
 
   async #folderAt(input: string): Promise<string> {
     const folder = await folderAt(input);
-    if (isInsideOrSame(this.#options.dataDir, folder)) {
+    // Whatever links lead there.
+    const [own, meant] = await Promise.all([realpath(this.#options.dataDir), realpath(folder)]);
+    if (isInsideOrSame(own, meant)) {
       throw new ExportError("invalid", "That is Loom's own folder. Pick another one.");
     }
     return folder;
@@ -205,18 +207,16 @@ export class Exports {
         withFiles.has(link.to.projectId) ? this.#fileNow(page, link) : null,
       signal: stopping.signal,
       told: {
-        pageDone: () => {
-          const { done, all } = this.#status!.pages;
-          this.#tell({ pages: { done: done + 1, all } });
-        },
-        missing: () => this.#tell({ missing: this.#status!.missing + 1 }),
+        pageDone: () =>
+          this.#tell(run, ({ pages: { done, all } }) => ({ pages: { done: done + 1, all } })),
+        missing: () => this.#tell(run, ({ missing }) => ({ missing: missing + 1 })),
       },
     });
     const run: Run = { db, layout, files, stopping, over: Promise.resolve() };
     this.#run = run;
     if (into === null) {
       run.waiting = setTimeout(
-        () => this.#end({ state: "failed", why: "Your browser never fetched the file." }),
+        () => this.#end(run, { state: "failed", why: "Your browser never fetched the file." }),
         fetchedWithinMs,
       );
     } else run.over = this.#writeInto(run, into);
@@ -245,7 +245,7 @@ export class Exports {
     run.stopping.abort();
     // A browser that takes nothing more would hold up what waits for it.
     if (this.#status?.into === null) {
-      this.#end(end);
+      this.#end(run, end);
       run.sending?.destroy(new Error("The export was stopped"));
     }
     await run.over;
@@ -274,27 +274,28 @@ export class Exports {
           made.add(dirname(to));
         }
         const bytes = typeof content === "string" ? [Buffer.from(content)] : content.read();
-        await writeUnfinished(to, 0, this.#counted(bytes), Infinity);
+        await writeUnfinished(to, 0, this.#counted(run, bytes), Infinity);
       }
       run.stopping.signal.throwIfAborted();
       const folder = join(into, await freeName(into, run.layout.name));
-      await moveFile(unfinished, folder);
-      this.#end({ state: "done", folder });
+      await moveFinished(unfinished, folder);
+      this.#end(run, { state: "done", folder });
     } catch (error) {
-      const left = unfinished && (await removed(unfinished)) ? null : unfinished;
-      if (run.stopping.signal.aborted) return this.#end({ state: "stopped", left });
+      const left = unfinished === null ? null : await leftOf(unfinished);
+      if (run.stopping.signal.aborted) return this.#end(run, { state: "stopped", left });
       console.error("[export] It failed:", error);
-      this.#end({ state: "failed", why: inWords(error), left });
+      this.#end(run, { state: "failed", why: inWords(error), left });
     }
   }
 
   /** The same bytes, counted as they go. */
   async *#counted(
+    run: Run,
     bytes: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
   ): AsyncGenerator<Uint8Array> {
     for await (const chunk of bytes) {
       yield chunk;
-      this.#tell({ size: this.#status!.size + chunk.length });
+      this.#tell(run, ({ size }) => ({ size: size + chunk.length }));
     }
   }
 
@@ -312,7 +313,7 @@ export class Exports {
     run.sending = Readable.from(this.#zipped(run), { objectMode: false });
     run.sending.once("close", () => {
       // Nothing happens when it came to its end.
-      this.#end({ state: "failed", why: "The download was cut off." });
+      this.#end(run, { state: "failed", why: "The download was cut off." });
       over.resolve();
     });
     return { name, bytes: run.sending };
@@ -325,31 +326,31 @@ export class Exports {
       }
     };
     try {
-      yield* this.#counted(zipOf(inFolder(), new Date(this.#options.now())));
-      this.#end({ state: "done" });
+      yield* this.#counted(run, zipOf(inFolder(), new Date(this.#options.now())));
+      this.#end(run, { state: "done" });
     } catch (error) {
       if (!run.stopping.signal.aborted && !run.sending?.destroyed) {
         console.error("[export] It failed:", error);
-        this.#end({ state: "failed", why: inWords(error) });
+        this.#end(run, { state: "failed", why: inWords(error) });
       }
       // Not a proper end, or the browser would keep half a file as a whole one.
       throw error;
     }
   }
 
-  // -- what is said of it
+  // -- what is said of it, for as long as it is the one under way: one that was stopped
+  // may still be ending while the next one runs.
 
-  #tell(change: Partial<ExportStatus>): void {
-    if (this.#status?.state !== "running") return;
-    this.#status = { ...this.#status, ...change };
+  #tell(run: Run, change: (now: ExportStatus) => Partial<ExportStatus>): void {
+    if (run !== this.#run || !this.#status) return;
+    this.#status = { ...this.#status, ...change(this.#status) };
     if (performance.now() - this.#toldAt < tellEveryMs) return;
     this.#toldAt = performance.now();
     this.live.publish(this.#status);
   }
 
-  #end(end: Partial<ExportStatus>): void {
-    const run = this.#run;
-    if (!run || !this.#status) return;
+  #end(run: Run, end: Partial<ExportStatus>): void {
+    if (run !== this.#run || !this.#status) return;
     clearTimeout(run.waiting);
     this.#run = null;
     this.#status = { ...this.#status, ...end };
@@ -390,13 +391,14 @@ async function newFolder(folder: string, name: string): Promise<string> {
   }
 }
 
-/** Removes a folder an export made. False when that didn't work. */
-async function removed(folder: string): Promise<boolean> {
+/** Removes a folder an export made. Answers what is left of it, as far as that can be told. */
+async function leftOf(folder: string): Promise<ExportStatus["left"]> {
   try {
-    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    return true;
+    // Without `force`, which takes a folder on a drive that is gone for one that is removed.
+    await rm(folder, { recursive: true, maxRetries: 5, retryDelay: 100 });
+    return null;
   } catch (error) {
     console.error(`[export] ${folder} can't be removed:`, error);
-    return false;
+    return { folder, seen: await isThere(folder).catch(() => false) };
   }
 }

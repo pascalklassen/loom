@@ -23,7 +23,7 @@ import { pagesInside } from "../trash/trash-words.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { exportQuery } from "./export-query.ts";
 import { began, heardOf, useExport, type FollowedExport } from "./export-store.ts";
-import { howFar, howMuch, pagesIn, whatItIs, zipName } from "./export-words.ts";
+import { howFar, howMuch, pagesIn, whatIsMissing, whatItIs, zipName } from "./export-words.ts";
 
 const close = () => useExport.setState({ open: false });
 
@@ -58,11 +58,18 @@ export function ExportDialog() {
 /** For one that ended with the dialog closed. The person knows of one they stopped. */
 function sayItEnded(status: ExportStatus, what: string): void {
   if (status.state === "done") {
-    toast(`Exported ${what}`, {
-      description: status.folder ?? `${zipName(status)}, among your downloads`,
+    toast.success(`Exported ${what}`, {
+      description: (
+        <>
+          <span className="block wrap-anywhere">
+            {status.folder ?? `${zipName(status)}, among your downloads`}
+          </span>
+          {status.missing > 0 && whatIsMissing(status.missing)}
+        </>
+      ),
     });
   } else if (status.state === "failed") {
-    toast(`Couldn't export ${what}`, { description: status.why, duration: Infinity });
+    toast.error(`Couldn't export ${what}`, { description: status.why, duration: Infinity });
   }
 }
 
@@ -131,17 +138,18 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
           </DialogDescription>
         </DialogHeader>
         {problem}
-        <DialogFooter>
+        <DialogFooter className="min-w-0">
           <Button variant="outline" disabled={waits} onClick={() => void choose()}>
             Another folder…
           </Button>
           <Button
             autoFocus
+            className="max-w-full min-w-0 shrink"
             disabled={waits}
             onClick={() => start.mutate({ of, folder: taken.into, anyName: true })}
           >
             {looking && <LoaderCircle className="animate-spin" />}
-            Export under this name
+            <span className="truncate">Export as “{taken.free}”</span>
           </Button>
         </DialogFooter>
       </>
@@ -262,12 +270,7 @@ function Done({ status, what }: { status: ExportStatus; what: string }) {
           {folder === null ? `${zipName(status)}, among your downloads` : <Path>{folder}</Path>}
         </DialogDescription>
       </DialogHeader>
-      {missing > 0 && (
-        <p>
-          {missing === 1 ? "A picture or file is" : `${missing} pictures and files are`} missing
-          from Loom. The Pages say so in their place.
-        </p>
-      )}
+      {missing > 0 && <p>{whatIsMissing(missing)} The Pages say so in their place.</p>}
       <DialogFooter>
         <Button autoFocus onClick={close}>
           Done
@@ -278,7 +281,7 @@ function Done({ status, what }: { status: ExportStatus; what: string }) {
 }
 
 function NotDone({ status, what }: { status: FollowedExport; what: string }) {
-  const { state, why, left, into, lost } = status;
+  const { state, why } = status;
   const failed = state === "failed";
   return (
     <>
@@ -287,18 +290,7 @@ function NotDone({ status, what }: { status: FollowedExport; what: string }) {
           {failed ? `Couldn't export ${what}` : `Stopped exporting ${what}`}
         </DialogTitle>
         <DialogDescription role={failed ? "alert" : "status"} className="wrap-anywhere">
-          {why && `${why} `}
-          {left ? (
-            <>
-              What was written so far couldn't be removed. It is in <Path>{left}</Path>
-            </>
-          ) : into === null ? (
-            `What your browser has of ${zipName(status)} doesn't open.`
-          ) : lost ? (
-            `If a folder “${status.name} (unfinished)” is left, you can delete it.`
-          ) : (
-            "Nothing of it is left in the folder."
-          )}
+          {why && <span className="text-destructive">{why}</span>} <WhatIsLeft status={status} />
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>
@@ -311,6 +303,32 @@ function NotDone({ status, what }: { status: FollowedExport; what: string }) {
       </DialogFooter>
     </>
   );
+}
+
+/** Of one that stopped or failed, on the disk or in the browser: as much as is known of it. */
+function WhatIsLeft({ status }: { status: FollowedExport }) {
+  const { into, size, why, left, lost, name } = status;
+  if (into === null) {
+    if (size > 0) return <>What your browser has of {zipName(status)} doesn't open.</>;
+    // Why it failed says as much.
+    return why ? null : <>Your browser has nothing of it.</>;
+  }
+  if (left?.seen) {
+    return (
+      <>
+        What was written so far couldn't be removed. It is in <Path>{left.folder}</Path>
+      </>
+    );
+  }
+  if (left) {
+    return (
+      <>
+        If <Path>{left.folder}</Path> is left, you can delete it.
+      </>
+    );
+  }
+  if (lost) return <>If a folder “{name} (unfinished)” is left, you can delete it.</>;
+  return <>Nothing of it is left in the folder.</>;
 }
 
 const Path = ({ children }: { children: string }) => (

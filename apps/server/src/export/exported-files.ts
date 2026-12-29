@@ -73,7 +73,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
   const names = new Names();
   /** Where each Attachment lies, by its id and its name; null for one that is missing. */
   const placed = new Map<string, string | null>();
-  const filesNow = finder(source.fileNow);
+  const filesNow = finder(source.fileNow, signal);
 
   for (const { page, file, table, elsewhere } of layout.pages.values()) {
     // A Page is written in one go, so others get their turn between two.
@@ -213,8 +213,8 @@ function attachmentsOf(doc: Node): FileAttrs[] {
 
 const linkKey = (to: LinkedFile, words: string | null): string => JSON.stringify([to, words]);
 
-/** Says where linked files are today, for as long as all the asking hasn't taken too long. */
-function finder(fileNow: ExportSource["fileNow"]) {
+/** Says where linked files are today, until all the asking took too long or is over. */
+function finder(fileNow: ExportSource["fileNow"], signal: AbortSignal) {
   let left = findsFilesForMs;
   return async (page: Page, links: readonly FileLinkIn[]) => {
     const found = new Map<string, Pick<LinkedFile, "path" | "lines">>();
@@ -224,10 +224,17 @@ function finder(fileNow: ExportSource["fileNow"]) {
       const file = await fileNow(page, link);
       if (file?.state === "there") found.set(linkKey(link.to, link.words), file);
     });
-    let timer: NodeJS.Timeout | undefined;
-    const longEnough = new Promise((resolve) => (timer = setTimeout(resolve, left)));
-    await Promise.race([Promise.all(asked), longEnough]);
-    clearTimeout(timer);
+    const enough = Promise.withResolvers<void>();
+    const timer = setTimeout(enough.resolve, left);
+    const stop = () => enough.resolve();
+    signal.addEventListener("abort", stop);
+    try {
+      signal.throwIfAborted();
+      await Promise.race([Promise.all(asked), enough.promise]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+    }
     left -= performance.now() - began;
     // What is found later than this comes too late.
     return new Map(found);

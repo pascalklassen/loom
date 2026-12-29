@@ -40,8 +40,11 @@ export const exportStatus = z.object({
   folder: z.string().nullable(),
   /** In a sentence, why it failed. */
   why: z.string().nullable(),
-  /** A folder with a part of it, which couldn't be removed again. */
-  left: z.string().nullable(),
+  /**
+   * The folder with a part of it, when that couldn't be removed again. Not `seen`, it
+   * couldn't be reached any more, a drive that was pulled out say: it may be there or not.
+   */
+  left: z.object({ folder: z.string(), seen: z.boolean() }).nullable(),
 });
 export type ExportStatus = z.infer<typeof exportStatus>;
 

@@ -3,8 +3,10 @@
 // once in its folder. Windows is the strictest, and a folder written on Linux may be
 // read there, so its rules hold everywhere.
 
-/** Of one name, in what JavaScript counts, before an ending and a number: at most 210 bytes. */
+/** Of one name, in what JavaScript counts, before an ending and a number. */
 const longestName = 70;
+/** And in bytes, with its ending: Linux takes 255, a number and " (unfinished)" included. */
+const longestInBytes = 210;
 
 /**
  * Windows' programs take 260 characters for a whole path. A folder deeper than this in
@@ -18,8 +20,8 @@ const device = /^(con|prn|aux|nul|conin\$|conout\$|clock\$|(?:com|lpt)[0-9¹²³
 /** Marks that turn the direction of writing around, so that a name reads as another. */
 const turning = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu;
 
-/** `text` as a name, "Untitled" when nothing is left of it. */
-export function nameFrom(text: string): string {
+/** `text` as a name, "Untitled" when nothing is left of it. `ending` is what follows it. */
+export function nameFrom(text: string, ending = ""): string {
   const plain = text
     // A title is short; what lies behind this could never show.
     .slice(0, 1000)
@@ -32,7 +34,7 @@ export function nameFrom(text: string): string {
     .replaceAll('"', "'")
     .replaceAll(/[?*<>]/g, "")
     .replaceAll(/[:/\\|]/g, "-");
-  const name = trimmed(cut(trimmed(plain), longestName));
+  const name = trimmed(cut(trimmed(plain), longestInBytes - Buffer.byteLength(ending)));
   return name.replace(device, "$1_") || "Untitled";
 }
 
@@ -43,11 +45,12 @@ const trimmed = (name: string): string =>
 const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 /** The start of a name, no sign of it cut in two. */
-function cut(name: string, longest: number): string {
-  if (name.length <= longest) return name;
+function cut(name: string, bytes: number): string {
+  const fits = (start: string) => start.length <= longestName && Buffer.byteLength(start) <= bytes;
+  if (fits(name)) return name;
   let kept = "";
   for (const { segment } of letters.segment(name)) {
-    if (kept.length + segment.length > longest) break;
+    if (!fits(kept + segment)) break;
     kept += segment;
   }
   return kept;
@@ -56,7 +59,10 @@ function cut(name: string, longest: number): string {
 /** A file's own name, taken apart: its ending says what opens it, so it stays. */
 export function fileNameFrom(name: string): { base: string; ending: string } {
   const [ending = ""] = /\.[\p{L}\p{N}_-]{1,16}$/u.exec(name.trim()) ?? [];
-  return { base: nameFrom(name.trim().slice(0, name.trim().length - ending.length)), ending };
+  return {
+    base: nameFrom(name.trim().slice(0, name.trim().length - ending.length), ending),
+    ending,
+  };
 }
 
 /** What two names have in common that some system takes for the same. */

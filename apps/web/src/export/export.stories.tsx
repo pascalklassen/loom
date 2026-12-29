@@ -50,7 +50,8 @@ const picked = fn();
 const server = ({
   now = null,
   taken = false,
-}: { now?: ExportStatus | null; taken?: boolean } = {}) =>
+  free = "Garden 2",
+}: { now?: ExportStatus | null; taken?: boolean; free?: string } = {}) =>
   seeded((queryClient: QueryClient) => {
     useExport.setState(useExport.getInitialState(), true);
     asked.mockReset();
@@ -69,7 +70,7 @@ const server = ({
         } = input as { of: ExportOf; folder?: string; anyName?: true };
         asked(input);
         if (taken && !anyName) {
-          return { began: false, folder: `${folder}\\Garden`, free: "Garden 2" };
+          return { began: false, folder: `${folder}\\Garden`, free };
         }
         const pages = { done: 0, all: of.kind === "page" ? 2 : 340 };
         const status = { ...running, of, into, pages };
@@ -148,7 +149,14 @@ export const APage = meta.story({
     await expect(dialog.getByText(/^The Page and the Page inside it as Markdown/)).toBeVisible();
     const choose = dialog.getByRole("button", { name: "Choose a folder…" });
     await waitFor(() => expect(choose).toHaveFocus());
-    await play.userEvent.click(choose);
+  },
+});
+
+export const APageUnderWay = meta.story({
+  ...appAt(`/pages/${beds.id}`),
+  play: async (play) => {
+    const dialog = await open(play, "Export “Beds”");
+    await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
     await dialogNamed("Exporting “Beds”");
     await expect(asked).toHaveBeenCalledWith({ of: { kind: "page", id: beds.id }, folder });
   },
@@ -208,7 +216,9 @@ export const NothingToExport = meta.story({
     queryClient.setQueryData(pagesQuery.queryKey, []);
   }),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("button", { name: "Export everything…" })).toBeDisabled();
+    // The address does so in the app: a story's has no "#export".
+    (await canvas.findByRole("region", { name: "Export" })).scrollIntoView();
+    await expect(canvas.getByRole("button", { name: "Export everything…" })).toBeDisabled();
     await expect(canvas.getByText("There are no Pages yet.")).toBeVisible();
   },
 });
@@ -247,6 +257,7 @@ export const StoppedInABrowser = meta.story({
     const under = await dialogNamed("Exporting Garden");
     await expect(asked).toHaveBeenCalledWith({ of: garden });
     await expect(saved).toHaveBeenCalledWith(`/exports/${running.id}`, "Garden.zip");
+    says(halfway);
     await play.userEvent.click(under.getByRole("button", { name: "Stop" }));
     const stopped = await dialogNamed("Stopped exporting Garden");
     await expect(stopped.getByRole("status")).toHaveTextContent(
@@ -331,17 +342,31 @@ export const DoneWithSomeMissing = meta.story({
   },
 });
 
-/** It ended with the dialog closed: a line says so. */
+/** It ended with the dialog closed: a line says so, and what is missing. */
 export const DoneWhileClosed = meta.story({
   play: async (play) => {
     const under = await start(play);
     await play.userEvent.click(footerClose(under));
     await waitFor(() => expect(body().queryByRole("dialog")).toBeNull());
     says(halfway);
-    says(done);
+    says({ ...done, missing: 3 });
     const line = await body().findByText("Exported Garden");
     await waitFor(() => expect(line).toBeVisible());
     await expect(body().getByText(`${folder}\\Garden`)).toBeVisible();
+    await expect(body().getByText("3 pictures and files are missing from Loom.")).toBeVisible();
+  },
+});
+
+/** So does one that failed, until the person closes it. */
+export const FailedWhileClosed = meta.story({
+  play: async (play) => {
+    const under = await start(play);
+    await play.userEvent.click(footerClose(under));
+    await waitFor(() => expect(body().queryByRole("dialog")).toBeNull());
+    says({ ...halfway, state: "failed", why: "The disk is full." });
+    const line = await body().findByText("Couldn't export Garden");
+    await waitFor(() => expect(line).toBeVisible());
+    await expect(body().getByText("The disk is full.")).toBeVisible();
   },
 });
 
@@ -378,14 +403,59 @@ export const Failed = meta.story({
   },
 });
 
-/** The drive went away, so what was written couldn't be removed either. */
+/** What was written couldn't be removed either. */
 export const FailedWithSomethingLeft = meta.story({
   play: async (play) => {
     await start(play);
-    const left = `${folder}\\Garden (unfinished)`;
-    says({ ...halfway, state: "failed", why: "The folder isn't there any more.", left });
+    const left = { folder: `${folder}\\Garden (unfinished)`, seen: true };
+    says({ ...halfway, state: "failed", why: "Loom isn't allowed to write there.", left });
     const dialog = await dialogNamed("Couldn't export Garden");
-    await expect(dialog.getByRole("alert")).toHaveTextContent(left);
+    await expect(dialog.getByRole("alert")).toHaveTextContent(
+      `Loom isn't allowed to write there. What was written so far couldn't be removed. It is in ${left.folder}`,
+    );
+  },
+});
+
+/** The drive was pulled out: nobody knows what is on it. */
+export const FailedAndOutOfReach = meta.story({
+  play: async (play) => {
+    await start(play);
+    const left = { folder: `${folder}\\Garden (unfinished)`, seen: false };
+    says({ ...halfway, state: "failed", why: "The folder isn't there.", left });
+    const dialog = await dialogNamed("Couldn't export Garden");
+    await expect(dialog.getByRole("alert")).toHaveTextContent(
+      `The folder isn't there. If ${left.folder} is left, you can delete it.`,
+    );
+  },
+});
+
+/** The browser asked the person where to save it, say, and they never answered. */
+export const FailedInABrowser = meta.story({
+  beforeEach: inABrowser,
+  play: async (play) => {
+    const dialog = await open(play);
+    await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
+    await dialogNamed("Exporting Garden");
+    says({ state: "failed", why: "Your browser never fetched the file." });
+    const ended = await dialogNamed("Couldn't export Garden");
+    await expect(ended.getByRole("alert").textContent.trim()).toBe(
+      "Your browser never fetched the file.",
+    );
+  },
+});
+
+/** The download broke off: the browser may keep the part it has. */
+export const CutOffInABrowser = meta.story({
+  beforeEach: inABrowser,
+  play: async (play) => {
+    const dialog = await open(play);
+    await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
+    await dialogNamed("Exporting Garden");
+    says({ ...halfway, state: "failed", why: "The download was cut off." });
+    const ended = await dialogNamed("Couldn't export Garden");
+    await expect(ended.getByRole("alert")).toHaveTextContent(
+      "The download was cut off. What your browser has of Garden.zip doesn't open.",
+    );
   },
 });
 
@@ -409,11 +479,28 @@ export const ThereAlready = meta.story({
     await expect(there.getByText(`${folder}\\Garden`)).toBeVisible();
     await expect(there.getByText(/The new folder would be “Garden 2”\.$/)).toBeVisible();
     await expect(there.getByRole("button", { name: "Another folder…" })).toBeEnabled();
-    await expect(there.getByRole("button", { name: "Export under this name" })).toBeEnabled();
+    await expect(there.getByRole("button", { name: "Export as “Garden 2”" })).toBeEnabled();
   },
 });
 
 export const ThereAlreadyOnAPhone = ThereAlready.extend({ globals: phone });
+
+/** A long name is cut short on the button, and whole above it. */
+const longName = "Everything we know about the garden, its beds and the fence along it 2";
+export const ThereAlreadyWithALongName = meta.story({
+  beforeEach: server({ taken: true, free: longName }),
+  play: async (play) => {
+    const dialog = await open(play);
+    await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
+    const there = await dialogNamed("“Garden” is there already");
+    await expect(there.getByText(/The new folder would be/)).toHaveTextContent(longName);
+    const box = document.querySelector("[role=dialog]")!;
+    const button = there.getByRole("button", { name: `Export as “${longName}”` });
+    await expect(button.getBoundingClientRect().right).toBeLessThan(
+      box.getBoundingClientRect().right,
+    );
+  },
+});
 
 /** The next free name it is. */
 export const UnderAnotherName = meta.story({
@@ -422,7 +509,7 @@ export const UnderAnotherName = meta.story({
     const dialog = await open(play);
     await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
     const there = await dialogNamed("“Garden” is there already");
-    await play.userEvent.click(there.getByRole("button", { name: "Export under this name" }));
+    await play.userEvent.click(there.getByRole("button", { name: "Export as “Garden 2”" }));
     await dialogNamed("Exporting Garden");
     await expect(asked).toHaveBeenLastCalledWith({ of: garden, folder, anyName: true });
   },

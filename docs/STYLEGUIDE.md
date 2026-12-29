@@ -500,7 +500,8 @@ and a Project, and in Settings for everything. All open the shell's one `ExportD
 - It goes on when the dialog is closed; "Export…" shows it again, and a toast in the
   window that began it says how it ended. While one is made, every "Export…" shows that one.
 - A folder that is there already is no failure: the dialog names the new one, and offers
-  another place. What didn't work says what is left on the disk.
+  another place. What didn't work says why in `destructive`, then in grey what is left
+  on the disk, and no more than Loom knows of it.
 
 ## A Database
 

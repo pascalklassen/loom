@@ -3,6 +3,7 @@
 import {
   hasRepository,
   pageTitle,
+  type Page,
   type PageAuthor,
   type Restored,
   type Session,
@@ -38,15 +39,24 @@ export function projectHolds(projectId: string, pages: number, known: Known): st
 /** What went into the Trash along with an entry; empty when nothing did. */
 export function wentAlong(entry: TrashEntry, known: Known): string {
   return entry.kind === "page"
-    ? amounts({ pages: entry.pages.length - 1 })
+    ? onlyRows(entry.pages) && entry.pages.length > 1
+      ? counted(entry.pages.length - 1, "row")
+      : amounts({ pages: entry.pages.length - 1 })
     : projectHolds(entry.id, entry.pages.length, known);
 }
 
-/** "the 5 Pages in it", which went with a Page; empty when none did. */
+/**
+ * "the 5 Pages in it", or "its 5 rows", which went with a Page; empty when none did. What
+ * else is in the rows of a Database makes all of them Pages.
+ */
 export function pagesInIt({ pages }: TrashEntry): string {
   const inside = pages.length - 1;
-  return inside > 1 ? `the ${counted(inside, "Page")} in it` : inside === 1 ? "the Page in it" : "";
+  if (inside < 1) return "";
+  if (onlyRows(pages)) return inside === 1 ? "its row" : `its ${counted(inside, "row")}`;
+  return inside > 1 ? `the ${counted(inside, "Page")} in it` : "the Page in it";
 }
+const onlyRows = ([first, ...inside]: readonly Page[]) =>
+  Boolean(first?.database) && inside.every(({ parentId }) => parentId === first!.id);
 
 export const entryTitle = (entry: TrashEntry): string =>
   entry.kind === "page" ? pageTitle(entry.pages[0]!) : entry.project.name;

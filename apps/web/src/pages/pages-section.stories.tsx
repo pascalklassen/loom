@@ -118,7 +118,11 @@ export const WithoutARepository = meta.story({
     nav.getByRole("link", { name: "Garden" }).focus();
     await userEvent.click(nav.getByRole("button", { name: "New in Garden" }));
     const items = await body().findAllByRole("menuitem");
-    await expect(items.map((item) => item.textContent)).toEqual(["New Page", "New chat"]);
+    await expect(items.map((item) => item.textContent)).toEqual([
+      "New Page",
+      "New Database",
+      "New chat",
+    ]);
     await userEvent.click(items[0]!);
     await newPageShows(canvas);
     await expect(nav.getByRole("list", { name: "In Garden" })).toHaveTextContent("Untitled");

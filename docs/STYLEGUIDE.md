@@ -194,7 +194,8 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
   file. The layout the server keeps is left untouched, so the wide layout
   comes back on a wide screen.
 - What opens beside a page covers it here, and Back returns to the page at the
-  same place.
+  same place. So it does everywhere: Back and Forward find a page where it was
+  scrolled (`useSamePlace`).
 - Nothing is dragged on any touch screen, and menus do what drags do: "Move
   up" and "Move down" for a Project, a Workspace or a Page, "Move to…" for a Page, "Open" for a file, "Add to agent context"
   for a file or a tab. The selection's grip adds the selected lines with a tap.
@@ -307,6 +308,10 @@ message box, in `text-chat` (15 px at 1.6).
   "Moved", "Deleted". The place shortens from its start (`FolderPath`). The row
   folds open (`PageChanges`) to the place in full, to the Page's passages in a
   message's size, marked as an old Version marks them, and to "Open Page".
+- Several rows of one Database are one line under its name, "50 rows", which folds
+  open to ten of them and "Show 40 more", with one Undo for all. A row says what it
+  holds, or "Who:" with the value struck through and the one that came. A call on
+  rows alone says "Made 50 rows of Jobs in the garden".
 - What a turn changed in Pages has one Undo at the end of the summary's head
   ("Undo Page changes" where files are listed too), and each Page its own beside
   "Open Page" (`UndoButton`). Undone, the same button says "Redo", and the row
@@ -422,6 +427,8 @@ no Save button and nothing that says "saved".
 - What is pasted keeps its shape and takes the Page's look. A Page never shows
   what lies on another website: a picture in what is pasted is a link to it
   (`pasted-html.ts`).
+- A Page without a text offers "Make it a Database" under its first line, until
+  something is written.
 - A menu gives the caret back where it was.
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
@@ -447,6 +454,33 @@ no Save button and nothing that says "saved".
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one.
+
+## A Database
+
+`apps/web/src/databases`: a Page with its rows in the place of a text. The page is up
+to 72rem wide, so that a table has room; a row's own page is as any Page's.
+
+- Under 560 px of its own width, wherever it stands, a table is a list: each row its
+  title and up to three of its values, and a press opens the row (`useNarrow`). It
+  has no "+" after a last column, so "Add a Property" stands beside New.
+- A row is a hairline and `h-list-row`. Its title is the way to its page. The titles
+  stay in sight at the left, "+" and a row's "…" at the right, the names of the
+  Properties at the top; what scrolls goes on under them, and a line sets the titles
+  off only then.
+- A value is changed where it stands, in the table and on the row's page alike. Text
+  and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
+  opens a `Panel`. Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
+  the field keeps it. What can't be read stays open, with the reason under it.
+- A Property has one small `Panel` wherever its name shows: a name, then a type.
+  It keeps each change at once and has no Save. Each type has a sign (`TypeSign`),
+  before its name and before a Property's. On a phone the `Panel` is a sheet at the bottom edge.
+- Numbers stand at their column's end, with figures of one width; a day near today is
+  "Today", "Tomorrow", "Yesterday".
+- An empty value is nothing in a table and "Empty" on the row's page.
+- New stands at the right over the rows. The new one starts on top, with the caret in
+  its title, and Esc leaves nothing behind.
+- 50 rows show, then "Show 50 more". Back from a row returns to the same place.
+- Rows aren't in the tree nor in a Project's list of Pages.
 
 ## Keyboard
 

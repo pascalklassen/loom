@@ -4,9 +4,11 @@ import { pageAddressOf, pagesAtOnce, type ToolPageChange } from "@loom/contract"
 import { linkedPage, pageFormat, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
-import { loomTool, type AgentTool } from "../agents/agent-tool.ts";
+import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
+import type { KnownPage } from "./known-pages.ts";
+import { knownValues, setupAround, setupGiven, valuesForChat, valuesGiven } from "./row-values.ts";
 import {
   answered,
   asTitle,
@@ -18,46 +20,83 @@ import {
 } from "./session-tools.ts";
 
 export function createTool(tools: SessionTools): AgentTool {
-  const { sight, known, places, wroteOn } = tools;
+  const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
-    run: async ({ pages: given }) => {
+    run: async ({ pages: wanted }) => {
       const texts = await placed(
         tools,
-        given.map(({ text = "" }, index) => ({ about: `Page ${index + 1} of these`, text })),
+        wanted.map(({ text = "" }, index) => ({ about: `Page ${index + 1} of these`, text })),
       );
-      const asked = given.map((each, index) => ({ ...each, text: texts[index]! }));
-      const done = inOneGo(tools, (pages) => {
+      const asked = wanted.map((each, index) => ({ ...each, text: texts[index]! }));
+      const { all, done } = inOneGo(tools, (pages) => {
         const made = asked
           .map((each, index) => ({ ...each, about: `Page ${index + 1} of these` }))
           // Each goes on top, so the first comes last.
           .toReversed()
-          .map(({ title, text, icon, in: where, about }) =>
+          .map(({ title, text, icon, in: where, database, values = {}, about }) =>
             part(about, () => {
+              if (database && text.trim() !== "") {
+                throw new ToolRefusal("A Database has no text of its own. Leave `text` out.");
+              }
               const doc = docOf(readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, "")));
               refuseUnseenLinks(sight, doc);
               const place = sight.place(where);
+              const around = setupAround(databases, place);
+              if (!around && Object.keys(values).length > 0) {
+                throw new ToolRefusal(
+                  "Only a row has values: put it `in` a Database, or leave `values` out.",
+                );
+              }
+              const given = around ? valuesGiven(around, values, today()) : [];
+              const setup = database && setupGiven(database.properties);
+              const held = Object.fromEntries(
+                given.map(({ property, value }) => [property.id, value]),
+              );
               const page = pages.create({
                 ...place,
                 title: asTitle(title),
                 icon: iconIn(icon ?? null),
                 doc,
+                setup,
+                values: held,
               });
-              return { page, doc };
+              const knows: KnownPage = {
+                title: page.title,
+                text: doc,
+                values: around && knownValues(around, databases.values(page.id), { cut: false }),
+              };
+              return { page, doc, setup, given, knows };
             }),
           )
           .toReversed();
         const seen = sight.pages();
-        return made.map(({ page, doc }): Done & { doc: Node } => ({
-          page,
-          doc,
-          change: { type: "created", in: places().of(page, seen), ...startOf(doc) },
-        }));
+        const now = places();
+        return {
+          all: seen,
+          done: made.map(({ page, doc, setup, given, knows }): Done & { knows: KnownPage } => {
+            const values = valuesForChat(given);
+            const change: ToolPageChange = {
+              type: "created",
+              in: now.of(page, seen),
+              ...startOf(doc),
+              ...(setup
+                ? { properties: setup.properties.map(({ name, type }) => ({ name, type })) }
+                : {}),
+              ...(values.length > 0 ? { values } : {}),
+            };
+            return { page, change, knows };
+          }),
+        };
       });
-      for (const { page, doc } of done) known.set(page.id, { title: page.title, text: doc });
+      for (const { page, knows } of done) known.set(page.id, knows);
       wroteOn(done.map(({ page }) => page.id));
-      return answered("Made. You know what they say, so you can change them right away.", done);
+      return answered(
+        "Made. You know what they say, so you can change them right away.",
+        done,
+        all,
+      );
     },
   });
 }

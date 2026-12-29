@@ -1,4 +1,4 @@
-// "New" at the top of the sidebar: a Page, a chat or a Workspace in the Project
+// "New" at the top of the sidebar: a Page, a Database, a chat or a Workspace in the Project
 // the person is at, or else their first that can have it, and a Project. A Page
 // goes in the Workspace they are at, if any.
 
@@ -12,7 +12,14 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { useRouter } from "@tanstack/react-router";
-import { FileText, FolderPlus, GitPullRequestArrow, MessageCircle, SquarePen } from "lucide-react";
+import {
+  Database,
+  FileText,
+  FolderPlus,
+  GitPullRequestArrow,
+  MessageCircle,
+  SquarePen,
+} from "lucide-react";
 import { newPage } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { chatPlaceHere, pagePlaceHere, projectHere } from "./here.ts";
@@ -34,9 +41,9 @@ export function NewMenu() {
     const projectId = projectHere(router);
     if (projectId) setWorkspaceIn(projectId);
   };
-  const makePage = () => {
+  const makePage = (made: { database?: true } = {}) => {
     const place = pagePlaceHere(router);
-    if (place) void newPage(router, place);
+    if (place) void newPage(router, place, made);
   };
   return (
     <DropdownMenu modal={false}>
@@ -48,9 +55,13 @@ export function NewMenu() {
       <DropdownMenuContent align="end" aria-label="New">
         {some && (
           <>
-            <DropdownMenuItem onSelect={makePage}>
+            <DropdownMenuItem onSelect={() => makePage()}>
               <FileText />
               Page
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => makePage({ database: true })}>
+              <Database />
+              Database
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={startChat}>
               <MessageCircle />

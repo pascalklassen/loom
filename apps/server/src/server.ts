@@ -32,6 +32,7 @@ import { removeStaged } from "./backups/restore.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
+import { Databases } from "./databases/databases.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
 import { Doctor } from "./doctor/doctor.ts";
@@ -55,6 +56,7 @@ import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
+import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
 import { loomTools } from "./tools/loom-tools.ts";
 import { Trash } from "./trash/trash.ts";
@@ -286,6 +288,7 @@ async function startLoom(
   const credentials = new Credentials({ devices, now, secret });
   const presence = new Presence();
   const ticker = new Ticker();
+  const today = new Today(clock);
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
   const themes = new Themes(defaultThemesDir());
@@ -354,6 +357,7 @@ async function startLoom(
         projects: () => projects.list(),
         workspaces: () => workspaces.list(),
         pages,
+        databases,
         search,
         trash,
         known,
@@ -364,6 +368,7 @@ async function startLoom(
         uploads,
         hasSaid: (id, words) => sessions.hasSaid(id, words),
         offLimits,
+        today: () => today.day,
         turn: (id) => sessions.turnOf(id),
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
@@ -388,6 +393,7 @@ async function startLoom(
     workspace: (id) => workspaces.get(id),
     now,
   });
+  const databases = new Databases({ db: stores.db, pages });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
@@ -402,9 +408,9 @@ async function startLoom(
   let tidiedOn = "";
   /** Once a day, and after the history let go of what it no longer keeps. */
   const tidyAttachments = async () => {
-    const today = dayOf(now());
-    if (today === tidiedOn) return;
-    tidiedOn = today;
+    const day = dayOf(now());
+    if (day === tidiedOn) return;
+    tidiedOn = day;
     await attachments.tidy();
   };
   const files = new CheckoutFiles({ projects, workspaces });
@@ -432,6 +438,7 @@ async function startLoom(
   }
   const router = createRouter({
     ticker,
+    today,
     projects,
     sessions,
     settings,
@@ -440,6 +447,7 @@ async function startLoom(
     sources,
     layouts,
     pages,
+    databases,
     search,
     trash,
     undo,
@@ -520,6 +528,7 @@ async function startLoom(
       notifier.close();
       presence.close();
       ticker.close();
+      today.close();
       themes.close();
       await sessions.close();
       if (stopWork) await workspaces.stopCommands();

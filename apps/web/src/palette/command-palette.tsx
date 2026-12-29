@@ -154,7 +154,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
               void newPage(
                 router,
                 { projectId: project.id, workspaceId: null, parentId: null },
-                text,
+                { title: text },
               ),
           },
         ]

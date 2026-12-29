@@ -70,25 +70,30 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
   switch (tool) {
     case "create":
       return (
-        read("create")?.pages.map(({ title, icon, text, in: where }) => (
+        read("create")?.pages.map(({ title, icon, text, in: where, database, values }) => (
           <>
             <p className="font-medium text-strong">
               {icon} {pageTitle({ title })}
               {where !== undefined && <Where word="in" place={where} />}
             </p>
+            {database && (
+              <p>{["A Database", ...database.properties.map(({ name }) => name)].join(", ")}</p>
+            )}
+            <Values values={values} />
             {text && <Markdown text={text} components={{ img: Placed }} />}
           </>
         )) ?? null
       );
     case "edit":
       return (
-        read("edit")?.edits.map(({ page, title, icon, passages = [] }) => (
+        read("edit")?.edits.map(({ page, title, icon, values, passages = [] }) => (
           <>
             <Named page={page} />
             {title !== undefined && <p>New title: {title}</p>}
             {icon !== undefined && (
               <p>{icon === null ? "Without its icon" : `New icon: ${icon}`}</p>
             )}
+            <Values values={values} />
             {passages.map(({ old, new: words }, at) => (
               <p key={at} className="wrap-anywhere whitespace-pre-wrap">
                 {old && <del className="page-change">{withPicturesInWords(old)}</del>}
@@ -131,6 +136,19 @@ function withPicturesInWords(passage: string): string {
     lines[at] = `${indent}${pictureInWords(caption, source)}`;
   }
   return lines.join("\n");
+}
+
+/** A row's values as Claude gives them, by Property. */
+function Values({
+  values = {},
+}: {
+  values?: Record<string, string | number | boolean | null> | undefined;
+}) {
+  return Object.entries(values).map(([property, value]) => (
+    <p key={property} className="wrap-anywhere">
+      {property}: {value === null || value === "" ? "empty" : String(value)}
+    </p>
+  ));
 }
 
 function Named({ page, children }: { page: string; children?: ReactNode }) {

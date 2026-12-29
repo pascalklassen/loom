@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
-import { seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { chats, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { samplePage } from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { trashQuery } from "../trash/trash-query.ts";
@@ -13,6 +13,7 @@ import { sessionsQuery } from "./sessions-query.ts";
 // A chat across all Projects, in the whole app.
 
 const { west, leadsOut } = allProjectsChats;
+const ofAProject = chats.find(({ workspaceId }) => !workspaceId)!;
 const inDocs = { projectId: "docs" };
 const map = samplePage(oldMap.id, oldMap.title, 90, inDocs);
 
@@ -106,12 +107,12 @@ export const NothingInAnAnswerLeadsOut = meta.story({
     await userEvent.click(transcript.getByRole("button", { name: /Landing/ }));
     await transcript.findByRole("region", { name: "What changed in Landing" });
     await transcript.findByText("[A chart of the tides]");
-    const elsewhere = [...canvasElement.querySelectorAll("[href], [src], [srcset], [ping]")].filter(
     // One that is a link looks like one.
     const picture = transcript.getByText("[A map]");
     await expect(getComputedStyle(picture).color).toBe(
       getComputedStyle(picture.closest("a")!).color,
     );
+    const elsewhere = [...canvasElement.querySelectorAll("[href], [src], [srcset], [ping]")].filter(
       (each) =>
         ["href", "src", "srcset", "ping"].some((name) => {
           const address = each.getAttribute(name);
@@ -181,7 +182,21 @@ export const APageInAPassage = meta.story({
   },
 });
 
-/** The address names a chat that isn't there, or one that is in a Project. */
+/** The address names a chat that is in a Project: it says so, and leads there. */
+export const AChatOfAProject = meta.story({
+  ...appAt(`/chats/${ofAProject.id}`),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("That chat is in a Project, not across all of them."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Open it there" })).toHaveAttribute(
+      "href",
+      `/projects/${ofAProject.projectId}/chats/${ofAProject.id}`,
+    );
+  },
+});
+
+/** The address names a chat that isn't there. */
 export const NoSuchChat = meta.story({
   ...appAt("/chats/00000000-0000-4000-8000-000000000000"),
   play: async ({ canvas }) => {
@@ -197,6 +212,13 @@ export const OnAPhone = meta.story({
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
+    // Every row names its Project whole, however little room its place has.
+    const summary = within(canvas.getByRole("group", { name: "Changed in this turn" }));
+    const projects = summary.getAllByText(/^loom-(docs|reimagined)$/);
+    await expect(projects).toHaveLength(4);
+    for (const { scrollWidth, clientWidth } of projects) {
+      await expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    }
     const root = canvasElement.ownerDocument.documentElement;
     await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
   },
@@ -211,10 +233,3 @@ export const AskingOnAPhone = meta.story({
     await expect(await screen.findByRole("dialog", { name: "Open this address?" })).toBeVisible();
   },
 });
-    // Every row names its Project whole, however little room its place has.
-    const summary = within(canvas.getByRole("group", { name: "Changed in this turn" }));
-    const projects = summary.getAllByText(/^loom-(docs|reimagined)$/);
-    await expect(projects).toHaveLength(4);
-    for (const { scrollWidth, clientWidth } of projects) {
-      await expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-    }

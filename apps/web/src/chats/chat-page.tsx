@@ -5,10 +5,11 @@
 // instead (`workspace-page.tsx`).
 
 import { hasRepository, type Session } from "@loom/contract";
+import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
-import type { Checkout } from "../shell/links.ts";
+import { chatLink, type Checkout } from "../shell/links.ts";
 import { CornerMenu } from "../shell/corner-menu.tsx";
 import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
@@ -44,7 +45,16 @@ export function ChatPage({
       {!sessions ? (
         <Note busy>Loading the chat…</Note>
       ) : !here ? (
-        <Gone note={notHere(checkout)} />
+        <Gone note={notHere(checkout, session)}>
+          {session && !checkout && (
+            <Link
+              {...chatLink(session)}
+              className="flex items-center self-start text-row text-link underline-offset-4 hover:underline touch:min-h-11"
+            >
+              Open it there
+            </Link>
+          )}
+        </Gone>
       ) : (
         <OpenChat key={session.id} session={session} />
       )}
@@ -52,8 +62,9 @@ export function ChatPage({
   );
 }
 
-/** Says that the address names a chat the checkout doesn't have, or Loom. */
-export function notHere(checkout: Checkout | null): string {
+/** Says that the address names a chat the checkout doesn't have, or Loom; `session` is one that is elsewhere. */
+export function notHere(checkout: Checkout | null, session?: Session): string {
+  if (!checkout && session) return "That chat is in a Project, not across all of them.";
   const place = !checkout ? "Loom" : checkout.workspaceId ? "this Workspace" : "this Project";
   return `That chat isn't in ${place}. It may have been removed.`;
 }

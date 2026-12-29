@@ -23,10 +23,15 @@ import { freeName, typeNames } from "@loom/databases";
 import {
   hashKey,
   MutationCache,
+  partialMatchKey,
+  QueryCache,
   QueryClient,
   type MutationOptions,
   type MutationState,
   type QueryKey,
+  type QueryOptions,
+  type QueryState,
+  type WithRequired,
 } from "@tanstack/react-query";
 import { backupsQuery } from "../src/backups/backups-query.ts";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
@@ -284,6 +289,28 @@ class StoryMutationCache extends MutationCache {
   }
 }
 
+/**
+ * Every link to a file asks where that file is today, and what a story hasn't answered is
+ * still being looked for: the link then shows what it was written as. Other queries that
+ * nothing answered fail, so that a story can't forget them.
+ */
+class StoryQueryCache extends QueryCache {
+  override build<TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
+    client: QueryClient,
+    options: WithRequired<QueryOptions<TQueryFnData, TError, TData, TQueryKey>, "queryKey">,
+    state?: QueryState<TData, TError>,
+  ) {
+    const query = super.build(client, options, state);
+    if (!partialMatchKey(options.queryKey, orpc.files.now.key())) return query;
+    const queryFn = () => new Promise<TQueryFnData>(() => {});
+    query.setOptions({ ...query.options, queryFn });
+    // Each component that asks gives the query its own options.
+    const setOptions = query.setOptions.bind(query);
+    query.setOptions = (asked) => setOptions({ ...asked, queryFn });
+    return query;
+  }
+}
+
 export function storyQueryClient(): QueryClient {
   const queryClient = new QueryClient({
     // As in the app (src/rpc/query-client.ts), a call goes out offline too.
@@ -291,6 +318,7 @@ export function storyQueryClient(): QueryClient {
       queries: { staleTime: Infinity, retry: false, networkMode: "always" },
       mutations: { networkMode: "always" },
     },
+    queryCache: new StoryQueryCache(),
     mutationCache: new StoryMutationCache(),
   });
   queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);

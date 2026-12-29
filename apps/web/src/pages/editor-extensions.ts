@@ -24,6 +24,7 @@ import { Clipboard } from "./clipboard.ts";
 import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
+import { linesSaid } from "./lines-said.ts";
 import { LinkEditing } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
@@ -135,7 +136,11 @@ export function editorExtensions(
     }),
     Extension.create({
       name: "sync",
-      addProseMirrorPlugins: () => [pageCollab(version, client), arrivedTint()],
+      addProseMirrorPlugins: () => [
+        pageCollab(version, client),
+        arrivedTint(),
+        linesSaid(around.wordsOf),
+      ],
     }),
   ];
 }

@@ -11,12 +11,19 @@ import { codeLink, type Checkout } from "../shell/links.ts";
 import { fileTabOf, panelId } from "./panel-kinds.ts";
 import type { WorkbenchPlace } from "./place.ts";
 
-/** A file in Code, at its lines if any are meant. Those are the source's: an SVG is text then. */
-export function fileLink({ path, lines }: Pick<LinkedFile, "path" | "lines">, checkout: Checkout) {
+/**
+ * A file in Code, at its lines if any are meant. Those are the source's: an SVG is text
+ * then. Lines that were `rewritten` are near where the ones that are meant were.
+ */
+export function fileLink(
+  { path, lines, rewritten = false }: Pick<LinkedFile, "path" | "lines"> & { rewritten?: boolean },
+  checkout: Checkout,
+) {
   const tab = fileTabOf(path);
   return codeLink(checkout, {
     tab: panelId(lines && tab.kind === "image" ? { kind: "file", path } : tab),
     ...(lines ? { lines: linesInAddress(lines) } : {}),
+    ...(lines && rewritten ? { rewritten } : {}),
   });
 }
 

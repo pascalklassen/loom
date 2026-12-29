@@ -5,7 +5,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { pageTitle, type LinkTarget } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { linkedOf, useLinkable } from "./linked.ts";
+import { useLinked } from "./linked.ts";
 import { LinkSign } from "./page-link-view.tsx";
 import { usePages } from "./pages-query.ts";
 
@@ -17,7 +17,7 @@ export function usePageTitle(id: string | null, before?: string): string | null 
 
 /** A link in running text, by the words of the one who wrote it; the words alone when there is nothing left to open. */
 export function LoomLink({ to, children }: { to: LinkTarget; children: ReactNode }) {
-  const { link, icon, database } = linkedOf(to, useLinkable(), null);
+  const { link, icon, database } = useLinked(to, null, null);
   if (!link) return children;
   return (
     <Link

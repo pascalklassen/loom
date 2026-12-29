@@ -51,12 +51,8 @@ export function MarkedText({
   return (
     <div ref={frame} className="relative w-full min-w-0">
       <EditorContent editor={editor} />
-      {!inChat && (
-        <>
-          <LinkCard editor={editor} frame={frame} />
-          <FileCard editor={editor} frame={frame} />
-        </>
-      )}
+      {!inChat && <LinkCard editor={editor} frame={frame} />}
+      <FileCard editor={editor} frame={frame} />
     </div>
   );
 }

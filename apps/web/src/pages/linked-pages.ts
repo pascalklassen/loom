@@ -8,6 +8,7 @@ import {
   searchWords,
   workspaceStateFacts,
   type FileTree,
+  type LinkedFile,
   type LinkTarget,
   type Page,
   type Session,
@@ -16,9 +17,11 @@ import {
 import type { NameOf } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
+import { fileNowQuery } from "../files/file-now-query.ts";
 import { checkoutOf, fileTreeKey } from "../files/files-query.ts";
 import {
   addressOfLinked,
+  checkoutOfFile,
   checkoutOfPage,
   linkableNow,
   linkedOf,
@@ -205,6 +208,8 @@ export function targetOf(choice: Exclude<LinkChoice, { kind: "new" }>): LinkTarg
 /** What is around a Page as the editor's own code asks for it, as it is at that moment. */
 export interface PagesAround {
   nameOf: NameOf;
+  /** What the lines say now that a link leads to, or null when that can't be known. */
+  wordsOf: (to: LinkedFile) => Promise<string | null>;
   /** Its address for other programs, of a file that of the copy this Page is about. */
   addressOf: (to: LinkTarget) => string;
   /** Whether Loom has it, in the Trash too. */
@@ -235,6 +240,11 @@ export function pagesAround(
 ): PagesAround {
   return {
     ...pagesLinked(queryClient, router, pageId),
+    wordsOf: async (to) => {
+      const checkout = checkoutOfFile(to.projectId, pageId, linkableNow(queryClient));
+      const file = await queryClient.fetchQuery(fileNowQuery(to, null, checkout));
+      return file.state === "there" ? file.words : null;
+    },
     choices: (words) => {
       const linkable = linkableNow(queryClient);
       const place = checkoutOfPage(pageId, linkable);

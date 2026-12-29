@@ -105,6 +105,8 @@ describe("a value is read as its Property's type", () => {
     ["checkbox", "No", null],
     ["date", "5 Jan", "2027-01-05"],
     ["date", " ", null],
+    ["web", "example.com", "https://example.com/"],
+    ["web", "kim@example.com", "mailto:kim@example.com"],
   ])("%s %j", (type, words, value) =>
     expect(readValue(property(type), words, today)).toEqual({ value }),
   );
@@ -117,6 +119,8 @@ describe("a value is read as its Property's type", () => {
     ["number", ",", "This isn't a number."],
     ["date", "soon", "This isn't a day. Write it like 5 Jan."],
     ["checkbox", "maybe", "This is neither yes nor no."],
+    ["web", "beans", "This isn't a web address."],
+    ["web", "javascript:alert(1)", "This isn't a web address."],
     ["text", "x".repeat(10_001), "This is longer than 10,000 characters."],
   ])("%s says why it can't read %j", (type, words, trouble) =>
     expect(readValue(property(type), words, today)).toEqual({ trouble }),
@@ -130,8 +134,10 @@ test.each<[PropertyType, StoredValue, string, string]>([
   ["number", 1e21, "1,000,000,000,000,000,000,000", "1e+21"],
   ["checkbox", true, "Yes", "Yes"],
   ["date", "2026-12-29", "Tomorrow", "29 Dec 2026"],
+  ["web", "https://www.example.com/beans/", "example.com/beans", "https://www.example.com/beans/"],
+  ["web", "mailto:kim@example.com", "kim@example.com", "mailto:kim@example.com"],
 ])("%s %j is shown as %s, and changed from %s", (type, value, shown, edited) => {
-  expect(valueInWords(property(type), value, today)).toBe(shown);
+  expect(valueInWords(property(type), value, { today })).toBe(shown);
   expect(valueToEdit(property(type), value)).toBe(edited);
   // Nothing is lost when a field is left as it is.
   expect(readValue(property(type), edited, today)).toEqual({ value });
@@ -228,4 +234,10 @@ test.each<[StoredValue | null, Condition, boolean]>([
   [null, { to: "2026-12-27" }, false],
   [null, { from: 0 }, false],
   [5, {}, true],
+  // Of Tags all that are asked for, whatever else a row has.
+  [["a", "b"], { is: ["b"] }, true],
+  [["a"], { is: ["a", "b"] }, false],
+  [["a"], { not: ["b"] }, true],
+  [null, { is: ["a"] }, false],
+  [["a"], { not: null }, true],
 ])("%j fits %j: %s", (value, condition, answer) => expect(fits(value, condition)).toBe(answer));

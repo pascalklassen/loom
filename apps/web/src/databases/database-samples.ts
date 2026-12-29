@@ -1,13 +1,15 @@
 // Databases for the stories: what is set up in one and what its rows hold, by hand,
 // put where the window keeps what the server told it.
 
-import {
-  type DatabaseSetup,
-  type DatabaseSnapshot,
-  type Page,
-  type Property,
-  type PropertyType,
-  type RowValues,
+import type {
+  DatabaseSetup,
+  DatabaseSnapshot,
+  Option,
+  Page,
+  Property,
+  PropertyType,
+  RowValues,
+  StatusPart,
 } from "@loom/contract";
 import { newSetup } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
@@ -17,20 +19,26 @@ import { databaseQuery, todayQuery } from "./database-query.ts";
 /** The stories' day, a Tuesday. */
 export const storyDay = "2026-12-15";
 
-/** An id that says of what it is: Page, Property or View, in the order of a story. */
-const idOf = (kind: "ba" | "0b" | "1e", number: number) =>
+/** An id that says of what it is: Page, Property, View or value, in the order of a story. */
+const idOf = (kind: "ba" | "0b" | "1e" | "0a", number: number) =>
   `${kind}000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 
 export const databasePage: Page = samplePage(idOf("ba", 9999), "Jobs in the garden", 10, {
   database: true,
 });
 
-const property = (number: number, name: string, type: PropertyType): Property => ({
+const property = (
+  number: number,
+  name: string,
+  type: PropertyType,
+  more: Partial<Property> = {},
+): Property => ({
   id: idOf("0b", number),
   position: number,
   name,
   type,
   deleted: false,
+  ...more,
 });
 /** A Property of each type, and more of them for a wide table. */
 export const jobs = {
@@ -46,6 +54,61 @@ export const jobs = {
 };
 export const eachType = [jobs.who, jobs.hours, jobs.done, jobs.due];
 export const nine = Object.values(jobs);
+
+/** Values of a Property by their names, a Status's with the part each counts under. */
+const options = (of: number, names: readonly (string | [string, StatusPart])[]) => ({
+  options: names.map((each, position): Option => {
+    const [name, part] = typeof each === "string" ? [each] : each;
+    return {
+      id: idOf("0a", of * 100 + position),
+      position,
+      name,
+      ...(part ? { part } : {}),
+      deleted: false,
+    };
+  }),
+});
+/** The types that are picked from a list, and what opens. */
+export const picked = {
+  size: property(11, "Size", "choice", options(11, ["Small", "Half a day", "A weekend"])),
+  needs: property(
+    12,
+    "Needs",
+    "tags",
+    options(12, ["Ladder", "Dry weather", "Two people", "Van", "Gloves"]),
+  ),
+  state: property(
+    13,
+    "State",
+    "status",
+    options(13, [
+      ["Not started", "todo"],
+      ["Waiting for parts", "todo"],
+      ["Under way", "doing"],
+      ["Done", "done"],
+      ["Given up", "done"],
+    ]),
+  ),
+  plans: property(14, "Plans", "pages"),
+  shop: property(15, "Shop", "web"),
+};
+export const eachPicked = Object.values(picked);
+
+/** One of a Property's values, by its name. */
+export const optionIn = ({ options: all = [] }: Property, name: string): Option =>
+  all.find((each) => each.name === name)!;
+
+/** Pages a row can link to: two of the same Project, and one of another. */
+export const plans = {
+  beds: samplePage(idOf("ba", 9001), "Plan of the beds", 20, { icon: "🌱" }),
+  budget: samplePage(idOf("ba", 9002), "What the garden may cost", 30),
+  neighbours: samplePage(idOf("ba", 9003), "Letter to the neighbours", 40, { projectId: "docs" }),
+};
+/** Another Database, to limit links to. */
+export const people = samplePage(idOf("ba", 9100), "People", 50, { database: true });
+export const peopleRows = ["Kim", "Robin"].map((name, index) =>
+  samplePage(idOf("ba", 9101 + index), name, index, { parentId: people.id }),
+);
 
 /** A setup of these Properties, all of them shown in its one table. */
 export const setupOf = (properties: readonly Property[]): DatabaseSetup => ({
@@ -114,6 +177,37 @@ export const tenRows: SampleRow[] = given.map(([title, who, hours, done, due], i
     ...wider[index],
   }),
 );
+
+type Task = [size?: string, needs?: string[], state?: string, plans?: Page[], shop?: string];
+const tasks: Task[] = [
+  ["Half a day", ["Ladder", "Dry weather"], "Done", [plans.beds]],
+  [
+    "A weekend",
+    ["Dry weather", "Two people", "Van"],
+    "Under way",
+    [plans.budget, plans.beds],
+    "https://www.timber.example/boards/oak",
+  ],
+  ["Small", undefined, "Waiting for parts", undefined, "https://seeds.example"],
+  ["Half a day", ["Gloves"]],
+  ["Small", ["Gloves"], "Done"],
+  [undefined, undefined, "Given up"],
+  ["A weekend", ["Two people"], undefined, [plans.neighbours]],
+];
+/** The same ten as Tasks, with a value of each type that is picked or opened. */
+export const tenTasks: SampleRow[] = tenRows.map(({ page }, index) => {
+  const [size, needs, state = "Not started", linked, shop] = tasks[index] ?? [];
+  return {
+    page,
+    values: {
+      ...(size ? { [picked.size.id]: optionIn(picked.size, size).id } : {}),
+      ...(needs ? { [picked.needs.id]: needs.map((name) => optionIn(picked.needs, name).id) } : {}),
+      [picked.state.id]: optionIn(picked.state, state).id,
+      ...(linked ? { [picked.plans.id]: linked.map(({ id }) => id) } : {}),
+      ...(shop ? { [picked.shop.id]: shop } : {}),
+    },
+  };
+});
 
 /** More than show at first. */
 export const sixtyRows: SampleRow[] = Array.from({ length: 60 }, (_, index) =>

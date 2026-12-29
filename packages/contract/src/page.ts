@@ -45,8 +45,8 @@ export const page = pageSpot.extend({
   /** Whether it is a Database: the Pages directly in it are its rows (`rowsIn`). */
   database: z.boolean(),
   /**
-   * The Pages its text links to, each once, as of that text. One of them may be
-   * in the Trash, or gone for good.
+   * The Pages it links to, each once, in its text or in what it holds as a row. One
+   * of them may be in the Trash, or gone for good.
    */
   linksTo: z.array(pageId),
   /** Milliseconds since the epoch. */

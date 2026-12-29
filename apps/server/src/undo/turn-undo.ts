@@ -10,7 +10,13 @@
 // the Undo of the last one.
 
 import { randomUUID } from "node:crypto";
-import { keptWholeSince, pagesUnder, type LeftAlone, type UndonePage } from "@loom/contract";
+import {
+  keptWholeSince,
+  pagesUnder,
+  rowsIn,
+  type LeftAlone,
+  type UndonePage,
+} from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
 import type { Sessions } from "../sessions/sessions.ts";
@@ -49,6 +55,8 @@ export interface UndoAsked {
 /** What a turn did to a Page, and what became of it by Undo and Redo. */
 interface Did {
   made: boolean;
+  /** Whether it changed how the Page is set up as a Database. */
+  setUp: boolean;
   deleted: boolean;
   undone: boolean;
   /** The turns of its Undos and Redos, in order. */
@@ -151,21 +159,25 @@ export class TurnUndo {
       throw new TurnUndoError("conflict", "This was more than 30 days ago, so it can't be undone.");
     }
     const did = new Map<string, Did>();
-    const add = (pageId: string, what: Pick<Did, "made" | "deleted">) => {
+    const add = (pageId: string, what: Pick<Did, "made" | "setUp" | "deleted">) => {
       const row = undone.get(pageId);
       did.set(pageId, {
         made: what.made,
+        setUp: what.setUp,
         deleted: what.deleted || row?.deleted === 1,
         undone: row?.undone === 1,
         undos: row ? (JSON.parse(row.undos) as string[]) : [],
         changeId: row?.change_id ?? 0,
       });
     };
-    for (const { pageId, made } of changed) add(pageId, { made, deleted: false });
+    for (const { pageId, made, setUp } of changed) add(pageId, { made, setUp, deleted: false });
     for (const id of deleted.flatMap(({ pageIds }) => pageIds)) {
-      add(id, { made: did.get(id)?.made ?? false, deleted: true });
+      const { made = false, setUp = false } = did.get(id) ?? {};
+      add(id, { made, setUp, deleted: true });
     }
-    for (const id of undone.keys()) if (!did.has(id)) add(id, { made: false, deleted: false });
+    for (const id of undone.keys()) {
+      if (!did.has(id)) add(id, { made: false, setUp: false, deleted: false });
+    }
     if (did.size === 0) {
       throw new TurnUndoError("not-found", "Nothing that this turn changed in Pages is left.");
     }
@@ -175,7 +187,8 @@ export class TurnUndo {
   /**
    * The Pages asked about, of those that aren't undone (or done again) already,
    * with those that can't stay behind: a Page goes into the Trash with what is
-   * inside it, and comes back with all that went along.
+   * inside it, and comes back with all that went along. A Database's rows hold
+   * what its setup lets them, so what the turn did to them goes with the setup.
    */
   #withThoseAlong(
     asked: readonly string[],
@@ -197,6 +210,11 @@ export class TurnUndo {
       } else if (!entry && (again ? what.deleted : what.made)) {
         for (const { id: inside } of pagesUnder(list, id)) {
           if (again ? did.get(inside)?.deleted : did.get(inside)?.made) add(inside);
+        }
+      } else if (!entry && what.setUp) {
+        for (const row of rowsIn(list, { id })) {
+          const { made = true, deleted = true } = did.get(row.id) ?? {};
+          if (!made && !deleted) add(row.id);
         }
       }
     };

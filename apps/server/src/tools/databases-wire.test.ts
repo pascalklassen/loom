@@ -4,14 +4,9 @@
 
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import {
-  rowsIn,
-  type LoomToolName,
-  type Page,
-  type StoredValue,
-  type TranscriptEvent,
-} from "@loom/contract";
+import { rowsIn, type LoomToolName, type Page, type StoredValue } from "@loom/contract";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { did, refused, turnOf } from "../testing/claude-calls.ts";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
@@ -45,19 +40,6 @@ async function pages(): Promise<Page[]> {
     if (type === "snapshot") return data;
   }
   throw new Error("The stream ended");
-}
-
-/** A call that worked. */
-async function did(chat: AgentChat, ...call: Parameters<AgentChat["calls"]>) {
-  const answered = await chat.calls(...call);
-  expect(answered).toMatchObject({ isError: false });
-  return answered;
-}
-/** Why a call was refused. */
-async function refused(chat: AgentChat, ...call: Parameters<AgentChat["calls"]>) {
-  const answered = await chat.calls(...call);
-  expect(answered.isError).toBe(true);
-  return answered.text;
 }
 
 const books = [
@@ -293,19 +275,6 @@ test("Edit changes values it knows, all or none, and none the person changed sin
   expect((await pages()).filter((page) => page.projectId === projectId)).toHaveLength(5);
 });
 
-const nameOf = (events: readonly TranscriptEvent[]): string => {
-  const started = events.find((event) => event.type === "turn-started");
-  if (!started?.turn) throw new Error("The turn has no name");
-  return started.turn;
-};
-/** A turn in which the agent makes these calls. */
-async function turnOf(chat: AgentChat, ...calls: [LoomToolName, unknown][]) {
-  const text = calls.map(([tool, input]) => `loom ${tool} ${JSON.stringify(input)}`).join("\n");
-  const events = await chat.say(text);
-  const results = events.filter((event) => event.type === "tool-result");
-  expect(results.filter(({ isError }) => isError)).toEqual([]);
-  return { turn: nameOf(events), made: results.flatMap(({ pages: about }) => about ?? []) };
-}
 const create = (...made: object[]): [LoomToolName, unknown] => ["create", { pages: made }];
 const undo = async (chat: AgentChat, turn: string, again = false) =>
   (await loom.client.session.undoTurn({ sessionId: chat.id, turn, again })).pages;

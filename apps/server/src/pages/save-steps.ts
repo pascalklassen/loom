@@ -5,7 +5,8 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Page, PageAuthor, PageEdit } from "@loom/contract";
-import { pagesWithValue } from "../databases/database-table.ts";
+import { pagesLinkedIn } from "@loom/pages";
+import { pagesHeld, pagesWithValue } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { indexPage, indexValues } from "../search/search-index.ts";
 import { authorColumns } from "./author-columns.ts";
@@ -42,21 +43,52 @@ const keepChange: SaveStep = (tx, { page, format, turn, change: { at, by, client
   );
 };
 
-/** Keeps which Pages it links to. */
-const keepLinks: SaveStep = (tx, { page, change: { edit } }) => {
-  if (edit.type !== "made" && edit.type !== "steps") return;
-  const now = JSON.stringify(page.linksTo);
-  tx.run(
-    "DELETE FROM page_links WHERE from_page = ? AND to_page NOT IN (SELECT value FROM json_each(?))",
-    page.id,
-    now,
-  );
-  tx.run(
-    "INSERT OR IGNORE INTO page_links (from_page, to_page) SELECT ?, value FROM json_each(?)",
-    page.id,
-    now,
-  );
+/** Keeps which Pages it links to, by its text and by what it holds as a row. */
+const keepLinks: SaveStep = (tx, { page, doc, change: { edit } }) => {
+  if (doc) putLinks(tx, page.id, "in_text", pagesLinkedIn(doc));
+  for (const row of holdsOther(tx, page.id, edit)) {
+    putLinks(tx, row, "in_values", pagesHeld(tx, row));
+  }
 };
+
+function putLinks(
+  tx: WriteTransaction,
+  pageId: string,
+  by: "in_text" | "in_values",
+  linksTo: readonly string[],
+): void {
+  const now = JSON.stringify(linksTo);
+  const other = by === "in_text" ? "in_values" : "in_text";
+  const gone = "from_page = ? AND to_page NOT IN (SELECT value FROM json_each(?))";
+  tx.run(`DELETE FROM page_links WHERE ${gone} AND ${other} = 0`, pageId, now);
+  tx.run(`UPDATE page_links SET ${by} = 0 WHERE ${gone}`, pageId, now);
+  tx.run(
+    `INSERT INTO page_links (from_page, to_page, ${by}, ${other})
+     SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
+     ON CONFLICT (from_page, to_page) DO UPDATE SET ${by} = 1`,
+    pageId,
+    now,
+  );
+}
+
+/** The Pages that hold something else as rows after a change, or show it otherwise. */
+function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): string[] {
+  switch (edit.type) {
+    case "made":
+    case "value":
+    case "moved":
+      return [pageId];
+    case "setup":
+      if (edit.of === "property" && edit.field === "there") return pagesWithValue(tx, edit.id);
+      // What it is called, and whether it is there at all.
+      if (edit.of === "option" && (edit.field === "name" || edit.field === "there")) {
+        return pagesWithValue(tx, edit.in, edit.id);
+      }
+      return [];
+    default:
+      return [];
+  }
+}
 
 /** Has Search find what it says now. Its title Search reads from the Page itself. */
 const indexText: SaveStep = (tx, { page, doc }) => {
@@ -65,11 +97,7 @@ const indexText: SaveStep = (tx, { page, doc }) => {
 
 /** The same for what it holds as a row, which another place may show and a Property take along. */
 const indexHeld: SaveStep = (tx, { page, change: { edit } }) => {
-  if (edit.type === "made" || edit.type === "value" || edit.type === "moved") {
-    indexValues(tx, page.id);
-  } else if (edit.type === "setup" && edit.of === "property" && edit.field === "there") {
-    for (const row of pagesWithValue(tx, edit.id)) indexValues(tx, row);
-  }
+  for (const row of holdsOther(tx, page.id, edit)) indexValues(tx, row);
 };
 
 /** Run in this order. */

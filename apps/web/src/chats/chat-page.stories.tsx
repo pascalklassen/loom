@@ -1102,13 +1102,22 @@ export const APermissionOnAPhone = meta.story({
   },
 });
 
-/** The lines of Loom's own tools on a phone: a long title is cut, and a link is large enough to tap. */
+/**
+ * The lines of Loom's own tools on a phone: a long title is cut, and a link is large
+ * enough to tap. The words searched for stand whole once their line is folded open.
+ */
 export const ReadingPagesOnAPhone = meta.story({
   ...onAPhone,
   ...withPages,
   args: { chatId: states.readingPages.session.id },
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole("link", { name: "The quay wall" })).toBeVisible();
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const reading = await canvas.findByRole("link", { name: "The quay wall" });
+    await expect(reading).toBeVisible();
+    const words = canvas.getByText("“boats quay”");
+    const isCut = () => words.scrollWidth > words.clientWidth;
+    await expect(isCut()).toBe(true);
+    await userEvent.click(canvas.getByRole("button", { name: /^Searched Pages for/ }));
+    await expect(isCut()).toBe(false);
     await fitsThePhone(canvasElement);
   },
 });

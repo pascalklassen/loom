@@ -151,7 +151,12 @@ export function LoomToolSubject({
   const name = "min-w-0 truncate text-foreground";
   return (
     <>
-      {words !== null && <span className={name}>“{words}”</span>}
+      {words !== null && (
+        // Cut only where folding the line open shows them whole.
+        <span className="min-w-0 wrap-anywhere text-foreground in-data-folded:truncate">
+          “{words}”
+        </span>
+      )}
       {tool === "find" && page && <span className="shrink-0">in</span>}
       {pages.length > 1 ? (
         <span className={name}>{pages.length} Pages</span>

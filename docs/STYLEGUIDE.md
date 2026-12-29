@@ -289,7 +289,7 @@ message box, in `text-chat` (15 px at 1.6).
   to its diff, its command and output, or its plan; a link in it stays one.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
   "Read Landing". A search says how many there are, "nothing found" included, and
-  folds open to those Claude was given. One that changes Pages ("Made", "Edited", "Moved",
+  folds open to its words in full and to the Pages Claude was given. One that changes Pages ("Made", "Edited", "Moved",
   "Deleted") folds open to what it changed; of several it says "5 Pages", with a
   row for each behind it.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's

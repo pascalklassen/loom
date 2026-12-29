@@ -217,6 +217,7 @@ export function LineFrame({
       {folds ? (
         <div
           {...notText}
+          data-folded={!open || undefined}
           // The hover fill stands out over the column, so the icon stays on the text's edge.
           className={cn(classes, "relative -mx-1.5 px-1.5 touch:min-h-11")}
         >

@@ -1,8 +1,19 @@
-// What was done to a Database's setup, in words: for the chat, and for its history.
+// What was done to a Database's setup, in words: for the chat, and for its history, which
+// also says how it was set up. A new setting has its words here, once, for both.
 
-import type { SetupEdit, StatusPart } from "@loom/contract";
-import { partNames } from "./options.ts";
-import { typeNames } from "./properties.ts";
+import {
+  statusParts,
+  type DatabaseSetup,
+  type Property,
+  type SetupEdit,
+  type StatusPart,
+  type View,
+} from "@loom/contract";
+import { hasOptions, optionsOf, partNames } from "./options.ts";
+import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
+import { setupChanges } from "./setup-changes.ts";
+import { lookNames } from "./values.ts";
+import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";
 
 /** A change to a setup, as far as its words go by it. */
 export type SetupTold = SetupEdit extends infer Edit
@@ -85,4 +96,121 @@ export function setupInWords(
           return `Put the values of ${property} in order`;
       }
   }
+}
+
+// -- between two setups
+
+/**
+ * What changed from one setup to another, a line for each thing. Undefined is a Page that
+ * was no Database. Widths are said only where nothing else changed: they are seldom
+ * what someone looks for.
+ */
+export function setupChangesInWords(
+  from: DatabaseSetup | undefined,
+  to: DatabaseSetup | undefined,
+  titleOf: (pageId: string) => string,
+): string[] {
+  if (!to) return from ? ["Made it a plain Page again"] : [];
+  if (!from) {
+    const added = setupChangesInWords({ properties: [], views: to.views }, to, titleOf);
+    return ["Made it a Database", ...added];
+  }
+  const lines = setupChanges(from, to).flatMap((edit): [SetupEdit, string][] => {
+    if (!isWorthALine(edit, from, to)) return [];
+    const names = { ...namesIn(edit, from, to), titleOf };
+    return [[edit, setupInWords(edit, names)]];
+  });
+  const isWidth = ({ of, field }: SetupEdit) => of === "view" && field === "widths";
+  const others = lines.filter(([edit]) => !isWidth(edit));
+  return [...new Set((others.length > 0 ? others : lines).map(([, words]) => words))];
+}
+
+const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each[])[]) =>
+  lists.flat().find((each) => each.id === id);
+
+/** What the things are called that a change is about, by their names after it. */
+function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
+  if (edit.of === "view") return { view: named(edit.id, to.views, from.views)?.name };
+  const property = named(edit.of === "option" ? edit.in : edit.id, to.properties, from.properties);
+  return { property: property?.name, option: named(edit.id, property?.options ?? [])?.name };
+}
+
+/** Whether a change says something that doesn't follow from another one. */
+function isWorthALine(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup): boolean {
+  if (edit.of === "property" && edit.field === "there") {
+    // One in the Trash from the start keeps what another type of its Property couldn't.
+    return !edit.to?.deleted || from.properties.some((was) => nameOfOld(was) === edit.to!.name);
+  }
+  if (edit.of === "option" && edit.field === "position") {
+    const orderIn = ({ properties }: DatabaseSetup, other: DatabaseSetup) => {
+      const [one, two] = [properties, other.properties].map((all) => named(edit.in, all)!);
+      return optionsOf(one!)
+        .filter(({ id, part }) => {
+          return optionsOf(two!).some((each) => each.id === id && each.part === part);
+        })
+        .map(({ id }) => id)
+        .join();
+    };
+    return orderIn(from, to) !== orderIn(to, from);
+  }
+  if (edit.of !== "view") return true;
+  if (edit.field === "position") {
+    const orderIn = (setup: DatabaseSetup, other: DatabaseSetup) =>
+      viewsOf(setup).filter(({ id }) => named(id, other.views));
+    return idsOf(orderIn(from, to)) !== idsOf(orderIn(to, from));
+  }
+  if (edit.field !== "shown") return true;
+  // Whether something shows that is new, or gone, goes without saying.
+  const inBoth = (shown: readonly string[]) =>
+    shown.filter((id) =>
+      [from, to].every((setup) => propertiesOf(setup).some((each) => each.id === id)),
+    );
+  return inBoth(edit.to).join() !== inBoth(edit.before).join();
+}
+const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).join();
+
+// -- a setup as it is
+
+/** What a Property holds, as far as it was set up: its values, a limit, a look. "" for any other. */
+export function heldInWords(property: Property, titleOf: (pageId: string) => string): string {
+  const { type, linksTo, single, look, decimals } = property;
+  if (hasOptions(type)) {
+    const options = optionsOf(property);
+    if (options.length === 0) return "No values yet";
+    if (type !== "status") return options.map(({ name }) => name).join(", ");
+    return statusParts
+      .map((part) => options.filter((each) => each.part === part).map(({ name }) => name))
+      .map((names) => names.join(", "))
+      .join("; ");
+  }
+  if (type === "pages") {
+    if (linksTo === undefined) return single ? "Only one Page" : "Any Page";
+    return `${single ? "Only one Page" : "Pages"} from ${titleOf(linksTo)}`;
+  }
+  const digits =
+    decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;
+  return [look && lookNames[look], decimals !== undefined && digits].filter(Boolean).join(", ");
+}
+
+/** What a View shows of which rows, in which order. What is skipped says nothing. */
+export function viewInWords(
+  setup: DatabaseSetup,
+  view: View,
+): { rows: string; order: string; shown: string } {
+  const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
+  const sorted = sortsOf(setup, view).map(({ property: id, down }) => {
+    const property = named(id, setup.properties)!;
+    const way = sortWays(property)[down ? 1 : 0];
+    // "A to Z" keeps its capital.
+    return `by ${property.name}, ${/^[A-Z] to/.test(way) ? way : way.toLowerCase()}`;
+  });
+  const shown = shownIn(setup, view).map(({ name }) => name);
+  return {
+    rows:
+      asked.length === 0
+        ? "Every row"
+        : `Where ${asked.join(view.match === "all" ? " and " : " or ")}`,
+    order: sorted.length === 0 ? "In the order by hand" : sorted.join(", then ").replace(/^b/, "B"),
+    shown: shown.join(", ") || "Only the title",
+  };
 }

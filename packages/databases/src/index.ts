@@ -10,6 +10,7 @@ export { addDays, dayInWords, readDay } from "./days.ts";
 export {
   freeName,
   kindOf,
+  nameOfOld,
   nameTrouble,
   newProperty,
   newSetup,
@@ -37,7 +38,15 @@ export {
   startOf,
   statusOf,
 } from "./options.ts";
-export { setupInWords, type SetupNames, type SetupTold } from "./setup-words.ts";
+export { setupChanges, withSetupEdit } from "./setup-changes.ts";
+export {
+  heldInWords,
+  setupChangesInWords,
+  setupInWords,
+  viewInWords,
+  type SetupNames,
+  type SetupTold,
+} from "./setup-words.ts";
 export {
   fittingValue,
   listIn,

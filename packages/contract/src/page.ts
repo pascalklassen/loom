@@ -5,12 +5,20 @@
 // and its steps go over the wire as the editor's own JSON.
 
 import { z } from "zod";
-import { databaseSetup, propertyId, rowValues, setupEdit, storedValue } from "./database-setup.ts";
+import {
+  databaseSetup,
+  property,
+  propertyId,
+  rowValues,
+  setupEdit,
+  storedValue,
+} from "./database-setup.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
+import { leftAlone } from "./turn-undo.ts";
 import { workspaceId } from "./workspace.ts";
 
 export const pageId = z.uuid();
@@ -229,6 +237,8 @@ export const pageVersion = z.object({
   at: z.int().nonnegative(),
   by: pageAuthor,
   reason: versionReason.nullable(),
+  /** Of a Database: what it changed in the setup, in words, a line for each thing. */
+  did: z.array(z.string()).optional(),
 });
 export type PageVersion = z.infer<typeof pageVersion>;
 
@@ -239,8 +249,27 @@ export const openedVersion = pageVersion.extend({
   content: pageContent,
   /** Null for a Page's first Version. */
   before: pageContent.nullable(),
+  /**
+   * Of a row: the Properties its Database had when this Version was made, in order and
+   * as they were then, and the same for the one before. `values` go by them; one that
+   * isn't among them belonged to a Property that nobody can name any more.
+   */
+  properties: z.object({ then: z.array(property), before: z.array(property) }).optional(),
 });
 export type OpenedVersion = z.infer<typeof openedVersion>;
+
+/** A Property that a restore gives an earlier type or earlier values, and what that would take from its rows. */
+export const restoreAsks = z.object({
+  propertyId,
+  property: z.string(),
+  type: property.shape.type,
+  /** How many rows hold a value now. */
+  values: z.int().nonnegative(),
+  misfits: z.int().positive(),
+  /** Two that differ, as they are shown; one when all are the same. */
+  examples: z.array(z.string()).min(1).max(2),
+});
+export type RestoreAsks = z.infer<typeof restoreAsks>;
 
 /** How long every Version and every single change is kept. */
 export const keptWholeDays = 30;
@@ -330,9 +359,27 @@ export const pageContract = defineContract({
     .output(openedVersion),
   /**
    * Makes the Page say what a Version said, as a Version of its own; what it said
-   * until then is the one before. Does nothing when it says that already.
+   * until then is the one before. Does nothing when it says that already. A Database is
+   * set up as it was, and its rows follow as when that is done by hand: while more values
+   * of a Property don't fit than `emptying` says for it, nothing changes and `asks` says
+   * how many. A row holds again what it held, where its Property is still there.
    */
   restore: procedure({ permission: "operate", callers: ["person"] })
-    .input(z.object({ pageId, versionId }))
-    .output(z.object({ restored: z.boolean() })),
+    .input(
+      z.object({
+        pageId,
+        versionId,
+        emptying: z.record(propertyId, z.int().nonnegative()).default({}),
+      }),
+    )
+    .output(
+      z.object({
+        restored: z.boolean(),
+        asks: z.array(restoreAsks),
+        /** What couldn't be brought back. */
+        left: z.array(leftAlone),
+        /** The single changes that did it (`database.takeBack`). */
+        changes: z.array(z.int().positive()),
+      }),
+    ),
 });

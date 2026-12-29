@@ -25,6 +25,12 @@ export const typeNames: Record<PropertyType, string> = {
   pages: "Pages",
 };
 
+/** What a Property is called that keeps the values of one that became another type: "Length (Text)". */
+export function nameOfOld({ name, type }: Pick<Property, "name" | "type">): string {
+  const typed = ` (${typeNames[type]})`;
+  return `${name.slice(0, maxPropertyName - typed.length)}${typed}`;
+}
+
 type Named = Pick<Property, "id" | "name" | "deleted">;
 
 /** Those of a Database that aren't in the Trash, in order. */

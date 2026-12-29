@@ -4,7 +4,6 @@
 
 import { randomUUID } from "node:crypto";
 import {
-  maxPropertyName,
   type Day,
   type Property,
   type PropertyFit,
@@ -12,7 +11,7 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
-import { anotherType, converted, fitOf, typeNames } from "@loom/databases";
+import { anotherType, converted, fitOf, nameOfOld } from "@loom/databases";
 import type { TogetherPages } from "../pages/pages.ts";
 import { noSuchProperty, rowsHolding, valuesKeptFor, type Reader } from "./database-table.ts";
 
@@ -89,12 +88,6 @@ export function giveKind(
   }
   pages.setUp(databaseId, { type: "setup", of: "property", id, field: "type", to: kind });
   return { asks: null, kept };
-}
-
-/** "Length (Text)". */
-function nameOfOld({ name, type }: Property): string {
-  const typed = ` (${typeNames[type]})`;
-  return `${name.slice(0, maxPropertyName - typed.length)}${typed}`;
 }
 
 function rightAfter({ position }: Property, properties: readonly Property[]): number {

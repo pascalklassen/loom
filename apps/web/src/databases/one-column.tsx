@@ -93,7 +93,8 @@ export function OneColumn({
           ))}
         </ul>
       )}
-      {picked.rows.length === 0 && !newRow && (
+      {/* Where no column has any, the View says why. */}
+      {picked.rows.length === 0 && !newRow && all.some(({ rows }) => rows.length > 0) && (
         <p className="py-3 text-row text-muted-foreground">Nothing in {picked.name}.</p>
       )}
       <ShowMore of={cardsOf(view.id, picked.id)} hidden={picked.hidden} atOnce={cardsAtOnce} />

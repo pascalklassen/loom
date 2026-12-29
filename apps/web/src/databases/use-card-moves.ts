@@ -126,7 +126,8 @@ export function useCardMoves({
   const withheld = (id: string, way: 1 | -1) => {
     if (isSorted) return "This View is sorted.";
     if (stepped(shownBeside(id), id, way) !== undefined) return null;
-    return way === 1 ? "It is the last one." : "It is the first one.";
+    if (way === -1) return "It is the first one.";
+    return columnOf(id)?.hidden.length ? "It is the last one that shows." : "It is the last one.";
   };
   const step = (id: string, way: 1 | -1) => {
     const column = columnOf(id);

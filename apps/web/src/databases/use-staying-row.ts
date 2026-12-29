@@ -63,7 +63,7 @@ export function useStayingRow(
     rows,
     stayOnTop: (id) => setStaying({ viewId, id, among: [id, ...ids] }),
     placed: (id, before) =>
-      setStaying((now) => now && { ...now, among: inFrontOf(now.among, id, before) }),
+      setStaying((now) => now && { ...now, among: inFrontOf(ids, id, before) }),
     stay: (id, to) => {
       const others = ids.filter((each) => each !== id);
       const at = to && others.indexOf(to.beside) + (to.edge === "after" ? 1 : 0);

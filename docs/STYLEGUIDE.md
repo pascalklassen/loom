@@ -282,7 +282,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   (`apps/web/src/shell/side-place.tsx`): a card, 25rem wide and at most 42% of
   the page, with its name, its own buttons and Close in one line. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
-  back, as they were, when it closes or when the person asks for them. The button
+  back, as they were, when it closes or when the person asks for them. Beside a
+  Page it is its history, or the chat Ask Claude opens there. The button
   that opened it is pressed while it shows, and closes it too.
 
 ## A chat
@@ -335,6 +336,19 @@ message box, in `text-chat` (15 px at 1.6).
   bar: what goes with the message at its start, Send at its end. Send and Stop
   are round (`size="send"`) and share one place; Stop moves beside Send once
   there are words to send.
+- `@` in it lists Pages, then at most three files under a hairline
+  (`mention-list.tsx`): in `CaretList`'s look, at the caret, and on a phone on top
+  of the message box and as wide. On Home a phone has no room over the box: with less
+  than three rows there the list stands under it. A Page stands in the sentence as a
+  link to one does in a text, its icon always on the line its name starts on; a file
+  becomes a chip.
+- `Esc` in a message box closes that list, or else what the box stands in: the chat beside
+  a page, a Workspace's open bar. A paste, a pick from the list and a new line are each a
+  step of their own to take back.
+- Where a mentioned Page is another Project's, a quiet line under the words says
+  "Claude can read and change this Page and everything in it".
+- A sent message shows its Pages in the sentence, and under it in quiet lines
+  what went beside it: a Page, words of it in quotes, images.
 - Send empties the box, and what is written from then on is the next message: it
   stays there, after the words of one that failed, or goes on to the chat that
   started, with the caret. New Workspace and the commit box do the same.
@@ -403,9 +417,9 @@ no Save button and nothing that says "saved".
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, code and link, each with its shortcut in
-  its tooltip. It waits until the pointer lets go, goes below where there is no
-  room above, and at the top of what is seen of words that go on past both edges. It
-  never shows over code.
+  its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below
+  where there is no room above, and at the top of what is seen of words that go on
+  past both edges. It never shows over code.
 - `@` opens the Pages under the caret (`link-list.tsx`), in the look of "/"
   (`CaretList`): this Project's first, one of another with its Project's name,
   and last "New Page", which goes inside the open one. That line is always there. The
@@ -441,9 +455,20 @@ no Save button and nothing that says "saved".
 - What is pasted keeps its shape and takes the Page's look. A Page never shows
   what lies on another website: a picture in what is pasted is a link to it
   (`pasted-html.ts`).
-- A Page without a text offers "Make it a Database" under its first line, until
-  something is written.
+- A Page without a text offers "Ask Claude to write it" and "Make it a Database" beside
+  each other under its first line, until something is written.
 - A menu gives the caret back where it was.
+- On a phone, and wherever the main pointer is a finger, one bar does what "+", the
+  grip and the bar over selected words do (`phone-bar.tsx`): 48 px high, on top of the
+  keyboard, there while the text is written in. It stands in the shell's `Foot`, which
+  takes its room from the page. "+" and "⠿" open a panel where the keyboard was, as high
+  as that was, with rows of 48 px; a panel stays while what it does can be done again.
+  The list for "@" stands over the bar, and the field for an address in its place, each
+  with a Close. What a panel is about is drawn in the text: the block, and the selected
+  words.
+- Whatever takes room from a Page, the caret or the marked block stays in sight
+  (`showCaret`), and so does a caption that is written. A tap on the bar never takes the
+  focus from the text.
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
   The caret and what the person sees around it stay where they are.
@@ -465,6 +490,10 @@ no Save button and nothing that says "saved".
   Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
   the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
+- Ask Claude (`page-chat.ts`) is in its top bar, over selected words, in the grip's
+  menu, and under the first line of a Page without text as "Ask Claude to write
+  it"; on a phone in the bar over the keyboard and in its "⠿". It opens a chat beside
+  the Page, with the Page and what it was asked about as chips.
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one.

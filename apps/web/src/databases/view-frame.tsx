@@ -113,7 +113,8 @@ export function ViewFrame({
   const most = useMost(view.id, rowsAtOnce);
   const rows = listed.slice(0, most);
   const isSorted = sortsOf(setup, view).length > 0;
-  const order = useRowOrder({ rows, sorted: isSorted, placed });
+  const next = listed[most]?.id ?? null;
+  const order = useRowOrder({ rows, next, sorted: isSorted, placed });
   const isBoard = view.layout === "board";
   const from = columnsFrom(setup, view);
   const by = isBoard ? from.by : null;
@@ -192,8 +193,9 @@ export function ViewFrame({
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
         {tabs?.pills}
         <div className="ml-auto flex items-center gap-0.5">
-          <FilterButton setup={setup} view={view} change={change} />
-          <SortButton setup={setup} view={view} change={change} />
+          {/* The panel of a View that goes meanwhile isn't the next one's. */}
+          <FilterButton key={`filter ${view.id}`} setup={setup} view={view} change={change} />
+          <SortButton key={`sort ${view.id}`} setup={setup} view={view} change={change} />
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -290,7 +292,7 @@ export function ViewFrame({
           </p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}
-        {narrow && propertiesOf(setup).length === 0 && (
+        {narrow && !isBoard && propertiesOf(setup).length === 0 && (
           <Button
             variant="ghost"
             size="sm"

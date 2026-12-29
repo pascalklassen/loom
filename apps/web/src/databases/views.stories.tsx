@@ -1,5 +1,6 @@
 import type { View, ViewCondition } from "@loom/contract";
 import { viewsOf } from "@loom/databases";
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import {
   body,
@@ -19,14 +20,17 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import {
+  databasePage,
   jobs,
   optionIn,
   picked,
+  sixtyRows,
   tenRows,
   tenTasks,
   type SampleRow,
   type SampleView,
 } from "./database-samples.ts";
+import { databaseQuery } from "./database-query.ts";
 
 // The Views of a Database: going from one to another, what each asks for and shows,
 // and the rows in the order they are given by hand.
@@ -60,6 +64,12 @@ const inViews = (
 const viewNow = (loaded: Loaded, name: string): View =>
   viewsOf(known(loaded).setup).find((each) => each.name === name)!;
 const viewNames = (loaded: Loaded) => viewsOf(known(loaded).setup).map(({ name }) => name);
+/** What another window did to the Views. */
+const changeViews = ({ queryClient }: Loaded, next: (views: View[]) => View[]) =>
+  (queryClient as QueryClient).setQueryData(
+    databaseQuery(databasePage.id).queryKey,
+    (now) => now && { ...now, setup: { ...now.setup, views: next(now.setup.views) } },
+  );
 const pill = (canvas: Canvas, name: string) => canvas.findByRole("tab", { name });
 const more = (canvas: Canvas, name: string) =>
   canvas.findByRole("button", { name: `More for the View ${name}` });
@@ -179,6 +189,26 @@ export const ViewNameThatIsTaken = meta.story({
       await body().findByText("There is already a View called “Small ones”."),
     ).toBeVisible();
     await expect(viewNames(loaded)[0]).toBe("All jobs");
+  },
+});
+
+/** A field that was only open keeps nothing: another window gave the View its name since. */
+export const ViewRenamedElsewhere = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await more(canvas, "All jobs"));
+    await userEvent.click(await item("Rename"));
+    const field = await body().findByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(field).toHaveFocus());
+    const { id } = viewNow(loaded, "All jobs");
+    changeViews(loaded, (views) =>
+      views.map((view) => (view.id === id ? { ...view, name: "Everything" } : view)),
+    );
+    await waitFor(() => expect(field).toHaveValue("Everything"));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(viewNames(loaded)[0]).toBe("Everything");
+    await expect(await pill(canvas, "Everything")).toBeVisible();
   },
 });
 
@@ -520,6 +550,20 @@ export const RowMovedByTheKeyboard = meta.story({
   },
 });
 
+/** The last place among those that show is before the ones "Show more" has: it stays in sight. */
+export const RowMovedToTheLastThatShows = meta.story({
+  ...gardenJobs({ rows: sixtyRows, properties: [jobs.who, jobs.hours] }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    canvas.getByRole("link", { name: "Bed 49" }).focus();
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() => expect(rowTitles(canvas).slice(48)).toEqual(["Bed 50", "Bed 49"]));
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Bed 49" })).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "More for Bed 49" }));
+    await expect(await item(/^Move down/)).toHaveTextContent("It is the last one that shows.");
+  },
+});
+
 /** A sorted View has no place to put a row by hand; its "…" says why. */
 export const RowInASortedView = meta.story({
   ...inViews([{ name: "By day", sorts: [byDue] }]),
@@ -583,6 +627,26 @@ export const NewRowThatFits = meta.story({
       ),
     );
     await userEvent.keyboard("{Escape}");
+  },
+});
+
+/** A chat about the Database opens beside the View that shows, and goes again. */
+export const WithAChatBeside = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await pill(canvas, "Still to do"));
+    const ask = canvas.getByRole("button", { name: "Ask Claude" });
+    const isShown = async () =>
+      expect(await pill(canvas, "Still to do")).toHaveAttribute("aria-selected", "true");
+    await waitFor(isShown);
+    await userEvent.click(ask);
+    await expect(await canvas.findByRole("complementary", { name: "Chat" })).toBeVisible();
+    await isShown();
+    await userEvent.click(ask);
+    await waitFor(() => expect(canvas.queryByRole("complementary")).not.toBeInTheDocument());
+    await isShown();
+    await userEvent.click(ask);
+    await expect(await canvas.findByRole("complementary", { name: "Chat" })).toBeVisible();
   },
 });
 

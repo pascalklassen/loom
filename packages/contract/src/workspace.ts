@@ -7,6 +7,7 @@ import { fileChange } from "./file-change.ts";
 import { gitStatus } from "./git-status.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
+import { fromPages, mentionsDontFit, mentionsFit } from "./mention.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { promptImages } from "./prompt-image.ts";
@@ -276,16 +277,20 @@ export const baseBranches = z.object({
 export type BaseBranches = z.infer<typeof baseBranches>;
 
 /** A new thread: another Session in the workspace's Worktree, with its first message. */
-export const workspaceStartSessionInput = z.object({
-  workspaceId,
-  text: z.string().trim().min(1).max(100_000),
-  /** Sent with the message, as images; one naming a file is read from the Worktree. */
-  images: promptImages.optional(),
-  /** The workspace's own when absent. */
-  permissionMode: permissionMode.optional(),
-  /** The workspace's own when absent; null for the agent's default. */
-  model: z.string().min(1).nullable().optional(),
-});
+export const workspaceStartSessionInput = z
+  .object({
+    workspaceId,
+    text: z.string().trim().min(1).max(100_000),
+    /** Sent with the message, as images; one naming a file is read from the Worktree. */
+    images: promptImages.optional(),
+    /** The Pages the person mentions, as in `session.create`. */
+    ...fromPages,
+    /** The workspace's own when absent. */
+    permissionMode: permissionMode.optional(),
+    /** The workspace's own when absent; null for the agent's default. */
+    model: z.string().min(1).nullable().optional(),
+  })
+  .refine(mentionsFit, { error: mentionsDontFit });
 
 export const workspaceLandInput = z.object({
   workspaceId,

@@ -12,6 +12,7 @@ import {
 } from "./agent.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
+import { fromPages, mentionsDontFit, mentionsFit, sentMention, sentPassage } from "./mention.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { promptFiles } from "./prompt-file.ts";
@@ -88,6 +89,9 @@ export const transcriptEvent = z.discriminatedUnion("type", [
     images: z.array(z.string()).optional(),
     /** The names of the files whose content went with it, when there were any. */
     files: z.array(z.string()).optional(),
+    /** The Pages mentioned in it, and the words of Pages that went along. */
+    mentions: z.array(sentMention).optional(),
+    passages: z.array(sentPassage).optional(),
   }),
   /** Loom couldn't start or reach the agent. */
   z.object({ type: z.literal("agent-error"), text: z.string().min(1) }),
@@ -127,27 +131,33 @@ export type SessionDelta = z.infer<typeof sessionDelta>;
 
 const messageText = z.string().trim().min(1).max(100_000);
 
-export const sessionCreateInput = z.object({
-  /** Null for an All Projects chat. It is decided here, once: no chat changes to one or back. */
-  projectId: projectId.nullable(),
-  /** The first message; the Session starts working on it at once. */
-  text: messageText,
-  /** Sent with the message, as images. */
-  images: promptImages.optional(),
-  /** Sent with the message, as what is in them. */
-  files: promptFiles.optional(),
-  permissionMode: permissionMode.optional(),
-  model: z.string().min(1).optional(),
-});
+export const sessionCreateInput = z
+  .object({
+    /** Null for an All Projects chat. It is decided here, once: no chat changes to one or back. */
+    projectId: projectId.nullable(),
+    /** The first message; the Session starts working on it at once. */
+    text: messageText,
+    /** Sent with the message, as images. */
+    images: promptImages.optional(),
+    /** Sent with the message, as what is in them. */
+    files: promptFiles.optional(),
+    ...fromPages,
+    permissionMode: permissionMode.optional(),
+    model: z.string().min(1).optional(),
+  })
+  .refine(mentionsFit, { error: mentionsDontFit });
 
-export const sessionSendInput = z.object({
-  sessionId,
-  text: messageText,
-  /** Sent with the message, as images. */
-  images: promptImages.optional(),
-  /** Sent with the message, as what is in them. */
-  files: promptFiles.optional(),
-});
+export const sessionSendInput = z
+  .object({
+    sessionId,
+    text: messageText,
+    /** Sent with the message, as images. */
+    images: promptImages.optional(),
+    /** Sent with the message, as what is in them. */
+    files: promptFiles.optional(),
+    ...fromPages,
+  })
+  .refine(mentionsFit, { error: mentionsDontFit });
 export const sessionRef = z.object({ sessionId });
 
 export const sessionAnswerInput = z.object({
@@ -187,6 +197,10 @@ export const sessionContract = defineContract({
    * Starts a Chat in a Project, or across all of them, with its first message. An image naming a file
    * refuses as `files.read` does (`outside-checkout`), and with BAD_REQUEST
    * when the file isn't an image an agent takes.
+   *
+   * The Pages in `mentions` are the ones the person picked: from then on the
+   * Session may read and change each of them and everything in it, whatever Project it
+   * is in. Only a person can call this, and nothing else gives that right.
    */
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionCreateInput)
@@ -195,7 +209,8 @@ export const sessionContract = defineContract({
    * Sends the person's message. While a turn runs it waits for it. A
    * workspace's Session refuses with CONFLICT, and the code
    * `another-session-working`, while another Session works in its Worktree.
-   * Its images are read as `create`'s are, from the Session's checkout.
+   * Its images are read as `create`'s are, from the Session's checkout, and its
+   * Mentions give the same right.
    */
   send: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionSendInput)

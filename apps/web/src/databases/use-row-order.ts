@@ -20,21 +20,24 @@ export interface RowOrder extends DragOrder {
 
 export function useRowOrder({
   rows,
+  next,
   sorted,
   placed,
 }: {
   /** Those that show. */
   rows: readonly Page[];
+  /** The one after them, which "Show more" would show. */
+  next: string | null;
   /** Whether the View sorts them. */
   sorted: boolean;
-  /** One of them was put in front of another, or with null last. */
+  /** One of them was put in front of another, or with null last of all there are. */
   placed: (id: string, before: string | null) => void;
 }): RowOrder {
   const queryClient = useQueryClient();
   const ids = rows.map(({ id }) => id);
   const focusAfter = useFocusAfter(ids);
   const place = (id: string, before: string | null) => {
-    placed(id, before);
+    placed(id, before ?? next);
     void movePageTo(
       queryClient,
       id,
@@ -44,7 +47,8 @@ export function useRowOrder({
   const withheld = (id: string, by: 1 | -1) => {
     if (sorted) return "This View is sorted.";
     if (stepped(ids, id, by) !== undefined) return null;
-    return by === 1 ? "It is the last one." : "It is the first one.";
+    if (by === -1) return "It is the first one.";
+    return next ? "It is the last one that shows." : "It is the last one.";
   };
   const step = (id: string, by: 1 | -1) => {
     if (withheld(id, by) !== null) return;

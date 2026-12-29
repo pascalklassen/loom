@@ -585,3 +585,14 @@ test("a zip file that is stopped or cut off never looks whole", async () => {
   // Nothing of it is in the way of the next.
   await loom.client.export.stop({ id: await began(of) });
 });
+
+/** Last, as it closes the server all of these share. */
+test("one under way as Loom closes leaves nothing", async () => {
+  const folder = newFolder();
+  await loom.client.export.start({ of: await large("Reels"), folder });
+  for await (const { data } of await loom.client.export.status()) if (data!.size > 0) break;
+  expect(readdirSync(folder)).toEqual(["Reels (unfinished)"]);
+  loom.close();
+  await server.stop();
+  expect(readdirSync(folder)).toEqual([]);
+});

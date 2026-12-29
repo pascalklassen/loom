@@ -4,12 +4,12 @@
 
 import { workspaceActions, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import { toast } from "@loom/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
 import { CircleX, LoaderCircle, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { ChatColumn } from "../chats/chat-column.tsx";
 import { CodeSpans } from "../code/code-spans.tsx";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { OutputLog } from "./output-log.tsx";
 import { askForDialog } from "./workspace-commands.ts";
@@ -73,11 +73,11 @@ function SetupFailed({ workspace, setupOutput }: { workspace: Workspace; setupOu
   const input = { workspaceId: workspace.id };
   const retry = useMutation({
     ...orpc.workspace.retrySetup.mutationOptions(),
-    onError: () => toast.error("Couldn't run setup again"),
+    onError: (error) => sayFailed("run the setup again", error),
   });
   const startAnyway = useMutation({
     ...orpc.workspace.startAnyway.mutationOptions(),
-    onError: () => toast.error("Couldn't start the Workspace"),
+    onError: (error) => sayFailed("start the Workspace", error),
   });
   const busy = retry.isPending || startAnyway.isPending;
   // The trimmed tail Loom kept, or all of it while this page followed it.
@@ -93,7 +93,7 @@ function SetupFailed({ workspace, setupOutput }: { workspace: Workspace; setupOu
           onClick={() => retry.mutate(input)}
         >
           <RotateCcw />
-          Try again
+          Run the setup again
         </Button>
         <Button
           size="sm"

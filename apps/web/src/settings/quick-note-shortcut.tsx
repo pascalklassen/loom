@@ -3,8 +3,8 @@
 // whenever the window comes to the front, which also asks for it again.
 
 import { firstQuickNoteShortcut, worksEverywhere } from "@loom/contract";
-import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { sayFailed } from "../failure.ts";
 import { host } from "../host.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import type { Keybindings } from "../keyboard/keyboard-router.ts";
@@ -26,7 +26,7 @@ export function QuickNoteShortcut({ keybindings }: { keybindings: Keybindings })
   const change = useMutation({
     mutationFn: (chord: string) => host.quickNoteShortcut!.set(chord),
     onSuccess: (now) => queryClient.setQueryData(queryKey, now),
-    onError: () => toast.error("Couldn't change the shortcut for a quick note"),
+    onError: (error) => sayFailed("change the shortcut for a quick note", error),
   });
   if (!shortcut) return null;
   const { chord, state } = shortcut;

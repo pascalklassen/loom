@@ -311,7 +311,7 @@ export const TheFirstProjectNotMade = meta.story({
     const name = at.getByRole("textbox", { name: "What is your first Project called?" });
     await story.userEvent.type(name, "Moving{Enter}");
     await expect(await at.findByRole("alert")).toHaveTextContent(
-      "Couldn't create the Project. Loom can't be reached.",
+      "Couldn't create the Project: Loom can't be reached.",
     );
     await expect(name).toHaveValue("Moving");
   },

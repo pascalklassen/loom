@@ -6,7 +6,7 @@ import { Button } from "@loom/ui/components/button";
 import { useEffect } from "react";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
-import { ShowMore } from "./show-more.tsx";
+import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
 import { cardsAtOnce, cardsOf } from "./use-board-columns.ts";
 import { columnMark } from "./use-card-moves.ts";
@@ -101,7 +101,7 @@ export function OneColumn({
       {picked.rows.length === 0 && !newRow && all.some(({ rows }) => rows.length > 0) && (
         <p className="py-3 text-row text-muted-foreground">Nothing in {picked.name}.</p>
       )}
-      <ShowMore of={cardsOf(view.id, picked.id)} hidden={picked.hidden} atOnce={cardsAtOnce} />
+      <ShowMoreRows of={cardsOf(view.id, picked.id)} hidden={picked.hidden} atOnce={cardsAtOnce} />
     </div>
   );
 }

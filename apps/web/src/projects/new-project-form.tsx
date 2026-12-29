@@ -1,18 +1,19 @@
 // Makes a Project: its name, and a repository's folder if it has one. The
 // folder's name is offered as the Project's until the person writes their own.
-// An empty Loom shows it as its page, New Project as a dialog.
+// An empty Loom shows it as its page, New Project as a dialog, and a question that needs
+// a Project first as a part of it.
 
 import type { Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { touchSized } from "@loom/ui/lib/touch";
+import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { Folder, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { couldnt, whyFailed } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { projectLink } from "../shell/links.ts";
 import { projectsQuery } from "./projects-query.ts";
 import { hasFolderPicker, pickFolder, RepositoryFolder } from "./repository-folder.tsx";
 
@@ -27,13 +28,17 @@ const folderName = (path: string) =>
 export function NewProjectForm({
   heading,
   large,
+  nameOnly,
   onMade,
 }: {
   /** The question over the name, whose field has this id. */
   heading: (nameId: string) => ReactNode;
   /** Where it is the whole page. */
   large?: boolean;
-  onMade?: (project: Project) => void;
+  /** Where it is a step of something else: a repository can come later. */
+  nameOnly?: boolean;
+  /** Where the person goes on from here. */
+  onMade: (project: Project) => void;
 }) {
   const nameId = useId();
   const [name, setName] = useState("");
@@ -41,15 +46,13 @@ export function NewProjectForm({
   // Null while there is none.
   const [folder, setFolder] = useState<string | null>(null);
   const [leftOut, setLeftOut] = useState(false);
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const add = useMutation({
     ...orpc.project.add.mutationOptions(),
     onSuccess: (project) => {
       // The Project's page finds it in the list.
       addMade(queryClient, projectsQuery, project);
-      onMade?.(project);
-      void navigate(projectLink(project.id));
+      onMade(project);
     },
   });
 
@@ -71,7 +74,7 @@ export function NewProjectForm({
   return (
     <form
       aria-label="New Project"
-      className="flex max-w-xl min-w-0 flex-col items-start gap-4"
+      className={cn("flex max-w-xl min-w-0 flex-col items-start", nameOnly ? "gap-2" : "gap-4")}
       onSubmit={(event) => {
         event.preventDefault();
         if (name.trim() && !add.isPending) add.mutate({ name, ...(path ? { path } : {}) });
@@ -82,14 +85,14 @@ export function NewProjectForm({
         id={nameId}
         variant={large ? "large" : "default"}
         // On a touch screen it would open the keyboard over what the page says.
-        autoFocus={!touchSized()}
+        autoFocus={!nameOnly && !touchSized()}
         placeholder="A thing you build, a place, a subject"
         maxLength={200}
         autoComplete="off"
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
-      {folder === null ? (
+      {nameOnly ? null : folder === null ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Button type="button" variant="outline" autoFocus={leftOut} onClick={() => void choose()}>
             <Folder />
@@ -103,7 +106,7 @@ export function NewProjectForm({
         <RepositoryFolder
           value={folder}
           onChange={change}
-          problem={add.error?.message}
+          problem={add.isError ? whyFailed(add.error) : undefined}
           disabled={add.isPending}
         >
           <Button
@@ -120,7 +123,7 @@ export function NewProjectForm({
       )}
       {folder === null && add.isError && (
         <p role="alert" className="text-row wrap-anywhere text-destructive">
-          Couldn't create the Project: {add.error.message}
+          {couldnt("create the Project", add.error)}
         </p>
       )}
       <Button type="submit" disabled={!name.trim() || add.isPending}>

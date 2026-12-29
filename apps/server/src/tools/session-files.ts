@@ -63,7 +63,7 @@ export interface MessageFilesOptions {
 
 /**
  * A message has Attachments. Older ones name a file dropped on them in a browser by
- * its path in `uploads/` (`fileMention`), and a conversation may still know it by
+ * its path in `uploads/` (`fileMention`), and a chat may still know it by
  * that. A file of the person's disk that their words name is none of them.
  */
 export const messageFiles = ({

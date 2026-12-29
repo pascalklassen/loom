@@ -13,10 +13,10 @@ import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { aheadOf, atOnce } from "../databases/database-query.ts";
 import { did, remember, rememberChanges } from "../databases/ways-back.ts";
+import { sayFailed } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { whyFailed } from "../rpc/connection.ts";
 import { pageLink } from "../shell/links.ts";
 import { rowGoes } from "../trash/deleting.ts";
 import { newPage, pagesQuery } from "./pages-query.ts";
@@ -60,7 +60,7 @@ export async function saveAsTemplate(router: AnyRouter, page: Page): Promise<voi
     });
     act?.saidBy(line);
   } catch (error) {
-    toast.error("Couldn't save it as a Template", { description: whyFailed(error) });
+    sayFailed("save it as a Template", error);
   }
 }
 
@@ -79,7 +79,7 @@ export async function startFrom(
     did(queryClient, `Started from the Template “${pageTitle(template)}”`, changes);
     return true;
   } catch (error) {
-    toast.error(`Couldn't start from “${pageTitle(template)}”`, { description: whyFailed(error) });
+    sayFailed(`start from “${pageTitle(template)}”`, error);
     return false;
   }
 }

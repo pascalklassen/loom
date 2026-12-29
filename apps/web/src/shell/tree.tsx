@@ -248,7 +248,7 @@ function Row({ node, ...tree }: RowProps) {
   return (
     <li className="relative" onFocus={() => tree.onFocused(key)} {...drag.target}>
       {drag.spot && drag.spot !== "into" && <DropLine edge={drag.spot} />}
-      <TreeContextMenu items={menu} label={`${title} actions`}>
+      <TreeContextMenu items={menu} label={`More for ${title}`}>
         <div
           {...drag.source}
           {...drag.rowTarget}
@@ -350,7 +350,7 @@ function RowActions({
             variant="ghost"
             size="icon-xs"
             tabIndex={tabIndex}
-            aria-label={`${title} actions`}
+            aria-label={`More for ${title}`}
           >
             <Ellipsis />
           </Button>

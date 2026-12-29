@@ -3,17 +3,16 @@
 // (composer.tsx), and what waits for its files after the person has gone elsewhere
 // (waiting-messages.tsx).
 
-import { toast } from "@loom/ui/components/sonner";
 import { saysSomething, workspaceActions, type Session, type Workspace } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { sayFailed } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import type { CodeSearch } from "../search.ts";
 import { chatLink, workspaceLink } from "../shell/links.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
-import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { defaultAgentWay, type AgentWay } from "./agent-choice.tsx";
 import { isWritten, useComposerStore } from "./composer-store.ts";
@@ -108,11 +107,7 @@ export function useSendMessage(sessionId: string) {
     onMutate: () => takeToSend(sessionId),
     onError: (error, _message, composer) => {
       composer?.failed();
-      toast.error(
-        refusalOf(error) === "another-session-working"
-          ? error.message
-          : "Couldn't send the message",
-      );
+      sayFailed("send the message", error);
     },
   });
   return {
@@ -146,9 +141,9 @@ export function useStartChat(
       if (onStarted) onStarted(session);
       else void openStarted(router, composerKey, () => router.navigate(chatLink(session)));
     },
-    onError: (_error, _message, composer) => {
+    onError: (error, _message, composer) => {
       composer?.failed();
-      toast.error("Couldn't start the Chat");
+      sayFailed("start the Chat", error);
     },
   });
   return {
@@ -193,9 +188,7 @@ export function useStartInWorkspace(
     },
     onError: (error, _message, composer) => {
       composer?.failed();
-      toast.error(
-        refusalOf(error) === "another-session-working" ? error.message : "Couldn't start the chat",
-      );
+      sayFailed("start the chat", error);
     },
   });
   return {

@@ -3,14 +3,13 @@
 // asking for today's.
 
 import type { DailyNotes, Page } from "@loom/contract";
-import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { atOnce } from "../databases/database-query.ts";
+import { sayFailed } from "../failure.ts";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { pagesQuery, startInText } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
-import { whyFailed } from "../rpc/connection.ts";
 import { pageLink, todayLink } from "../shell/links.ts";
 
 export const dailyNotesQuery = liveQueryOptions<DailyNotes, DailyNotes>({
@@ -67,7 +66,7 @@ export async function openToday(router: AnyRouter): Promise<void> {
     // Without one the page of Today says why.
     await router.navigate(note ? pageLink(note) : todayLink);
   } catch (error) {
-    toast.error("Couldn't open today's note", { description: whyFailed(error) });
+    sayFailed("open today's note", error);
   }
 }
 

@@ -8,7 +8,8 @@ import { TopBarEnd } from "./top-bar.tsx";
 import { TreeDropdownItems, type TreeMenuItem } from "./tree-menu.tsx";
 
 interface Menu {
-  label: string;
+  /** What it is about, by its name. */
+  of: string;
   items: readonly TreeMenuItem[];
 }
 
@@ -20,11 +21,11 @@ export function CornerMenu(menu: Menu) {
   );
 }
 
-export function MoreMenu({ label, items }: Menu) {
+export function MoreMenu({ of, items }: Menu) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label}>
+        <Button variant="ghost" size="icon-sm" aria-label={`More for ${of}`}>
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>

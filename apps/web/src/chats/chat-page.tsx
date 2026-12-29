@@ -88,10 +88,7 @@ function OpenChat({ session }: { session: Session }) {
   const router = useRouter();
   return (
     <>
-      <CornerMenu
-        label="Chat actions"
-        items={[findItem, copyLinkItem(router, chatLink(session))]}
-      />
+      <CornerMenu of={session.title} items={[findItem, copyLinkItem(router, chatLink(session))]} />
       <ThreadView
         sessionId={session.id}
         checkout={folder}

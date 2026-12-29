@@ -96,7 +96,7 @@ export const NotMade = meta.story({
     const main = await mainOf(canvas);
     await userEvent.click(await main.findByRole("button", { name: "dotfiles" }));
     await expect(await main.findByRole("alert")).toHaveTextContent(
-      "Couldn't make the Database. The disk is full.",
+      "Couldn't make the Database: The disk is full.",
     );
     await expect(main.getByRole("button", { name: "dotfiles" })).toBeEnabled();
   },

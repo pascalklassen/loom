@@ -89,7 +89,7 @@ export const ATypeThatDoesntFit = meta.story({
     await pick(panel, userEvent, "Type", "Number");
     const question = await panel.findByRole("group", { name: "Change to Number?" });
     await expect(question).toHaveTextContent(
-      "2 of 9 values don't fit, such as “a morning” or “two hours”. Those will be empty. The old column goes to the Trash with all its values.",
+      "2 of 9 values don't fit, such as “a morning” or “two hours”. Those will be empty. The old Property goes to the Trash with all its values.",
     );
     await waitFor(() => expect(question).toHaveFocus());
     await expect(columns(loaded)).toEqual(["Who: text", "Takes: text"]);
@@ -109,7 +109,7 @@ export const NotAnotherTypeAfterAll = meta.story({
   },
 });
 
-/** What fits is a number now, the rest is empty, and the old column is in the Trash. */
+/** What fits is a number now, the rest is empty, and the old Property is in the Trash. */
 export const AnotherTypeAllTheSame = meta.story({
   ...written(),
   play: async ({ canvas, userEvent, loaded }) => {
@@ -128,7 +128,7 @@ export const AnotherTypeAllTheSame = meta.story({
   },
 });
 
-/** The old column restored: it stands beside the one it was, with all it held. */
+/** The old Property restored: it stands beside the one it was, with all it held. */
 export const BothColumns = meta.story({
   ...written(),
   play: async ({ canvas, userEvent, loaded }) => {

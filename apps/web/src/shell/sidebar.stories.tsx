@@ -175,7 +175,7 @@ export const ARowsButtons = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
     const nav = await sidebar(canvas);
-    const more = nav.getByRole("button", { name: "Rewrite the README actions" });
+    const more = nav.getByRole("button", { name: "More for Rewrite the README" });
     await expect(more).not.toBeVisible();
     nav.getByRole("link", { name: "Rewrite the README" }).focus();
     await expect(more).toBeVisible();
@@ -186,7 +186,7 @@ export const ARowsButtons = meta.story({
     // "…" is at the same place in a row that ends in a mark and in one that doesn't.
     const place = (title: string) => {
       nav.getByRole("link", { name: title }).focus();
-      return nav.getByRole("button", { name: `${title} actions` }).getBoundingClientRect().left;
+      return nav.getByRole("button", { name: `More for ${title}` }).getBoundingClientRect().left;
     };
     await expect(place("Explain the live stream")).toBe(place("Tidy the README"));
     await expect(place(chattyWorkspace)).toBe(place("Rename the Chat page"));
@@ -344,7 +344,7 @@ export const AWorkspacesMenu = meta.story({
     const { left, bottom } = row.getBoundingClientRect();
     fireEvent.contextMenu(row, { clientX: left + 24, clientY: bottom - 8 });
     const menu = within(
-      await within(document.body).findByRole("menu", { name: "Rewrite the README actions" }),
+      await within(document.body).findByRole("menu", { name: "More for Rewrite the README" }),
     );
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "New Page",
@@ -385,7 +385,7 @@ export const AProjectsMenus = meta.story({
     await expect(await items()).toEqual(["New Page", "New Database", "New chat", "New Workspace"]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
-    await userEvent.click(nav.getByRole("button", { name: "loom-reimagined actions" }));
+    await userEvent.click(nav.getByRole("button", { name: "More for loom-reimagined" }));
     await expect(await items()).toEqual([
       "New Page",
       "New Database",
@@ -616,8 +616,9 @@ export const AFavouriteRefused = meta.story({
     const nav = await sidebar(canvas);
     sent.mockClear();
     await userEvent.click(favourite(canvas));
-    const toast = await screen.findByText("Couldn't change the favourites: The database is locked");
+    const toast = await screen.findByText("Couldn't change the favourites");
     await waitFor(() => expect(toast).toBeVisible());
+    await expect(screen.getByText("The database is locked.")).toBeVisible();
     await expect(sent.mock.calls).toEqual([[{ key: step.project("loom"), is: true }]]);
     await expect(names(within(nav.getByRole("list", { name: "Favourites" })))).toEqual([
       "loom-docs",

@@ -24,7 +24,7 @@ import {
 import { flushSync } from "react-dom";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { keepForMessage } from "../attachments/sending.ts";
-import { AttachFiles, ChipList } from "../chats/composer.tsx";
+import { AttachFiles, ChipList } from "../chats/chip-list.tsx";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { attachmentsOf } from "../chats/context-chips.ts";
 import { useContextDrop } from "../chats/context-drop.ts";

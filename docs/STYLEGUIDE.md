@@ -633,7 +633,8 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
   which makes a table or a board. The first one opens first; which one shows is in the
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
-  right, and wrap under the pills where it is narrow. A pill, a column's name and a row
+  right, and wrap under the pills where it is narrow; there Filter and Sort have their
+  count in place of their sign. A pill, a column's name and a row
   are dragged, or moved with `Alt` and an arrow, or from their menu.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command

@@ -7,7 +7,7 @@ import { create } from "zustand";
 import type { AgentWay } from "./agent-choice.tsx";
 import { chipKey, type ContextChip } from "./context-chips.ts";
 
-/** What a composer sent, put back when sending fails. */
+/** What a composer sends, put back when sending fails. */
 export interface Sent {
   words: string;
   chips: ContextChip[];
@@ -44,8 +44,15 @@ interface ComposerState {
   setProject(key: string, projectId: string): void;
   /** Clears a composer's words and chips, its Project, and how its agent would work. */
   clearComposer(key: string): void;
-  /** Puts back what a composer sent. */
+  /** Takes the words and chips off a composer, to send them: what comes after is the next message. */
+  take(key: string): Sent;
+  /** Puts back what a composer sent, before what was written there since. */
   restore(key: string, sent: Sent): void;
+  /**
+   * The chat a composer started is there: what was written there since goes on to
+   * the chat's own, and the composer is as new.
+   */
+  handOn(key: string, chatId: string): void;
   setAgentComposer(key: string | null): void;
   /** Context for the chat composer that shows, from a menu. */
   addToAgentContext(chips: readonly ContextChip[]): void;
@@ -112,11 +119,24 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         ...(state.offered?.key === key ? { offered: null } : {}),
       };
     }),
+  take: (key) => {
+    const { words, chips } = get();
+    set((state) => ({
+      words: { ...state.words, [key]: "" },
+      chips: { ...state.chips, [key]: [] },
+      ...(state.offered?.key === key ? { offered: null } : {}),
+    }));
+    return { words: words[key] ?? "", chips: chips[key] ?? [] };
+  },
   restore: (key, sent) =>
     set((state) => ({
-      words: { ...state.words, [key]: sent.words },
+      words: { ...state.words, [key]: joined(sent.words, state.words[key]) },
       chips: { ...state.chips, [key]: merged(sent.chips, state.chips[key] ?? []) },
     })),
+  handOn: (key, chatId) => {
+    get().restore(chatId, get().take(key));
+    get().clearComposer(key);
+  },
   setAgentComposer: (key) => {
     const { waiting } = get();
     if (key === null || waiting.length === 0) {
@@ -132,6 +152,10 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     else set((state) => ({ waiting: merged(state.waiting, added) }));
   },
 }));
+
+/** Two messages as one, each a paragraph. */
+const joined = (first: string, second = "") =>
+  first.trim() && second.trim() ? `${first}\n\n${second}` : first.trim() ? first : second;
 
 function merged(chips: readonly ContextChip[], added: readonly ContextChip[]): ContextChip[] {
   const keys = new Set(chips.map(chipKey));

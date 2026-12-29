@@ -180,3 +180,33 @@ export const OnAPhone = meta.story({
     await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
   },
 });
+
+/** Starting a chat hangs until the story lets the server answer with one of the Project's chats. */
+function hangingStart(loaded: Record<string, unknown>) {
+  const answer = Promise.withResolvers<Session>();
+  (loaded.queryClient as QueryClient).setMutationDefaults(orpc.session.create.mutationKey(), {
+    mutationFn: () => answer.promise,
+  });
+  return () => answer.resolve(chats[1]!);
+}
+
+/** What the person types while a chat starts is the next message: it goes along to that chat. */
+export const TypedWhileAChatStarts = meta.story({
+  ...appAt("/"),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const main = await page(canvas);
+    const answer = hangingStart(loaded);
+    await userEvent.type(main.getByRole("textbox", { name: "Message" }), "Look at this{Enter}");
+    await userEvent.type(main.getByRole("textbox", { name: "Message" }), "And at that");
+    answer();
+    await main.findByRole("heading", { name: chats[1]!.title, level: 1 });
+    await expect(await main.findByRole("textbox", { name: "Message" })).toHaveValue("And at that");
+    // Nothing of it is left on Home.
+    await userEvent.click(
+      within(canvas.getByRole("navigation", { name: "Sidebar" })).getByRole("link", {
+        name: "Home",
+      }),
+    );
+    await expect((await page(canvas)).getByRole("textbox", { name: "Message" })).toHaveValue("");
+  },
+});

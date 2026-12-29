@@ -1,22 +1,15 @@
 // Where a linked file is today, over the wire: a test for each row of the table "What
 // happened" (https://github.com/pascalklassen/loom/issues/48), in small repositories.
 
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import type { FileNow, FileNowInput, Workspace } from "@loom/contract";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { standInGit, type StandInGit } from "../testing/stand-in-git.ts";
 import { lineOf, linkOf, styled, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
@@ -545,47 +538,27 @@ test.skipIf(process.platform === "win32")("a path is never more than a path", as
   expect(await now({ projectId }, "out/secret.txt", { lines })).toEqual({ state: "unknown" });
 });
 
-/**
- * A server whose git notes what it is asked, and takes its time over history while `slow`
- * is there, in the repository that names or in all.
- */
-async function withNotedGit(work: (asked: () => string[], slow: string) => Promise<void>) {
+/** A server whose git notes what it is asked, and can be held up over history. */
+async function withNotedGit(work: (git: StandInGit) => Promise<void>) {
   const folder = mkdtempSync(join(tmpdir(), "loom-noted-git-"));
   folders.push(folder);
-  const [notes, slow] = [join(folder, "notes"), join(folder, "slow")];
-  writeFileSync(notes, "");
-  const real = (await runGit(["--exec-path"], { cwd: folder, kind: "read" })).stdout.trim();
-  const script = `#!/bin/sh
-echo "$*" >> "${notes}"
-case "$*" in *" log "*)
-  while [ -e "${slow}" ]; do
-    case "$PWD" in "$(cat "${slow}")"*) sleep 0.05;; *) break;; esac
-  done;;
-esac
-exec "${real}/git" "$@"
-`;
-  writeFileSync(join(folder, "git"), script, { mode: 0o755 });
-  const path = `${folder}${delimiter}${process.env["PATH"]}`;
+  const git = await standInGit(folder);
   const [hadServer, hadLoom] = [server, loom];
-  server = await spawnServer(["--agent", "fake"], { env: { PATH: path } });
+  server = await spawnServer(["--agent", "fake"], { env: { PATH: git.path } });
   loom = await connectClient(server);
   try {
-    await work(() => {
-      const lines = readFileSync(notes, "utf8").split("\n").filter(Boolean);
-      writeFileSync(notes, "");
-      return lines;
-    }, slow);
+    await work(git);
   } finally {
-    rmSync(slow, { force: true });
+    git.goOn();
     loom.close();
     await server.stop();
     [server, loom] = [hadServer, hadLoom];
   }
 }
 
-describe.skipIf(process.platform === "win32")("git", () => {
+describe("git", () => {
   test("is asked once for what it found out, until the repository changes", async () => {
-    await withNotedGit(async (asked) => {
+    await withNotedGit(async ({ asked }) => {
       const { repo, projectId } = await project("kept");
       const names = Array.from({ length: 20 }, (_, index) => `${index}.ts`);
       for (const name of names) repo.write(name, text(name));
@@ -612,7 +585,7 @@ describe.skipIf(process.platform === "win32")("git", () => {
   });
 
   test("isn't asked again about files that later commits left alone", async () => {
-    await withNotedGit(async (asked) => {
+    await withNotedGit(async ({ asked }) => {
       const { repo, projectId } = await project("later");
       const names = Array.from({ length: 20 }, (_, index) => `${index}.ts`);
       for (const name of names) repo.write(name, text(name));
@@ -651,7 +624,7 @@ describe.skipIf(process.platform === "win32")("git", () => {
   });
 
   test("that hangs in one Project holds up no other, and its own links not one by one", async () => {
-    await withNotedGit(async (_asked, slow) => {
+    await withNotedGit(async ({ holdUp, goOn }) => {
       const hanging = await project("hangs");
       const names = Array.from({ length: 6 }, (_, index) => `${index}.ts`);
       for (const name of names) hanging.repo.write(name, text(name));
@@ -662,7 +635,7 @@ describe.skipIf(process.platform === "win32")("git", () => {
       await repo.write("a.ts", text("A")).commit("Files");
       await repo.move("a.ts", "b.ts").commit("Move it");
 
-      writeFileSync(slow, hanging.repo.path);
+      await holdUp(hanging.repo.path);
       const start = Date.now();
       const all = () =>
         Promise.all(names.map((name) => now({ projectId: hanging.projectId }, name)));
@@ -672,20 +645,20 @@ describe.skipIf(process.platform === "win32")("git", () => {
       expect(await waiting).toEqual(names.map(() => ({ state: "unknown" })));
       expect(Date.now() - start).toBeLessThan(35_000);
       // Those whose turn never came are looked for the next time.
-      rmSync(slow);
+      goOn();
       expect((await all()).filter(({ state }) => state === "there")).toHaveLength(4);
     });
   }, 90_000);
 
   test("that takes long holds up no Page", async () => {
-    await withNotedGit(async (_asked, slow) => {
+    await withNotedGit(async ({ holdUp, goOn }) => {
       const { repo, projectId } = await project("slow");
       await repo.write("a.ts", text("A")).commit("Files");
       await repo.move("a.ts", "b.ts").commit("Move it");
       const page = await writtenPage(loom, { projectId }, "Plan", [
         lineOf(styled("See "), linkOf({ kind: "file", projectId, path: "a.ts", lines: null })),
       ]);
-      writeFileSync(slow, "");
+      await holdUp();
       let isFound = false;
       const found = now({ projectId }, "a.ts").finally(() => (isFound = true));
       for await (const event of await loom.client.page.subscribe({ pageId: page.id })) {
@@ -693,7 +666,7 @@ describe.skipIf(process.platform === "win32")("git", () => {
         break;
       }
       expect(isFound).toBe(false);
-      rmSync(slow);
+      goOn();
       expect(await found).toEqual(there({ projectId }, "b.ts"));
     });
   });

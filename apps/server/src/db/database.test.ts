@@ -75,10 +75,9 @@ test("only a write that needn't last doesn't wait for the disk", () => {
   expect(db.write(add("the person's words"))).toBe(2);
   // Part of a write that has to last, it lasts too.
   expect(db.write(() => db.writeUnhurried(add("both")))).toBe(2);
-  const fails = () => {
-    throw new Error("no");
-  };
-  expect(() => db.writeUnhurried(fails)).toThrow("no");
+  expect(() => db.writeUnhurried((tx) => tx.run("INSERT INTO nowhere VALUES (1)"))).toThrow(
+    "nowhere",
+  );
   expect(waits()).toBe(2);
   expect(db.all("SELECT body FROM notes")).toHaveLength(3);
   db.close();

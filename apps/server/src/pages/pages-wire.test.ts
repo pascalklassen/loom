@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { applyListDelta, pagesIn, type Page, type PagePlace } from "@loom/contract";
+import { applyListDelta, pagesIn, type Page, type PagePlace, type Workspace } from "@loom/contract";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { makeRepo } from "../testing/git-repo.ts";
 import { PageWindow } from "../testing/page-window.ts";
@@ -14,18 +14,19 @@ import { connectClient, type WsClient } from "../testing/ws-client.ts";
 const morning = new Date(2026, 11, 1, 9);
 let server: SpawnedServer;
 let repo: string;
-let worktrees: string;
+/** What to delete at the end, once no git of the server's is at work in there. */
+const folders: string[] = [];
 beforeAll(async () => {
-  repo = await makeRepo("written");
-  worktrees = mkdtempSync(join(tmpdir(), "loom-wire-worktrees-"));
+  repo = await ownRepo("written");
+  const worktrees = mkdtempSync(join(tmpdir(), "loom-wire-worktrees-"));
+  folders.push(worktrees);
   server = await spawnServer(["--agent", "fake", "--worktree-root", worktrees], {
     clock: morning,
   });
 });
 afterAll(async () => {
   await server?.stop();
-  if (repo) rmSync(dirname(repo), { recursive: true, force: true });
-  if (worktrees) rmSync(worktrees, { recursive: true, force: true });
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
 const toClose: (() => void)[] = [];
@@ -361,23 +362,33 @@ async function titled(
   return { ...page, title };
 }
 
-/** A repository of a test's own, away once the test is over. */
+/** A repository of a test's own. */
 async function ownRepo(name: string): Promise<string> {
   const path = await makeRepo(name);
-  toClose.push(() => rmSync(dirname(path), { recursive: true, force: true }));
+  folders.push(dirname(path));
   return path;
 }
 
-async function closeWorkspace({ client }: WsClient, workspaceId: string): Promise<void> {
-  await client.workspace.close({ workspaceId, discard: true });
+async function workspaceIs(
+  { client }: WsClient,
+  workspaceId: string,
+  state: Workspace["state"],
+): Promise<void> {
   await vi.waitFor(async () => {
     const list = await client.workspace.list();
     for await (const event of list) {
       if (event.type !== "snapshot") continue;
-      expect(event.data.find(({ id }) => id === workspaceId)?.state).toBe("closed");
+      expect(event.data.find(({ id }) => id === workspaceId)?.state).toBe(state);
       return;
     }
-  });
+  }, 10_000);
+}
+
+async function closeWorkspace(connected: WsClient, workspaceId: string): Promise<void> {
+  // One whose Worktree is still being made can't be closed yet.
+  await workspaceIs(connected, workspaceId, "open");
+  await connected.client.workspace.close({ workspaceId, discard: true });
+  await workspaceIs(connected, workspaceId, "closed");
 }
 
 /** What a place holds, by title, as a window's list has it. */

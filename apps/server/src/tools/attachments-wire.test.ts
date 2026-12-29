@@ -240,6 +240,13 @@ describe("Read", () => {
   });
 });
 
+/** The folder of a Workspace's Worktree, once it is there. */
+async function worktreeOf(workspaceId: string): Promise<string> {
+  for await (const event of await loom.client.workspace.subscribe({ workspaceId })) {
+    if (event.type === "snapshot") return event.data.workspace.worktree!.path;
+  }
+  throw new Error("The stream ended");
+}
 /** The blocks of a Page, as they are kept. */
 async function blocksOf({ id }: Pick<Page, "id">): Promise<Block[]> {
   for await (const event of await loom.client.page.subscribe({ pageId: id })) {
@@ -262,9 +269,7 @@ describe("Create and Edit", () => {
     projectId = await project("Harbour");
     const made = await loom.client.workspace.create({ projectId, name: "Quay", text: "hello" });
     chat = await AgentChat.inWorkspace(loom, made.id);
-    // The only Worktree there is.
-    const found = execFileSync("find", [folders[0]!, "-maxdepth", "4", "-name", ".git"]);
-    worktree = dirname(found.toString().trim());
+    worktree = await worktreeOf(made.id);
     mkdirSync(join(worktree, "shots"));
     writeFileSync(join(worktree, "shots", "quay wall.png"), photo);
     writeFileSync(join(worktree, "plan.pdf"), pdfOf(["Dredge the harbour in March"]));
@@ -401,7 +406,9 @@ describe("Create and Edit", () => {
     symlinkSync(join(outside, "secret.png"), join(worktree, "link.png"));
     symlinkSync(outside, join(worktree, "door"));
     symlinkSync(join(server.dataDir, "loom.db"), join(worktree, "loom.png"));
-    execFileSync("mkfifo", [join(worktree, "pipe.png")]);
+    // Windows has no pipes among its files.
+    const hasPipes = process.platform !== "win32";
+    if (hasPipes) execFileSync("mkfifo", [join(worktree, "pipe.png")]);
     const page = await writtenPage(loom, { projectId }, "Untouched", ["As it was"]);
     await chat.calls("read", { page: page.id });
     const web = "can't come from a web address";
@@ -423,7 +430,7 @@ describe("Create and Edit", () => {
       [join(server.dataDir, "loom.db"), inside],
       [join(server.dataDir, "server.json"), inside],
       ["shots", "isn't a file"],
-      ["pipe.png", "isn't a file"],
+      ["pipe.png", hasPipes ? "isn't a file" : "There's no file"],
       ["none.png", "There's no file"],
     ] as const) {
       const text = `![x](${source})`;

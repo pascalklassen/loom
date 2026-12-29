@@ -99,6 +99,8 @@ test("Loom opens on Home with what the person had open, and the sidebar as they 
   await addProject(window, await repo("newer"));
   await startWorkspace(window, "newer", "Pick up here");
   await expect(heading(window, "Pick up here")).toBeVisible();
+  // One that Loom is still making when it closes couldn't start, and leaves the sidebar.
+  await expect(window.getByRole("main").getByTestId("workspace-state")).toHaveText("Idle");
   await topBar(window).getByRole("button", { name: "Hide the sidebar" }).click();
   await expect(window.getByRole("navigation", { name: "Sidebar" })).toHaveCount(0);
   await first.close();

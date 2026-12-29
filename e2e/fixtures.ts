@@ -286,10 +286,13 @@ export async function openCode(page: Page, section: "Files" | "Changes"): Promis
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
-/** Goes up from a Workspace's code or chat to the Workspace, by the way in the top bar. */
+/**
+ * Goes up from a Workspace's code or chat to the Workspace, by the way in the top bar:
+ * its last step up, as a short bar leaves out the Project before it.
+ */
 export async function backToWorkspace(page: Page): Promise<void> {
   const way = topBar(page).getByRole("navigation", { name: "Breadcrumb" });
-  await way.getByRole("link").nth(1).click();
+  await way.getByRole("link").last().click();
   await page.getByRole("main").getByTestId("workspace-state").waitFor();
 }
 

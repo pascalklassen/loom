@@ -227,7 +227,9 @@ describe("what a chat without files was told, which Claude Code keeps too", () =
 
   test.each([
     ["in a folder of its own", "Loom (x86) [1]"],
-    ["in one whose name was too long", "l".repeat(220)],
+    // 230 letters in all: Claude Code keeps 200 of them, and Windows starts nothing in a
+    // folder of more than 258.
+    ["in one whose name was too long", "l".repeat(203 - tmpdir().length)],
   ])("is closed to every other Session, %s", async (_where, data) => {
     const emptyFolder = join(root, data, "no-files");
     const repository = join(root, "repo");

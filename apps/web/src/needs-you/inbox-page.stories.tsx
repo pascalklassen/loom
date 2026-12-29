@@ -14,6 +14,7 @@ import {
   tell,
 } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { orpc, type client } from "../rpc/client.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { InboxPage } from "./inbox-page.tsx";
 
@@ -160,6 +161,49 @@ export const OneAnswered = meta.story({
     );
     await expect(card.queryByRole("button")).toBeNull();
     await expect(titles(list)).toEqual(newestFirst);
+  },
+});
+
+/** The server takes each answer, and tells the Transcript and the list of Sessions of it. */
+const takesAnswers = seeded((queryClient) =>
+  queryClient.setMutationDefaults(orpc.session.answer.mutationKey(), {
+    mutationFn: async (input: Parameters<typeof client.session.answer>[0]) => {
+      const { sessionId, waitingId, answer, client: by } = input;
+      const session = three.find(({ id }) => id === sessionId)!;
+      tell(session, { type: "waiting-answered", waitingId, answer, by });
+      queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (all) =>
+        all?.map((each) => (each.id === sessionId ? { ...each, state: "working" } : each)),
+      );
+    },
+  }),
+);
+
+/**
+ * Answered with the keyboard alone: the focus passes to the next thing that waits,
+ * the ones above included, and to the title once nothing does. It lands on the
+ * card and on no button, so that a key pressed twice answers nothing unread.
+ */
+export const OneAfterTheOther = meta.story({
+  ...inbox(three),
+  beforeEach: takesAnswers,
+  play: async ({ canvas, userEvent }) => {
+    const card = (name: string) => canvas.findByRole("region", { name });
+    const command = await card(`Approval for ${chatsInStates.command.session.title}`);
+    within(command).getByRole("button", { name: "Allow" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const edit = await card(`Approval for ${chat.title}`);
+    await waitFor(() => expect(edit).toHaveFocus());
+
+    within(edit).getAllByRole("button", { name: "Allow" })[0]!.focus();
+    await userEvent.keyboard("{Enter}");
+    const question = await card(`Question for ${sampleWaitingChat.title}`);
+    await waitFor(() => expect(question).toHaveFocus());
+
+    within(question).getByRole("button", { name: "Lucide outlines" }).focus();
+    await userEvent.keyboard(" ");
+    within(question).getByRole("button", { name: "Answer" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Inbox" })).toHaveFocus());
   },
 });
 

@@ -1,7 +1,7 @@
 // First: configures zod before any imported module builds a schema.
 import "./zod-config.ts";
 import "@loom/ui/styles.css";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,13 +11,14 @@ import { registerServiceWorker } from "./install/service-worker.ts";
 import { startPresenceReporter } from "./presence/presence-reporter.ts";
 import { showingSessions } from "./presence/showing.ts";
 import { client, onSocketOpen } from "./rpc/client.ts";
+import { createQueryClient } from "./rpc/query-client.ts";
 import { installKeyboardRouter } from "./keyboard/keyboard-router.ts";
 import { detectPlatform } from "./keyboard/platform.ts";
 import { createAppRouter } from "./router.ts";
 import { registerSettingsMutation, settingsQuery } from "./settings/settings-query.ts";
 import { followLook } from "./settings/look.ts";
 
-const queryClient = new QueryClient();
+const queryClient = createQueryClient();
 registerSettingsMutation(queryClient);
 // Before the first render, so nothing renders in a look the settings have left.
 followLook(queryClient);

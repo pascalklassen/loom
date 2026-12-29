@@ -40,9 +40,7 @@ export function useShownPassage(key: string, ready: boolean, root: () => Element
     unmark.current?.();
     unmark.current = null;
     const mark = () => {
-      if (element.isConnected) {
-        unmark.current = markPassage(element, words, pageScroller(element));
-      }
+      if (element.isConnected) unmark.current = markAsDrawn(element, words);
     };
     mark();
     // A picture's caption or a file's name is drawn a moment after the text around it.
@@ -51,3 +49,37 @@ export function useShownPassage(key: string, ready: boolean, root: () => Element
   }, [ready, words, root]);
   useEffect(() => () => unmark.current?.(), []);
 }
+
+/**
+ * Marks the passage, and again when it is drawn anew, as code is once it gets its
+ * buttons and its colours: the letters the marks were on are gone then. Not once the
+ * person has scrolled on, nor when they clicked or typed the marks away.
+ */
+function markAsDrawn(element: Element, words: readonly string[]): (() => void) | null {
+  const scroller = pageScroller(element);
+  let unmark = markPassage(element, words, scroller);
+  let marks = marksNow();
+  if (!unmark || !marks) return unmark;
+  const redrawn = new MutationObserver(() => {
+    if (!marks || marks !== marksNow()) stop();
+    else if ([...marks].some(({ collapsed }) => collapsed)) {
+      unmark?.();
+      unmark = markPassage(element, words, scroller);
+      marks = marksNow();
+    }
+  });
+  const stop = () => {
+    redrawn.disconnect();
+    for (const scrolls of ["wheel", "touchmove"]) window.removeEventListener(scrolls, stop);
+  };
+  redrawn.observe(element, { subtree: true, childList: true });
+  for (const scrolls of ["wheel", "touchmove"]) {
+    window.addEventListener(scrolls, stop, { passive: true });
+  }
+  return () => {
+    stop();
+    unmark?.();
+  };
+}
+
+const marksNow = () => ("highlights" in CSS ? CSS.highlights.get("found") : undefined);

@@ -109,6 +109,8 @@ export const keepsChordsAttribute = "data-keeps-chords";
 export function isTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
+  // The code editor takes its text through an EditContext, which TypeScript doesn't know yet.
+  if ((target as { editContext?: unknown }).editContext) return true;
   if (target instanceof HTMLTextAreaElement) return true;
   if (!(target instanceof HTMLInputElement)) return false;
   return !["button", "checkbox", "radio", "range", "submit", "reset", "color", "file"].includes(
@@ -119,4 +121,13 @@ export function isTextField(target: EventTarget | null): boolean {
 /** A chord with no Mod, Ctrl or Alt is plain typing inside a text field. */
 export function firesInTextField(chord: Chord): boolean {
   return /(^|\+)(Mod|Ctrl|Alt)\+/.test(chord);
+}
+
+/**
+ * Whether a key writes a character by Option alone, as Option+E does on a Mac: such
+ * a chord is typing inside a text field. "Dead" is an accent that waits for its letter.
+ */
+export function writesWithOption(event: KeyInput, platform: Platform): boolean {
+  if (platform !== "mac" || !event.altKey || event.metaKey || event.ctrlKey) return false;
+  return event.key.length === 1 || event.key === "Dead";
 }

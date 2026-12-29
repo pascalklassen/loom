@@ -10,6 +10,8 @@ import {
   type Loaded,
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
+import { showPassage } from "../palette/passage-to-show.ts";
+import { step } from "../shell/trail.ts";
 import {
   bullets,
   callout,
@@ -50,6 +52,10 @@ function outline(loaded: Loaded): string[] {
 }
 const becomes = (loaded: Loaded, ...expected: string[]) =>
   waitFor(() => expect(outline(loaded)).toEqual(expected));
+
+/** The words that Search has marked on the page. */
+const marked = () =>
+  [...(CSS.highlights.get("found") ?? [])].map((range) => (range as Range).toString());
 
 /** Puts the caret behind the first letters of a line. */
 async function caretAfter(canvas: Canvas, start: string): Promise<void> {
@@ -206,6 +212,25 @@ export const CodeInAnotherTheme = meta.story({
       applyTheme(loomTheme);
     }
     await waitFor(() => expect(colour()).toBe(loom));
+  },
+});
+
+/**
+ * Search leads to words in code, whatever their accents. They stay marked as the code
+ * gets its colours, which draws it anew, until the person clicks.
+ */
+export const FoundInCode = meta.story({
+  ...writingOn(page, docOf(line("Where to eat:"), code("ts", 'open("Café am Markt");'))),
+  loaders: [async () => showPassage(step.page(page.id), "CAFE markt")],
+  play: async ({ canvas, userEvent }) => {
+    const pre = await codeIn(canvas);
+    await waitFor(() => expect(within(pre).getByText('"Café am Markt"')).toBeVisible());
+    await waitFor(() => expect(marked()).toEqual(["Café", "Markt"]));
+    await userEvent.click(pre);
+    await expect(marked()).toEqual([]);
+    // Found again, for the picture.
+    showPassage(step.page(page.id), "CAFE markt");
+    await waitFor(() => expect(marked()).toEqual(["Café", "Markt"]));
   },
 });
 

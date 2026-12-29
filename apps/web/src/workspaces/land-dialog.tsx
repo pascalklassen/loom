@@ -19,7 +19,9 @@ import type { LandingRoute, Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
 import { useState } from "react";
+import { useDraftPaths } from "../files/drafts.ts";
 import { orpc } from "../rpc/client.ts";
+import { UnsavedFiles } from "./lost-files.tsx";
 import { useAskedFor } from "./workspace-commands.ts";
 import { refusalOf } from "./workspace-refusal.ts";
 
@@ -41,6 +43,7 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
       if (refusalOf(error) === "check-not-green") setNeedsOverride(true);
     },
   });
+  const unsaved = useDraftPaths(workspace.id);
   const base = workspace.worktree ? (
     <span className="font-mono text-code">{workspace.worktree.baseBranch}</span>
   ) : (
@@ -67,6 +70,11 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
             removed.
           </DialogDescription>
         </DialogHeader>
+        {unsaved.length > 0 && (
+          <div role="alert" className="text-row wrap-anywhere text-destructive">
+            <UnsavedFiles files={unsaved} landing />
+          </div>
+        )}
         <label className="flex flex-col gap-1 text-row">
           Commit title
           <Input

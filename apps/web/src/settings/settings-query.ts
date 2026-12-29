@@ -21,20 +21,37 @@ export function useSettings(): Settings | undefined {
 }
 
 /**
+ * Shows a change before the server has it. What this returns takes it back: these
+ * settings alone, and only where nobody has changed them since.
+ */
+export function showSettings(queryClient: QueryClient, patch: SettingsPatch): () => void {
+  const { queryKey } = settingsQuery;
+  const before = queryClient.getQueryData<Settings>(queryKey);
+  if (!before) return () => {};
+  const shown = queryClient.setQueryData<Settings>(queryKey, { ...before, ...patch })!;
+  return () => {
+    queryClient.setQueryData<Settings>(queryKey, (now) => {
+      if (!now) return now;
+      const keys = (Object.keys(patch) as (keyof Settings)[]).filter(
+        (key) => now[key] === shown[key],
+      );
+      return { ...now, ...Object.fromEntries(keys.map((key) => [key, before[key]])) };
+    });
+    // What it was before may itself not have been saved, so the server says it anew.
+    void queryClient.invalidateQueries({ queryKey, exact: true });
+  };
+}
+
+/**
  * Makes `saveSettingsKey` mutations save to the server: shown at once, rolled
  * back with a toast if the server refuses. main.tsx calls this once.
  */
 export function registerSettingsMutation(queryClient: QueryClient): void {
   queryClient.setMutationDefaults(saveSettingsKey, {
     mutationFn: (patch: SettingsPatch) => client.settings.update(patch),
-    onMutate: (patch: SettingsPatch) => {
-      const before = queryClient.getQueryData<Settings>(settingsQuery.queryKey);
-      if (before) queryClient.setQueryData(settingsQuery.queryKey, { ...before, ...patch });
-      return { before };
-    },
-    onError: (error, _patch, context) => {
-      const before = (context as { before?: Settings } | undefined)?.before;
-      if (before) queryClient.setQueryData(settingsQuery.queryKey, before);
+    onMutate: (patch: SettingsPatch) => showSettings(queryClient, patch),
+    onError: (error, _patch, takeBack) => {
+      (takeBack as (() => void) | undefined)?.();
       toast.error(`Couldn't save the setting: ${error.message}`);
     },
   });

@@ -8,7 +8,7 @@ import { newSetup } from "@loom/databases";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PageContent } from "@loom/contract";
 import { emptyPage, readPage, type PageDoc, type PageMigration } from "@loom/pages";
 import { Step } from "@tiptap/pm/transform";
@@ -298,4 +298,20 @@ test("a row's value that Loom changes is in a Version of Loom's, with its reason
     properties: [{ name: "State" }],
     propertiesBefore: [{ name: "State" }],
   });
+});
+
+test("whoever hears of a change can't break it, nor keep the others from hearing of it", async () => {
+  const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
+  const pages = startedWith([]);
+  const heard: string[] = [];
+  const fault = new Error("It broke");
+  const said = vi.spyOn(console, "error").mockImplementation(() => {});
+  pages.onChanged(() => {
+    throw fault;
+  });
+  pages.onChanged((changed) => heard.push(...changed.map(({ page }) => page.id)));
+  const page = pages.create({ projectId, workspaceId: null, parentId: null }, here);
+  expect(heard).toEqual([page.id]);
+  expect(said).toHaveBeenCalledWith("[pages] telling of a change:", fault);
+  said.mockRestore();
 });

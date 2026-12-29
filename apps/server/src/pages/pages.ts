@@ -1317,7 +1317,15 @@ export class Pages {
         by,
         textBefore: docBefore,
       }));
-      if (changed.length > 0) for (const listener of this.#changeListeners) listener(changed);
+      if (changed.length === 0) return;
+      for (const listener of this.#changeListeners) {
+        try {
+          listener(changed);
+        } catch (error) {
+          // The changes are kept, whatever goes wrong for one that hears of them.
+          console.error("[pages] telling of a change:", error);
+        }
+      }
     });
     return result;
   }

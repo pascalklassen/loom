@@ -34,6 +34,7 @@ import {
   valueInWords,
   valueToEdit,
 } from "@loom/databases";
+import { refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
 import {
@@ -345,6 +346,11 @@ function changeProperty(
   const { properties } = setup;
   const before = properties.find(({ id }) => id === change.id) ?? null;
   const entry = { kind: "property", id: change.id } as const;
+  const goes =
+    (change.field === "deleted" && change.to) ||
+    (change.field === "there" && !change.to) ||
+    (change.field === "type" && change.to.type !== "date");
+  if (goes) refuseNotesDay(tx, change.id);
   const refuseSecondStatus = (type: Property["type"]) => {
     if (typeTrouble(type, properties) !== null) throw new PageError("conflict", oneStatus);
   };

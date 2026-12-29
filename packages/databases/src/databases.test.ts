@@ -9,6 +9,7 @@ import {
   fits,
   fittingValue,
   freeName,
+  longDay,
   nameTrouble,
   newSetup,
   propertiesOf,
@@ -78,6 +79,8 @@ describe("a day is shown", () => {
 
   test("whole where today is no help", () => {
     expect(dayInWords("2026-12-28")).toBe("28 Dec 2026");
+    expect(longDay("2026-12-28")).toBe("Monday, 28 December 2026");
+    expect(longDay("1969-07-20")).toBe("Sunday, 20 July 1969");
   });
 
   test("a week from it", () => {

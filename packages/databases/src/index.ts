@@ -15,7 +15,7 @@ export {
 } from "./another-type.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { sameName } from "./names.ts";
-export { addDays, dayInWords, readDay } from "./days.ts";
+export { addDays, dayInWords, longDay, readDay } from "./days.ts";
 export {
   freeName,
   kindOf,

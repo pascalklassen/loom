@@ -1,0 +1,76 @@
+// What a Quick note needs of the daily notes, which nothing asks for over the wire yet:
+// the note of any day, and a paragraph at its end. The rest is in daily-notes-wire.test.ts.
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readPage } from "@loom/pages";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { Clock } from "../clock.ts";
+import { openStores, type Stores } from "../db/stores.ts";
+import { Pages } from "../pages/pages.ts";
+import { Projects } from "../projects/projects.ts";
+import { line } from "../testing/written-page.ts";
+import { Today } from "../today.ts";
+import { Trash } from "../trash/trash.ts";
+import { DailyNotes } from "./daily-notes.ts";
+
+const now = () => new Date(2026, 11, 29, 8).getTime();
+
+let dataDir: string;
+let stores: Stores;
+let pages: Pages;
+let notes: DailyNotes;
+beforeEach(() => {
+  dataDir = mkdtempSync(join(tmpdir(), "loom-daily-"));
+  stores = openStores(dataDir);
+  const { db } = stores;
+  const clock: Clock = { now, every: () => () => {} };
+  pages = new Pages({ db, hasProject: () => true, workspace: () => undefined, now });
+  const trash = new Trash({
+    db,
+    projects: new Projects(db),
+    pages,
+    workspaces: { stopIn: () => Promise.resolve(), forgetProject: () => () => {} },
+    layouts: { forgetProject: () => {} },
+    now,
+  });
+  notes = new DailyNotes({ db, pages, trash, today: new Today(clock) });
+});
+afterEach(() => {
+  notes.close();
+  stores.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+const person = { by: { kind: "person", deviceId: "phone" }, client: null } as const;
+const paragraph = (text: string) => readPage({ type: "doc", content: [line(text)] }).children;
+const wordsOf = (pageId: string) => {
+  const doc = pages.read(pageId);
+  return doc.children.map(({ textContent }) => textContent);
+};
+
+test("a paragraph goes to the end of the note of its day, which is made first, also for a day in the past", () => {
+  const yesterday = "2026-12-28";
+  expect(notes.addTo(yesterday, paragraph("21:40 Ask the landlord"), person)).toBeNull();
+  notes.keepIn("home", person);
+
+  const note = notes.addTo(yesterday, paragraph("21:40 Ask the landlord"), person)!;
+  expect(note.title).toBe("Monday, 28 December 2026");
+  expect(wordsOf(note.id)).toEqual(["21:40 Ask the landlord"]);
+  expect(notes.addTo(yesterday, paragraph("23:58 And the keys"), person)!.id).toBe(note.id);
+  expect(wordsOf(note.id)).toEqual(["21:40 Ask the landlord", "23:58 And the keys"]);
+  expect(pages.versions(note.id)[0]).toMatchObject({ by: person.by });
+
+  // Neither is today's.
+  expect(notes.known().todaysId).toBeNull();
+  expect(notes.noteFor(yesterday, person)!.id).toBe(note.id);
+});
+
+test("a day whose note can't take a paragraph gets none", () => {
+  notes.keepIn("home", person);
+  // A whole text isn't a paragraph of one.
+  const text = readPage({ type: "doc", content: [line("fine")] });
+  expect(() => notes.addTo("2026-12-28", [text], person)).toThrow("Invalid content");
+  expect(pages.list()).toHaveLength(1);
+});

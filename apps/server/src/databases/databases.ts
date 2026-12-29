@@ -43,6 +43,7 @@ import {
   viewPositionAtEnd,
 } from "@loom/databases";
 import type { z } from "zod";
+import { refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import { PageError } from "../pages/page-error.ts";
@@ -209,6 +210,8 @@ export class Databases {
   ): KindGiven {
     const property = propertyIn(pages, asked.databaseId, asked.propertyId);
     if (property.type === type) return { asks: null, kept: null };
+    // Before it asks about what wouldn't fit.
+    refuseNotesDay(this.#db, property.id);
     if (kindTrouble(property, type, pages.setup(asked.databaseId).properties) !== null) {
       const isAboutPages = [property.type, type].includes("pages");
       throw new PageError("conflict", isAboutPages ? staysPages : oneStatus);

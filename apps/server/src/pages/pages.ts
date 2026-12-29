@@ -68,6 +68,7 @@ import {
   statusOf,
   typeNames,
 } from "@loom/databases";
+import { isTakenDay, refuseTakenDay } from "../daily-notes/daily-table.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import {
   changeSetup,
@@ -451,7 +452,10 @@ export class Pages {
     const today = dayAt(this.#now());
     for (const property of propertiesOf(setup)) {
       const held = kept.get(property.id) ?? null;
-      const value = refitted(property, held, today);
+      const fitting = refitted(property, held, today);
+      // A day whose daily note was made meanwhile keeps that one.
+      const taken = isTakenDay(this.#db, databaseId, property.id, fitting, pageId);
+      const value = taken ? null : fitting;
       if (!sameValue(held, value)) change(pageId, { type: "value", property: property.id, value });
     }
   }
@@ -516,7 +520,9 @@ export class Pages {
             ({ name, type }) => type === property.type && sameName(name, property.name),
           );
         const held = kept.get(property.id) ?? null;
-        const value = same ? this.#along(property, same, held) : null;
+        const along = same ? this.#along(property, same, held) : null;
+        const taken = same && isTakenDay(this.#db, place.parentId, same.id, along, pageId);
+        const value = taken ? null : along;
         const all = Array.isArray(held) ? listIn(value).length === held.length : value !== null;
         if (held !== null && !all) left.push(property.name);
         // Nothing of a value that has no place there; what the row held there before stays then.
@@ -755,6 +761,7 @@ export class Pages {
     const held: RowValues = {};
     for (const [property, given] of Object.entries(values ?? {})) {
       const value = this.#valueFor(place.parentId, property, given);
+      refuseTakenDay(this.#db, place.parentId, property, value);
       if (value !== null) held[property] = value;
     }
     const around = place.parentId === null ? null : setupOf(this.#db, place.parentId);
@@ -1219,6 +1226,7 @@ export class Pages {
         break;
       case "value": {
         const { property, value } = edit;
+        refuseTakenDay(tx, page.parentId, property, value, pageId);
         kept = { ...edit, before: valueOf(tx, pageId, property) };
         putValue(tx, pageId, property, value);
         break;

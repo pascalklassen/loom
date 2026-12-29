@@ -34,6 +34,7 @@ import { removeStaged } from "./backups/restore.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
+import { DailyNotes } from "./daily-notes/daily-notes.ts";
 import { Databases } from "./databases/databases.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
@@ -415,6 +416,7 @@ async function startLoom(
   const databases = new Databases({ db: stores.db, pages, today: () => today.day });
   const restoring = new Restoring({ db: stores.db, pages, today: () => today.day });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
+  const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
     db: stores.db,
@@ -469,6 +471,7 @@ async function startLoom(
     pages,
     restoring,
     databases,
+    dailyNotes,
     search,
     trash,
     undo,
@@ -551,6 +554,7 @@ async function startLoom(
       notifier.close();
       presence.close();
       ticker.close();
+      dailyNotes.close();
       today.close();
       themes.close();
       await sessions.close();

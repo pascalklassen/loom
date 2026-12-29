@@ -59,14 +59,18 @@ export function replacePassage(
   return { now: replaced(now, place.now, place.words, text), known: inKnown.after };
 }
 
-/** Adds blocks at the end, before an empty last line: someone may be about to write there. */
-export function addAtEnd(doc: Node, text: string): ReplacedPassage {
+/** Adds blocks at the end, in the place of an empty last line. */
+export function withAtEnd(doc: Node, added: readonly Node[]): Node {
   const blocks = [...doc.children];
   const last = blocks.at(-1)!;
   const endsEmpty = last.isTextblock && last.content.size === 0;
-  const kept = endsEmpty ? blocks.slice(0, -1) : blocks;
+  return docOf([...(endsEmpty ? blocks.slice(0, -1) : blocks), ...added]);
+}
+
+/** The same with what an agent says as Markdown. */
+export function addAtEnd(doc: Node, text: string): ReplacedPassage {
   const added = readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""));
-  const after = docOf([...kept, ...added]);
+  const after = withAtEnd(doc, added);
   return { steps: stepsBetween(doc, after), after, shown: changedPart([], added) };
 }
 

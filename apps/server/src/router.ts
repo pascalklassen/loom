@@ -25,6 +25,7 @@ import type { Devices } from "./devices/devices.ts";
 import type { Notifier } from "./notifications/notifier.ts";
 import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
+import type { DailyNotes } from "./daily-notes/daily-notes.ts";
 import type { Databases } from "./databases/databases.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
@@ -71,6 +72,7 @@ export interface RouterDeps {
   pages: Pages;
   restoring: Restoring;
   databases: Databases;
+  dailyNotes: DailyNotes;
   search: Search;
   trash: Trash;
   undo: TurnUndo;
@@ -156,6 +158,7 @@ export function createRouter({
   pages,
   restoring,
   databases,
+  dailyNotes,
   search,
   trash,
   undo,
@@ -386,6 +389,17 @@ export function createRouter({
       ),
       takeBack: base.database.takeBack.handler(({ input, context }) =>
         databases.takeBack(input.changes, personOf(context)),
+      ),
+    },
+    dailyNotes: {
+      get: base.dailyNotes.get.handler(({ lastEventId, signal }) =>
+        dailyNotes.stream.follow(lastEventId, signal),
+      ),
+      keepIn: base.dailyNotes.keepIn.handler(({ input, context }) =>
+        dailyNotes.keepIn(input.projectId, personOf(context)),
+      ),
+      openToday: base.dailyNotes.openToday.handler(({ context }) =>
+        dailyNotes.openToday(personOf(context)),
       ),
     },
     trash: {

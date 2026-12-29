@@ -51,6 +51,11 @@ export interface Formulas {
   open(stored: string, place: FormulaPlace): Read;
   /** The Formula a Property is. Read once, however often it is asked for. */
   of(property: string): Read;
+  /**
+   * The Databases that the line of a Formula says names of, working or not; `inAll` with
+   * those of the Formulas it goes on to read, which what is wrong with it can name.
+   */
+  namesOf(property: string): { own: ReadonlySet<string>; inAll: ReadonlySet<string> };
   /** What can stand at the caret of an unfinished line. */
   suggest(line: string, caret: number, place: FormulaPlace): Suggestions;
 }
@@ -95,6 +100,29 @@ class Reader implements Formulas {
   of(property: string): Read {
     this.#prepare([property]);
     return this.#read.get(property)!.read;
+  }
+
+  namesOf(property: string) {
+    const own = this.#saysNamesOf(property);
+    const inAll = new Set(own);
+    const all = new Set([property]);
+    for (const id of all) {
+      for (const each of this.#saysNamesOf(id)) inAll.add(each);
+      for (const other of this.#named(id)) all.add(other);
+    }
+    return { own, inAll };
+  }
+
+  #saysNamesOf(property: string): Set<string> {
+    const found = new Set<string>();
+    for (const token of tokensOf(this.#stored(property), true)) {
+      const { meaning } = token.is === "name" ? token : {};
+      const { property: of } = token.is === "text" ? (token.value ?? {}) : {};
+      const id = of ?? (meaning && meaning.is !== "title" ? meaning.property : undefined);
+      const home = id === undefined ? undefined : this.#names.property(id)?.database.id;
+      if (home !== undefined) found.add(home);
+    }
+    return found;
   }
 
   suggest(line: string, caret: number, place: FormulaPlace): Suggestions {
@@ -294,6 +322,16 @@ function formulasIn(tokens: readonly Token[], names: Names): string[] {
     if (property?.type === "formula" && !property.deleted) found.add(property.id);
   }
   return [...found];
+}
+
+/** The Properties that a stored line names, by id and each once: what it reads, whether it works or not. */
+export function namedIn(stored: string): string[] {
+  const found = tokensOf(stored, true).flatMap((token) => {
+    if (token.is === "text") return token.value?.property ?? [];
+    if (token.is !== "name" || !token.meaning || token.meaning.is === "title") return [];
+    return token.meaning.property;
+  });
+  return [...new Set(found)];
 }
 
 /** The line to keep, with ids for the names and a function's name in capitals. */

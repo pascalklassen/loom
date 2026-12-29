@@ -1,6 +1,7 @@
 // What a Formula gives for a row. It is only read: a press shows the line it comes from,
 // with this row as its example. Where it can't be worked out, Excel's code stands there,
-// and why on pointing and in what the press shows.
+// and why on pointing and in what the press shows. While what it reads is still on its
+// way there is "…", and never a number that would be wrong.
 
 import { shownType, valueInWords } from "@loom/databases";
 import { usePageNames } from "../../pages/linked.ts";
@@ -23,7 +24,10 @@ export function FormulaValue({
       label={label}
       words={
         failure
-          ? `${failure.error}. ${failure.why}`
+          ? // What waits, and one that is broken for every row, has a sentence alone.
+            failure.waits
+            ? failure.why
+            : [failure.error, failure.why].filter(Boolean).join(". ")
           : valueInWords(property, value, { today, titleOf })
       }
       spot={spot}
@@ -32,7 +36,11 @@ export function FormulaValue({
       aria-haspopup="dialog"
       onClick={(event) => setUp?.(event.currentTarget)}
     >
-      {failure && <span className="text-muted-foreground">{failure.error}</span>}
+      {failure && (
+        <span className="min-w-0 wrap-anywhere text-muted-foreground in-[td]:truncate">
+          {failure.error}
+        </span>
+      )}
     </ValueButton>
   );
 }

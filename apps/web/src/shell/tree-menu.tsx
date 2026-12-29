@@ -12,6 +12,7 @@ import {
 import {
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -104,13 +105,17 @@ export function TreeContextMenu({
  */
 export function TreeDropdownItems({
   items,
+  about,
   align = "end",
 }: {
   items: readonly (TreeMenuItem | MenuOfChoices)[];
+  /** A sentence over them. */
+  about?: string | undefined;
   align?: "start" | "end";
 }) {
   return (
     <DropdownMenuContent align={align}>
+      {about && <DropdownMenuLabel className="max-w-64 wrap-anywhere">{about}</DropdownMenuLabel>}
       {items.map((item, index) => (
         <Fragment key={item.label}>
           {item.separated && index > 0 && <DropdownMenuSeparator />}

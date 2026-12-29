@@ -3,8 +3,8 @@
 // before it works and is saved; leaving the panel saves one that works, and stays at one
 // that doesn't.
 
-import { pageTitle, rowsIn, type Property } from "@loom/contract";
-import { typeGiven, valueInWords, type Gives } from "@loom/databases";
+import { pageTitle, rowsIn, type Property, type PropertyFit } from "@loom/contract";
+import { databasesRead, typeGiven, valueInWords, type Gives } from "@loom/databases";
 import type { Formula, Suggestion, Suggestions } from "@loom/formula";
 import { Button } from "@loom/ui/components/button";
 import { MarkedTextarea } from "@loom/ui/components/textarea";
@@ -25,7 +25,9 @@ import {
 import { usePageNames } from "../pages/linked.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
-import { useToday, type OpenDatabase } from "./database-query.ts";
+import { AskFirst, misfitsInWords } from "./ask-first.tsx";
+import { useWayBack, type Broken } from "./broken-formula.tsx";
+import { useDatabase, useToday, type OpenDatabase } from "./database-query.ts";
 
 const presses = ["pointerdown", "pointerup", "pointercancel"] as const;
 
@@ -41,12 +43,14 @@ export type Guard = (by: "esc" | "leaving") => boolean;
 
 export function FormulaField({
   databaseId,
-  database: { formulas, give },
+  database: { formulas },
   property,
   rowId,
   typed,
   onTyped,
   withheld = false,
+  broken,
+  asks,
   guard,
   save,
   drop,
@@ -62,6 +66,10 @@ export function FormulaField({
   onTyped: (line: string | null) => void;
   /** Something else keeps it from being saved, and says so itself. */
   withheld?: boolean;
+  /** The one that is kept doesn't work any more. */
+  broken?: Broken | undefined;
+  /** What taking it back would empty, when the panel opens with that question. */
+  asks?: PropertyFit | undefined;
   guard: RefObject<Guard | null>;
   save: (formula: Formula, by: "save" | "leaving") => void;
   /** What Cancel does with a new one. One that is there is what it was again. */
@@ -79,6 +87,8 @@ export function FormulaField({
   const { formula, problem } = typed === null && kept ? kept : formulas.read(line, place);
   const { items, call }: Suggestions =
     caret === null ? { items: [] } : formulas.suggest(line, caret, place);
+  const back = useWayBack(typed === null ? broken : undefined);
+  const [asked, setAsked] = useState(asks ?? null);
   const here = Math.min(at, items.length - 1);
   // The word at the end isn't wrong before it is typed.
   const unfinished = items.length > 0 && problem !== undefined && problem.to >= line.length;
@@ -196,15 +206,12 @@ export function FormulaField({
           className="min-w-40 flex-1 px-1 wrap-anywhere text-muted-foreground"
         >
           {wrong ? (
-            <span className="text-destructive">{wrong.message}</span>
+            <span className="text-destructive">
+              {/* What is kept says the same as its sign does. */}
+              {(typed === null && broken?.why) || wrong.message}
+            </span>
           ) : formula && !unfinished ? (
-            <Tried
-              databaseId={databaseId}
-              rowId={rowId}
-              formula={formula}
-              property={property}
-              give={give}
-            />
+            <Tried databaseId={databaseId} rowId={rowId} formula={formula} property={property} />
           ) : call ? (
             <Signature call={call} />
           ) : (
@@ -213,7 +220,19 @@ export function FormulaField({
             "Names of Properties go in [ ]. Type a letter for suggestions."
           )}
         </p>
-        {wrong?.deleted && <Restore id={wrong.deleted.property ?? wrong.deleted.database} />}
+        {typed !== null && wrong?.deleted && (
+          <Restore id={wrong.deleted.property ?? wrong.deleted.database} />
+        )}
+        {back && !asked && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={back.waiting}
+            onClick={() => void back.go().then(setAsked)}
+          >
+            {back.label}
+          </Button>
+        )}
         {isChanged && (
           <Button
             variant="ghost"
@@ -231,6 +250,23 @@ export function FormulaField({
           Save
         </Button>
       </div>
+      {back && asked && (
+        <AskFirst
+          label={`${back.label}?`}
+          goOn={back.label}
+          waiting={back.waiting}
+          cancel={() => {
+            setAsked(null);
+            if (!touchSized()) field.current?.focus();
+          }}
+          change={() => void back.go(asked.misfits).then(setAsked)}
+        >
+          <p>
+            {misfitsInWords(asked, broken?.changed?.called)} {asked.misfits === 1 ? "It" : "Those"}{" "}
+            will be empty. The column as it is goes to the Trash with all its values.
+          </p>
+        </AskFirst>
+      )}
     </div>
   );
 }
@@ -301,33 +337,35 @@ function Tried({
   rowId,
   formula,
   property,
-  give,
 }: {
   databaseId: string;
   rowId: string | undefined;
   formula: Formula;
   property: Property | undefined;
-  give: OpenDatabase["give"];
 }): ReactNode {
   const titleOf = usePageNames();
   const today = useToday();
+  // The line may lead where none that is kept does.
+  const database = useDatabase(databaseId, databasesRead(formula));
   const rows = rowsIn(usePages() ?? [], { id: databaseId });
   const row = rows.find(({ id }) => id === rowId) ?? rows[0];
   if (!row) return "It works. There is no row to try it on yet.";
-  const given = give(formula, row.id);
+  const given = database?.give(formula, row.id);
   const shownAs: Property & Gives = {
     ...(property ?? { id: "", position: 0, name: "", deleted: false }),
     type: "formula",
     gives: typeGiven(formula),
   };
-  const words =
-    "error" in given
+  if (given && "waits" in given && given.waits) return given.why;
+  const words = !given
+    ? "…"
+    : "error" in given
       ? given.error
       : valueInWords(shownAs, given.value, { today, titleOf, whole: true });
   return (
     <>
       “{pageTitle(row)}” gives <span className="font-medium text-strong">{words || "nothing"}</span>
-      {"error" in given && `. ${given.why}`}
+      {given && "error" in given && `. ${given.why}`}
     </>
   );
 }

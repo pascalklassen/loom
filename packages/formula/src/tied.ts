@@ -91,7 +91,12 @@ export function tieTexts(one: Part, other: Part, names: Names) {
     [right, left],
   ] as const) {
     if (there.values === undefined) continue;
+    const unseen = names.unseen(there.values);
     for (const token of here.texts) {
+      // Whether it is one of its values would be told by either answer.
+      if (unseen !== undefined && !token.value && !givesText(there, token.text)) {
+        throw new Wrong(unseen, token);
+      }
       if (token.value || tie(token, there.values, token.text, "", names)) continue;
       if (!givesText(there, token.text)) throw noValue(token, there.values, token.text, names);
     }
@@ -120,6 +125,8 @@ export function tieWanted(who: string, token: TextToken, list: Part, names: Name
   if (!token.value) {
     const { sign = "=", rest } = signIn(token.text);
     const ordered = sign !== "=" && sign !== "<>";
+    const unseen = names.unseen(values);
+    if (unseen !== undefined && rest !== "") throw new Wrong(unseen, token);
     const name = withoutWildcards(rest);
     // "", "<>" and what has a * are about more than one value.
     if (!ordered && (rest === "" || name === undefined)) return;
@@ -150,7 +157,11 @@ export function valueName(token: TextToken, names: Names): string {
   const named = names.valuesOf(property).find(({ id }) => id === value);
   if (named) return named.name;
   const found = names.property(property);
-  if (!found) throw new Wrong("This was a value of a Property that was deleted for good.", token);
-  const now = found.property.values ? "and it was deleted" : "which has none now";
-  throw new Wrong(`This was a value of ${found.property.name}, ${now}.`, token);
+  if (!found) {
+    const message = "It names a value of a Property that was deleted for good.";
+    throw new Wrong(message, token, { gone: true });
+  }
+  const { name, values } = found.property;
+  if (!values) throw new Wrong(`It names a value of ${name}, which has none now.`, token);
+  throw new Wrong(`It names a value of ${name} that was deleted.`, token, { gone: true });
 }

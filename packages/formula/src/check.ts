@@ -6,7 +6,7 @@ import { nearest, type Names } from "./names.ts";
 import {
   heightOver,
   kindInWords,
-  oneOf,
+  perPageToo,
   sharedRows,
   wants,
   wayTo,
@@ -29,7 +29,7 @@ import {
   type Value,
 } from "./values.ts";
 import { tieTexts, valueName } from "./tied.ts";
-import { both, kindOfType, reading, together, type Run, type Work } from "./work.ts";
+import { both, kindOfType, listOf, reading, together, type Run, type Work } from "./work.ts";
 import { Wrong, type Problem } from "./wrong.ts";
 
 /** What another Formula turned out to be, for the line that reads it. */
@@ -149,6 +149,12 @@ function signs(node: Node & { is: "chain" }, around: Surroundings): Part {
   const { sign: firstSign } = node.rest[0]!;
   if (firstSign === "=" || firstSign === "<>") tieTexts(parts[0]!, parts[1]!, around.names);
 
+  const made = aboutTags(node, parts) ?? perPageToo(parts, (some) => inTurn(node, some));
+  return { ...made, node, parts, height: heightOver(parts) };
+}
+
+/** What the signs give, one after the other. */
+function inTurn(node: Node & { is: "chain" }, parts: readonly Part[]): Pick<Part, "kind" | "run"> {
   let kind = parts[0]!.kind;
   const steps: Step[] = [];
   for (const [index, { sign }] of node.rest.entries()) {
@@ -167,14 +173,43 @@ function signs(node: Node & { is: "chain" }, around: Surroundings): Part {
   const [first, ...rest] = parts.map(({ run }) => run);
   return {
     kind,
-    node,
-    parts,
-    height: heightOver(parts),
     run: (work, page) => {
       let value = first!(work, page);
       for (const [index, step] of steps.entries())
         value = step(work, value, rest[index]!(work, page));
       return value;
+    },
+  };
+}
+
+/** [Tasks].[Tags]="home": of each tag whether it is that one, and of each Page whether it has it. */
+function aboutTags(
+  node: Node & { is: "chain" },
+  parts: readonly Part[],
+): Pick<Part, "kind" | "run" | "perPage"> | undefined {
+  const [{ sign }, more] = node.rest as [(typeof node.rest)[number], unknown?];
+  if (more || (sign !== "=" && sign !== "<>")) return undefined;
+  const list = parts.find(({ tags }) => tags);
+  const wanted = parts.find((part) => part !== list)!;
+  if (!list?.tags || wanted.kind.many !== undefined) return undefined;
+  const { many, of } = list.tags;
+  const is = comparing("=", "text");
+  return {
+    ...inTurn(node, parts),
+    perPage: {
+      kind: { of: "checkbox", many },
+      run: (work, page) => {
+        const value = wanted.run(work, page) as One;
+        if (value instanceof Failed) return value;
+        const pages = of(work, page);
+        if (!Array.isArray(pages)) return pages as Value;
+        return (pages as readonly Value[]).map((tags): One => {
+          if (tags instanceof Failed) return tags;
+          const each = listOf(tags) as readonly Exclude<One, Failed>[];
+          const has = value === null ? each.length === 0 : each.some((tag) => is(tag, value));
+          return has === (sign === "=");
+        });
+      },
     },
   };
 }
@@ -266,8 +301,7 @@ interface Way {
   several: boolean;
   run: Run;
   height: number;
-  /** For a link that is limited to no Database. */
-  anywhere?: boolean;
+  isTags?: boolean;
 }
 
 function along(node: Node & { is: "name" }, around: Surroundings): Part {
@@ -275,6 +309,8 @@ function along(node: Node & { is: "name" }, around: Surroundings): Part {
   let before: { way: Way; token: NameToken } | undefined;
   const ways: Way[] = [];
   let many: string | undefined;
+  /** The same of what the last name is read from. */
+  let ofLast: string | undefined;
   let path = "";
   for (const token of node.steps) {
     if (before && before.way.kind.of !== "pages") {
@@ -285,25 +321,42 @@ function along(node: Node & { is: "name" }, around: Surroundings): Part {
     }
     const way = wayOf(token, database, before?.token, around);
     path += `.${token.meaning!.is}:${token.meaning!.is === "title" ? "" : token.meaning!.property}`;
+    ofLast = many;
     if (way.several) many = path;
     ways.push(way);
     before = { way, token };
     database = way.kind.database;
   }
   const last = ways.at(-1)!;
-  const [first, ...rest] = ways as [Way, ...Way[]];
   return {
     kind: { ...last.kind, many },
     node,
     height: Math.max(...ways.map(({ height }) => height)) + 1,
-    run:
-      rest.length === 0
-        ? first.run
-        : (work, page) => {
-            let value = first.run(work, page);
-            for (const way of rest) value = onwards(work, value, way);
-            return value;
-          },
+    run: throughAll(ways),
+    ...(last.isTags && ofLast !== undefined
+      ? { tags: { many: ofLast, of: tagsOfEach(ways) } }
+      : {}),
+  };
+}
+
+function throughAll([first, ...rest]: readonly Way[]): Run {
+  if (rest.length === 0) return first!.run;
+  return (work, page) => {
+    let value = first!.run(work, page);
+    for (const way of rest) value = onwards(work, value, way);
+    return value;
+  };
+}
+
+/** The Tags at the end of several ways, by the Page that has them. */
+function tagsOfEach(ways: readonly Way[]): NonNullable<Part["tags"]>["of"] {
+  const [pagesOf, tags] = [throughAll(ways.slice(0, -1)), ways.at(-1)!];
+  return (work, page) => {
+    const pages = pagesOf(work, page);
+    if (!Array.isArray(pages)) return pages;
+    return (pages as readonly One[]).map((each) =>
+      each === null || each instanceof Failed ? each : tags.run(work, each as string),
+    );
   };
 }
 
@@ -341,6 +394,10 @@ function wayOf(
   around: Surroundings,
 ): Way {
   const { names, reads } = around;
+  const refuseUnseen = (id: string) => {
+    const { unseen } = names.databases.get(id) ?? {};
+    if (unseen !== undefined) throw new Wrong(unseen, token);
+  };
   const deletedOr = (id: string) => {
     const home = names.databases.get(id);
     if (home && !home.deleted) return;
@@ -349,18 +406,17 @@ function wayOf(
         ? `${home.name.trim() || "Untitled"} was deleted.`
         : "The Database it reads was deleted for good.",
       token,
-      home ? { deleted: { database: id } } : {},
+      home ? { deleted: { database: id } } : { gone: true },
     );
   };
   if (!token.meaning) {
     const isTitle = token.name.trim().toLowerCase() === "title";
     if (database === undefined && isTitle) token.meaning = { is: "title" };
     else if (database !== undefined) {
-      deletedOr(database);
       const found = names.find(database, token.name);
+      if (found?.meaning.is !== "title") refuseUnseen(database);
+      deletedOr(database);
       if (!found) {
-        const { unread } = names.databases.get(database)!;
-        if (unread !== undefined) throw new Wrong(unread, token);
         const { message, deleted } = names.whyNot(database, token.name);
         throw new Wrong(message, token, { deleted });
       }
@@ -380,12 +436,14 @@ function wayOf(
   }
 
   const found = names.property(meaning.property);
-  if (!found) throw new Wrong("What stood here was deleted for good.", token);
+  if (!found) throw new Wrong("A Property it reads was deleted for good.", token, { gone: true });
   const { property } = found;
   const home = found.database.id;
   deletedOr(home);
   if (property.deleted) {
-    throw new Wrong(`${property.name} was deleted.`, token, {
+    // One elsewhere can have the name of one here.
+    const of = home === around.place.database ? "" : ` of ${found.database.name}`;
+    throw new Wrong(`${property.name}${of} was deleted.`, token, {
       deleted: { database: home, property: property.id },
     });
   }
@@ -421,6 +479,7 @@ function wayOf(
       ...(isChoice(property) ? { values: property.id } : {}),
     },
     several,
+    isTags: property.type === "tags",
     run: reading(property),
     height: 1,
   };
@@ -450,11 +509,11 @@ function throughFormula(property: PropertySetup, token: NameToken, around: Surro
   const { part, problem } = around.other(property.id);
   if (problem) {
     // The one at the bottom is what has to be put right, however far down.
-    const { broken = property.id, deleted } = problem;
+    const { broken = property.id, deleted, gone } = problem;
     const message = problem.broken
       ? problem.message
       : `${nameOf(broken)} doesn't work: ${problem.message}`;
-    throw new Wrong(message, token, { broken, deleted });
+    throw new Wrong(message, token, { broken, deleted, gone });
   }
   const { run } = part;
   return {
@@ -474,13 +533,13 @@ export function whole(part: Part) {
   if (of === "nothing") throw new Wrong("This never gives anything.", part.node);
   if (many === undefined || of === "pages") return of;
   const way = {
-    number: "SUM or MAX",
-    date: "MIN or MAX",
-    text: "TEXTJOIN or COUNTIF",
-    checkbox: "AND or OR",
+    number: "SUM or MAX makes one of them",
+    date: "MIN or MAX makes one of them",
+    text: "TEXTJOIN makes one text of them, and COUNTIF counts them",
+    checkbox: "AND or OR makes one of them",
   }[of];
   throw new Wrong(
-    `This can be several values, and a Formula gives one. A function such as ${way} makes ${oneOf(of) === "text" ? "one text" : "one"} of them.`,
+    `This can be several values, and a Formula gives one. A function such as ${way}.`,
     part.node,
   );
 }

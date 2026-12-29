@@ -83,7 +83,13 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
   return (
     <div className="sticky top-0 z-10 bg-background px-3 pt-1 pb-2">
       <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-1.5 py-1">
-        <p className={cn("mr-auto min-w-0 text-row font-medium text-strong", wordsInset)}>
+        <p
+          className={cn(
+            // On a phone long words wrap beside its Close, which stays at the right.
+            "mr-auto min-w-0 text-row font-medium text-strong max-md:flex-1 max-md:basis-0 max-md:py-1",
+            wordsInset,
+          )}
+        >
           {version && versionInWords(version, now)}
           {isNow && version && (
             <span className="font-normal text-muted-foreground">, as it is now</span>

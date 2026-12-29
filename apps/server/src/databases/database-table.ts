@@ -145,19 +145,40 @@ export const statusesOf = (db: Reader): { databaseId: string; status: Property }
     )
     .map((row) => ({ databaseId: row.database_id, status: propertyFrom(row) }));
 
-/** These Properties as those of a Database, for the Formulas that name them. */
-export const namedDatabase = (
+/** Every Database there is, those in the Trash too: a Formula can lead to any of them. */
+export function everyDatabase(db: Reader): NamedDatabase[] {
+  const properties = Map.groupBy(
+    db.all<PropertyRow>(
+      `SELECT ${propertyColumns} FROM properties WHERE taken_back = 0 ORDER BY position, id`,
+    ),
+    ({ database_id }) => database_id,
+  );
+  return db
+    .all<{ id: string; title: string; deleted: number }>(
+      `SELECT id, title, ${pageInTrash} AS deleted FROM pages WHERE ${pageIsDatabase}
+       ORDER BY created_at, rowid`,
+    )
+    .map(({ id, title, deleted }) => ({
+      id,
+      name: pageTitle({ title }),
+      deleted: deleted === 1,
+      properties: (properties.get(id) ?? []).map(propertyFrom),
+    }));
+}
+
+/** The same, with these Properties as those of one of them. */
+const databasesWith = (
   db: Reader,
   id: string,
   { properties }: Pick<DatabaseSetup, "properties">,
-): NamedDatabase => {
-  const page = db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", id);
-  return { id, name: page ? pageTitle(page) : "", properties };
-};
+): NamedDatabase[] =>
+  everyDatabase(db).map((each) => (each.id === id ? { ...each, properties } : each));
 
 /** A setup with what each of its Formulas gives, for whoever asks what a View can ask. */
 export const givesIn = (db: Reader, id: string, setup: DatabaseSetup): DatabaseSetup =>
-  withGives(setup, formulasAmong([namedDatabase(db, id, setup)]));
+  setup.properties.some(({ type }) => type === "formula")
+    ? withGives(setup, formulasAmong(databasesWith(db, id, setup)))
+    : setup;
 
 /** A Property, and the Database it is one of; also one that was taken back. */
 export function propertyOf(
@@ -521,7 +542,7 @@ function lineToKeep(
     if (formula === undefined) return {};
     throw new PageError("invalid", "Only a Formula has a line.");
   }
-  const formulas = formulasAmong([namedDatabase(tx, databaseId, setup)]);
+  const formulas = formulasAmong(databasesWith(tx, databaseId, setup));
   const place = { database: databaseId, property: id };
   const opened = formulas.open(formula ?? "", place);
   // Read again as it was written, which is where it can be too long.

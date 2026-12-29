@@ -143,6 +143,53 @@ test("a value of one Page that can't be worked out", () => {
   expect(given(`COUNTIF(${each},3)`, "all")).toBe(1);
 });
 
+// A Page has several Tags, and is picked by whether one of them is the wanted one.
+describe("FILTER by a tag", () => {
+  const given = giving(
+    "specs",
+    sourceOf({
+      a: {
+        title: "A",
+        spec: ["s"],
+        tags: ["home", "work"],
+        price: 1,
+        status: "done",
+        note: "Work",
+      },
+      b: { title: "B", spec: ["s"], price: 2, status: "open" },
+      c: { title: "C", spec: ["s"], tags: ["urgent", "home"], price: 4, status: "open" },
+      d: { title: "D", spec: ["s"], tags: ["work"], price: 8, status: "done" },
+      s: { title: "Home", main: ["a"] },
+    }),
+  );
+  test.each([
+    ['FILTER([Tasks],[Tasks].[Tags]="home")', ["a", "c"]],
+    ['FILTER([Tasks],"home"=[Tasks].[Tags])', ["a", "c"]],
+    ['FILTER([Tasks],[Tasks].[Tags]<>"home")', ["b", "d"]],
+    ['FILTER([Tasks],NOT([Tasks].[Tags]="home"))', ["b", "d"]],
+    ['FILTER([Tasks],[Tasks].[Tags]="")', ["b"]],
+    ['FILTER([Tasks],[Tasks].[Tags]<>"")', ["a", "c", "d"]],
+    ["FILTER([Tasks],[Tasks].[Tags]=[Title])", ["a", "c"]],
+    ['SUM(FILTER([Tasks].[Price],[Tasks].[Tags]="work"))', 9],
+    // With other conditions, in any order.
+    ['FILTER([Tasks],([Tasks].[Tags]="home")*([Tasks].[Status]="Done"))', ["a"]],
+    ['FILTER([Tasks],([Tasks].[Status]="Open")*([Tasks].[Tags]="home"))', ["c"]],
+    ['FILTER([Tasks],([Tasks].[Tags]="home")*([Tasks].[Tags]="work"))', ["a"]],
+    ['FILTER([Tasks],([Tasks].[Tags]="urgent")+([Tasks].[Tags]="work"))', ["a", "c", "d"]],
+    ['FILTER([Tasks],([Tasks].[Tags]="home")*2>1)', ["a", "c"]],
+    ['FILTER([Tasks],[Tasks].[Tags]="urgent",[Main Task])', ["c"]],
+    ['COUNTA(FILTER([Tasks],[Tasks].[Spec].[Main Task].[Tags]="work"))', 4],
+    // Of the Tags themselves it picks Tags, as before.
+    ['TEXTJOIN(",",TRUE,FILTER([Tasks].[Tags],[Tasks].[Tags]<>"home"))', "work, urgent, work"],
+    ['COUNTIF([Tasks].[Tags]="home",TRUE)', 2],
+    ['AND([Tasks].[Tags]="home")', false],
+  ])("%s gives %j", (line, value) => {
+    expect(given(line, "s")).toEqual(
+      typeof value === "string" ? value.replaceAll(", ", ",") : value,
+    );
+  });
+});
+
 test("two ways in have two names", () => {
   const two: DatabaseSetup[] = databases.map((database) =>
     database.id === "tasks"

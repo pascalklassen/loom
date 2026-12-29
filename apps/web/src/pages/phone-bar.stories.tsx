@@ -596,7 +596,7 @@ export const APageLinked = meta.story({
     // The words stay a word on from what stands there.
     await waitFor(() => expect(doc().textContent).toBe("See rea"));
     await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}");
-    await userEvent.click(await tool(canvas, "Link a Page"));
+    await userEvent.click(await tool(canvas, "Link to"));
     await waitFor(() => expect(doc().textContent).toBe("See @"));
     await userEvent.click(await canvas.findByRole("button", { name: "Close" }));
     await waitFor(() => expect(doc().textContent).toBe("See"));

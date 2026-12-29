@@ -352,6 +352,70 @@ export const AFileFromTheChat = meta.story({
   },
 });
 
+/** Shows that the address names the open file: its place in it is in the status line, and Save and Ask Claude know it. */
+async function knowsTheFile(canvas: Canvas) {
+  await expect(await canvas.findByTestId("editor-status")).toHaveTextContent(/^Ln/);
+}
+
+/** "Code" in the tree, pressed where the person is in it: the file and the chat stay. */
+export const CodeAgainFromTheTree = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await askClaude(canvas));
+    const chat = await chatBeside(canvas);
+    await knowsTheFile(canvas);
+    const rows = within(canvas.getByRole("list", { name: `In ${sampleWorkspace.title}` }));
+    await userEvent.click(rows.getByRole("link", { name: "Code" }));
+    // As long as the page takes to follow it.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(chat).toBeInTheDocument();
+    await expect(chat).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: "app.ts", selected: true })).toBeVisible();
+    await knowsTheFile(canvas);
+  },
+});
+
+/** The same from Search, for a Project's code. */
+export const CodeAgainFromSearch = meta.story({
+  ...appAt("/projects/loom/code?tab=file:src/app.ts&chat=new"),
+  beforeEach: seeded((queryClient) => {
+    queryClient.setQueryData(layoutQueryKey({ projectId: "loom" }), null);
+    seedCheckoutFiles(queryClient, { projectId: "loom" });
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const chat = await chatBeside(canvas);
+    await expect(await canvas.findByText("Read only")).toBeVisible();
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.type(await screen.findByRole("combobox"), "code");
+    await userEvent.click(await screen.findByRole("option", { name: /^Code\s*loom-reimagined/ }));
+    await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(chat).toBeInTheDocument();
+    await expect(canvas.getByText("Read only")).toBeVisible();
+  },
+});
+
+/** Back, from a file the chat opened in a Code with nothing open: the file stays, and Code knows it. */
+export const BackFromTheFirstFile = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withChats(workingChat, olderChat),
+  play: async ({ canvas, userEvent }) => {
+    const tab = await canvas.findByRole("tab", { name: "app.ts", selected: true });
+    await userEvent.click(within(tab).getByTitle("Close"));
+    await waitFor(() => expect(canvas.queryByRole("tab")).toBeNull());
+    await userEvent.click(await askClaude(canvas));
+    await openEditedFile(canvas, userEvent);
+    await canvas.findByRole("tab", { name: "composer.tsx", selected: true });
+    await knowsTheFile(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Forward" })).toBeEnabled());
+    await expect(canvas.getByRole("tab", { name: "composer.tsx", selected: true })).toBeVisible();
+    await knowsTheFile(canvas);
+    await expect(canvas.getByRole("complementary", { name: "Chat" })).toBeVisible();
+  },
+});
+
 /** On a phone, where it covers the file, the chat makes way for it. */
 export const AFileFromTheChatOnAPhone = meta.story({
   ...at("?tab=file:src/app.ts"),

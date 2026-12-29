@@ -115,6 +115,25 @@ export const PreviewTabs = meta.story({
   },
 });
 
+/** The first file opened in a Code with nothing open takes its address: Back leaves Code. */
+export const TheFirstFile = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, canvasElement }) => {
+    const rows = within(await canvas.findByRole("list", { name: "In loom-reimagined" }));
+    await userEvent.click(rows.getByRole("link", { name: "Code" }));
+    const readme = await canvas.findByRole("tab", { name: "README.md" }, slow);
+    await userEvent.click(within(readme).getByTitle("Close"));
+    await waitFor(() => expect(canvas.queryByRole("tab")).toBeNull());
+    const tree = await filesTree(canvasElement);
+    await userEvent.click(tree.getByRole("treeitem", { name: "package.json" }));
+    await expect(await canvas.findByText("Read only", undefined, slow)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(
+      await canvas.findByRole("heading", { name: "loom-reimagined", level: 1 }),
+    ).toBeVisible();
+  },
+});
+
 /** Double-clicking a preview tab keeps it: the next preview opens beside it. */
 export const KeepingATab = meta.story({
   ...appAt("/projects/loom/code?panel=files"),

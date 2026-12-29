@@ -11,8 +11,10 @@ import { ChevronRight, Ellipsis, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type DragEvent, type ReactNode } from "react";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { useDockApi } from "../workbench/dock-api.ts";
 import { copyText } from "./copy-text.ts";
 import { useFavourite } from "./favourites.ts";
+import { sameCode } from "./links.ts";
 import { useSidebar } from "./sidebar-store.ts";
 import { onTreeKeyDown } from "./tree-keys.ts";
 import { TreeContextMenu, TreeDropdownItems, type TreeMenuItem } from "./tree-menu.tsx";
@@ -198,6 +200,8 @@ function Row({ node, ...tree }: RowProps) {
   const router = useRouter();
   const setUnfolded = useSidebar((state) => state.setUnfolded);
   const favourite = useFavourite(key);
+  // Code's tabs show, so the place itself is a Code.
+  const docked = useDockApi((state) => state.api !== null);
   const holds = children !== undefined && children.length > 0;
   const unfolded = holds && tree.isUnfolded(node);
   const drag = useRowDrag(node, unfolded);
@@ -272,6 +276,7 @@ function Row({ node, ...tree }: RowProps) {
           )}
           <Link
             {...node.link}
+            {...(docked && tree.at === key ? sameCode : {})}
             // The place itself is the page; a row above it only holds it.
             activeOptions={{
               exact: true,

@@ -6,6 +6,7 @@ import {
   entriesFound,
   excerptOf,
   findThings,
+  pageTitle,
   passageIn,
   resultsAtOnce,
   searchWords,
@@ -24,7 +25,7 @@ import {
 } from "@loom/contract";
 import { attachmentOf, pageText } from "@loom/pages";
 import type { Database } from "../db/database.ts";
-import { readable, SearchIndex } from "./search-index.ts";
+import { readable, SearchIndex, type IsNamed } from "./search-index.ts";
 
 interface SearchedText {
   text: string;
@@ -68,9 +69,15 @@ export class Search {
 
   /**
    * Those of a few Pages that hold every word, the best match first, as `find`
-   * has them. For one found by its text, `passage` says the words around it, and in which PDF of the Page they are.
+   * has them. For one found by its text, `passage` says the words around it, and in
+   * which PDF of the Page they are. A link in them says something only if it leads to
+   * one of `linked`.
    */
-  findPages(typed: string, among: readonly Page[]): { page: Page; passage: () => string | null }[] {
+  findPages(
+    typed: string,
+    among: readonly Page[],
+    linked: ReadonlyMap<string, Page>,
+  ): { page: Page; passage: () => string | null }[] {
     const words = searchWords(typed);
     const byId = new Map(among.map((page) => [page.id, page]));
     const things = thingsToFind({
@@ -79,10 +86,12 @@ export class Search {
       sessions: [],
       pages: among,
     }).filter(({ kind }) => kind === "page");
-    return findThings(things, words, this.#index, { projectId: null, recent: [] }).map((each) => ({
+    const isNamed = (id: string) => linked.has(id);
+    const texts = this.#index.naming(isNamed);
+    return findThings(things, words, texts, { projectId: null, recent: [] }).map((each) => ({
       page: byId.get(each.thing.id)!,
       passage: () => {
-        const { passage, file } = this.#shown(each, words);
+        const { passage, file } = this.#shown(each, words, isNamed);
         return passage && file ? `in ${file.name}: ${passage}` : passage;
       },
     }));
@@ -97,13 +106,17 @@ export class Search {
     this.#index.stop();
   }
 
-  #shown({ thing, by }: FoundThing<Findable>, words: readonly string[]): SearchResult {
+  #shown(
+    { thing, by }: FoundThing<Findable>,
+    words: readonly string[],
+    isNamed: IsNamed = () => true,
+  ): SearchResult {
     const { kind, id, closed, textKey = "" } = thing;
     const texts: SearchedText[] =
       by !== "text"
         ? []
         : kind === "page"
-          ? this.#pageTexts(id, words)
+          ? this.#pageTexts(id, words, isNamed)
           : this.#index
               .saidIn(textKey.slice(textKeys.chat("").length), words)
               .map((text) => ({ text }));
@@ -123,10 +136,16 @@ export class Search {
   }
 
   /** What a Page says itself, and then what its PDFs say. */
-  #pageTexts(pageId: string, words: readonly string[]): SearchedText[] {
+  #pageTexts(pageId: string, words: readonly string[], isNamed: IsNamed): SearchedText[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
     if (!doc) return [];
+    // One deleted for good has no name any more.
+    const nameOf = (id: string) => {
+      if (!isNamed(id)) return "";
+      const linked = this.#db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", id);
+      return linked ? pageTitle(linked) : "";
+    };
     const files = new Map<string, string>();
     doc.descendants((node) => {
       const file = attachmentOf(node);
@@ -134,7 +153,7 @@ export class Search {
       return !node.isTextblock;
     });
     return [
-      { text: pageText(doc) },
+      { text: pageText(doc, nameOf) },
       ...[...files].flatMap(([id, name]) =>
         this.#index.partsOf(id, words).map((text) => ({ text, file: { id, name } })),
       ),

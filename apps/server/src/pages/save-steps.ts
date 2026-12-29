@@ -1,7 +1,7 @@
 // What happens each time a Page is saved, in the same transaction as the save,
 // so that what is kept beside the text never lags behind it: the change itself,
-// for its history, and Search's index. What else has to follow the text (its links,
-// the Attachments it holds) is one more step in `saveSteps`.
+// for its history, its links, and Search's index. What else has to follow the text
+// (the Attachments it holds) is one more step in `saveSteps`.
 
 import type { Node } from "@tiptap/pm/model";
 import type { Page, PageAuthor, PageEdit } from "@loom/contract";
@@ -41,10 +41,26 @@ const keepChange: SaveStep = (tx, { page, format, turn, change: { at, by, client
   );
 };
 
+/** Keeps which Pages it links to. */
+const keepLinks: SaveStep = (tx, { page, change: { edit } }) => {
+  if (edit.type !== "made" && edit.type !== "steps") return;
+  const now = JSON.stringify(page.linksTo);
+  tx.run(
+    "DELETE FROM page_links WHERE from_page = ? AND to_page NOT IN (SELECT value FROM json_each(?))",
+    page.id,
+    now,
+  );
+  tx.run(
+    "INSERT OR IGNORE INTO page_links (from_page, to_page) SELECT ?, value FROM json_each(?)",
+    page.id,
+    now,
+  );
+};
+
 /** Has Search find what it says now. Its title Search reads from the Page itself. */
 const indexText: SaveStep = (tx, { page, doc, change: { edit } }) => {
   if (edit.type === "made" || edit.type === "steps") indexPage(tx, page.id, doc);
 };
 
 /** Run in this order. */
-export const saveSteps: readonly SaveStep[] = [keepChange, indexText];
+export const saveSteps: readonly SaveStep[] = [keepChange, keepLinks, indexText];

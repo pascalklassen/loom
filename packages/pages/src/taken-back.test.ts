@@ -197,10 +197,12 @@ const undone = (start: string, claude: string, others?: string) => {
   let doc = runs.at(-1)!.after;
   for (const step of steps) doc = step.apply(doc).doc!;
   doc.check();
-  return { says: pageMarkdown(doc).trim(), left };
+  return { says: pageMarkdown(doc, () => "Tides").trim(), left };
 };
 
-test("tables, callouts, code and links go back as well, and what others wrote in them stays", () => {
+const tides = "[Tides](/pages/00000000-0000-4000-8000-000000000001)";
+
+test("tables, callouts, code, looks and links go back as well, and what others wrote in them stays", () => {
   const table = "| Boat | Day |\n| --- | --- |\n| Anna | Monday |\n| Bertha | Friday |";
   const kinds = {
     table: ["Boats", `Boats\n\n${table}`],
@@ -214,6 +216,8 @@ test("tables, callouts, code and links go back as well, and what others wrote in
     icon: ["> 💡 Mind the tide", "> 🌊 Mind the tide, twice"],
     code: ["```ts\nland();\n```", '```ts\nland({ side: "west" });\n```'],
     link: ["See the tides", "See the [tides](https://example.com/tides)"],
+    looks: ["See **the** tides", "See `the` *tides*"],
+    page: [`See ${tides} today`, "See them today"],
   } as const;
   for (const [kind, [start, claude]] of Object.entries(kinds)) {
     const after = `${claude}\n\nMine`;

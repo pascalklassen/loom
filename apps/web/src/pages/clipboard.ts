@@ -2,13 +2,17 @@
 // its looks (pasted-html.ts); what is copied reads well in a program that takes
 // only text.
 
+import { webAddress } from "@loom/pages";
 import { Extension } from "@tiptap/core";
 import type { Fragment, Node, Slice } from "@tiptap/pm/model";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { isInTable } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 import { addFiles, filesIn } from "./adding-files.ts";
+import { linkWords, selectedWords } from "./link-editing.ts";
+import type { PagesAround } from "./linked-pages.ts";
 import {
+  addressHtml,
   cleaned,
   cleanedToLines,
   codeHtml,
@@ -31,6 +35,10 @@ function copiedCode(data: DataTransfer): string | null {
   }
 }
 
+/** The address of a website or a Page, if the text is one and nothing else. */
+const addressIn = (text: string): string | null =>
+  /^\s*https?:\/\/\S+\s*$/i.test(text) ? webAddress(text.trim()) : null;
+
 /** What to paste as HTML, or null for the words alone. */
 function shapeOf(data: DataTransfer): string | null {
   const text = data.getData("text/plain");
@@ -40,6 +48,8 @@ function shapeOf(data: DataTransfer): string | null {
   if (language) return text.includes("\n") ? codeHtml(text, language) : null;
   const html = data.getData("text/html");
   if (html) return html;
+  const address = addressIn(text);
+  if (address !== null) return addressHtml(address);
   return isMarkdown(text) ? markdownHtml(text) : null;
 }
 
@@ -47,7 +57,12 @@ function shapeOf(data: DataTransfer): string | null {
 const takesOnlyLines = ({ selection: { $from } }: EditorState): boolean =>
   $from.depth > 1 && $from.node(-1).type.spec.content === "paragraph+";
 
-function paste(view: EditorView, event: ClipboardEvent, wordsAlone: boolean): void {
+function paste(
+  view: EditorView,
+  event: ClipboardEvent,
+  wordsAlone: boolean,
+  around: PagesAround,
+): void {
   const data = event.clipboardData;
   if (!data || !view.editable) return;
   const files = filesIn(data);
@@ -58,12 +73,19 @@ function paste(view: EditorView, event: ClipboardEvent, wordsAlone: boolean): vo
     return;
   }
   const { state } = view;
+  // Over words an address is where they lead.
+  const words = wordsAlone ? null : selectedWords(state);
+  const address = words && addressIn(data.getData("text/plain"));
+  if (words && address !== null) {
+    linkWords(view, words, address, around);
+    return;
+  }
   const isCode = state.selection.$from.parent.type.spec.code;
   const html = wordsAlone || isCode ? null : shapeOf(data);
   if (html === null) {
     view.pasteText(data.getData("text/plain") || wordsOf(data.getData("text/html")), event);
   } else if (takesOnlyLines(state) && !(isInTable(state) && isTable(html))) {
-    view.pasteHTML(cleanedToLines(html), event);
+    view.pasteHTML(cleanedToLines(html, around.isPage), event);
   } else view.pasteHTML(html, event);
 }
 
@@ -125,11 +147,12 @@ function textOf({ content, openStart, openEnd }: Slice): string {
 
 // ---------------------------------------------------------------- the plugin
 
-export const Clipboard = Extension.create({
+export const Clipboard = Extension.create<{ around: PagesAround }>({
   name: "clipboard",
   // Before Tiptap's own way of writing what is copied.
   priority: 1000,
   addProseMirrorPlugins() {
+    const { around } = this.options;
     /** Ctrl+Shift+V was pressed: the paste it brings has no other sign of it. */
     let wordsAlone = false;
     return [
@@ -147,7 +170,7 @@ export const Clipboard = Extension.create({
             // would put the HTML into the page as it is, and fetch the pictures in it.
             paste(view, event) {
               event.preventDefault();
-              paste(view, event, wordsAlone);
+              paste(view, event, wordsAlone, around);
               wordsAlone = false;
               return true;
             },
@@ -159,7 +182,7 @@ export const Clipboard = Extension.create({
             },
           },
           // What is dropped goes through here too.
-          transformPastedHTML: cleaned,
+          transformPastedHTML: (html) => cleaned(html, around.isPage),
           clipboardTextSerializer: textOf,
         },
       }),

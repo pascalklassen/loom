@@ -14,6 +14,7 @@ import { hashKey, MutationObserver, useQuery, type QueryClient } from "@tanstack
 import type { AnyRouter } from "@tanstack/react-router";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client, orpc } from "../rpc/client.ts";
+import { useConnection } from "../rpc/connection.ts";
 import { pageLink } from "../shell/links.ts";
 
 export const pagesQuery = liveQueryOptions<Page[], ListDelta<Page>>({
@@ -36,19 +37,34 @@ export function wasJustNamed(pageId: string): boolean {
   return named.delete(pageId);
 }
 
+/** Makes an empty Page there; null when that failed, which the person is told, with what is `left`. */
+export async function makePage(
+  queryClient: QueryClient,
+  place: PagePlace,
+  title?: string,
+  left?: string,
+): Promise<Page | null> {
+  // Without a connection it fails now, and doesn't wait for one without a word.
+  const create = orpc.page.create.mutationOptions({ networkMode: "always" });
+  const making = new MutationObserver(queryClient, create);
+  try {
+    const page = await making.mutate(title ? { ...place, title } : place);
+    // The list may not have heard of it yet, and the Page is looked up there.
+    addMade(queryClient, pagesQuery, page);
+    return page;
+  } catch (error) {
+    // `fetch` says no more than that it failed, in each browser's own words.
+    const isCutOff = error instanceof TypeError || !useConnection.getState().open;
+    const why = isCutOff ? "Loom can't be reached" : (error as Error).message;
+    toast.error(`Couldn't make the Page: ${why}`, { description: left });
+    return null;
+  }
+}
+
 /** Makes an empty Page there and opens it, with its title when it has one already. */
 export async function newPage(router: AnyRouter, place: PagePlace, title?: string): Promise<void> {
-  const { queryClient } = router.options.context;
-  const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions());
-  let page: Page;
-  try {
-    page = await making.mutate(title ? { ...place, title } : place);
-  } catch (error) {
-    toast.error(`Couldn't make the Page: ${(error as Error).message}`);
-    return;
-  }
-  // The page looks it up in the list, which the server's word of it may not have reached.
-  addMade(queryClient, pagesQuery, page);
+  const page = await makePage(router.options.context.queryClient, place, title);
+  if (!page) return;
   if (title) named.add(page.id);
   await router.navigate(pageLink(page));
 }
@@ -66,18 +82,10 @@ export async function movePageTo(
   await aheadOf(queryClient, moved, () => moving.mutate({ pageId, to }), "move the Page");
 }
 
-/** Gives a Page another icon, or none. */
-export async function setPageIcon(
-  queryClient: QueryClient,
-  page: Page,
-  icon: string | null,
-): Promise<void> {
-  const setting = new MutationObserver(queryClient, orpc.page.setIcon.mutationOptions());
-  await aheadOf(
-    queryClient,
-    [{ ...page, icon }],
-    () => setting.mutate({ pageId: page.id, icon }),
-    "change the icon",
+/** Shows a Page with this icon, before the server's own word of it. */
+export function showIcon(queryClient: QueryClient, pageId: string, icon: string | null): void {
+  queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
+    pages?.map((page) => (page.id === pageId ? { ...page, icon } : page)),
   );
 }
 

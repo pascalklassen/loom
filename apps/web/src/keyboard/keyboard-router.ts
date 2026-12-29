@@ -4,7 +4,13 @@
 // dialog, a menu or an editor widget keeps its own use of the key.
 
 import { type Action, type ActionContext, actions } from "./actions.ts";
-import { type Chord, chordFromEvent, firesInTextField, isTextField } from "./chords.ts";
+import {
+  type Chord,
+  chordFromEvent,
+  firesInTextField,
+  isTextField,
+  keepsChordsAttribute,
+} from "./chords.ts";
 import type { Platform } from "./platform.ts";
 
 /** Action id → chords that replace its defaults (the `keybindings` setting). */
@@ -38,6 +44,11 @@ export function shortcutTable(platform: Platform, overrides: Keybindings = {}): 
 /** Marks an element that records a chord; the router leaves its keys alone. */
 export const chordRecorderAttribute = "data-chord-recorder";
 
+function keptByPage(target: EventTarget | null, chord: Chord): boolean {
+  const keeper = target instanceof Element && target.closest(`[${keepsChordsAttribute}]`);
+  return !!keeper && keeper.getAttribute(keepsChordsAttribute)!.split(" ").includes(chord);
+}
+
 export function installKeyboardRouter(
   context: ActionContext,
   platform: Platform,
@@ -59,6 +70,7 @@ export function installKeyboardRouter(
     const chord = chordFromEvent(event, platform);
     const action = chord === null ? undefined : table().get(chord);
     if (!chord || !action || (action.phase ?? "capture") !== phase) return;
+    if (keptByPage(event.target, chord)) return;
     // Plain keys are typing; a text field that had a use for one took it before `bubble`.
     if (phase === "capture" && isTextField(event.target) && !firesInTextField(chord)) return;
     if (action.available && !action.available(context)) return;

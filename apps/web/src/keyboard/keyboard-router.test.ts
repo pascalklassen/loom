@@ -3,6 +3,7 @@ import type { DockviewApi } from "dockview-react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { useDockApi } from "../workbench/dock-api.ts";
 import { type ActionContext, actions, reservedChords } from "./actions.ts";
+import { keepsChordsAttribute } from "./chords.ts";
 import { installKeyboardRouter, shortcutTable } from "./keyboard-router.ts";
 import type { Platform } from "./platform.ts";
 
@@ -87,6 +88,29 @@ const pressEscape = (target: EventTarget) =>
       cancelable: true,
     }),
   );
+
+test("an element keeps the chords it names", () => {
+  const text = document.createElement("div");
+  text.setAttribute(keepsChordsAttribute, "Mod+K");
+  document.body.append(text);
+  const press = (key: string, code: string) => {
+    const event = new KeyboardEvent("keydown", {
+      key,
+      code,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    text.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const uninstall = installKeyboardRouter({} as ActionContext, "windows");
+  expect(press("k", "KeyK")).toBe(false);
+  text.removeAttribute(keepsChordsAttribute);
+  expect(press("k", "KeyK")).toBe(true);
+  uninstall();
+  text.remove();
+});
 
 describe("Esc leaves focus", () => {
   // The workbench in focus mode, as far as the action sees it.

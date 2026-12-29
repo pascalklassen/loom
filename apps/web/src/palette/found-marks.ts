@@ -14,7 +14,17 @@ export function drawnText(root: Element): {
   const blocks = new Map<Element, Element>();
   let text = "";
   let before: Element | null = null;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+    // What is only drawn, such as the icon in a link to a Page, is no part of what was found.
+    (node) =>
+      node instanceof Element
+        ? node.matches("[data-not-text], [aria-hidden=true]")
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_SKIP
+        : NodeFilter.FILTER_ACCEPT,
+  );
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
     const block = blockOf(node.parentElement!, blocks);

@@ -110,7 +110,7 @@ export const FromAWebsite = meta.story({
       "<ul><li><p>Poles</p><ul><li><p>Two metres long</p></li></ul></li><li><p>Seeds</p></li></ul>",
       "<ol><li><p>Dig</p></li><li><p>Water</p></li></ol>",
       "<table><tbody><tr><th><p>Kind</p></th><th><p>Sown</p></th></tr>",
-      "<tr><td><p>Runner</p></td><td><p>In May</p><p>or June</p></td></tr></tbody></table>",
+      "<tr><td><p><strong>Runner</strong></p></td><td><p>In May</p><p>or June</p></td></tr></tbody></table>",
       '<pre><code class="language-js">sow("beans");\nwater();</code></pre>',
       "<blockquote><p>Plant peas early.</p><p>Beans late.</p></blockquote>",
     );
@@ -357,7 +357,7 @@ export const Markdown = meta.story({
     await becomes(
       loaded,
       "<h1>Growing beans</h1>",
-      '<p>Beans need warmth. Read <a href="https://garden.example/guide">the guide</a>. It is short.</p>',
+      '<p>Beans need <em>warmth</em>. Read <a href="https://garden.example/guide">the guide</a>. It is short.</p>',
       '<ul data-type="taskList"><li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>Poles</p><ul><li><p>Two metres long</p></li></ul></div></li>',
       '<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>Seeds</p></div></li></ul>',
       "<ol><li><p>Dig</p></li><li><p>Water</p></li></ol>",

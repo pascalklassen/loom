@@ -23,7 +23,7 @@ import {
 } from "../testing/pdf.ts";
 import { change, file, idOf, picture, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { line, writtenPage, type Block } from "../testing/written-page.ts";
+import { line, lineOf, linkTo, styled, writtenPage, type Block } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
@@ -515,6 +515,104 @@ test("Search finds what a PDF says through the Pages that hold it, and says wher
   expect(inTrash).toEqual([copy.id]);
   await change(loom, page.id, [line("Nothing")], 1);
   expect(await searched(loom, "schlüsselübergabe")).toEqual([]);
+});
+
+test("a Page is found by what its links show and its PDFs say, together, and by no name Claude may not know", async () => {
+  const projectId = await project("Moorings");
+  const at = { projectId: await project("Loft") };
+  const theirs = await writtenPage(loom, at, "Ox cove");
+  const deleted = await writtenPage(loom, { projectId }, "Quince jetty");
+  const lease = pdfOf(["Signed", "Berth 12, rent due in Juno"]);
+  const pdf = await send(server, loom, lease);
+  // Its PDF is its own, whoever links to it.
+  const papers = await pageWith(at.projectId, "Loft papers", { "x.pdf": pdfOf(["Marzipan"]) });
+  const page = await writtenPage(loom, { projectId }, "Plan", [
+    lineOf(styled("Tie up at "), linkTo(theirs.id)),
+    lineOf(styled("Rent of "), linkTo(deleted.id)),
+    lineOf(linkTo(papers.page.id)),
+    file(pdf, "Lease.pdf"),
+  ]);
+  await loom.client.page.remove({ pageId: deleted.id });
+  await vi.waitFor(async () => {
+    expect(await searched(loom, "berth")).toHaveLength(1);
+    expect(await searched(loom, "marzipan")).toHaveLength(1);
+  });
+  const chat = await AgentChat.start(loom, projectId);
+  const inPdf = { id: pdf, name: "Lease.pdf" };
+
+  // Long words come from the index, short ones are looked for in the texts themselves.
+  for (const [words, passage, inFile] of [
+    ["cove berth juno", "Berth 12, rent due in Juno", true],
+    ["ox 12 juno", "Berth 12, rent due in Juno", true],
+    ["tie cove juno", "Tie up at Ox cove", false],
+    ["ti ox juno", "Tie up at Ox cove", false],
+  ] as const) {
+    expect(`${words}: ${JSON.stringify(await searched(loom, words))}`).toContain(passage);
+    const [found, ...others] = await searched(loom, words);
+    expect(others).toEqual([]);
+    expect(found).toMatchObject({ id: page.id, by: "text" });
+    expect(found!.file).toEqual(inFile ? inPdf : undefined);
+    const byClaude = await chat.calls("find", { words });
+    expect(byClaude.pages).toEqual([{ id: page.id, title: "Plan" }]);
+    expect(framed(byClaude.text).content).toContain(
+      inFile ? `in Lease.pdf: ${passage}` : `\n  ${passage}`,
+    );
+  }
+
+  // The person knows the name of the deleted Page; Claude finds nothing by it, nor sees it.
+  for (const words of ["quince berth", "qu berth"]) {
+    expect(await searched(loom, words)).toMatchObject([{ id: page.id }]);
+    expect((await chat.calls("find", { words })).pages).toEqual([]);
+  }
+  const rent = await chat.calls("find", { words: "rent of" });
+  expect(rent.pages).toEqual([{ id: page.id, title: "Plan" }]);
+  expect(rent.text).not.toMatch(/quince/i);
+  // It may know the title of the Page with the other PDF, and nothing that PDF says.
+  expect((await chat.calls("find", { words: "loft papers" })).pages).toMatchObject([
+    { id: page.id },
+  ]);
+  for (const words of ["marzipan", "loft marzipan", "tie ma"]) {
+    const { text } = await chat.calls("find", { words });
+    expect(text).not.toMatch(/marzipan|x\.pdf/i);
+  }
+});
+
+test("a text with both a picture and a link is refused for either one the Session hasn't seen", async () => {
+  const projectId = await project("Sails");
+  const at = { projectId: await project("Vaults") };
+  const mine = await pageWith(projectId, "Mine", { "mine.png": photo });
+  const theirs = await pageWith(at.projectId, "Secret", { "theirs.png": dot });
+  const page = await writtenPage(loom, { projectId }, "Target", ["As it was"]);
+  const chat = await AgentChat.start(loom, projectId);
+  await chat.calls("read", { page: page.id });
+  const text = (picturesOf: typeof mine, name: string, linked: Page) =>
+    `![x](${picturesOf.address(name)})\n\nSee [it](/pages/${linked.id})`;
+  const both = (words: string) => [
+    ["create", { pages: [{ title: "Made", text: words }] }] as const,
+    ["edit", { edits: [{ page: page.id, passages: [{ new: words }] }] }] as const,
+  ];
+  for (const [words, why] of [
+    [text(mine, "mine.png", theirs.page), "sees no Page"],
+    [text(theirs, "theirs.png", mine.page), "sees no picture or file"],
+    ["![x](https://example.com/a.png)\n\nSee [it](/pages/none)", "can't come from a web address"],
+  ] as const) {
+    for (const [tool, input] of both(words)) {
+      const answered = await chat.calls(tool, input);
+      expect(answered).toMatchObject({ isError: true, pages: undefined });
+      expect(answered.text).toContain(why);
+      expect(answered.text).not.toContain("Secret");
+    }
+  }
+  expect(await blocksOf(page)).toEqual([line("As it was")]);
+  for (const [tool, input] of both(text(mine, "mine.png", mine.page))) {
+    const answered = await chat.calls(tool, input);
+    expect(answered).toMatchObject({ isError: false });
+    const blocks = await blocksOf(answered.pages![0]!);
+    expect(blocks.slice(-2)).toEqual([
+      expect.objectContaining({ type: "picture" }),
+      lineOf(styled("See "), linkTo(mine.page.id)),
+    ]);
+  }
 });
 
 /** A server of its own, on a data folder that outlives it. */

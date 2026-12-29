@@ -7,7 +7,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { inParts } from "../text-parts.ts";
-import { asContent, titleIn } from "./content.ts";
+import { asContent, titleIn, titleLine } from "./content.ts";
 import { readAttachment } from "./read-attachment.ts";
 import type { SessionTools } from "./session-tools.ts";
 
@@ -23,7 +23,13 @@ export function readTool(
       const page = sight.page(address);
       const doc = textOf(pages, page.id);
       if (attachment !== undefined) return readAttachment(tools, { page, doc, attachment, part });
-      const parts = inParts(pageMarkdown(doc));
+      const linked = sight.linked();
+      const parts = inParts(
+        pageMarkdown(doc, (id) => {
+          const to = linked.get(id);
+          return to ? titleLine(to) : "Deleted Page";
+        }),
+      );
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(

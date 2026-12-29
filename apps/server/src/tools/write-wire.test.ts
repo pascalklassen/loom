@@ -17,10 +17,10 @@ import { pageSchema, readPage } from "@loom/pages";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
-import { PageWindow } from "../testing/page-window.ts";
+import { Device, PageWindow } from "../testing/page-window.ts";
 import { picture } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { line, type Block, writtenPage } from "../testing/written-page.ts";
+import { line, lineOf, linkTo, styled, writtenPage, type Block } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
@@ -445,12 +445,16 @@ test("Markdown a Page has no block for keeps its words, and lines that only look
   for (const words of ["const a = 1;", "one", "two", "odd_name"]) expect(said).toContain(words);
 });
 
-/** Every kind of block and link as Read shows it, each with "words" in it that a change can name. */
 const quayId = "ab".repeat(32);
 const anAttachment = `/attachments/${quayId}`;
-const everyKind = `# Large words
+/** Every kind of block, look and link as Read shows it, each with "words" in it that a change can name. */
+const everyKind = (page: string) => `# Large words
 
 Plain words, [linked words](https://example.com/seeds_\\(old\\)?a=1&b=2), more
+
+Linking words to [Tide \\[1\\] \\*high\\*](${page}), **bold words [Tide \\[1\\] \\*high\\*](${page}) and on**, [Tide \\[1\\] \\*high\\*](${page})[Tide \\[1\\] \\*high\\*](${page})
+
+*Italic words*, ~~struck words~~, \`code words * <b>\`, \`\`a \` tick\`\`, **bold *and italic words***, [**bold linked words**](https://example.com/)
 
 ## Middle words
 
@@ -489,7 +493,7 @@ const code = "words \\ & <br> | *";
 
 | Heading words | Two |
 | --- | --- |
-| Cell words<br>in two lines | a \\| [b](https://example.com/) |
+| Cell words<br>in two lines [Tide \\[1\\] \\*high\\*](${page}) \`a \\| b\` | a \\| [b](https://example.com/) |
 |  | &lt;br&gt; |
 
 |  |  |
@@ -528,7 +532,9 @@ test("every kind of block goes through Read and back through Create and Edit as 
     return /\nIn Kinds\n\n(.*)\n<\/page-content/s.exec(text)![1]!;
   };
 
-  const page = await make(everyKind);
+  const tide = await writtenPage(loom, { projectId }, "Tide [1] *high*");
+  const every = everyKind(link(tide));
+  const page = await make(every);
   const blocks = await docOf(page);
   // A new kind belongs in here, or an agent may read it and not be able to write it.
   const kinds = JSON.stringify({ type: "doc", content: blocks });
@@ -536,7 +542,7 @@ test("every kind of block goes through Read and back through Create and Edit as 
     expect(kinds).toContain(`"type":"${kind}"`);
   }
   const shown = await shows(page);
-  expect(shown).toBe(everyKind);
+  expect(shown).toBe(every);
   expect(await docOf(await make(shown))).toEqual(blocks);
 
   const added = await make("");
@@ -544,15 +550,121 @@ test("every kind of block goes through Read and back through Create and Edit as 
   expect(await docOf(added)).toEqual(blocks);
 
   // A change of some words in each of them changes nothing else.
-  const passages = [...everyKind.matchAll(/\S+ words/gi)].map(([old]) => ({
+  const passages = [...every.matchAll(/\S+ words/gi)].map(([old]) => ({
     old,
     new: old.replace("words", "signs"),
   }));
   expect(passages.length).toBeGreaterThan(15);
   await did(chat, "edit", { edits: [{ page: page.id, passages }] });
-  const changed = everyKind.replaceAll(/(\S+) words/gi, "$1 signs");
+  const changed = every.replaceAll(/(\S+) words/gi, "$1 signs");
   expect(await shows(page)).toBe(changed);
   expect(await docOf(page)).toEqual(await docOf(await make(changed)));
+});
+
+const add = (id: string) => `Also [this](/pages/${id})`;
+
+test("a link to a Page survives a change beside it, and a new one leads only to a Page the Session sees", async () => {
+  const projectId = await project("Mooring");
+  const elsewhere = await project("Island");
+  const [mine, renamed, deleted] = await Promise.all(
+    ["Buoys", "Chains", "Anchors"].map((title) => writtenPage(loom, { projectId }, title)),
+  );
+  const theirs = await writtenPage(loom, { projectId: elsewhere }, "Secret cove");
+  const other = await writtenPage(loom, { projectId: elsewhere }, "Hidden bay");
+  await loom.client.page.remove({ pageId: deleted!.id });
+  const links = [mine!, renamed!, deleted!, theirs].map(({ id }) => linkTo(id));
+  const page = await writtenPage(loom, { projectId }, "Plan", [
+    lineOf(styled("See "), ...links, styled(" in May")),
+    "Old quay",
+  ]);
+  const chat = await AgentChat.start(loom, projectId);
+  const { text } = await did(chat, "read", { page: page.id });
+  const [shown] = /See .* in May/.exec(text)!;
+  expect(shown).toBe(
+    `See [Buoys](${link(mine!)})[Chains](${link(renamed!)})[Deleted Page](${link(deleted!)})[Secret cove](${link(theirs)}) in May`,
+  );
+  const linksOf = async () => (await pageOf(page.id))!.linksTo;
+  const before = await linksOf();
+  expect(before).toHaveLength(4);
+
+  // One is called otherwise since the Session read it, and it goes on with the words it read.
+  await loom.client.page.update({ pageId: renamed!.id, client: "test", title: "Ropes" });
+  await did(chat, ...change(page, shown!, shown!.replace("in May", "in June")));
+  await did(chat, ...change(page, "in June", "in July"));
+  expect(await linksOf()).toEqual(before);
+  const [first] = await docOf(page);
+  expect(first).toEqual(lineOf(styled("See "), ...links, styled(" in July")));
+
+  // One of another Project is refused as one that isn't there, whatever way it is written.
+  const nowhere = "00000000-0000-4000-8000-000000000000";
+  const ways = (id: string): Parameters<AgentChat["calls"]>[] => [
+    [...change(page, "Old quay", add(id))],
+    ["edit", { edits: [{ page: page.id, passages: [{ new: add(id) }] }] }],
+    ["create", { pages: [{ title: "New", text: add(id) }] }],
+  ];
+  for (const [index, way] of ways(other.id).entries()) {
+    const why = (await refused(chat, ...way)).replaceAll(other.id, "<id>");
+    expect(why).toContain("sees no Page at /pages/<id>");
+    expect(why).toBe((await refused(chat, ...ways(nowhere)[index]!)).replaceAll(nowhere, "<id>"));
+  }
+  // Nor may a link the Session read here go into another Page.
+  await refused(chat, "create", { pages: [{ title: "New", text: add(theirs.id) }] });
+  expect(await linksOf()).toEqual(before);
+
+  // Its own words for a link don't stay, and what it wrote counts as a link everywhere.
+  const [made] = (
+    await did(chat, "create", { pages: [{ title: "New", text: `**${add(mine!.id)}**` }] })
+  ).pages!;
+  expect((await pageOf(made!.id))!.linksTo).toEqual([mine!.id]);
+  await did(chat, ...change(made as Page, add(mine!.id), `At last ${add(renamed!.id)}`));
+  expect((await pageOf(made!.id))!.linksTo).toEqual([renamed!.id]);
+  expect((await did(chat, "read", { page: made!.id })).text).toContain(
+    `**At last Also [Ropes](${link(renamed!)})**`,
+  );
+  await did(chat, ...change(page, shown!.replace("in May", "in July"), "Gone"));
+  expect(await linksOf()).toEqual([]);
+});
+
+test("what a window hasn't sent and what Claude writes meanwhile both stay, links too", async () => {
+  const projectId = await project("Slipway");
+  const winch = await writtenPage(loom, { projectId }, "Winch");
+  const tar = await writtenPage(loom, { projectId }, "Tar");
+  const page = await writtenPage(loom, { projectId }, "Launch", [
+    lineOf(styled("Oil "), linkTo(winch.id), styled(" first")),
+    "Then the boat",
+  ]);
+  const chat = await AgentChat.start(loom, projectId);
+  await did(chat, "read", { page: page.id });
+
+  // Nothing typed here arrives, and the window is reloaded before anything does.
+  const device = new Device();
+  const window = new PageWindow(loom, page.id, device);
+  windows.push(window);
+  await vi.waitFor(() => expect(window.isOpen).toBe(true));
+  window.line = "cut";
+  window.putCaret(1 + "Oil ".length);
+  window.type("the ");
+  window.link(tar.id);
+  await did(chat, ...change(page, "first", `first, then [Tar](${link(tar)})`));
+  await did(chat, ...change(page, "Then the boat", "Then the old boat"));
+  await says(window, "Oil the  first, then \nThen the old boat");
+  window.reload();
+  const again = await open(page.id);
+  expect(again.text).toBe("Oil  first, then \nThen the old boat");
+
+  device.sendGone(loom, page.id);
+  await says(again, "Oil the  first, then \nThen the old boat");
+  expect(await docOf(page)).toEqual([
+    lineOf(
+      styled("Oil the "),
+      linkTo(tar.id),
+      linkTo(winch.id),
+      styled(" first, then "),
+      linkTo(tar.id),
+    ),
+    line("Then the old boat"),
+  ]);
+  expect((await pageOf(page.id))!.linksTo.toSorted()).toEqual([winch.id, tar.id].toSorted());
 });
 
 const to = (href: string) => ({ href });

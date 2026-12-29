@@ -923,6 +923,11 @@ export const AChangedPageFoldedOpen = meta.story({
     await expect(row).toHaveAttribute("aria-expanded", "true");
     const changed = summary.getByRole("region", { name: "What changed in Landing" });
     await within(changed).findByText("Paint the bollards");
+    // A link in it leads to the Page, by the name that has now.
+    await expect(await within(changed).findByRole("link")).toHaveAttribute(
+      "href",
+      `/pages/${pageIds.long}`,
+    );
     await expect(wordsThat(changed, "del")).toEqual([
       " the boats",
       "east",

@@ -95,6 +95,16 @@ export function ariaShortcut(chord: Chord, platform: Platform): string {
     .join("+");
 }
 
+/** A chord as the editor of a Page's text writes it. */
+export const editorKeys = (chord: Chord): string =>
+  chord.replaceAll("+", "-").replace(/[A-Z]$/, (letter) => letter.toLowerCase());
+
+/**
+ * Marks an element that has a use of its own for some chords while it has the focus,
+ * by their names with spaces between: no action takes them there.
+ */
+export const keepsChordsAttribute = "data-keeps-chords";
+
 /** Whether typing in `target` would put text somewhere. */
 export function isTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

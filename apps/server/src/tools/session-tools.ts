@@ -8,6 +8,8 @@ import {
   type ToolPage,
   type ToolPageChange,
 } from "@loom/contract";
+import { pagesLinkedIn } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
 import type { Attachments } from "../attachments/attachments.ts";
@@ -64,6 +66,15 @@ export const nothingChanged = (about: string, error: unknown): unknown =>
   error instanceof ToolRefusal || error instanceof PageError
     ? new ToolRefusal(`Nothing was changed, in no Page. ${about}: ${error.message}`)
     : error;
+
+/**
+ * Refuses a text with a link to a Page the Session doesn't see, or the link would tell
+ * it that Page's title. One the Page had before the change stays.
+ */
+export function refuseUnseenLinks(sight: Sight, text: Node, before?: Node): void {
+  const had = before ? pagesLinkedIn(before) : [];
+  for (const id of pagesLinkedIn(text)) if (!had.includes(id)) sight.page(id);
+}
 
 /** The answer to a call that changed Pages: each by its title and its address. */
 export function answered(did: string, done: readonly Done[]): ToolAnswer {

@@ -171,6 +171,23 @@
   --muted-foreground: var(--foreground);
 }
 
+/*
+ * What opens over a page starts below the notice that hangs from a narrow top bar
+ * (apps/web/src/shell/top-bar.tsx), while that is there. A border, since what scrolls
+ * in it would go under the notice again.
+ */
+@utility below-notice {
+  @container frame (width < 42rem) {
+    [data-frame]:has([data-notice]) & {
+      border-top: 2rem solid transparent;
+    }
+    /* What it lies in is below it already. */
+    [data-frame] .below-notice & {
+      border-top-width: 0;
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

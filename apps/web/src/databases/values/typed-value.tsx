@@ -85,10 +85,18 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
             autoCapitalize="none"
             defaultValue={valueToEdit(property, value)}
             onFocus={({ target }) => {
-              const words = typedAhead(spot);
-              if (words === null) target.select();
-              // The caret goes on behind them.
-              else target.value = words;
+              const typed = typedAhead(spot);
+              if (!typed) return target.select();
+              // The caret goes on behind it.
+              target.value = typed.words;
+              const { key } = typed;
+              if (!key) return;
+              const pressed = new KeyboardEvent("keydown", {
+                key,
+                bubbles: true,
+                cancelable: true,
+              });
+              queueMicrotask(() => target.dispatchEvent(pressed));
             }}
             onChange={() => setTrouble(null)}
             onBlur={(event) => {

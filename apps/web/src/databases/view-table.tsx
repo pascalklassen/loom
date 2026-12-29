@@ -177,13 +177,10 @@ export function ViewTable({
                 <th scope="row" className={cn(cell, atLeft)}>
                   <NewRowTitle naming={naming} />
                 </th>
-                {properties.map(({ id, name }, index) => (
-                  <td key={id} className={cell}>
+                {properties.map((property, index) => (
+                  <td key={property.id} className={cell}>
                     {index === 0 && naming.onWith && (
-                      <FirstValue
-                        label={`${name} of ${pageTitle(naming)}`}
-                        onWith={naming.onWith}
-                      />
+                      <FirstValue property={property} onWith={naming.onWith} />
                     )}
                   </td>
                 ))}

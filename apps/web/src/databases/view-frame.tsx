@@ -21,7 +21,12 @@ import { useShownRows } from "./shown-rows.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
 import { useStayingRow } from "./use-staying-row.ts";
-import { openValue, valueSpot, valuesTogether } from "./values/from-value-to-value.ts";
+import {
+  openValue,
+  valueSpot,
+  valuesTogether,
+  type TypedAhead,
+} from "./values/from-value-to-value.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewList } from "./view-list.tsx";
 import { FilterButton, SortButton } from "./view-panels.tsx";
@@ -215,7 +220,7 @@ function useNaming(
     goesOn?: boolean;
   } | null>(null);
   /** What was typed for its first value before it was there. */
-  const already = useRef("");
+  const already = useRef<TypedAhead | null>(null);
   /** The row that is there now, and what was pressed at its title's end. */
   const [made, setMade] = useState<{ id: string; by: "enter" | "tab" | null } | null>(null);
   useLayoutEffect(() => {
@@ -232,7 +237,7 @@ function useNaming(
     naming: naming && {
       ...naming,
       keep: (title, by) => {
-        already.current = "";
+        already.current = null;
         setNaming({
           title,
           making: true,
@@ -247,8 +252,8 @@ function useNaming(
       },
       ...(naming.goesOn
         ? {
-            onWith: (words: string) => {
-              already.current = words;
+            onWith: (typed: TypedAhead) => {
+              already.current = typed;
             },
           }
         : {}),

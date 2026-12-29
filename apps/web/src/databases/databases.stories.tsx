@@ -238,12 +238,14 @@ export const TypedBeforeTheRowIsThere = meta.story({
     });
     await table(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await userEvent.keyboard("Rake the leaves{Tab}Ki");
+    await userEvent.keyboard("Rake the leaves{Tab}Kim{Tab}");
     const place = { parentId: databasePage.id, position: -1 };
     make(samplePage(crypto.randomUUID(), "Rake the leaves", 0, place));
     await expect(await canvas.findByRole("link", { name: "Rake the leaves" })).toBeVisible();
-    await userEvent.keyboard("m{Enter}");
     await expect(await value(canvas, "Who of Rake the leaves")).toHaveTextContent("Kim");
+    await waitFor(() =>
+      expect(canvas.getByRole("textbox", { name: "Hours of Rake the leaves" })).toHaveFocus(),
+    );
   },
 });
 

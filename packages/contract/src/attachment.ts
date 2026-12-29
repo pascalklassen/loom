@@ -36,6 +36,18 @@ export const attachmentArrival = z.object({
 });
 export type AttachmentArrival = z.infer<typeof attachmentArrival>;
 
+/** A picture fetched from a website, as a Page or a message holds it. */
+export const fetchedPicture = z.object({
+  id: attachmentId,
+  /** With the ending of what it is inside. */
+  name: z.string().min(1),
+  size: z.int().nonnegative(),
+  /** In pixels. */
+  width: z.int().positive(),
+  height: z.int().positive(),
+});
+export type FetchedPicture = z.infer<typeof fetchedPicture>;
+
 export const attachmentContract = defineContract({
   /** Whether Loom has each. A damaged or missing one is put back from a backup first. */
   states: procedure({ permission: "read", callers: ["person"] })
@@ -49,6 +61,15 @@ export const attachmentContract = defineContract({
   begin: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ id: attachmentId, size: z.int().nonnegative() }))
     .output(attachmentArrival),
+  /**
+   * Has Loom fetch its own copy of a picture on a website. Only for what the person
+   * pastes from elsewhere, never for an address that comes from Loom itself, which an
+   * agent may have written (docs/adr/0007-agents-see-one-project.md). Null when there is
+   * none to be had: the answer doesn't say why, as it would tell of what is there.
+   */
+  fetchPicture: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ address: z.string().min(1).max(8000) }))
+    .output(z.object({ picture: fetchedPicture.nullable() })),
 });
 
 /** Where Attachments are served from, and sent to: the server's own origin. */

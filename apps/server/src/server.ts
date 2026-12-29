@@ -20,6 +20,8 @@ import { chatHolder, pageHolder } from "./attachments/attachment-holders.ts";
 import { attachmentRoutes } from "./attachments/attachment-route.ts";
 import { AttachmentTexts } from "./attachments/attachment-texts.ts";
 import { Attachments } from "./attachments/attachments.ts";
+import { PictureFetcher } from "./attachments/fetch-picture.ts";
+import { theWeb, type Web } from "./attachments/web.ts";
 import { sharedAttachmentsDir } from "./backups/backup-attachments.ts";
 import { inWords, isDamage } from "./backups/backup-error.ts";
 import { backupFilePatterns } from "./backups/backup-files.ts";
@@ -86,6 +88,8 @@ export interface LoomServerOptions {
   pathSource?: PathSource;
   /** The time everything stored goes by. Default: the system's. */
   clock?: Clock;
+  /** Where pictures on websites are fetched from. Default: the internet. */
+  web?: Web;
   /** Loom stopped to go back to a backup, and couldn't start again. */
   onLost?: (error: unknown) => void;
 }
@@ -447,6 +451,7 @@ async function startLoom(
     uploads,
     doctor,
     attachments,
+    pictures: new PictureFetcher(options.web ?? theWeb(), attachments),
     backups,
     devices,
     presence,

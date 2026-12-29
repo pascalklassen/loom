@@ -12,6 +12,7 @@ import {
   type Session,
 } from "@loom/contract";
 import type { Attachments } from "./attachments/attachments.ts";
+import type { PictureFetcher } from "./attachments/fetch-picture.ts";
 import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
 import type { Credentials } from "./credentials.ts";
 import { wireError } from "./domain-errors.ts";
@@ -66,6 +67,7 @@ export interface RouterDeps {
   uploads: Uploads;
   doctor: Doctor;
   attachments: Attachments;
+  pictures: PictureFetcher;
   backups: BackupDesk;
   devices: Devices;
   presence: Presence;
@@ -147,6 +149,7 @@ export function createRouter({
   uploads,
   doctor,
   attachments,
+  pictures,
   backups,
   devices,
   presence,
@@ -170,6 +173,9 @@ export function createRouter({
     attachment: {
       states: base.attachment.states.handler(({ input }) => attachments.states(input.ids)),
       begin: base.attachment.begin.handler(({ input }) => attachments.begin(input.id, input.size)),
+      fetchPicture: base.attachment.fetchPicture.handler(async ({ input, signal }) => ({
+        picture: await pictures.fetch(input.address, signal),
+      })),
     },
     backup: backupRoutes(backups),
     device: {

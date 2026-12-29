@@ -10,8 +10,10 @@ import {
   powerMonitor,
   type IpcMainInvokeEvent,
 } from "electron";
+import type { KeptShortcut } from "./quick-note-shortcut.ts";
+import type { QuickNoteWindow } from "./quick-note-window.ts";
 import type { StartAtSignIn } from "./start-at-sign-in.ts";
-import { menuPointFromPage, overlayFromPage, pageDrawsTitleBar } from "./title-bar.ts";
+import { isHexColour, menuPointFromPage, overlayFromPage, pageDrawsTitleBar } from "./title-bar.ts";
 
 /** What the window reports as its presence. */
 interface SystemPresence {
@@ -24,7 +26,15 @@ interface SystemPresence {
 
 export function installHostCapabilities(
   origin: () => string,
-  startAtSignIn: StartAtSignIn | null,
+  {
+    startAtSignIn,
+    quickNote,
+    quickNoteShortcut,
+  }: {
+    startAtSignIn: StartAtSignIn | null;
+    quickNote: QuickNoteWindow;
+    quickNoteShortcut: KeptShortcut;
+  },
 ): void {
   ipcMain.handle("loom:pick-folder", async (event) => {
     const window = trustedWindow(event, origin());
@@ -48,6 +58,26 @@ export function installHostCapabilities(
     if (typeof on !== "boolean") throw new Error("Not a switch's state");
     startAtSignIn.set(on);
     return startAtSignIn.read();
+  });
+
+  // The shortcut that opens the Quick note box from any program, for Settings.
+  ipcMain.handle("loom:quick-note-shortcut", (event) => {
+    if (!trustedWindow(event, origin())) throw new Error("Not available to this page");
+    return quickNoteShortcut.read();
+  });
+  ipcMain.handle("loom:set-quick-note-shortcut", (event, chord: unknown) => {
+    if (!trustedWindow(event, origin())) throw new Error("Not available to this page");
+    if (typeof chord !== "string") throw new Error("Not a shortcut");
+    return quickNoteShortcut.set(chord);
+  });
+  // What that window's page says of itself (quick-note-window.ts).
+  ipcMain.handle("loom:quick-note-painted", (event, background: unknown) => {
+    const window = trustedWindow(event, origin());
+    if (window && isHexColour(background)) quickNote.painted(window, background);
+  });
+  ipcMain.handle("loom:close-quick-note", (event) => {
+    const window = trustedWindow(event, origin());
+    if (window) quickNote.close(window);
   });
 
   // The title bar the page draws (title-bar.ts): the application menu opens

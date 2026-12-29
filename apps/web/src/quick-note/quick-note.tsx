@@ -1,21 +1,18 @@
 // The Quick note box on Loom's own server.
 
-import type { Page, QuickNoteAnswer, TaskDatabases } from "@loom/contract";
+import type { QuickNoteAnswer, TaskDatabases } from "@loom/contract";
 import { MutationObserver, useQuery, useQueryClient } from "@tanstack/react-query";
 import { atOnce, useToday } from "../databases/database-query.ts";
 import { addMade } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { QuickNoteBox } from "./quick-note-box.tsx";
+import { QuickNoteBox, type QuickNoteBoxProps } from "./quick-note-box.tsx";
 import type { WriteQuickNote } from "./save-quick-note.ts";
 
 export function QuickNote({
-  onOpen,
   autoFocus = false,
-}: {
-  onOpen: (page: Page) => void;
-  autoFocus?: boolean;
-}) {
+  ...box
+}: Pick<QuickNoteBoxProps, "onOpen" | "autoFocus" | "fills">) {
   const queryClient = useQueryClient();
   const places = useQuery(orpc.quickNote.taskDatabases.queryOptions());
   const write: WriteQuickNote = async (note) => {
@@ -38,8 +35,8 @@ export function QuickNote({
       places={places.data}
       today={useToday()}
       write={write}
-      onOpen={onOpen}
       autoFocus={autoFocus}
+      {...box}
     />
   );
 }

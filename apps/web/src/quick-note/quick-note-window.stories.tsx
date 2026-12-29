@@ -1,0 +1,172 @@
+import type { QuickNoteAnswer } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { seeded } from "../../.storybook/app-at.ts";
+import type { Loaded } from "../../.storybook/page-story.ts";
+import { pressEsc } from "../../.storybook/press-esc.ts";
+import preview from "../../.storybook/preview.tsx";
+import { seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { dailyNotesQuery } from "../daily-notes/daily-notes-query.ts";
+import { seedDailyNotes } from "../daily-notes/daily-notes-samples.ts";
+import { host } from "../host.ts";
+import { orpc } from "../rpc/client.ts";
+import { seedTaskDatabases, writeQuickNote } from "./quick-note-samples.ts";
+import { useQuickNote } from "./quick-note-store.ts";
+import { QuickNoteWindow } from "./quick-note-window.tsx";
+
+// The desktop app's small window, at the size it opens with
+// (apps/desktop/src/main/quick-note-placing.ts).
+
+/** What the server was sent. */
+const write = fn();
+const close = fn();
+
+const meta = preview.meta({
+  component: QuickNoteWindow,
+  globals: { viewport: { value: "quick-note" } },
+  parameters: {
+    layout: "fullscreen",
+    viewport: {
+      options: {
+        "quick-note": {
+          name: "Quick note window",
+          styles: { width: "520px", height: "420px" },
+          type: "desktop",
+        },
+      },
+    },
+  },
+  beforeEach: [
+    seeded(seedSidebar),
+    seeded((queryClient) => seedDailyNotes(queryClient)),
+    seeded((queryClient) => seedTaskDatabases(queryClient)),
+    ({ loaded }: { loaded: Loaded }) => {
+      const queryClient = loaded.queryClient as QueryClient;
+      write.mockReset();
+      write.mockImplementation(async (note) => writeQuickNote(queryClient, note));
+      queryClient.setMutationDefaults(orpc.quickNote.write.mutationKey(), {
+        mutationFn: async (note) => write(note) as Promise<QuickNoteAnswer>,
+      });
+    },
+    () => {
+      close.mockReset();
+      const browsers = host.quickNoteWindow;
+      host.quickNoteWindow = { painted: fn(), close };
+      return () => {
+        host.quickNoteWindow = browsers;
+      };
+    },
+  ],
+});
+
+const note = "Ask the landlord about the bike cellar";
+
+/** As it opens: the field has the focus, and only then does the window show. */
+export const Empty = meta.story({
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Note" })).toHaveFocus());
+    await waitFor(() =>
+      expect(host.quickNoteWindow.painted).toHaveBeenCalledWith(
+        expect.stringMatching(/^#[0-9a-f]{6}$/),
+      ),
+    );
+  },
+});
+
+/** Ctrl+Enter saves and closes. Nothing of it is left for the next time. */
+export const SavingCloses = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.type(field, `${note}{Control>}{Enter}{/Control}`);
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    await expect(write).toHaveBeenCalledOnce();
+    const next = canvas.getByRole("textbox", { name: "Note" });
+    await expect(next).toHaveValue("");
+    await expect(next).toHaveFocus();
+    await expect(canvas.queryByRole("status")).toBeNull();
+  },
+});
+
+/** Esc closes and keeps the words for the next time; so does the button. */
+export const Closing = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), note);
+    pressEsc();
+    await expect(close).toHaveBeenCalledOnce();
+    await userEvent.click(canvas.getByRole("button", { name: "Close" }));
+    await expect(close).toHaveBeenCalledTimes(2);
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await expect(field).toHaveValue(note);
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(write).not.toHaveBeenCalled();
+  },
+});
+
+/** Many words scroll in the field, and the bar stays in sight. */
+export const ManyLines = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.click(field);
+    await userEvent.paste(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n"));
+    await expect(field.scrollHeight).toBeGreaterThan(field.clientHeight);
+    const { bottom } = canvas.getByRole("button", { name: "Save" }).getBoundingClientRect();
+    await expect(bottom).toBeLessThan(innerHeight);
+  },
+});
+
+/** The calendar has room in the window. Esc closes that first, then the window. */
+export const ATaskWithADate = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Task" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Task" }), "Hand over the keys");
+    await userEvent.click(canvas.getByRole("button", { name: "Due date: No date" }));
+    const panel = await screen.findByRole("dialog", { name: "Due date" });
+    const last = within(panel).getByRole("button", { name: "Thursday, 31 December 2026" });
+    await waitFor(() => expect(last.getBoundingClientRect().bottom).toBeLessThan(innerHeight));
+    await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  },
+});
+
+export const EscInTheCalendar = meta.story({
+  play: async (story) => {
+    await ATaskWithADate.input.play!(story);
+    pressEsc();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(close).not.toHaveBeenCalled();
+    pressEsc();
+    await expect(close).toHaveBeenCalledOnce();
+  },
+});
+
+/** The first time it asks, and stays until that is answered. */
+export const TheFirstQuestion = meta.story({
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData(dailyNotesQuery.queryKey, { databaseId: null, todaysId: null }),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), note);
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(
+      await canvas.findByRole("region", { name: "Which Project keeps your daily notes?" }),
+    ).toBeVisible();
+    await expect(close).not.toHaveBeenCalled();
+  },
+});
+
+/** It says why and stays, with the words. While it is still being saved, Esc waits for that. */
+export const NotSaved = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const answer = Promise.withResolvers<QuickNoteAnswer>();
+    write.mockReturnValueOnce(answer.promise);
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.type(field, `${note}{Control>}{Enter}{/Control}`);
+    await waitFor(() => expect(useQuickNote.getState().saving).toBe(true));
+    pressEsc();
+    answer.reject(new TypeError("Failed to fetch"));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Couldn't save it: Loom can't be reached",
+    );
+    await expect(field).toHaveValue(note);
+    await expect(close).not.toHaveBeenCalled();
+  },
+});

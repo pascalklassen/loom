@@ -81,12 +81,16 @@ export function writtenNow(): { text: string; files: QuickNote["files"] } {
 export const hasSomething = ({ text, files }: Pick<QuickNote, "text" | "files">): boolean =>
   text.trim() !== "" || files.length > 0;
 
-/** Opens it with what was left in it. An empty one is a note. */
+/** Opens it with what was left in it. */
 export function openQuickNote(): void {
+  useQuickNote.setState({ open: true, opener: focusedNow() });
+  startAnew();
+}
+
+/** What a box opens with: an empty one is a note, and says nothing of the last one. */
+export function startAnew(): void {
   const { saving, outcome } = useQuickNote.getState();
   useQuickNote.setState({
-    open: true,
-    opener: focusedNow(),
     ...(hasSomething(writtenNow()) ? {} : { isTask: false, due: null }),
     ...(!saving && outcome?.kind === "saved" ? { outcome: null } : {}),
   });

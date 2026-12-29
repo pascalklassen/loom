@@ -45,13 +45,22 @@ export interface QuickNoteBoxProps {
   /** By the computer's clock; undefined until it is known. */
   today: Day | undefined;
   write: WriteQuickNote;
-  /** Shows the note or the Task that was written. */
-  onOpen: (page: Page) => void;
+  /** Shows the note or the Task that was written. Without it, there is no way there. */
+  onOpen?: (page: Page) => void;
   /** Takes the focus as it appears. */
   autoFocus?: boolean;
+  /** Its field is as tall as there is room, as in a window of its own. */
+  fills?: boolean;
 }
 
-export function QuickNoteBox({ places, today, write, onOpen, autoFocus }: QuickNoteBoxProps) {
+export function QuickNoteBox({
+  places,
+  today,
+  write,
+  onOpen,
+  autoFocus,
+  fills,
+}: QuickNoteBoxProps) {
   const text = useComposerStore((state) => state.words[quickNoteKey]) ?? "";
   const chips = useComposerStore((state) => state.chips[quickNoteKey]);
   const isAdding = useComposerStore((state) => Boolean(state.adding[quickNoteKey]?.length));
@@ -93,8 +102,9 @@ export function QuickNoteBox({ places, today, write, onOpen, autoFocus }: QuickN
   }, [outcome]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className={cn("flex min-w-0 flex-col gap-3", fills && "h-full")}>
       <form
+        className={cn(fills && "flex min-h-40 flex-1 flex-col")}
         aria-label="Quick note"
         aria-busy={saving}
         {...{ [ownDropAttribute]: true }}
@@ -110,6 +120,7 @@ export function QuickNoteBox({ places, today, write, onOpen, autoFocus }: QuickN
         {...drop.handlers}
       >
         <MessageBox
+          className={cn(fills && "min-h-0 flex-1")}
           data-dropping={drop.dropping || undefined}
           // A phone may not bring its keyboard by itself: a tap anywhere here does.
           onClick={(event: MouseEvent<HTMLElement>) => {
@@ -128,6 +139,7 @@ export function QuickNoteBox({ places, today, write, onOpen, autoFocus }: QuickN
           <Textarea
             ref={field}
             variant="message"
+            className={cn(fills && "max-h-none flex-1")}
             rows={3}
             aria-label={isTask ? "Task" : "Note"}
             placeholder={isTask ? "The first line is its title" : "Write something down"}
@@ -176,7 +188,7 @@ export function QuickNoteBox({ places, today, write, onOpen, autoFocus }: QuickN
                   <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />
                 )}
               </span>
-              <Kbd aria-hidden className="max-md:hidden touch:hidden">
+              <Kbd aria-hidden className="touch:hidden">
                 {formatChord("Mod+Enter", platform)}
               </Kbd>
             </Button>
@@ -260,14 +272,14 @@ function Saved({
 }: {
   outcome: Extract<Outcome, { kind: "saved" }>;
   today: Day | undefined;
-  onOpen: (page: Page) => void;
+  onOpen: ((page: Page) => void) | undefined;
 }) {
   return (
     <div role="status" className="flex min-w-0 items-center gap-1 px-1 text-row">
       <span className="min-w-0 truncate text-muted-foreground">
         Saved to {day === null ? database : dayWords(day, today)}
       </span>
-      {page && (
+      {page && onOpen && (
         <Button type="button" variant="link" className="-ml-1.5" onClick={() => onOpen(page)}>
           Open
         </Button>

@@ -1,0 +1,318 @@
+import type { Session } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, fn, waitFor, within } from "storybook/test";
+import { appAt, seeded } from "../../.storybook/app-at.ts";
+import preview from "../../.storybook/preview.tsx";
+import { chats, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { samplePage } from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
+import { orpc } from "../rpc/client.ts";
+import {
+  olderChat,
+  sampleWorkspace,
+  seedSampleWorkspace,
+} from "../workspaces/workspace-samples.ts";
+import { tell } from "./chat-samples.ts";
+import { useComposerStore } from "./composer-store.ts";
+
+// "@" in a message box: the Pages and files it offers, a Page mentioned in the
+// sentence, and the message as it was sent.
+
+const id = (last: number) => `9e000000-0000-4000-8000-00000000000${last}`;
+const beds = samplePage(id(1), "Beds for next year", 50, { icon: "🌱" });
+const sources = samplePage(id(2), "Sources", 30);
+const app = samplePage(id(3), "App on a phone", 400, { icon: "📱" });
+const glossary = samplePage(id(4), "Glossary", 5, { projectId: "docs", icon: "📖" });
+const guide = samplePage(id(5), "Guide to the app", 9, { projectId: "docs" });
+
+const idle = chats.find(({ title }) => title === "Explain the live stream")!;
+const sent = fn(async (_input: unknown) => {});
+
+const resetComposers = () => useComposerStore.setState(useComposerStore.getInitialState());
+
+const meta = preview.meta({
+  parameters: { layout: "fullscreen" },
+  beforeEach: [
+    seeded((queryClient: QueryClient) => {
+      const undo = seedSidebar(queryClient);
+      queryClient.setQueryData(pagesQuery.queryKey, [beds, sources, app, glossary, guide]);
+      const answer =
+        (session: Session) =>
+        async (input: unknown): Promise<Session> => {
+          await sent(input);
+          return session;
+        };
+      queryClient.setMutationDefaults(orpc.session.send.mutationKey(), { mutationFn: sent });
+      queryClient.setMutationDefaults(orpc.session.create.mutationKey(), {
+        mutationFn: answer(idle),
+      });
+      return undo;
+    }),
+    () => {
+      sent.mockClear();
+      resetComposers();
+      return resetComposers;
+    },
+  ],
+});
+
+const inAChat = appAt(`/projects/loom/chats/${idle.id}`);
+
+type Canvas = ReturnType<typeof within>;
+const field = (canvas: Canvas) => canvas.findByRole("textbox", { name: "Message" });
+const list = (canvas: Canvas) =>
+  canvas.findByRole("listbox", { name: "Mention a Page or attach a file" });
+const offered = async (canvas: Canvas) =>
+  within(await list(canvas))
+    .getAllByRole("option")
+    .map((option: HTMLElement) => option.textContent);
+const offers = (canvas: Canvas, ...names: string[]) =>
+  waitFor(async () => expect(await offered(canvas)).toEqual(names));
+const listGoes = (canvas: Canvas) =>
+  waitFor(() => expect(canvas.queryByRole("listbox")).toBeNull());
+const quietLine = "Claude can read and change this Page and everything in it";
+
+/** The Pages of this Project, then others' with its name, then at most three files. */
+export const PagesAndFiles = meta.story({
+  ...inAChat,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await field(canvas), "Read @");
+    await offers(
+      canvas,
+      "Sources",
+      "🌱Beds for next year",
+      "📱App on a phone",
+      "📖Glossaryloom-docs",
+      "Guide to the apploom-docs",
+      "logo.png",
+      "README.md",
+      ".gitignore",
+    );
+  },
+});
+
+export const Narrowing = PagesAndFiles.extend({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await field(canvas), "Read @app");
+    await offers(canvas, "📱App on a phone", "Guide to the apploom-docs", "app.tssrc");
+    await expect(await field(canvas)).toHaveFocus();
+  },
+});
+
+/** Neither a Page nor a file: it says so, and what was typed stays words. */
+export const NoMatch = meta.story({
+  ...inAChat,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await field(canvas), "Ask @zebra");
+    await expect(await canvas.findByText("No Page or file has this in its name.")).toBeVisible();
+  },
+});
+
+export const LeavingItAsWords = NoMatch.extend({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await field(canvas), "Ask @zebra");
+    await canvas.findByText("No Page or file has this in its name.");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(canvas.queryByText("No Page or file has this in its name.")).toBeNull(),
+    );
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).toEqual({
+      sessionId: idle.id,
+      text: "Ask @zebra",
+      images: [],
+      files: [],
+    });
+  },
+});
+
+/** A Page stands in the sentence with its icon and name, and goes as a Mention of it. */
+export const InTheSentence = meta.story({
+  ...inAChat,
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.type(words, "Compare @beds");
+    await offers(canvas, "🌱Beds for next year");
+    await userEvent.keyboard("{Enter}");
+    await listGoes(canvas);
+    await userEvent.keyboard("with last year");
+    await expect(words).toHaveTextContent("Compare 🌱Beds for next year with last year");
+    // This Project's Pages are open to its chats anyway.
+    await expect(canvas.queryByText(quietLine)).toBeNull();
+  },
+});
+
+export const Sending = InTheSentence.extend({
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.type(words, "Compare @beds");
+    await offers(canvas, "🌱Beds for next year");
+    await userEvent.keyboard("{Enter}with @sour{Tab}{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).toEqual({
+      sessionId: idle.id,
+      text: "Compare Beds for next year with Sources",
+      images: [],
+      files: [],
+      mentions: [
+        { pageId: beds.id, at: { from: 8, to: 26 } },
+        { pageId: sources.id, at: { from: 32, to: 39 } },
+      ],
+    });
+    await expect(words).toHaveTextContent(/^$/);
+  },
+});
+
+/** A Backspace takes the whole Page out of the sentence, and with it the Mention. */
+export const TakenOut = meta.story({
+  ...inAChat,
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.type(words, "Read @glos");
+    await offers(canvas, "📖Glossaryloom-docs");
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByText(quietLine)).toBeVisible();
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await waitFor(() => expect(canvas.queryByText(quietLine)).toBeNull());
+    await userEvent.keyboard("it{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).not.toHaveProperty("mentions");
+  },
+});
+
+/** A file does what adding a file does: it is attached, and leaves the sentence. */
+export const AFile = meta.story({
+  ...inAChat,
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.type(words, "Explain @count");
+    await offers(canvas, "count-lines.tssrc");
+    await userEvent.click(within(await list(canvas)).getByRole("option"));
+    await expect(await canvas.findByRole("list", { name: "Context" })).toHaveTextContent(
+      "count-lines.ts",
+    );
+    await expect(words).toHaveTextContent(/^Explain$/);
+    await expect(words).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).toEqual({
+      sessionId: idle.id,
+      text: "@src/count-lines.ts\n\nExplain",
+      images: [],
+      files: [],
+    });
+  },
+});
+
+/** The Page of another Project opens to this chat, which a quiet line says. */
+export const OfAnotherProject = meta.story({
+  ...inAChat,
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.type(words, "Use the words of @glos");
+    await offers(canvas, "📖Glossaryloom-docs");
+    await userEvent.keyboard("{Enter}");
+    await expect(words).toHaveTextContent("Use the words of 📖Glossary");
+    await expect(await canvas.findByText(quietLine)).toBeVisible();
+  },
+});
+
+/** What is pasted is words, though it looks like a Mention where it came from. */
+export const PastedLookAlike = meta.story({
+  ...inAChat,
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.click(words);
+    const data = new DataTransfer();
+    data.setData("text/plain", `Glossary /pages/${glossary.id}`);
+    data.setData("text/html", `<span data-type="mention" data-id="${glossary.id}">Glossary</span>`);
+    await userEvent.paste(data);
+    await expect(words).toHaveTextContent(`Glossary /pages/${glossary.id}`);
+    await expect(canvas.queryByText(quietLine)).toBeNull();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).not.toHaveProperty("mentions");
+  },
+});
+
+/** A sent message with two: in its sentence, and as Ask Claude sends it, with words of the Page. */
+export const Sent = meta.story({
+  ...inAChat,
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    tell(idle, {
+      type: "user-message",
+      text: "Compare Beds for next year with this.",
+      mentions: [
+        { pageId: beds.id, title: beds.title, at: { from: 8, to: 26 } },
+        { pageId: glossary.id, title: glossary.title },
+      ],
+      passages: [
+        { pageId: glossary.id, title: glossary.title, words: "A bed is where one kind grows." },
+      ],
+    });
+    const mentioned = await within(transcript).findByRole("link", { name: /Beds for next year/ });
+    await expect(mentioned).toHaveAttribute("href", `/pages/${beds.id}`);
+    await expect(within(transcript).getByRole("link", { name: /Glossary/ })).toBeVisible();
+    await expect(within(transcript).getByText("“A bed is where one kind grows.”")).toBeVisible();
+  },
+});
+
+/** On Home the picked Project's Pages come first, and its files are offered. */
+export const OnHome = meta.story({
+  ...appAt("/"),
+  play: async ({ canvas, userEvent }) => {
+    const main = within(await canvas.findByRole("main"));
+    await userEvent.click(await main.findByRole("button", { name: /^Project: / }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "loom-docs" }),
+    );
+    await userEvent.type(await field(main), "Read @app");
+    await offers(main, "Guide to the app", "📱App on a phoneloom-reimagined", "app.tssrc");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(await main.findByText(quietLine)).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).toMatchObject({
+      projectId: "docs",
+      text: "Read App on a phone",
+      mentions: [{ pageId: app.id, at: { from: 5, to: 19 } }],
+    });
+  },
+});
+
+/** In a Workspace's chat the files are its Worktree's. */
+export const InAWorkspace = meta.story({
+  ...appAt(`/projects/loom/workspaces/${sampleWorkspace.id}/chats/${olderChat.id}`),
+  beforeEach: seeded((queryClient) => {
+    const undo = seedSampleWorkspace(queryClient, { sessionId: olderChat.id });
+    seedCheckoutFiles(queryClient, { workspaceId: sampleWorkspace.id });
+    return undo;
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await field(canvas), "Read @app");
+    await offers(canvas, "📱App on a phone", "Guide to the apploom-docs", "app.tssrc");
+  },
+});
+
+/** On a phone the list stands on the message box, over the keyboard, as wide as the box. */
+export const OnAPhone = meta.story({
+  ...inAChat,
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await field(canvas), "Read @");
+    const options = await list(canvas);
+    const box = (await field(canvas)).closest("form")!.getBoundingClientRect();
+    await waitFor(() =>
+      expect(options.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.top),
+    );
+    await expect(options.getBoundingClientRect().width).toBeGreaterThan(box.width - 16);
+  },
+});
+
+/** A Page of another Project in the sentence, on a phone. */
+export const MentionedOnAPhone = OfAnotherProject.extend({
+  globals: { viewport: { value: "phone" } },
+});

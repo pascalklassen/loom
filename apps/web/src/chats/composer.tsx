@@ -1,17 +1,18 @@
 // Where the person writes to a Chat. Its words live in zustand, so they
 // survive moving around; the composer reads only its words and the Session's
-// record, never the streaming Transcript. A chat's composers take
-// context chips, dropped on them or added by a menu, sent as `@` mentions and
-// images.
+// record, never the streaming Transcript. They take context chips, dropped on them or
+// added by a menu, sent as `@` mentions and images, and Pages mentioned in the words
+// (message-field.tsx).
 
 import { Button } from "@loom/ui/components/button";
-import { MessageBox, MessageBoxBar, MessageBoxField } from "@loom/ui/components/message-box";
+import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
 import {
   hasRepository,
   midTurn,
   workspaceActions,
   workspaceStateFacts,
+  type Mention,
   type Session,
   type Workspace,
 } from "@loom/contract";
@@ -49,20 +50,24 @@ import {
 import {
   chipKey,
   chipLabel,
-  bringsContent,
   chipPlace,
   contextMessage,
+  needsNoFiles,
   type ContextChip,
+  type PlacedMention,
 } from "./context-chips.ts";
 import { chipsOfContent, readIntoComposer } from "./content-chips.ts";
 import { chipsOfFiles, useContextDrop } from "./context-drop.ts";
+import { PageIcon } from "../pages/page-icon.tsx";
+import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
-import { chatLink, newChatLink, workspaceLink } from "../shell/links.ts";
+import { chatLink, newChatLink, workspaceLink, type Checkout } from "../shell/links.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
+import { MessageField } from "./message-field.tsx";
 import { sessionsQuery, useWorkingChat } from "./sessions-query.ts";
 import { useChatSession } from "./transcript-store.ts";
 
-/** What a composer sends: its words with the chips' mentions, and its images. */
+/** What a composer sends: its words with the chips' mentions, its images, and what it brings from Pages. */
 export type ComposerMessage = ReturnType<typeof contextMessage>;
 
 function ComposerBox({
@@ -76,7 +81,7 @@ function ComposerBox({
   stop,
   onSend,
   autoFocus,
-  context,
+  checkout,
   opensFiles = true,
   children,
 }: {
@@ -100,11 +105,8 @@ function ComposerBox({
   onSend: (message: ComposerMessage, sent: Sent) => void;
   /** Takes the focus when it appears: the person asked to write here. */
   autoFocus?: boolean;
-  /**
-   * A chat's composer: it takes context chips, dropped on it or
-   * added by a menu.
-   */
-  context?: boolean;
+  /** Where the chat works: its Pages and files come first when one is mentioned. */
+  checkout: Checkout | undefined;
   /**
    * Whether its agent opens files. One that doesn't gets what is in a file of the
    * person's computer, and nothing of a repository.
@@ -114,19 +116,20 @@ function ComposerBox({
   children?: ReactNode;
 }) {
   const text = useComposerStore((state) => state.words[composerKey] ?? "");
+  const mentions = useComposerStore((state) => state.mentions[composerKey] ?? noMentions);
   const chips = useComposerStore((state) => state.chips[composerKey] ?? noChips);
-  const setWords = useComposerStore((state) => state.setWords);
   const spinner = useAfter(sending, spinnerAfterMs);
   const blocked = otherWorks || waits !== null;
   const waitsId = useId();
-  const message = contextMessage(chips, text);
+  const message = contextMessage(chips, text, mentions);
   // Picked for a chat that opens files, before this one was: read while they wait here.
-  const toRead = !opensFiles && chips.some((chip) => !bringsContent(chip));
+  const toRead = !opensFiles && chips.some((chip) => !needsNoFiles(chip));
   const sendable = message.text !== "" && !toRead && (!stop || text.trim() !== "");
   const send = () => {
-    if (sendable && !sending && !blocked) onSend(message, { words: text, chips });
+    if (sendable && !sending && !blocked) onSend(message, { words: text, mentions, chips });
   };
   const drop = useContextDrop(composerKey, opensFiles);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (toRead) void readIntoComposer(composerKey);
   }, [toRead, composerKey]);
@@ -134,12 +137,12 @@ function ComposerBox({
   // Context from a menu goes to the chat's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
   useEffect(() => {
-    if (!context || !opensFiles) return;
+    if (!opensFiles) return;
     setAgentComposer(composerKey);
     return () => {
       if (useComposerStore.getState().agentComposer === composerKey) setAgentComposer(null);
     };
-  }, [context, opensFiles, composerKey, setAgentComposer]);
+  }, [opensFiles, composerKey, setAgentComposer]);
 
   return (
     <div>
@@ -152,34 +155,31 @@ function ComposerBox({
       <form
         aria-label={label}
         data-dropping={drop.dropping || undefined}
-        {...(context ? { [ownDropAttribute]: true } : {})}
+        {...{ [ownDropAttribute]: true }}
         onSubmit={(event) => {
           event.preventDefault();
           send();
         }}
-        {...(context ? drop.handlers : {})}
+        {...drop.handlers}
       >
-        <MessageBox data-dropping={drop.dropping || undefined}>
-          {context && chips.length > 0 && (
+        <MessageBox ref={box} className="relative" data-dropping={drop.dropping || undefined}>
+          {chips.length > 0 && (
             <div className="px-3 pt-3">
               <ChipList composerKey={composerKey} chips={chips} />
             </div>
           )}
-          <MessageBoxField
-            aria-label="Message"
+          <MessageField
+            composerKey={composerKey}
             placeholder={placeholder}
-            value={text}
             autoFocus={autoFocus}
-            onChange={(event) => setWords(composerKey, event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                send();
-              }
-            }}
+            checkout={checkout}
+            opensFiles={opensFiles}
+            frame={box}
+            onSend={send}
           />
+          <OpensOthers mentions={message.mentions} projectId={checkout?.projectId} />
           <MessageBoxBar>
-            {context && <AttachFiles composerKey={composerKey} opensFiles={opensFiles} />}
+            <AttachFiles composerKey={composerKey} opensFiles={opensFiles} />
             {/* On a phone they take a second line rather than lose their words. */}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</div>
             {stop && (
@@ -215,8 +215,34 @@ function ComposerBox({
 }
 
 const noChips: ContextChip[] = [];
+const noMentions: readonly PlacedMention[] = [];
 
-const chipIcons: Record<ContextChip["kind"], typeof FileText> = {
+/** Says what a Mention does where the chat couldn't see the Page without it. */
+function OpensOthers({
+  mentions = [],
+  projectId,
+}: {
+  mentions?: readonly Mention[] | undefined;
+  projectId: string | undefined;
+}) {
+  const pages = usePages();
+  const others = new Set(
+    mentions.flatMap(({ pageId }) => {
+      const page = pages?.find(({ id }) => id === pageId);
+      return page && projectId && page.projectId !== projectId ? [pageId] : [];
+    }),
+  );
+  if (others.size === 0) return null;
+  return (
+    <p className="px-4 pb-1.5 text-2xs text-muted-foreground">
+      {others.size === 1
+        ? "Claude can read and change this Page and everything in it"
+        : "Claude can read and change these Pages and everything in them"}
+    </p>
+  );
+}
+
+const chipIcons: Record<Exclude<ContextChip["kind"], "page">, typeof FileText> = {
   file: FileText,
   lines: TextSelect,
   diff: FileDiff,
@@ -224,6 +250,7 @@ const chipIcons: Record<ContextChip["kind"], typeof FileText> = {
   picture: ImageIcon,
   attached: Paperclip,
   content: Paperclip,
+  words: TextSelect,
 };
 
 /** The chips of a composer, each removable before sending. */
@@ -238,7 +265,6 @@ export function ChipList({
   return (
     <ul aria-label="Context" className="flex flex-wrap gap-1">
       {chips.map((chip) => {
-        const Icon = chipIcons[chip.kind];
         const label = chipLabel(chip);
         return (
           <li
@@ -246,7 +272,7 @@ export function ChipList({
             title={chipPlace(chip)}
             className="flex max-w-full items-center gap-1 rounded-md bg-chip py-0.5 pr-0.5 pl-1.5 text-2xs text-foreground"
           >
-            <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <ChipSign chip={chip} />
             <span className="truncate">{label}</span>
             <Button
               type="button"
@@ -262,6 +288,19 @@ export function ChipList({
       })}
     </ul>
   );
+}
+
+function ChipSign({ chip }: { chip: ContextChip }) {
+  const pages = usePages();
+  if (chip.kind === "page") {
+    return (
+      <span className="flex shrink-0 text-muted-foreground [&>svg]:size-3">
+        <PageIcon icon={pages?.find(({ id }) => id === chip.id)?.icon ?? null} />
+      </span>
+    );
+  }
+  const Icon = chipIcons[chip.kind];
+  return <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />;
 }
 
 /**
@@ -452,7 +491,9 @@ export function ChatComposer({
           ? { stop: { pending: stop.isPending, onStop: () => stop.mutate({ sessionId }) } }
           : {})}
         autoFocus={autoFocus}
-        context
+        checkout={
+          session && { projectId: session.projectId, workspaceId: session.workspaceId ?? null }
+        }
         opensFiles={opensFiles}
         onSend={(message, sent) => {
           clearComposer(sessionId);
@@ -519,7 +560,7 @@ export function NewChatComposer({
       placeholder={placeholder}
       sending={create.isPending}
       autoFocus={autoFocus}
-      context
+      checkout={{ projectId }}
       opensFiles={!project || hasRepository(project)}
       onSend={(message) =>
         create.mutate({
@@ -592,7 +633,7 @@ export function NewWorkspaceChatComposer({
         waits={whyNotNow(workspace)}
         bar={bar}
         autoFocus={autoFocus}
-        context
+        checkout={workspace && { projectId: workspace.projectId, workspaceId }}
         // Only what the person picked: the rest is the Workspace's own.
         onSend={(message) => start.mutate({ workspaceId, ...message, ...picked })}
       >

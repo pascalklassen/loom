@@ -153,7 +153,7 @@ export const AskingInAProject = meta.story({
     await userEvent.click(main.getByRole("button", { name: "Project: loom-docs" }));
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "dotfiles" }));
     // The words stay when the Project changes.
-    await expect(main.getByRole("textbox", { name: "Message" })).toHaveValue(
+    await expect(main.getByRole("textbox", { name: "Message" })).toHaveTextContent(
       "Which shell is this for?",
     );
     await expect(main.getByRole("button", { name: "Project: dotfiles" })).toBeVisible();

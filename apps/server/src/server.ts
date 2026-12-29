@@ -347,6 +347,7 @@ async function startLoom(
     tools: (sessionId) =>
       loomTools(sessionId, {
         session: (id) => sessions.get(id),
+        mentionedIn: (id) => sessions.mentionedIn(id),
         projects: () => projects.list(),
         workspaces: () => workspaces.list(),
         pages,
@@ -356,6 +357,7 @@ async function startLoom(
         turn: (id) => sessions.turnOf(id),
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
+    pages: () => pages.list(),
     now,
   });
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });

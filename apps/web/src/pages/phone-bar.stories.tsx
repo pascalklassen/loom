@@ -151,6 +151,7 @@ export const SelectedText = meta.story({
       "Strikethrough",
       "Code",
       "Link",
+      "Ask Claude about this",
       "Put the keyboard away",
     ]);
     const { height, bottom } = shown.getBoundingClientRect();
@@ -305,6 +306,7 @@ export const ThisBlock = meta.story({
       "OutdentIt's all the way out.",
       "Turn into",
       "Duplicate",
+      "Ask Claude",
       "Delete",
     ]);
     await expect(heights(within(box).getAllByRole("button"))).toEqual([48]);
@@ -630,7 +632,13 @@ export const ADivider = meta.story({
     await userEvent.keyboard("{Escape}{ArrowDown}");
     await userEvent.click(await tool(canvas, "This block"));
     const box = await canvas.findByRole("group", { name: "This block" });
-    await expect(labels(box)).toEqual(["Move up", "Move down", "Duplicate", "Delete"]);
+    await expect(labels(box)).toEqual([
+      "Move up",
+      "Move down",
+      "Duplicate",
+      "Ask Claude",
+      "Delete",
+    ]);
     await userEvent.click(within(box).getByRole("button", { name: "Move up" }));
     await becomes(loaded, "---", "One", "Two");
     await userEvent.click(within(box).getByRole("button", { name: "Delete" }));

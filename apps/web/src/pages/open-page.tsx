@@ -1,12 +1,15 @@
 // A Page, open: its title and its text, both typed where they stand and kept
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
-// what changes elsewhere shows as it happens. Its history opens beside it.
+// what changes elsewhere shows as it happens. Its history opens beside it, or a chat
+// about it.
 
 import { pageTitle, type Page, type PageSnapshot } from "@loom/contract";
 import type { PageSync, StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
+import { SideChat } from "../chats/side-chat.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
@@ -19,6 +22,7 @@ import { InTheTrash } from "../trash/in-the-trash.tsx";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { ClaudeIsEditing } from "./claude-is-editing.tsx";
 import { OldVersion } from "./old-version.tsx";
+import { AskClaude, usePageChat } from "./page-chat.ts";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageHistory } from "./page-history.tsx";
@@ -34,7 +38,7 @@ import { useUnsent } from "./unsent-store.ts";
 import { UnsentWords } from "./unsent-words.tsx";
 import { WithSide } from "./with-side.tsx";
 
-export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
+export function OpenPage({ pageId, history, chat }: { pageId: string } & PageSearch) {
   const projects = useProjects();
   const pages = usePages();
   const trash = useTrash();
@@ -50,7 +54,7 @@ export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <GonePage pageId={pageId} />;
   }
-  return <WithHistory page={page} history={history} />;
+  return <WithWhatIsBeside page={page} history={history} chat={chat} />;
 }
 
 /** A Page that isn't in Loom any more. What was typed in it and not sent still knows its name. */
@@ -66,26 +70,41 @@ function GonePage({ pageId }: { pageId: string }) {
   );
 }
 
-/** The Page, and once its history is open that beside it, or an old Version over it. */
-function WithHistory({ page, history }: { page: Page } & PageSearch) {
+/** The Page, and beside it its history or a chat, once one is open, or an old Version over it. */
+function WithWhatIsBeside({ page, history, chat }: { page: Page } & PageSearch) {
   const wide = useWideScreen();
+  const asking = usePageChat(page);
+  const chatShows = chat !== undefined && history === undefined;
   const version = typeof history === "number" ? history : undefined;
   return (
     <WithSide
       over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
       // On a phone the list is a step of its own, before the Version.
       side={
-        history !== undefined && (wide || !version) && <PageHistory page={page} chosen={version} />
+        history === undefined
+          ? chatShows && (
+              <SideChat
+                checkout={asking.checkout}
+                chat={chat}
+                startNew={asking.askInNew}
+                started={asking.show}
+                close={asking.close}
+              />
+            )
+          : (wide || !version) && <PageHistory page={page} chosen={version} />
       }
     >
       <TopBarEnd>
         <ClaudeIsEditing pageId={page.id} />
+        <AskClaudeToggle shown={chatShows} ask={() => asking.ask()} close={asking.close} />
       </TopBarEnd>
       <TopBarEnd corner>
         <PageMenu page={page} historyShows={history !== undefined} />
       </TopBarEnd>
       <FindInPage pageId={page.id}>
-        <Writing page={page} />
+        <AskClaude value={asking.ask}>
+          <Writing page={page} />
+        </AskClaude>
       </FindInPage>
     </WithSide>
   );

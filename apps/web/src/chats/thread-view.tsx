@@ -87,7 +87,7 @@ function OpenWaitingPoints({
   // unless that would bring up a touch screen's keyboard.
   const onAnswered = (card: HTMLElement | null) => {
     if (touchSized() || !(isUnfocused() || card?.contains(document.activeElement))) return;
-    chat?.querySelector<HTMLElement>("[data-slot=message-box] textarea")?.focus();
+    chat?.querySelector<HTMLElement>("[data-slot=message-box] [role=textbox]")?.focus();
   };
   return (
     <ChatColumn

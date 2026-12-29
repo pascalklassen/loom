@@ -11,6 +11,7 @@ import { use, useEffect, useImperativeHandle, useRef, useState, type Ref } from 
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { useWritingAtFoot } from "../shell/use-wide-screen.ts";
 import { AddList } from "./add-list.tsx";
+import { AskToWrite } from "./ask-claude.tsx";
 import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
 import { addBelow } from "./blocks.ts";
@@ -119,6 +120,7 @@ export function PageText({
           )}
           <LinkCard editor={editor} frame={frame} around={around} />
           <BlockGrip editor={editor} frame={frame} />
+          <AskToWrite editor={editor} />
         </>
       )}
     </div>

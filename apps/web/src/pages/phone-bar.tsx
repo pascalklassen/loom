@@ -32,6 +32,7 @@ import {
   Plus,
   Redo2,
   Ruler,
+  Sparkles,
   Trash2,
   Type,
   Undo2,
@@ -43,6 +44,7 @@ import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { Foot } from "../shell/foot.tsx";
 import { pickFiles } from "./adding-files.ts";
 import { AddressField } from "./address-field.tsx";
+import { useAskAbout } from "./ask-claude.tsx";
 import { act, addHere, grip } from "./block-editing.ts";
 import { kindsFor, turnsInto, type LineKind } from "./block-kinds.ts";
 import { tableItems, widthNames } from "./block-menu.tsx";
@@ -96,6 +98,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
     selector: (now) => ({ state: now.editor.state, isFocused: now.editor.isFocused }),
     equalityFn: (a, b) => a.state === b?.state && a.isFocused === b.isFocused,
   });
+  const askAbout = useAskAbout(editor);
   const panel = panelIn(state);
   const height = useKeyboardPlace(panel !== null);
   const typing = addressingIn(state)?.in === "bar";
@@ -115,6 +118,12 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
     run();
     if (panel && !panelIn(view.state)) writeOn(view);
     else if (panel) showCaret(view);
+  };
+  /** The person goes on elsewhere, which the keyboard would cover. */
+  const leaveFor = (go: () => void) => {
+    closePanel(view);
+    view.dom.blur();
+    go();
   };
   const opens = (which: Panel) => ({
     "aria-expanded": panel === which,
@@ -154,7 +163,13 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
                     askForWholeLink(view);
                   }}
                 />
-                {/* One more thing to do with selected words goes here. */}
+                {askAbout && (
+                  <Tool
+                    name="Ask Claude about this"
+                    sign={Sparkles}
+                    onClick={() => leaveFor(() => askAbout(words))}
+                  />
+                )}
               </>
             ) : (
               <>
@@ -196,10 +211,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
             <Tool
               name="Put the keyboard away"
               sign={ChevronDown}
-              onClick={() => {
-                closePanel(view);
-                view.dom.blur();
-              }}
+              onClick={() => leaveFor(() => {})}
             />
           </>
         )}
@@ -236,7 +248,14 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
               }}
             />
           )}
-          {panel === "block" && <ThisBlock state={state} view={view} step={step} />}
+          {panel === "block" && (
+            <ThisBlock
+              state={state}
+              view={view}
+              step={step}
+              askAbout={askAbout && ((blocks) => leaveFor(() => askAbout(blocks)))}
+            />
+          )}
         </PanelBox>
       )}
     </Foot>
@@ -432,10 +451,12 @@ function ThisBlock({
   state,
   view,
   step,
+  askAbout,
 }: {
   state: EditorState;
   view: EditorView;
   step: (run: () => void) => () => void;
+  askAbout: ReturnType<typeof useAskAbout>;
 }) {
   const [choosing, setChoosing] = useState<"kind" | "width" | null>(null);
   const choose = (what: typeof choosing) => {
@@ -532,7 +553,11 @@ function ThisBlock({
       <Row sign={Copy} onClick={step(() => act(view, duplicate))}>
         Duplicate
       </Row>
-      {/* One more thing to do with a block goes here. */}
+      {askAbout && (
+        <Row sign={Sparkles} onClick={() => askAbout(blocks)}>
+          Ask Claude
+        </Row>
+      )}
       <Row sign={Trash2} destructive onClick={step(() => act(view, remove))}>
         Delete
       </Row>

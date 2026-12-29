@@ -456,6 +456,7 @@ export const Menu = meta.story({
       "Duplicate",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),
+      "Ask Claude",
       "Delete",
     ]);
   },
@@ -524,6 +525,7 @@ export const APicturesPanel = meta.story({
       "Move up",
       "Move down",
       "Duplicate",
+      "Ask Claude",
       "Delete",
     ]);
     for (const row of [download, ...buttons]) {

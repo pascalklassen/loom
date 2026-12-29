@@ -333,7 +333,7 @@ export const TheGripsMenu = meta.story({
       within(menu)
         .getAllByRole("menuitem")
         .map((each) => each.textContent!.replace(/Alt.*$|⌥.*$/, "")),
-    ).toEqual(["Turn into", "Duplicate", "Move up", "Move down", "Delete"]);
+    ).toEqual(["Turn into", "Duplicate", "Move up", "Move down", "Ask Claude", "Delete"]);
     // It says which block it is about.
     await expect(await marked(canvas)).toEqual(["Peas, the early ones"]);
   },

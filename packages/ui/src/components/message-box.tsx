@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Textarea } from "@loom/ui/components/textarea";
 import { cn } from "@loom/ui/lib/class-names";
 
 /**
@@ -12,7 +11,7 @@ function MessageBox({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="message-box"
       className={cn(
-        "flex flex-col rounded-2xl bg-popover text-popover-foreground shadow-card outline-3 outline-transparent transition-shadow has-[textarea:focus-visible]:outline-ring/50 data-dropping:outline-strong",
+        "flex flex-col rounded-2xl bg-popover text-popover-foreground shadow-card outline-3 outline-transparent transition-shadow has-[[role=textbox]:focus-visible]:outline-ring/50 data-dropping:outline-strong",
         className,
       )}
       {...props}
@@ -20,9 +19,34 @@ function MessageBox({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-/** The box's field: as tall as its words, up to a dozen lines or so. */
-function MessageBoxField({ className, ...props }: React.ComponentProps<typeof Textarea>) {
-  return <Textarea variant="message" className={cn("max-h-48", className)} {...props} />;
+/**
+ * The box's field, around the editor that is its `textbox`: as tall as its words, up to
+ * a dozen lines or so, in the type of the chat above it. The placeholder shows while
+ * one is given.
+ */
+function MessageBoxField({
+  placeholder,
+  children,
+}: {
+  placeholder?: string | undefined;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      data-slot="message-box-field"
+      className="grid grid-cols-1 text-base *:col-start-1 *:row-start-1 md:text-chat [&_[role=textbox]]:max-h-48 [&_[role=textbox]]:min-h-11 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:px-4 [&_[role=textbox]]:pt-3 [&_[role=textbox]]:pb-1.5 [&_[role=textbox]]:wrap-anywhere [&_[role=textbox]]:whitespace-pre-wrap [&_[role=textbox]]:outline-none"
+    >
+      {placeholder !== undefined && (
+        <span
+          aria-hidden
+          className="pointer-events-none px-4 pt-3 pb-1.5 text-muted-foreground select-none"
+        >
+          {placeholder}
+        </span>
+      )}
+      {children}
+    </div>
+  );
 }
 
 /** The bar under the field: what goes with the message at its start, Send at its end. */

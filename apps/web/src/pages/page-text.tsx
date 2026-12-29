@@ -46,6 +46,7 @@ export function PageText({
   readOnly,
   onLeave,
   offers,
+  startFrom,
   ref,
 }: {
   /** The Page as the copy starts. Another one needs another `PageText`. */
@@ -57,6 +58,8 @@ export function PageText({
   onLeave: () => void;
   /** What else the Page could become, under its first line for as long as nothing is written. */
   offers?: ReactNode;
+  /** The Templates it could start from, over those. */
+  startFrom?: ReactNode;
   ref: Ref<PageTextHandle>;
 }) {
   const queryClient = useQueryClient();
@@ -137,7 +140,8 @@ export function PageText({
         <>
           {nothingWritten && (
             // Under the first line, until the first letter.
-            <div className="absolute top-9 -ml-2.5 flex flex-wrap touch:-ml-4">
+            <div className="absolute top-9 -ml-2.5 flex flex-wrap gap-y-1.5 touch:-ml-4">
+              {startFrom}
               <AskToWrite />
               {offers}
             </div>

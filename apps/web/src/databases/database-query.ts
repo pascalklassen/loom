@@ -19,7 +19,7 @@ import {
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
-import { valueInWords } from "@loom/databases";
+import { valueInWords, type GivenValues } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -216,15 +216,23 @@ export async function setValue(
 }
 const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 
-/** Makes a row of this title that holds `values`, on top of the others. Null when that failed, which it says. */
+/**
+ * Makes a row of this title from a Template, or with null from none, that holds `values`
+ * besides. It is on top of the others. Null when that failed, which it says.
+ */
 export async function makeRow(
   queryClient: QueryClient,
   database: Page,
   title: string,
-  values: RowValues,
+  { template, values }: { template: Page | null; values: GivenValues },
 ): Promise<Page | null> {
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
-  const call = making.mutate({ ...insideOf(database), title, values });
+  const call = making.mutate({
+    ...insideOf(database),
+    title,
+    from: template?.id ?? null,
+    values,
+  });
   remember(
     queryClient,
     database.id,
@@ -236,9 +244,11 @@ export async function makeRow(
   try {
     const row = await call;
     // The server's own word of what it holds may have come first.
-    change(queryClient, database.id, (known) =>
-      known.rows.some(({ page }) => page === row.id) ? known : withRow(known, row.id, values),
-    );
+    change(queryClient, database.id, (known) => {
+      if (known.rows.some(({ page }) => page === row.id)) return known;
+      const its = known.rows.find(({ page }) => page === template?.id)?.values;
+      return withRow(known, row.id, { ...its, ...values });
+    });
     addMade(queryClient, pagesQuery, row);
     // The cache tells its readers a moment later, each by itself. What the row holds is
     // read again now, or a card would first stand among those without a value.

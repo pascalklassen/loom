@@ -1,6 +1,6 @@
 // A Project's page: a message box that starts a Chat in it, its open
-// Workspaces, its Pages, every one of its Chats, and its Workspaces that are
-// closed. Without a repository it has no Workspaces. Its
+// Workspaces, its Pages, its Templates, every one of its Chats, and its Workspaces that
+// are closed. Without a repository it has no Workspaces. Its
 // name, base branch and commands are in "Project settings", in its "…".
 
 import { hasRepository, type Project } from "@loom/contract";
@@ -12,6 +12,7 @@ import { ChatRows } from "../chats/chat-rows.tsx";
 import { NewChatComposer } from "../chats/composer.tsx";
 import { useProjectChats } from "../chats/sessions-query.ts";
 import { PagesSection } from "../pages/pages-section.tsx";
+import { ProjectTemplates } from "../pages/templates.tsx";
 import { useSettings } from "../settings/settings-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import { useNew } from "../shell/new-store.ts";
@@ -74,6 +75,7 @@ function OpenProject({ project }: { project: Project }) {
         </PageSection>
       )}
       <PagesSection projectId={project.id} />
+      <ProjectTemplates projectId={project.id} />
       {chats.length > 0 && (
         // Where "All chats" in the sidebar scrolls to.
         <PageSection title="Chats" id={allChatsHash}>

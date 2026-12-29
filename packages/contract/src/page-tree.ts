@@ -64,6 +64,15 @@ export const outsideTemplates = <Each extends Pick<Page, "template">>(
   pages: readonly Each[],
 ): Each[] => pages.filter(({ template }) => template === undefined);
 
+/**
+ * The Pages one can link to or show the rows of: those in no Template, and those in the
+ * same one, as what is made from it gets its own of them.
+ */
+export const pagesInReachOf = (
+  { template: own }: Pick<Page, "template">,
+  pages: readonly Page[],
+): Page[] => pages.filter(({ template }) => template === undefined || template === own);
+
 /** The Templates of a Database, or of a Project, in their order. */
 export function templatesOf(
   pages: readonly Page[],

@@ -1,10 +1,11 @@
 // What a Project's "…" offers about the Project itself, on its row in the
 // sidebar and over its page.
 
-import { hasRepository, type Project } from "@loom/contract";
+import { directlyIn, hasRepository, type Project } from "@loom/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { usePages } from "../pages/pages-query.ts";
+import { newTemplate } from "../pages/template-changes.ts";
 import { projectSettingsLink } from "../shell/links.ts";
 import { useNew } from "../shell/new-store.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
@@ -15,6 +16,11 @@ export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
   const queryClient = useQueryClient();
   const pages = usePages() ?? [];
   return (project) => [
+    {
+      label: "New Template",
+      run: () => void newTemplate(router, directlyIn(project.id)),
+      separated: true,
+    },
     ...(hasRepository(project)
       ? []
       : [

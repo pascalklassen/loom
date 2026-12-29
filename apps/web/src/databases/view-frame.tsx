@@ -4,8 +4,10 @@
 // that is kept, so that one in a Page's text can plug in too.
 
 import {
+  everyTemplateOf,
   noValueColumn,
   rowsIn,
+  templatesOf,
   viewLayouts,
   type Day,
   type Page,
@@ -22,8 +24,8 @@ import {
   rowsOf,
   shownIn,
   sortsOf,
-  valuesOfNew,
   valuesOfNewIn,
+  valuesOverTemplate,
   layoutNames,
   type ThisPage,
 } from "@loom/databases";
@@ -38,6 +40,7 @@ import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
+import { NewRowButton } from "./new-row-button.tsx";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { NoColumns } from "./no-columns.tsx";
 import { OneColumn } from "./one-column.tsx";
@@ -65,10 +68,6 @@ import { ViewTable } from "./view-table.tsx";
 /** How many rows show at first, and how many more each time: in a Page the text goes on under them. */
 const rowsAtOnce = 50;
 const rowsAtOnceInPage = 10;
-
-/** Marks New, where the caret goes on to from a Database's title. */
-const newRowButton = { "data-new-row": "" };
-export const toNewRow = () => document.querySelector<HTMLElement>("[data-new-row]")?.focus();
 
 /** What a View has of its own where it stands in another Page's text. */
 export interface InPage {
@@ -158,16 +157,19 @@ export function ViewFrame({
   const setUpColumns = (property: Property) => {
     if (property.type === "choice") panels.open(property, more.current!);
   };
-  const newValues = () => valuesOfNew(setup, view, today, thisPage);
+  const templates = templatesOf(pages ?? [], { databaseId: page.id });
+  const every = everyTemplateOf(templates, page.id, setup);
+  const heldBy = (template: Page | null) => (template ? valuesOf(template.id) : {});
+  /** What a new row holds besides what its Template does. */
+  const newValues = (template: Page | null) =>
+    valuesOverTemplate(setup, view, today, heldBy(template), thisPage);
   const { naming, start } = useNaming(
-    async (title, pressed, column) => {
-      const values = newValues();
-      const made = await makeRow(
-        queryClient,
-        page,
-        title,
-        by && column ? valuesOfNewIn(values, by, column) : values,
-      );
+    async (title, pressed, { column, template = every ?? null }) => {
+      const values = newValues(template);
+      const made = await makeRow(queryClient, page, title, {
+        template,
+        values: by && column ? valuesOfNewIn(values, by, column) : values,
+      });
       // Whoever left it for something else is at that.
       if (made && pressed) stayOnTop(made.id);
       return made;
@@ -185,11 +187,11 @@ export function ViewFrame({
   });
   const moves = useCardMoves({ by, columns: columns.all, isSorted, stay, letGo });
   /** Has a new card start in this column, which folds open for it; where one shows, none is folded. */
-  const startIn = (column: string, at: HTMLElement) => {
+  const startIn = (column: string, at: HTMLElement, template?: Page | null) => {
     if (!narrow && view.folded.some((id) => id === column)) {
       change({ folded: view.folded.filter((id) => id !== column) });
     }
-    start(at, column);
+    start(at, { column, template });
   };
 
   const shown: ShownRows = { label: view.name, rows, properties, valuesOf, today, naming, order };
@@ -249,19 +251,18 @@ export function ViewFrame({
       </DropdownMenu>
       {/* A board without columns has no place for a card. */}
       {mayAdd && (by || !isBoard) && (
-        <Button
-          size="sm"
-          className="ml-1.5"
-          aria-label="New row"
-          {...newRowButton}
-          onClick={({ currentTarget }) => {
-            if (!by) return start(currentTarget);
+        <NewRowButton
+          database={page}
+          templates={templates}
+          every={every}
+          start={(at, template) => {
+            if (!by) return start(at, { template });
             const column = narrow ? columns.picked?.id : undefined;
-            startIn(column ?? columnOfNew(by, newValues()), currentTarget);
+            const used = template === undefined ? (every ?? null) : template;
+            const values = { ...heldBy(used), ...newValues(used) };
+            startIn(column ?? columnOfNew(by, values), at, template);
           }}
-        >
-          New
-        </Button>
+        />
       )}
     </div>
   );
@@ -356,6 +357,14 @@ export function ViewFrame({
   );
 }
 
+/** What a new row is started with. */
+interface Start {
+  /** On a board: the column it is made in. */
+  column?: string | undefined;
+  /** The Template it starts from, or null for none; else what every row starts from. */
+  template?: Page | null | undefined;
+}
+
 /** Whether its values are typed where they stand (`TypedValue`). */
 const isTyped = ({ type }: Property) => type === "text" || type === "number" || type === "web";
 
@@ -364,19 +373,12 @@ const isTyped = ({ type }: Property) => type === "text" || type === "number" || 
  * leaves nothing behind. `first` is the Property that Tab goes on to.
  */
 function useNaming(
-  make: (
-    title: string,
-    by: "enter" | "tab" | null,
-    column: string | undefined,
-  ) => Promise<Page | null>,
+  make: (title: string, by: "enter" | "tab" | null, start: Start) => Promise<Page | null>,
   first: Property | undefined,
-): { naming: Naming | null; start: (from: HTMLElement, column?: string) => void } {
-  const [naming, setNaming] = useState<{
-    title: string;
-    column: string | undefined;
-    making: boolean;
-    goesOn?: boolean;
-  } | null>(null);
+): { naming: Naming | null; start: (from: HTMLElement, start?: Start) => void } {
+  const [naming, setNaming] = useState<
+    (Start & { title: string; making: boolean; goesOn?: boolean }) | null
+  >(null);
   /** What it was started with, which has the focus again when it isn't made. */
   const startedFrom = useRef<HTMLElement | null>(null);
   /** What was typed for its first value before it was there. */
@@ -393,23 +395,24 @@ function useNaming(
     setMade(null);
   }, [made, first]);
   return {
-    start: (from, column) => {
+    start: (from, start) => {
       startedFrom.current = from;
-      setNaming({ title: "", column, making: false });
+      setNaming({ ...start, title: "", making: false });
     },
     naming: naming && {
       ...naming,
       keep: (title, by) => {
         already.current = null;
-        const { column } = naming;
+        const { column, template } = naming;
         setNaming({
           title,
           column,
+          template,
           making: true,
           goesOn: by === "tab" && first !== undefined && isTyped(first),
         });
-        void make(title, by, column).then((row) => {
-          if (!row) return setNaming({ title, column, making: false });
+        void make(title, by, { column, template }).then((row) => {
+          if (!row) return setNaming({ title, column, template, making: false });
           // Another New may have been pressed meanwhile.
           setNaming((now) => (now?.making ? null : now));
           setMade({ id: row.id, by });

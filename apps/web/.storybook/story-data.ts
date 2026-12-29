@@ -3,8 +3,6 @@
 
 import {
   defaultSettings,
-  pagesIn,
-  positionOnTop,
   type BackupStatus,
   type CheckoutRef,
   type DoctorCheck,
@@ -12,11 +10,9 @@ import {
   type KeptBackup,
   type Option,
   type Page,
-  type PagePlace,
   type Property,
   type PropertyType,
   type Restored,
-  type RowValues,
   type Settings,
   type SettingsPatch,
   type StatusPart,
@@ -49,7 +45,6 @@ import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { databaseQuery } from "../src/databases/database-query.ts";
 import { seedNewDatabase, seedToday } from "../src/databases/database-samples.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
-import { samplePage } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
@@ -64,6 +59,7 @@ import {
   restoreProperty,
   takeBack,
 } from "./database-answers.ts";
+import { createPage, saveAsTemplate, startFrom } from "./template-answers.ts";
 import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
@@ -189,23 +185,10 @@ const answers = new Map<string, Answer>(
         orpc.settings.setFavourite.mutationKey(),
         (client) => client.getQueryData<Settings>(settingsQuery.queryKey),
       ],
-      [
-        orpc.page.create.mutationKey(),
-        (client, input) => {
-          const {
-            title = "",
-            database = false,
-            // The window shows them by itself.
-            values: _values,
-            ...place
-          } = input as PagePlace & { title?: string; database?: true; values?: RowValues };
-          const pages = client.getQueryData<Page[]>(pagesQuery.queryKey) ?? [];
-          const position = positionOnTop(pagesIn(pages, place));
-          const page = samplePage(crypto.randomUUID(), title, 0, { ...place, position, database });
-          if (database) seedNewDatabase(client, page.id);
-          return page;
-        },
-      ],
+      [orpc.page.create.mutationKey(), createPage],
+      [orpc.page.saveAsTemplate.mutationKey(), saveAsTemplate],
+      [orpc.page.startFrom.mutationKey(), startFrom],
+      [orpc.database.setEveryTemplate.mutationKey(), () => ({ changes: [12] })],
       // Databases: what changes in one shows before it is answered, or once it is.
       [
         orpc.database.make.mutationKey(),

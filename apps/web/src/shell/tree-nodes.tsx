@@ -8,6 +8,7 @@ import {
   directlyIn,
   hasRepository,
   insideOf,
+  outsideTemplates,
   pageHolder,
   pagesByHolder,
   pagesUnder,
@@ -56,7 +57,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
   const projectMenu = useProjectMenu();
   if (!projects) return undefined;
   const known: Known = { projects, workspaces, sessions, pages };
-  const held = pagesByHolder(pages);
+  const held = pagesByHolder(outsideTemplates(pages));
 
   const favourites = (settings?.favourites ?? []).flatMap((key): TreeNode[] => {
     const thing = thingOf(key, known);

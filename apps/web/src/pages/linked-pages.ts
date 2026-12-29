@@ -5,6 +5,7 @@ import {
   fold,
   insideOf,
   matchName,
+  pagesInReachOf,
   pageTitle,
   searchWords,
   workspaceStateFacts,
@@ -66,7 +67,8 @@ const mostPages = 6;
 /**
  * The Pages with these words in their name, those of the same Project first and
  * among them the newest; a slip is forgiven after all that are right. Pages
- * without a name can't be told apart, so they aren't there.
+ * without a name can't be told apart, so they aren't there; nor are Templates, but for
+ * what is in the one that is written in.
  */
 export function pagesToLink(
   pages: readonly Page[],
@@ -74,8 +76,15 @@ export function pagesToLink(
   {
     projectId,
     except,
+    template,
     most = mostPages,
-  }: { projectId: string | null | undefined; except?: string; most?: number },
+  }: {
+    projectId: string | null | undefined;
+    except?: string;
+    /** The one that is written in, if it is one. */
+    template?: string | undefined;
+    most?: number;
+  },
 ): Page[] {
   const typed = searchWords(words);
   const order = (page: Page): number[] | null => {
@@ -90,7 +99,7 @@ export function pagesToLink(
       -page.updatedAt,
     ];
   };
-  return pages
+  return pagesInReachOf({ template }, pages)
     .flatMap((page) => {
       const by = page.id === except || page.title.trim() === "" ? null : order(page);
       return by ? [{ page, by }] : [];
@@ -120,9 +129,11 @@ export function linkChoices(
 ): LinkChoice[] {
   const here = pages.find(({ id }) => id === pageId);
   return [
-    ...pagesToLink(pages, words, { projectId: here?.projectId, except: pageId }).map(
-      (page) => ({ kind: "page", id: page.id, page }) as const,
-    ),
+    ...pagesToLink(pages, words, {
+      projectId: here?.projectId,
+      except: pageId,
+      template: here?.template,
+    }).map((page) => ({ kind: "page", id: page.id, page }) as const),
     {
       kind: "new",
       id: "new",

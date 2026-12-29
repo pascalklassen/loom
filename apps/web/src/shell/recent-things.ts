@@ -4,8 +4,9 @@ import { useEffect } from "react";
 import { z } from "zod";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { usePages } from "../pages/pages-query.ts";
 import { isThing } from "./things.tsx";
-import { useTrail } from "./trail.ts";
+import { step, useTrail } from "./trail.ts";
 
 /** More than Home shows, since what is gone since isn't shown. */
 const kept = 20;
@@ -37,10 +38,11 @@ export const useRecent = create<RecentState>()(
   ),
 );
 
-/** Keeps each thing whose page shows. */
+/** Keeps each thing whose page shows, but for a Template: it isn't what the person works on. */
 export function useRememberThings(): void {
   const at = useTrail().at(-1);
+  const inTemplate = usePages()?.some(({ id, template }) => template && step.page(id) === at);
   useEffect(() => {
-    if (at && isThing(at)) useRecent.getState().opened(at);
-  }, [at]);
+    if (at && !inTemplate && isThing(at)) useRecent.getState().opened(at);
+  }, [at, inTemplate]);
 }

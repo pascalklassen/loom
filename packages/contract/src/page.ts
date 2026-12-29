@@ -99,8 +99,12 @@ const nthChange = z.int().positive().optional();
 
 /** What one change did. */
 export const pageEdit = z.discriminatedUnion("type", [
-  /** The Page was made, as this. */
-  z.object({ type: z.literal("made"), content: pageContent.optional() }),
+  /** The Page was made, as this. Its value for the Property `settled` nobody gave: a Task gets a status. */
+  z.object({
+    type: z.literal("made"),
+    content: pageContent.optional(),
+    settled: propertyId.optional(),
+  }),
   /** Its text, which was at `version` and is `steps.length` further now. */
   z.object({
     type: z.literal("steps"),

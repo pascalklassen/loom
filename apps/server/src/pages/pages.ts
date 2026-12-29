@@ -605,14 +605,18 @@ export class Pages {
     return found;
   }
 
-  /** Whether anyone else gave a row that holds something for this Property, or this one of its options, its value. */
+  /**
+   * Whether anyone else gave a row that holds something for this Property, or this one
+   * of its options, its value. One that only followed from the setup nobody gave.
+   */
   #othersFilledIn(propertyId: string, from: number, ours: Ours, optionId = ""): boolean {
     const filledIn = this.#db.all<KeptChange>(
       `SELECT page_changes.id, page_changes.turn FROM property_values
        JOIN page_changes ON page_changes.page_id = property_values.page_id AND page_changes.id >= ?2
        WHERE property_id = ?1 AND instr(property_values.value, ?3) > 0 AND CASE edit ->> 'type'
-         WHEN 'value' THEN edit ->> 'property' = ?1 AND instr(edit ->> 'value', ?3) > 0
-         WHEN 'made' THEN instr(edit ->> ('$.content.values."' || ?1 || '"'), ?3) > 0
+         WHEN 'value' THEN edit ->> 'property' = ?1 AND edit ->> 'settled' IS NULL
+           AND instr(edit ->> 'value', ?3) > 0
+         WHEN 'made' THEN edit ->> 'settled' IS NOT ?1 AND instr(edit ->> ('$.content.values."' || ?1 || '"'), ?3) > 0
          ELSE 0 END`,
       propertyId,
       from,
@@ -684,6 +688,7 @@ export class Pages {
     }
     const around = place.parentId === null ? null : setupOf(this.#db, place.parentId);
     const status = around && statusOf(around);
+    const picked = status && held[status.id] !== undefined;
     if (status) held[status.id] ??= settled(status, null)!;
     const kept = doc.toJSON() as PageDoc;
     tx.run(
@@ -706,6 +711,7 @@ export class Pages {
     const made = {
       type: "made",
       content: { title, icon, doc: kept, ...besides(held, setup) },
+      ...(status && !picked ? { settled: status.id } : {}),
     } as const;
     const after = this.#afterSave(tx, null, page, doc, made, by, at);
     page.linksTo = this.#linksOf(page.id);

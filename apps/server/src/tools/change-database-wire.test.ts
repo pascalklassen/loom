@@ -531,6 +531,57 @@ test("a new Status makes every row a Task, and Undo makes them rows again", asyn
   await vi.waitFor(() => expect(window.names).toEqual([]));
 });
 
+/** A Database to which a turn has just added a Status, and what a row made in it takes. */
+async function withNewStatus(name: string) {
+  const { id: projectId } = await loom.client.project.add({ name });
+  const chat = await AgentChat.start(loom, projectId, "full-access");
+  const { pages: made } = await did(chat, "create", {
+    pages: [{ title: "Jobs", database: { properties: [] } }],
+  });
+  const jobs = made![0]!;
+  const { turn } = await turnOf(chat, [
+    "change_database",
+    { database: jobs.id, add: [{ name: "State", type: "status" }] },
+  ]);
+  const window = await DatabaseWindow.open(loom, jobs.id);
+  const state = window.setup!.properties[0]!;
+  const done = { [state.id]: state.options!.at(-1)!.id };
+  return {
+    projectId,
+    chat,
+    turn,
+    window,
+    done,
+    place: { projectId, workspaceId: null, parentId: jobs.id },
+  };
+}
+
+test("a new Status goes again while nobody picked one, whatever rows came meanwhile", async () => {
+  const { projectId, chat, turn, window, place } = await withNewStatus("Slip");
+  await loom.client.page.create({ ...place, title: "Paint" });
+  const sand = await writtenPage(loom, { projectId }, "Sand");
+  await loom.client.page.move({ pageId: sand.id, to: { in: place } });
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([]);
+  await vi.waitFor(() => expect(window.names).toEqual([]));
+});
+
+test("a new Status stays once someone picked one, in a row that was there or a new one", async () => {
+  const stays = async ({ chat, turn, window }: Awaited<ReturnType<typeof withNewStatus>>) => {
+    const [undone] = await undo(chat, turn);
+    expect(undone!.left).toEqual([{ what: "property", property: "State" }]);
+    expect(window.names).toEqual(["State"]);
+  };
+  const { page, database } = loom.client;
+  const there = await withNewStatus("Ramp");
+  const paint = await page.create({ ...there.place, title: "Paint" });
+  await database.setValues({ rows: [{ page: paint.id, values: there.done }] });
+  await stays(there);
+  const fresh = await withNewStatus("Rail");
+  await page.create({ ...fresh.place, title: "Oil", values: fresh.done });
+  await stays(fresh);
+});
+
 test("Undo brings a limit back with the links that fit it, and no link that a newer one rules out", async () => {
   const { chat, plan, database, rows, window, property, call } = await yard("Stern", [
     { title: "Skiff" },

@@ -70,8 +70,8 @@ export function MessageField({
   placeholder: string;
   /** Takes the focus when it appears. */
   autoFocus?: boolean | undefined;
-  /** Whose Pages come first and whose files are offered; undefined until that is known. */
-  checkout: Checkout | undefined;
+  /** Whose Pages come first and whose files are offered; undefined until that is known, and null for no one's. */
+  checkout: Checkout | null | undefined;
   /** Whether the chat opens files: without that none are offered. */
   opensFiles: boolean;
   /** The message box, which the list is placed in. */
@@ -249,7 +249,7 @@ export function MessageField({
 const noPaths: readonly string[] = [];
 
 /** The checkout's files; none where they can't be read, undefined until they are. */
-function usePaths(checkout: Checkout | undefined): readonly string[] | undefined {
+function usePaths(checkout: Checkout | null | undefined): readonly string[] | undefined {
   const workspaceId = checkout?.workspaceId ?? null;
   // A Workspace's files are read once its Worktree can be; a Project's always.
   const readable = useCheckoutReadable(workspaceId) || !workspaceId;

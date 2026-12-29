@@ -2,7 +2,7 @@
 // commands below (https://github.com/pascalklassen/loom/issues/40). Before
 // anything is typed it lists what was opened last, so Mod+K, Enter goes back.
 
-import { marksIn, searchWords, type SearchResult } from "@loom/contract";
+import { allProjects, directlyIn, marksIn, searchWords, type SearchResult } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   Command,
@@ -18,15 +18,16 @@ import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { FileCode, FilePlus, SquareChevronRight, Trash2 } from "lucide-react";
+import { FileCode, FilePlus, Sparkles, SquareChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useComposerStore } from "../chats/composer-store.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { Marked } from "../marked.tsx";
 import { newPage } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { pagePlaceHere } from "../shell/here.ts";
-import { trashLink } from "../shell/links.ts";
+import { homeLink, trashLink } from "../shell/links.ts";
 import { useRecent } from "../shell/recent-things.ts";
 import { titleAlone, useThings, type Thing } from "../shell/things.tsx";
 import { step, useTrail } from "../shell/trail.ts";
@@ -150,12 +151,18 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
             title: `New Page “${text}”`,
             where: project.name,
             said: true,
-            run: () =>
-              void newPage(
-                router,
-                { projectId: project.id, workspaceId: null, parentId: null },
-                { title: text },
-              ),
+            run: () => void newPage(router, directlyIn(project.id), { title: text }),
+          },
+          {
+            key: "ask-claude",
+            icon: <Sparkles aria-hidden />,
+            title: `Ask Claude “${text}”`,
+            where: allProjects,
+            said: true,
+            run: () => {
+              useComposerStore.getState().askAcrossProjects(text);
+              void router.navigate(homeLink);
+            },
           },
         ]
       : [];

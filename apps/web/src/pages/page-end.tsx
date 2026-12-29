@@ -1,7 +1,7 @@
 // The very end of a Page, after its text: the Pages inside it and those that link to
 // it, each folded shut. Nothing while there are none.
 
-import { insideOf, pagesIn, pageTitle, type Page } from "@loom/contract";
+import { counted, insideOf, pagesIn, pageTitle, type Page } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { pageLink } from "../shell/links.ts";
@@ -19,15 +19,15 @@ export function PageEnd({ page }: { page: Page }) {
   return (
     // `page-end` takes the empty room below the text to below itself (page.css).
     <footer className="page-end border-t pt-3 pb-32">
-      {inside.length > 0 && <PagesList title={`${countOf(inside)} inside`} pages={inside} />}
+      {inside.length > 0 && (
+        <PagesList title={`${counted(inside.length, "Page")} inside`} pages={inside} />
+      )}
       {linking.length > 0 && (
-        <PagesList title={`Linked from ${countOf(linking)}`} pages={linking} />
+        <PagesList title={`Linked from ${counted(linking.length, "Page")}`} pages={linking} />
       )}
     </footer>
   );
 }
-
-const countOf = ({ length }: readonly Page[]) => (length === 1 ? "1 Page" : `${length} Pages`);
 
 function PagesList({ title, pages }: { title: string; pages: readonly Page[] }) {
   return (

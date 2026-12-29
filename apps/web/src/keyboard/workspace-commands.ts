@@ -59,7 +59,7 @@ function noCheckCommand(router: Router, workspace: Workspace): string | null {
   );
   const project = projects?.find((candidate) => candidate.id === workspace.projectId);
   return project && !project.checkCommand
-    ? "The Project has no check command: set one in Settings."
+    ? "The Project has no check command: set one in Project settings."
     : null;
 }
 
@@ -76,7 +76,7 @@ function noSetupCommand(router: Router, workspace: Workspace): string | null {
   );
   const project = projects?.find((candidate) => candidate.id === workspace.projectId);
   return project && !project.setupCommand
-    ? "The Project has no setup command: set one on the Project's page."
+    ? "The Project has no setup command: set one in Project settings."
     : null;
 }
 

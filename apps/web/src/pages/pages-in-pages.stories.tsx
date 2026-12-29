@@ -248,6 +248,22 @@ export const MoveToFound = meta.story({
   },
 });
 
+/** A place is found without its accents, as in Search. */
+export const MoveToFoundWithoutItsAccent = meta.story({
+  ...at(fence),
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData(pagesQuery.queryKey, [
+      ...pages,
+      samplePage(id(9), "Café", 20, { projectId: "garden" }),
+    ]),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askWhere(canvas, userEvent);
+    await userEvent.type(dialog.getByRole("combobox"), "cafe");
+    await expect(placesIn(dialog)).toEqual(["CaféGarden"]);
+  },
+});
+
 /** Picked: the Page is there, with everything in it. */
 export const MovedToAWorkspace = meta.story({
   ...at(fence),

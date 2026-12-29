@@ -43,7 +43,7 @@ export class AgentCopies {
         const found = await this.#attachments.open(each.id);
         if (!found) continue;
         await mkdir(dirname(path), { recursive: true });
-        await copyFileAtomic(found.path, path, () => {});
+        await copyFileAtomic(found.path, path, async () => {});
       }
     });
   }

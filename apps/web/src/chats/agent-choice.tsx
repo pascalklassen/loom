@@ -44,12 +44,17 @@ const permissionModes: readonly Option<PermissionMode>[] = [
   { value: "own", label: "Agent's settings" },
 ];
 
-/** The model and the permissions as two quiet menus in a message's bar. */
+/**
+ * The model and the permissions as two quiet menus in a message's bar. A chat across
+ * all Projects has no permissions to pick: whatever it can do, it does without asking.
+ */
 export function AgentChoice({
   choice,
+  permissions = true,
   onChange,
 }: {
   choice: AgentWay;
+  permissions?: boolean;
   onChange: (change: Partial<AgentWay>) => void;
 }) {
   return (
@@ -60,12 +65,14 @@ export function AgentChoice({
         value={choice.model}
         onChange={(model) => onChange({ model })}
       />
-      <Choice
-        label="Permissions"
-        options={permissionModes}
-        value={choice.permissionMode}
-        onChange={(permissionMode) => onChange({ permissionMode })}
-      />
+      {permissions && (
+        <Choice
+          label="Permissions"
+          options={permissionModes}
+          value={choice.permissionMode}
+          onChange={(permissionMode) => onChange({ permissionMode })}
+        />
+      )}
     </>
   );
 }

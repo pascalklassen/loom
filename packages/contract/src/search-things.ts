@@ -22,7 +22,7 @@ export interface ToFindIn {
   pages: readonly Page[];
 }
 
-/** Everything in the Projects given; what others held is left out. */
+/** Everything in the Projects given, and what is in none; what others held is left out. */
 export function thingsToFind({ projects, workspaces, sessions, pages }: ToFindIn): Findable[] {
   const projectNames = new Map(projects.map(({ id, name }) => [id, name]));
   const closed = new Set(
@@ -31,7 +31,7 @@ export function thingsToFind({ projects, workspaces, sessions, pages }: ToFindIn
   const changed = new Map(sessions.map(({ id, updatedAt }) => [id, updatedAt]));
   // A Workspace is its current chat: one result for both, by the Workspace's name.
   const current = new Set(workspaces.map(({ sessionId }) => sessionId));
-  const inProjects = [
+  const held: Omit<Findable, "project">[] = [
     ...workspaces.map(({ id, projectId, title, sessionId, updatedAt }) => ({
       kind: "workspace" as const,
       id,
@@ -72,7 +72,8 @@ export function thingsToFind({ projects, workspaces, sessions, pages }: ToFindIn
       closed: false,
       changedAt: 0,
     })),
-    ...inProjects.flatMap((thing) => {
+    ...held.flatMap((thing): Findable[] => {
+      if (thing.projectId === null) return [{ ...thing, project: null }];
       const project = projectNames.get(thing.projectId);
       return project === undefined ? [] : [{ ...thing, project }];
     }),
@@ -93,7 +94,11 @@ export function entriesFound(
     ...trash.flatMap(({ id, pages }) => pages.map((page) => [`page:${page.id}`, id] as const)),
   ]);
   const holding = ({ kind, id, projectId }: Findable) =>
-    entryOf.get(kind === "page" ? `page:${id}` : `project:${projectId}`);
+    kind === "page"
+      ? entryOf.get(`page:${id}`)
+      : projectId === null
+        ? undefined
+        : entryOf.get(`project:${projectId}`);
   const things = thingsToFind({
     // A Page deleted by itself is found by its Project's name too, and that is still there.
     projects: [...projects, ...removed],

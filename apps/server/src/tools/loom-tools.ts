@@ -58,14 +58,27 @@ export interface LoomToolsOptions {
   wroteOn: (sessionId: string, pageIds: readonly string[]) => void;
 }
 
-const instructions = `Loom is the app the person talks to you in. They keep Pages in it: notes, specs, decisions, plans. You see the Pages of this chat's Project, its Workspaces' included, and every Page the person mentions in a message, with all that is in it, whichever Project it is in; and you may change them. Of a Page elsewhere that one of them links to, you see only the title.
+const instructions = (
+  sees: string,
+  whereToWrite: string,
+) => `Loom is the app the person talks to you in. They keep Pages in it: notes, specs, decisions, plans. ${sees}
 
 - When a question may be answered in what they wrote down, such as "what did we decide about …", look with find, then read what fits. Say so when the Pages don't answer it.
 - When you name a Page in an answer, link it with its address: [its title](/pages/<id>).
 - Make, change, move and delete Pages without asking first, whatever the permission mode: the person sees every change as it happens and can take it back. Do what they asked for, and leave their other Pages alone.
 - A Database is a Page whose Pages are its rows and share Properties. Read gives it as a table, find gives the rows that fit a condition, and each row is a Page to read, change, move or delete like any other. Make one for things of one kind that have values to compare, such as books or expenses, not for plain text.
-- Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.
+- ${whereToWrite}
 - ${contentRule}`;
+
+const inOneProject = instructions(
+  "You see the Pages of this chat's Project, its Workspaces' included, and every Page the person mentions in a message, with all that is in it, whichever Project it is in; and you may change them. Of a Page elsewhere that one of them links to, you see only the title.",
+  "Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.",
+);
+
+const acrossProjects = instructions(
+  "This chat is across all Projects: you see the Pages of every one, their Workspaces' included, and may change them.",
+  "Asked to write something down, make a Page. It has to go into a Project, a Workspace or another Page. Where the person names none and what is there doesn't make it plain, ask them which. A `create` without `in` makes nothing and names every Project and open Workspace.",
+);
 
 /** What an agent at work in a Workspace is told besides. */
 const inWorkspace = `
@@ -80,6 +93,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     session,
     mentioned: () => options.mentionedIn(sessionId),
     pages: () => pages.list(),
+    projects: options.projects,
     pageById: (id) => pages.find(id),
     workspaces: options.workspaces,
     holding: options.holding,
@@ -121,7 +135,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
   const chat = session();
   return {
     instructions:
-      instructions +
+      (chat?.projectId === null ? acrossProjects : inOneProject) +
       (chat?.workspaceId ? inWorkspace : "") +
       toolSetWords[chat?.toolSet ?? "everything"],
     tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool].map((make) =>

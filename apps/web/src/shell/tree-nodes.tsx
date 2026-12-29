@@ -5,6 +5,7 @@
 // of thing adds a function here that makes its rows. Over it, the Favourites.
 
 import {
+  directlyIn,
   hasRepository,
   insideOf,
   pageHolder,
@@ -24,7 +25,6 @@ import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
-import { copyLinkItem } from "../pages/copy-link.ts";
 import { movePageTo, newPage, usePages } from "../pages/pages-query.ts";
 import { useProjectMenu } from "../projects/project-menu.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -83,7 +83,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
     const chats = sessions.filter(
       (session) => session.projectId === project.id && !session.workspaceId,
     );
-    const place: PagePlace = { projectId: project.id, workspaceId: null, parentId: null };
+    const place = directlyIn(project.id);
     return {
       ...thingOf(step.project(project.id), known)!,
       unfoldedAtFirst: true,
@@ -218,7 +218,7 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
         down: beside(page, pages[index + 1], "after"),
         to: () => askWhereTo(page.id),
       },
-      menu: [copyLinkItem(page), deletePageItem(router, page)],
+      menu: [deletePageItem(router, page)],
       takesPage: (key, spot) => {
         const dragged = known.pages.find(({ id }) => step.page(id) === key);
         // Not into itself, nor into anything in it.

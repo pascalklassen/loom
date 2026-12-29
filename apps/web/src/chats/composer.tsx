@@ -118,8 +118,11 @@ function ComposerBox({
   onSend: (message: ComposerMessage) => void;
   /** Takes the focus when it appears: the person asked to write here. */
   autoFocus?: boolean;
-  /** Where the chat works: its Pages and files come first when one is mentioned. */
-  checkout: Checkout | undefined;
+  /**
+   * Where the chat works: its Pages and files come first when one is mentioned. Null
+   * across all Projects, undefined until it is known.
+   */
+  checkout: Checkout | null | undefined;
   /**
    * Whether its agent opens files. One that doesn't gets the person's own, and
    * nothing of a repository.
@@ -137,6 +140,7 @@ function ComposerBox({
   const waitsId = useId();
   const message = contextMessage(chips, text, mentions);
   // Picked for a chat that opens files, before this one was.
+  const acrossProjects = checkout === null;
   const toLeaveOut = !opensFiles && chips.some(isOnDisk);
   const sendable =
     saysSomething(message) &&
@@ -157,8 +161,8 @@ function ComposerBox({
   const addFiles = useAddFiles(composerKey, opensFiles);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (toLeaveOut) leaveFilesOut(composerKey);
-  }, [toLeaveOut, composerKey]);
+    if (toLeaveOut) leaveFilesOut(composerKey, acrossProjects);
+  }, [toLeaveOut, composerKey, acrossProjects]);
 
   // Context from a menu goes to the chat's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
@@ -500,7 +504,7 @@ function NoFilesHere({ session }: { session: Session }) {
     <p className="flex flex-wrap items-center gap-x-1.5 px-3 text-2xs text-muted-foreground">
       This chat is older than {project.name}'s repository and can't open its files.
       <Button variant="link" size="xs" className="-ml-1.5" asChild>
-        <Link {...newChatLink(session)}>Start a new chat</Link>
+        <Link {...newChatLink({ projectId: project.id })}>Start a new chat</Link>
       </Button>
     </p>
   );
@@ -631,7 +635,10 @@ export function ChatComposer({
           : {})}
         autoFocus={autoFocus}
         checkout={
-          session && { projectId: session.projectId, workspaceId: session.workspaceId ?? null }
+          session &&
+          (session.projectId === null
+            ? null
+            : { projectId: session.projectId, workspaceId: session.workspaceId ?? null })
         }
         opensFiles={opensFiles}
         onSend={(message) => send.mutate({ sessionId, ...message })}
@@ -651,16 +658,20 @@ function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
   };
 }
 
-/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it, or the person has gone elsewhere. */
+/**
+ * Starts a Chat in a Project, or across all of them, then opens it, unless `onStarted`
+ * shows it, or the person has gone elsewhere.
+ */
 export function NewChatComposer({
   projectId,
-  composerKey = newChatComposerKey(projectId),
+  composerKey = newChatComposerKey(projectId ?? ""),
   placeholder = "What should Claude work on?",
   autoFocus,
   children,
   onStarted,
 }: {
-  projectId: string;
+  /** Null for a chat across all Projects, which has nothing but their Pages. */
+  projectId: string | null;
   /** What keeps its words; each Project has its own unless this says otherwise. */
   composerKey?: string;
   placeholder?: string;
@@ -695,19 +706,20 @@ export function NewChatComposer({
       placeholder={placeholder}
       sending={create.isPending}
       autoFocus={autoFocus}
-      checkout={{ projectId }}
-      opensFiles={!project || hasRepository(project)}
+      checkout={projectId === null ? null : { projectId }}
+      opensFiles={projectId !== null && (!project || hasRepository(project))}
       onSend={(message) =>
         create.mutate({
           projectId,
           ...message,
-          permissionMode: choice.permissionMode,
+          permissionMode:
+            projectId === null ? defaultAgentWay.permissionMode : choice.permissionMode,
           ...(choice.model ? { model: choice.model } : {}),
         })
       }
     >
       {children}
-      <AgentChoice choice={choice} onChange={onChange} />
+      <AgentChoice choice={choice} permissions={projectId !== null} onChange={onChange} />
     </ComposerBox>
   );
 }
@@ -746,8 +758,8 @@ export function NewWorkspaceChatComposer({
       if (!composer.started(session)) return;
       // The Workspace's page shows its current chat, which this one is now.
       if (onStarted) onStarted(session);
-      else {
-        const link = workspaceLink({ projectId: session.projectId, id: workspaceId });
+      else if (workspace) {
+        const link = workspaceLink(workspace);
         void openStarted(router, composerKey, () => router.navigate(link));
       }
     },

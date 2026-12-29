@@ -138,7 +138,7 @@ export const Refused = meta.story({
     );
     await userEvent.click(settings.getByRole("button", { name: "Save" }));
     await expect(await settings.findByRole("alert")).toHaveTextContent(
-      "Couldn't save: loom-reimagined has no branch try-things",
+      "Couldn't save: loom-reimagined has no branch try-things.",
     );
     await expect(settings.getByRole("button", { name: "Base branch: try-things" })).toBeVisible();
     await expect(settings.getByRole("button", { name: "Save" })).toBeEnabled();

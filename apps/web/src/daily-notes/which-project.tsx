@@ -7,12 +7,11 @@ import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { couldnt } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { projectsQuery, useProjects } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { whyFailed } from "../rpc/connection.ts";
-import { asSentence } from "../words.ts";
 import { keepIn } from "./daily-notes-query.ts";
 
 export const whichProject = {
@@ -49,7 +48,7 @@ export function ProjectsToKeepThem({ onKept }: { onKept?: (database: Page) => vo
       </ul>
       {keep.isError && (
         <p role="alert" className="text-row wrap-anywhere text-destructive">
-          Couldn't make the Database. {asSentence(whyFailed(keep.error))}
+          {couldnt("make the Database", keep.error)}
         </p>
       )}
     </div>
@@ -97,7 +96,7 @@ function FirstProject({ onMade }: { onMade: (projectId: string) => void }) {
       </div>
       {add.isError && (
         <p role="alert" className="text-row wrap-anywhere text-destructive">
-          Couldn't create the Project. {asSentence(whyFailed(add.error))}
+          {couldnt("create the Project", add.error)}
         </p>
       )}
     </form>

@@ -541,8 +541,9 @@ export const AFavouriteRefused = meta.story({
     const nav = await sidebar(canvas);
     sent.mockClear();
     await userEvent.click(favourite(canvas));
-    const toast = await screen.findByText("Couldn't change the favourites: The database is locked");
+    const toast = await screen.findByText("Couldn't change the favourites");
     await waitFor(() => expect(toast).toBeVisible());
+    await expect(screen.getByText("The database is locked.")).toBeVisible();
     await expect(sent.mock.calls).toEqual([[{ key: step.project("loom"), is: true }]]);
     await expect(names(within(nav.getByRole("list", { name: "Favourites" })))).toEqual([
       "loom-docs",

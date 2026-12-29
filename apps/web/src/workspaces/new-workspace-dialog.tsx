@@ -41,7 +41,6 @@ import {
 import { Input } from "@loom/ui/components/input";
 import { Kbd } from "@loom/ui/components/kbd";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
-import { toast } from "@loom/ui/components/sonner";
 import { Switch } from "@loom/ui/components/switch";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -71,6 +70,7 @@ import { contextMessage, type ContextChip, type PlacedMention } from "../chats/c
 import { useAddFiles, useOnceThere } from "../chats/message-files.ts";
 import { MessageField } from "../chats/message-field.tsx";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
+import { couldnt, sayFailed } from "../failure.ts";
 import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
@@ -80,7 +80,6 @@ import { useProjects } from "../projects/projects-query.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
-import { asSentence } from "../words.ts";
 import { CreateFrom, useBaseBranches } from "./create-from.tsx";
 import { fillInPick, takePageAlong } from "./filling-in.ts";
 import {
@@ -256,8 +255,8 @@ function NewWorkspaceForm({
         useComposerStore.getState().restore(composerKey, took.sent);
       }
       if (formRef.current) return;
-      toast.error("Couldn't create the Workspace", {
-        description: `${asSentence(error.message)} What you filled in is still in New Workspace.`,
+      sayFailed("create the Workspace", error, {
+        after: "What you filled in is still in New Workspace.",
         ...(refusalOf(error) === "page-has-workspace" && {
           action: { label: "Open Workspace", onClick: () => openHolder(input.source) },
         }),
@@ -496,7 +495,7 @@ function NewWorkspaceForm({
         {/* With a Workspace open from the Page, that is said beside it. */}
         {create.isError && !holder && (
           <p role="alert" className="min-w-0 flex-1 text-destructive">
-            Couldn't create the Workspace: <CodeSpans text={asSentence(create.error.message)} />
+            <CodeSpans text={couldnt("create the Workspace", create.error)} />
           </p>
         )}
         <Button

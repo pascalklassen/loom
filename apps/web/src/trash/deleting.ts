@@ -15,6 +15,7 @@ import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useIsMutating, type QueryClient } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { isBack, remember, rememberChanges, saidGone, type Way } from "../databases/ways-back.ts";
+import { sayFailed } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -71,7 +72,7 @@ async function intoTheTrash(queryClient: QueryClient, page: Page): Promise<Trash
     await deleting.mutate({ pageId: id });
   } catch (error) {
     outOfTrash(queryClient, entry);
-    toast.error(`Couldn't delete “${pageTitle(page)}”: ${(error as Error).message}`);
+    sayFailed(`delete “${pageTitle(page)}”`, error);
     return null;
   }
   return entry;
@@ -84,7 +85,7 @@ export async function removeProject(queryClient: QueryClient, project: Project):
   try {
     await removing.mutate({ id });
   } catch (error) {
-    toast.error(`Couldn't remove ${name}: ${(error as Error).message}`);
+    sayFailed(`remove ${name}`, error);
     return;
   }
   const pages = knownNow(queryClient).pages.filter((page) => page.projectId === id);
@@ -122,7 +123,7 @@ export async function restore(
     back = await call;
   } catch (error) {
     const title = entry ? `“${entryTitle(entry)}”` : "it";
-    toast.error(`Couldn't restore ${title}: ${(error as Error).message}`);
+    sayFailed(`restore ${title}`, error);
     return null;
   }
   const { page, project, property } = back;

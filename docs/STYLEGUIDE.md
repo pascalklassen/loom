@@ -158,7 +158,10 @@ need, so nothing shifts when it changes.
 
 - Claim a result once it exists. "Link copied" appears after the clipboard
   write resolves; until then the copy is about the attempt ("Copying…").
-- Say what failed in plain words: "Couldn't copy the link".
+- Say what failed in plain words, and why: "Couldn't create the Project: Loom can't be
+  reached." `apps/web/src/failure.ts` says it for whatever is asked of the server: `couldnt`
+  in a line, `sayFailed` in a toast, and `whyFailed` alone where the place says what was
+  tried, as in a dialog. Nothing prints an error's own `message`.
 - Sentence case, no exclamation marks.
 
 ## A way back out

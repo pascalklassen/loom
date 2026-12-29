@@ -115,8 +115,9 @@ export const Refused = meta.story({
     }));
     await expect(await pressed("Theme", "GitHub")).toBeVisible();
     refusing.reject(new Error("The database is locked"));
-    const toast = await screen.findByText("Couldn't save the setting: The database is locked");
+    const toast = await screen.findByText("Couldn't save the setting");
     await waitFor(() => expect(toast).toBeVisible());
+    await expect(screen.getByText("The database is locked.")).toBeVisible();
     await expect(await pressed("Appearance", "System")).toBeVisible();
     await expect(await pressed("Theme", "GitHub")).toBeVisible();
   },

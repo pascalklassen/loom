@@ -12,9 +12,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@loom/ui/components/dialog";
-import { toast } from "@loom/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { sayFailed } from "../failure.ts";
 import { useDraftPaths } from "../files/drafts.ts";
 import { useReadableGitStatus } from "../git/git-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -50,7 +50,7 @@ export function CloseDialog({
     onError: (error, input) => {
       if (!input.discard && refusalOf(error) === "uncommitted-changes") return setRefused(true);
       setOpen(false);
-      toast.error("Couldn't close the Workspace", { description: error.message });
+      sayFailed("close the Workspace", error);
     },
   });
   const giveFocusBack = useAskedFor("closing", workspace.id, () => {

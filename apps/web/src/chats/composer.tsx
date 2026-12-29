@@ -7,7 +7,6 @@
 
 import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
-import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import {
   hasRepository,
@@ -34,6 +33,7 @@ import {
 import { use, useEffect, useId, useRef, type ReactNode } from "react";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { tryAgain, useSending } from "../attachments/sending.ts";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
@@ -422,7 +422,7 @@ export function AttachFiles({
 export function AnotherChatWorking({ chat }: { chat: Session }) {
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: () => toast.error("Couldn't stop the other chat"),
+    onError: (error) => sayFailed("stop the other chat", error),
   });
   return (
     <div
@@ -489,11 +489,11 @@ export function ChatComposer({
   const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: () => toast.error("Couldn't stop the turn"),
+    onError: (error) => sayFailed("stop the turn", error),
   });
   const resume = useMutation({
     ...orpc.session.resume.mutationOptions(),
-    onError: () => toast.error("Couldn't resume the Chat"),
+    onError: (error) => sayFailed("resume the chat", error),
   });
   const running = midTurn(session?.state);
   const opensFiles = !session || session.toolSet === "everything";

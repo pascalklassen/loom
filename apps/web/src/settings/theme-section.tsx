@@ -2,7 +2,6 @@
 // Under them, where the person's own files are and what is wrong in them.
 
 import { Button } from "@loom/ui/components/button";
-import { toast } from "@loom/ui/components/sonner";
 import { hardToRead, readable } from "@loom/ui/lib/contrast";
 import { newThemeFrom } from "@loom/ui/lib/new-theme";
 import { shippedThemes } from "@loom/ui/lib/theme";
@@ -11,6 +10,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Copy, TriangleAlert } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { copyText } from "../shell/copy-text.ts";
 import { themeOf } from "./look.ts";
@@ -80,7 +80,7 @@ function NewThemeButton() {
   // The server switches to it, so it shows here as it does in every other Loom.
   const create = useMutation({
     ...orpc.theme.create.mutationOptions(),
-    onError: (error) => toast.error(`Couldn't make a theme: ${error.message}`),
+    onError: (error) => sayFailed("make a Theme", error),
   });
   return (
     <Button

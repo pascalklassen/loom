@@ -5,8 +5,9 @@
 import type { LeftAlone } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
-import { isCutOff, whyFailed } from "../rpc/connection.ts";
+import { isCutOff } from "../rpc/connection.ts";
 
 /** Takes an act back, and answers with the way to do it again; null when that can't be. */
 export type Way = () => Promise<Way | null>;
@@ -186,7 +187,7 @@ async function takenBack(
     const back = await taking.mutate({ changes: [...changes] });
     return { changes: back.changes, left: back.left.flatMap((each) => each.left) };
   } catch (error) {
-    toast.error("Couldn't undo it", { description: whyFailed(error) });
+    sayFailed("undo it", error);
     if (isCutOff(error)) throw error;
     return null;
   }

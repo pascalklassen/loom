@@ -85,7 +85,8 @@ export const Refused = meta.story({
   play: async ({ canvas, userEvent }) => {
     const nav = await tree(canvas);
     await pickInRow(nav, userEvent.click, "Beds", "Delete");
-    await shows(body().findByText("Couldn't delete “Beds”: The database is locked."));
+    await shows(body().findByText("Couldn't delete “Beds”"));
+    await expect(body().getByText("The database is locked.")).toBeVisible();
     await expect(nav.getByRole("link", { name: "Beds" })).toBeVisible();
   },
 });

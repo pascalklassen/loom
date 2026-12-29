@@ -213,8 +213,9 @@ const refused = async (type: (field: HTMLElement, text: string) => Promise<void>
   form.getByRole("button", { name: "Add a repository folder" }).click();
   const folder = await form.findByRole("textbox", { name: "Repository folder" });
   await type(folder, `${path}{Enter}`);
-  await expect(await form.findByRole("alert")).toHaveTextContent(refusals[path]!);
-  await expect(folder).toHaveAccessibleDescription(refusals[path]!);
+  const why = `${refusals[path]}.`;
+  await expect(await form.findByRole("alert")).toHaveTextContent(why);
+  await expect(folder).toHaveAccessibleDescription(why);
   // Nothing was made, and what is filled in stays.
   await expect(folder).toHaveValue(path);
   await expect(form.getByRole("button", { name: "Create Project" })).toBeEnabled();

@@ -15,6 +15,7 @@ import { leftInWords } from "../chats/turn-undo.tsx";
 import { dayInWords, timeInWords } from "../day-words.ts";
 import { AskFirst, misfitsInWords } from "../databases/ask-first.tsx";
 import { did, rememberChanges } from "../databases/ways-back.ts";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { usePages } from "./pages-query.ts";
 
@@ -37,7 +38,7 @@ export function useRestoring(page: Page, version: OpenedVersion | undefined, don
           did(queryClient, `Restored the Version of ${when}.`, changes, { description: missing });
         }
       },
-      onError: (error) => toast.error(`Couldn't restore this Version: ${error.message}`),
+      onError: (error) => sayFailed("restore this Version", error),
     }),
   );
   const restore = (emptying: Record<string, number> = {}) => {

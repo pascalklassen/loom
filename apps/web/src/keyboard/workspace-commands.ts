@@ -13,6 +13,7 @@ import {
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type MutationOptions } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { sayFailed } from "../failure.ts";
 import { wholeChangeKey } from "../git/git-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -85,13 +86,12 @@ function call<O, I>(
   router: Router,
   options: MutationOptions<O, Error, I>,
   input: I,
-  failed: string,
+  attempt: string,
   done?: string,
 ): void {
   new MutationObserver(router.options.context.queryClient, options).mutate(input).then(
     () => done && toast.success(done),
-    (error: unknown) =>
-      toast.error(failed, { description: error instanceof Error ? error.message : undefined }),
+    (error: unknown) => sayFailed(attempt, error),
   );
 }
 
@@ -124,7 +124,7 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.runCheck.mutationOptions(),
         { workspaceId: workspace.id },
-        "Couldn't run the check",
+        "run the check",
       );
     },
   },
@@ -140,7 +140,7 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.stopCheck.mutationOptions(),
         { workspaceId: workspace.id },
-        "Couldn't stop the check",
+        "stop the check",
       ),
   },
   {
@@ -154,7 +154,7 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.sendCheck.mutationOptions(),
         { workspaceId: workspace.id },
-        "Couldn't send the check output",
+        "send the check output",
         "The check's output went to Claude",
       ),
   },
@@ -191,7 +191,7 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.retrySetup.mutationOptions(),
         { workspaceId: workspace.id },
-        "Couldn't run the setup again",
+        "run the setup again",
       ),
   },
   {
@@ -207,7 +207,7 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.runSetup.mutationOptions(),
         { workspaceId: workspace.id },
-        "Couldn't run the setup",
+        "run the setup",
       ),
   },
   {
@@ -221,7 +221,7 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.startAnyway.mutationOptions(),
         { workspaceId: workspace.id },
-        "Couldn't start the Workspace",
+        "start the Workspace",
       ),
   },
 ];

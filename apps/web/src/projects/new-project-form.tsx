@@ -10,6 +10,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Folder, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { couldnt, whyFailed } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { projectLink } from "../shell/links.ts";
@@ -103,7 +104,7 @@ export function NewProjectForm({
         <RepositoryFolder
           value={folder}
           onChange={change}
-          problem={add.error?.message}
+          problem={add.isError ? whyFailed(add.error) : undefined}
           disabled={add.isPending}
         >
           <Button
@@ -120,7 +121,7 @@ export function NewProjectForm({
       )}
       {folder === null && add.isError && (
         <p role="alert" className="text-row wrap-anywhere text-destructive">
-          Couldn't create the Project: {add.error.message}
+          {couldnt("create the Project", add.error)}
         </p>
       )}
       <Button type="submit" disabled={!name.trim() || add.isPending}>

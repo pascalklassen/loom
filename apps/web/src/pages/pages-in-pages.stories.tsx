@@ -311,8 +311,9 @@ export const CouldntBeMoved = meta.story({
   play: async ({ canvas }) => {
     const nav = await tree(canvas);
     drag(nav, "Beds", "Tools to buy", 0.5);
-    const told = await body().findByText("Couldn't move the Page: The disk is full.");
+    const told = await body().findByText("Couldn't move the Page");
     await waitFor(() => expect(told).toBeVisible());
+    await expect(body().getByText("The disk is full.")).toBeVisible();
     await expect(inside(nav, "Garden")).toEqual(["Beds", "Tools to buy", "Plants from last year"]);
   },
 });

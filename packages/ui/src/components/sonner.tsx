@@ -56,4 +56,4 @@ function Toaster(props: ToasterProps) {
 
 export { Toaster };
 
-export { toast } from "sonner";
+export { toast, type ExternalToast } from "sonner";

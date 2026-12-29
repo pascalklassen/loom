@@ -24,6 +24,7 @@ import {
 } from "@loom/ui/components/context-menu";
 import { useEffect, useRef, useState } from "react";
 import { chipOfPath } from "../chats/context-chips.ts";
+import { couldnt } from "../failure.ts";
 import { gitBadgeOf, useGitStatus, type GitBadge } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
@@ -74,7 +75,7 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
     return <Note busy>Loading files…</Note>;
   }
   if (tree.isError) {
-    return <Note>The files couldn't be read. {tree.error.message}</Note>;
+    return <Note>{couldnt("read the files", tree.error)}</Note>;
   }
   return (
     <Tree

@@ -379,7 +379,7 @@ function wayOf(
   }
 
   const found = names.property(meaning.property);
-  if (!found) throw new Wrong("What stood here was deleted for good.", token);
+  if (!found) throw new Wrong("A Property it reads was deleted for good.", token);
   const { property } = found;
   const home = found.database.id;
   deletedOr(home);

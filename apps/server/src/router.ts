@@ -360,6 +360,10 @@ export function createRouter({
       changeType: base.database.changeType.handler(({ input, context }) =>
         databases.changeType(input, personOf(context)),
       ),
+      typeBefore: base.database.typeBefore.handler(({ input }) => databases.typeBefore(input)),
+      giveTypeBack: base.database.giveTypeBack.handler(({ input, context }) =>
+        databases.giveTypeBack(input, personOf(context)),
+      ),
       removeProperty: base.database.removeProperty.handler(({ input, context }) =>
         databases.removeProperty(input, personOf(context)),
       ),

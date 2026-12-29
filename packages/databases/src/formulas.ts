@@ -9,12 +9,14 @@ import type {
   Day,
   Page,
   Property,
+  PropertyKind,
   PropertyType,
   RowValues,
   StoredValue,
 } from "@loom/contract";
 import {
   formulasOf,
+  namedIn,
   workOut,
   type DatabaseSetup as FormulaDatabase,
   type Formula,
@@ -286,4 +288,47 @@ export function formulasPutRight(was: NamedDatabase, now: NamedDatabase): Map<st
     }
   }
   return right;
+}
+
+/** What a Property was before it got another type. */
+export interface KindBefore {
+  property: string;
+  kind: PropertyKind;
+}
+
+/**
+ * What a Formula that stopped working needs back when nothing it reads was deleted: the
+ * Property that has another type now, as what it was when the line worked. Of `before`,
+ * which has the newest first, it takes the one that puts the line right; where several
+ * have to come back, the first in the line.
+ */
+export function typeToGiveBack(
+  database: NamedDatabase,
+  formulaId: string,
+  before: readonly KindBefore[],
+): KindBefore | undefined {
+  const { problem } = formulasAmong([database]).of(formulaId);
+  if (!problem || problem.deleted) return undefined;
+  const atFault = problem.broken ?? formulaId;
+  const named = namedIn(database.properties.find(({ id }) => id === atFault)?.formula ?? "");
+  const worksWith = (kinds: readonly KindBefore[]) => {
+    const properties = database.properties.map((each): Property => {
+      const { id, position, name } = each;
+      const kind = kinds.find(({ property }) => property === id)?.kind;
+      // One in the Trash is another reason, with a way back of its own.
+      const deleted = each.deleted && !named.includes(id);
+      return kind ? { id, position, name, deleted, ...kind } : { ...each, deleted };
+    });
+    return formulasAmong([{ ...database, properties }]).of(atFault).formula !== undefined;
+  };
+  const typeNow = new Map(database.properties.map(({ id, type }) => [id, type]));
+  const changed = named.flatMap((id) =>
+    before.filter(({ property, kind }) => property === id && kind.type !== typeNow.get(id)),
+  );
+  const alone = changed.find((each) => worksWith([each]));
+  if (alone) return alone;
+  const newest = [...Map.groupBy(changed, ({ property }) => property).values()].map(
+    ([first]) => first!,
+  );
+  return worksWith(newest) ? newest[0] : undefined;
 }

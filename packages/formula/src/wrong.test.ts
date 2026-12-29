@@ -2,7 +2,7 @@
 // ones between « and ».
 
 import { describe, expect, test } from "vitest";
-import { formulasOf, type DatabaseSetup, type PropertySetup } from "./index.ts";
+import { formulasOf, namedIn, type DatabaseSetup, type PropertySetup } from "./index.ts";
 import { databases } from "./testing/sample.ts";
 
 function said(line: string, database = "tasks", setup = databases) {
@@ -280,10 +280,28 @@ describe("a Formula that worked", () => {
       deleted: { database: "tasks", property: "price" },
       broken: "total",
     });
+    // And through that one again: it names the one at fault, not only its neighbour.
+    const more: PropertySetup = {
+      id: "more",
+      name: "More",
+      type: "formula",
+      formula: "{property:total}+1",
+    };
+    const setup = databases.map((each) => ({
+      ...each,
+      properties: [
+        ...each.properties.map((one) => (one.id === "price" ? { ...one, deleted: true } : one)),
+        ...(each.id === "tasks" ? [more] : []),
+      ],
+    }));
+    expect(formulasOf(setup).open("{property:more}*2", { database: "tasks" })).toMatchObject({
+      line: "[More]*2",
+      problem: { message: "Total doesn't work: Price was deleted.", broken: "total" },
+    });
     expect(later("[Price]*2", "price", "gone for good")).toMatchObject({
       line: "[#REF!]*2",
       at: "[#REF!]",
-      message: "What stood here was deleted for good.",
+      message: "A Property it reads was deleted for good.",
     });
   });
 
@@ -295,7 +313,7 @@ describe("a Formula that worked", () => {
     expect(later('[Status]="Done"', "status", { type: "text", values: undefined })).toMatchObject({
       line: '[Status]="#REF!"',
       at: '"#REF!"',
-      message: "This was a value of Status, which has none now.",
+      message: "It names a value of Status, which has none now.",
     });
     expect(later("[Spec].[Title]&[Spec].[Area]", "spec", { linksTo: undefined })).toMatchObject({
       at: "[Area]",
@@ -315,7 +333,7 @@ describe("a Formula that worked", () => {
   test("says when a value or a whole Database was deleted", () => {
     const values = [{ id: "open", name: "Open" }];
     expect(later('[Status]="Done"', "status", { values }).message).toBe(
-      "This was a value of Status, and it was deleted.",
+      "It names a value of Status that was deleted.",
     );
     const setup = databases.map((each) => ({ ...each, deleted: each.id === "specs" }));
     const { problem } = formulasOf(setup).read("[Spec].[Area]", { database: "tasks" });
@@ -336,6 +354,15 @@ describe("a Formula that worked", () => {
       formula,
     );
   });
+});
+
+test("what a stored line names is known whether it works or not", () => {
+  const { formula } = formulasOf(databases).read(
+    'IF([Status]="Done",[Price]*[Price],LEN([Title]))',
+    { database: "tasks" },
+  );
+  expect(namedIn(formula!.stored)).toEqual(["status", "price"]);
+  expect(namedIn("{property:gone}*2")).toEqual(["gone"]);
 });
 
 test("the name of a deleted Property is told when it is typed", () => {

@@ -147,6 +147,29 @@ export const databaseContract = defineContract({
       }),
     )
     .output(did.extend({ asks: propertyFit.nullable(), kept: propertyId.nullable() })),
+  /**
+   * For a Formula that doesn't work since one of the Properties it reads, itself or through
+   * another Formula, has another type: which one, and the type it worked with. Null when
+   * that isn't why, or isn't known any more (single changes are kept for 30 days).
+   */
+  typeBefore: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, propertyId }))
+    .output(z.object({ property: propertyId, type: propertyType }).nullable()),
+  /**
+   * Gives a Property back a type it had, set up as it was. Rows hold again what they held,
+   * but for values that were given since: those become that type as in `changeType`, which
+   * asks and answers the same way.
+   */
+  giveTypeBack: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      z.object({
+        databaseId: pageId,
+        propertyId,
+        type: propertyType,
+        emptying: z.int().nonnegative().default(0),
+      }),
+    )
+    .output(did.extend({ asks: propertyFit.nullable(), kept: propertyId.nullable() })),
   /** Puts a Property into the Trash with its values (`trash.restore` takes it out). */
   removeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, propertyId }))

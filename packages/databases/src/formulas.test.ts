@@ -20,6 +20,7 @@ import {
   skippedBecause,
   sortWays,
   testsFor,
+  typeToGiveBack,
   valuesOfNew,
   valueInWords,
   workedOut,
@@ -328,4 +329,120 @@ test("Its line is in the Database's history, by the names of then", () => {
     ),
   };
   expect(setupChangesInWords(was, now, String)).toEqual(["Changed the Formula of Total"]);
+});
+
+describe("what a Formula needs back after another type", () => {
+  const number = { type: "number" } as const;
+  const wood = plain[4]!;
+  /** With what the Properties are now, and were before, the newest first: what has to be that again. */
+  const needs = (
+    line: string,
+    now: Record<string, Partial<Property>>,
+    before: [property: string, kind: Pick<Property, "type" | "options">][],
+    more: Property[] = [],
+    of = "it",
+  ) => {
+    const all = [...plain, formula("it", line), ...more];
+    const properties = all.map((each) => ({ ...each, ...now[each.id] }));
+    const known = before.map(([id, kind]) => ({ property: id, kind }));
+    const found = typeToGiveBack({ id: home, name: "Boats", properties }, of, known);
+    return found && [found.property, found.kind.type];
+  };
+  const text = { type: "text" } as const;
+
+  test.each<[string, ReturnType<typeof needs>, Parameters<typeof needs>]>([
+    ["the type it had", ["price", "number"], ["[Price]*2", { price: text }, [["price", number]]]],
+    [
+      "the newest one it works with",
+      ["price", "number"],
+      [
+        "[Price]*2",
+        { price: { type: "date" } },
+        [
+          ["price", text],
+          ["price", number],
+          ["price", { type: "checkbox" }],
+        ],
+      ],
+    ],
+    [
+      "a Choice with its values",
+      ["wood", "choice"],
+      [
+        '[Wood]="Oak"',
+        { wood: { type: "number", options: [] } },
+        [["wood", { type: "choice", options: wood.options! }]],
+      ],
+    ],
+    [
+      "the first of several",
+      ["price", "number"],
+      [
+        "[Price]*[Amount]",
+        { price: text, amount: text },
+        [
+          ["amount", number],
+          ["price", number],
+        ],
+      ],
+    ],
+    [
+      "one beside another in the Trash",
+      ["price", "number"],
+      ["SUM([Price])*[Amount]", { price: text, amount: { deleted: true } }, [["price", number]]],
+    ],
+    ["nothing it knows of", undefined, ["[Price]*2", { price: text }, []]],
+    ["nothing while it works", undefined, ["[Price]*2", {}, [["price", text]]]],
+    [
+      "what is in the Trash first",
+      undefined,
+      ["[Price]*2", { price: { deleted: true } }, [["price", text]]],
+    ],
+  ])("%s", (_, found, asked) => {
+    expect(needs(...asked)).toEqual(found);
+  });
+
+  test("One that reads the Formula at fault needs the same", () => {
+    const more = property("more", "formula", { formula: "{property:it}+1" });
+    expect(needs("[Price]*2", { price: text }, [["price", number]], [more], "more")).toEqual([
+      "price",
+      "number",
+    ]);
+  });
+});
+
+test("Which rows fit, and in which order, goes by the day it is", () => {
+  const overdue = formula("overdue", "[Due]<TODAY()");
+  const left = formula("left", "IF([Due]<TODAY(),100,[Due]-TODAY())");
+  const properties = [...plain, overdue, left];
+  const view: View = {
+    id: "v",
+    position: 0,
+    name: "Table",
+    layout: "table",
+    shown: [],
+    widths: {},
+    match: "all",
+    filters: [{ property: "overdue", test: "unticked" }],
+    sorts: [{ property: "left", down: true }],
+  };
+  const due: Record<string, RowValues> = {
+    raft: { due: "2026-12-28" },
+    punt: { due: "2026-12-30" },
+  };
+  const on = (day: string, asked: View) => {
+    const { setup, valuesOf } = workedOut({
+      id: home,
+      name: "Boats",
+      setup: { properties, views: [] },
+      valuesOf: (id) => due[id] ?? {},
+      pages: () => pages,
+      today: day,
+    });
+    const all = [{ id: "raft" }, { id: "punt" }] as Parameters<typeof rowsOf>[0];
+    return rowsOf(all, { setup, view: asked, valuesOf, today: day }).map(({ id }) => id);
+  };
+  expect(on("2026-12-28", view)).toEqual(["punt", "raft"]);
+  expect(on("2026-12-29", view)).toEqual(["punt"]);
+  expect(on("2026-12-29", { ...view, filters: [] })).toEqual(["raft", "punt"]);
 });

@@ -57,6 +57,7 @@ import {
   type TogetherPages,
 } from "../pages/pages.ts";
 import { asType, giveKind, type KindGiven, type KindToGive } from "./change-type.ts";
+import { giveTypeBack, typeBefore } from "./type-before.ts";
 import {
   givesIn,
   namedDatabase,
@@ -219,6 +220,19 @@ export class Databases {
       throw new PageError("conflict", staysAsItWas(property.type, type) ?? oneStatus);
     }
     return giveKind(this.#db, pages, { ...asked, to: asType(type), today: this.#today() });
+  }
+
+  /** What has to be again what it was for a Formula to work, where another type is why it doesn't. */
+  typeBefore({ databaseId, propertyId }: Asked<"typeBefore">) {
+    return typeBefore(this.#db, databaseId, propertyId);
+  }
+
+  /** Gives a Property back a type it had, or says what it would lose, as `changeType` does. */
+  giveTypeBack(asked: Asked<"giveTypeBack">, by: ChangedBy): Did & KindGiven {
+    return this.#pages.together(by, (pages) => {
+      const given = giveTypeBack(this.#db, pages, { ...asked, today: this.#today() });
+      return { ...given, changes: pages.changes() };
+    });
   }
 
   /** Puts a Property into the Trash. Its rows hold what they did, for when it comes back. */

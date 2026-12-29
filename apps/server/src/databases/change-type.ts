@@ -26,6 +26,8 @@ export interface KindToGive {
   propertyId: string;
   /** What it is to be, by all that its rows hold and by what it is now. */
   to: (held: readonly StoredValue[], property: Property) => PropertyKind;
+  /** Rows that get a value of their own afterwards, whatever becomes of the one they hold. */
+  comesBack?: ReadonlySet<string>;
   /** How many of its values may be empty then. */
   emptying: number;
   today: Day;
@@ -47,13 +49,13 @@ export const asType =
 export function giveKind(
   db: Reader,
   pages: TogetherPages,
-  { databaseId, propertyId: id, to, emptying, today }: KindToGive,
+  { databaseId, propertyId: id, to, comesBack, emptying, today }: KindToGive,
 ): KindGiven {
   const { properties, views } = pages.setup(databaseId);
   const property = properties.find((each) => each.id === id && !each.deleted);
   if (!property) throw noSuchProperty();
-  const values = rowsHolding(db, databaseId, id).flatMap(({ value }) =>
-    value === null ? [] : [value],
+  const values = rowsHolding(db, databaseId, id).flatMap(({ page, value }) =>
+    value === null || comesBack?.has(page) ? [] : [value],
   );
   // Also what rows in the Trash and those moved elsewhere held, which may come back.
   const all = valuesKeptFor(db, id);

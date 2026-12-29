@@ -2,6 +2,7 @@
 // "Turn into" those that are made from lines. This is the one place that names
 // them. A new kind (its node is in `pageBlocks` in @loom/pages) is one more entry.
 
+import { fold } from "@loom/contract";
 import type { Node, NodeType, Schema } from "@tiptap/pm/model";
 import {
   Code,
@@ -190,10 +191,9 @@ export const turnsInto = lineKinds;
 
 /** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
 export function kindsFor(words: string): BlockKind[] {
-  const asked = words.trim().toLowerCase();
+  const asked = fold(words.trim());
   return [...lineKinds, ...pickedKinds, ...ownKinds].filter(({ name, words: more }) =>
-    `${name} ${more}`
-      .toLowerCase()
+    fold(`${name} ${more}`)
       .split(" ")
       .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
   );

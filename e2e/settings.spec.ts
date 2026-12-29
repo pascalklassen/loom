@@ -3,7 +3,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   addProject,
   appearance,
@@ -17,11 +17,14 @@ import {
   test,
   themeChoice,
   topBar,
+  treeRow,
 } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 const settingsHeading = (page: Page) =>
   page.getByRole("main").getByRole("heading", { level: 1, name: "Settings", exact: true });
+const favourites = (nav: Locator) =>
+  nav.getByRole("list", { name: "Favourites" }).getByRole("link");
 const html = (page: Page) => page.locator("html");
 /** The Projects in the sidebar, in its order. */
 const treeProjects = async (page: Page) =>
@@ -40,6 +43,39 @@ test("changing the appearance in one client changes it in the other", async ({ a
     await appearance(tab, "Light").click();
     await expect(html(window)).toHaveClass(/\blight\b/);
     await expect(appearance(window, "Light")).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("favourites added in two windows at once are both kept", async ({ app, window, repo }) => {
+  await addProject(window, await repo("older"));
+  await addProject(window, await repo("newer"));
+  const { browser, tab } = await openBrowserTab(app);
+  try {
+    // What the server tells the tab is still on its way when the tab adds its own.
+    const late: (() => void)[] = [];
+    let isLate = false;
+    await tab.routeWebSocket(/\/ws$/, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        if (isLate) late.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    await tab.reload();
+    const tabsTree = await sidebar(tab);
+    await expect(treeRow(tabsTree, "newer")).toBeVisible();
+    isLate = true;
+    await pickInRow(window, "older", "Add to favourites");
+    await expect(favourites(await sidebar(window))).toHaveText([/^older/]);
+    await pickInRow(tab, "newer", "Add to favourites");
+    await expect(favourites(tabsTree)).toHaveText([/^newer/]);
+    isLate = false;
+    for (const send of late) send();
+    for (const page of [window, tab]) {
+      await expect(favourites(await sidebar(page))).toHaveText([/^older/, /^newer/]);
+    }
   } finally {
     await browser.close();
   }

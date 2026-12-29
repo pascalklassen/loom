@@ -2,6 +2,7 @@ import type { Page, Project, Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -164,6 +165,29 @@ export const EscInTheMessageBox = meta.story({
     await expect(await messageOf(chat)).toHaveFocus();
     await pressEsc();
     await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+  },
+});
+
+/** What is written while a chat starts beside the Page goes on in it, with the caret where it was. */
+export const GoingOnBesideAPage = meta.story({
+  ...asking(page, text),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const answer = Promise.withResolvers<Session>();
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.session.create.mutationKey(), {
+      mutationFn: () => answer.promise,
+    });
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const chat = await chatBeside(canvas);
+    await userEvent.click(within(chat).getByRole("button", { name: "New chat" }));
+    await within(chat).findByRole("heading", { name: "New chat", level: 2 });
+    await userEvent.type(await messageOf(chat), "Which peas?{Enter}");
+    await userEvent.keyboard("And beans{ArrowLeft>5/}");
+    answer.resolve(idle);
+    await within(chat).findByRole("heading", { name: idle.title, level: 2 });
+    await waitFor(async () => expect(await messageOf(chat)).toHaveFocus());
+    await userEvent.keyboard("which ");
+    await expect(writtenIn(await messageOf(chat))).toBe("And which beans");
   },
 });
 

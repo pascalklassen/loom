@@ -21,6 +21,7 @@ import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { useCheckoutReadable } from "../git/git-query.ts";
 import { usePages } from "../pages/pages-query.ts";
 import type { Checkout } from "../shell/links.ts";
+import { useCaretKept } from "./caret-kept.ts";
 import { useComposerStore } from "./composer-store.ts";
 import { chipOfPath, type PlacedMention } from "./context-chips.ts";
 import { mentionChoices, type MentionChoice } from "./mention-choices.ts";
@@ -42,6 +43,7 @@ import {
 const nothing: readonly PlacedMention[] = [];
 
 export function MessageField({
+  ownKey,
   composerKey,
   placeholder,
   autoFocus = false,
@@ -50,6 +52,9 @@ export function MessageField({
   frame,
   onSend,
 }: {
+  /** The message box's own key, by which the caret comes to it from the one before. */
+  ownKey: string;
+  /** What the words are kept by: the chat's, once this has started one. */
   composerKey: string;
   placeholder: string;
   /** Takes the focus when it appears. */
@@ -159,6 +164,7 @@ export function MessageField({
     const words = { text, mentions };
     if (!sameWords(wordsIn(editor.state.doc), words)) showWords(editor.view, words);
   }, [editor, text, mentions]);
+  useCaretKept(ownKey, editor);
 
   // Not Tiptap's own `focus`, which waits a frame: the next letter would be lost.
   const takeFocus = useEffectEvent(() => {
@@ -167,8 +173,9 @@ export function MessageField({
     view.focus();
   });
   useEffect(() => {
-    if (autoFocus) takeFocus();
-  }, [autoFocus]);
+    // It has it already where the caret came along from the box before it.
+    if (autoFocus && !editor.view.hasFocus()) takeFocus();
+  }, [autoFocus, editor]);
   const focusAsked = useComposerStore((state) => state.focusAsked === composerKey);
   const askForFocus = useComposerStore((state) => state.askForFocus);
   useEffect(() => {

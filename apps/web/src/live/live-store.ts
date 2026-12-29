@@ -119,11 +119,13 @@ export function observeLive<S, D>(
 export function seedLive<S>(key: string, value: S): () => void {
   const entry: Entry = {
     state: { status: "live", value },
-    listeners: new Set(),
+    // Readers there already see it, as they would the server's next word.
+    listeners: entries.get(key)?.listeners ?? new Set(),
     observers: new Set(),
     stop: () => {},
   };
   entries.set(key, entry);
+  for (const listener of entry.listeners) listener();
   return () => {
     if (entries.get(key) === entry) entries.delete(key);
   };

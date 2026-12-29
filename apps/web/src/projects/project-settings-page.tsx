@@ -28,7 +28,7 @@ import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
 import { Page } from "../shell/page.tsx";
 import { useBaseBranches } from "../workspaces/create-from.tsx";
-import { useProjects } from "./projects-query.ts";
+import { projectsQuery, useProjects } from "./projects-query.ts";
 
 export function ProjectSettingsPage({ projectId }: { projectId: string }) {
   const projects = useProjects();
@@ -42,13 +42,26 @@ export function ProjectSettingsPage({ projectId }: { projectId: string }) {
   );
 }
 
+/** What the person changed in the form and hasn't saved. */
+type Typed = { [Field in keyof Omit<ProjectUpdateInput, "id">]?: string };
+
 function ProjectSettingsForm({ project }: { project: Project }) {
-  const [name, setName] = useState(project.name);
-  // Null until the person picks another; without a repository there is none.
-  const [pickedBranch, setBaseBranch] = useState<string | null>(null);
-  const baseBranch = pickedBranch ?? project.baseBranch;
-  const [setup, setSetup] = useState(project.setupCommand ?? "");
-  const [check, setCheck] = useState(project.checkCommand ?? "");
+  const stored = {
+    name: project.name,
+    // Without a repository there is none.
+    baseBranch: project.baseBranch,
+    setupCommand: project.setupCommand ?? "",
+    checkCommand: project.checkCommand ?? "",
+  };
+  // Every other field shows what is stored, so it follows what another window saves.
+  const [typed, setTyped] = useState<Typed>({});
+  const type = (field: keyof Typed, value: string) =>
+    setTyped((now) => {
+      const next = { ...now, [field]: value };
+      if (value === stored[field]) delete next[field];
+      return next;
+    });
+  const { name, baseBranch, setupCommand: setup, checkCommand: check } = { ...stored, ...typed };
   const queryClient = useQueryClient();
   const update = useMutation({
     ...orpc.project.update.mutationOptions(),
@@ -69,13 +82,32 @@ function ProjectSettingsForm({ project }: { project: Project }) {
   };
   const canSave = Object.keys(changes).length > 0 && name.trim() !== "";
 
+  const save = () =>
+    update.mutate(
+      { id: project.id, ...changes },
+      {
+        onSuccess: (answer) => {
+          // Unless something newer has reached the list already.
+          queryClient.setQueryData<Project[]>(projectsQuery.queryKey, (all) =>
+            all?.map((each) => (each === project ? answer : each)),
+          );
+          // What was typed on meanwhile stays.
+          setTyped((now) =>
+            Object.fromEntries(
+              Object.entries(now).filter(([field, value]) => value !== typed[field as keyof Typed]),
+            ),
+          );
+        },
+      },
+    );
+
   return (
     <form
       aria-label="Project settings"
       className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSave && !update.isPending) update.mutate({ id: project.id, ...changes });
+        if (canSave && !update.isPending) save();
       }}
     >
       <Field
@@ -86,13 +118,21 @@ function ProjectSettingsForm({ project }: { project: Project }) {
             : "What Loom calls it."
         }
       >
-        <Input value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
+        <Input
+          value={name}
+          maxLength={200}
+          onChange={(event) => type("name", event.target.value)}
+        />
       </Field>
       {baseBranch !== null && (
         <>
           <div className="flex flex-col items-start gap-1.5">
             <span className="text-row font-medium">Base branch</span>
-            <BaseBranchField projectId={project.id} value={baseBranch} onChange={setBaseBranch} />
+            <BaseBranchField
+              projectId={project.id}
+              value={baseBranch}
+              onChange={(branch) => type("baseBranch", branch)}
+            />
             <span className="text-2xs text-muted-foreground">
               New Workspaces start from it and land back onto it. Those already open keep theirs.
             </span>
@@ -105,7 +145,7 @@ function ProjectSettingsForm({ project }: { project: Project }) {
               placeholder="pnpm install"
               spellCheck={false}
               value={setup}
-              onChange={(event) => setSetup(event.target.value)}
+              onChange={(event) => type("setupCommand", event.target.value)}
             />
           </Field>
           <Field label="Check command" note="Says whether a Workspace's change is ready to land.">
@@ -113,7 +153,7 @@ function ProjectSettingsForm({ project }: { project: Project }) {
               placeholder="pnpm check"
               spellCheck={false}
               value={check}
-              onChange={(event) => setCheck(event.target.value)}
+              onChange={(event) => type("checkCommand", event.target.value)}
             />
           </Field>
         </>

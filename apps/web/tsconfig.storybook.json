@@ -19,6 +19,7 @@
     ".storybook/clock.ts",
     ".storybook/follow-links.ts",
     ".storybook/keyboard-shortcuts.tsx",
+    ".storybook/message-box.ts",
     ".storybook/no-server.ts",
     ".storybook/page-story.ts",
     ".storybook/press-esc.ts",

@@ -435,6 +435,13 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       },
     );
 
+    test("the agent is told what comes with Loom's tools", async () => {
+      const { session, log } = await open("ask", undefined, sampleTools("One"));
+      await session.send("told");
+      expect(await log.until("text")).toMatchObject({ kind: "text", text: "Look in the Pages." });
+      await log.until("turn-ended");
+    });
+
     test("the agent is given a picture that one of Loom's tools answers with", async () => {
       const { session, log } = await open("ask", undefined, sampleTools("One"));
       await session.send('loom find {"words":"photo"}');

@@ -8,6 +8,7 @@ import { dirname, resolve as resolvePath } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   loomToolId,
+  pageAddressOf,
   type AgentEvent,
   type LoomToolName,
   type PermissionMode,
@@ -94,6 +95,8 @@ class FakeSession implements AgentSession {
   /** Where an allowed Write or Edit lands. */
   readonly #cwd: string;
   readonly #tools: readonly AgentTool[];
+  /** What came with them. */
+  readonly #told: string;
   readonly #toolSet: ToolSet;
   #mode: PermissionMode;
   #queue: string[] = [];
@@ -102,6 +105,8 @@ class FakeSession implements AgentSession {
   #pending = new Map<string, Pending>();
   readonly #ruled: Rulings;
   #lastAnswer = "";
+  /** The address of the first Page this turn made with Loom's tools. */
+  #made: string | null = null;
   #closed = false;
 
   constructor(
@@ -121,6 +126,7 @@ class FakeSession implements AgentSession {
     this.#chunkDelayMs = chunkDelayMs;
     this.#cwd = spec.cwd;
     this.#tools = spec.tools?.tools ?? [];
+    this.#told = spec.tools?.instructions ?? "";
     this.#toolSet = spec.toolSet;
     this.#mode = spec.permissionMode;
   }
@@ -172,6 +178,7 @@ class FakeSession implements AgentSession {
       const controller = new AbortController();
       const ended = Promise.withResolvers<void>();
       this.#turn = { controller, ended: ended.promise };
+      this.#made = null;
       this.#emit({ type: "turn-started" });
       try {
         const error = await this.#play(message, controller.signal);
@@ -208,6 +215,10 @@ class FakeSession implements AgentSession {
         return null;
       case "say-answer":
         await this.#say(blockId, `You chose ${this.#lastAnswer}.`, signal);
+        return null;
+      case "say-told":
+        // At once: it is long, and nobody watches it come.
+        this.#emit({ type: "text", blockId, kind: "text", text: this.#told });
         return null;
       case "stream-until-stopped":
         for (let count = 1; ; count++) {
@@ -313,7 +324,13 @@ class FakeSession implements AgentSession {
   }
 
   /** Calls one of Loom's own tools, which never asks. */
-  async #loomTool({ tool: name, input }: Extract<FakeStep, { kind: "loom-tool" }>): Promise<void> {
+  async #loomTool(step: Extract<FakeStep, { kind: "loom-tool" }>): Promise<void> {
+    const name = step.tool;
+    const written = JSON.stringify(step.input).replaceAll(
+      "/pages/made",
+      this.#made ?? "/pages/made",
+    );
+    const input = JSON.parse(written) as Record<string, unknown>;
     const toolCallId = randomUUID();
     const id = loomToolId(name as LoomToolName);
     this.#emit({ type: "tool-call", toolCallId, name: id, input });
@@ -326,6 +343,9 @@ class FakeSession implements AgentSession {
     } = tool
       ? await callTool(tool, input)
       : { isError: true, text: `No such tool available: ${id}` };
+    const pages = "pages" in about ? about.pages : undefined;
+    const made = pages?.find(({ change }) => change?.type === "created");
+    if (made) this.#made ??= pageAddressOf(made.id);
     this.#emit({
       type: "tool-result",
       toolCallId,

@@ -176,6 +176,11 @@ Every action has a quiet way back:
   which asks first only to say what goes along when it holds Pages. Neither is
   red: what is deleted is in the Trash. Only what leaves the Trash for good asks
   and is `destructive`, and it says that backups keep it for up to 12 months.
+- Deleting a Property is the same. So is a change that would empty values, though that
+  asks first, in the `Panel` it was made in.
+- In a Database `Ctrl+Z` takes back the person's last change there, and `Ctrl+Shift+Z`
+  does it again: what this window did since it opened, on a row's own page too. In a
+  field both keys stay the field's. The line that offered Undo goes with it.
 - What can be hidden comes back where it went: the button that hides the
   sidebar, or Code's right sidebar, shows it again.
 
@@ -513,11 +518,12 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   arrow, or from their menu.
 - Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
-  A line whose Property or value was deleted says so as a sentence and is skipped.
+  A line whose Property or value was deleted says so as a sentence and is skipped. While
+  that Property is in the Trash, the line has its Restore.
 - "Properties" lists all of them, those the View shows first, each with arrows and a
   switch. A press goes on to one's setup in the same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
-  width, "Hide in this View". Its right edge drags it wider. Without a width a column
+  width, "Hide in this View" and, last, "Delete". Its right edge drags it wider. Without a width a column
   fits what is in it, and the titles take the room that is left.
 - A row that doesn't fit its View any more, or would be sorted elsewhere, stays while the
   person is at it, and goes once they press or focus something else on the page.
@@ -541,11 +547,18 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   changes it; an empty one is typed in place.
 - Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A
   Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
-- A Property has one small `Panel` wherever its name shows: a name, then a type.
+- A Property has one small `Panel` wherever its name shows: a name, then a type, what
+  that type has to set up, and "Delete" at the foot.
   It keeps each change at once and has no Save. Each type has a sign (`TypeSign`),
   before its name and before a Property's. On a phone the `Panel` is a sheet at the
   bottom edge, and toasts come at the top while it is open.
   A type with something to set up goes on to that once it is made.
+- Another type counts at once when every value fits. When some don't, a filled group under
+  the type says how many, with an example, and what becomes of them; it takes the focus,
+  and "Change to Number" is what goes on. The old column is then in the Trash whole, as
+  "Takes (Text)". A type it can't have stays in the menu, faint, with the reason.
+- A row that is moved where some of its Properties aren't says so in a toast that names
+  them and holds Undo. It doesn't ask before.
 - What a Choice, Tags or a Status can be is a list of names in that `Panel`, typed in
   place, in one group for each part of a Status. A name moves by dragging, by
   `Alt+↑` and `Alt+↓`, or from its "…"; to another part by dragging or "…". Under a
@@ -555,6 +568,8 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   its "…" says why.
 - A limit that doesn't fit isn't set, and the reason right under it says how many rows
   are in the way.
+- A Number has a look (plain, percent or a currency) and its decimals, for the whole
+  column. What the person types is read in that look: 15 is 15% under percent.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

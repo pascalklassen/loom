@@ -119,6 +119,8 @@ export function claudeAdapter(options: ClaudeAdapterOptions): AgentAdapter {
     },
     async complete(spec) {
       await checkVersion();
+      // One that came meanwhile is told to nobody again.
+      spec.signal?.throwIfAborted();
       return complete(spec, options);
     },
   };

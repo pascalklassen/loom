@@ -105,6 +105,8 @@ export const workspaceLanding = z.object({
   route: landingRoute,
   /** The squash commit on the base branch. */
   commit: z.string(),
+  /** That commit's title. Absent for one from before Loom kept it: the workspace's own. */
+  title: z.string().optional(),
   prUrl: z.string().nullable(),
   /** The person's words for landing without a green check. */
   checkOverride: z.string().nullable(),
@@ -114,6 +116,17 @@ export const workspaceLanding = z.object({
   note: z.string().nullable(),
 });
 export type WorkspaceLanding = z.infer<typeof workspaceLanding>;
+
+export const maxWorkspaceResult = 2000;
+
+/** What a landed workspace changed, in two or three sentences, for the Page it was started from. */
+export const workspaceResult = z.discriminatedUnion("state", [
+  /** Claude is at it. That ends by itself, with words or without. */
+  z.object({ state: z.literal("writing") }),
+  /** Claude's words, or the person's own. */
+  z.object({ state: z.literal("written"), text: z.string().min(1) }),
+]);
+export type WorkspaceResult = z.infer<typeof workspaceResult>;
 
 export const workspace = z.object({
   id: workspaceId,
@@ -140,6 +153,8 @@ export const workspace = z.object({
   check: commandRun.nullable(),
   /** Set once the workspace has landed. */
   landing: workspaceLanding.nullable(),
+  /** Absent while there is none: a landed one then shows its commit's title (`commitTitle`). */
+  result: workspaceResult.optional(),
   /** Why the last step failed, in words for the person. */
   lastError: z.string().nullable(),
   /** Milliseconds since the epoch. */
@@ -147,6 +162,10 @@ export const workspace = z.object({
   updatedAt: z.int().nonnegative(),
 });
 export type Workspace = z.infer<typeof workspace>;
+
+/** The title a landed workspace's commit has. */
+export const commitTitle = ({ title, landing }: Pick<Workspace, "title" | "landing">): string =>
+  landing?.title ?? title;
 
 /** The Workspaces started from a Page, the newest first. */
 export function workspacesFrom(workspaces: readonly Workspace[], pageId: string): Workspace[] {
@@ -337,6 +356,12 @@ export const workspaceLandInput = z.object({
   title: z.string().trim().min(1).max(200).optional(),
 });
 
+export const workspaceSetResultInput = z.object({
+  workspaceId,
+  /** Empty for none: the line then shows the commit's title. */
+  text: z.string().trim().max(maxWorkspaceResult),
+});
+
 export const workspaceCloseInput = z.object({
   workspaceId,
   /** The person chose "Discard changes": uncommitted work in the Worktree is thrown away. */
@@ -462,6 +487,13 @@ export const workspaceContract = defineContract({
    */
   land: procedure({ permission: "operate", callers: ["person"] })
     .input(workspaceLandInput)
+    .output(workspace),
+  /**
+   * Has the person's own words stand for what a landed workspace changed. What
+   * Claude may still be writing about it is dropped. CONFLICT before it has landed.
+   */
+  setResult: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceSetResultInput)
     .output(workspace),
   /**
    * Stops every Session and removes the Worktree, keeping its branch if the work

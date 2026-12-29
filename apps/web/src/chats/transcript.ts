@@ -56,6 +56,8 @@ export type TranscriptRow =
       /** The Pages it mentions, and the words of Pages that went along. */
       mentions?: SentMention[];
       passages?: SentPassage[];
+      /** Its Workspace's Source, when it brought Claude what was changed in that. */
+      sourceChanged?: { pageId: string; title: string };
     }
   | { kind: "text"; id: string; text: string; thinking: boolean; streaming: boolean }
   | {
@@ -147,6 +149,7 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
         files: event.files ?? [],
         ...(event.mentions ? { mentions: event.mentions } : {}),
         ...(event.passages ? { passages: event.passages } : {}),
+        ...(event.sourceChanged ? { sourceChanged: event.sourceChanged } : {}),
       });
     case "text-delta": {
       const row = state.rows.get(event.blockId);

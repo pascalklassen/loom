@@ -18,6 +18,7 @@ import { ChatOf } from "./all-projects.tsx";
 import { ChatColumn } from "./chat-column.tsx";
 import { CheckoutContext } from "./checkout-path.ts";
 import { ChatComposer } from "./composer.tsx";
+import { SourceChanged } from "./source-changed.tsx";
 import { TranscriptList, type TranscriptListHandle } from "./transcript-list.tsx";
 import { useChatSession, useTranscriptRow, useWaitingRows } from "./transcript-store.ts";
 import { WaitingCard } from "./waiting-card.tsx";
@@ -71,7 +72,10 @@ export function ThreadView({
           {workspace && workspaceStateFacts[workspace.state].ended ? (
             <EndedNote workspace={workspace} />
           ) : (
-            <ChatComposer sessionId={sessionId} bar={bar} autoFocus={autoFocus} />
+            <>
+              <SourceChanged session={session} workspace={workspace} />
+              <ChatComposer sessionId={sessionId} bar={bar} autoFocus={autoFocus} />
+            </>
           )}
         </div>
       </CheckoutContext>

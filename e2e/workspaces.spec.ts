@@ -15,6 +15,7 @@ import {
   sidebar,
   startWorkspace,
   test,
+  topBar,
   treeRow,
 } from "./fixtures.ts";
 
@@ -228,4 +229,50 @@ test("a Workspace lands on the base branch from the Land dialog, and closes", as
     kind: "read",
   });
   expect(stdout.trim()).toBe("Add feature.txt");
+});
+
+test("a Page starts a Workspace, and once that has landed says what it changed", async ({
+  window,
+  repo,
+}) => {
+  await addProject(window, await repo("kiosk"));
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: /^Search/ }).click();
+  await window.keyboard.type("Opening hours");
+  await window.getByRole("option", { name: /^New Page “Opening hours”/ }).click();
+  const text = window.getByRole("textbox", { name: "Text" });
+  await expect(text).toBeFocused();
+  await window.keyboard.type("Say on the sign when the kiosk is open.");
+
+  await topBar(window).getByRole("button", { name: "Start Workspace" }).click();
+  const dialog = window.getByRole("dialog", { name: "New Workspace" });
+  await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Opening hours");
+  await dialog.getByRole("textbox", { name: "First message" }).fill("write sign.txt open at nine");
+  await dialog.getByRole("button", { name: /^Create/ }).click();
+  await allowWrite(window, "sign.txt");
+  await window
+    .getByRole("region", { name: "Changes so far" })
+    .getByRole("button", { name: "Land", exact: true })
+    .click();
+  const landing = window.getByRole("dialog", { name: "Land on main" });
+  await landing.getByRole("textbox", { name: "Why land without a green check" }).fill("A sign.");
+  await landing.getByRole("button", { name: "Land on main" }).click();
+  await expect(workspaceState(window)).toHaveText("Landed", { timeout: 15_000 });
+
+  // Back on the Page, its line has the Result, which Claude wrote meanwhile.
+  await window.getByRole("link", { name: "Started from Opening hours" }).click();
+  await expect(text).toHaveText("Say on the sign when the kiosk is open.");
+  const line = window
+    .getByRole("list", { name: "Workspaces from this Page" })
+    .getByRole("listitem");
+  await line.getByRole("button", { name: /^Landed today/ }).click();
+  const result = line.getByRole("textbox", { name: /changed$/ });
+  await expect(result).toHaveValue("It changed sign.txt.");
+
+  // The person's own words stay, also after a reload.
+  await result.fill("The sign says nine.");
+  await result.press("Enter");
+  await window.reload();
+  await line.getByRole("button", { name: /^Landed today/ }).click();
+  await expect(result).toHaveValue("The sign says nine.");
 });

@@ -31,7 +31,7 @@ test("a server that hangs doesn't keep the words, and Save sends the same note a
   await vi.advanceTimersByTimeAsync(1_000);
   expect(useQuickNote.getState()).toMatchObject({
     saving: false,
-    outcome: { kind: "failed", why: "Loom doesn't answer" },
+    outcome: { kind: "failed", why: "Loom doesn't answer." },
   });
   expect(useComposerStore.getState().words[quickNoteKey]).toBe("Ask the landlord");
 

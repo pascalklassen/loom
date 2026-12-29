@@ -36,6 +36,7 @@ import { ariaShortcut, formatChord, type Chord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { kindKeys, lookKeys } from "../keyboard/text-keys.ts";
 import { AddressField } from "./address-field.tsx";
+import { AskAboutWords } from "./ask-claude.tsx";
 import { act } from "./block-editing.ts";
 import { turnsInto } from "./block-kinds.ts";
 import { hasLines, held, kindsIn, turnInto } from "./blocks.ts";
@@ -151,6 +152,7 @@ export function SelectionBar({
           >
             <Link />
           </LookButton>
+          <AskAboutWords editor={editor} />
         </>
       )}
     </div>

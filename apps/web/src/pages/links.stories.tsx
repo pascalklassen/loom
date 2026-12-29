@@ -197,6 +197,7 @@ export const SelectedText = meta.story({
       "Strikethrough",
       "Code",
       "Link",
+      "Ask Claude about this",
     ]);
     // Over the words, and not on them.
     const { bottom } = (await bar(canvas)).getBoundingClientRect();

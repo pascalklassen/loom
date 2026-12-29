@@ -11,10 +11,11 @@ import {
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
 import type { Editor } from "@tiptap/react";
-import { Check, Copy, Minus, MoveDown, MoveUp, Plus, Trash2, Type } from "lucide-react";
+import { Check, Copy, Minus, MoveDown, MoveUp, Plus, Sparkles, Trash2, Type } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
+import { useAskAbout } from "./ask-claude.tsx";
 import { act, grippedIn } from "./block-editing.ts";
 import { turnsInto } from "./block-kinds.ts";
 import { canMove, duplicate, hasLines, held, kindsIn, moveBy, remove, turnInto } from "./blocks.ts";
@@ -22,6 +23,7 @@ import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
 
 export function BlockMenuItems({ editor }: { editor: Editor }) {
   const { state, view } = editor;
+  const askAbout = useAskAbout(editor);
   const blocks = held(state, grippedIn(state)?.at);
   if (!blocks) return null;
   const platform = detectPlatform();
@@ -77,6 +79,12 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
         withheld={canMove(state.doc, blocks, 1) ? null : "It's at the bottom."}
         run={() => act(view, (tr, each) => moveBy(tr, each, 1))}
       />
+      {askAbout && (
+        <DropdownMenuItem onSelect={() => askAbout(blocks)}>
+          <Sparkles />
+          Ask Claude
+        </DropdownMenuItem>
+      )}
       <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive" onSelect={() => act(view, remove)}>
         <Trash2 />

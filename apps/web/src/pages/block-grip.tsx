@@ -222,6 +222,8 @@ export function BlockGrip({
     closeMenu(view);
     const before = focused.current;
     focused.current = null;
+    // A chat that was asked has it, and keeps it.
+    if (document.activeElement?.closest("[data-side-place]")) return;
     // The title, say.
     if (before instanceof HTMLElement && before !== document.body && before !== view.dom) {
       before.focus({ preventScroll: true });

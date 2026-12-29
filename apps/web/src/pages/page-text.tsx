@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { AddList } from "./add-list.tsx";
+import { AskToWrite } from "./ask-claude.tsx";
 import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
 import { addBelow } from "./blocks.ts";
@@ -100,6 +101,7 @@ export function PageText({
           <SelectionBar editor={editor} frame={frame} around={around} />
           <LinkCard editor={editor} frame={frame} around={around} />
           <BlockGrip editor={editor} frame={frame} />
+          <AskToWrite editor={editor} />
         </>
       )}
     </div>

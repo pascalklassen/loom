@@ -37,7 +37,15 @@ import type { Sight } from "./sight.ts";
 export function readTool(
   tools: Pick<
     SessionTools,
-    "sight" | "pages" | "databases" | "places" | "known" | "attachments" | "texts" | "message"
+    | "sight"
+    | "pages"
+    | "databases"
+    | "places"
+    | "known"
+    | "hasRead"
+    | "attachments"
+    | "texts"
+    | "message"
   >,
 ): AgentTool {
   const { sight, pages, databases, places, known } = tools;
@@ -89,6 +97,7 @@ export function readTool(
         values: around && knownValues(around, values, { cut: false }),
         setup: setup ?? undefined,
       });
+      tools.hasRead(page.id, part, parts.length);
       for (const row of shown[part - 1] ?? []) {
         known.saw(row, knownValues(setup!, held.get(row.id) ?? {}, { cut: true }));
       }

@@ -31,6 +31,8 @@ export interface SessionTools {
   /** Where Pages are, in words, as of now. */
   places: () => Places;
   known: Known;
+  /** The agent was given one part of a Page's text, as it is now, of so many. */
+  hasRead: (pageId: string, part: number, parts: number) => void;
   pages: Pages;
   databases: Databases;
   search: Search;

@@ -26,6 +26,7 @@ import {
   type LinkOf,
 } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
+import { viewsForAgent } from "./view-words.ts";
 
 /**
  * The most characters of a Page in one answer. Claude Code puts an answer of more
@@ -43,7 +44,7 @@ export function readTool({
 }: Pick<SessionTools, "sight" | "pages" | "databases" | "places" | "known">): AgentTool {
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database as a table of its rows, in the person's order. What is long comes in parts; the answer says how many there are.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. What is long comes in parts; the answer says how many there are.",
     readOnly: true,
     run: ({ page: address, part = 1 }) => {
       const page = sight.page(address);
@@ -61,7 +62,7 @@ export function readTool({
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const { parts, shown } = setup
         ? tableInParts(setup, rows, {
-            about: propertiesForAgent(setup, seen),
+            about: `${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}`,
             valuesOf: (row) => held.get(row.id) ?? {},
             linkOf,
           })

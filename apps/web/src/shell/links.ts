@@ -76,14 +76,9 @@ export function pageLink({ id }: Pick<Page, "id">) {
   return { to: "/pages/$pageId", params: { pageId: id } } as const;
 }
 
-/** A Page with its history beside it, or an old Version in its place. */
-export function pageHistoryLink(page: Pick<Page, "id">, history: PageSearch["history"]) {
-  return { ...pageLink(page), search: { history } } as const;
-}
-
-/** A Page with a chat beside it: a Session's id, or `new`. */
-export function pageChatLink(page: Pick<Page, "id">, chat: string) {
-  return { ...pageLink(page), search: { chat } } as const;
+/** The same Page with its history beside it, an old Version in its place, or another View. */
+export function pagePlaceLink(page: Pick<Page, "id">, search: PageSearch) {
+  return { ...pageLink(page), search } as const;
 }
 
 /** The files, changes and editors of a checkout, at a tab, a panel or with a chat when one is named. */

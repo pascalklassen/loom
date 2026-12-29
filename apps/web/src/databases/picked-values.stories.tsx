@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, fn, waitFor, within, type userEvent as user } from "storybook/test";
 import {
   body,
+  editColumn,
   gardenJobs,
   known,
   nameIn,
@@ -58,12 +59,6 @@ async function filling(canvas: Canvas, userEvent: UserEvent, label: string) {
   const panel = await body().findByRole("dialog", { name: label });
   await waitFor(() => expect(panel).toBeVisible());
   return within(panel);
-}
-/** Opens the panel of a Property at its column's name. */
-async function settingUp(canvas: Canvas, userEvent: UserEvent, name: string) {
-  await table(canvas);
-  await userEvent.click(await nameIn(canvas, name));
-  return within(await body().findByRole("dialog", { name: "Property" }));
 }
 const lines = (panel: Canvas) =>
   panel.getAllByRole("option").map((each: HTMLElement) => each.textContent);
@@ -336,7 +331,7 @@ export const NotAWebAddress = meta.story({
 export const PanelOfAChoice = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "Size");
+    const panel = await editColumn(canvas, userEvent, "Size");
     await userEvent.click(panel.getByRole("textbox", { name: "New value" }));
     await userEvent.keyboard("A week{Enter}");
     await expect(await panel.findByRole("textbox", { name: "Name of A week" })).toBeVisible();
@@ -359,7 +354,7 @@ export const PanelOfAChoice = meta.story({
 export const PanelOfAStatus = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     const inPart = (name: string) =>
       within(panel.getByRole("list", { name }))
         .getAllByRole("textbox")
@@ -374,7 +369,7 @@ export const PanelOfAStatus = meta.story({
 export const PutInOrder = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     await userEvent.click(panel.getByRole("textbox", { name: "Name of Not started" }));
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
     await waitFor(() =>
@@ -402,7 +397,7 @@ export const PutInOrder = meta.story({
 
 /** Drags "Waiting for parts" over "Under way", which is in another part, and holds it there. */
 async function dragOver(canvas: Canvas, userEvent: UserEvent) {
-  const panel = await settingUp(canvas, userEvent, "State");
+  const panel = await editColumn(canvas, userEvent, "State");
   const itemOf = (name: string) => panel.getByRole("textbox", { name }).closest("li")!;
   const grip = itemOf("Name of Waiting for parts").querySelector("[draggable=true]")!;
   const onto = itemOf("Name of Under way");
@@ -468,7 +463,7 @@ export const DraggedToAnotherPart = meta.story({
 export const NameUsedTwice = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     const field = panel.getByRole("textbox", { name: "Name of Waiting for parts" });
     await userEvent.clear(field);
     await userEvent.type(field, "given up");
@@ -490,7 +485,7 @@ export const NameUsedTwice = meta.story({
 export const LastOfItsPart = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     await userEvent.click(panel.getByRole("button", { name: "More for Under way" }));
     const remove = await body().findByRole("menuitem", { name: /^Delete/ });
     await waitFor(() => expect(remove).toBeVisible());
@@ -503,7 +498,7 @@ export const LastOfItsPart = meta.story({
 export const StatusDeleted = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     await userEvent.click(panel.getByRole("button", { name: "More for Given up" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     const said = await body().findByText("Given up is deleted. Its Task moved to Done.");
@@ -524,7 +519,7 @@ export const DeletingUndone = meta.story({
     (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.takeBack.mutationKey(), {
       mutationFn: takenBack,
     });
-    const panel = await settingUp(canvas, userEvent, "Size");
+    const panel = await editColumn(canvas, userEvent, "Size");
     await userEvent.click(panel.getByRole("button", { name: "More for Small" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     await body().findByText("Small is deleted, also from 2 rows.");
@@ -538,7 +533,7 @@ export const DeletingUndone = meta.story({
 export const TagDeleted = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "Needs");
+    const panel = await editColumn(canvas, userEvent, "Needs");
     await userEvent.click(panel.getByRole("button", { name: "More for Dry weather" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     const said = await body().findByText("Dry weather is deleted, also from 2 rows.");
@@ -585,7 +580,7 @@ export const SecondStatus = meta.story({
 export const PanelOfPages = meta.story({
   ...gardenTasks({ rows: tenRows }),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "Plans");
+    const panel = await editColumn(canvas, userEvent, "Plans");
     await userEvent.click(panel.getByRole("button", { name: "Links to: Any Page" }));
     await userEvent.click(
       await body().findByRole("menuitem", { name: "loom-reimagined / People" }),
@@ -602,7 +597,7 @@ export const PanelOfPages = meta.story({
 export const LimitThatDoesNotFit = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "Plans");
+    const panel = await editColumn(canvas, userEvent, "Plans");
     await userEvent.click(panel.getByRole("checkbox", { name: "Only one Page" }));
     await expect(
       await panel.findByText("Couldn't limit it to one Page: 1 row links to several."),

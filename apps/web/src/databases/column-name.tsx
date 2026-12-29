@@ -1,0 +1,277 @@
+// A column's name over a table, and what the person does with the column: a menu with
+// its Property's panel, sorting, its place and width. Its name drags it, its edge
+// makes it wider. The width belongs to the View; without one it fits what is in it.
+
+import {
+  narrowestColumn,
+  titleColumn,
+  widestColumn,
+  type Property,
+  type View,
+} from "@loom/contract";
+import { isSortable, sortWays } from "@loom/databases";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@loom/ui/components/dropdown-menu";
+import { cn } from "@loom/ui/lib/class-names";
+import { useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
+import { formatChord } from "../keyboard/chords.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
+import {
+  MenuChoices,
+  TreeDropdownItems,
+  type MenuChoice,
+  type MenuOfChoices,
+  type TreeMenuItem,
+} from "../shell/tree-menu.tsx";
+import { nameOf } from "./property-panel.tsx";
+import { TypeSign } from "./property-types.tsx";
+import type { DragOrder } from "./use-drag-order.tsx";
+import { DropLine, stepped } from "./use-drag-order.tsx";
+import type { ViewHandle } from "./view-changes.ts";
+
+const platform = detectPlatform();
+const widths = { Narrow: 112, Medium: 176, Wide: 304 };
+
+/** Marks a column in the table's own head, whose width counts. */
+export const columnMark = (column: string) => ({ "data-column": column });
+
+/** What a column's width is set to, for its cell in that head. */
+export const widthStyle = (width: number | undefined) =>
+  width === undefined ? {} : { width, minWidth: width, maxWidth: width };
+
+const withWidth = (view: View, column: string, width: number | undefined) => {
+  const { [column]: _was, ...others } = view.widths;
+  return { widths: width === undefined ? others : { ...others, [column]: width } };
+};
+
+const widthChoices = ({ view, change }: ViewHandle, column: string): MenuChoice[] =>
+  [["To fit", undefined] as const, ...Object.entries(widths)].map(([label, width]) => ({
+    label,
+    picked: view.widths[column] === width,
+    run: () => change(withWidth(view, column, width)),
+  }));
+
+const nameClass =
+  "flex min-h-7 w-full items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-accent touch:min-h-11";
+
+/**
+ * Opens its menu once it is let go, so that it can be dragged: the kit's trigger opens
+ * as it is pressed, and no drag starts from there. So that one is told it is disabled,
+ * and the button that it isn't.
+ */
+function MenuName({
+  menu,
+  children,
+  onKeyDown,
+  ...props
+}: Omit<ComponentProps<"button">, "type"> & { menu: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const wasOpen = useRef(false);
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild disabled>
+        <button
+          type="button"
+          disabled={false}
+          data-disabled={undefined}
+          {...props}
+          onPointerDown={() => (wasOpen.current = open)}
+          onClick={(event) => setOpen(event.detail === 0 || !wasOpen.current)}
+          onKeyDown={(event) => {
+            onKeyDown?.(event);
+            if (event.key !== "ArrowDown") return;
+            event.preventDefault();
+            setOpen(true);
+          }}
+        >
+          {children}
+        </button>
+      </DropdownMenuTrigger>
+      {menu}
+    </DropdownMenu>
+  );
+}
+
+export function TitleName({ resize, ...handle }: ViewHandle & { resize: Resize }) {
+  return (
+    <div className="relative min-w-0 px-0.5 py-1">
+      <MenuName
+        // It starts where the titles under it do.
+        className={cn(nameClass, "px-1.5")}
+        menu={
+          <DropdownMenuContent align="start">
+            <DropdownMenuLabel>Width</DropdownMenuLabel>
+            <MenuChoices choices={widthChoices(handle, titleColumn)} />
+          </DropdownMenuContent>
+        }
+      >
+        Title
+      </MenuName>
+      <ColumnEdge column={titleColumn} resize={resize} />
+    </div>
+  );
+}
+
+export function ColumnName({
+  property,
+  ids,
+  order,
+  place,
+  isEdited,
+  edit,
+  focusAfter,
+  resize,
+  view,
+  change,
+}: ViewHandle & {
+  property: Property;
+  /** Of the columns that show, in their order. */
+  ids: readonly string[];
+  order: DragOrder;
+  place: (id: string, before: string | null) => void;
+  /** Its panel is open. */
+  isEdited: boolean;
+  /** Opens it. */
+  edit: (at: HTMLElement) => void;
+  focusAfter: (find: () => HTMLElement | null | undefined) => void;
+  resize: Resize;
+}) {
+  const { id, name, type } = property;
+  const button = () => document.querySelector<HTMLElement>(`[data-property-name="${id}"]`);
+  const step = (by: 1 | -1) => {
+    const before = stepped(ids, id, by);
+    if (before === undefined) return;
+    focusAfter(button);
+    place(id, before);
+  };
+  const sort = view.sorts.find((each) => each.property === id);
+  const items: (TreeMenuItem | MenuOfChoices)[] = [
+    { label: "Edit", run: () => edit(button()!) },
+    ...(isSortable(property)
+      ? [
+          {
+            label: "Sort",
+            separated: true,
+            choices: sortWays(property).map((label, index) => ({
+              label,
+              picked: sort !== undefined && sort.down === (index === 1),
+              run: () => change({ sorts: [{ property: id, down: index === 1 }] }),
+            })),
+          },
+        ]
+      : []),
+    {
+      label: "Move left",
+      separated: true,
+      keys: formatChord("Alt+ArrowLeft", platform),
+      withheld: ids[0] === id ? "It is the first one." : null,
+      run: () => step(-1),
+    },
+    {
+      label: "Move right",
+      keys: formatChord("Alt+ArrowRight", platform),
+      withheld: ids.at(-1) === id ? "It is the last one." : null,
+      run: () => step(1),
+    },
+    { label: "Width", choices: widthChoices({ view, change }, id) },
+    {
+      label: "Hide in this View",
+      run: () => {
+        const at = ids.indexOf(id);
+        const beside = ids[at + 1] ?? ids[at - 1];
+        focusAfter(() =>
+          document.querySelector<HTMLElement>(
+            beside ? `[data-property-name="${beside}"]` : "[data-add-property]",
+          ),
+        );
+        change({ shown: view.shown.filter((each) => each !== id) });
+      },
+    },
+  ];
+  return (
+    <div
+      className={cn("relative min-w-0 px-0.5 py-1", order.isDragged(id) && "opacity-50")}
+      {...order.target(id)}
+    >
+      <DropLine across edge={order.lineAt(id)} />
+      <MenuName
+        {...nameOf(id)}
+        {...order.source(id)}
+        {...(isEdited ? { "aria-expanded": true } : {})}
+        onKeyDown={(event) => {
+          const by = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+          if (!event.altKey || !by) return;
+          event.preventDefault();
+          step(by);
+        }}
+        className={cn(nameClass, type === "number" && "justify-end")}
+        menu={<TreeDropdownItems align="start" items={items} />}
+      >
+        <TypeSign type={type} />
+        <span className="truncate">{name}</span>
+      </MenuName>
+      <ColumnEdge column={id} resize={resize} />
+    </div>
+  );
+}
+
+/** A column that is being made wider by its edge. */
+export interface Resize {
+  /** Its cells give way to its width from now on. */
+  started: (column: string) => void;
+  /** Keeps the width it has now, or none when it stayed as it was. */
+  ended: (column: string, width: number | null) => void;
+  /** Its cell in the table's own head. */
+  cellOf: (column: string) => HTMLElement | null;
+}
+
+/** With a pointer alone: "Width" in the menu does the same for a thumb and the keyboard. */
+function ColumnEdge({ column, resize }: { column: string; resize: Resize }) {
+  const start = (event: PointerEvent<HTMLSpanElement>) => {
+    const cell = resize.cellOf(column);
+    if (!cell || event.button !== 0) return;
+    // It is no press on the name, nor a drag of it.
+    event.preventDefault();
+    const edge = event.currentTarget;
+    const from = event.clientX;
+    const was = Math.round(cell.getBoundingClientRect().width);
+    let width = was;
+    const show = () => Object.assign(cell.style, inPixels(width));
+    edge.setPointerCapture(event.pointerId);
+    edge.dataset["held"] = "";
+    show();
+    resize.started(column);
+    const move = (now: globalThis.PointerEvent) => {
+      const next = Math.round(was + now.clientX - from);
+      width = Math.min(widestColumn, Math.max(narrowestColumn, next));
+      show();
+    };
+    edge.addEventListener("pointermove", move);
+    edge.addEventListener(
+      "lostpointercapture",
+      () => {
+        edge.removeEventListener("pointermove", move);
+        delete edge.dataset["held"];
+        resize.ended(column, width === was ? null : width);
+      },
+      { once: true },
+    );
+  };
+  return (
+    <span
+      aria-hidden
+      onPointerDown={start}
+      className="absolute inset-y-1 -right-1 z-1 w-2 cursor-col-resize touch-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:rounded-full hover:after:bg-border data-held:after:bg-strong touch:hidden"
+    />
+  );
+}
+
+const inPixels = (width: number) => ({
+  width: `${width}px`,
+  minWidth: `${width}px`,
+  maxWidth: `${width}px`,
+});

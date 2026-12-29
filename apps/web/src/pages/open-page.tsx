@@ -44,7 +44,7 @@ import { useUnsent } from "./unsent-store.ts";
 import { UnsentWords } from "./unsent-words.tsx";
 import { WithSide } from "./with-side.tsx";
 
-export function OpenPage({ pageId, history, chat }: { pageId: string } & PageSearch) {
+export function OpenPage({ pageId, history, chat, view }: { pageId: string } & PageSearch) {
   const projects = useProjects();
   const pages = usePages();
   const trash = useTrash();
@@ -60,7 +60,7 @@ export function OpenPage({ pageId, history, chat }: { pageId: string } & PageSea
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <GonePage pageId={pageId} />;
   }
-  return <WithWhatIsBeside page={page} history={history} chat={chat} />;
+  return <WithWhatIsBeside page={page} history={history} chat={chat} view={view} />;
 }
 
 /** A Page that isn't in Loom any more. What was typed in it and not sent still knows its name. */
@@ -77,7 +77,7 @@ function GonePage({ pageId }: { pageId: string }) {
 }
 
 /** The Page, and beside it its history or a chat, once one is open, or an old Version over it. */
-function WithWhatIsBeside({ page, history, chat }: { page: Page } & PageSearch) {
+function WithWhatIsBeside({ page, history, chat, view }: { page: Page } & PageSearch) {
   const wide = useWideScreen();
   const asking = usePageChat(page);
   const chatShows = chat !== undefined && history === undefined;
@@ -110,7 +110,7 @@ function WithWhatIsBeside({ page, history, chat }: { page: Page } & PageSearch) 
       <FindInPage pageId={page.id}>
         <AskClaude value={asking.ask}>
           {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
-          <Writing key={String(page.database)} page={page} />
+          <Writing key={String(page.database)} page={page} view={view} />
         </AskClaude>
       </FindInPage>
     </WithSide>
@@ -124,7 +124,7 @@ interface Copy {
   taken: number;
 }
 
-function Writing({ page }: { page: Page }) {
+function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
   const serverOf = useContext(PageServerContext);
   const queryClient = useQueryClient();
   const [sync, setSync] = useState<PageSync | null>(null);
@@ -214,7 +214,7 @@ function Writing({ page }: { page: Page }) {
         onLeave={() => (page.database ? toNewRow() : text.current?.enter())}
       />
       <RowProperties page={page} />
-      {page.database && <DatabaseRows page={page} mayAdd={!closed} />}
+      {page.database && <DatabaseRows page={page} viewId={view} mayAdd={!closed} />}
       {opened && copy && !page.database && (
         <PageText
           key={copy.taken}

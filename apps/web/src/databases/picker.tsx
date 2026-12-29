@@ -1,0 +1,93 @@
+// One of a few, picked from a menu: the button says what counts now. In the panels of
+// a Property and of a View's filter and sorting.
+
+import { Button } from "@loom/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@loom/ui/components/dropdown-menu";
+import { Check, ChevronDown, Plus } from "lucide-react";
+import type { ReactNode } from "react";
+
+interface Choice<Id> {
+  id: Id;
+  name: string;
+  /** Before its name in the menu. */
+  sign?: ReactNode;
+}
+
+export function Picker<Id extends string | null>({
+  label,
+  now,
+  words,
+  size = "sm",
+  choices,
+  onPick,
+}: {
+  /** What is picked, for a screen reader: "Links to". */
+  label: string;
+  now: Id;
+  /** What the button says, where that isn't the name of the choice. */
+  words?: string | undefined;
+  size?: "sm" | "default";
+  choices: readonly Choice<Id>[];
+  onPick: (id: Id) => void;
+}) {
+  const says = words ?? choices.find(({ id }) => id === now)?.name;
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size={size}
+          aria-label={`${label}: ${says}`}
+          className="min-w-0 shrink"
+        >
+          <span className="truncate">{says}</span>
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-w-72">
+        {choices.map(({ id, name, sign }) => (
+          <DropdownMenuItem key={id} onSelect={() => id !== now && onPick(id)}>
+            {sign}
+            <span className="truncate">{name}</span>
+            {id === now && <Check aria-label="Now" className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** One more of a list: "Add a condition", then of what. */
+export function AddFrom({
+  label,
+  choices,
+  onAdd,
+}: {
+  label: string;
+  choices: readonly Choice<string>[];
+  onAdd: (id: string) => void;
+}) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" className="-ml-1.5 self-start touch:-ml-2.5">
+          <Plus />
+          {label}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-w-72">
+        {choices.map(({ id, name, sign }) => (
+          <DropdownMenuItem key={id} onSelect={() => onAdd(id)}>
+            {sign}
+            <span className="truncate">{name}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

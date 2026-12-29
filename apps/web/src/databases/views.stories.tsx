@@ -1,0 +1,637 @@
+import type { View, ViewCondition } from "@loom/contract";
+import { viewsOf } from "@loom/databases";
+import { expect, waitFor, within } from "storybook/test";
+import {
+  body,
+  dragging,
+  editColumn,
+  gardenJobs,
+  known,
+  nameIn,
+  names,
+  phone,
+  rowTitles,
+  table,
+  value,
+  valueOf,
+} from "../../.storybook/database-story.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
+import preview from "../../.storybook/preview.tsx";
+import {
+  jobs,
+  optionIn,
+  picked,
+  tenRows,
+  tenTasks,
+  type SampleRow,
+  type SampleView,
+} from "./database-samples.ts";
+
+// The Views of a Database: going from one to another, what each asks for and shows,
+// and the rows in the order they are given by hand.
+
+const meta = preview.meta({
+  parameters: { layout: "fullscreen" },
+  decorators: [withKeyboardShortcuts],
+});
+
+const properties = [picked.state, jobs.who, jobs.due, picked.size, jobs.hours];
+const rows: SampleRow[] = tenRows.map(({ page, values }, index) => ({
+  page,
+  values: { ...values, ...tenTasks[index]!.values },
+}));
+
+const small = optionIn(picked.size, "Small").id;
+const isOpen: ViewCondition = { property: picked.state.id, test: "not", value: "done" };
+const isSmall: ViewCondition = { property: picked.size.id, test: "is", value: small };
+const byDue = { property: jobs.due.id, down: false };
+const three: SampleView[] = [
+  { name: "All jobs" },
+  { name: "Still to do", filters: [isOpen], sorts: [byDue] },
+  { name: "Small ones", filters: [isSmall] },
+];
+/** The jobs in the garden in these Views, the first of which shows. */
+const inViews = (
+  views: readonly SampleView[] = three,
+  more: Parameters<typeof gardenJobs>[0] = {},
+) => gardenJobs({ rows, properties, views, ...more });
+
+const viewNow = (loaded: Loaded, name: string): View =>
+  viewsOf(known(loaded).setup).find((each) => each.name === name)!;
+const viewNames = (loaded: Loaded) => viewsOf(known(loaded).setup).map(({ name }) => name);
+const pill = (canvas: Canvas, name: string) => canvas.findByRole("tab", { name });
+const more = (canvas: Canvas, name: string) =>
+  canvas.findByRole("button", { name: `More for the View ${name}` });
+const item = (name: string | RegExp) => body().findByRole("menuitem", { name });
+const panelOf = async (canvas: Canvas, userEvent: UserEvent, name: "Filter" | "Sort") => {
+  await userEvent.click(await canvas.findByRole("button", { name: new RegExp(`^${name}`) }));
+  const panel = await body().findByRole("dialog", { name });
+  await waitFor(() => expect(panel).toBeVisible());
+  return within(panel);
+};
+type UserEvent = Parameters<typeof editColumn>[1] & {
+  keyboard: (keys: string) => Promise<unknown>;
+};
+
+/** The first one opens first; a press on another shows that. */
+export const ThreeViews = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await pill(canvas, "All jobs")).toHaveAttribute("aria-selected", "true");
+    await expect(rowTitles(canvas)).toHaveLength(10);
+    await userEvent.click(await pill(canvas, "Still to do"));
+    await waitFor(async () =>
+      expect(await pill(canvas, "Still to do")).toHaveAttribute("aria-selected", "true"),
+    );
+    // By due day, and the one without any last.
+    await expect(rowTitles(canvas)).toEqual([
+      "Fix the water butt",
+      "Mend the fence",
+      "Order seed potatoes",
+      "Plan the beds",
+      "Lay the new path",
+      "Clean out the greenhouse, and wash the panes inside and out",
+      "Sow broad beans",
+    ]);
+    await expect(canvas.getByRole("button", { name: "Filter 1" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Sort 1" })).toBeVisible();
+  },
+});
+
+/** → goes to the next one, and Alt+→ puts the one that shows one further on. */
+export const ViewsByTheKeyboard = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    (await pill(canvas, "All jobs")).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(async () => expect(await pill(canvas, "Still to do")).toHaveFocus());
+    await expect(await pill(canvas, "Still to do")).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    await waitFor(() =>
+      expect(viewNames(loaded)).toEqual(["All jobs", "Small ones", "Still to do"]),
+    );
+    await waitFor(async () => expect(await pill(canvas, "Still to do")).toHaveFocus());
+    await expect(await pill(canvas, "Still to do")).toHaveAttribute("aria-selected", "true");
+  },
+});
+
+/** A line shows where a dragged View goes. The one that shows goes on showing, also when it was the first. */
+export const ViewDragged = meta.story({
+  ...inViews(),
+  play: async ({ canvas, loaded }) => {
+    const [first, last] = [await pill(canvas, "All jobs"), await pill(canvas, "Small ones")];
+    const drag = dragging(last, first.parentElement!, { x: 3 });
+    await drag.over();
+    await waitFor(() =>
+      expect(first.parentElement!.querySelector(".bg-strong")).toBeInTheDocument(),
+    );
+    drag.drop();
+    await waitFor(() =>
+      expect(viewNames(loaded)).toEqual(["Small ones", "All jobs", "Still to do"]),
+    );
+    await expect(await pill(canvas, "All jobs")).toHaveAttribute("aria-selected", "true");
+  },
+});
+
+/** "+" makes a table with every Property, and goes on to its name. */
+export const ViewAdded = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a View" }));
+    const panel = within(await body().findByRole("dialog", { name: "New View" }));
+    const field = panel.getByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(field).toHaveValue("Table");
+    await expect(
+      canvas.getByRole("tab", { name: "Table", selected: true, hidden: true }),
+    ).toBeInTheDocument();
+  },
+});
+
+/** Its name is typed over the one it came with. */
+export const NewViewNamed = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a View" }));
+    await waitFor(async () =>
+      expect(await body().findByRole("textbox", { name: "Name" })).toHaveFocus(),
+    );
+    await userEvent.keyboard("Heavy work{Enter}");
+    await waitFor(async () => expect(await pill(canvas, "Heavy work")).toHaveFocus());
+    await expect(viewNames(loaded).at(-1)).toBe("Heavy work");
+  },
+});
+
+/** No two Views share a name; the reason stands under it. */
+export const ViewNameThatIsTaken = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await more(canvas, "All jobs"));
+    await userEvent.click(await item("Rename"));
+    const field = await body().findByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.clear(field);
+    await userEvent.type(field, "small ones");
+    await expect(
+      await body().findByText("There is already a View called “Small ones”."),
+    ).toBeVisible();
+    await expect(viewNames(loaded)[0]).toBe("All jobs");
+  },
+});
+
+/** Everything else about a View: its Properties, its name, its place, and Delete. */
+export const MenuOfAView = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await more(canvas, "All jobs"));
+    await waitFor(async () => expect(await item("Properties")).toBeVisible());
+    for (const name of ["Rename", "Move right", "Delete this View"]) {
+      await expect(await item(name)).toBeVisible();
+    }
+    await expect(await item(/^Move left/)).toHaveTextContent("It is the first one.");
+  },
+});
+
+/** The last one can't be deleted, and says why. */
+export const LastView = meta.story({
+  ...inViews([{ name: "All jobs" }]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await more(canvas, "All jobs"));
+    const remove = await item(/^Delete this View/);
+    await waitFor(() => expect(remove).toBeVisible());
+    await expect(remove).toHaveAttribute("aria-disabled", "true");
+    await expect(remove).toHaveTextContent("A Database keeps at least one View.");
+  },
+});
+
+/** Another one shows in its place, and a line offers Undo. */
+export const ViewDeleted = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await pill(canvas, "Still to do"));
+    await userEvent.click(await more(canvas, "Still to do"));
+    await userEvent.click(await item("Delete this View"));
+    const said = await body().findByText("Still to do is deleted.");
+    await waitFor(() => expect(said).toBeVisible());
+    await expect(body().getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect(viewNames(loaded)).toEqual(["All jobs", "Small ones"]);
+    await expect(await pill(canvas, "All jobs")).toHaveAttribute("aria-selected", "true");
+    await waitFor(async () => expect(await pill(canvas, "All jobs")).toHaveFocus());
+  },
+});
+
+/** Two conditions, of which all must be true or any. */
+export const FilterWithTwoConditions = meta.story({
+  ...inViews([{ name: "Small and open", filters: [isOpen, isSmall] }]),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await expect(rowTitles(canvas)).toEqual(["Order seed potatoes"]);
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    await expect(panel.getByRole("button", { name: "How many must be true: all" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "What State must be: is not" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Which State: any under Done" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Which Size: Small" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Close Filter" })).toBeVisible();
+  },
+});
+
+/** Each change counts at once: another condition, "any", another test, and one that goes. */
+export const FilterChanged = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const titles = () =>
+      canvas
+        .getAllByRole("rowheader", { hidden: true })
+        .map((each: HTMLElement) => each.textContent);
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    const add = async (name: string) => {
+      await userEvent.click(panel.getByRole("button", { name: "Add a condition" }));
+      await userEvent.click(await item(name));
+    };
+    await add("Due");
+    await userEvent.click(await panel.findByRole("button", { name: "What Due must be: is today" }));
+    await userEvent.click(await item("is in the next 7 days"));
+    await waitFor(() =>
+      expect(titles()).toEqual(["Mend the fence", "Order seed potatoes", "Sharpen the shears"]),
+    );
+    await add("Size");
+    await userEvent.click(await panel.findByRole("button", { name: "Which Size: Small" }));
+    await userEvent.click(await item("A weekend"));
+    await waitFor(() => expect(titles()).toEqual(["Mend the fence"]));
+    await userEvent.click(panel.getByRole("button", { name: "How many must be true: all" }));
+    await userEvent.click(await item("any"));
+    await waitFor(() => expect(titles()).toHaveLength(4));
+    await userEvent.click(panel.getByRole("button", { name: "Remove the condition on Due" }));
+    await waitFor(() => expect(titles()).toEqual(["Mend the fence", "Lay the new path"]));
+    await waitFor(() => expect(viewNow(loaded, "All jobs").filters).toHaveLength(1));
+  },
+});
+
+/** The rows are there, but none of them fits. */
+export const NoRowFits = meta.story({
+  ...inViews([
+    {
+      name: "Forgotten",
+      filters: [{ property: picked.state.id, test: "is", value: "doing" }, isSmall],
+    },
+  ]),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("No row fits this filter.")).toBeVisible();
+    await expect(canvas.queryByText("No rows yet.")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "New row" })).toBeVisible();
+  },
+});
+
+/** A condition on a Property that was deleted is named and skipped; the others count. */
+export const ConditionOnADeletedProperty = meta.story({
+  ...inViews(
+    [
+      {
+        name: "Small and dry",
+        filters: [{ property: jobs.weather.id, test: "ticked" }, isSmall],
+        sorts: [{ property: jobs.weather.id, down: false }],
+      },
+    ],
+    { properties: [...properties, { ...jobs.weather, deleted: true }] },
+  ),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    await expect(rowTitles(canvas)).toEqual(["Order seed potatoes", "Turn the compost"]);
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    await expect(panel.getByText("Needs dry weather")).toBeVisible();
+    await expect(panel.getByText("was deleted, so this is skipped")).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "Remove what asks for Needs dry weather" }),
+    ).toBeVisible();
+    // It stays in the View, and counts again once its Property is back.
+    await expect(viewNow(loaded, "Small and dry").filters).toHaveLength(2);
+  },
+});
+
+/** By one Property, then by another where that says the same. */
+export const Sorted = meta.story({
+  ...inViews([
+    {
+      name: "By state",
+      sorts: [
+        { property: picked.state.id, down: false },
+        { property: jobs.due.id, down: true },
+      ],
+    },
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await expect(rowTitles(canvas).slice(0, 4)).toEqual([
+      "Lay the new path",
+      "Plan the beds",
+      "Fix the water butt",
+      "Clean out the greenhouse, and wash the panes inside and out",
+    ]);
+    const panel = await panelOf(canvas, userEvent, "Sort");
+    await expect(
+      panel.getByRole("button", { name: "How State sorts: In its own order" }),
+    ).toBeVisible();
+    await expect(panel.getByRole("button", { name: "How Due sorts: Latest first" })).toBeVisible();
+    await expect(panel.getByText("Remove the sorting to put rows in order by hand.")).toBeVisible();
+  },
+});
+
+/** Without a sorting the order is the one by hand, and the panel says so. */
+export const SortingAdded = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await panelOf(canvas, userEvent, "Sort");
+    await expect(panel.getByText("Rows are in the order you gave them.")).toBeVisible();
+    await userEvent.click(panel.getByRole("button", { name: "Sort by" }));
+    await userEvent.click(await item("Hours"));
+    await userEvent.click(
+      await panel.findByRole("button", { name: "How Hours sorts: Smallest first" }),
+    );
+    await userEvent.click(await item("Largest first"));
+    await waitFor(() =>
+      expect(viewNow(loaded, "All jobs").sorts).toEqual([{ property: jobs.hours.id, down: true }]),
+    );
+    await userEvent.click(panel.getByRole("button", { name: "Close Sort" }));
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(rowTitles(canvas)[0]).toBe("Lay the new path");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Sort 1" })).toHaveFocus());
+  },
+});
+
+/** Which Properties a View shows, in which order, and those it doesn't. */
+export const PropertiesOfAView = meta.story({
+  ...inViews([{ name: "All jobs", shown: [picked.state.id, jobs.due.id, jobs.who.id] }]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await more(canvas, "All jobs"));
+    await userEvent.click(await item("Properties"));
+    const panel = within(await body().findByRole("dialog", { name: "Properties" }));
+    const list = (name: string) =>
+      within(panel.getByRole("list", { name }))
+        .getAllByRole("listitem")
+        .map((each: HTMLElement) => each.textContent);
+    await expect(list("In this View")).toEqual(["State", "Due", "Who"]);
+    await expect(list("Not in this View")).toEqual(["Hours", "Size"]);
+    panel.getByRole("button", { name: "Who" }).focus();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    await waitFor(() => expect(list("In this View")).toEqual(["State", "Who", "Due"]));
+    await waitFor(() => expect(panel.getByRole("button", { name: "Who" })).toHaveFocus());
+    await userEvent.click(panel.getByRole("switch", { name: "Show Size" }));
+    await waitFor(() => expect(list("In this View")).toEqual(["State", "Who", "Due", "Size"]));
+    await waitFor(() => expect(panel.getByRole("switch", { name: "Show Size" })).toHaveFocus());
+    await expect(viewNow(loaded, "All jobs").shown).toHaveLength(4);
+  },
+});
+
+/** A press on one leads on to its setup, and back to where it stood in the list. */
+export const FromTheListToAProperty = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await more(canvas, "All jobs"));
+    await userEvent.click(await item("Properties"));
+    const list = within(await body().findByRole("dialog", { name: "Properties" }));
+    await userEvent.click(list.getByRole("button", { name: "Who" }));
+    const setup = within(await body().findByRole("dialog", { name: "Property" }));
+    await waitFor(() => expect(setup.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await userEvent.click(setup.getByRole("button", { name: "Properties" }));
+    await waitFor(async () =>
+      expect(await body().findByRole("button", { name: "Who" })).toHaveFocus(),
+    );
+  },
+});
+
+/** What a column's name leads to: its Property, sorting, its place and its width. */
+export const MenuOfAColumn = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    await userEvent.click(await nameIn(canvas, "Due"));
+    for (const name of ["Edit", "Sort", "Width", "Hide in this View"]) {
+      await waitFor(async () => expect(await item(name)).toBeVisible());
+    }
+    (await item("Sort")).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(async () => expect(await item("Latest first")).toBeVisible());
+    await expect(viewNow(loaded, "All jobs").sorts).toEqual([]);
+  },
+});
+
+/** Alt+← moves a column, "Hide in this View" takes one away, and the next one has the focus. */
+export const ColumnsChanged = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    (await nameIn(canvas, "Due")).focus();
+    await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    const shown = () =>
+      viewNow(loaded, "All jobs").shown.map(
+        (id) => properties.find((property) => property.id === id)!.name,
+      );
+    await waitFor(() => expect(shown()).toEqual(["State", "Due", "Who", "Size", "Hours"]));
+    await waitFor(async () => expect(await nameIn(canvas, "Due")).toHaveFocus());
+    await userEvent.click(await nameIn(canvas, "Size"));
+    await userEvent.click(await item("Hide in this View"));
+    await waitFor(() => expect(shown()).toEqual(["State", "Due", "Who", "Hours"]));
+    await waitFor(async () => expect(await nameIn(canvas, "Hours")).toHaveFocus());
+  },
+});
+
+/** A line shows where a dragged column goes. */
+export const ColumnDragged = meta.story({
+  ...inViews(),
+  play: async ({ canvas }) => {
+    await table(canvas);
+    const [hours, who] = [await nameIn(canvas, "Hours"), await nameIn(canvas, "Who")];
+    await expect(hours).toHaveAttribute("draggable", "true");
+    const drag = dragging(hours, who.parentElement!, { x: 3 });
+    await drag.over();
+    await waitFor(() => expect(who.parentElement!.querySelector(".bg-strong")).toBeInTheDocument());
+    drag.drop();
+    await waitFor(async () =>
+      expect(
+        within(await names(canvas))
+          .getAllByRole("button")
+          .map((each: HTMLElement) => each.textContent),
+      ).toEqual(["Title", "State", "Hours", "Who", "Due", "Size", ""]),
+    );
+  },
+});
+
+/** Columns are as wide as the View says, whatever is in them, and the names go along. */
+export const WidthsOfItsOwn = meta.story({
+  ...inViews([
+    { name: "All jobs", widths: { title: 304, [jobs.who.id]: 80, [picked.size.id]: 240 } },
+  ]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const cells = within(await table(canvas)).getAllByRole("columnheader");
+    const widths = () =>
+      cells.map((each: HTMLElement) => Math.round(each.getBoundingClientRect().width));
+    await waitFor(() => expect([widths()[0], widths()[2], widths()[4]]).toEqual([304, 80, 240]));
+    const who = await nameIn(canvas, "Who");
+    await expect(Math.round(who.parentElement!.getBoundingClientRect().width)).toBe(80);
+    await userEvent.click(who);
+    (await item("Width")).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.click(await item("Medium"));
+    await waitFor(() => expect(widths()[2]).toBe(176));
+    await expect(viewNow(loaded, "All jobs").widths[jobs.who.id]).toBe(176);
+  },
+});
+
+/** The line shows where the dragged row goes, in the one order every View without a sorting has. */
+export const RowDragged = meta.story({
+  ...inViews(),
+  play: async ({ canvas }) => {
+    await table(canvas);
+    const row = (name: string) => canvas.getByRole("rowheader", { name }).closest("tr")!;
+    const drag = dragging(row("Turn the compost"), row("Mend the fence"), { y: 3 });
+    await drag.over();
+    await waitFor(() => expect(row("Mend the fence")).toHaveAttribute("data-line", "start"));
+    drag.drop();
+    await waitFor(() =>
+      expect(rowTitles(canvas).slice(0, 3)).toEqual([
+        "Prune the apple trees",
+        "Turn the compost",
+        "Mend the fence",
+      ]),
+    );
+  },
+});
+
+/** Alt+↓ and "…" do the same, and the focus goes along. */
+export const RowMovedByTheKeyboard = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    canvas.getByRole("link", { name: "Prune the apple trees" }).focus();
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() => expect(rowTitles(canvas)[1]).toBe("Prune the apple trees"));
+    await waitFor(() =>
+      expect(canvas.getByRole("link", { name: "Prune the apple trees" })).toHaveFocus(),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "More for Prune the apple trees" }));
+    await userEvent.click(await item(/^Move up/));
+    await waitFor(() => expect(rowTitles(canvas)[0]).toBe("Prune the apple trees"));
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "More for Prune the apple trees" })).toHaveFocus(),
+    );
+  },
+});
+
+/** A sorted View has no place to put a row by hand; its "…" says why. */
+export const RowInASortedView = meta.story({
+  ...inViews([{ name: "By day", sorts: [byDue] }]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "More for Mend the fence" }));
+    const up = await item(/^Move up/);
+    await waitFor(() => expect(up).toBeVisible());
+    await expect(up).toHaveTextContent("This View is sorted.");
+    await expect(canvas.getByRole("row", { name: /^Mend the fence/ })).toHaveAttribute(
+      "draggable",
+      "false",
+    );
+  },
+});
+
+/** A row that doesn't fit any more stays while the person is at it, and goes once they are at another. */
+export const RowThatStoppedFitting = meta.story({
+  ...inViews(three.slice(1, 2)),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await value(canvas, "State of Mend the fence"));
+    await userEvent.click(await body().findByRole("option", { name: "Done" }));
+    await expect(await value(canvas, "State of Mend the fence")).toHaveTextContent("Done");
+    await waitFor(() =>
+      expect(valueOf(loaded, rows[1]!, picked.state)).toBe(optionIn(picked.state, "Done").id),
+    );
+    await expect(rowTitles(canvas)[1]).toBe("Mend the fence");
+  },
+});
+
+/** The same, once the person is at another row. */
+export const RowLeft = meta.story({
+  ...inViews(three.slice(1, 2)),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "State of Mend the fence"));
+    await userEvent.click(await body().findByRole("option", { name: "Done" }));
+    await expect(await value(canvas, "State of Mend the fence")).toHaveTextContent("Done");
+    await userEvent.click(await value(canvas, "Who of Plan the beds"));
+    await waitFor(() => expect(rowTitles(canvas)).not.toContain("Mend the fence"));
+    // The press landed where it was aimed, though the row over it went.
+    await expect(
+      await canvas.findByRole("textbox", { name: "Who of Plan the beds" }),
+    ).toHaveFocus();
+  },
+});
+
+/** A new row gets what the filter asks for by one exact value, and stays on top while it is filled in. */
+export const NewRowThatFits = meta.story({
+  ...inViews([{ name: "Small ones", filters: [isSmall], sorts: [byDue] }]),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.keyboard("Oil the gate{Enter}");
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Oil the gate" })).toHaveFocus());
+    await expect(rowTitles(canvas)[0]).toBe("Oil the gate");
+    await expect(await value(canvas, "Size of Oil the gate")).toHaveTextContent("Small");
+    await userEvent.click(canvas.getByRole("button", { name: /^Sort/ }));
+    // Without a day it is the last one.
+    await waitFor(() =>
+      expect(canvas.getAllByRole("rowheader", { hidden: true }).at(-1)).toHaveTextContent(
+        "Oil the gate",
+      ),
+    );
+    await userEvent.keyboard("{Escape}");
+  },
+});
+
+/** The bar goes on in a second line, and each row has its "…". */
+export const ViewsOnAPhone = meta.story({
+  ...inViews(),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await pill(canvas, "All jobs")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Filter" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "More for Mend the fence" })).toBeVisible();
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  },
+});
+
+/** The panel is a sheet at the bottom edge, with a Close. */
+export const FilterOnAPhone = meta.story({
+  ...inViews([{ name: "Small and open", filters: [isOpen, isSmall] }]),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    const sheet = await body().findByRole("dialog", { name: "Filter" });
+    await waitFor(() =>
+      expect(window.innerHeight - sheet.getBoundingClientRect().bottom).toBeLessThan(10),
+    );
+    await expect(panel.getByRole("button", { name: "Close Filter" })).toBeVisible();
+  },
+});
+
+/** Under a thumb arrows put the Properties in order, and each leads to its setup. */
+export const PropertiesOnAPhone = meta.story({
+  ...inViews(),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await more(canvas, "All jobs"));
+    await userEvent.click(await item("Properties"));
+    const panel = within(await body().findByRole("dialog", { name: "Properties" }));
+    await userEvent.click(panel.getByRole("button", { name: "Move State down" }));
+    await waitFor(() => expect(panel.getAllByRole("listitem")[0]).toHaveTextContent("Who"));
+  },
+});
+
+/** The names over a table are its Views' alone: with none but the title there is nothing to set up. */
+export const PropertiesOfAnEmptyOne = meta.story({
+  ...gardenJobs({ rows: [], properties: [] }),
+  play: async ({ canvas, userEvent }) => {
+    await names(canvas);
+    await userEvent.click(await more(canvas, "Table"));
+    await userEvent.click(await item("Properties"));
+    const panel = within(await body().findByRole("dialog", { name: "Properties" }));
+    await expect(panel.getByText("Only the title so far.")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Add a Property" })).toBeVisible();
+  },
+});

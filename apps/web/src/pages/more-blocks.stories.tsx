@@ -228,6 +228,9 @@ export const FoundInCode = meta.story({
     await waitFor(() => expect(marked()).toEqual(["Café", "Markt"]));
     await userEvent.click(pre);
     await expect(marked()).toEqual([]);
+    // Found again, for the picture.
+    showPassage(step.page(page.id), "CAFE markt");
+    await waitFor(() => expect(marked()).toEqual(["Café", "Markt"]));
   },
 });
 

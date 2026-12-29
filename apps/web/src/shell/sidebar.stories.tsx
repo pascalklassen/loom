@@ -523,7 +523,7 @@ export const AddingAFavourite = meta.story({
 
 /** The server refuses one while another window adds its own: that one stays. */
 export const AFavouriteRefused = meta.story({
-  ...appAt(at(ids.idle)),
+  ...appAt("/projects/loom"),
   beforeEach: seeded((queryClient) =>
     queryClient.setMutationDefaults(orpc.settings.setFavourite.mutationKey(), {
       mutationFn: async (input: FavouriteInput) => {
@@ -539,7 +539,7 @@ export const AFavouriteRefused = meta.story({
     await userEvent.click(favourite(canvas));
     const toast = await screen.findByText("Couldn't change the favourites: The database is locked");
     await waitFor(() => expect(toast).toBeVisible());
-    await expect(sent.mock.calls).toEqual([[{ key: step.workspace(ids.idle), is: true }]]);
+    await expect(sent.mock.calls).toEqual([[{ key: step.project("loom"), is: true }]]);
     await expect(names(within(nav.getByRole("list", { name: "Favourites" })))).toEqual([
       "loom-docs",
     ]);

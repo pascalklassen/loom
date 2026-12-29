@@ -137,9 +137,10 @@ export function TranscriptList({
     virtualizer.scrollToIndex(order.indexOf(rowId), { align: "center" });
     // Once the rows around it are measured and it has its place.
     return afterFrames(3, () => {
-      const row = scrollRef.current?.querySelector(`[data-row="${CSS.escape(rowId)}"]`);
+      const scroller = scrollRef.current;
+      const row = scroller?.querySelector(`[data-row="${CSS.escape(rowId)}"]`);
       unmark.current?.();
-      unmark.current = row ? markPassage(row, asked) : null;
+      unmark.current = scroller && row ? markPassage(row, asked, scroller) : null;
       passageShown();
     });
     // The virtualizer is the same object for good.

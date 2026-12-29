@@ -12,6 +12,7 @@ import { sessionsQuery } from "../chats/sessions-query.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import {
+  code,
   docOf,
   line,
   longText,
@@ -491,6 +492,34 @@ export const InThePageThatIsOpen = meta.story({
     await waitFor(() => expect(inSight(passage)).toBe(true));
     await userEvent.click(passage);
     await expect(marked()).toEqual([]);
+  },
+});
+
+/** What Loom draws beside the text, such as the language of code, is no match; what the code says is. */
+export const NotInLoomsOwnWords = meta.story({
+  ...appAt(`/pages/${weeks.id}`),
+  beforeEach: ({ loaded }) => {
+    const says = "# Python 3 waters the beds";
+    searchOf(loaded).texts.set(textKeys.page(weeks.id), says);
+    (loaded.pageServers as SamplePageServers).put(
+      weeks.id,
+      new SamplePageServer(
+        weeks.title,
+        docOf(code("python", "water(beds)"), ...longText.content!, code(null, says)),
+      ),
+    );
+  },
+  play: async ({ canvas }) => {
+    const passage = await canvas.findByText(/waters the beds/);
+    await expect(inSight(passage)).toBe(false);
+    const box = await openSearch();
+    await userEvent.keyboard("python");
+    await lines(box);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(marked()).toEqual(["Python"]));
+    const [mark] = [...CSS.highlights.get("found")!] as Range[];
+    await expect(passage).toContainElement(mark!.startContainer.parentElement);
+    await waitFor(() => expect(inSight(passage)).toBe(true));
   },
 });
 

@@ -4,6 +4,7 @@
 import { searchWords } from "@loom/contract";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
+import { pageScroller } from "../pages/page-find.tsx";
 import { markPassage } from "./found-marks.ts";
 
 interface PassageToShow {
@@ -29,7 +30,7 @@ export function passageShown(): void {
   usePassageToShow.setState({ asked: null });
 }
 
-/** Shows the passage asked for in what `root` finds, once `ready`. */
+/** Shows the passage asked for in the Page's text, which `root` finds, once `ready`. */
 export function useShownPassage(key: string, ready: boolean, root: () => Element | null): void {
   const words = usePassageAsked(key);
   const unmark = useRef<(() => void) | null>(null);
@@ -37,7 +38,7 @@ export function useShownPassage(key: string, ready: boolean, root: () => Element
     const element = ready && words ? root() : null;
     if (!element || !words) return;
     unmark.current?.();
-    unmark.current = markPassage(element, words);
+    unmark.current = markPassage(element, words, pageScroller(element));
     passageShown();
   }, [ready, words, root]);
   useEffect(() => () => unmark.current?.(), []);

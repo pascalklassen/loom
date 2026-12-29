@@ -32,6 +32,10 @@ export function FindInPage({ pageId, children }: { pageId: string; children: Rea
   );
 }
 
+/** What scrolls a Page: with something beside it, it does by itself (`with-side.tsx`). */
+export const pageScroller = (within: Element): HTMLElement =>
+  within.closest<HTMLElement>("[data-page-column], main")!;
+
 function pageToFind(page: HTMLElement): TextToFind {
   const drawn = () => {
     const title = page.querySelector("[data-title-copy]");
@@ -40,8 +44,6 @@ function pageToFind(page: HTMLElement): TextToFind {
     return [...(name?.text ? [name] : []), ...(text ? drawnBlocks(text) : [])];
   };
   let shown = drawn();
-  // With something beside the Page it scrolls by itself (`with-side.tsx`).
-  const scroller = () => page.closest<HTMLElement>("[data-page-column], main")!;
   return {
     passages: () => {
       shown = drawn();
@@ -49,7 +51,7 @@ function pageToFind(page: HTMLElement): TextToFind {
     },
     drawn: (passage) => shown[passage] ?? null,
     firstInSight: () => {
-      const { top } = scroller().getBoundingClientRect();
+      const { top } = pageScroller(page).getBoundingClientRect();
       const first = shown.findIndex(
         ({ nodes }) => nodes[0]!.node.parentElement!.getBoundingClientRect().bottom > top,
       );
@@ -57,7 +59,7 @@ function pageToFind(page: HTMLElement): TextToFind {
     },
     goTo: () => {},
     get scroller() {
-      return scroller();
+      return pageScroller(page);
     },
     watch: (changed) => {
       const observer = new MutationObserver(changed);

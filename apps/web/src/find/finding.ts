@@ -4,7 +4,7 @@
 // which an editor or React keeps, stay as they are.
 
 import { marksIn, matchesIn, wordsToFind, type FoldedText } from "@loom/contract";
-import { rangeOf, type DrawnText } from "./drawn-text.ts";
+import { bringIntoSight, rangeOf, type DrawnText } from "./drawn-text.ts";
 
 /** A text to find in: its passages in order, whether they are drawn or not. */
 export interface TextToFind {
@@ -35,9 +35,6 @@ interface Match {
   /** Which of its passage's matches it is. */
   nth: number;
 }
-
-/** Room above and below a match, so that it is clear of the bar and the edges. */
-const margin = { top: 72, bottom: 32 };
 
 export class Finding {
   readonly #text: TextToFind;
@@ -175,39 +172,4 @@ function highlight(name: string, priority: number): Highlight {
   made.priority = priority;
   CSS.highlights.set(name, made);
   return made;
-}
-
-/** Scrolls a match to the middle, unless it is in sight. Returns whether it had to. */
-function bringIntoSight(range: Range, scroller: HTMLElement): boolean {
-  // What scrolls by itself on the way, such as a long line of code or a plan.
-  let element = range.startContainer.parentElement;
-  let moved = false;
-  for (; element && element !== scroller; element = element.parentElement) {
-    const [inside, box] = [range.getBoundingClientRect(), element.getBoundingClientRect()];
-    if (
-      element.scrollWidth > element.clientWidth &&
-      (inside.left < box.left || inside.right > box.right)
-    ) {
-      element.scrollLeft += inside.left - box.left - box.width / 2;
-    }
-    if (
-      element.scrollHeight > element.clientHeight &&
-      (inside.top < box.top || inside.bottom > box.bottom) &&
-      /auto|scroll/.test(getComputedStyle(element).overflowY)
-    ) {
-      const before = element.scrollTop;
-      element.scrollTop += (inside.top + inside.bottom - box.top - box.bottom) / 2;
-      moved ||= element.scrollTop !== before;
-    }
-  }
-  // What stands beside it, such as an open question, needs no more.
-  if (!element) return moved;
-  const match = range.getBoundingClientRect();
-  const view = scroller.getBoundingClientRect();
-  if (match.top >= view.top + margin.top && match.bottom <= view.bottom - margin.bottom) {
-    return moved;
-  }
-  const before = scroller.scrollTop;
-  scroller.scrollTop += (match.top + match.bottom) / 2 - (view.top + view.bottom) / 2;
-  return moved || scroller.scrollTop !== before;
 }

@@ -295,10 +295,16 @@ message box, in `text-chat` (15 px at 1.6).
   to its diff, its command and output, or its plan; a link in it stays one.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
   "Read Landing", and a picture or a file in it first: "Looked at gauge.jpg in
-  Landing". A search says how many there are, "nothing found" included, and
-  folds open to its words in full and to the Pages Claude was given. One that
-  changes Pages ("Made", "Edited", "Moved", "Deleted") folds open to what it
+  Landing". One of a message stands alone: "Looked at gauge.jpg". A search says how
+  many there are, "nothing found" included, and folds open to its words in full and
+  to the Pages Claude was given. One that changes Pages ("Made", "Edited", "Moved", "Deleted") folds open to what it
   changed; of several it says "5 Pages", with a row for each behind it.
+- What went with a message stands over its words (`MessageAttachments`): pictures
+  side by side, small, large at a click, then a line for each file with its size.
+  One that is gone says so, as in a Page.
+- On the message box each is a chip, with how far it is once that takes over a
+  second. A message sent too early says "Sends once Loom has survey.pdf." and then
+  goes by itself, unless the person writes on.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
   icon before it and opens it in Loom.
 - A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
@@ -425,8 +431,10 @@ no Save button and nothing that says "saved".
 - When marked, they get a line in ink around them instead of the fill. "…" in
   their corner opens their menu under touch and from the keyboard.
 - What is pasted keeps its shape and takes the Page's look. A Page never shows
-  what lies on another website: a picture in what is pasted is a link to it
-  (`pasted-html.ts`).
+  what lies on another website: Loom gets its own copy of a picture in what is
+  pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
+  and a link to it if there is none. What is copied out of Loom, a picture in a
+  cell, a quote or a callout, and one in Markdown stay links.
 - A Page without a text offers "Make it a Database" under its first line, until
   something is written.
 - A menu gives the caret back where it was.

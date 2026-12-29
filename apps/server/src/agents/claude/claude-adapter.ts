@@ -278,7 +278,7 @@ class ClaudeSession implements AgentSession {
   readonly #toolSet: ToolSet;
   /** Whether Loom sees to it that a website is asked about; it is Claude Code's to do otherwise. */
   readonly #asksOfWebsites: boolean;
-  /** Loom's own tools, which run without asking. */
+  /** Loom's own tools, and reading its copies of a message's files: neither asks. */
   readonly #allowed: readonly string[];
   /** What the CLI was last told is off limits, as JSON. */
   #closedOff: string;

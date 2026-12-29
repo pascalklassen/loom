@@ -427,6 +427,63 @@ test("Undo gives a value back to rows that were away when it was deleted, and na
   expect(holds(raft)).toEqual({ Wood: "Ash", State: "Drying" });
 });
 
+test("Undo of the Database alone leaves what Claude wrote in its rows, which have an Undo of their own", async () => {
+  const { chat, database, rows, holds, call } = await yard("Rudder", [
+    { title: "Skiff", values: { Wood: "Oak", Shop: "example.com" } },
+    { title: "Punt", values: { Wood: "Oak" } },
+  ]);
+  const [skiff, punt] = rows as [Page, Page];
+  const { turn } = await turnOf(
+    chat,
+    ["read", { page: skiff.id }],
+    [
+      "edit",
+      {
+        edits: [
+          {
+            page: skiff.id,
+            title: "Long skiff",
+            passages: [{ new: "Tar it twice." }],
+            values: { Shop: "example.com/tar" },
+          },
+        ],
+      },
+    ],
+    [...call({ change: [{ property: "Wood", choices: [{ choice: "Oak", delete: true }] }] })],
+  );
+  const titles = async () => rowsIn(await pages(), database).map(({ title }) => title);
+  const shown = (words: string, wood: object) =>
+    vi.waitFor(async () => {
+      expect(await titles()).toEqual([words, "Punt"]);
+      expect(holds(skiff)).toMatchObject(wood);
+    });
+
+  // Of Punt the turn changed nothing else, so it is undone with the Database.
+  const undone = await undo(chat, turn, false, [database.id]);
+  expect(undone.map(({ title, left }) => [title, left])).toEqual([
+    ["Boats", []],
+    ["Punt", []],
+  ]);
+  await shown("Long skiff", { Wood: "Oak", Shop: "https://example.com/tar" });
+  expect(holds(punt)).toMatchObject({ Wood: "Oak" });
+  expect((await did(chat, "read", { page: skiff.id })).text).toContain("Tar it twice.");
+
+  const [alone] = await undo(chat, turn, false, [skiff.id]);
+  expect(alone!.left).toEqual([]);
+  await shown("Skiff", { Wood: "Oak", Shop: "https://example.com/" });
+  expect((await did(chat, "read", { page: skiff.id })).text).not.toContain("Tar it twice.");
+
+  // Each is done again by itself too.
+  await undo(chat, turn, true, [skiff.id]);
+  await shown("Long skiff", { Wood: "Oak", Shop: "https://example.com/tar" });
+  await undo(chat, turn, true, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).not.toHaveProperty("Wood"));
+  expect(holds(punt)).not.toHaveProperty("Wood");
+  expect(await titles()).toEqual(["Long skiff", "Punt"]);
+  await undo(chat, turn);
+  await shown("Skiff", { Wood: "Oak", Shop: "https://example.com/" });
+});
+
 test("Undo leaves a new value that the person picked since, and names it", async () => {
   const { chat, rows, values, holds, person, property, call } = await yard("Oar", [
     { title: "Skiff" },

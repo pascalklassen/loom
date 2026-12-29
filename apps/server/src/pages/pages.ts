@@ -246,6 +246,8 @@ export interface ChangedInTurn {
   made: boolean;
   /** Whether it changed how a Database is set up. */
   setUp: boolean;
+  /** Whether each of its changes only followed from one to its Database's setup. */
+  settled: boolean;
   /** When its first change was. */
   at: number;
 }
@@ -622,26 +624,22 @@ export class Pages {
   /** The Pages a Session changed in a turn, but for those it only deleted, in its order. */
   changedInTurn(sessionId: string, turn: string): ChangedInTurn[] {
     return this.#db
-      .all<{ page_id: string; at: number; made: number; set_up: number }>(
+      .all<{ page_id: string; at: number; made: number; set_up: number; settled: number }>(
         `SELECT page_id, min(at) AS at, max(edit ->> 'type' = 'made') AS made,
-           max(edit ->> 'type' = 'setup') AS set_up FROM page_changes
+           max(edit ->> 'type' = 'setup') AS set_up,
+           min(edit ->> 'type' = 'value' AND edit ->> 'settled' IS NOT NULL) AS settled
+         FROM page_changes
          WHERE turn = ? AND author = 'session' AND author_id = ? GROUP BY page_id ORDER BY min(id)`,
         turn,
         sessionId,
       )
-      .map(({ page_id: pageId, at, made, set_up: setUp }) => ({
+      .map(({ page_id: pageId, at, made, set_up: setUp, settled: follows }) => ({
         pageId,
         at,
         made: made === 1,
         setUp: setUp === 1,
+        settled: follows === 1,
       }));
-  }
-
-  /** The Pages that have a change of a turn. */
-  changedBy(turn: string): string[] {
-    return this.#db
-      .all<{ page_id: string }>("SELECT DISTINCT page_id FROM page_changes WHERE turn = ?", turn)
-      .map(({ page_id }) => page_id);
   }
 
   /** The id of a Page's newest change. */

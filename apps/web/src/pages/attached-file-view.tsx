@@ -6,12 +6,13 @@ import { sizeInWords, type FileAttrs } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { CloudOff, FileText, FileX, Paperclip } from "lucide-react";
-import { use, useEffect, useState } from "react";
+import { use } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { notText } from "../find/drawn-text.ts";
 import { AttachmentCorner } from "./attachment-corner.tsx";
 import { tryAgain, type SendingTrouble } from "../attachments/sending.ts";
+import { useTakesLong } from "../attachments/takes-long.ts";
 import { failedWords, missingWords, unsentWords } from "./attachment-words.ts";
 import { useAttachedBlock } from "./use-attached-block.ts";
 
@@ -100,20 +101,6 @@ export function NotSent({
       </Button>
     </div>
   );
-}
-
-/** Whether this has gone on for more than a second, as long as `SendingLine` waits (page.css). */
-export function useTakesLong(goesOn: boolean): boolean {
-  const [isLong, setIsLong] = useState(false);
-  useEffect(() => {
-    if (!goesOn) return;
-    const timer = setTimeout(() => setIsLong(true), 1000);
-    return () => {
-      clearTimeout(timer);
-      setIsLong(false);
-    };
-  }, [goesOn]);
-  return goesOn && isLong;
 }
 
 /** How much of it has arrived. It shows only when that takes a while. */

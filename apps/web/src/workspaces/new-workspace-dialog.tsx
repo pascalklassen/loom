@@ -59,7 +59,8 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AgentChoice } from "../chats/agent-choice.tsx";
-import { AttachFiles, ChipList, OpensOthers } from "../chats/composer.tsx";
+import { OpensOthers } from "../chats/composer.tsx";
+import { AttachFiles, ChipList } from "../chats/message-chips.tsx";
 import {
   firstChatKey,
   isWritten,

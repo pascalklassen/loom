@@ -3,6 +3,7 @@
 // tools (agents/fake/scenarios.ts), so a test asks for exactly what a model
 // might, and sees what it would get.
 
+import { setTimeout as sleep } from "node:timers/promises";
 import type {
   LoomToolName,
   PermissionMode,
@@ -46,6 +47,48 @@ export class AgentChat {
     const chat = new AgentChat(loom, id);
     await chat.#turn();
     return chat;
+  }
+
+  /** The first chat of a Workspace, once its first turn is done. */
+  static async inWorkspace(loom: WsClient, workspaceId: string): Promise<AgentChat> {
+    for (;;) {
+      for await (const event of await loom.client.workspace.subscribe({ workspaceId })) {
+        const [session] = event.type === "snapshot" ? event.data.sessions : [];
+        if (session) return AgentChat.of(loom, session);
+        break;
+      }
+      await sleep(50);
+    }
+  }
+
+  get id(): string {
+    return this.#id;
+  }
+
+  /**
+   * Sends a message whose turn stops halfway to ask the person, with a line that
+   * says "shell …". Answers with how to let it go on to its end.
+   */
+  async upToAsking(text: string): Promise<() => Promise<TranscriptEvent[]>> {
+    const { session } = this.#loom.client;
+    const sessionId = this.#id;
+    await session.send({ sessionId, text });
+    for await (const event of await session.subscribe({ sessionId })) {
+      let entries: TranscriptEntry[] = [];
+      if (event.type === "snapshot") entries = event.data.entries;
+      else if (event.data.type === "entry") entries = [event.data.entry];
+      const asked = entries.find(
+        ({ seq, event: { type } }) => seq > this.#heard && type === "waiting",
+      );
+      if (asked?.event.type !== "waiting") continue;
+      const waitingId = asked.event.waitingPoint.id;
+      return async () => {
+        const answer = { kind: "option", optionId: "allow" } as const;
+        await session.answer({ sessionId, waitingId, answer, client: "browser" });
+        return this.#turn();
+      };
+    }
+    throw new Error("The chat's stream ended before it asked");
   }
 
   /** Sends a message and answers with what happened in its turn, once it has ended. */

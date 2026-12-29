@@ -16,7 +16,7 @@ import {
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { attachmentsDir } from "./attachments/attachment-files.ts";
-import { pageHolder } from "./attachments/attachment-holders.ts";
+import { chatHolder, pageHolder } from "./attachments/attachment-holders.ts";
 import { attachmentRoutes } from "./attachments/attachment-route.ts";
 import { Attachments } from "./attachments/attachments.ts";
 import { sharedAttachmentsDir } from "./backups/backup-attachments.ts";
@@ -53,6 +53,7 @@ import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
+import { KnownPages } from "./tools/known-pages.ts";
 import { loomTools } from "./tools/loom-tools.ts";
 import { Trash } from "./trash/trash.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
@@ -308,7 +309,7 @@ async function startLoom(
     db: stores.db,
     dir: join(options.dataDir, attachmentsDir),
     now,
-    holders: [pageHolder(stores.db)],
+    holders: [pageHolder(stores.db), chatHolder(stores.db)],
     backups: () => backups.attachmentCopies,
   });
   const backups = await Backups.open({
@@ -336,6 +337,7 @@ async function startLoom(
   const agent = createAgentAdapter(options.agent ?? "claude", () =>
     ownFiles(options.dataDir, backups.folder),
   );
+  const known = new KnownPages();
   const sessions = new Sessions({
     db: stores.db,
     projects,
@@ -347,6 +349,10 @@ async function startLoom(
         workspaces: () => workspaces.list(),
         pages,
         search,
+        trash,
+        known,
+        turn: (id) => sessions.turnOf(id),
+        wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
     now,
   });

@@ -3,10 +3,12 @@
 
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { attachmentUrl, maxAttachmentBytes } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { AgentChat } from "../testing/fake-agent.ts";
+import { makeRepo } from "../testing/git-repo.ts";
 import { change, file, idOf, picture, send, sendPart } from "../testing/send-attachment.ts";
 import { rawRequest, spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
@@ -292,6 +294,36 @@ test("one stays for as long as a Page, a Version, the Trash or a change of the l
   expect(await stateOf(window, overnight.id)).toBe("here");
   await client.trash.restore({ id: inTrash.pageId });
   expect(await stateOf(window, inTrash.id)).toBe("here");
+});
+
+test("one that a chat shows, as what Claude changed, stays as long as the chat does", async () => {
+  const [server, window] = await start(day(10, 1));
+  const { client } = window;
+  const path = await makeRepo("garden");
+  undo.push(() => rmSync(dirname(path), { recursive: true, force: true }));
+  const { id: projectId } = await client.project.add({ path, name: "Garden" });
+  const { id: pageId } = await client.page.create({ projectId, workspaceId: null, parentId: null });
+  const [shown, read] = [await send(server, window, "beans"), await send(server, window, "peas")];
+  await change(window, pageId, [picture(shown, "beans.png"), picture(read, "peas.png")]);
+  const chat = await AgentChat.start(window, projectId);
+  const { text } = await chat.calls("read", { page: pageId });
+  const line = /^!.*beans\.png.*$/m.exec(text)![0];
+  const passages = [{ old: line, new: "" }];
+  expect(await chat.calls("edit", { edits: [{ page: pageId, passages }] })).toMatchObject({
+    isError: false,
+  });
+  await client.page.remove({ pageId });
+  await client.trash.deleteForGood({ ids: [pageId] });
+
+  // What it only read is gone with the Page.
+  await server.setClock(day(12, 1));
+  expect(kept()).toEqual([shown]);
+  await client.project.remove({ id: projectId });
+  await server.setClock(day(12, 2));
+  expect(kept()).toEqual([shown]);
+  await client.trash.deleteForGood({ ids: [projectId] });
+  await server.setClock(day(12, 3));
+  expect(kept()).toEqual([]);
 });
 
 /** Changes the server's database while it runs, as no one should. */

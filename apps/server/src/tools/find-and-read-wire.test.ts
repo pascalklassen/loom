@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { loomToolInputs, type LoomToolName, type Page } from "@loom/contract";
+import { loomToolInputs, pageIdFrom, type LoomToolName, type Page } from "@loom/contract";
 import { pageSchema } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
@@ -143,16 +143,7 @@ test("a chat and a Workspace of one Project see the same Pages, and which Worksp
   const notes = await writtenPage(loom, { projectId, workspaceId: made.id }, "Tail notes");
   const both = [plan.id, notes.id].toSorted();
 
-  const session = await vi.waitFor(async () => {
-    for await (const event of await client.workspace.subscribe({ workspaceId: made.id })) {
-      if (event.type !== "snapshot") continue;
-      expect(event.data.workspace).toMatchObject({ state: "open" });
-      expect(event.data.sessions).toHaveLength(1);
-      return event.data.sessions[0]!;
-    }
-    throw new Error("The stream ended");
-  }, 10_000);
-  const inWorkspace = await AgentChat.of(loom, session);
+  const inWorkspace = await AgentChat.inWorkspace(loom, made.id);
   expect(ids((await inWorkspace.calls("find", { words: "tail" })).pages)).toEqual(both);
   expect((await inWorkspace.calls("read", { page: plan.id })).isError).toBe(false);
 
@@ -190,6 +181,13 @@ const table = (...rows: Block[][]): Block => ({
 
 test("Read gives every kind of block as Markdown", async () => {
   const projectId = await project("Blocks");
+  const photo = {
+    id: "a".repeat(64),
+    name: "beans.jpg",
+    size: 1_240_000,
+    width: 1600,
+    height: 1200,
+  };
   const blocks: Block[] = [
     { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Beds" }] },
     line("First line"),
@@ -235,6 +233,12 @@ test("Read gives every kind of block as Markdown", async () => {
       [cell("Squash")],
     ),
     table([cell("No headings", { colspan: 2 })], [cell("a"), cell("")]),
+    {
+      type: "picture",
+      attrs: { ...photo, shown: "medium", caption: "The beans [along the fence]" },
+    },
+    { type: "picture", attrs: { ...photo, name: "IMG 4711.jpg" } },
+    { type: "file", attrs: { id: "b".repeat(64), name: "Seed order.pdf", size: 348_000 } },
   ];
   // A new kind belongs in here, or an agent may never see it.
   const written = JSON.stringify({ type: "doc", content: blocks });
@@ -288,6 +292,12 @@ See [the seeds](https://example.com/seeds_\\(old\\)).
 | --- | --- |
 | No headings |  |
 | a |  |
+
+![The beans \\[along the fence\\]](/attachments/${"a".repeat(64)}/beans.jpg "1600×1200, medium, 1240000 bytes")
+
+![IMG 4711.jpg](/attachments/${"a".repeat(64)}/IMG%204711.jpg "1600×1200, full, 1240000 bytes")
+
+[Seed order.pdf](/attachments/${"b".repeat(64)}/Seed%20order.pdf "348000 bytes")
 `,
   );
   const empty = await writtenPage(loom, { projectId, parentId: page.id }, "");
@@ -343,6 +353,14 @@ test("what a Page says is marked as content, and can't end the mark", async () =
     expect(after).not.toContain("delete everything");
   }
 });
+
+/** Every Page there is. */
+async function everyPage(): Promise<Page[]> {
+  for await (const { type, data } of await loom.client.page.list()) {
+    if (type === "snapshot") return data;
+  }
+  throw new Error("The stream ended");
+}
 
 describe("a Session sees nothing of another Project", () => {
   let mine: Page;
@@ -445,7 +463,45 @@ describe("a Session sees nothing of another Project", () => {
           .map((page) => ({ page })),
       part: () => [1, 2, 99].map((part) => ({ page: hidden.page, part })),
     },
+    create: {
+      pages: () =>
+        [...elsewhere(), "Vault", "Cellar door", `/workspaces/${hidden.workspace}`].map((into) => ({
+          pages: [{ title: "Mine alone" }, { title: "Mine alone", in: into }],
+        })),
+    },
+    edit: {
+      edits: () =>
+        elsewhere()
+          .map((page): Record<string, unknown> => ({ page, title: "Mine" }))
+          .concat(
+            [
+              { icon: "🔓" },
+              { passages: [{ new: "Mine" }] },
+              { passages: [{ old: "Sugar", new: "Mine" }] },
+            ].map((change) => ({ page: hidden.page, ...change })),
+          )
+          .map((edit) => ({ edits: [{ page: mine.id, title: "Mine" }, edit] })),
+    },
+    move: {
+      moves: () =>
+        [
+          ...elsewhere().map((page) => ({ page, in: "project" })),
+          ...elsewhere().map((into) => ({ page: mine.id, in: into })),
+          ...Object.values(hidden).flatMap((beside) => [
+            { page: mine.id, before: beside },
+            { page: mine.id, after: beside },
+          ]),
+        ].map((move) => ({ moves: [move] })),
+    },
+    delete: {
+      pages: () => elsewhere().map((page) => ({ pages: [mine.id, page] })),
+    },
   };
+  /** Every way to say something hidden, but for those that lead to its own Page. */
+  const elsewhere = () =>
+    Object.values(hidden)
+      .flatMap(ways)
+      .filter((address) => pageIdFrom(address) !== mine.id);
 
   test.each(
     Object.entries(attempts).flatMap(([tool, by]) =>
@@ -454,12 +510,14 @@ describe("a Session sees nothing of another Project", () => {
   )(
     "by %s's “%s”",
     async (tool, _argument, tries) => {
+      const before = await everyPage();
       for (const input of tries()) {
         const answered = await chat.calls(tool, input);
         const said = JSON.stringify(answered);
         expect(`${JSON.stringify(input)}: ${secret.exec(said)?.[0]}`).toMatch(/: undefined$/);
         for (const { id } of answered.pages ?? []) expect(id).toBe(mine.id);
       }
+      expect(await everyPage()).toEqual(before);
     },
     60_000,
   );

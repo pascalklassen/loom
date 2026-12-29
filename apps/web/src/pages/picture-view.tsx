@@ -68,25 +68,24 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
                   {picture()}
                 </button>
               </DialogTrigger>
-              <DialogContent
-                showCloseButton={false}
-                className="w-fit max-w-[calc(100vw-1rem)] sm:max-w-[calc(100vw-2rem)]"
-              >
+              <DialogContent variant="picture" showCloseButton={false}>
                 <DialogTitle className="sr-only">{name}</DialogTitle>
-                {picture("picture-large")}
-                <DialogDescription className={caption ? "" : "sr-only"}>
+                <div className="relative w-fit">
+                  {picture("picture-large")}
+                  <DialogClose asChild>
+                    <Button
+                      variant="on-picture"
+                      size="icon-sm"
+                      aria-label="Close"
+                      className="absolute top-1 right-1 touch:top-0 touch:right-0"
+                    >
+                      <X />
+                    </Button>
+                  </DialogClose>
+                </div>
+                <DialogDescription className={caption ? "max-sm:mx-2 max-sm:mb-2" : "sr-only"}>
                   {caption || "The picture, large"}
                 </DialogDescription>
-                <DialogClose asChild>
-                  <Button
-                    variant="on-picture"
-                    size="icon-sm"
-                    aria-label="Close"
-                    className="absolute top-5 right-5 touch:top-4 touch:right-4"
-                  >
-                    <X />
-                  </Button>
-                </DialogClose>
               </DialogContent>
             </Dialog>
             {state === "sending" && <SendingLine name={name} share={share} />}
@@ -125,12 +124,14 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
             if (at !== undefined) grip(editor.view, { at, by: "caption" });
           }}
           onChange={(words) => changeBlock({ editor, getPos }, "caption", words)}
-          onDone={(goesOn) => {
+          onDone={(by) => {
             const { view } = editor;
             if (view.isDestroyed) return;
             if (grippedIn(view.state)?.by === "caption") grip(view, null);
             const at = getPos();
-            if (goesOn && at !== undefined) goBelow(editor, at);
+            if (by === "Enter" && at !== undefined) goBelow(editor, at);
+            // The caret is where it was before.
+            if (by === "Escape") view.focus();
           }}
         />
       </figure>
@@ -191,6 +192,9 @@ function Edges({
   ));
 }
 
+/** How a caption's field is left: by one of these keys, or because something else is clicked. */
+type LeftBy = "Enter" | "Escape" | "blur";
+
 /** The line under it: text until it is clicked, then a field. Without words it shows only while it is written. */
 function Caption({
   caption,
@@ -205,8 +209,7 @@ function Caption({
   writing: boolean;
   onWrite: () => void;
   onChange: (words: string) => void;
-  /** It is left; with `goesOn` by a key that leads on into the text. */
-  onDone: (goesOn: boolean) => void;
+  onDone: (by: LeftBy) => void;
 }) {
   if (editable && writing) {
     return (
@@ -236,7 +239,7 @@ function CaptionField({
 }: {
   caption: string;
   onChange: (words: string) => void;
-  onDone: (goesOn: boolean) => void;
+  onDone: (by: LeftBy) => void;
 }) {
   const [words, setWords] = useState(caption);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -277,7 +280,7 @@ function CaptionField({
       }}
       onBlur={() => {
         keep();
-        onDone(false);
+        onDone("blur");
       }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
@@ -285,7 +288,7 @@ function CaptionField({
         event.preventDefault();
         event.stopPropagation();
         keep();
-        onDone(true);
+        onDone(event.key);
       }}
     />
   );

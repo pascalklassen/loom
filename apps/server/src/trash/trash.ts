@@ -12,6 +12,7 @@ import { authorOf, type AuthorColumns } from "../pages/author-columns.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
 import type { Projects } from "../projects/projects.ts";
 import type { Workspaces } from "../workspaces/workspaces.ts";
+import type { Deletion } from "./trash-table.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
 export class TrashError extends Error {
@@ -66,8 +67,14 @@ export class Trash {
   }
 
   removePage(pageId: string, by: PageAuthor): void {
-    const tell = this.#options.pages.remove(pageId, { by, at: this.#options.now() });
-    this.#added(pageId);
+    this.removePages([pageId], { by });
+  }
+
+  /** Deletes several Pages, all or none. One inside another of them goes along with that. */
+  removePages(pageIds: readonly string[], deletion: Omit<Deletion, "at">): void {
+    const { pages, now } = this.#options;
+    const { entries, tell } = pages.remove(pageIds, { ...deletion, at: now() });
+    for (const id of entries) this.#added(id);
     tell();
   }
 

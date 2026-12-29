@@ -385,8 +385,11 @@
   opacity: 0;
   pointer-events: none;
 }
+/* In the middle of the line, as its sign and size are, also when a long name wraps. */
 .page-text .attached-file .attachment-corner {
-  top: calc(1.25rem - 0.875rem);
+  inset-block: 0;
+  height: fit-content;
+  margin-block: auto;
 }
 @variant touch {
   .page-text .attachment-corner:not(:has(:focus-visible, [data-state="open"])) {
@@ -453,13 +456,13 @@
   box-shadow: 0 0 0 0.125rem var(--chosen);
 }
 
-/* A fill would lie behind a picture, so a line goes around it, and around a file's own fill. */
+/* A fill would lie behind a picture, so a line in ink goes around it, and around a file's own fill. */
 .page-text :is(.picture, .attached-file):is([data-marked], .ProseMirror-selectednode) {
   background-color: transparent;
   box-shadow: none;
 }
 .page-text :is([data-marked], .ProseMirror-selectednode) :is(.picture-frame, .file-line) {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--strong);
   outline-offset: 2px;
 }
 
@@ -485,7 +488,22 @@
 }
 
 /*
- * -- what an old Version changed (old-version.tsx): what went is struck through,
+ * -- a Page's words in a chat (page-changes.tsx): in the size of a message, whose
+ * headings are small, and as high as they are.
+ */
+.page-text-in-chat {
+  --text-document: var(--text-chat);
+  min-height: 0;
+  padding-bottom: 0;
+}
+.page-text-in-chat :is(h1, h2, h3) {
+  margin-top: 1.25rem;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/*
+ * -- what a change added and removed (marked-text.tsx): what went is struck through,
  * what came has a line under it. A block that is new or gone is filled whole, with
  * a diff's edge beside it.
  */

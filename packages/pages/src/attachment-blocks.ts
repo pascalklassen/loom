@@ -3,11 +3,12 @@
 // is. The Attachment is known by its id, the hash of its content (`attachmentId` in
 // @loom/contract), which is why it can stand in the text while it is still sent.
 //
-// As HTML, and for a program that takes Markdown, a block names Loom's own address,
-// never one of another website.
+// As HTML, and in the Markdown an agent reads and writes, a block names Loom's own
+// address, never one of another website. Its Markdown has all that it holds, so that
+// an agent can move or copy one by its line, as it is.
 
 import { attachmentId, attachmentUrl } from "@loom/contract";
-import { Node } from "@tiptap/core";
+import { Node, type MarkdownToken } from "@tiptap/core";
 import type { Node as PageNode } from "@tiptap/pm/model";
 
 /** How wide a picture stands: a third of the text, two thirds, or all of it. */
@@ -85,6 +86,48 @@ const ownAttributes = ({ id: of, name: called, size }: FileAttrs) => ({
 
 /** Letters that would end the words of a link in Markdown. */
 const escaped = (words: string): string => words.replace(/[\\[\]]/g, "\\$&").replaceAll("\n", " ");
+const unescaped = (words: string): string => words.replace(/\\([\\[\]])/g, "$1");
+
+/** A block's line in Markdown: `what` is in the place of a link's title. */
+const lineOf = (words: string, { id: of, name: called }: FileAttrs, what: string): string => {
+  const address = attachmentUrl(of, called).replaceAll("(", "%28").replaceAll(")", "%29");
+  return `[${escaped(words)}](${address} "${what}")`;
+};
+
+/** Reads such a line back, by itself and whole; anything less stays words, as `lineOf` wrote none of it. */
+function lineReader(kind: string, sign: string, what: string) {
+  const line = String.raw`${sign}\[((?:\\.|[^\\\]\n])*)\]\(/attachments/([0-9a-f]{64})/([^\s"]+) "${what}"\)[ \t]*(?:\n+|$)`;
+  const [atStart, below] = [new RegExp(`^ {0,3}${line}`), new RegExp(`\\n {0,3}${line}`)];
+  return {
+    name: kind,
+    level: "block" as const,
+    // Right under a line of words it is a block of its own too.
+    start: (text: string) => {
+      const at = text.search(below);
+      return at === -1 ? -1 : at + 1;
+    },
+    tokenize: (text: string): MarkdownToken | undefined => {
+      const [raw, words = "", of, address = "", ...rest] = atStart.exec(text) ?? [];
+      const called = nameIn(address);
+      if (raw === undefined || !called) return undefined;
+      return { type: kind, raw, words: unescaped(words), file: { id: of, name: called }, rest };
+    },
+  };
+}
+interface ReadLine extends MarkdownToken {
+  words: string;
+  file: Pick<FileAttrs, "id" | "name">;
+  /** What `what` took out of its place, in its order. */
+  rest: string[];
+}
+
+function nameIn(address: string): string | null {
+  try {
+    return decodeURIComponent(address);
+  } catch {
+    return null;
+  }
+}
 
 const Picture = Node.create({
   name: "picture",
@@ -128,8 +171,28 @@ const Picture = Node.create({
     ];
   },
   renderMarkdown: (node) => {
-    const { id: of, name: called, caption } = node.attrs as PictureAttrs;
-    return `![${escaped(caption || called)}](${attachmentUrl(of, called)})`;
+    const picture = node.attrs as PictureAttrs;
+    const { name: called, size, width, height, shown, caption } = picture;
+    const what = `${width}×${height}, ${shown}, ${size} bytes`;
+    return `!${lineOf(caption || called, picture, what)}`;
+  },
+  markdownTokenizer: lineReader(
+    "picture",
+    "!",
+    String.raw`([1-9]\d{0,8})×([1-9]\d{0,8}), (${pictureWidths.join("|")}), (\d{1,15}) bytes`,
+  ),
+  parseMarkdown: (token, helpers) => {
+    const { words, file, rest } = token as ReadLine;
+    const [width, height, shown, size] = rest;
+    return helpers.createNode("picture", {
+      ...file,
+      size: Number(size),
+      width: Number(width),
+      height: Number(height),
+      shown,
+      // Without a caption its name stands there.
+      caption: words === file.name ? "" : words,
+    });
   },
 });
 
@@ -144,8 +207,14 @@ const File = Node.create({
     return ["a", { href: attachmentUrl(file.id, file.name), ...ownAttributes(file) }, file.name];
   },
   renderMarkdown: (node) => {
-    const { id: of, name: called, size } = node.attrs as FileAttrs;
-    return `[${escaped(called)}](${attachmentUrl(of, called)}) (${sizeInWords(size)})`;
+    const file = node.attrs as FileAttrs;
+    return lineOf(file.name, file, `${file.size} bytes`);
+  },
+  markdownTokenizer: lineReader("file", "", String.raw`(\d{1,15}) bytes`),
+  // Its name is the one in the address: other words could lose the ending it opens by.
+  parseMarkdown: (token, helpers) => {
+    const { file, rest } = token as ReadLine;
+    return helpers.createNode("file", { ...file, size: Number(rest[0]) });
   },
 });
 

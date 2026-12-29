@@ -4,44 +4,96 @@
 import { Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { ReplaceStep, type Step } from "@tiptap/pm/transform";
 import { align, gapsOf } from "./align.ts";
+import { isAlike, wordsOf } from "./words.ts";
 
 /** Empty when they are the same. Applied in order, they lead from `before` to `after`. */
 export function stepsBetween(before: Node, after: Node): Step[] {
-  const [old, next] = [[...before.children], [...after.children]];
-  const gaps = gapsOf(
-    align(old, next, (one, other) => one.eq(other)),
-    [old.length, next.length],
-  ).flatMap(({ a, b }) => {
-    // As many as before: each is changed where it stands.
-    if (a[1] - a[0] !== b[1] - b[0]) return [{ a, b }];
-    return old.slice(...a).map((_block, at) => ({ a: one(a[0] + at), b: one(b[0] + at) }));
-  });
-  const steps: Step[] = [];
-  let doc = before;
   // The last first, so the places of those before it stay as they are.
-  for (const { a, b } of gaps.toReversed()) {
-    const blocks = [...doc.children];
-    const target = doc.copy(
-      Fragment.from([...blocks.slice(0, a[0]), ...next.slice(...b), ...blocks.slice(a[1])]),
+  const steps = changesIn(before, after, 0).toReversed();
+  if (leads(before, steps, after)) return steps;
+  const one = oneChange(before, after, 0);
+  if (one && leads(before, [one], after)) return [one];
+  return [new ReplaceStep(0, before.content.size, new Slice(after.content, 0, 0))];
+}
+
+function leads(before: Node, steps: readonly Step[], after: Node): boolean {
+  let doc: Node | null = before;
+  for (const step of steps) doc = doc && step.apply(doc).doc;
+  return doc?.eq(after) ?? false;
+}
+
+/**
+ * What to change in a block's content, which starts at `at`, in the order it stands
+ * there. Every place is one in the document before any of the changes.
+ */
+function changesIn(before: Node, after: Node, at: number): ReplaceStep[] {
+  const [old, next] = before.inlineContent
+    ? [wordsOf(before), wordsOf(after)]
+    : [[...before.children], [...after.children]];
+  const equal = align(old, next, (one, other) => one.eq(other));
+  const steps: ReplaceStep[] = [];
+  let [reached, from] = [0, at];
+  for (const { a, b } of gapsOf(equal, [old.length, next.length])) {
+    from += sizeOf(old.slice(reached, a[0]));
+    const [went, came] = [old.slice(...a), next.slice(...b)];
+    const whole = oneChange(
+      before.copy(Fragment.from(went)),
+      after.copy(Fragment.from(came)),
+      from,
     );
-    const step = oneStep(doc, target);
-    if (step) steps.push(step);
-    doc = target;
+    const apart = before.inlineContent ? null : changedApart(went, came, from);
+    if (apart && removes(apart) < removes(whole ? [whole] : [])) steps.push(...apart);
+    else if (whole) steps.push(whole);
+    from += sizeOf(went);
+    reached = a[1];
   }
   return steps;
 }
 
-const one = (at: number): [number, number] => [at, at + 1];
+/** The same for a run of blocks, each that is still there changed where it stands. */
+function changedApart(went: readonly Node[], came: readonly Node[], at: number): ReplaceStep[] {
+  const pairs =
+    went.length === came.length
+      ? went.flatMap((node, index): [number, number][] =>
+          goesOnAs(node, came[index]!) ? [[index, index]] : [],
+        )
+      : align(went, came, isAlike);
+  const steps: ReplaceStep[] = [];
+  let [gone, come, from] = [0, 0, at];
+  for (const [i, j] of [...pairs, [went.length, came.length] as const]) {
+    const size = sizeOf(went.slice(gone, i));
+    if (size > 0 || j > come) {
+      const content = Fragment.from(came.slice(come, j));
+      steps.push(new ReplaceStep(from, from + size, new Slice(content, 0, 0)));
+    }
+    from += size;
+    if (i < went.length) {
+      steps.push(...changesIn(went[i]!, came[j]!, from + 1));
+      from += went[i]!.nodeSize;
+    }
+    [gone, come] = [i + 1, j + 1];
+  }
+  return steps;
+}
 
-/** One step over all that differs; null when nothing does. */
-function oneStep(before: Node, after: Node): Step | null {
+/** Whether one block can become the other by changes inside it. */
+const goesOnAs = (one: Node, other: Node): boolean =>
+  one.sameMarkup(other) && !one.isLeaf && one.inlineContent === other.inlineContent;
+
+/** One change over all that differs in two blocks' content; null when nothing does. */
+function oneChange(before: Node, after: Node, at: number): ReplaceStep | null {
   const from = before.content.findDiffStart(after.content);
   if (from === null) return null;
   let { a: to, b: until } = before.content.findDiffEnd(after.content)!;
   // The end was looked for past the start: "aa" to "aaa" differs nowhere in particular.
   const over = from - Math.min(to, until);
   if (over > 0) [to, until] = [to + over, until + over];
-  const step = new ReplaceStep(from, to, after.slice(from, until));
-  if (step.apply(before).doc?.eq(after)) return step;
-  return new ReplaceStep(0, before.content.size, new Slice(after.content, 0, 0));
+  return new ReplaceStep(at + from, at + to, after.slice(from, until));
 }
+
+const sizeOf = (nodes: readonly Node[]): number =>
+  nodes.reduce((size, { nodeSize }) => size + nodeSize, 0);
+
+/** How much of what was there these take away. */
+const removes = (steps: readonly ReplaceStep[]): number =>
+  steps.reduce((sum, { from, to }) => sum + to - from, 0);

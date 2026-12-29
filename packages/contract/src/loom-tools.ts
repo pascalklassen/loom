@@ -16,6 +16,18 @@ const pageAddress = (what: string) =>
   z.string().max(500).describe(`${what}, by its address, such as /pages/<id>.`);
 const whole = z.int().max(1_000_000);
 
+/** How many Pages one call changes, all of them or none. */
+export const pagesAtOnce = 50;
+const markdown = z.string().max(500_000);
+const newTitle = z.string().max(1000);
+const icon = z.string().max(64);
+const insideOf = z
+  .string()
+  .max(500)
+  .describe(
+    "Where it goes, on top of what is there: a Page's address to put it inside that Page, “project” for directly in the Project, “workspace” for directly in this chat's Workspace, or an open Workspace's name or address.",
+  );
+
 export const loomToolInputs = {
   find: z.object({
     words: words.optional(),
@@ -28,6 +40,66 @@ export const loomToolInputs = {
   read: z.object({
     page: pageAddress("The Page to read"),
     part: whole.positive().optional().describe("Which part of a long Page. The first by default."),
+  }),
+  create: z.object({
+    pages: z
+      .array(
+        z.object({
+          title: newTitle.describe("One line. It isn't repeated in the text."),
+          text: markdown.optional().describe("What the Page says, as Markdown."),
+          icon: icon.optional().describe("One emoji."),
+          in: insideOf
+            .optional()
+            .describe(
+              `${insideOf.description} Leave it out unless the person named a place or the Page belongs inside another: it then goes into this chat's Workspace, or into the Project when the chat has none.`,
+            ),
+        }),
+      )
+      .min(1)
+      .max(pagesAtOnce),
+  }),
+  edit: z.object({
+    edits: z
+      .array(
+        z.object({
+          page: pageAddress("The Page to change"),
+          title: newTitle.optional().describe("Its new title, one line."),
+          icon: icon.nullable().optional().describe("Its new icon, one emoji; null takes it away."),
+          passages: z
+            .array(
+              z.object({
+                old: markdown
+                  .optional()
+                  .describe(
+                    "The words to replace, as read gave them, Markdown's signs included. They have to stand in the Page exactly once: take in more of what is around them if they don't. Leave it out to add `new` at the end of the Page.",
+                  ),
+                new: markdown.describe("What stands there instead, as Markdown. Empty to delete."),
+              }),
+            )
+            .max(100)
+            .optional()
+            .describe("Passages to replace, one after the other."),
+        }),
+      )
+      .min(1)
+      .max(pagesAtOnce),
+  }),
+  move: z.object({
+    moves: z
+      .array(
+        z.object({
+          page: pageAddress("The Page to move, with everything inside it"),
+          in: insideOf.optional(),
+          before: pageAddress("Put it right before this Page").optional(),
+          after: pageAddress("Put it right after this Page").optional(),
+        }),
+      )
+      .min(1)
+      .max(pagesAtOnce)
+      .describe("Each with one of `in`, `before` and `after`."),
+  }),
+  delete: z.object({
+    pages: z.array(pageAddress("A Page to delete")).min(1).max(pagesAtOnce),
   }),
 };
 
@@ -44,14 +116,58 @@ const byId = new Map(
 /** Which of Loom's tools goes by this name; undefined for any other tool. */
 export const loomToolOf = (id: string): LoomToolName | undefined => byId.get(id);
 
-/** A Page a tool of Loom's found or read, by the title it had then. */
-export const toolPage = z.object({ id: z.uuid(), title: z.string() });
+/** Blocks of a Page, as the editor's JSON (`pageDoc`). */
+const blocks = z.looseObject({ type: z.string() });
+/** A title or an icon, as it was and as it is. */
+const changed = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
+
+/**
+ * What one call did to a Page, as the chat shows it: kept with the chat, whatever
+ * becomes of the Page, and so with the format its blocks are in.
+ */
+export const toolPageChange = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("created"),
+    /** Where, in words: "Loom › Ideas". */
+    in: z.string(),
+    /** What it says, from the start; `cut` when it goes on. */
+    text: z.array(blocks),
+    format: z.int().positive(),
+    cut: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("edited"),
+    title: changed(z.string()).optional(),
+    icon: changed(z.string().nullable()).optional(),
+    /** The blocks each passage is in, before and after. */
+    passages: z.array(z.object({ before: z.array(blocks), after: z.array(blocks) })),
+    format: z.int().positive(),
+  }),
+  z.object({ type: z.literal("moved"), ...changed(z.string()).shape }),
+  /** With everything inside it: `along` Pages. */
+  z.object({ type: z.literal("deleted"), along: z.int().nonnegative() }),
+]);
+export type ToolPageChange = z.infer<typeof toolPageChange>;
+
+/** A Page a tool of Loom's found, read or changed, by the title it had then. */
+export const toolPage = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  change: toolPageChange.optional(),
+});
 export type ToolPage = z.infer<typeof toolPage>;
 
 const address = /^(?:\S*\/)?pages\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:[/?#]\S*)?$/i;
 
 /** Where a Page opens, for whoever writes a link to it. */
 export const pageAddressOf = (id: string): string => `/pages/${id}`;
+
+const workspaceAddress =
+  /^(?:\S*\/)?workspaces\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:[/?#]\S*)?$/i;
+
+/** The id of the Workspace an address leads to; null for anything else. */
+export const workspaceIdFrom = (text: string): string | null =>
+  workspaceAddress.exec(text.trim())?.[1]?.toLowerCase() ?? null;
 
 /** The id of the Page an address leads to, or that is an id already; null for anything else. */
 export function pageIdFrom(text: string): string | null {

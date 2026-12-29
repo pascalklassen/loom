@@ -10,8 +10,8 @@
 //               for one with a `$(…)`, Claude Code suggests no permission rule
 //   mcp …       a tool of an MCP server that asks for approval, then "Noted."
 //   loom <tool> <input as JSON>   a call of one of Loom's own tools, which really
-//               answers it, then "Looked."; one more call for each further line
-//               that starts with "loom"
+//               answers it, then "Looked."; each further line that starts with
+//               "loom", "shell", "write" or "edit" makes one more call
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
@@ -125,7 +125,7 @@ export function fakeTurn(message: string): FakeStep[] {
       return [
         ...message.split("\n").flatMap((line): FakeStep[] => {
           const [, tool, input] = /^\s*loom\s+(\S+)\s*(.*)$/i.exec(line) ?? [];
-          if (tool === undefined) return [];
+          if (tool === undefined) return fakeTurn(line).filter(({ kind }) => kind === "tool");
           return [
             {
               kind: "loom-tool",

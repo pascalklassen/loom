@@ -99,7 +99,15 @@ export function CaretList({
 }
 
 /** The same list on top of a phone's bar, which has no `Esc`: hence its Close. */
-export function FootList({ onClose, ...list }: ListToPick & { onClose: () => void }) {
+export function FootList({
+  onClose,
+  children,
+  ...list
+}: ListToPick & {
+  onClose: () => void;
+  /** What stands under the options. */
+  children?: ReactNode;
+}) {
   const options = useRef<HTMLDivElement>(null);
   return (
     <Foot>
@@ -117,8 +125,16 @@ export function FootList({ onClose, ...list }: ListToPick & { onClose: () => voi
           </Button>
         </div>
         <Options {...list} ref={options} style={{ maxHeight: "min(11.5rem, 40svh)" }} />
+        {children}
       </div>
     </Foot>
+  );
+}
+
+/** What an option says besides its name, at its end. */
+export function Aside({ children }: { children: string }) {
+  return (
+    <span className="max-w-28 shrink-0 truncate text-2xs text-muted-foreground">{children}</span>
   );
 }
 

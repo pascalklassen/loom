@@ -255,7 +255,7 @@ export const ABoardThen = meta.story({
       "“Open” takes its columns from State",
     ]);
     const views = within(version).getByRole("table", { name: "Views then" });
-    await expect(views).toHaveTextContent("Board, with columns from State");
+    await expect(views).toHaveTextContent("Board by State");
     await expect(within(views).getAllByText("Layout")).toHaveLength(1);
   },
 });

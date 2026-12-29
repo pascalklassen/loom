@@ -5,7 +5,8 @@
 
 import { cn } from "@loom/ui/lib/class-names";
 import { touchSized } from "@loom/ui/lib/touch";
-import { useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { use, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { OnlyToRead } from "./only-to-read.ts";
 
 export interface DragOrder {
   isDragged: (id: string) => boolean;
@@ -42,7 +43,7 @@ export function useDragOrder({
 }): DragOrder {
   /** What is dragged, and in front of which it would go now. */
   const [drag, setDrag] = useState<{ id: string; before?: string | null } | null>(null);
-  const draggable = !withheld && !touchSized();
+  const draggable = !use(OnlyToRead) && !withheld && !touchSized();
   const after = (id: string) => ids[ids.indexOf(id) + 1] ?? null;
   const aim = (before: string | null | undefined) =>
     setDrag((now) => (now && now.before !== before ? { id: now.id, before } : now) as typeof drag);

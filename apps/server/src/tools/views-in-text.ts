@@ -1,0 +1,284 @@
+// A View in a Page's text as an agent reads it and writes it: a block of the language
+// "view", with the address of its Database and a line for each setting, by the names of
+// the Properties and in the words of `views` in Change a Database.
+//
+// A Session gets those names only of a Database it sees, and can point no View at
+// another (docs/adr/0007-agents-see-one-project.md). One that a text has already stays as it
+// is: then its lines say its settings by their ids, and are the same whether its
+// Database is in another Project, in the Trash or gone.
+
+import { isDeepStrictEqual } from "node:util";
+import {
+  noValueColumn,
+  pageAddressOf,
+  pageIdFrom,
+  titleColumn,
+  viewInText,
+  type DatabaseSetup,
+  type Page,
+  type ViewInText,
+} from "@loom/contract";
+import {
+  asksForValue,
+  columnsFrom,
+  columnsOf,
+  optionOf,
+  plainView,
+  propertiesOf,
+  shownIn,
+  skippedBecause,
+  sortsOf,
+} from "@loom/databases";
+import { viewsIn, type ViewAttrs } from "@loom/pages";
+import type { ViewWords } from "@loom/pages/markdown";
+import type { Node } from "@tiptap/pm/model";
+import { ToolRefusal } from "../agents/agent-tool.ts";
+import { conditionGiven, refusingUnseen, settingsGiven } from "./change-views.ts";
+import type { SessionTools } from "./session-tools.ts";
+
+export const aboutViews =
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, folded, match, filters, sorts, shown, widths; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
+
+type Line = keyof ViewInText;
+const lineNames = Object.keys(viewInText.shape) as Line[];
+const isLine = (name: string): name is Line => (lineNames as string[]).includes(name);
+/** They say together what a board is. */
+const boardLines: readonly Line[] = ["layout", "columnsFrom", "folded"];
+
+/** The Database a View looks at, while the Session sees it. */
+export interface SeenDatabase {
+  page: Page;
+  setup: DatabaseSetup;
+}
+type Tools = Pick<SessionTools, "sight" | "databases">;
+
+/** Looks a Database up once for each call: a text may have many Views of one. */
+export function databasesSeen({ sight, databases }: Tools): (id: string) => SeenDatabase | null {
+  const found = new Map<string, SeenDatabase | null>();
+  let seen: ReadonlyMap<string, Page> | undefined;
+  return (id) => {
+    const known = found.get(id);
+    if (known !== undefined) return known;
+    seen ??= new Map(sight.pages().map((page) => [page.id, page]));
+    const page = seen.get(id);
+    const setup = page && databases.setup(id);
+    const database = page && setup ? { page, setup: databases.gives(id, setup) } : null;
+    found.set(id, database);
+    return database;
+  };
+}
+
+const asText = (lines: ReadonlyMap<string, string>) =>
+  [...lines].map(([name, value]) => `${name}: ${value}`).join("\n");
+
+/** `there` are the texts that have Views already: what stands in one of them may stay. */
+export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): ViewWords {
+  const databaseOf = databasesSeen(tools);
+  const linesOf = (view: ViewAttrs): Map<string, string> => {
+    const database = databaseOf(view.database);
+    const { database: id, ...settings } = view;
+    return new Map([
+      ["database", pageAddressOf(id)],
+      ...(database
+        ? settingLines(view, database.setup)
+        : ([["kept", JSON.stringify(settings)]] satisfies [string, string][])),
+    ]);
+  };
+  return {
+    write: (view) => asText(linesOf(view)),
+    read: (text) => {
+      const lines = /^\s*database\s*:/.test(text) ? linesIn(text) : null;
+      const address = lines?.get("database");
+      if (!lines || address === undefined) {
+        throw new ToolRefusal(
+          "A block in the language “view” is a View of a Database, and starts with “database: /pages/<id>”. For code, name another language.",
+        );
+      }
+      const id = pageIdFrom(address);
+      const standing = there()
+        .flatMap((doc) => (doc ? viewsIn(doc) : []))
+        .filter((view) => view.database === id)
+        .map((view) => ({ view, lines: linesOf(view) }));
+      const same = standing.find((each) => asText(each.lines) === asText(lines));
+      if (same) return same.view;
+      const { database, setup } = named(tools, address);
+      const like = standing
+        .map((each) => ({
+          ...each,
+          equal: [...lines].filter(([name, value]) => each.lines.get(name) === value).length,
+        }))
+        .toSorted((a, b) => b.equal - a.equal)[0];
+      return { database, ...settingsIn(lines, setup, like, refusingUnseen(tools, database)) };
+    },
+  };
+}
+
+/** Refused as Read refuses it, when the Session doesn't see it. */
+function named({ sight, databases }: Tools, address: string) {
+  const page = sight.page(address);
+  const setup = databases.setup(page.id);
+  if (!setup) throw new ToolRefusal("This Page is no Database, so there can be no View of it.");
+  return { database: page.id, setup: databases.gives(page.id, setup) };
+}
+
+const asKept = (view: ViewAttrs) =>
+  JSON.stringify(Object.entries(view).toSorted(([a], [b]) => (a < b ? -1 : 1)));
+
+/**
+ * Refuses a text with a View of a Database the Session doesn't see, or Read would give
+ * its rows once it does. One the Page had before the change stays, set up as it was, and
+ * there is no second one of it.
+ */
+export function refuseUnseenViews(tools: Tools, text: Node, before?: Node): void {
+  const had = before ? viewsIn(before).map(asKept) : [];
+  for (const view of viewsIn(text)) {
+    const at = had.indexOf(asKept(view));
+    if (at === -1) named(tools, pageAddressOf(view.database));
+    else had.splice(at, 1);
+  }
+}
+
+/** Its lines by their names; what goes on in the next line belongs to the one before. */
+function linesIn(text: string): Map<string, string> {
+  const lines = new Map<string, string>();
+  let last: string | undefined;
+  for (const line of text.split("\n")) {
+    const [, name, value = ""] = /^\s*([a-zA-Z]+)\s*:\s*(.*?)\s*$/.exec(line) ?? [];
+    if (name !== undefined) {
+      if (name !== "database" && name !== "kept" && !isLine(name)) throw noSuchLine();
+      last = name;
+      lines.set(name, value);
+    } else if (line.trim() !== "") {
+      if (last === undefined) throw noSuchLine();
+      lines.set(last, `${lines.get(last)} ${line.trim()}`);
+    }
+  }
+  return lines;
+}
+
+const noSuchLine = () =>
+  new ToolRefusal(
+    `Each line of a View is “database: ” and its address, or one of these with its value as JSON: ${lineNames.join(", ")}.`,
+  );
+
+/** What differs from a plain table, but for its layout and what it shows, which are always said. */
+function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
+  const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
+  const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
+  const folded = by
+    ? columnsOf([], { by, valuesOf: () => ({}), withNone: true })
+        .filter(({ id }) => view.folded.some((each) => each === id))
+        .map(({ id, option }) => (id === noValueColumn ? null : option!.name))
+    : [];
+  const widths = Object.entries(view.widths).flatMap(([id, width]) => {
+    const column = id === titleColumn ? "Title" : nameOf(id);
+    return column === undefined ? [] : [[column, width]];
+  });
+  const said: ViewInText = {
+    layout: view.layout,
+    ...(by ? { columnsFrom: by.name } : {}),
+    ...(folded.length > 0 ? { folded } : {}),
+    ...(view.match === "any" ? { match: view.match } : {}),
+    ...(view.filters.length > 0
+      ? {
+          filters: view.filters.map((condition) => {
+            const { property: id, test, value } = condition;
+            const property = setup.properties.find((each) => each.id === id);
+            if (!property || skippedBecause(setup, condition)) return { skipped: condition };
+            const option = asksForValue(test) ? optionOf(property, value) : undefined;
+            return {
+              property: property.name,
+              test,
+              ...(option ? { value: option.name } : {}),
+              ...(asksForValue(test) && !option ? { part: value as "todo" } : {}),
+            };
+          }),
+        }
+      : {}),
+    ...(sortsOf(setup, view).length > 0
+      ? {
+          sorts: sortsOf(setup, view).map(({ property, down }) => ({
+            property: nameOf(property)!,
+            ...(down ? { down } : {}),
+          })),
+        }
+      : {}),
+    shown: shownIn(setup, view).map(({ name }) => name),
+    ...(widths.length > 0 ? { widths: Object.fromEntries(widths) } : {}),
+  };
+  return Object.entries(said).map(([name, value]) => [name as Line, JSON.stringify(value)]);
+}
+
+/** A line's value as JSON; a word alone is that word. */
+function valueIn<Name extends Line>(name: Name, written: string): ViewInText[Name] {
+  let value: unknown = written;
+  try {
+    value = JSON.parse(written);
+  } catch {
+    // `layout: board`, say.
+  }
+  const read = viewInText.shape[name].safeParse(value);
+  if (read.success) return read.data as ViewInText[Name];
+  throw new ToolRefusal(
+    `In a View, \`${name}\` needs a value as JSON, as \`views\` of change_database takes it.`,
+  );
+}
+
+/**
+ * What the lines say. One that reads as in `like`, a View that stands there, is as it is
+ * kept in that, with whatever it names that is gone by now.
+ */
+function settingsIn(
+  lines: ReadonlyMap<string, string>,
+  setup: DatabaseSetup,
+  like: { view: ViewAttrs; lines: ReadonlyMap<string, string> } | undefined,
+  refuseUnseen: ReturnType<typeof refusingUnseen>,
+): Omit<ViewAttrs, "database"> {
+  if (lines.has("kept")) throw noSuchLine();
+  const properties = propertiesOf(setup);
+  const plain = { ...plainView, shown: properties.map(({ id }) => id) };
+  const { filters: had = [], sorts = [] } = like?.view ?? {};
+  const isAsThere = (name: Line) => like !== undefined && like.lines.get(name) === lines.get(name);
+  const of = <Name extends Line>(name: Name): ViewInText[Name] => {
+    const written = lines.get(name);
+    return written === undefined ? undefined : valueIn(name, written);
+  };
+  /** One setting: as it is kept there, or as it is given, or a plain View's. */
+  const setting = <Name extends "match" | "sorts" | "shown" | "widths">(name: Name) =>
+    like && isAsThere(name)
+      ? like.view[name]
+      : (settingsGiven({ [name]: of(name) }, setup, { ...plain, sorts }, refuseUnseen)[name] ??
+        plain[name]);
+  const filters = () =>
+    of("filters")?.map((each) => {
+      if (!("skipped" in each)) {
+        return conditionGiven(properties, each, { inPage: true, had, refuseUnseen });
+      }
+      const there = like?.view.filters.find((one) => isDeepStrictEqual(one, each.skipped));
+      if (there) return there;
+      throw new ToolRefusal("`skipped` can only stay as read gave it.");
+    }) ?? [];
+  const board = () => {
+    const by = like?.view.by ?? null;
+    const layout = of("layout") ?? "table";
+    // Its columns are there again once it is a board again.
+    if (layout === "table") return { layout, by, folded: like?.view.folded ?? [] };
+    const asked = { layout, columnsFrom: of("columnsFrom"), folded: of("folded") };
+    return {
+      layout,
+      by,
+      folded: [],
+      ...settingsGiven(asked, setup, { ...plain, by }, refuseUnseen),
+    };
+  };
+  return {
+    match: setting("match"),
+    sorts: setting("sorts"),
+    shown: setting("shown"),
+    widths: setting("widths"),
+    filters: like && isAsThere("filters") ? like.view.filters : filters(),
+    ...(like && boardLines.every(isAsThere)
+      ? { layout: like.view.layout, by: like.view.by, folded: like.view.folded }
+      : board()),
+  } as Omit<ViewAttrs, "database">;
+}

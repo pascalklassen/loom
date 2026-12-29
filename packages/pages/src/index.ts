@@ -1,6 +1,7 @@
 // What a Page's text is made of and how its copies are kept the same, for the
 // server and the web app alike.
 
+export * from "./align.ts";
 export * from "./attachment-blocks.ts";
 export * from "./blocks.ts";
 export * from "./format.ts";
@@ -12,4 +13,5 @@ export * from "./steps-between.ts";
 export * from "./sync.ts";
 export * from "./taken-back.ts";
 export { changesToName, wordsToCopy, type NamedChange, type Unsent } from "./unsent.ts";
+export { viewAsHtml, viewIn, viewsIn, withOtherIds, type ViewAttrs } from "./view-block.ts";
 export { loomAddressed, typedAddress, webAddress } from "@loom/contract";

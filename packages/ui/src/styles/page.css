@@ -49,20 +49,23 @@
   margin-top: 0;
 }
 
-/* -- lists */
-.page-text ul {
+/*
+ * -- lists. What stands in a View of a Database (view-block.tsx) is drawn by its own
+ * components, so what is said here of lists, tables and links leaves that alone.
+ */
+.page-text ul:where(:not(.view-block *)) {
   padding-inline-start: 1.5rem;
   list-style: disc;
 }
-.page-text ul ul {
+.page-text ul ul:where(:not(.view-block *)) {
   list-style: circle;
 }
-.page-text ol {
+.page-text ol:where(:not(.view-block *)) {
   padding-inline-start: 1.5rem;
   list-style: decimal;
 }
-.page-text li + li,
-.page-text li:not([data-checked]) > * + *,
+.page-text li + li:where(:not(.view-block *)),
+.page-text li:not([data-checked]) > * + *:where(:not(.view-block *)),
 .page-text li[data-checked] > div > * + * {
   margin-top: 0.25rem;
 }
@@ -169,18 +172,18 @@
 .page-text .table-scroll {
   overflow-x: auto;
 }
-.page-text table {
+.page-text table:where(:not(.view-block *)) {
   width: 100%;
   border-collapse: collapse;
 }
-.page-text :is(th, td) {
+.page-text :is(th, td):where(:not(.view-block *)) {
   min-width: 6rem;
   padding: 0.375rem 0.625rem;
   border: 1px solid var(--border);
   text-align: start;
   vertical-align: top;
 }
-.page-text th {
+.page-text th:where(:not(.view-block *)) {
   background-color: var(--sidebar);
   color: var(--strong);
   font-weight: 550;
@@ -479,8 +482,33 @@
   }
 }
 
+/*
+ * -- a View of a Database (view-block.tsx), in the type of Loom's own lists. The room
+ * around it is its own: rows end closer to the next words than a paragraph does.
+ */
+.page-text .view-block {
+  margin-block: 1.25rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-row);
+  line-height: var(--text-row--line-height);
+}
+.page-text .view-block,
+.page-text .view-block > [data-node-view-wrapper] {
+  outline: none;
+}
+/* Words that are selected across one take all of it: it has its line, and no part of it a fill. */
+.page-text[contenteditable="true"] .view-block {
+  user-select: none;
+}
+.page-text > .view-block:first-child {
+  margin-top: 0;
+}
+.page-text-in-chat .view-block {
+  margin-block: 0.75rem;
+}
+
 /* -- a link to a website */
-.page-text a {
+.page-text a:where(:not(.view-block *)) {
   color: var(--link);
   text-decoration: underline;
   text-underline-offset: 0.25em;
@@ -575,7 +603,7 @@
  * -- what is marked, or held by the grip (block-editing.ts). A block without text
  * the caret has stopped at looks the same.
  */
-.page-text :is([data-marked], .ProseMirror-selectednode) {
+.page-text :is([data-marked], .ProseMirror-selectednode):where(:not(.view-block)) {
   --muted-foreground: var(--foreground);
   border-radius: var(--radius-sm);
   background-color: var(--chosen);
@@ -586,6 +614,17 @@
 .page-text :is(.picture, .attached-file):is([data-marked], .ProseMirror-selectednode) {
   background-color: transparent;
   box-shadow: none;
+}
+/*
+ * What stays in sight in a View covers a fill too, so the line goes around all of it.
+ * Once the keys are in it, what has them is marked instead. A text that begins with one
+ * has it for its selection before anybody writes there, which isn't shown.
+ */
+.page-text .view-block[data-marked]:not(:focus-within),
+.page-text.ProseMirror-focused .view-block.ProseMirror-selectednode:not(:focus-within) {
+  border-radius: var(--radius-lg);
+  outline: 2px solid var(--strong);
+  outline-offset: 0.25rem;
 }
 .page-text :is([data-marked], .ProseMirror-selectednode) :is(.picture-frame, .file-line) {
   outline: 2px solid var(--strong);

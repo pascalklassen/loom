@@ -16,6 +16,7 @@ import {
 } from "./attachment-blocks.ts";
 import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
+import { viewIn, type ViewAttrs } from "./view-block.ts";
 
 /** Words, and where they lead: an address as Markdown has it, or null for words alone. */
 export interface Leading {
@@ -28,6 +29,8 @@ export interface WrittenOut {
   link(to: LinkTarget, words: string | null): Leading;
   /** Where the file of an Attachment is, or null when Loom doesn't have it. */
   attachment(file: FileAttrs): string | null;
+  /** What stands for a View of a Database. */
+  view(view: ViewAttrs): Block[];
 }
 
 export type Block = JSONContent;
@@ -75,11 +78,13 @@ function wordsWritten(text: string, marks: Marks = []): Block[] {
   return blocks;
 }
 
-/** The blocks of a text. A View (#92) is one more case here: the table of its rows, by `tableOf`. */
+/** The blocks of a text. */
 export function writtenOut(doc: Node, how: WrittenOut): Block[] {
   const written = (node: Node, inCode: boolean): Block[] => {
     const file = attachmentOf(node);
     if (file) return attachmentWritten(node.type.name, file, how.attachment(file));
+    const view = viewIn(node);
+    if (view) return how.view(view);
     const to = linkTargetOf(node);
     if (to) {
       const words = (node.attrs["words"] as string | null | undefined) ?? null;

@@ -45,9 +45,13 @@ function blockAtHeight(view: EditorView, y: number): number | null {
 /** Beside the middle of the block's first line, and as far in as its list. */
 function placeBeside(view: EditorView, pos: number, frame: HTMLElement): React.CSSProperties {
   const block = view.nodeDOM(pos) as HTMLElement;
-  const line = block.matches("p, h1, h2, h3") ? block : (block.querySelector("p") ?? block);
+  const line = block.matches("p, h1, h2, h3")
+    ? block
+    : (block.querySelector<HTMLElement>("[data-first-line], p") ?? block);
   const { top, height } = line.getBoundingClientRect();
-  const lineHeight = Number.parseFloat(getComputedStyle(line).lineHeight) || height;
+  // What is marked as one is a line whole, however high it is.
+  const isLine = "firstLine" in line.dataset;
+  const lineHeight = (!isLine && Number.parseFloat(getComputedStyle(line).lineHeight)) || height;
   const { depth } = view.state.doc.resolve(pos);
   return {
     top: top + Math.min(height, lineHeight) / 2 - frame.getBoundingClientRect().top,

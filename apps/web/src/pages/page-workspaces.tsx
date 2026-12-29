@@ -1,6 +1,7 @@
 // The Workspaces started from a Page, under its title: a line for each, the newest
 // first, that opens it and says how it is doing or how it ended. It is no part of the
-// text, so nobody writes in it; Claude reads the same lines with the Page.
+// text; Claude reads the same lines with the Page. One that landed folds open to what
+// it changed, its Result, in Claude's words or the person's own.
 
 import {
   workspaceSession,
@@ -20,8 +21,9 @@ import { workspaceLink } from "../shell/links.ts";
 import { PageRow, PageRows, QuietStatus } from "../shell/page-rows.tsx";
 import { entryOfProject, useTrash } from "../trash/trash-query.ts";
 import { WorkspaceStateTag } from "../workspaces/workspace-state.tsx";
-import { lastMoved, workspaceStateLabel } from "../workspaces/workspace-summary.ts";
+import { lastMoved } from "../workspaces/workspace-summary.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { LandedFold, useResult, WorkspaceResult } from "./workspace-result.tsx";
 
 const linesAtFirst = 3;
 
@@ -73,20 +75,29 @@ function WorkspaceLine({
   session: Session | undefined;
 }) {
   const { ended } = workspaceStateFacts[workspace.state];
+  const { landing } = workspace;
+  const [open, setOpen] = useState(false);
+  const result = useResult(workspace, () => setOpen(true));
   return (
     <PageRow
       icon={<GitPullRequestArrow aria-hidden />}
       title={workspace.title}
       link={workspaceLink(workspace)}
       where={usePlaceOf(workspace, page)}
-      status={
-        ended ? (
-          <QuietStatus>{workspaceStateLabel(workspace)}</QuietStatus>
+      status={!ended && <WorkspaceStateTag workspace={workspace} session={session} />}
+      outcome={
+        landing ? (
+          <LandedFold landing={landing} open={open} onToggle={() => setOpen(!open)} />
         ) : (
-          <WorkspaceStateTag workspace={workspace} session={session} />
+          ended && (
+            <QuietStatus>
+              {workspace.state === "failed" ? "Couldn't be made" : "Closed without landing"}
+            </QuietStatus>
+          )
         )
       }
-      at={ended ? workspace.updatedAt : lastMoved(workspace, session)}
+      {...(!landing && { at: ended ? workspace.updatedAt : lastMoved(workspace, session) })}
+      under={landing && open && <WorkspaceResult workspace={workspace} result={result} />}
     />
   );
 }

@@ -10,7 +10,7 @@ import type { RefObject } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
 import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { workspaceStateLabel } from "../workspaces/workspace-summary.ts";
-import { CaretList, FootList, type ListToPick } from "./caret-list.tsx";
+import { Aside, CaretList, FootList, type ListToPick } from "./caret-list.tsx";
 import { checkoutOfPage, useLinkable } from "./linked.ts";
 import { linkChoices, type LinkChoice, type PagesAround } from "./linked-pages.ts";
 import {
@@ -143,10 +143,4 @@ function Existing({
       );
     }
   }
-}
-
-function Aside({ children }: { children: string }) {
-  return (
-    <span className="max-w-28 shrink-0 truncate text-2xs text-muted-foreground">{children}</span>
-  );
 }

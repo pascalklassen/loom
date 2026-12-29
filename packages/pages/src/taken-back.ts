@@ -4,11 +4,12 @@
 // places they wrote in as the text stands now, and puts back what was there. A
 // place someone else has rewritten since stays as they left it, and is named.
 
-import { Slice, type Fragment, type Node } from "@tiptap/pm/model";
+import { Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { ReplaceStep, StepMap, Transform, type Step } from "@tiptap/pm/transform";
 import { align } from "./align.ts";
 import { linkTargetOf, type NameOf } from "./links.ts";
 import { differences, stepsBetween } from "./steps-between.ts";
+import { isSameView, viewIn, viewPutBack } from "./view-block.ts";
 import { tokensOf } from "./words.ts";
 
 /** Changes that came one after the other, all by the author or all by others. */
@@ -143,6 +144,12 @@ function putBack(now: Node, places: readonly Place[], nameOf: NameOf): TakenBack
   // The last first, so the places before it stay where they are.
   for (const place of standing.toReversed()) {
     const { from, to, before, touched } = place;
+    const view = isLeft.has(place) ? viewBack(now, place) : null;
+    if (view) {
+      replace(back, place, new Slice(Fragment.from(view.view), 0, 0));
+      if (view.left) left.unshift({ place, going: [] });
+      continue;
+    }
     const going = isLeft.has(place) && !touched ? unchangedBlocks(now, place) : [];
     const goes = !isLeft.has(place) || (from < to && lengthOf(going) === to - from);
     if (goes && replace(back, place, before)) continue;
@@ -154,6 +161,15 @@ function putBack(now: Node, places: readonly Place[], nameOf: NameOf): TakenBack
   const names = left.map(({ place, going }) => wordsAt(now, back, place, going, nameOf));
   names.push(...places.flatMap((place) => movedAway(now, place)).map(inShort));
   return { steps: stepsBetween(now, back.doc), left: [...new Set(names)] };
+}
+
+/** A View the author set up otherwise, and someone else too since: each setting by itself. */
+function viewBack(now: Node, { from, to, before, wrote }: Place) {
+  const [was, came, is] = [before, wrote, now.slice(from, to)].map(({ content }) =>
+    content.childCount === 1 ? content.firstChild! : null,
+  );
+  if (!was || !came || !is || !isSameView(was, came) || !isSameView(came, is)) return null;
+  return viewPutBack(is, { before: was, wrote: came });
 }
 
 const lengthOf = (spans: readonly Span[]) =>
@@ -310,7 +326,7 @@ function wordsAt(
   } else {
     now.nodesBetween(from, to, (node, at) => {
       if (going.some((span) => span.from <= at && at < span.to)) return false;
-      if (node.isTextblock) words ||= said(node, nameOf).trim();
+      if (node.isTextblock || viewIn(node)) words ||= said(node, nameOf).trim();
       return words === "";
     });
   }
@@ -324,13 +340,16 @@ function inShort(words: string): string {
 }
 
 /** What is written there, with the names its links show. */
-const said = (node: Node, nameOf: NameOf, from = 0, to = node.content.size): string =>
-  node.isText
+const said = (node: Node, nameOf: NameOf, from = 0, to = node.content.size): string => {
+  const view = viewIn(node);
+  if (view) return `the View of ${nameOf({ kind: "page", id: view.database })}`;
+  return node.isText
     ? node.text!
     : node.textBetween(from, to, "\n", (leaf) => {
         const target = linkTargetOf(leaf);
         return target ? nameOf(target) : "";
       });
+};
 
 /** Where the sentence starts and ends. */
 function sentenceAround(text: string, from: number, to: number): [number, number] {
@@ -344,7 +363,8 @@ function sentenceAround(text: string, from: number, to: number): [number, number
 function firstLine({ content }: Slice, nameOf: NameOf = () => ""): string {
   let line = "";
   content.descendants((node) => {
-    if (line === "" && (node.isTextblock || node.isText)) line = said(node, nameOf).trim();
+    if (line === "" && (node.isTextblock || node.isText || viewIn(node)))
+      line = said(node, nameOf).trim();
     return line === "";
   });
   return line;

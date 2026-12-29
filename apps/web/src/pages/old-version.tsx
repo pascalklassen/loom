@@ -21,6 +21,7 @@ import { PageOfTextContext } from "./linked.ts";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
 import { ReloadNote } from "./reload-note.tsx";
 import { AskToRestore, useRestoring } from "./restore-version.tsx";
+import { TextOf } from "./text-of.ts";
 import { versionInWords } from "./version-words.ts";
 
 export function OldVersion({ page, versionId }: { page: Page; versionId: number }) {
@@ -57,7 +58,9 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
         </div>
       ) : (
         <PageOfTextContext value={page.id}>
-          <AsItStood key={version.id} pageId={page.id} version={version} />
+          <TextOf value={page.id}>
+            <AsItStood key={version.id} pageId={page.id} version={version} />
+          </TextOf>
         </PageOfTextContext>
       )}
     </section>

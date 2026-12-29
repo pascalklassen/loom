@@ -7,6 +7,7 @@ import {
   rowsIn,
   noValueColumn,
   titleColumn,
+  type ConditionTest,
   type DatabaseSetup,
   type LoomToolInput,
   type Property,
@@ -27,6 +28,7 @@ import {
   propertiesOf,
   shownType,
   testsFor,
+  testsInPage,
   typeNames,
   viewNamed,
   viewsOf,
@@ -39,7 +41,9 @@ import type { SessionTools } from "./session-tools.ts";
 import type { Told } from "./told.ts";
 
 type AskedOfView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
-type AskedCondition = NonNullable<AskedOfView["filters"]>[number];
+type AskedCondition = Omit<NonNullable<AskedOfView["filters"]>[number], "test"> & {
+  test: ConditionTest;
+};
 
 /** Does what is asked of one View. `knows` is the setup as the agent last read it. */
 export function changeView(
@@ -58,21 +62,7 @@ export function changeView(
       `This Database has no such View. It has these:\n${asContent(names.join("\n"))}`,
     );
   };
-  /** Refuses to go by what a Formula gives where some of that isn't told. */
-  const refuseUnseen: RefuseUnseen = ({ id, type, name }) => {
-    if (type !== "formula") return;
-    const worked = databases.workedOut(databaseId, {
-      sees: sight.seeing(),
-      held: databases.valuesOfRows(databaseId),
-    })!;
-    const isHidden =
-      worked.namesUnseen(id).problem ||
-      rowsIn(sight.pages(), { id: databaseId }).some((row) => worked.failureOf(row.id, id)?.hidden);
-    if (!isHidden) return;
-    throw new ToolRefusal(
-      `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it.\n${asContent(name)}`,
-    );
-  };
+  const refuseUnseen = refusingUnseen({ databases, sight }, databaseId);
   const before = asked.before == null ? asked.before : idOf(asked.before);
   const name = asked.name === undefined ? undefined : asLine(asked.name);
   const taken = name === undefined ? undefined : viewNamed(name, setup());
@@ -125,15 +115,39 @@ export function changeView(
 }
 
 /** What the View goes by already may stay. */
-const stays = (had: readonly object[] = [], asked: object) =>
+const stays = (had: readonly object[], asked: object) =>
   had.some((each) => isDeepStrictEqual(each, asked));
 
 type RefuseUnseen = (property: Property) => void;
 
-function settingsGiven(
-  { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded }: AskedOfView,
+/** Refuses to go by what a Formula of this Database gives where some of that isn't told. */
+export const refusingUnseen =
+  ({ databases, sight }: Pick<SessionTools, "databases" | "sight">, databaseId: string) =>
+  ({ id, type, name }: Property): void => {
+    if (type !== "formula") return;
+    const worked = databases.workedOut(databaseId, {
+      sees: sight.seeing(),
+      held: databases.valuesOfRows(databaseId),
+    })!;
+    const isHidden =
+      worked.namesUnseen(id).problem ||
+      rowsIn(sight.pages(), { id: databaseId }).some((row) => worked.failureOf(row.id, id)?.hidden);
+    if (!isHidden) return;
+    throw new ToolRefusal(
+      `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it.\n${asContent(name)}`,
+    );
+  };
+
+/** What an agent may ask of a View in a text, and more than of one with its Database. */
+type AskedSettings = Omit<AskedOfView, "view" | "name" | "before" | "delete" | "filters"> & {
+  filters?: readonly AskedCondition[] | undefined;
+};
+
+/** What this comes to, by ids. `view` is what it is set to until then. */
+export function settingsGiven(
+  { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded }: AskedSettings,
   setup: DatabaseSetup,
-  view: View,
+  view: Pick<View, "filters" | "sorts" | "widths" | "layout" | "by">,
   refuseUnseen: RefuseUnseen,
 ): ViewPatch {
   const properties = propertiesOf(setup);
@@ -142,10 +156,8 @@ function settingsGiven(
   if (match) given.match = match;
   const propertyOf = (id: string) => properties.find((each) => each.id === id)!;
   if (filters) {
-    given.filters = filters.map((each) => conditionGiven(properties, each));
-    for (const each of given.filters) {
-      if (!stays(view.filters, each)) refuseUnseen(propertyOf(each.property));
-    }
+    const about = { refuseUnseen, had: view.filters };
+    given.filters = filters.map((each) => conditionGiven(properties, each, about));
   }
   if (shown) given.shown = [...new Set(shown.map(idOf))];
   if (sorts) {
@@ -191,7 +203,7 @@ function settingsGiven(
     const [first] = columnProperties(setup);
     if (!first) {
       throw new ToolRefusal(
-        "A board needs a Status or a Choice for its columns. `add` one in the same call.",
+        "A board needs a Status or a Choice for its columns. change_database can `add` one, in the same call too.",
       );
     }
     given.by = first.id;
@@ -210,17 +222,34 @@ function settingsGiven(
   return given;
 }
 
-function conditionGiven(
+/** `had` is what the View asks already. */
+export function conditionGiven(
+  properties: readonly Property[],
+  asked: AskedCondition,
+  {
+    inPage = false,
+    had,
+    refuseUnseen,
+  }: { inPage?: boolean; had: readonly ViewCondition[]; refuseUnseen: RefuseUnseen },
+): ViewCondition {
+  const condition = conditionOf(properties, asked, inPage);
+  if (!stays(had, condition)) refuseUnseen(properties.find(({ id }) => id === condition.property)!);
+  return condition;
+}
+
+function conditionOf(
   properties: readonly Property[],
   { property: name, test, value, part }: AskedCondition,
+  inPage: boolean,
 ): ViewCondition {
   const property = propertyNamed(properties, name);
   const { id } = property;
   const type = shownType(property);
   if (type === "formula") throw new ToolRefusal("A Formula that doesn't work can't be asked.");
-  if (!testsFor[type].includes(test)) {
+  const tests = inPage ? testsInPage(type) : testsFor[type];
+  if (!tests.includes(test)) {
     throw new ToolRefusal(
-      `A ${typeNames[type]} is asked one of: ${testsFor[type].join(", ")}. find with \`where\`, can ask more.`,
+      `A ${typeNames[type]} is asked one of: ${tests.join(", ")}. find with \`where\`, can ask more.`,
     );
   }
   if (!asksForValue(test)) {

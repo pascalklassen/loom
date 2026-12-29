@@ -17,6 +17,7 @@ import {
   Minus,
   Paperclip,
   Table,
+  Table2,
   TextQuote,
   Type,
   type LucideIcon,
@@ -49,7 +50,12 @@ export interface PickedKind extends Named {
   accept: string;
 }
 
-export type BlockKind = LineKind | OwnKind | PickedKind;
+/** Leads on to lists of its own (view-choices.ts), as it needs to know more first. */
+export interface LeadingKind extends Named {
+  leadsTo: "databases";
+}
+
+export type BlockKind = LineKind | OwnKind | PickedKind | LeadingKind;
 
 const textMade =
   (type: string, attrs?: Record<string, unknown>): Make =>
@@ -186,13 +192,21 @@ const pickedKinds: readonly PickedKind[] = [
   { id: "file", name: "File", sign: Paperclip, words: "attachment pdf upload", accept: "" },
 ];
 
+const viewKind: LeadingKind = {
+  id: "view",
+  name: "View of a Database",
+  sign: Table2,
+  words: "table board database tasks",
+  leadsTo: "databases",
+};
+
 /** What "Turn into" offers. */
 export const turnsInto = lineKinds;
 
 /** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
 export function kindsFor(words: string): BlockKind[] {
   const asked = fold(words.trim());
-  return [...lineKinds, ...pickedKinds, ...ownKinds].filter(({ name, words: more }) =>
+  return [...lineKinds, ...pickedKinds, ...ownKinds, viewKind].filter(({ name, words: more }) =>
     fold(`${name} ${more}`)
       .split(" ")
       .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),

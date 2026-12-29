@@ -80,8 +80,10 @@ export {
 export { setupChanges, withSetupEdit } from "./setup-changes.ts";
 export {
   heldInWords,
+  layoutNames,
   setupChangesInWords,
   setupInWords,
+  viewInALine,
   viewInWords,
   type SetupNames,
   type SetupTold,
@@ -114,6 +116,7 @@ export {
   sortsOf,
   sortWays,
   testsFor,
+  testsInPage,
   testWords,
   valuesOfNew,
   viewNamed,
@@ -124,4 +127,5 @@ export {
   viewTrouble,
   withStaying,
   type Staying,
+  type ThisPage,
 } from "./views.ts";

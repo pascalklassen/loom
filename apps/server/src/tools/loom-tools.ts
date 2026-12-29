@@ -68,6 +68,8 @@ export interface LoomToolsOptions {
   today: () => Day;
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
+  /** A Session's agent was given one part of a Page's text, of so many. */
+  hasRead: (sessionId: string, pageId: string, part: number, parts: number) => void;
   /** A Session's agent wrote on these Pages. */
   wroteOn: (sessionId: string, pageIds: readonly string[]) => void;
 }
@@ -180,6 +182,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     places: () => new Places(options.projects(), options.workspaces()),
     sight,
     known,
+    hasRead: (...read) => options.hasRead(sessionId, ...read),
     today: options.today,
     by: () => ({
       by: { kind: "session", sessionId },

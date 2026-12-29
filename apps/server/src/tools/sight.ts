@@ -5,6 +5,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  commitTitle,
   deletedName,
   directlyIn,
   insideOf,
@@ -81,8 +82,14 @@ const stateWords: Record<WorkspaceState, string> = {
   closed: "closed without landing",
   failed: "couldn't be made",
 };
-export const howItIsDoing = ({ state, landing }: Workspace): string =>
-  landing ? `landed on ${dayAt(landing.at)}` : stateWords[state];
+/** Of one that landed with what it changed, its Result, or else the commit's title. */
+export function howItIsDoing({ title, state, landing, result }: Workspace): string {
+  if (!landing) return stateWords[state];
+  const day = `landed on ${dayAt(landing.at)}`;
+  return result?.state === "written"
+    ? `${day}. ${result.text.replaceAll(/\s+/g, " ")}`
+    : `${day} as “${oneLine(commitTitle({ title, landing }))}”`;
+}
 
 interface NamedPlace {
   id: string;
@@ -282,18 +289,11 @@ export class Sight {
           ? "These are the newest"
           : "These are the newest of this Project";
       throw new ToolRefusal(
-        `This chat sees no Workspace at ${address}. ${this.#whyNot()}${names.length === 0 ? "" : ` ${newest}:\n${asContent(names.join("\n"))}`}`,
+        `This chat sees no Workspace at ${address}. ${this.whyUnseen()}${names.length === 0 ? "" : ` ${newest}:\n${asContent(names.join("\n"))}`}`,
       );
     }
     if (this.#seenOf(this.#has.sessions()).some(({ id }) => id === to.id)) return;
-    throw new ToolRefusal(`This chat sees no chat at ${address}. ${this.#whyNot()}`);
-  }
-
-  /** Why the Session may not see what it asked for, the same whether that is hidden or not there. */
-  #whyNot(): string {
-    return this.#has.session()?.projectId === null
-      ? "It may be deleted."
-      : "It may be in another Project, or deleted.";
+    throw new ToolRefusal(`This chat sees no chat at ${address}. ${this.whyUnseen()}`);
   }
 
   /** One it sees and may change without a Mention: known without the list of them all. */
@@ -312,9 +312,16 @@ export class Sight {
     }
     const page = this.#has.pageById(id);
     if (!page || !(this.#isOwn(page) || this.pages().some((each) => each.id === id))) {
-      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${this.#whyNot()}`);
+      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${this.whyUnseen()}`);
     }
     return page;
+  }
+
+  /** Why the Session may not see what it asked for, the same whether that is hidden or not there. */
+  whyUnseen(): string {
+    return this.#has.session()?.projectId === null
+      ? "It may be deleted."
+      : "It may be in another Project, or deleted.";
   }
 
   /** Whether the Session may change this Page that it sees. */
@@ -432,6 +439,6 @@ export class Sight {
   }
 }
 
-/** A Workspace as the chats that see it get it. Its Result joins its state here (#86). */
+/** A Workspace as the chats that see it get it. */
 const inOneLine = (workspace: Workspace): string =>
   `- ${linkTo({ kind: "workspace", id: workspace.id }, workspace.title)}: ${howItIsDoing(workspace)}`;

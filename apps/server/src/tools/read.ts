@@ -6,18 +6,16 @@ import {
   pageAddressOf,
   pageTitle,
   rowsIn,
-  type DatabaseSetup,
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { propertiesOf, type WorkedOut } from "@loom/databases";
+import { propertiesOf } from "@loom/databases";
 import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
-import { inParts, partLength } from "../text-parts.ts";
 import { asContent, titleIn } from "./content.ts";
 import { readAttachment } from "./read-attachment.ts";
 import {
@@ -25,25 +23,34 @@ import {
   linksSeen,
   propertiesForAgent,
   rowOf,
-  rowsAsTable,
   setupAround,
   valuesAsList,
-  type LinkOf,
 } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
+import { rowsOfViews, textInParts, tableInParts } from "./rows-in-parts.ts";
 import { howItIsDoing, type Sight } from "./sight.ts";
 import { viewsForAgent } from "./view-words.ts";
+import { viewWords } from "./views-in-text.ts";
 
 export function readTool(
   tools: Pick<
     SessionTools,
-    "sight" | "pages" | "databases" | "places" | "known" | "attachments" | "texts" | "message"
+    | "sight"
+    | "pages"
+    | "databases"
+    | "places"
+    | "known"
+    | "hasRead"
+    | "attachments"
+    | "texts"
+    | "message"
+    | "today"
   >,
 ): AgentTool {
   const { sight, pages, databases, places, known } = tools;
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
     run: async ({ page: address, attachment, part = 1 }) => {
       if (address === undefined) {
@@ -70,11 +77,21 @@ export function readTool(
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const worked = setup && databases.workedOut(page.id, { sees, held });
       const { parts, shown } = worked
-        ? tableInParts(worked, rows, {
-            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}`,
+        ? tableInParts({
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${rows.length === 0 ? "\n\n(It has no rows yet.)" : ""}`,
+            worked,
+            rows,
+            held,
             linkOf,
           })
-        : { parts: inParts(pageMarkdown(doc, sight.linkWords(files))), shown: [] };
+        : textInParts(
+            pageMarkdown(
+              doc,
+              sight.linkWords(files),
+              viewWords(tools, () => []),
+            ),
+            rowsOfViews(tools, page, doc, linkOf),
+          );
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(
@@ -90,8 +107,12 @@ export function readTool(
         values: around && knownValues(around, values, { cut: false }),
         setup: setup ?? undefined,
       });
-      for (const row of shown[part - 1] ?? []) {
-        known.saw(row, knownValues(setup!, held.get(row.id) ?? {}, { cut: true }));
+      tools.hasRead(page.id, part, parts.length);
+      for (const { row, of, values: told } of shown[part - 1] ?? []) {
+        const others = [...(known.get(row.id)?.values ?? [])].filter(
+          ([id]) => !of.some((property) => property.id === id),
+        );
+        known.saw(row, new Map([...others, ...told]));
       }
       const inside = setup ? 0 : seen.filter(({ parentId }) => parentId === page.id).length;
       const head = [
@@ -153,32 +174,4 @@ function textOf(pages: Pages, id: string): Node {
     if (error instanceof PageError) throw new ToolRefusal(error.message);
     throw error;
   }
-}
-
-/** A Database's rows in parts, each a table by itself, and which rows each part has. */
-function tableInParts(
-  worked: WorkedOut<DatabaseSetup>,
-  rows: readonly Page[],
-  {
-    about,
-    linkOf,
-  }: {
-    /** What comes before the first part. */
-    about: string;
-    linkOf: LinkOf;
-  },
-): { parts: string[]; shown: Page[][] } {
-  if (rows.length === 0) return { parts: [`${about}\n\n(It has no rows yet.)`], shown: [[]] };
-  const { head, lines } = rowsAsTable(worked, rows, linkOf);
-  const parts: { text: string; rows: Page[] }[] = [];
-  for (const [index, line] of lines.entries()) {
-    let part = parts.at(-1);
-    if (!part || part.text.length + line.length > partLength) {
-      part = { text: parts.length === 0 ? `${about}\n\n${head}` : head, rows: [] };
-      parts.push(part);
-    }
-    part.text += `\n${line}`;
-    part.rows.push(rows[index]!);
-  }
-  return { parts: parts.map(({ text }) => text), shown: parts.map((part) => part.rows) };
 }

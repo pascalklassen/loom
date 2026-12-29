@@ -217,6 +217,19 @@ export class PageWindow {
     this.sync.typed();
   }
 
+  /** Deletes the first block of a kind. */
+  eraseBlock(kind: string): void {
+    let from: number | undefined;
+    this.state.doc.forEach((node, at) => {
+      if (node.type.name === kind) from ??= at;
+    });
+    if (from === undefined) throw new Error(`The Page has no ${kind}`);
+    this.#state = this.state.apply(
+      this.state.tr.delete(from, from + this.state.doc.nodeAt(from)!.nodeSize),
+    );
+    this.sync.typed();
+  }
+
   /** Puts a link at the caret: to a Page by its id, or to anything else. */
   link(to: string | LinkTarget): void {
     const target = typeof to === "string" ? { kind: "page" as const, id: to } : to;

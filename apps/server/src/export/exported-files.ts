@@ -9,6 +9,7 @@ import {
   deletedName,
   linesInWords,
   pageTitle,
+  rowsIn,
   type DatabaseSetup,
   type Day,
   type FileNow,
@@ -16,7 +17,7 @@ import {
   type LinkTarget,
   type Page,
   type RowValues,
-  type View,
+  type ViewSettings,
 } from "@loom/contract";
 import {
   conditionsOf,
@@ -27,7 +28,13 @@ import {
   workedOut,
   type WorkedOut,
 } from "@loom/databases";
-import { attachmentOf, fileLinksIn, type FileAttrs, type FileLinkIn } from "@loom/pages";
+import {
+  attachmentOf,
+  fileLinksIn,
+  type FileAttrs,
+  type FileLinkIn,
+  type ViewAttrs,
+} from "@loom/pages";
 import {
   lineOf,
   listOf,
@@ -60,7 +67,10 @@ export interface ExportSource {
   db: Database;
   /** What a Page said then. */
   textOf: (pageId: string) => Node;
-  /** All there were, also those that aren't exported: a Formula can read their titles. */
+  /**
+   * Every Page there was then but those in the Trash, also what isn't exported: a View
+   * shows it, and a Formula can read its title.
+   */
   pages: readonly Page[];
   layout: Layout;
   /** The day it began, which a View's filter and a Formula go by. */
@@ -139,9 +149,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     if (table !== null) {
       const database = databaseOf(page.id)!;
       const { setup } = database;
-      const rows = [...layout.pages.values()].flatMap(({ page: row }) =>
-        row.parentId === page.id ? [row] : [],
-      );
+      const rows = rowsIn(source.pages, page);
       yield { path: table, content: spreadsheet(database, rows, pageOf) };
       blocks.push(
         lineOf("For a spreadsheet: ", { text: basename(table), address: addressFrom(file, table) }),
@@ -151,7 +159,20 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
         ]),
       );
     }
-    blocks.push(...writtenOut(doc, { link, attachment }));
+    const view = (shown: ViewAttrs): Block[] => {
+      const viewed = source.pages.find(({ id }) => id === shown.database);
+      const database = viewed && databaseOf(viewed.id);
+      if (!database) {
+        const name = linkNameIn(db, { kind: "page", id: shown.database });
+        return [lineOf(`This View's Database${name === null ? "" : `, “${name}”,`} was deleted.`)];
+      }
+      const rows = rowsIn(source.pages, viewed);
+      return [
+        lineOf(pageOf(viewed.id)),
+        viewWritten(shown, { database, rows, pageOf, today: source.today, page }),
+      ];
+    };
+    blocks.push(...writtenOut(doc, { link, attachment, view }));
     if (elsewhere.length > 0) {
       const inside = elsewhere.flatMap((each) => [", ", pageOf(each.id)]).slice(1);
       blocks.push(lineOf("Pages inside: ", ...inside));
@@ -220,19 +241,26 @@ const spreadsheet = (database: Worked, rows: readonly Page[], pageOf: PageOf): s
 
 /**
  * A View as the table of the rows it shows, in its order, whichever way it shows them in
- * Loom. A View in a Page's text (#92) comes here too, from its case in `writtenOut`.
+ * Loom: a Database's own, or one in the text of `page`, which a filter by “this Page” means.
  */
 function viewWritten(
-  view: View,
+  view: ViewSettings,
   {
     database,
     rows,
     pageOf,
     today,
-  }: { database: Worked; rows: readonly Page[]; pageOf: PageOf; today: Day },
+    page,
+  }: {
+    database: Worked;
+    rows: readonly Page[];
+    pageOf: PageOf;
+    today: Day;
+    page?: Page;
+  },
 ): Block {
   const { setup, valuesOf } = database;
-  const fitting = rowsOf(rows, { setup, view, valuesOf, today });
+  const fitting = rowsOf(rows, { setup, view, valuesOf, today, page });
   if (fitting.length === 0) {
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
     return lineOf(isFiltered ? "No row fits this filter." : "No rows.");

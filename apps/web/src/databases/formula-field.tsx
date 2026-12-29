@@ -259,9 +259,8 @@ export function FormulaField({
           change={() => void back.go(asked.misfits).then(setAsked)}
         >
           <p>
-            {misfitsInWords(asked, broken?.changed?.property.name)}{" "}
-            {asked.misfits === 1 ? "It" : "Those"} will be empty. The column as it is goes to the
-            Trash with all its values.
+            {misfitsInWords(asked, broken?.changed?.called)} {asked.misfits === 1 ? "It" : "Those"}{" "}
+            will be empty. The column as it is goes to the Trash with all its values.
           </p>
         </AskFirst>
       )}
@@ -358,11 +357,12 @@ function Tried({
     !given || ("waits" in given && given.waits)
       ? "…"
       : "error" in given
-        ? `${given.error}. ${given.why}`
+        ? given.error
         : valueInWords(shownAs, given.value, { today, titleOf, whole: true });
   return (
     <>
       “{pageTitle(row)}” gives <span className="font-medium text-strong">{words || "nothing"}</span>
+      {given && "error" in given && !given.waits && `. ${given.why}`}
     </>
   );
 }

@@ -2,13 +2,15 @@
 // rule of the person's own has a tool of Loom's ask first.
 
 import {
+  attachmentNameFrom,
+  imageTypeOf,
   loomToolInputs,
   pageIdFrom,
   pageTitle,
   type LoomToolInput,
   type LoomToolName,
 } from "@loom/contract";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { LoomToolSubject } from "./loom-tool-line.tsx";
@@ -16,7 +18,12 @@ import { LoomToolSubject } from "./loom-tool-line.tsx";
 /** The question over the card. */
 export function askingAbout(tool: LoomToolName, input: Record<string, unknown>): string {
   if (tool === "find") return "Look through your Pages?";
-  if (tool === "read") return "Read this Page?";
+  if (tool === "read") {
+    const { attachment } = input;
+    if (typeof attachment !== "string") return "Read this Page?";
+    const isPicture = imageTypeOf(attachmentNameFrom(attachment) ?? "") !== undefined;
+    return isPicture ? "Look at this picture?" : "Read this file?";
+  }
   const [pages] = Object.values(input);
   const many = Array.isArray(pages) && pages.length > 1;
   return `${does[tool]} ${many ? `these ${pages.length} Pages` : "this Page"}?`;
@@ -68,7 +75,7 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
               {icon} {pageTitle({ title })}
               {where !== undefined && <Where word="in" place={where} />}
             </p>
-            {text && <Markdown text={text} />}
+            {text && <Markdown text={text} components={{ img: Placed }} />}
           </>
         )) ?? null
       );
@@ -103,6 +110,12 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
     case "delete":
       return read("delete")?.pages.map((page) => <Named page={page} />) ?? null;
   }
+}
+
+/** A picture or a file it would add, in words: it isn't Loom's yet, so there is nothing to show. */
+function Placed({ alt, src }: ComponentProps<"img">) {
+  const from = src && (attachmentNameFrom(src) ?? src);
+  return <span className="text-muted-foreground">{[alt, from].filter(Boolean).join(", ")}</span>;
 }
 
 function Named({ page, children }: { page: string; children?: ReactNode }) {

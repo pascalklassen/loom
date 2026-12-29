@@ -7,6 +7,7 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { garden, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { beansGone, everything } from "../../.storybook/trash-data.ts";
+import { file, sampleId } from "../attachments/attachment-samples.ts";
 import { sampleLongChat, sampleSessions } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { formatChord } from "../keyboard/chords.ts";
@@ -491,6 +492,67 @@ export const InThePageThatIsOpen = meta.story({
     await waitFor(() => expect(inSight(passage)).toBe(true));
     await userEvent.click(passage);
     await expect(marked()).toEqual([]);
+  },
+});
+
+/** A Page with a contract in it, far below what fits, which says something of a deposit. */
+const withAContract = {
+  ...appAt("/projects/loom"),
+  beforeEach: ({ loaded }: { loaded: Record<string, unknown> }) => {
+    searchOf(loaded).pdfs.set(textKeys.page(pergola.id), {
+      id: sampleId(7),
+      name: "Contract with the carpenter.pdf",
+      text: "Pergola of oak, 3 by 4 metres\n\nThe deposit is a third of the price, and is due when the oak is ordered.",
+    });
+    const written = loaded.pageServers as SamplePageServers;
+    const text = docOf(
+      ...longText.content!.slice(0, 30),
+      file(7, "Contract with the carpenter.pdf"),
+      ...longText.content!.slice(30),
+    );
+    written.put(pergola.id, new SamplePageServer(pergola.title, text));
+  },
+};
+
+/** A match in a PDF that a Page holds: the line is the Page's, and says which PDF. */
+export const AMatchInAPdf = meta.story({
+  ...withAContract,
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("deposit oak");
+    const [first] = await lines(box);
+    await expect(first).toMatch(
+      /^What the pergola costs.*in Contract with the carpenter\.pdf: The deposit is a third/,
+    );
+    await expect(markedIn(box.getAllByRole("option")[0]!)).toEqual(["deposit", "oak"]);
+  },
+});
+
+/** It opens the Page at the PDF, whose name is marked. */
+export const AtThePdfInAPage = meta.story({
+  ...withAContract,
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("deposit oak");
+    await lines(box);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(marked()).toEqual(["Contract with the carpenter.pdf"]));
+    const pdf = canvas.getByRole("link", { name: /^Contract with the carpenter\.pdf/ });
+    await waitFor(() => expect(inSight(pdf)).toBe(true));
+  },
+});
+
+/** On a phone the PDF's name gives way to the words around the match. */
+export const AMatchInAPdfOnAPhone = meta.story({
+  ...withAContract,
+  globals: { viewport: { value: "phone" } },
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("deposit");
+    await lines(box);
+    const [mark] = box.getAllByRole("option")[0]!.querySelectorAll("mark");
+    await expect(mark).toHaveTextContent("deposit");
+    await expect(mark!.getBoundingClientRect().right).toBeLessThan(innerWidth);
   },
 });
 

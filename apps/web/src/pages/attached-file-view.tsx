@@ -38,7 +38,7 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
       </>
     );
   return (
-    <NodeViewWrapper data-name={name} data-state={state}>
+    <NodeViewWrapper data-name={name} data-attachment={id} data-state={state}>
       {state === "here" ? (
         <a
           className="file-line"

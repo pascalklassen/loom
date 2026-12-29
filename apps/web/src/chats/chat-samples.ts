@@ -11,8 +11,9 @@ import type {
   TranscriptEntry,
   TranscriptEvent,
 } from "@loom/contract";
-import { loomToolId } from "@loom/contract";
+import { attachmentUrl, loomToolId } from "@loom/contract";
 import { pageFormat } from "@loom/pages";
+import { file, picture, sampleId } from "../attachments/attachment-samples.ts";
 import { checklist, heading, line as paragraph, pageIds } from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
 
@@ -371,6 +372,11 @@ const usedLoom = (
 const landing = { id: pageIds.plan, title: "Landing" };
 const quayWall = { id: pageIds.long, title: "The quay wall" };
 
+const inQuayWall = (number: number, name: string) => ({
+  page: quayWall.id,
+  attachment: attachmentUrl(sampleId(number), name),
+});
+
 const boats = { id: pageIds.workspace, title: "Boats this week" };
 const oldQuay = { id: "9a000000-0000-4000-8000-0000000000b1", title: "The quay in 2019" };
 const ropes = { id: "9a000000-0000-4000-8000-0000000000b2", title: "Ropes and fenders" };
@@ -392,6 +398,23 @@ const landingChanged = nowSays(landing, {
     {
       before: [checklist(["Tell the harbour master", false])],
       after: [checklist(["Tell the harbour master", true], ["Paint the bollards", false])],
+    },
+  ],
+});
+const quayPictured = nowSays(quayWall, {
+  type: "edited",
+  format: pageFormat,
+  passages: [
+    {
+      before: [paragraph("The wall is 40 metres long.")],
+      after: [
+        paragraph("The wall is 40 metres long."),
+        picture(1, "gauge at low water.jpg", {
+          shown: "medium",
+          caption: "The gauge at low water, on 3 May",
+        }),
+        file(2, "Survey 2026.pdf"),
+      ],
     },
   ],
 });
@@ -417,6 +440,11 @@ const renamedWall = {
   page: `/pages/${quayWall.id}`,
   title: "The west wall",
   passages: [{ old: "Beans need something to climb", new: "Ropes need something to hold" }],
+};
+
+const gauge = {
+  title: "The new gauge",
+  text: "It hangs at the steps, and is read from the boat.\n\n![The new gauge](shots/gauge.png)",
 };
 
 const askToRun = (command: string, allowing: string): TranscriptEvent[] => [
@@ -622,6 +650,18 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     ],
     working,
   ),
+  lookingAtFiles: sampleChat(
+    "c0000000-0000-4000-8000-000000000014",
+    "How deep is it at the wall?",
+    [
+      ...asked("How deep is it at the quay wall? It should be in the survey, or on the photo."),
+      ...usedLoom("n-r6", "read", { page: quayWall.id }, [quayWall]),
+      ...usedLoom("n-r7", "read", inQuayWall(1, "gauge at low water.jpg"), [quayWall]),
+      ...usedLoom("n-r8", "read", { ...inQuayWall(2, "Survey 2026.pdf"), part: 3 }, [quayWall]),
+      said("n4", "3.20 m at low water: the survey says so, and the gauge on the photo shows it."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+  ),
   linkedPages: sampleChat("c0000000-0000-4000-8000-000000000010", "When do the boats come in?", [
     ...asked("When do the boats come in? I wrote it down somewhere."),
     ...usedLoom("n-f2", "find", { words: "boats quay" }, [landing, quayWall]),
@@ -653,6 +693,24 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
       output: "There is no such Page in this Project.",
     },
     said("n3", "I can't find that Page. Is it in another Project?"),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  pictureNotSeen: sampleChat("c0000000-0000-4000-8000-000000000015", "What is on the photo?", [
+    ...asked("What is on the photo in Landing?"),
+    {
+      type: "tool-call",
+      toolCallId: "n-r9",
+      name: loomToolId("read"),
+      input: { ...inQuayWall(3, "IMG_4711.jpg"), page: landing.id },
+    },
+    {
+      type: "tool-result",
+      toolCallId: "n-r9",
+      isError: true,
+      output:
+        "This file hasn't arrived in Loom yet: the device it was added on still has to send it.",
+    },
+    said("n5", "Your phone hasn't sent the photo yet. Open Loom there, then ask me again."),
     { type: "turn-ended", verdict: "success" },
   ]),
   askedToRead: sampleChat(
@@ -737,6 +795,12 @@ export const chatsChangingPages = {
     said("w1", "Landing says so now, this week's boats have a Page, and the app shows both."),
     { type: "turn-ended", verdict: "success" },
   ]),
+  pictureAdded: sampleChat("c0000000-0000-4000-8000-000000000024", "Put the gauge into the Page", [
+    ...asked("Put the photo of the gauge and the survey into the Page of the quay wall."),
+    ...usedLoom("w-10", "edit", { edits: [{ page: quayWall.id }] }, [quayPictured]),
+    said("w2", "Both are in [The quay wall](/pages/" + quayWall.id + ") now, below its length."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
   askedToEdit: sampleChat(
     "c0000000-0000-4000-8000-000000000023",
     "Rename the quay wall",
@@ -757,6 +821,35 @@ export const chatsChangingPages = {
           toolName: loomToolId("edit"),
           title: loomToolId("edit"),
           input: { edits: [renamedWall] },
+          options: [
+            { id: "allow", label: "Allow", intent: "allow_once" },
+            { id: "deny", label: "Deny", intent: "reject_once" },
+          ],
+        },
+      },
+    ],
+    needsYou,
+  ),
+  askedToMake: sampleChat(
+    "c0000000-0000-4000-8000-000000000025",
+    "Write down how the gauge looks",
+    [
+      ...asked("Make a Page about the new gauge, with the picture you took."),
+      {
+        type: "tool-call",
+        toolCallId: "w-11",
+        name: loomToolId("create"),
+        input: { pages: [gauge] },
+      },
+      {
+        type: "waiting",
+        waitingPoint: {
+          kind: "approval",
+          id: "w-w2",
+          toolCallId: "w-11",
+          toolName: loomToolId("create"),
+          title: loomToolId("create"),
+          input: { pages: [gauge] },
           options: [
             { id: "allow", label: "Allow", intent: "allow_once" },
             { id: "deny", label: "Deny", intent: "reject_once" },

@@ -11,7 +11,7 @@ import type { AttachmentServer } from "./attachment-server.ts";
 import samplePhoto from "./sample-photo.svg";
 import { useSending } from "./sending.ts";
 
-type Block = NonNullable<PageDoc["content"]>[number];
+type Block = NonNullable<PageDoc["content"]>[number] & { type: string };
 
 /** An id for a story's Attachment, from any number. */
 export const sampleId = (number: number): string => number.toString(16).padStart(64, "0");

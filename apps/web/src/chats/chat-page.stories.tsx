@@ -2,6 +2,7 @@ import type { Page, Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
+import type { Canvas } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { pageIds, samplePage } from "../pages/page-samples.ts";
@@ -658,6 +659,39 @@ export const ReadingPages = meta.story({
   },
 });
 
+const looked = async (canvas: Canvas) => {
+  const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
+  const links = await transcript.findAllByRole("link", { name: "The quay wall" });
+  return links.map((link) => link.closest("p")!.textContent);
+};
+
+/** Claude looked at a picture and read a PDF in a Page: each line names both. */
+export const LookingAtAPictureAndAPdf = meta.story({
+  ...withPages,
+  args: { chatId: states.lookingAtFiles.session.id },
+  play: async ({ canvas }) => {
+    await expect(await looked(canvas)).toEqual([
+      "ReadThe quay wall",
+      "Looked atgauge at low water.jpginThe quay wall",
+      "ReadSurvey 2026.pdfinThe quay wallpart 3",
+    ]);
+  },
+});
+
+/** A picture that isn't in Loom yet: the line says it failed, and why behind it. */
+export const APictureClaudeCouldNotSee = meta.story({
+  ...withPages,
+  args: { chatId: states.pictureNotSeen.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Couldn't look at IMG_4711.jpg in Landing" }),
+    );
+    await expect(canvas.getByRole("region", { name: "Error" })).toHaveTextContent(
+      /^This file hasn't arrived in Loom yet/,
+    );
+  },
+});
+
 /** A Page Claude names in its answer is a link to it, with the Page's icon. */
 export const AnAnswerThatLinksPages = meta.story({
   ...withPages,
@@ -804,6 +838,20 @@ export const AChangedPageFoldedOpen = meta.story({
   },
 });
 
+/** A picture and a PDF that Claude put into a Page, in the turn's summary, as they stand there. */
+export const APictureClaudeAdded = meta.story({
+  ...withPages,
+  args: { chatId: wrote.pictureAdded.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = within(await canvas.findByRole("group", { name: summaryName }));
+    await userEvent.click(summary.getByRole("button", { name: /The quay wall$/ }));
+    const changed = within(summary.getByRole("region", { name: "What changed in The quay wall" }));
+    const picture = await changed.findByRole("img", { name: "The gauge at low water, on 3 May" });
+    await waitFor(() => expect((picture as HTMLImageElement).naturalWidth).toBeGreaterThan(0));
+    await expect(changed.getByRole("link", { name: /^Survey 2026\.pdf/ })).toBeVisible();
+  },
+});
+
 /** A new Page shows what it said, a moved one from where to where, a deleted one what went with it. */
 export const ANewAMovedAndADeletedPage = meta.story({
   ...withPages,
@@ -835,6 +883,17 @@ export const AskedToEditAPage = meta.story({
     await expect(card).toHaveTextContent(/^Edit this Page\?The quay wallNew title: The west wall/);
     await expect(wordsThat(card, "ins")).toEqual(["Ropes need something to hold"]);
     await expect(within(card).getByRole("button", { name: "Allow" })).toBeEnabled();
+  },
+});
+
+/** The same for a Page with a picture from the Worktree in it, which the card names. */
+export const AskedToMakeAPageWithAPicture = meta.story({
+  ...withPages,
+  args: { chatId: wrote.askedToMake.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent("The new gauge, shots/gauge.png");
+    await expect(within(card).queryByRole("img", { name: "The new gauge" })).toBeNull();
   },
 });
 
@@ -887,6 +946,30 @@ export const ReadingPagesOnAPhone = meta.story({
   args: { chatId: states.readingPages.session.id },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("link", { name: "The quay wall" })).toBeVisible();
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** The same for a picture and a PDF, whose names give way. */
+export const LookingAtAPictureAndAPdfOnAPhone = meta.story({
+  ...onAPhone,
+  ...withPages,
+  args: { chatId: states.lookingAtFiles.session.id },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await looked(canvas)).toHaveLength(3);
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** A picture Claude added, on a phone. */
+export const APictureClaudeAddedOnAPhone = meta.story({
+  ...onAPhone,
+  ...withPages,
+  args: { chatId: wrote.pictureAdded.session.id },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const summary = within(await canvas.findByRole("group", { name: summaryName }));
+    await userEvent.click(summary.getByRole("button", { name: /The quay wall$/ }));
+    await expect(await summary.findByRole("img", { name: /^The gauge/ })).toBeVisible();
     await fitsThePhone(canvasElement);
   },
 });

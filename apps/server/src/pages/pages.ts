@@ -78,7 +78,12 @@ import {
   statusOf,
   typeNames,
 } from "@loom/databases";
-import { isTakenDay, refuseTakenDay } from "../daily-notes/daily-table.ts";
+import {
+  dailyDatabase,
+  isTakenDay,
+  keepDailyNotesIn,
+  refuseTakenDay,
+} from "../daily-notes/daily-table.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import {
   changeSetup,
@@ -256,6 +261,11 @@ export type NewPage = PagePlace & {
   doc?: Node | undefined;
   /** For a Database: how it is set up. */
   setup?: DatabaseSetup | undefined;
+  /**
+   * For a Database made for daily notes: the Date that says which day each is for. It
+   * keeps them from now on, unless another one does.
+   */
+  dayProperty?: string | undefined;
   /** For a row: what it holds, whatever a Template says; null for nothing. */
   values?: Readonly<Record<string, StoredValue | null>> | undefined;
   /** Whether it is a Template itself: only directly in a Database or in a Project. */
@@ -1155,6 +1165,7 @@ export class Pages {
       icon = null,
       doc = readPage(emptyPage()),
       setup,
+      dayProperty,
       values,
       id = randomUUID(),
       copied = {},
@@ -1227,6 +1238,9 @@ export class Pages {
       page.template ?? null,
     );
     if (setup) putSetup(tx, page.id, setup);
+    if (dayProperty !== undefined && this.#mayKeepDailyNotes(page)) {
+      keepDailyNotesIn(tx, { databaseId: page.id, dayProperty });
+    }
     for (const [property, value] of Object.entries(held)) putValue(tx, page.id, property, value);
     const made = {
       type: "made",
@@ -1237,6 +1251,16 @@ export class Pages {
     page.linksTo = this.#linksOf(page.id);
     const relinked = page.linksTo.length > 0;
     return { page, doc, version: 0, ...after, relinked, along: [] };
+  }
+
+  /**
+   * Whether a Database made for daily notes is the one that keeps them: while no other
+   * does, or that is in the Trash. A Template is none, and a Workspace closes some day.
+   */
+  #mayKeepDailyNotes({ template, workspaceId }: Page): boolean {
+    if (template !== undefined || workspaceId !== null) return false;
+    const kept = dailyDatabase(this.#db);
+    return kept === undefined || this.find(kept.databaseId) === undefined;
   }
 
   /** A Page's text and title, then every change to it. */

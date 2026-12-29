@@ -196,3 +196,99 @@ test("it doesn't change what every new row starts from once the person has", asy
   await did(chat, "read", { page: tasks.id });
   await did(chat, "change_database", call);
 });
+
+test("create makes a Database from one of Loom's own Templates, by its name, and Claude can fill it", async () => {
+  const made = await did(chat, "create", {
+    pages: [
+      { title: "Errands", in: "project", from: "Tasks" },
+      { title: "Books of 2027", in: "project", from: "reading list", icon: "📚" },
+      { title: "Diary", in: "project", from: "Daily notes" },
+    ],
+  });
+  const [errands, books, diary] = made.pages!;
+  expect(await pageOf(errands!.id)).toMatchObject({ title: "Errands", icon: "📋", database: true });
+  expect(await pageOf(books!.id)).toMatchObject({ title: "Books of 2027", icon: "📚" });
+  expect(await pageOf(diary!.id)).toMatchObject({ icon: "🌤️", database: true });
+  expect(errands!.change).toMatchObject({
+    type: "created",
+    from: "Tasks",
+    properties: [
+      { name: "Status", type: "status" },
+      { name: "Due", type: "date" },
+    ],
+  });
+  // The answer says what it takes to make rows, and to change it, without a read in between.
+  expect(made.text).toContain("Status (Status; todo: To do; doing: In progress; done: Done)");
+  expect(made.text).toContain("Due (Date; the due date)");
+  await did(chat, "create", {
+    pages: [
+      { title: "Buy nails", in: errands!.id, values: { Status: "In progress", Due: "2026-12-30" } },
+      { title: "Return the ladder", in: errands!.id },
+    ],
+  });
+  expect((await did(chat, "read", { page: errands!.id })).text).toMatch(
+    /Buy nails.*In progress \| 2026-12-30[^]*Return the ladder.*To do/,
+  );
+  await did(chat, "change_database", {
+    database: books!.id,
+    add: [{ name: "Pages", type: "number" }],
+  });
+});
+
+const notMade = (page: Record<string, unknown>) =>
+  refused(chat, "create", { pages: [{ title: "No", in: "project", ...page }] });
+
+test("of Loom's own Templates it can only say where, how it is called and its icon", async () => {
+  expect(await notMade({ from: "Tasks", text: "What to do" })).toContain("has no text of its own");
+  expect(await notMade({ from: "Tasks", database: { properties: [] } })).toContain(
+    "leave `database` out",
+  );
+  expect(await notMade({ from: "Chores" })).toContain("“Tasks”, “Daily notes” or “Reading list”");
+});
+
+test("a name always means Loom's own, whatever the person called theirs, which goes by its address", async () => {
+  const { client } = loom;
+  const place = { projectId, workspaceId: null, parentId: null };
+  const theirs = await client.page.create({ ...place, title: "Tasks", template: true });
+  const made = await did(chat, "create", {
+    pages: [
+      { title: "Loom's", in: "project", from: "Tasks" },
+      { title: "Theirs", in: "project", from: theirs.id },
+    ],
+  });
+  expect(await pageOf(made.pages![0]!.id)).toMatchObject({ database: true });
+  expect(made.text).toContain("from Loom's own Template “Tasks”");
+  expect(await pageOf(made.pages![1]!.id)).toMatchObject({ database: false });
+  await client.page.remove({ pageId: theirs.id });
+});
+
+/** The name of the Date that says when its Tasks are due. */
+async function dueIn(databaseId: string) {
+  const { setup } = await DatabaseWindow.open(loom, databaseId);
+  return setup!.properties.find(({ id }) => id === setup!.dueDate)?.name;
+}
+
+test("the due date of Loom's Tasks is there again after Undo and Redo, and in what is made from a copy", async () => {
+  const { client } = loom;
+  const { turn, made } = await turnOf(chat, [
+    "create",
+    { pages: [{ title: "Move house", in: "project", from: "Tasks" }] },
+  ]);
+  const { id } = made[0]!;
+  const undo = (again: boolean) => client.session.undoTurn({ sessionId: chat.id, turn, again });
+  await undo(false);
+  expect(await pageOf(id)).toBeUndefined();
+  await undo(true);
+  expect(await dueIn(id)).toBe("Due");
+
+  const template = await client.page.saveAsTemplate({ pageId: id });
+  const place = { projectId, workspaceId: null, parentId: null };
+  const copy = await client.page.create({ ...place, title: "Next move", from: template.id });
+  expect(await dueIn(copy.id)).toBe("Due");
+  // What the person did with it since stays, with the Database.
+  const row = await client.page.create({ ...place, parentId: id, title: "Boxes" });
+  await undo(false);
+  expect(await pageOf(row.id)).toBeDefined();
+  expect(await pageOf(id)).toBeDefined();
+  expect(await dueIn(id)).toBe("Due");
+});

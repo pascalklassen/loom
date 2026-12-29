@@ -288,7 +288,9 @@ export const WithoutARepository = meta.story({
     await expect(rows.queryByRole("list", { name: "In Garden" })).toBeNull();
     rows.getByRole("link", { name: "Garden" }).focus();
     await expect(rows.getByRole("button", { name: "New in Garden" })).toBeVisible();
-    await expect(main.getByRole("button", { name: "New Page" })).toBeVisible();
+    await expect(
+      within(main.getByRole("list", { name: "Start with" })).getAllByRole("button"),
+    ).toHaveLength(4);
     // New still offers a Workspace, in a Project that can have one.
     await userEvent.click(canvas.getByRole("button", { name: "New" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Workspace" }));

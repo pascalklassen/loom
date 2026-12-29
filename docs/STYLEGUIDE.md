@@ -636,8 +636,9 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   right, and wrap under the pills where it is narrow. A pill, a column's name and a row
   are dragged, or moved with `Alt` and an arrow, or from their menu.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
-  (`newDatabaseChoices`), in New, on a row of the sidebar and in Search. One from a Template has its
-  name and icon already, and the focus is on New, for its first row.
+  (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
+  of its own, "New Database: Tasks". One from a Template has its name and icon already,
+  and the focus is on New, for its first row.
 - New has an arrow at its side (`Button`'s `sm-split` and `icon-split`), which opens the
   Database's Templates in a `Panel` of `lines`: a press starts a row from one, "Empty" from
   none, and "New Template" makes one. "For every new row" stands beside the one New alone

@@ -118,12 +118,34 @@ export const New = meta.story({
 export const NewOnAPhone = meta.story({
   ...appAt("/projects/dotfiles"),
   globals: { viewport: { value: "phone" } },
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas }) => {
     const main = within(await canvas.findByRole("main"));
     await main.findByRole("list", { name: "Start with" });
     await expect(starts(main)).toEqual(startsOfAll);
-    const page = canvasElement.ownerDocument.documentElement;
+    // The page itself scrolls, not the document.
+    const page = canvas.getByRole("main");
     await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+  },
+});
+
+/** While what was pressed is on its way none can be pressed again, and after a moment it turns. */
+export const BeingMade = meta.story({
+  ...appAt("/projects/dotfiles"),
+  beforeEach: ({ loaded }) => {
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.page.create.mutationKey(), {
+      mutationFn: () => new Promise(() => {}),
+    });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const main = within(await canvas.findByRole("main"));
+    const tasks = await main.findByRole("button", { name: "Tasks" });
+    await userEvent.click(tasks);
+    for (const name of startsOfAll) {
+      await expect(main.getByRole("button", { name })).toBeDisabled();
+    }
+    await waitFor(() =>
+      expect(tasks.closest("li")!.querySelector(".animate-spin")).toBeInTheDocument(),
+    );
   },
 });
 

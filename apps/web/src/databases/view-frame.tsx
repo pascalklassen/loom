@@ -256,8 +256,15 @@ export function ViewFrame({
         view={view}
         change={change}
         inPage={inPage !== undefined}
+        narrow={narrow}
       />
-      <SortButton key={`sort ${view.id}`} setup={setup} view={view} change={change} />
+      <SortButton
+        key={`sort ${view.id}`}
+        setup={setup}
+        view={view}
+        change={change}
+        narrow={narrow}
+      />
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -368,7 +375,9 @@ export function ViewFrame({
           </Button>
         )}
         {listed.length === 0 && !naming && noRows && (by || !isBoard) && (
-          <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>{noRows}</p>
+          <p className={cn("py-3 text-row text-muted-foreground", !narrow && !isBoard && "px-2")}>
+            {noRows}
+          </p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}
         {narrow && !onlyToRead && !isBoard && propertiesOf(setup).length === 0 && (

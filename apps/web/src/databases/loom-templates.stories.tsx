@@ -23,7 +23,6 @@ const meta = preview.meta({
 
 type Played = {
   canvas: Canvas;
-  canvasElement: HTMLElement;
   userEvent: { click: (element: Element) => Promise<void> };
 };
 
@@ -33,8 +32,9 @@ async function start({ canvas, userEvent }: Played, name: string) {
   await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(name));
   await waitFor(() => expect(canvas.getByRole("button", { name: "New row" })).toHaveFocus());
 }
-async function fits({ canvasElement }: Played) {
-  const page = canvasElement.ownerDocument.documentElement;
+/** The page itself scrolls, not the document. */
+async function fits({ canvas }: Played) {
+  const page = canvas.getByRole("main");
   await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
 }
 
@@ -69,6 +69,18 @@ export const TasksByDueDate = meta.story({
     await expect(canvas.getByRole("button", { name: "Due date Due" })).toBeVisible();
     // There is nothing yet that the filter could leave out.
     await expect(canvas.getByText("No rows yet.")).toBeVisible();
+  },
+});
+
+/** The same on a phone, with a filter and a sorting beside New. */
+export const TasksByDueDateOnAPhone = meta.story({
+  globals: phone,
+  play: async (played) => {
+    await start(played, "Tasks");
+    const { canvas, userEvent } = played;
+    await userEvent.click(canvas.getByRole("tab", { name: "By due date" }));
+    await expect(await canvas.findByRole("button", { name: "Filter 1" })).toBeVisible();
+    await fits(played);
   },
 });
 

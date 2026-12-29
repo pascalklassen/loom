@@ -1,6 +1,14 @@
 import type { FavouriteInput, Project, Settings } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fireEvent, fn, screen, waitFor, within } from "storybook/test";
+import {
+  expect,
+  fireEvent,
+  fn,
+  screen,
+  waitFor,
+  within,
+  type UserEventObject,
+} from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
@@ -424,6 +432,40 @@ export const ANewDatabaseFromARow = meta.story({
     );
     const tree = within(canvas.getByRole("list", { name: "In loom-reimagined" }));
     await expect(tree.getByRole("link", { name: "Reading list" })).toBeVisible();
+  },
+});
+
+const databasesOffered = ["Empty", "Tasks", "Daily notes", "Reading list"];
+/** Opens what "Database" in New leads to, and leaves it open. */
+async function openNewDatabase(newButton: HTMLElement, userEvent: UserEventObject) {
+  const body = within(document.body);
+  await userEvent.click(newButton);
+  (await body.findByRole("menuitem", { name: "Database" })).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  for (const name of databasesOffered) {
+    const { left, right } = (await body.findByRole("menuitem", { name })).getBoundingClientRect();
+    await expect(left).toBeGreaterThanOrEqual(0);
+    await expect(right).toBeLessThanOrEqual(innerWidth);
+  }
+}
+
+/** What "Database" in New offers: an empty one, or one from Loom's own Templates. */
+export const DatabasesInNew = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    await openNewDatabase(nav.getByRole("button", { name: "New" }), userEvent);
+  },
+});
+
+/** The same on a phone. */
+export const DatabasesInNewOnAPhone = meta.story({
+  ...appAt("/projects/loom"),
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Show the sidebar/ }));
+    const drawer = within(await within(document.body).findByRole("dialog", { name: "Sidebar" }));
+    await openNewDatabase(await drawer.findByRole("button", { name: "New" }), userEvent);
   },
 });
 

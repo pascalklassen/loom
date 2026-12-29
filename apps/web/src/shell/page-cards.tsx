@@ -5,14 +5,17 @@ import type { ReactNode } from "react";
 
 export function PageCards({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ul aria-label={label} className="grid grid-cols-2 gap-3 pt-0.5 sm:grid-cols-4">
-      {children}
-    </ul>
+    // Four in a row only where the page has the room, however wide the window is.
+    <div className="@container/cards">
+      <ul aria-label={label} className="grid grid-cols-2 gap-3 pt-0.5 @lg/cards:grid-cols-4">
+        {children}
+      </ul>
+    </div>
   );
 }
 
 export const wholeCard =
-  "text-left text-row font-medium wrap-anywhere text-strong outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring";
+  "text-left text-row font-medium wrap-anywhere text-strong outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring disabled:opacity-50";
 
 export function PageCard({
   icon,
@@ -20,14 +23,14 @@ export function PageCard({
   children,
 }: {
   icon: ReactNode;
-  /** How it is doing, at the other end of the icon's line. */
+  /** How it is doing, or that it is on its way, at the other end of the icon's line. */
   mark?: ReactNode;
   /** Its name, and the words under that. */
   children: ReactNode;
 }) {
   return (
-    <li className="relative flex min-h-32 min-w-0 flex-col gap-1 rounded-xl p-3.5 shadow-card hover:bg-accent">
-      <span className="mb-auto flex items-start justify-between [&>:first-child]:size-5 [&>svg:first-child]:text-muted-foreground">
+    <li className="group/card relative flex min-h-32 min-w-0 flex-col gap-1 rounded-xl p-3.5 shadow-card hover:bg-accent has-disabled:pointer-events-none">
+      <span className="mb-auto flex items-start justify-between [&>:first-child]:size-5 group-has-disabled/card:[&>:first-child]:opacity-50 [&>:first-child]:text-workspace-title [&>svg:first-child]:text-muted-foreground">
         {icon}
         {mark}
       </span>

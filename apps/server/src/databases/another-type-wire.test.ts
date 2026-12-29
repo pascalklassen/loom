@@ -616,3 +616,25 @@ test("two types in one act", async () => {
     expect(column("Length")).toEqual({ Ark: "12", Bee: "about 300", Cog: "1,200.5", Dory: null }),
   );
 });
+
+test("a type stays while its Property is in the Trash, and so does the copy with the old values", async () => {
+  const { client } = loom;
+  const { of, ids, rows, column, database } = await databaseOf({ Length: "text" }, lengths);
+  const type = await client.database.changeType({ ...of("Length"), type: "number", emptying: 9 });
+  const given = await client.database.setValues({
+    rows: [{ page: rows.Ark!.id, values: { [ids.Length!]: 13 } }],
+  });
+  await client.database.removeProperty(of("Length"));
+  const undone = await client.database.takeBack({
+    changes: [...type.changes, ...given.changes],
+  });
+  expect(undone.left).toEqual([
+    { page: database.id, left: [{ what: "type", property: "Length" }] },
+    { page: rows.Ark!.id, left: [{ what: "value", property: "Length" }] },
+  ]);
+  expect(await inTrash(type.kept!)).toMatchObject({ values: 3 });
+  await client.trash.restore({ id: ids.Length! });
+  await vi.waitFor(() =>
+    expect(column("Length")).toEqual({ Ark: 13, Bee: null, Cog: 1200.5, Dory: null }),
+  );
+});

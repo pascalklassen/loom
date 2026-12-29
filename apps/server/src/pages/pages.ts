@@ -709,15 +709,26 @@ export class Pages {
       if (edit.type !== "value") continue;
       getBack.set(edit.property, (getBack.get(edit.property) ?? new Set()).add(pageId));
     }
-    const back: Settling = (pageId, edit) =>
+    /** The Properties whose type is still to go back: what goes with that waits for it. */
+    const typed = new Set(
+      edits.flatMap(([, edit]) => (edit.type === "setup" && edit.field === "type" ? edit.id : [])),
+    );
+    const isWaiting = (edit: Edit) => typed.has(typeBehind(edit) ?? "");
+    const back: Settling = (pageId, edit) => {
+      if (isWaiting(edit)) throw new PageError("conflict", "Its Property is of another type.");
       change(pageId, edit, edit.type === "setup" ? getBack.get(edit.id) : undefined);
+      if (edit.type === "setup" && edit.field === "type") typed.delete(edit.id);
+    };
     const stayed: Back[] = [];
     for (const each of [inTurn, moves]) stayed.push(...this.#takenOneByOne(each, back));
-    for (const [pageId, edit, about] of stayed) left.get(pageId)!.push(leftOf(edit, about));
+    for (const [pageId, edit, about] of stayed) {
+      // The type is named, and what only followed from it says no more than that.
+      const isSaid = isWaiting(edit) && (edit.type !== "value" || edit.settled);
+      if (!isSaid) left.get(pageId)!.push(leftOf(edit, about));
+    }
     this.#nameAgain(isBack, left, change);
-    const refused = new Set(stayed.map(([, edit]) => edit));
     for (const [, edit] of edits) {
-      if (edit.type !== "setup" || edit.field !== "type" || refused.has(edit)) continue;
+      if (edit.type !== "setup" || edit.field !== "type" || typed.has(edit.id)) continue;
       this.#giveBackOfType(edit.id, from.get(keyOf(edit))!, change, getBack.get(edit.id));
     }
     const options = isBack.flatMap(({ databaseId, edit }) =>
@@ -1698,6 +1709,16 @@ const settling = ({ id }: Property, value: StoredValue | null): Edit => ({
   value,
   settled: true,
 });
+
+/**
+ * The Property whose old type an edit goes with: a value from before the new one, or the
+ * copy that has all of them, which goes once they are back.
+ */
+function typeBehind(edit: Edit): string | undefined {
+  if (edit.type === "value") return edit.property;
+  if (edit.type !== "setup" || edit.of !== "property" || edit.field !== "there") return undefined;
+  return edit.to === null ? edit.copies : undefined;
+}
 
 /** What makes a thing comes before what needs it, and what takes one away after. */
 function turnOf(edit: Edit): number {

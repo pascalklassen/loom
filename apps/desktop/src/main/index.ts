@@ -129,7 +129,15 @@ async function run(): Promise<void> {
   installHostCapabilities(() => appOrigin, {
     startAtSignIn: startAtSignIn(devOrigin !== undefined),
     quickNote,
-    quickNoteShortcut,
+    quickNoteShortcut: {
+      read: quickNoteShortcut.read,
+      set: (chord) => {
+        const now = quickNoteShortcut.set(chord);
+        // The one before may have been taken, and no window was made for it.
+        prepareQuickNote();
+        return now;
+      },
+    },
   });
 
   const openWindow = () => {

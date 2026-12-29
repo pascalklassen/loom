@@ -24,7 +24,8 @@ export function keepThisPage(): void {
   const giveWay = () => {
     const { saving } = useQuickNote.getState();
     const isAdding = Boolean(useComposerStore.getState().adding[quickNoteKey]?.length);
-    if (!kept?.waiting || isTouched || isPicking || saving || isAdding) return;
+    // The very first one waits for a moment as well, and has no older page to replace.
+    if (!kept?.active || !kept.waiting || isTouched || isPicking || saving || isAdding) return;
     isGivingWay = true;
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker has none
     kept.waiting.postMessage("take over");

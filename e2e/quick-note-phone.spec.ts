@@ -147,9 +147,12 @@ async function installed(loom: Loom, device: BrowserContext): Promise<void> {
   const tab = await loom.signIn(device);
   await tab.close();
   const page = await openIcon(loom, device);
+  // It is new, so nothing takes it from the person while the phone comes to keep it.
+  await page.evaluate("document.body.dataset.opened = 'once'");
   await expect
     .poll(() => page.evaluate("navigator.serviceWorker.controller?.scriptURL"))
     .toBe(`${loom.server.origin}/quick-note/sw.js`);
+  await expect(page.locator("body[data-opened=once]")).toBeVisible();
   await page.close();
 }
 

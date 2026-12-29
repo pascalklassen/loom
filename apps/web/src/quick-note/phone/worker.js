@@ -19,15 +19,17 @@ const cacheName = cacheNames + kept.version;
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(cacheName);
+      // All of them are here, and the right ones, before any is kept.
+      const files = await Promise.all(
+        Object.entries(kept.files).map(async ([path, integrity]) => {
+          const file = await fetch(path, { integrity, cache: "reload", redirect: "error" });
+          if (!file.ok) throw new Error(`${path}: ${file.status}`);
+          return [path, file];
+        }),
+      );
       try {
-        await Promise.all(
-          Object.entries(kept.files).map(async ([path, integrity]) => {
-            const file = await fetch(path, { integrity, cache: "reload", redirect: "error" });
-            if (!file.ok) throw new Error(`${path}: ${file.status}`);
-            await cache.put(path, file);
-          }),
-        );
+        const cache = await caches.open(cacheName);
+        await Promise.all(files.map(([path, file]) => cache.put(path, file)));
       } catch (error) {
         await caches.delete(cacheName);
         throw error;

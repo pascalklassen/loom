@@ -16,6 +16,17 @@ export function stepsBetween(before: Node, after: Node): Step[] {
   return [new ReplaceStep(0, before.content.size, new Slice(after.content, 0, 0))];
 }
 
+/**
+ * What differs, by whole words and blocks, in the order it stands there: for whoever
+ * follows a place through the changes, as the smallest steps may cut across two blocks.
+ * Every place is one in `before`.
+ */
+export function differences(before: Node, after: Node): ReplaceStep[] {
+  const steps = changesIn(before, after, 0, wholeChange);
+  if (leads(before, steps.toReversed(), after)) return steps;
+  return before.eq(after) ? [] : [wholeChange(before, after, 0)];
+}
+
 function leads(before: Node, steps: readonly Step[], after: Node): boolean {
   let doc: Node | null = before;
   for (const step of steps) doc = doc && step.apply(doc).doc;
@@ -26,7 +37,12 @@ function leads(before: Node, steps: readonly Step[], after: Node): boolean {
  * What to change in a block's content, which starts at `at`, in the order it stands
  * there. Every place is one in the document before any of the changes.
  */
-function changesIn(before: Node, after: Node, at: number): ReplaceStep[] {
+function changesIn(
+  before: Node,
+  after: Node,
+  at: number,
+  change: Change = oneChange,
+): ReplaceStep[] {
   const [old, next] = before.inlineContent
     ? [wordsOf(before), wordsOf(after)]
     : [[...before.children], [...after.children]];
@@ -36,12 +52,8 @@ function changesIn(before: Node, after: Node, at: number): ReplaceStep[] {
   for (const { a, b } of gapsOf(equal, [old.length, next.length])) {
     from += sizeOf(old.slice(reached, a[0]));
     const [went, came] = [old.slice(...a), next.slice(...b)];
-    const whole = oneChange(
-      before.copy(Fragment.from(went)),
-      after.copy(Fragment.from(came)),
-      from,
-    );
-    const apart = before.inlineContent ? null : changedApart(went, came, from);
+    const whole = change(before.copy(Fragment.from(went)), after.copy(Fragment.from(came)), from);
+    const apart = before.inlineContent ? null : changedApart(went, came, from, change);
     if (apart && removes(apart) < removes(whole ? [whole] : [])) steps.push(...apart);
     else if (whole) steps.push(whole);
     from += sizeOf(went);
@@ -51,7 +63,12 @@ function changesIn(before: Node, after: Node, at: number): ReplaceStep[] {
 }
 
 /** The same for a run of blocks, each that is still there changed where it stands. */
-function changedApart(went: readonly Node[], came: readonly Node[], at: number): ReplaceStep[] {
+function changedApart(
+  went: readonly Node[],
+  came: readonly Node[],
+  at: number,
+  change: Change,
+): ReplaceStep[] {
   const pairs =
     went.length === came.length
       ? went.flatMap((node, index): [number, number][] =>
@@ -68,7 +85,7 @@ function changedApart(went: readonly Node[], came: readonly Node[], at: number):
     }
     from += size;
     if (i < went.length) {
-      steps.push(...changesIn(went[i]!, came[j]!, from + 1));
+      steps.push(...changesIn(went[i]!, came[j]!, from + 1, change));
       from += went[i]!.nodeSize;
     }
     [gone, come] = [i + 1, j + 1];
@@ -79,6 +96,12 @@ function changedApart(went: readonly Node[], came: readonly Node[], at: number):
 /** Whether one block can become the other by changes inside it. */
 const goesOnAs = (one: Node, other: Node): boolean =>
   one.sameMarkup(other) && !one.isLeaf && one.inlineContent === other.inlineContent;
+
+/** One change of a block's content into another's, or into part of it. */
+type Change = (before: Node, after: Node, at: number) => ReplaceStep | null;
+
+const wholeChange = (before: Node, { content }: Node, at: number): ReplaceStep =>
+  new ReplaceStep(at, at + before.content.size, new Slice(content, 0, 0));
 
 /** One change over all that differs in two blocks' content; null when nothing does. */
 function oneChange(before: Node, after: Node, at: number): ReplaceStep | null {

@@ -26,6 +26,7 @@ export type PagePlace = z.infer<typeof pagePlace>;
 
 /** Its place, and where it stands among the Pages there: a lower one is further up. */
 export const pageSpot = pagePlace.extend({ position: z.number() });
+export type PageSpot = z.infer<typeof pageSpot>;
 
 /** One emoji. */
 export const pageIcon = z
@@ -158,6 +159,8 @@ export const versionReason = z.discriminatedUnion("type", [
   z.object({ type: z.literal("did"), what: z.string() }),
   /** The person typed on it too, while the Session's turn went on. */
   z.object({ type: z.literal("together") }),
+  /** The person took back what the Session's turn had changed, or had it done `again`. */
+  z.object({ type: z.literal("undid"), sessionId: z.string(), again: z.boolean() }),
 ]);
 export type VersionReason = z.infer<typeof versionReason>;
 

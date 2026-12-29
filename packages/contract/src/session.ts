@@ -8,6 +8,7 @@ import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { promptImages } from "./prompt-image.ts";
+import { turnId, undonePage } from "./turn-undo.ts";
 
 export const sessionId = z.uuid();
 
@@ -81,6 +82,8 @@ export const transcriptEvent = z.discriminatedUnion("type", [
     answer: waitingAnswer,
     by: answeringClient,
   }),
+  /** The person took back what a turn changed in these Pages, or had it done again. */
+  z.object({ type: z.literal("turn-undone"), turn: turnId, pages: z.array(undonePage) }),
 ]);
 export type TranscriptEvent = z.infer<typeof transcriptEvent>;
 
@@ -134,6 +137,15 @@ export const sessionAnswerInput = z.object({
   client: answeringClient,
 });
 
+export const sessionUndoInput = z.object({
+  sessionId,
+  turn: turnId,
+  /** Only in these Pages; in every one the turn changed when absent. */
+  pageIds: z.array(z.uuid()).min(1).optional(),
+  /** Does again what was undone. */
+  again: z.boolean(),
+});
+
 export const sessionContract = defineContract({
   /** Every Session, kept live, newest first. */
   list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
@@ -182,6 +194,14 @@ export const sessionContract = defineContract({
   resume: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionRef)
     .output(session),
+  /**
+   * Takes back what a turn changed in Pages, or does it again, all at once.
+   * Answers with the Pages it was about; the Transcript hears of them too
+   * (`turn-undone`). CONFLICT once the turn is more than 30 days ago.
+   */
+  undoTurn: procedure({ permission: "operate", callers: ["person"] })
+    .input(sessionUndoInput)
+    .output(z.object({ pages: z.array(undonePage) })),
   /** Stops the running turn. The Session stays, idle. */
   stop: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionRef)

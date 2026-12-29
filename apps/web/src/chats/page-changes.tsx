@@ -14,6 +14,7 @@ import {
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
+import { FolderPath } from "../files/folder-path.tsx";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
@@ -22,40 +23,61 @@ import { pageLink } from "../shell/links.ts";
 import { FoldRow } from "./fold-row.tsx";
 import { useFold } from "./folds.ts";
 import type { ChangedPage } from "./transcript.ts";
+import { UndoButton, type UndoneInTurn } from "./turn-undo.tsx";
 
-/** Pages in a list, each folding open to what changed in it. `fold` names the list in its Transcript. */
-export function ChangedPages({ pages, fold }: { pages: readonly ChangedPage[]; fold: string }) {
+/**
+ * Pages in a list, each folding open to what changed in it. `fold` names the list in its
+ * Transcript. In a turn's summary, `undone` says what became of them by Undo.
+ */
+export function ChangedPages({
+  pages,
+  fold,
+  undone,
+}: {
+  pages: readonly ChangedPage[];
+  fold: string;
+  undone?: UndoneInTurn;
+}) {
   return pages.map((page) => (
-    <ChangedPageRow key={page.id} page={page} fold={`${fold} ${page.id}`} />
+    <ChangedPageRow key={page.id} page={page} fold={`${fold} ${page.id}`} undone={undone} />
   ));
 }
 
 function ChangedPageRow({
-  page: { id, title: then, changes },
+  page,
   fold,
+  undone,
 }: {
   page: ChangedPage;
   fold: string;
+  undone: UndoneInTurn | undefined;
 }) {
+  const { id, title: then, changes } = page;
   const title = usePageTitle(id, then) ?? then;
-  const icon = usePages()?.find((page) => page.id === id)?.icon ?? null;
+  const icon = usePages()?.find((each) => each.id === id)?.icon ?? null;
   const was = (type: ToolPageChange["type"]) => changes.some((change) => change.type === type);
-  const deleted = was("deleted");
-  const became = deleted ? "Deleted" : was("created") ? "New" : was("moved") ? "Moved" : null;
+  const outcome = undone?.outcomeOf(page);
+  const undo = undone?.undoOf(page);
+  const deleted = was("deleted") && (!outcome || outcome === "Deleted for good");
+  const became =
+    outcome ?? (deleted ? "Deleted" : was("created") ? "New" : was("moved") ? "Moved" : null);
   return (
     <FoldRow
       icon={<PageIcon icon={icon} />}
       name={title}
       deleted={deleted}
       beside={
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {placeOf(changes)}
-        </span>
+        <FolderPath
+          path={(!outcome && placeOf(changes)) || ""}
+          className="min-w-0 flex-1 text-xs"
+        />
       }
       end={became && <span className="shrink-0 text-xs text-muted-foreground">{became}</span>}
       fold={useFold(fold)}
     >
-      <PageChanges id={id} title={title} changes={changes} />
+      <PageChanges id={id} title={title} changes={changes}>
+        {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}
+      </PageChanges>
     </FoldRow>
   );
 }
@@ -72,17 +94,23 @@ export function PageChanges({
   id,
   title,
   changes,
+  children,
 }: Omit<ChangedPage, "changes"> & {
   changes: readonly ToolPageChange[];
+  /** What else can be done, beside the way to it. */
+  children?: ReactNode;
 }) {
   return (
     <div className="flex w-full flex-col items-start gap-2 px-2">
       {changes.map((change, at) => (
         <PageChange key={at} change={change} title={title} />
       ))}
-      <Button variant="ghost" size="xs" className="-ml-2" asChild>
-        <Link {...pageLink({ id })}>Open Page</Link>
-      </Button>
+      <div className="-ml-2 flex flex-wrap items-center">
+        <Button variant="ghost" size="xs" asChild>
+          <Link {...pageLink({ id })}>Open Page</Link>
+        </Button>
+        {children}
+      </div>
     </div>
   );
 }
@@ -107,10 +135,15 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
       );
     case "created":
       return (
-        <Said label={`What ${title} said`}>
-          <Passage before={[]} after={change.text} format={change.format} marked={false} />
-          {change.cut && <p className={quiet}>It goes on in the Page.</p>}
-        </Said>
+        <>
+          <p className={quiet}>
+            In <span className="text-foreground">{change.in}</span>
+          </p>
+          <Said label={`What ${title} said`}>
+            <Passage before={[]} after={change.text} format={change.format} marked={false} />
+            {change.cut && <p className={quiet}>It goes on in the Page.</p>}
+          </Said>
+        </>
       );
     case "edited":
       return (

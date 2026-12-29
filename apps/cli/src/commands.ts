@@ -160,6 +160,10 @@ export function transcriptLine({ event }: TranscriptEntry, agent: string): strin
       return `  [answered from the ${event.by}]`;
     case "waiting-withdrawn":
       return "  [no longer waiting]";
+    case "turn-undone": {
+      const undone = event.pages.some((page) => page.undone);
+      return `  [Page changes ${undone ? "undone" : "done again"}]`;
+    }
     case "turn-ended":
       return event.verdict === "success"
         ? null

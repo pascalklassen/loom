@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { openCacheDatabase } from "./cache-database.ts";
-import { openDatabase, ReadOnlyDatabaseError, type Migration } from "./database.ts";
+import {
+  openDatabase,
+  ReadOnlyDatabaseError,
+  type Migration,
+  type WriteTransaction,
+} from "./database.ts";
 import { SettingsStore } from "../settings/settings.ts";
 import { loomMigrations, openStores } from "./stores.ts";
 import { pageInTrash } from "../trash/trash-table.ts";
@@ -56,6 +61,27 @@ test("a new file is migrated to the latest version, in WAL", () => {
   expect(db.get("PRAGMA journal_mode")).toEqual({ journal_mode: "wal" });
   db.close();
   expect(schemaOf(path)).toMatchObject({ version: { user_version: 2 } });
+});
+
+test("only a write that needn't last doesn't wait for the disk", () => {
+  const db = openDatabase({ path: join(dir, "loom.db"), migrations: [v1] });
+  // 1 waits for it only as the -wal file is emptied, 2 with each write.
+  const waits = () => db.get<{ synchronous: number }>("PRAGMA synchronous")?.synchronous;
+  const add = (body: string) => (tx: WriteTransaction) => {
+    tx.run("INSERT INTO notes (body) VALUES (?)", body);
+    return waits();
+  };
+  expect(db.writeUnhurried(add("an index"))).toBe(1);
+  expect(db.write(add("the person's words"))).toBe(2);
+  // Part of a write that has to last, it lasts too.
+  expect(db.write(() => db.writeUnhurried(add("both")))).toBe(2);
+  const fails = () => {
+    throw new Error("no");
+  };
+  expect(() => db.writeUnhurried(fails)).toThrow("no");
+  expect(waits()).toBe(2);
+  expect(db.all("SELECT body FROM notes")).toHaveLength(3);
+  db.close();
 });
 
 test("running migrations twice changes nothing", () => {

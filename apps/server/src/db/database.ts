@@ -158,6 +158,24 @@ export class Database {
   }
 
   /**
+   * The same for what Loom would find out again, such as an index of what it keeps: it
+   * doesn't wait for the disk, which takes Windows long. A power cut may take the last
+   * of these writes back, each of them whole. Inside another write it is part of that one.
+   */
+  writeUnhurried<T>(fn: (tx: WriteTransaction) => T): T {
+    if (this.readOnly || this.#db.isTransaction) return this.write(fn);
+    this.#db.exec("PRAGMA synchronous = NORMAL");
+    // Many of them fill the `-wal` file, and emptying it waits for the disk as well.
+    this.#db.exec("PRAGMA wal_autocheckpoint = 10000");
+    try {
+      return this.write(fn);
+    } finally {
+      this.#db.exec("PRAGMA wal_autocheckpoint = 1000");
+      this.#db.exec("PRAGMA synchronous = FULL");
+    }
+  }
+
+  /**
    * Calls `tell` once what was written is there for good: now, or when the write
    * that is under way has worked. Not at all when that is taken back.
    */

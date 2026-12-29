@@ -478,7 +478,7 @@ export const ChoiceAdded = meta.story({
   },
 });
 
-/** The Property its columns came from was deleted: it says so and offers another one. */
+/** The Property its columns came from was deleted: it says so, has it back, or takes another one. */
 export const ColumnsDeleted = meta.story({
   ...onBoard(bySize, {
     properties: [state, jobs.who, jobs.due, { ...size, deleted: true }, jobs.hours],
@@ -489,8 +489,29 @@ export const ColumnsDeleted = meta.story({
     ).toBeVisible();
     // Nothing was picked for it: the View still names Size.
     await expect(viewNow(loaded).by).toBe(size.id);
+    await expect(canvas.getByRole("button", { name: "Restore Size" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Use State" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Add a Status" })).not.toBeInTheDocument();
+  },
+});
+
+/** Out of the Trash again, its values are the columns they were, with the same cards. */
+export const ColumnsRestored = meta.story({
+  ...onBoard(bySize),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await column(canvas, "Half a day");
+    const before = cardsIn(canvas, "Half a day");
+    await expect(before.length).toBeGreaterThan(0);
+    await userEvent.click(canvas.getByRole("button", { name: "More for the View By size" }));
+    await userEvent.click(await item("Properties"));
+    const list = within(await body().findByRole("dialog", { name: "Properties" }));
+    await userEvent.click(list.getByRole("button", { name: "Size" }));
+    const panel = within(await body().findByRole("dialog", { name: "Property" }));
+    await userEvent.click(panel.getByRole("button", { name: "Delete" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Restore Size" }));
+    await column(canvas, "Half a day");
+    await expect(cardsIn(canvas, "Half a day")).toEqual(before);
+    await expect(viewNow(loaded).by).toBe(size.id);
   },
 });
 

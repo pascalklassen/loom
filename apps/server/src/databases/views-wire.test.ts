@@ -195,6 +195,30 @@ test("a board loses its columns while their Property is taken back", async () =>
   await vi.waitFor(() => expect(view(first.id)!.by).toBe(property.id));
 });
 
+test("a board has its columns and its cards back once their Property is restored", async () => {
+  const { page, window, ids, change, view } = await books(["Shelf", "choice"]);
+  const [first] = window.setup!.views as [View];
+  const { client } = loom;
+  const [databaseId, propertyId] = [page.id, ids["Shelf"]!];
+  const { option } = await client.database.addOption({ databaseId, propertyId, name: "Read" });
+  const row = await client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: page.id,
+    title: "Dune",
+    values: { [propertyId]: option.id },
+  });
+  await change(first, { layout: "board", by: propertyId, folded: [option.id] });
+  await client.database.removeProperty({ databaseId, propertyId });
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.deleted).toBe(true));
+  // The View names it all the same.
+  expect(view(first.id)).toMatchObject({ by: propertyId, folded: [option.id] });
+  await client.trash.restore({ id: propertyId });
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.deleted).toBe(false));
+  expect(view(first.id)).toMatchObject({ by: propertyId, folded: [option.id] });
+  await vi.waitFor(() => expect(window.holds(row)).toEqual({ Shelf: option.id }));
+});
+
 test("a dropped card gets its value and its place in one act, and one Undo takes both back", async () => {
   const { page, window, ids } = await books(["Shelf", "choice"]);
   const { client } = loom;

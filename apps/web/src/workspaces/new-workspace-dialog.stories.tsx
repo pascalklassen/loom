@@ -2,7 +2,7 @@ import type { BaseBranches, CreateFromResults, CreateFromQuery, Workspace } from
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
-import { pasteInto } from "../../.storybook/message-box.ts";
+import { pasteInto, wordsOf } from "../../.storybook/message-box.ts";
 import { gardenPhoto, sent } from "../attachments/attachment-samples.ts";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
@@ -576,9 +576,11 @@ export const WithEverything = meta.story({
   },
 });
 
-/** Ctrl+Enter creates, from within the message too. */
+/** Ctrl+Enter creates, from within the message too. With "Create more" on, the box is empty for the next. */
 export const CreatingWithEverything = WithEverything.extend({
   play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement);
+    await userEvent.click(dialog.getByRole("switch", { name: "Create more" }));
     await WithEverything.input.play!({ canvasElement, userEvent } as never);
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => expect(makes).toHaveBeenCalledOnce());
@@ -587,6 +589,8 @@ export const CreatingWithEverything = WithEverything.extend({
       mentions: [{ pageId: glossary.id, at: { from: 17, to: 25 } }],
       attachments: [{ name: "login.svg" }, { name: "console.csv" }],
     });
+    await waitFor(() => expect(dialog.queryByRole("list", { name: "Context" })).toBeNull());
+    await expect(wordsOf(dialog.getByRole("textbox", { name: "First message" }))).toBe("");
   },
 });
 

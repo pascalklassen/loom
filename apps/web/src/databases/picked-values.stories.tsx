@@ -16,6 +16,7 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { titleOf, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { orpc } from "../rpc/client.ts";
+import { useSidebar } from "../shell/sidebar-store.ts";
 import {
   eachPicked,
   optionIn,
@@ -69,9 +70,10 @@ const lines = (panel: Canvas) =>
 
 /** Choices and Tags are plain; of a Status what is in progress and what is done stand out. */
 export const EachTypeInATable = meta.story({
-  // Without the widest rows, so that all five are in sight.
+  // Without the widest rows and the sidebar, so that all five are in sight.
   ...gardenTasks({ rows: tenTasks.slice(2) }),
   play: async ({ canvas }) => {
+    useSidebar.setState({ hidden: true });
     await table(canvas);
     await expect(await value(canvas, "Size of Lay the new path")).toHaveTextContent("A weekend");
     await expect(await value(canvas, "Needs of Lay the new path")).toHaveTextContent("Two people");

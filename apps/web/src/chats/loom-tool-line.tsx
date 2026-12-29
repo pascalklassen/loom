@@ -13,7 +13,16 @@ import {
   type ToolPage,
 } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, FilePen, FilePlus2, FolderInput, Image, Search, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  FilePen,
+  FilePlus2,
+  FolderInput,
+  Image,
+  Search,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { pageLink } from "../shell/links.ts";
 import {
@@ -93,6 +102,15 @@ const deleting: ToolWords = {
   cutOff: "Was deleting",
 };
 
+const settingUp: ToolWords = {
+  icon: Settings2,
+  asking: "Wants to set up",
+  running: "Setting up",
+  done: "Set up",
+  failed: "Couldn't set up",
+  cutOff: "Was setting up",
+};
+
 const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   find: ({ words }) => (words === null ? listing : searching),
   read: ({ file }) => (file && imageTypeOf(file) ? looking : reading),
@@ -100,6 +118,7 @@ const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   edit: () => editing,
   move: () => moving,
   delete: () => deleting,
+  change_database: () => settingUp,
 };
 
 /** The Pages a call that changes some names. An agent may send anything, so what doesn't fit is left out. */
@@ -115,6 +134,10 @@ const askedToChange: {
   move: (input) => loomToolInputs.move.safeParse(input).data?.moves.map(byAddress),
   delete: (input) =>
     loomToolInputs.delete.safeParse(input).data?.pages.map((page) => byAddress({ page })),
+  change_database: (input) => {
+    const { data } = loomToolInputs.change_database.safeParse(input);
+    return data && [byAddress({ page: data.database })];
+  },
 };
 const byAddress = ({ page }: { page: string }) => ({ id: pageIdFrom(page) });
 

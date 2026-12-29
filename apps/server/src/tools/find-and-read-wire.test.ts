@@ -462,6 +462,8 @@ async function everyPage(): Promise<Page[]> {
 
 describe("a Session sees nothing of another Project", () => {
   let mine: Page;
+  /** A Database it sees, and has read. */
+  let list: Page;
   let chat: AgentChat;
   /** What the chat must not see: its Projects, Workspaces and Pages, by their ids. */
   const hidden: Record<string, string> = {};
@@ -519,7 +521,16 @@ describe("a Session sees nothing of another Project", () => {
     });
     // A Page it sees names one it doesn't; that opens nothing.
     mine = await writtenPage(loom, { projectId }, "Mine alone", [`See /pages/${page.id}`]);
+    list = await client.page.create({
+      projectId,
+      workspaceId: null,
+      parentId: null,
+      title: "Lists",
+      database: true,
+    });
+    await client.database.addProperty({ databaseId: list.id, name: "Links", type: "pages" });
     chat = await AgentChat.start(loom, projectId, "full-access");
+    await chat.calls("read", { page: list.id });
   }, 30_000);
 
   /** What a tool answers about a Page it won't show, but for the Page's id. */
@@ -640,6 +651,23 @@ describe("a Session sees nothing of another Project", () => {
     delete: {
       pages: () => elsewhere().map((page) => ({ pages: [mine.id, page] })),
     },
+    change_database: {
+      database: () =>
+        elsewhere().flatMap((database) => [
+          { database, add: [{ name: "Mine", type: "text" }] },
+          { database, change: [{ property: "Sugar", name: "Mine" }] },
+        ]),
+      add: () =>
+        elsewhere().map((linksTo) => ({
+          database: list.id,
+          add: [{ name: "Mine", type: "pages", linksTo }],
+        })),
+      change: () =>
+        elsewhere().map((linksTo) => ({
+          database: list.id,
+          change: [{ property: "Links", linksTo }],
+        })),
+    },
   };
   /** Every way to say something hidden, but for those that lead to its own Page. */
   const elsewhere = () =>
@@ -681,7 +709,7 @@ describe("a Session sees nothing of another Project", () => {
     ] as const) {
       const { text, pages = [] } = await chat.calls(tool, input);
       expect(`${JSON.stringify(input)}: ${secret.exec(text)?.[0]}`).toMatch(/: undefined$/);
-      for (const { id } of pages) expect(id).toBe(mine.id);
+      for (const { id } of pages) expect([mine.id, list.id]).toContain(id);
     }
   });
 

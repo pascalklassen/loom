@@ -1085,7 +1085,7 @@ export const chatsChangingPages = {
     { ...working, editing: [landing.id] },
   ),
   pictureAdded: sampleChat(
-    "c0000000-0000-4000-8000-000000000044",
+    "c0000000-0000-4000-8000-00000000004a",
     "Put the gauge into the Page",
     [
       ...asked(
@@ -1176,7 +1176,7 @@ export const chatsChangingPages = {
     needsYou,
   ),
   askedToMake: sampleChat(
-    "c0000000-0000-4000-8000-000000000045",
+    "c0000000-0000-4000-8000-00000000004b",
     "Write down how the gauge looks",
     [
       ...asked("Make a Page about the new gauge, with the picture you took."),
@@ -1351,10 +1351,79 @@ const fenceChanged: ToolPage = {
 const makeRows = (rows: readonly { page: Page }[]) => ({
   pages: rows.map(({ page }) => ({ title: page.title, in: `/pages/${jobsPage.id}` })),
 });
+/** A Status, and a value of it renamed. */
+const setupAsked = {
+  database: `/pages/${jobsPage.id}`,
+  add: [
+    { name: "State", type: "status", statuses: { doing: ["Under way"] } },
+    { name: "Shop", type: "web" },
+  ],
+  change: [
+    { property: "Size", choices: [{ choice: "Small", name: "An hour" }, { name: "A week" }] },
+  ],
+};
+/** With a limit too, for the card that asks. */
+const limitAsked = {
+  ...setupAsked,
+  change: [
+    ...setupAsked.change,
+    { property: "After", linksTo: `/pages/${jobsPage.id}`, single: true },
+  ],
+};
+const setUp = nowSays(jobsPage, {
+  type: "setup",
+  did: [
+    "Renamed Small to An hour in Size",
+    "Added A week to Size",
+    "Added State, so 10 rows are Tasks now",
+    "Added Shop",
+  ],
+});
 const rowsTurn = "7e000000-0000-4000-8000-000000000002";
 
 /** Chats in which Claude makes and changes rows of a Database. */
 export const chatsChangingRows = {
+  settingUp: sampleChat(
+    "c0000000-0000-4000-8000-000000000044",
+    "Keep track of the garden",
+    [
+      ...asked("Make tasks of the jobs in the garden, and rename Small to An hour.", rowsTurn),
+      ...usedLoom("d-8", "change_database", setupAsked, [setUp]),
+      said("d3", "Each job is a Task now, and starts under To do."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
+  askedToSetUp: sampleChat(
+    "c0000000-0000-4000-8000-000000000045",
+    "Keep track of the garden",
+    [
+      ...asked("Make tasks of the jobs in the garden, and rename Small to An hour."),
+      {
+        type: "tool-call",
+        toolCallId: "d-9",
+        name: loomToolId("change_database"),
+        input: limitAsked,
+      },
+      {
+        type: "waiting",
+        waitingPoint: {
+          kind: "approval",
+          id: "d-w1",
+          toolCallId: "d-9",
+          toolName: loomToolId("change_database"),
+          title: loomToolId("change_database"),
+          input: limitAsked,
+          options: [
+            { id: "allow", label: "Allow", intent: "allow_once" },
+            { id: "deny", label: "Deny", intent: "reject_once" },
+          ],
+        },
+      },
+    ],
+    needsYou,
+  ),
   /** Across all Projects. */
   everywhere: sampleChat(
     "c0000000-0000-4000-8000-000000000053",

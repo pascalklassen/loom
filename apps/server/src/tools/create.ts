@@ -15,6 +15,7 @@ import {
   inOneGo,
   part,
   refuseUnseenLinks,
+  titlesFor,
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
@@ -49,8 +50,8 @@ export function createTool(tools: SessionTools): AgentTool {
                   "Only a row has values: put it `in` a Database, or leave `values` out.",
                 );
               }
-              const given = around ? valuesGiven(around, values, today()) : [];
-              const setup = database && setupGiven(database.properties);
+              const given = around ? valuesGiven(around, values, { today: today(), sight }) : [];
+              const setup = database && setupGiven(database.properties, sight);
               const held = Object.fromEntries(
                 given.map(({ property, value }) => [property.id, value]),
               );
@@ -66,6 +67,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 title: page.title,
                 text: doc,
                 values: around && knownValues(around, databases.values(page.id), { cut: false }),
+                setup: databases.setup(page.id) ?? undefined,
               };
               return { page, doc, setup, given, knows };
             }),
@@ -76,7 +78,7 @@ export function createTool(tools: SessionTools): AgentTool {
         return {
           all: seen,
           done: made.map(({ page, doc, setup, given, knows }): Done & { knows: KnownPage } => {
-            const values = valuesForChat(given);
+            const values = valuesForChat(given, titlesFor(tools));
             const change: ToolPageChange = {
               type: "created",
               in: now.of(page, seen),

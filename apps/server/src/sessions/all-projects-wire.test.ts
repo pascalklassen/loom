@@ -487,6 +487,19 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
     },
     move: { moves: [{ moves: [{ page: out, in: out }] }, { moves: [{ page: page.id, in: out }] }] },
     delete: { pages: [{ pages: [out] }] },
+    change_database: {
+      database: [{ database: out, add: [{ name: "Kind", type: "text" }] }],
+      add: [
+        { database: list, add: [{ name: out, type: "text" }] },
+        { database: list, add: [{ name: "Kind", type: "choice", choices: [out] }] },
+        { database: list, add: [{ name: "Beds", type: "pages", linksTo: out }] },
+      ],
+      change: [
+        { database: list, change: [{ property: "Kind", choices: [{ name: out }] }] },
+        { database: list, change: [{ property: "Beds", linksTo: out }] },
+        { database: list, change: [{ property: "From", name: out }] },
+      ],
+    },
   };
   const written = new Set([page.id]);
   for (const [tool, by] of Object.entries(tries)) {

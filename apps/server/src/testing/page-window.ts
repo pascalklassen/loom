@@ -201,10 +201,10 @@ export class PageWindow {
     this.sync.typed();
   }
 
-  /** Puts a picture or a file, as JSON, at the end unless `at` says otherwise. */
-  insert(block: object, at = this.state.doc.content.size): void {
+  /** Puts a picture or a file, as JSON, at the end. */
+  insert(block: object): void {
     const node = this.state.schema.nodeFromJSON(block);
-    this.#state = this.state.apply(this.state.tr.insert(at, node));
+    this.#state = this.state.apply(this.state.tr.insert(this.state.doc.content.size, node));
     this.sync.typed();
   }
 

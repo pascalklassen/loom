@@ -9,14 +9,22 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { propertiesOf, typeNames } from "@loom/databases";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { asContent, titleIn, titleLine } from "./content.ts";
-import { knownValues, rowOf, rowsAsTable, setupAround, valuesAsList } from "./row-values.ts";
+import {
+  knownValues,
+  linksSeen,
+  propertiesForAgent,
+  rowOf,
+  rowsAsTable,
+  setupAround,
+  valuesAsList,
+  type LinkOf,
+} from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 /**
@@ -48,10 +56,15 @@ export function readTool({
         const to = linked.get(id);
         return to ? titleLine(to) : "Deleted Page";
       };
+      const linkOf = linksSeen(sight);
       const rows = setup ? rowsIn(seen, page) : [];
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const { parts, shown } = setup
-        ? tableInParts(setup, rows, (row) => held.get(row.id) ?? {})
+        ? tableInParts(setup, rows, {
+            about: propertiesForAgent(setup, seen),
+            valuesOf: (row) => held.get(row.id) ?? {},
+            linkOf,
+          })
         : { parts: inParts(pageMarkdown(doc, nameOf)), shown: [] };
       const text = parts[part - 1];
       if (text === undefined) {
@@ -66,6 +79,7 @@ export function readTool({
         title: page.title,
         text: doc,
         values: around && knownValues(around, values, { cut: false }),
+        setup: setup ?? undefined,
       });
       for (const row of shown[part - 1] ?? []) {
         known.saw(row, knownValues(setup!, held.get(row.id) ?? {}, { cut: true }));
@@ -86,7 +100,7 @@ export function readTool({
       ];
       const title = [
         `# ${titleIn(page)}\nIn ${places().of(page, seen)}`,
-        ...(around && around.properties.length > 0 ? [valuesAsList(around, values)] : []),
+        ...(around && around.properties.length > 0 ? [valuesAsList(around, values, linkOf)] : []),
       ].join("\n\n");
       const more =
         part < parts.length
@@ -113,12 +127,19 @@ function textOf(pages: Pages, id: string): Node {
 function tableInParts(
   setup: DatabaseSetup,
   rows: readonly Page[],
-  valuesOf: (row: Page) => RowValues,
+  {
+    about,
+    valuesOf,
+    linkOf,
+  }: {
+    /** What comes before the first part. */
+    about: string;
+    valuesOf: (row: Page) => RowValues;
+    linkOf: LinkOf;
+  },
 ): { parts: string[]; shown: Page[][] } {
-  const properties = propertiesOf(setup).map(({ name, type }) => `${name} (${typeNames[type]})`);
-  const about = `Properties: ${properties.join(", ") || "none yet"}`;
   if (rows.length === 0) return { parts: [`${about}\n\n(It has no rows yet.)`], shown: [[]] };
-  const { head, lines } = rowsAsTable(setup, rows, valuesOf);
+  const { head, lines } = rowsAsTable(setup, rows, valuesOf, linkOf);
   const parts: { text: string; rows: Page[] }[] = [];
   for (const [index, line] of lines.entries()) {
     let part = parts.at(-1);

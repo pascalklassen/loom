@@ -1,0 +1,176 @@
+// The values the person set up for a Choice, Tags or a Status: their order, their
+// names, and what a row holds once one of them is gone.
+
+import {
+  between,
+  maxOptionName,
+  type DatabaseSetup,
+  type Option,
+  type Property,
+  type PropertyType,
+  type StatusPart,
+  type StoredValue,
+  statusParts,
+} from "@loom/contract";
+import { sameName } from "./names.ts";
+
+type WithOptions = Pick<Property, "type" | "options">;
+
+/** What each part of a Status is called, whatever its statuses are. */
+export const partNames: Record<StatusPart, string> = {
+  todo: "To do",
+  doing: "In progress",
+  done: "Done",
+};
+
+export const hasOptions = (type: PropertyType): boolean =>
+  type === "choice" || type === "tags" || type === "status";
+
+const rank = ({ part }: Option) => (part ? statusParts.indexOf(part) : 0);
+const inOrder = (a: Option, b: Option) =>
+  rank(a) - rank(b) || a.position - b.position || (a.id < b.id ? -1 : 1);
+
+/** Those a row can have, in the person's order; a Status's part by part. */
+export const optionsOf = ({ options = [] }: Pick<Property, "options">): Option[] =>
+  options.filter(({ deleted }) => !deleted).toSorted(inOrder);
+
+/** One of them. */
+export const optionOf = (property: Pick<Property, "options">, id: unknown): Option | undefined =>
+  property.options?.find((each) => each.id === id && !each.deleted);
+
+/** The one that has this name. */
+export const optionNamed = (
+  property: Pick<Property, "options">,
+  name: string,
+): Option | undefined => optionsOf(property).find((each) => sameName(each.name, name));
+
+/** The Status of a Database: its rows are Tasks while it has one. */
+export const statusOf = ({ properties }: Pick<DatabaseSetup, "properties">): Property | undefined =>
+  properties.find(({ type, deleted }) => type === "status" && !deleted);
+
+/** Why a value can't have this name, or null. `own` is the one that is renamed; an empty name is no trouble here. */
+export function optionTrouble(name: string, property: WithOptions, own?: string): string | null {
+  if (name.trim().length > maxOptionName) return `A name has at most ${maxOptionName} characters.`;
+  const there = optionNamed(property, name);
+  if (!there || there.id === own) return null;
+  return `There is already a ${property.type === "status" ? "status" : "value"} called “${there.name}”.`;
+}
+
+/** The name, or with a number behind it the first that none has: "Read 2". */
+export function freeOptionName(name: string, property: Pick<Property, "options">): string {
+  let free = name;
+  for (let count = 2; optionNamed(property, free); count += 1) free = `${name} ${count}`;
+  return free;
+}
+
+/** Those it stands among: all of them, or a status's part. */
+const beside = (property: Pick<Property, "options">, option: Option) =>
+  optionsOf(property).filter(({ part, id }) => part === option.part && id !== option.id);
+
+/** Whether a status is the last one of its part, which it can't leave. */
+export const isLastOfPart = (property: Pick<Property, "options">, option: Option): boolean =>
+  option.part !== undefined && beside(property, option).length === 0;
+
+/** The position of one that goes after all others. */
+export const positionAtEnd = ({ options = [] }: Pick<Property, "options">): number =>
+  Math.max(-1, ...options.map(({ position }) => position)) + 1;
+
+/**
+ * The positions to change so that one stands in front of another, or with null
+ * last, among those of its part: none where it does already.
+ */
+export function placed(
+  property: Pick<Property, "options">,
+  id: string,
+  before: string | null,
+): Map<string, number> {
+  const option = optionOf(property, id);
+  if (!option || before === id) return new Map();
+  const others = beside(property, option);
+  const found = before === null ? -1 : others.findIndex((each) => each.id === before);
+  const at = found === -1 ? others.length : found;
+  const [above, under] = [others[at - 1], others[at]];
+  if ((!above || inOrder(above, option) < 0) && (!under || inOrder(option, under) < 0)) {
+    return new Map();
+  }
+  const position = between(above?.position, under?.position);
+  if (position !== undefined) return new Map([[id, position]]);
+  // No number is left between the two.
+  const all = others.toSpliced(at, 0, option);
+  return new Map(
+    all.flatMap((each, index) => (each.position === index ? [] : [[each.id, index] as const])),
+  );
+}
+
+/** Which status Tasks get in place of one that goes: the first one left in its part. */
+export function insteadOf(property: Pick<Property, "options">, id: string): string | null {
+  const gone = property.options?.find((each) => each.id === id);
+  if (!gone?.part) return null;
+  return beside(property, gone)[0]?.id ?? null;
+}
+
+/**
+ * What a row holds now for a Property that was changed under it: nothing that was
+ * deleted, and in place of a status that is gone, or of none, another one.
+ */
+export function settled(property: WithOptions, value: StoredValue | null): StoredValue | null {
+  switch (property.type) {
+    case "choice":
+      return optionOf(property, value) ? value : null;
+    case "tags": {
+      if (!Array.isArray(value)) return null;
+      const left = value.filter((id) => optionOf(property, id));
+      return left.length === value.length ? value : left.length > 0 ? left : null;
+    }
+    case "status":
+      if (optionOf(property, value)) return value;
+      return insteadOf(property, String(value)) ?? optionsOf(property)[0]?.id ?? null;
+    default:
+      return value;
+  }
+}
+
+/** A value as it is shown: Tags in the person's order, and nothing that was deleted. */
+export function heldValue(property: WithOptions, value: StoredValue | null): StoredValue | null {
+  if (!hasOptions(property.type)) return value;
+  if (property.type !== "tags") return optionOf(property, value) ? value : null;
+  if (!Array.isArray(value)) return null;
+  const left = optionsOf(property).flatMap(({ id }) => (value.includes(id) ? [id] : []));
+  return left.length > 0 ? left : null;
+}
+
+/** What a new Property of this type starts with: a Status with a value for each part. */
+export function startOf(type: PropertyType, newId: () => string): Pick<Property, "options"> {
+  if (type === "status") {
+    return {
+      options: statusParts.map((part, position) => ({
+        id: newId(),
+        position,
+        name: partNames[part],
+        part,
+        deleted: false,
+      })),
+    };
+  }
+  return hasOptions(type) ? { options: [] } : {};
+}
+
+/**
+ * Why a Pages Property can't be limited like this yet, or null: a link that is
+ * there doesn't fit. `held` are the links of each row; `homeOf` says what a Page
+ * is directly in, undefined for one that isn't there.
+ */
+export function limitTrouble(
+  { linksTo, single }: Pick<Property, "linksTo" | "single">,
+  held: readonly (readonly string[])[],
+  { title, homeOf }: { title: string; homeOf: (pageId: string) => string | null | undefined },
+): string | null {
+  const isElsewhere = (id: string) => ![linksTo, undefined].includes(homeOf(id) as string);
+  const elsewhere = linksTo ? held.filter((links) => links.some(isElsewhere)).length : 0;
+  if (elsewhere > 0) {
+    return `Couldn't limit it to ${title}: ${rowsLink(elsewhere)} to other Pages.`;
+  }
+  const several = single ? held.filter((links) => links.length > 1).length : 0;
+  return several > 0 ? `Couldn't limit it to one Page: ${rowsLink(several)} to several.` : null;
+}
+const rowsLink = (count: number) => (count === 1 ? "1 row links" : `${count} rows link`);

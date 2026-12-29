@@ -145,6 +145,8 @@ function OpenPanel({
           <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-black/20 animate-in duration-150 fade-in-0" />
           <SheetPrimitive.Content
             {...shared}
+            // Toasts stand over it, not on it (components/sonner.tsx).
+            data-sheet=""
             aria-describedby={undefined}
             className={cn(
               panelVariants({ kind, wide: false }),

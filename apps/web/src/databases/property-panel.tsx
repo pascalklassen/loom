@@ -1,11 +1,12 @@
 // The one small panel for a Property, wherever its name shows: a new one gets a name
 // and then a type, one that is there gets another name. Changes are kept at once.
-// What a type has to set up goes on in the same panel (`Panel`'s `back`).
+// What a type has to set up is under its name, and a new one goes on with it.
 
 import { propertyTypes, type Property, type PropertyType, type View } from "@loom/contract";
-import { nameTrouble, propertiesOf, typeNames } from "@loom/databases";
+import { hasOptions, nameTrouble, propertiesOf, typeNames, typeTrouble } from "@loom/databases";
 import { Input } from "@loom/ui/components/input";
 import { Panel, type PanelProps } from "@loom/ui/components/panel";
+import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useId,
@@ -15,7 +16,10 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { addProperty, renameProperty, type OpenDatabase } from "./database-query.ts";
+import type { OpenDatabase } from "./database-query.ts";
+import { PagesSetup } from "./pages-setup.tsx";
+import { addProperty, changeProperty } from "./property-changes.ts";
+import { PropertyOptions } from "./property-options.tsx";
 import { TypeSign } from "./property-types.tsx";
 
 /** Marks the button with a Property's name, where a panel for it opens. */
@@ -25,7 +29,12 @@ interface Opened {
   /** Null for a new one. */
   property: string | null;
   at: HTMLElement;
+  /** It was just made, and goes on to its setup. */
+  isNew?: boolean;
 }
+
+/** Whether there is more to set up than its name. */
+const hasSetup = (type: PropertyType) => hasOptions(type) || type === "pages";
 
 export interface PropertyPanels {
   open: (property: Property | null, at: HTMLElement) => void;
@@ -52,19 +61,21 @@ export function usePropertyPanel({
   onMade?: (property: Property) => void;
 }): PropertyPanels {
   const [opened, setOpened] = useState<Opened>();
-  const [made, setMade] = useState<string>();
+  /** What was just made, until it shows, and what its panel stood at. */
+  const [made, setMade] = useState<{ id: string; type: PropertyType; at: HTMLElement }>();
   const properties = propertiesOf(database.setup);
   const property = properties.find(({ id }) => id === opened?.property);
-  const isThere = properties.some(({ id }) => id === made);
+  const isThere = properties.some(({ id }) => id === made?.id);
   // What was just made may stand past the edge of a wide table.
   useLayoutEffect(() => {
     if (!made || !isThere) return;
-    const name = document.querySelector<HTMLElement>(`[data-property-name="${made}"]`);
+    const name = document.querySelector<HTMLElement>(`[data-property-name="${made.id}"]`);
     name?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    name?.focus({ preventScroll: true });
+    if (hasSetup(made.type)) setOpened({ property: made.id, at: name ?? made.at, isNew: true });
+    else name?.focus({ preventScroll: true });
     setMade(undefined);
   }, [made, isThere]);
-  const shared = { databaseId, properties, close: () => setOpened(undefined) };
+  const shared = { databaseId, database, properties, close: () => setOpened(undefined) };
   return {
     open: (which, at) => setOpened({ property: which?.id ?? null, at }),
     isOpen: (which) => opened?.property === (which?.id ?? null) && opened !== undefined,
@@ -74,7 +85,7 @@ export function usePropertyPanel({
         at={opened.at}
         view={view}
         onMade={(added) => {
-          setMade(added.id);
+          setMade({ id: added.id, type: added.type, at: opened.at });
           onMade?.(added);
         }}
       />
@@ -85,6 +96,7 @@ export function usePropertyPanel({
           {...shared}
           at={opened.at}
           property={property}
+          isNew={opened.isNew ?? false}
           side={side ?? "bottom"}
         />
       )
@@ -94,6 +106,7 @@ export function usePropertyPanel({
 
 interface InPanel {
   databaseId: string;
+  database: OpenDatabase;
   properties: readonly Property[];
   at: HTMLElement;
   close: () => void;
@@ -121,7 +134,7 @@ function NewProperty({
     close();
     onMade(made);
   };
-  const choices = () => [...types.current!.querySelectorAll<HTMLElement>("button")];
+  const choices = () => [...types.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")];
   const byArrows = (event: KeyboardEvent) => {
     const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
     if (!by) return;
@@ -149,18 +162,27 @@ function NewProperty({
         className="-mx-1 flex flex-col"
         onKeyDown={byArrows}
       >
-        {propertyTypes.map((type) => (
-          <button
-            key={type}
-            type="button"
-            disabled={trouble !== null || making}
-            onClick={() => void make(type)}
-            className="flex min-h-row items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-          >
-            <TypeSign type={type} />
-            {typeNames[type]}
-          </button>
-        ))}
+        {propertyTypes.map((type) => {
+          const why = typeTrouble(type, properties);
+          const about = why ?? (type === "status" ? "Makes every row a Task" : null);
+          return (
+            <button
+              key={type}
+              type="button"
+              disabled={trouble !== null || why !== null || making}
+              onClick={() => void make(type)}
+              className="flex min-h-row items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none group/type"
+            >
+              <span className="flex items-center gap-2 group-disabled/type:opacity-50">
+                <TypeSign type={type} />
+                {typeNames[type]}
+              </span>
+              {about && (
+                <span className="ml-auto truncate text-xs text-muted-foreground">{about}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </Panel>
   );
@@ -168,12 +190,14 @@ function NewProperty({
 
 function PropertySetup({
   databaseId,
+  database,
   properties,
   at,
   close,
   property,
+  isNew,
   side,
-}: InPanel & { property: Property; side: NonNullable<PanelProps["side"]> }) {
+}: InPanel & { property: Property; isNew: boolean; side: NonNullable<PanelProps["side"]> }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(property.name);
   const trouble = nameTrouble(name, properties, property.id);
@@ -181,12 +205,15 @@ function PropertySetup({
   const keep = () => {
     const words = name.trim();
     if (trouble || !words) return setName(property.name);
-    if (words !== property.name) void renameProperty(queryClient, databaseId, property, words);
+    if (words !== property.name)
+      void changeProperty(queryClient, databaseId, property, { name: words });
   };
   return (
     <Panel open anchor={at} side={side} title="Property" onClose={close}>
       <NameField
         name={name}
+        // What was just made goes on to its values, and a thumb may want those too.
+        autoFocus={!isNew && !(hasSetup(property.type) && touchSized())}
         onName={setName}
         trouble={trouble}
         onBlur={keep}
@@ -202,18 +229,26 @@ function PropertySetup({
         <TypeSign type={property.type} />
         {typeNames[property.type]}
       </p>
+      {hasOptions(property.type) && (
+        <PropertyOptions databaseId={databaseId} property={property} isNew={isNew} />
+      )}
+      {property.type === "pages" && (
+        <PagesSetup databaseId={databaseId} database={database} property={property} />
+      )}
     </Panel>
   );
 }
 
 function NameField({
   name,
+  autoFocus = true,
   onName,
   trouble,
   onBlur,
   onKeyDown,
 }: {
   name: string;
+  autoFocus?: boolean;
   onName: (name: string) => void;
   trouble: string | null;
   onBlur?: () => void;
@@ -223,7 +258,7 @@ function NameField({
   return (
     <div className="flex flex-col gap-1">
       <Input
-        autoFocus
+        autoFocus={autoFocus}
         aria-label="Name"
         placeholder="Name"
         aria-invalid={trouble !== null || undefined}

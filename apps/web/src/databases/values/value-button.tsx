@@ -20,6 +20,7 @@ export function ValueButton({
   empty: string | undefined;
   /** In a table a number stands at its column's end. */
   atEnd?: boolean;
+  /** Its signs or tags, side by side, in place of the words. */
   children?: ReactNode;
 }) {
   return (
@@ -35,16 +36,19 @@ export function ValueButton({
       )}
       {...props}
     >
-      {children ??
-        (words ? (
-          <span className="truncate in-[td]:max-w-56">{words}</span>
-        ) : (
-          empty && (
-            <span {...notText} className="text-muted-foreground">
-              {empty}
-            </span>
-          )
-        ))}
+      {children ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5 py-1 in-[td]:max-w-56 in-[td]:flex-nowrap in-[td]:py-0">
+          {children}
+        </span>
+      ) : words ? (
+        <span className="truncate in-[td]:max-w-56">{words}</span>
+      ) : (
+        empty && (
+          <span {...notText} className="text-muted-foreground">
+            {empty}
+          </span>
+        )
+      )}
     </button>
   );
 }

@@ -1,27 +1,25 @@
-import type { Page, Property } from "@loom/contract";
 import { propertiesOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
-import { appAt } from "../../.storybook/app-at.ts";
-import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
-import { titleOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
-import preview from "../../.storybook/preview.tsx";
-import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
-import { samplePage } from "../pages/page-samples.ts";
-import { pagesQuery } from "../pages/pages-query.ts";
-import { orpc } from "../rpc/client.ts";
-import { databaseQuery } from "./database-query.ts";
 import {
-  databasePage,
-  eachType,
-  jobs,
-  nine,
-  seedDatabase,
-  setupOf,
-  sixtyRows,
-  tenRows,
-  type SampleRow,
-} from "./database-samples.ts";
+  body,
+  gardenJobs,
+  known,
+  nameIn,
+  names,
+  phone,
+  rowTitles,
+  table,
+  value,
+  valueOf,
+} from "../../.storybook/database-story.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { titleOf, writingOn } from "../../.storybook/page-story.ts";
+import preview from "../../.storybook/preview.tsx";
+import { ids } from "../../.storybook/sidebar-data.ts";
+import { samplePage } from "../pages/page-samples.ts";
+import { orpc } from "../rpc/client.ts";
+import { jobs, nine, sixtyRows, tenRows } from "./database-samples.ts";
 
 // Databases: their page with its rows as a table and as a list, the panel for a
 // Property, each value while it is changed, and a row's own page.
@@ -30,60 +28,6 @@ const meta = preview.meta({
   parameters: { layout: "fullscreen" },
   decorators: [withKeyboardShortcuts],
 });
-
-const phone = { viewport: { value: "phone" } };
-const body = () => within(document.body);
-const readingList = samplePage("9a000000-0000-4000-8000-0000000000aa", "Reading list", 9000);
-
-/** The app at the Database, or at one of its rows. */
-function gardenJobs({
-  rows = tenRows,
-  properties = eachType,
-  at = databasePage,
-  known = true,
-  workspaceId = null,
-  linked = false,
-}: {
-  rows?: SampleRow[];
-  properties?: readonly Property[];
-  at?: Page;
-  /** Whether the server has told what is in the Database. */
-  known?: boolean;
-  /** Where the Database is, if in a Workspace. */
-  workspaceId?: string | null;
-  /** Whether another Page links to the Database. */
-  linked?: boolean;
-} = {}) {
-  return {
-    ...appAt(`/pages/${at.id}`),
-    beforeEach: ({ loaded }: { loaded: Loaded }) => {
-      const queryClient = loaded.queryClient as QueryClient;
-      const undo = seedSidebar(queryClient);
-      queryClient.setQueryData(pagesQuery.queryKey, [
-        { ...readingList, linksTo: linked ? [databasePage.id] : [] },
-        ...[databasePage, ...rows.map(({ page }) => page)].map((page) => ({
-          ...page,
-          workspaceId,
-        })),
-      ]);
-      if (known) seedDatabase(queryClient, databasePage.id, setupOf(properties), rows);
-      return undo;
-    },
-  };
-}
-
-const known = (loaded: Loaded, id = databasePage.id) =>
-  (loaded.queryClient as QueryClient).getQueryData(databaseQuery(id).queryKey)!;
-const valueOf = (loaded: Loaded, row: SampleRow, property: Property) =>
-  known(loaded).rows.find(({ page }) => page === row.page.id)?.values[property.id];
-const table = (canvas: Canvas) => canvas.findByRole("table");
-const names = (canvas: Canvas) => canvas.findByRole("group", { name: "Properties" });
-const nameIn = async (canvas: Canvas, name: string) =>
-  within(await names(canvas)).getByRole("button", { name });
-const value = (canvas: Canvas, label: string) =>
-  canvas.findByRole("button", { name: new RegExp(`^${label}: `) });
-const rowTitles = (canvas: Canvas) =>
-  canvas.getAllByRole("rowheader").map((each: HTMLElement) => each.textContent);
 
 /** One that was just made: the title's column, and what to do next written out. */
 export const New = meta.story({

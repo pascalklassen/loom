@@ -1,7 +1,9 @@
 // A row's value: read from what someone typed or an agent gave, and shown in words.
 
 import {
+  maxInValue,
   maxTextValue,
+  typedAddress,
   type Day,
   type Property,
   type PropertyType,
@@ -10,36 +12,66 @@ import {
 import { dayFrom } from "@loom/formula";
 import { asLine } from "./conditions.ts";
 import { dayInWords, readDay } from "./days.ts";
+import { hasOptions, heldValue, optionNamed, optionOf } from "./options.ts";
 
-type OfType = Pick<Property, "type">;
+/** What of a Property its values go by; `options` for one that has them. */
+type OfType = Pick<Property, "type" | "options" | "single">;
 
 /** The value, null for none; or why the words can't be read, in a sentence to show beside them. */
 export type ReadValue = { value: StoredValue | null } | { trouble: string };
 
 /** Reads a value from words. Nothing but spaces is an empty value. */
-export function readValue({ type }: OfType, words: string, today: Day): ReadValue {
+export function readValue(property: OfType, words: string, today: Day): ReadValue {
   const text = asLine(words);
   if (text === "") return { value: null };
-  const value = readers[type](text, today);
+  const { type } = property;
+  const value = readers[type](text, today, property);
   return value === undefined ? { trouble: trouble[type] } : { value };
 }
 
+const byName = (property: OfType, name: string) => optionNamed(property, name)?.id;
+
 /** Undefined for what can't be read. */
-const readers: Record<PropertyType, (text: string, today: Day) => StoredValue | null | undefined> =
-  {
-    text: (text) => (text.length > maxTextValue ? undefined : text),
-    number: readNumber,
-    checkbox: (text) =>
-      /^(?:yes|true|x|1)$/i.test(text) ? true : /^(?:no|false|0)$/i.test(text) ? null : undefined,
-    date: (text, today) => readDay(text, today) ?? undefined,
-  };
+const readers: Record<
+  PropertyType,
+  (text: string, today: Day, property: OfType) => StoredValue | null | undefined
+> = {
+  text: (text) => (text.length > maxTextValue ? undefined : text),
+  number: readNumber,
+  checkbox: (text) =>
+    /^(?:yes|true|x|1)$/i.test(text) ? true : /^(?:no|false|0)$/i.test(text) ? null : undefined,
+  date: (text, today) => readDay(text, today) ?? undefined,
+  web: (text) => addressIn(text),
+  choice: (name, _, property) => byName(property, name),
+  status: (name, _, property) => byName(property, name),
+  // "Beans, Peas", though a name of its own may have a comma.
+  tags: (text, _, property) => {
+    const whole = byName(property, text);
+    if (whole !== undefined) return [whole];
+    const each = text.split(",").map((name) => byName(property, name));
+    return each.includes(undefined) ? undefined : [...new Set(each as string[])];
+  },
+  // No two Pages need to have different titles: whoever asks finds out which is meant.
+  pages: () => undefined,
+};
 
 const trouble: Record<PropertyType, string> = {
   text: `This is longer than ${maxTextValue.toLocaleString("en-GB")} characters.`,
   number: "This isn't a number.",
   checkbox: "This is neither yes nor no.",
   date: "This isn't a day. Write it like 5 Jan.",
+  web: "This isn't a web address.",
+  choice: "There is no such value.",
+  tags: "There is no such value.",
+  status: "There is no such status.",
+  pages: "This isn't a Page.",
 };
+
+/** The address as it is kept, or undefined for one that nothing may open. */
+function addressIn(text: string): string | undefined {
+  const address = typedAddress(text);
+  return address === null || address.length > maxTextValue ? undefined : address;
+}
 
 /** "1,200.50", "-3", "15%", "€ 9". A comma stands only between thousands: "1,5" could be either. */
 function readNumber(text: string): number | undefined {
@@ -58,11 +90,11 @@ function readNumber(text: string): number | undefined {
  * when it doesn't fit.
  */
 export function fittingValue(
-  { type }: OfType,
+  property: OfType,
   value: StoredValue | null,
 ): StoredValue | null | undefined {
   if (value === null) return null;
-  switch (type) {
+  switch (property.type) {
     case "text":
       return typeof value === "string" && value.length <= maxTextValue
         ? asLine(value) || null
@@ -73,25 +105,84 @@ export function fittingValue(
       return typeof value === "boolean" ? value || null : undefined;
     case "date":
       return typeof value === "string" && dayFrom(value) !== null ? value : undefined;
+    case "web":
+      if (typeof value !== "string") return undefined;
+      return asLine(value) === "" ? null : addressIn(asLine(value));
+    case "choice":
+    case "status":
+      return optionOf(property, value) ? value : undefined;
+    case "tags": {
+      const ids = eachOnce(value);
+      return ids?.every((id) => optionOf(property, id)) ? listOrNull(ids) : undefined;
+    }
+    case "pages": {
+      const ids = eachOnce(value);
+      return !ids || (property.single && ids.length > 1) ? undefined : listOrNull(ids);
+    }
   }
 }
 
-/**
- * A value as it is shown, a day as seen from `today`; without that it is written
- * so that it still holds on another day. Empty is "", a ticked Checkbox "Yes".
- */
-export function valueInWords({ type }: OfType, value: StoredValue | null, today?: Day): string {
+const eachOnce = (value: StoredValue): string[] | undefined =>
+  Array.isArray(value) && value.length <= maxInValue ? [...new Set(value)] : undefined;
+const listOrNull = (ids: string[]) => (ids.length > 0 ? ids : null);
+
+/** What is known around a value while it is put in words. */
+export interface Around {
+  /** Days are seen from here; without it they are written so that they hold on another day too. */
+  today?: Day | undefined;
+  /** What a Page is called; without it a Page has no words. */
+  titleOf?: ((pageId: string) => string) | undefined;
+}
+
+/** A value as it is shown. Empty is "", a ticked Checkbox "Yes". */
+export function valueInWords(
+  property: OfType,
+  value: StoredValue | null,
+  { today, titleOf }: Around = {},
+): string {
   if (value === null || value === false) return "";
   if (value === true) return "Yes";
   if (typeof value === "number") {
     return value.toLocaleString("en-GB", { maximumFractionDigits: 4 });
   }
-  return type === "date" ? dayInWords(value, today) : value;
+  switch (property.type) {
+    case "date":
+      return dayInWords(String(value), today);
+    case "web":
+      return siteOf(String(value));
+    case "choice":
+    case "status":
+      return optionOf(property, value)?.name ?? "";
+    case "tags":
+      return listIn(heldValue(property, value))
+        .map((id) => optionOf(property, id)!.name)
+        .join(", ");
+    case "pages":
+      return listIn(value)
+        .flatMap((id) => titleOf?.(id) || [])
+        .join(", ");
+    default:
+      return String(value);
+  }
 }
 
-/** What stands in the field where a value is changed: all of it, as `readValue` reads it again. */
-export function valueToEdit({ type }: OfType, value: StoredValue | null): string {
+/** The ids in a value that is a list; none in any other. */
+export const listIn = (value: StoredValue | null | undefined): readonly string[] =>
+  Array.isArray(value) ? value : [];
+
+/** An address without what every one starts with: "example.com/beans". */
+const siteOf = (address: string) =>
+  address.replace(/^(?:https?:\/\/(?:www\.)?|mailto:|tel:)/, "").replace(/\/$/, "");
+
+/**
+ * What stands in the field where a value is changed: all of it, as `readValue`
+ * reads it again. What is picked from a list isn't typed, but for its name.
+ */
+export function valueToEdit(property: OfType, value: StoredValue | null): string {
   if (value === null || value === false) return "";
   if (value === true) return "Yes";
-  return type === "date" ? dayInWords(String(value)) : String(value);
+  if (property.type === "date" || hasOptions(property.type) || property.type === "pages") {
+    return valueInWords(property, value);
+  }
+  return String(value);
 }

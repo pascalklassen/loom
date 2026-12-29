@@ -3,7 +3,7 @@
 // (docs/adr/0008-pages-live-in-looms-database.md). Kept in memory alone, so that
 // after a restart, or once Loom is taken back to a backup, it reads a Page again.
 
-import type { Page, StoredValue } from "@loom/contract";
+import type { DatabaseSetup, Page, StoredValue } from "@loom/contract";
 import type { Node } from "@tiptap/pm/model";
 
 /** What a row holds, by Property, null for empty; one it wasn't told is missing. */
@@ -15,6 +15,8 @@ export interface KnownPage {
   text: Node | null;
   /** Of a row, as far as it was told; absent for any other Page. */
   values?: KnownValues | undefined;
+  /** Of a Database, once it was told: how it is set up. */
+  setup?: DatabaseSetup | undefined;
 }
 
 /** What one Session's agent knows. */
@@ -39,7 +41,7 @@ export class KnownPages {
       get,
       set,
       saw: ({ id, title }, values = get(id)?.values) =>
-        set(id, { title, text: get(id)?.text ?? null, values }),
+        set(id, { ...get(id), title, text: get(id)?.text ?? null, values }),
     };
   }
 

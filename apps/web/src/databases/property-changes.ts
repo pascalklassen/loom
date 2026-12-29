@@ -169,7 +169,7 @@ export async function changeType(
 }
 
 const noTasks = (rows: number) =>
-  rows === 1 ? "Its row is no Task any more." : `Its ${rows} rows are no Tasks any more.`;
+  rows === 1 ? "Its row is no longer a Task." : `Its ${rows} rows are no longer Tasks.`;
 
 /** Puts a Property into the Trash with its values; a line says so and offers Undo. */
 export async function removeProperty(

@@ -200,16 +200,14 @@ export const DeletedPropertyBack = meta.story({
   },
 });
 
-/** From its panel. Without a Status the rows are no Tasks any more, and the line says how many. */
+/** From its panel. Without a Status the rows are no longer Tasks, and the line says how many. */
 export const DeletedStatus = meta.story({
   ...tasks([jobs.who, picked.state]),
   play: async ({ canvas, userEvent }) => {
     const panel = await editColumn(canvas, userEvent, "State");
     await userEvent.click(panel.getByRole("button", { name: "Delete" }));
     await body().findByText("State is in the Trash.");
-    await waitFor(() =>
-      expect(body().getByText("Its 10 rows are no Tasks any more.")).toBeVisible(),
-    );
+    await waitFor(() => expect(body().getByText("Its 10 rows are no longer Tasks.")).toBeVisible());
     await expect(body().queryByRole("dialog")).toBeNull();
   },
 });
@@ -313,12 +311,13 @@ export const TakenBackInAField = meta.story({
   },
 });
 
-/** A row moved out of its Database names what it left behind, with the way back. */
-export const ARowMovedOut = meta.story({
+const takenBack = fn(async (asked: { changes: number[] }) => ({ ...asked, left: [] }));
+/** Moves the fence out of the Database, into its Project. */
+const movingOut = {
   ...written(),
-  play: async ({ canvas, userEvent, loaded }) => {
-    const queryClient = loaded.queryClient as QueryClient;
-    const takenBack = fn(async (asked: { changes: number[] }) => ({ ...asked, left: [] }));
+  beforeEach: (context: { loaded: Loaded }) => {
+    const queryClient = context.loaded.queryClient as QueryClient;
+    takenBack.mockClear();
     queryClient.setMutationDefaults(orpc.database.takeBack.mutationKey(), {
       mutationFn: takenBack,
     });
@@ -329,15 +328,34 @@ export const ARowMovedOut = meta.story({
         return { ...page, left: ["Who", "Takes"], changes: [31] };
       },
     });
-    await table(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
-    await userEvent.click(await body().findByRole("menuitem", { name: "Move to…" }));
-    await userEvent.click(await body().findByRole("option", { name: /^loom-reimagined/ }));
-    await body().findByText("“Mend the fence” moved without Who and Takes");
+    return written().beforeEach(context);
+  },
+};
+async function moveOut(canvas: Canvas, userEvent: UserEvent) {
+  await table(canvas);
+  await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
+  await userEvent.click(await body().findByRole("menuitem", { name: "Move to…" }));
+  await userEvent.click(await body().findByRole("option", { name: /^loom-reimagined/ }));
+  await body().findByText("“Mend the fence” moved without Who and Takes");
+}
+
+/** A row moved out of its Database names what it left behind. */
+export const ARowMovedOut = meta.story({
+  ...movingOut,
+  play: async ({ canvas, userEvent }) => {
+    await moveOut(canvas, userEvent);
     const why =
       "There is no such Property where it is now. It has these values again once it is back.";
     await waitFor(() => expect(body().getByText(why)).toBeVisible());
     await expect(rowTitles(canvas)).not.toContain("Mend the fence");
+  },
+});
+
+/** Its Undo takes the move back, which brings the values along. */
+export const ARowMovedBack = meta.story({
+  ...movingOut,
+  play: async ({ canvas, userEvent }) => {
+    await moveOut(canvas, userEvent);
     await userEvent.click(undoLine());
     await waitFor(() => expect(takenBack.mock.calls[0]?.[0]).toEqual({ changes: [31] }));
   },

@@ -123,6 +123,12 @@ export const pageChange = z.object({
 });
 export type PageChange = z.infer<typeof pageChange>;
 
+/**
+ * When Loom last went back to a backup. Changes and versions are counted from the
+ * backup on again then, so the same number names another text than before.
+ */
+const pageRestoredAt = z.int().nullable();
+
 /** A Page's text and title as of its change `changeId`. */
 export const pageSnapshot = z.object({
   changeId: z.int().nonnegative(),
@@ -132,6 +138,7 @@ export const pageSnapshot = z.object({
   doc: pageDoc,
   /** How many steps the document has taken. */
   version: z.int().nonnegative(),
+  restoredAt: pageRestoredAt,
 });
 export type PageSnapshot = z.infer<typeof pageSnapshot>;
 
@@ -141,6 +148,8 @@ export const pageWriteInput = z.object({
   nth: nthChange,
   /** The version the steps were made against. */
   version: z.int().nonnegative(),
+  /** That of the snapshot the version goes on from. */
+  restoredAt: pageRestoredAt.optional(),
   steps: z.array(pageStep).min(1),
 });
 
@@ -228,7 +237,7 @@ export const pageContract = defineContract({
     .output(liveOutput(pageSnapshot, pageChange)),
   /**
    * Adds steps to the text, all of them or none: not `accepted` when others
-   * came first. The caller then takes those (`changesSince`), and sends its own
+   * came first, or Loom went back to a backup since. The caller then takes those (`changesSince`), and sends its own
    * again on top. Sent twice, steps are added once: the version has moved on, and
    * those with a number of their own (`nth`) are `accepted` again.
    */
@@ -237,7 +246,13 @@ export const pageContract = defineContract({
     .output(z.object({ accepted: z.boolean() })),
   /** The changes to the text since `version`, or null when they can't be had: take the whole Page. */
   changesSince: procedure({ permission: "read", callers: ["person"] })
-    .input(z.object({ pageId, version: z.int().nonnegative() }))
+    .input(
+      z.object({
+        pageId,
+        version: z.int().nonnegative(),
+        restoredAt: pageRestoredAt.optional(),
+      }),
+    )
     .output(z.array(pageChange).nullable()),
   /** Changes the title. Answers with the change's id. */
   update: procedure({ permission: "operate", callers: ["person"] })

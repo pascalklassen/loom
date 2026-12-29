@@ -64,6 +64,8 @@ export interface PagesOptions {
   hasProject: (id: string) => boolean;
   workspace: (id: string) => Workspace | undefined;
   now: () => number;
+  /** When Loom last went back to a backup. Default: never. */
+  restoredAt?: number | null;
   /** From format 1 on. Default: this build's. */
   migrations?: readonly PageMigration[];
 }
@@ -192,6 +194,7 @@ export class Pages {
   readonly #hasProject: PagesOptions["hasProject"];
   readonly #workspace: PagesOptions["workspace"];
   readonly #now: () => number;
+  readonly #restoredAt: number | null;
   readonly #format: number;
   readonly #history: PageHistory;
   readonly #watched = new Map<string, Watched>();
@@ -204,6 +207,7 @@ export class Pages {
     this.#hasProject = options.hasProject;
     this.#workspace = options.workspace;
     this.#now = options.now;
+    this.#restoredAt = options.restoredAt ?? null;
     const migrations = options.migrations ?? pageMigrations;
     this.#format = formatAfter(migrations);
     this.#history = new PageHistory(this.#db, migrations);
@@ -410,16 +414,27 @@ export class Pages {
 
   /**
    * Adds steps made against `version` to the text, all or none. Not `accepted`
-   * when others came first: they have to be made again on top of those.
+   * when others came first: they have to be made again on top of those. Nor when
+   * `version` counts from before a restore.
    */
   write(
-    { pageId, version, steps }: { pageId: string; version: number; steps: readonly unknown[] },
+    {
+      pageId,
+      version,
+      steps,
+      restoredAt = this.#restoredAt,
+    }: {
+      pageId: string;
+      version: number;
+      steps: readonly unknown[];
+      restoredAt?: number | null | undefined;
+    },
     by: ChangedBy,
   ): { accepted: boolean } {
     return this.#change((change) => {
       const { version: newest } = this.#row(pageId);
       if (this.#takenBefore(by)) return { accepted: true };
-      if (newest !== version) return { accepted: false };
+      if (newest !== version || restoredAt !== this.#restoredAt) return { accepted: false };
       let read: Step[];
       try {
         read = steps.map((step) => Step.fromJSON(pageSchema, step));
@@ -622,9 +637,17 @@ export class Pages {
     if (!this.#db.readOnly) this.#history.thinOut(this.#now());
   }
 
-  /** The changes to the text since `version`, or null when they aren't all kept. */
-  changesSince(pageId: string, version: number): PageChange[] | null {
+  /**
+   * The changes to the text since `version`, or null when they aren't all kept, or
+   * when that counts from before a restore.
+   */
+  changesSince(
+    pageId: string,
+    version: number,
+    restoredAt = this.#restoredAt,
+  ): PageChange[] | null {
     const { version: newest } = this.#row(pageId);
+    if (restoredAt !== this.#restoredAt) return null;
     const changes = this.#db
       .all<ChangeRow>(
         "SELECT * FROM page_changes WHERE page_id = ? AND version >= ? ORDER BY id",
@@ -844,6 +867,7 @@ export class Pages {
       format,
       doc: JSON.parse(doc) as PageDoc,
       version,
+      restoredAt: this.#restoredAt,
     };
   }
 

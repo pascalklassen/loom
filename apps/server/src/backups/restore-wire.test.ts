@@ -2,6 +2,7 @@
 // with real repositories and Worktrees. What it leaves on disk is looked at as
 // the person would find it.
 
+import { once } from "node:events";
 import {
   copyFileSync,
   existsSync,
@@ -20,6 +21,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { WebSocket } from "ws";
 import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
+import { Device, PageWindow } from "../testing/page-window.ts";
 import { rawRequest, spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
@@ -68,7 +70,7 @@ async function snapshot<S>(events: Promise<AsyncIterable<LiveEvent<S, unknown>>>
 
 const status = (client: Client): Promise<BackupStatus> => snapshot(client.backup.status());
 
-/** What a client can see of Loom. */
+/** What a client can see of Loom, but for when it last went back to a backup. */
 const everything = async (from: Client) => {
   const sessions = await snapshot(from.session.list());
   const pages = await snapshot(from.page.list());
@@ -80,7 +82,12 @@ const everything = async (from: Client) => {
     ),
     workspaces: await snapshot(from.workspace.list()),
     pages,
-    texts: await Promise.all(pages.map(({ id }) => snapshot(from.page.subscribe({ pageId: id })))),
+    texts: await Promise.all(
+      pages.map(async ({ id }) => {
+        const { restoredAt: _, ...text } = await snapshot(from.page.subscribe({ pageId: id }));
+        return text;
+      }),
+    ),
     settings: await snapshot(from.settings.get()),
   };
 };
@@ -257,6 +264,113 @@ test("what is written until Loom stops for a restore is in the backup of the pre
   const [forth] = await restore(server, again, { name: newestIn(beside()) });
   // The last one may have been taken in without an answer.
   expect([accepted, accepted + 1]).toContain((await everything(forth)).texts[0]!.version);
+});
+
+/** A Page with a window on it, and a backup from when it said `words`. */
+async function backedUpPage(words: string) {
+  const [server, client] = await start(day(12, 1));
+  const project = await client.project.add({ name: "Notes" });
+  const { id } = await client.page.create({
+    projectId: project.id,
+    workspaceId: null,
+    parentId: null,
+    title: "Shopping",
+  });
+  const open = async (device = new Device()) => {
+    const connected = await connectClient(server);
+    const window = new PageWindow(connected, id, device);
+    undo.push(connected.close, () => window.sync.close());
+    await vi.waitFor(() => expect(window.isOpen).toBe(true));
+    return window;
+  };
+  const says = (text: string) =>
+    vi.waitFor(async () => expect((await open()).text).toBe(text), { timeout: 8_000 });
+  const device = new Device();
+  const window = await open(device);
+  window.type(words);
+  await says(words);
+  await client.backup.make();
+  await server.setClock(day(12, 2));
+  return { server, client, id, open, says, device, window, name: newestIn(beside()) };
+}
+
+/** Calls go through, and nothing of what changes comes: a page's calls have a way of their own. */
+function hearsNothing(connection: WsClient): WsClient {
+  const { client } = connection;
+  const page = new Proxy(client.page, {
+    get: (pages, name) =>
+      name === "subscribe" ? () => new Promise(() => {}) : Reflect.get(pages, name),
+  });
+  const deaf = new Proxy(client, {
+    get: (all, name) => (name === "page" ? page : Reflect.get(all, name)),
+  });
+  return { ...connection, client: deaf };
+}
+
+test("what a window hadn't sent goes into the restored Page, and what Loom had taken stays in the backup of the present", async () => {
+  const { server, client, id, says, device, window, name } = await backedUpPage("Bread");
+  window.type(", milk");
+  await says("Bread, milk");
+  // On its way as the connection goes: Loom has it, and the window can't know.
+  window.line = "answers-lost";
+  const { connection } = window;
+  window.connection = hearsNothing(await connectClient(server));
+  undo.push(window.connection.close);
+  const closed = once(connection.socket, "close");
+  connection.close();
+  await closed;
+  window.type(", eggs");
+  await says("Bread, milk, eggs");
+  window.line = "cut";
+  window.type(", tea");
+  window.reload();
+  const kept = new Map(device.kept);
+
+  const [again] = await restore(server, client, { name });
+  const present = newestIn(beside());
+  await says("Bread");
+  const connected = await connectClient(server);
+  undo.push(connected.close);
+  device.sendGone(connected, id);
+  // That Loom had the eggs only the backup of the present knows.
+  await says("Bread, eggs, tea");
+  await vi.waitFor(() => expect([...device.kept]).toEqual([]));
+
+  // The same device, had it come back only after the way back.
+  await restore(server, again, { name: present });
+  await says("Bread, milk, eggs");
+  for (const [key, unsent] of kept) device.kept.set(key, unsent);
+  const last = await connectClient(server);
+  undo.push(last.close);
+  device.sendGone(last, id);
+  await says("Bread, milk, eggs, tea");
+});
+
+test("a window that was open all along goes on from the restored Page, however many changes that has by then", async () => {
+  const { server, client, id, open, says, window, name } = await backedUpPage("Bread");
+  window.type(", milk");
+  window.retitle("Groceries");
+  await says("Bread, milk");
+  window.line = "cut";
+  const [again] = await restore(server, client, { name });
+  // As many changes as the window has seen, and others.
+  const other = await open();
+  expect(other.title).toBe("Shopping");
+  other.putCaret(1);
+  other.type("Seeds ");
+  await says("Seeds Bread");
+  expect((await everything(again)).texts[0]!.version).toBe("Bread, milk".length);
+
+  window.type(" and tea");
+  window.connection = await connectClient(server);
+  undo.push(window.connection.close);
+  window.line = "good";
+  await vi.waitFor(() => expect(window.text).toBe(other.text), { timeout: 10_000 });
+  await says("Seeds Bread and tea");
+  expect(window.text).toBe("Seeds Bread and tea");
+  expect(window.title).toBe("Shopping");
+  await again.page.update({ pageId: id, client: "test", title: "Garden" });
+  await vi.waitFor(() => expect(window.title).toBe("Garden"));
 });
 
 test("Loom comes back from a restore while clients go on connecting", async () => {

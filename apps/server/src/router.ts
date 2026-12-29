@@ -293,7 +293,7 @@ export function createRouter({
         pages.write(input, personOf(context, input)),
       ),
       changesSince: base.page.changesSince.handler(({ input }) =>
-        pages.changesSince(input.pageId, input.version),
+        pages.changesSince(input.pageId, input.version, input.restoredAt),
       ),
       update: base.page.update.handler(({ input, context }) =>
         pages.retitle(input.pageId, input.title, personOf(context, input)),

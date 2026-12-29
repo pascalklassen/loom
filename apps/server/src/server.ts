@@ -376,6 +376,7 @@ async function startLoom(
     hasProject: (id) => !!projects.get(id),
     workspace: (id) => workspaces.get(id),
     now,
+    restoredAt: backups.status().restoredAt,
   });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });

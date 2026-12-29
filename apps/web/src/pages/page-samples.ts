@@ -300,6 +300,7 @@ export class SamplePageServer implements PageServer {
           format: this.#format,
           doc: this.#doc.toJSON() as PageSnapshot["doc"],
           version: this.#version,
+          restoredAt: null,
         },
       };
       while (!signal.aborted) {

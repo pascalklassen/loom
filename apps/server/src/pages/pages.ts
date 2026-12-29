@@ -486,10 +486,7 @@ export class Pages {
       },
       by,
     ).page;
-    for (const each of inside) {
-      const { doc, ...rest } = insideCopy(each, made);
-      make({ ...rest, doc: readPage(doc) }, by);
-    }
+    for (const each of inside) make(insideCopy(each, made), by);
     return made;
   }
 
@@ -590,10 +587,7 @@ export class Pages {
         },
         by,
       ).page;
-      for (const each of inside) {
-        const { doc, ...rest } = insideCopy(each, made);
-        make({ ...rest, doc: readPage(doc) }, by);
-      }
+      for (const each of inside) make(insideCopy(each, made), by);
       return made;
     });
   }
@@ -630,10 +624,7 @@ export class Pages {
           change(pageId, { type: "value", property: property.id, value }, by);
         }
       }
-      for (const each of inside) {
-        const { doc: says, ...rest } = insideCopy(each, page);
-        make({ ...rest, doc: readPage(says) }, by);
-      }
+      for (const each of inside) make(insideCopy(each, page), by);
       return { changes: idsOfChanges(made) };
     });
   }

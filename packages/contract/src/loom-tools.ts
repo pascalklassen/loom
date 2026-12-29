@@ -4,6 +4,7 @@
 // What a tool does is the server's (apps/server/src/tools).
 
 import { z } from "zod";
+import { maxPropertyName, maxTextValue, propertyType } from "./database-setup.ts";
 
 /** Loom's MCP server, as an agent knows it. */
 export const loomServerName = "loom";
@@ -28,10 +29,33 @@ const insideOf = z
     "Where it goes, on top of what is there: a Page's address to put it inside that Page, “project” for directly in the Project, “workspace” for directly in this chat's Workspace, or an open Workspace's name or address.",
   );
 
+const propertyName = z.string().max(maxPropertyName);
+/** A value as an agent gives it, read by its Property's type. */
+const givenValue = z.union([z.string().max(maxTextValue), z.number(), z.boolean()]);
+const howValues =
+  "A Date is a day such as 2026-12-28, a Checkbox true or false, a Number a number; null for empty.";
+const values = z.record(propertyName, givenValue.nullable());
+
 export const loomToolInputs = {
   find: z.object({
     words: words.optional(),
     in: pageAddress("Only what is inside this Page").optional(),
+    where: z
+      .array(
+        z.object({
+          property: propertyName.describe("The Property's name."),
+          is: givenValue.nullable().optional().describe("Exactly this; null for empty."),
+          not: givenValue.nullable().optional().describe("Anything but this; null for filled in."),
+          from: givenValue.optional().describe("This Number or day, or a later one."),
+          to: givenValue.optional().describe("This Number or day, or an earlier one."),
+        }),
+      )
+      .min(1)
+      .max(20)
+      .optional()
+      .describe(
+        `With \`in\` a Database: only its rows whose values fit all of these conditions. ${howValues} “today” works for a Date.`,
+      ),
     after: whole
       .nonnegative()
       .optional()
@@ -48,6 +72,20 @@ export const loomToolInputs = {
           title: newTitle.describe("One line. It isn't repeated in the text."),
           text: markdown.optional().describe("What the Page says, as Markdown."),
           icon: icon.optional().describe("One emoji."),
+          database: z
+            .object({
+              properties: z
+                .array(z.object({ name: propertyName, type: propertyType }))
+                .max(50)
+                .describe("Its Properties, in order. A row's title is there anyway."),
+            })
+            .optional()
+            .describe(
+              "Makes it a Database: the Pages directly in it are its rows, and share these Properties. It has no text of its own. Make its rows with another call, `in` it.",
+            ),
+          values: values
+            .optional()
+            .describe(`For a row, a Page in a Database: its values, by Property. ${howValues}`),
           in: insideOf
             .optional()
             .describe(
@@ -65,6 +103,9 @@ export const loomToolInputs = {
           page: pageAddress("The Page to change"),
           title: newTitle.optional().describe("Its new title, one line."),
           icon: icon.nullable().optional().describe("Its new icon, one emoji; null takes it away."),
+          values: values
+            .optional()
+            .describe(`For a row: its new values, by Property. Others stay. ${howValues}`),
           passages: z
             .array(
               z.object({
@@ -118,6 +159,8 @@ export const loomToolOf = (id: string): LoomToolName | undefined => byId.get(id)
 
 /** Blocks of a Page, as the editor's JSON (`pageDoc`). */
 const blocks = z.looseObject({ type: z.string() });
+/** What a row holds for a Property, both by the name they had then; empty is "". */
+const valueInWords = z.object({ property: z.string(), type: propertyType, value: z.string() });
 /** A title or an icon, as it was and as it is. */
 const changed = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
 
@@ -134,11 +177,19 @@ export const toolPageChange = z.discriminatedUnion("type", [
     text: z.array(blocks),
     format: z.int().positive(),
     cut: z.boolean(),
+    /** For a Database: its Properties. */
+    properties: z.array(z.object({ name: z.string(), type: propertyType })).optional(),
+    /** For a row: the values it was made with. */
+    values: z.array(valueInWords).optional(),
   }),
   z.object({
     type: z.literal("edited"),
     title: changed(z.string()).optional(),
     icon: changed(z.string().nullable()).optional(),
+    /** For a row: its values, in words, as they were and are; empty is "". */
+    values: z
+      .array(z.object({ property: z.string(), type: propertyType, ...changed(z.string()).shape }))
+      .optional(),
     /** The blocks each passage is in, before and after. */
     passages: z.array(z.object({ before: z.array(blocks), after: z.array(blocks) })),
     format: z.int().positive(),
@@ -153,6 +204,8 @@ export type ToolPageChange = z.infer<typeof toolPageChange>;
 export const toolPage = z.object({
   id: z.uuid(),
   title: z.string(),
+  /** The Database it was a row of. */
+  rowOf: z.object({ id: z.uuid(), title: z.string() }).optional(),
   change: toolPageChange.optional(),
 });
 export type ToolPage = z.infer<typeof toolPage>;

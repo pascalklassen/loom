@@ -173,6 +173,19 @@ export const Disabled = meta.story({
   },
 });
 
+/** Four in one line of a narrow panel: a calendar's quick days. */
+export const Sharing = meta.story({
+  render: () => (
+    <div className="flex w-75">
+      {["Today", "Tomorrow", "In a week", "No date"].map((day) => (
+        <Button key={day} variant="choice" size="share" aria-pressed={day === "Today"}>
+          {day}
+        </Button>
+      ))}
+    </div>
+  ),
+});
+
 /** Every size side by side, as the old fixture showed them. */
 export const Sizes = meta.story({
   render: () => (

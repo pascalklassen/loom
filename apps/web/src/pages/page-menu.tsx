@@ -57,11 +57,16 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
       <TreeDropdownItems
         items={[
           ...(covered ? [] : [find]),
-          {
-            label: "New Page inside",
-            run: () => void newPage(router, insideOf(page)),
-            withheld: closed ? "Its Workspace is closed." : null,
-          },
+          // What is inside a Database are its rows, which its own New makes.
+          ...(page.database
+            ? []
+            : [
+                {
+                  label: "New Page inside",
+                  run: () => void newPage(router, insideOf(page)),
+                  withheld: closed ? "Its Workspace is closed." : null,
+                },
+              ]),
           {
             label: "Move to…",
             run: () => askWhereTo(page.id),

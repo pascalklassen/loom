@@ -3,6 +3,8 @@
 
 import type {
   LoomToolName,
+  Page,
+  RowValues,
   Session,
   SessionDelta,
   SessionSnapshot,
@@ -12,7 +14,9 @@ import type {
   TranscriptEvent,
 } from "@loom/contract";
 import { loomToolId, resultsAtOnce } from "@loom/contract";
+import { valueInWords } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
+import { databasePage, eachType, sixtyRows, jobs, tenRows } from "../databases/database-samples.ts";
 import {
   checklist,
   heading,
@@ -987,6 +991,122 @@ export const chatsChangingPages = {
   ),
 };
 
+const jobsPage = { id: databasePage.id, title: databasePage.title };
+/** Claude made a Database, or a row, or changed what a row holds. */
+const databaseMade = nowSays(jobsPage, {
+  type: "created",
+  in: "loom-reimagined",
+  text: [],
+  format: pageFormat,
+  cut: false,
+  properties: eachType.map(({ name, type }) => ({ name, type })),
+});
+const rowMade = (page: Page, values: RowValues, text: ReturnType<typeof paragraph>[] = []) => ({
+  ...nowSays(
+    { id: page.id, title: page.title },
+    {
+      type: "created",
+      in: `loom-reimagined › ${jobsPage.title}`,
+      text,
+      format: pageFormat,
+      cut: false,
+      values: eachType.flatMap((property) => {
+        const value = values[property.id];
+        return value === undefined
+          ? []
+          : [
+              {
+                property: property.name,
+                type: property.type,
+                value: valueInWords(property, value),
+              },
+            ];
+      }),
+    },
+  ),
+  rowOf: jobsPage,
+});
+const fence = tenRows[1]!;
+const fenceMade = rowMade(fence.page, { ...fence.values, [jobs.due.id]: "2026-12-16" }, [
+  paragraph("Two boards are rotten, and the gate hangs on one hinge."),
+]);
+const fenceChanged: ToolPage = {
+  ...nowSays(
+    { id: fence.page.id, title: fence.page.title },
+    {
+      type: "edited",
+      values: [
+        { property: "Who", type: "text", from: "Kim", to: "Robin" },
+        { property: "Done", type: "checkbox", from: "", to: "Yes" },
+        { property: "Due", type: "date", from: "16 Dec 2026", to: "" },
+      ],
+      passages: [],
+      format: pageFormat,
+    },
+  ),
+  rowOf: jobsPage,
+};
+const makeRows = (rows: readonly { page: Page }[]) => ({
+  pages: rows.map(({ page }) => ({ title: page.title, in: `/pages/${jobsPage.id}` })),
+});
+const rowsTurn = "7e000000-0000-4000-8000-000000000002";
+
+/** Chats in which Claude makes and changes rows of a Database. */
+export const chatsChangingRows = {
+  making: sampleChat(
+    "c0000000-0000-4000-8000-000000000041",
+    "What is there to do in the garden?",
+    [
+      ...asked("Make a list of what there is to do in the garden."),
+      ...usedLoom(
+        "d-1",
+        "create",
+        { pages: [{ title: jobsPage.title, database: { properties: [] } }] },
+        [databaseMade],
+      ),
+      ...usedLoom(
+        "d-2",
+        "create",
+        makeRows(sixtyRows.slice(0, 50)),
+        sixtyRows.slice(0, 50).map(({ page, values }) => rowMade(page, values)),
+      ),
+      ...usedLoom("d-3", "edit", { edits: [{ page: fence.page.id }] }, [fenceChanged]),
+    ],
+    working,
+  ),
+  oneRow: sampleChat(
+    "c0000000-0000-4000-8000-000000000042",
+    "The fence is broken",
+    [
+      ...asked("The fence is broken. Note that for tomorrow.", rowsTurn),
+      ...usedLoom("d-4", "create", makeRows([fence]), [fenceMade]),
+      said("d1", "It is in Jobs in the garden, for tomorrow."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
+  manyRows: sampleChat(
+    "c0000000-0000-4000-8000-000000000043",
+    "What is there to do in the garden?",
+    [
+      ...asked("Make a list of what there is to do in the garden.", rowsTurn),
+      ...usedLoom("d-5", "create", { pages: [{ title: jobsPage.title }] }, [databaseMade]),
+      ...usedLoom(
+        "d-6",
+        "create",
+        makeRows(sixtyRows.slice(0, 50)),
+        sixtyRows.slice(0, 50).map(({ page, values }) => rowMade(page, values)),
+      ),
+      ...usedLoom("d-7", "edit", { edits: [{ page: landing.id }] }, [landingChanged]),
+      said("d2", "There are 50 of them, each with who does it and how long it takes."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
+};
+
 /** A Workspace's chat that has changed two files and is done: what is left is to land. */
 export const sampleDoneChat = sampleChat(
   "9f1b3d5e-7a9c-4b1d-8e3f-5a7c9e1b3d55",
@@ -1043,7 +1163,12 @@ export const sampleLongChat = sampleChat(
 );
 
 const moreChats = [
-  ...Object.values({ ...chatsInStates, ...gardenChats, ...chatsChangingPages }),
+  ...Object.values({
+    ...chatsInStates,
+    ...gardenChats,
+    ...chatsChangingPages,
+    ...chatsChangingRows,
+  }),
   sampleDoneChat,
   sampleStoppedChat,
   sampleEndlessChat,

@@ -499,7 +499,28 @@ describe("a Session sees nothing of another Project", () => {
     await client.page.remove({ pageId: own.id });
     const workspace = await client.workspace.create({ projectId: other, name: "Cellar door" });
     const theirs = await writtenPage(loom, { ...at, workspaceId: workspace.id }, "Cellar light");
+    const database = await client.page.create({
+      projectId: other,
+      workspaceId: null,
+      parentId: null,
+      title: "Marzipan shop",
+      database: true,
+    });
+    const { property } = await client.database.addProperty({
+      databaseId: database.id,
+      name: "Sugar",
+      type: "text",
+    });
+    const row = await client.page.create({
+      projectId: other,
+      workspaceId: null,
+      parentId: database.id,
+      title: "Vault order",
+      values: { [property.id]: "Marzipan by the kilo" },
+    });
     Object.assign(hidden, {
+      database: database.id,
+      row: row.id,
       project: other,
       workspace: workspace.id,
       page: page.id,
@@ -571,6 +592,13 @@ describe("a Session sees nothing of another Project", () => {
             { in: address, words: "a" },
           ]),
       after: () => [0, 1, 5, 1_000_000].map((after) => ({ words: "marzipan", after })),
+      where: () =>
+        Object.values(hidden)
+          .concat(mine.id)
+          .flatMap((address) => [
+            { in: address, where: [{ property: "Kilos", not: null }] },
+            { in: address, words: "a", where: [{ property: "Kilos", from: 1 }] },
+          ]),
     },
     read: {
       page: () =>
@@ -592,6 +620,7 @@ describe("a Session sees nothing of another Project", () => {
           .concat(
             [
               { icon: "🔓" },
+              { values: { Kilos: "Mine" } },
               { passages: [{ new: "Mine" }] },
               { passages: [{ old: "Sugar", new: "Mine" }] },
             ].map((change) => ({ page: hidden.page, ...change })),

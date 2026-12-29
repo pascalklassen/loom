@@ -17,7 +17,7 @@ export function usePageTitle(id: string | null, before?: string): string | null 
 
 /** A link in running text, by the words of the one who wrote it; the words alone when there is nothing left to open. */
 export function LoomLink({ to, children }: { to: LinkTarget; children: ReactNode }) {
-  const { link, icon } = linkedOf(to, useLinkable(), null);
+  const { link, icon, database } = linkedOf(to, useLinkable(), null);
   if (!link) return children;
   return (
     <Link
@@ -28,7 +28,7 @@ export function LoomLink({ to, children }: { to: LinkTarget; children: ReactNode
         "[&>span]:mr-1 [&>span]:inline-flex [&>span]:align-text-bottom [&>svg]:mr-1 [&>svg]:inline [&>svg]:size-4 [&>svg]:align-text-bottom",
       )}
     >
-      <LinkSign kind={to.kind} icon={icon} />
+      <LinkSign kind={to.kind} icon={icon} database={database} />
       {children}
     </Link>
   );

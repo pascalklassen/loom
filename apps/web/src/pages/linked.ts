@@ -69,6 +69,8 @@ export interface Linked {
   name: string | null;
   /** A Page's own sign. */
   icon: string | null;
+  /** Whether it is a Database, which has a sign of its own. */
+  database: boolean;
   /** What became of it, in a word or two, where that is anything. */
   became: string | null;
   /** It is in the Trash, or gone for good. */
@@ -90,6 +92,7 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
     return {
       name: removed ? pageTitle(removed) : deleted ? deletedName.page : null,
       icon: removed?.icon ?? null,
+      database: removed?.database ?? false,
       became: removed && deleted ? "deleted" : null,
       deleted,
       isThere: removed !== undefined,
@@ -102,6 +105,7 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
     return {
       name: linkedFileName(to),
       icon: null,
+      database: false,
       became: gone ? "deleted" : null,
       deleted: gone,
       isThere: linkable.projects?.some(({ id }) => id === to.projectId) ?? false,
@@ -114,7 +118,7 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
   if (!thing) {
     const deleted = list !== undefined;
     const name = deleted ? deletedName[to.kind] : null;
-    return { name, icon: null, became: null, deleted, isThere: false, link: null };
+    return { name, icon: null, database: false, became: null, deleted, isThere: false, link: null };
   }
   const deleted = isGone(thing.projectId, linkable);
   const workspace = to.kind === "workspace" ? (thing as Workspace) : null;
@@ -122,6 +126,7 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
   return {
     name: thing.title,
     icon: null,
+    database: false,
     became: deleted ? "deleted" : ended ? workspaceStateLabel(workspace).toLowerCase() : null,
     deleted,
     isThere: true,

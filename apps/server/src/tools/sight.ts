@@ -26,6 +26,8 @@ export interface SightOptions {
   session: () => Session | undefined;
   /** Every Page but those in the Trash. */
   pages: () => readonly Page[];
+  /** One of them, by its id. */
+  pageById: (id: string) => Page | undefined;
   /** Every Project but those in the Trash. */
   projects: () => readonly Project[];
   /** Every Workspace and every Session, also of a Project in the Trash. */
@@ -56,6 +58,9 @@ const stateInWords = ({ state, landing }: Workspace): string => {
   }
 };
 
+/** Whether a Session sees a Page: those of its Project, its Workspaces' included. */
+const sees = (session: Session, page: Page): boolean => page.projectId === session.projectId;
+
 export class Sight {
   readonly #has: SightOptions;
 
@@ -63,11 +68,11 @@ export class Sight {
     this.#has = options;
   }
 
-  /** Every Page the Session sees: its Project's, its Workspaces' included. */
+  /** Every Page the Session sees. */
   pages(): Page[] {
     const session = this.#has.session();
     if (!session) return [];
-    return this.#has.pages().filter(({ projectId }) => projectId === session.projectId);
+    return this.#has.pages().filter((page) => sees(session, page));
   }
 
   /**
@@ -176,8 +181,9 @@ export class Sight {
         "That isn't a Page's address, which looks like /pages/<id>. Look for the Page with find.",
       );
     }
-    const page = this.pages().find((candidate) => candidate.id === id);
-    if (!page) {
+    const session = this.#has.session();
+    const page = this.#has.pageById(id);
+    if (!page || !session || !sees(session, page)) {
       throw new ToolRefusal(
         `This chat sees no Page at /pages/${id}. It may be in another Project, or deleted.`,
       );

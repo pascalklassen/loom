@@ -1,7 +1,8 @@
 // A small panel opened from a button, on Radix's Popover: what is in it can take
 // the focus and be typed in, which a menu's items can't. Esc and a press beside it
 // close it, and the focus goes back to the button. Loom uses it for the icon of a
-// Page and of a callout (apps/web/src/pages/emoji-panel.tsx).
+// Page and of a callout (apps/web/src/pages/emoji-panel.tsx). One that is a sheet on
+// a phone, or stands at something that isn't a button of its own, is a `Panel`.
 
 import * as React from "react";
 import { cn } from "@loom/ui/lib/class-names";
@@ -13,6 +14,11 @@ function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root
 
 function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
+}
+
+/** What it stands at, where that isn't its trigger: an element here, or one given by `virtualRef`. */
+function PopoverAnchor({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
+  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />;
 }
 
 function PopoverContent({
@@ -39,4 +45,4 @@ function PopoverContent({
   );
 }
 
-export { Popover, PopoverContent, PopoverTrigger };
+export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger };

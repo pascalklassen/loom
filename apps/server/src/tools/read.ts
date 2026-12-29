@@ -1,6 +1,15 @@
 // Claude's Read: what one Page says, a long one in parts.
 
-import { linkAddressOf, pageAddressOf, pageTitle } from "@loom/contract";
+import {
+  linkAddressOf,
+  pageAddressOf,
+  pageTitle,
+  rowsIn,
+  type DatabaseSetup,
+  type Page,
+  type RowValues,
+} from "@loom/contract";
+import { propertiesOf, typeNames } from "@loom/databases";
 import { linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
@@ -8,6 +17,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { asContent, titleIn } from "./content.ts";
+import { knownValues, rowOf, rowsAsTable, setupAround, valuesAsList } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 /**
@@ -20,17 +30,25 @@ const partLength = 20_000;
 export function readTool({
   sight,
   pages,
+  databases,
   places,
   known,
-}: Pick<SessionTools, "sight" | "pages" | "places" | "known">): AgentTool {
+}: Pick<SessionTools, "sight" | "pages" | "databases" | "places" | "known">): AgentTool {
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. A long Page comes in parts; the answer says how many there are.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database as a table of its rows, in the person's order. What is long comes in parts; the answer says how many there are.",
     readOnly: true,
     run: ({ page: address, part = 1 }) => {
       const page = sight.page(address);
+      const seen = sight.pages();
+      const setup = databases.setup(page.id);
+      const around = setupAround(databases, page);
       const doc = textOf(pages, page.id);
-      const parts = inParts(pageMarkdown(doc, sight.linkWords()));
+      const rows = setup ? rowsIn(seen, page) : [];
+      const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
+      const { parts, shown } = setup
+        ? tableInParts(setup, rows, (row) => held.get(row.id) ?? {})
+        : { parts: inParts(pageMarkdown(doc, sight.linkWords())), shown: [] };
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(
@@ -39,18 +57,31 @@ export function readTool({
             : `This Page has only ${parts.length} parts.`,
         );
       }
-      known.set(page.id, { title: page.title, text: doc });
-      const seen = sight.pages();
-      const inside = seen.filter(({ parentId }) => parentId === page.id).length;
+      const values = around ? databases.values(page.id) : {};
+      known.set(page.id, {
+        title: page.title,
+        text: doc,
+        values: around && knownValues(around, values, { cut: false }),
+      });
+      for (const row of shown[part - 1] ?? []) {
+        known.saw(row, knownValues(setup!, held.get(row.id) ?? {}, { cut: true }));
+      }
+      const inside = setup ? 0 : seen.filter(({ parentId }) => parentId === page.id).length;
       const head = [
         `${pageAddressOf(page.id)}, last changed ${new Date(page.updatedAt).toISOString()}.`,
         ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
+        ...(setup
+          ? [`It is a Database with ${rows.length === 1 ? "1 row" : `${rows.length} rows`}.`]
+          : []),
         ...(parts.length > 1 ? [`Part ${part} of ${parts.length}.`] : []),
         ...(inside > 0
           ? [`${inside === 1 ? "1 Page is" : `${inside} Pages are`} inside it: find lists them.`]
           : []),
       ];
-      const title = `# ${titleIn(page)}\nIn ${places().of(page, seen)}`;
+      const title = [
+        `# ${titleIn(page)}\nIn ${places().of(page, seen)}`,
+        ...(around && around.properties.length > 0 ? [valuesAsList(around, values)] : []),
+      ].join("\n\n");
       const workspaces = sight.workspacesBehind(
         linksIn(doc).filter((to) => text.includes(`](${linkAddressOf(to)})`)),
       );
@@ -59,10 +90,12 @@ export function readTool({
           ? `\nThe Workspaces of this Project it links to, and how they are now:\n${asContent(workspaces.join("\n"))}`
           : "";
       const more =
-        part < parts.length ? `\nThe text goes on: call read again with part: ${part + 1}.` : "";
+        part < parts.length
+          ? `\n${setup ? "The table" : "The text"} goes on: call read again with part: ${part + 1}.`
+          : "";
       return {
         text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${behind}${more}`,
-        pages: [{ id: page.id, title: pageTitle(page) }],
+        pages: [{ id: page.id, title: pageTitle(page), ...rowOf(seen, page) }],
       };
     },
   });
@@ -75,6 +108,29 @@ function textOf(pages: Pages, id: string): Node {
     if (error instanceof PageError) throw new ToolRefusal(error.message);
     throw error;
   }
+}
+
+/** A Database's rows in parts, each a table by itself, and which rows each part has. */
+function tableInParts(
+  setup: DatabaseSetup,
+  rows: readonly Page[],
+  valuesOf: (row: Page) => RowValues,
+): { parts: string[]; shown: Page[][] } {
+  const properties = propertiesOf(setup).map(({ name, type }) => `${name} (${typeNames[type]})`);
+  const about = `Properties: ${properties.join(", ") || "none yet"}`;
+  if (rows.length === 0) return { parts: [`${about}\n\n(It has no rows yet.)`], shown: [[]] };
+  const { head, lines } = rowsAsTable(setup, rows, valuesOf);
+  const parts: { text: string; rows: Page[] }[] = [];
+  for (const [index, line] of lines.entries()) {
+    let part = parts.at(-1);
+    if (!part || part.text.length + line.length > partLength) {
+      part = { text: parts.length === 0 ? `${about}\n\n${head}` : head, rows: [] };
+      parts.push(part);
+    }
+    part.text += `\n${line}`;
+    part.rows.push(rows[index]!);
+  }
+  return { parts: parts.map(({ text }) => text), shown: parts.map((part) => part.rows) };
 }
 
 /** Cuts a long text where a block ends, or a line, or a word, whichever the part still has. */

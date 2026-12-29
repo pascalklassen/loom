@@ -13,10 +13,18 @@ import { linkedOf, notYetNamed, useLinkable, usePageOfText } from "./linked.ts";
 import { PageIcon } from "./page-icon.tsx";
 
 /** The sign of what a link leads to; a Page's is its own. */
-export function LinkSign({ kind, icon }: { kind: LinkTarget["kind"]; icon: string | null }) {
+export function LinkSign({
+  kind,
+  icon = null,
+  database = false,
+}: {
+  kind: LinkTarget["kind"];
+  icon?: string | null;
+  database?: boolean;
+}) {
   switch (kind) {
     case "page":
-      return <PageIcon icon={icon} />;
+      return <PageIcon icon={icon} database={database} />;
     case "workspace":
       return <GitPullRequestArrow aria-hidden />;
     case "chat":
@@ -29,10 +37,10 @@ export function LinkSign({ kind, icon }: { kind: LinkTarget["kind"]; icon: strin
 export function PageLinkView({ node }: ReactNodeViewProps) {
   const to = linkTargetOf(node)!;
   const linked = linkedOf(to, useLinkable(), usePageOfText());
-  const { name, icon, became, deleted, isThere, link } = linked;
+  const { name, icon, database, became, deleted, isThere, link } = linked;
   const inside: ReactNode = (
     <>
-      <LinkSign kind={to.kind} icon={icon} />
+      <LinkSign kind={to.kind} icon={icon} database={database} />
       {/* What nobody named so is Loom's words. */}
       <span {...(isThere ? {} : notText)}>{name ?? notYetNamed}</span>
     </>

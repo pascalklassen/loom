@@ -250,7 +250,7 @@ export function pagesAround(
     make: async (title) => {
       const here = linkableNow(queryClient).pages?.find(({ id }) => id === pageId);
       const left = "What you typed is still there.";
-      return here ? makePage(queryClient, insideOf(here), title, left) : null;
+      return here ? makePage(queryClient, insideOf(here), { title }, left) : null;
     },
   };
 }

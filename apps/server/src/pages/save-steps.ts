@@ -6,15 +6,16 @@
 import type { Node } from "@tiptap/pm/model";
 import type { Page, PageAuthor, PageEdit } from "@loom/contract";
 import { linksIn } from "@loom/pages";
+import { pagesWithValue } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
-import { indexPage } from "../search/search-index.ts";
+import { indexPage, indexValues } from "../search/search-index.ts";
 import { authorColumns } from "./author-columns.ts";
 
 /** A Page just saved, and the change that made it so. */
 export interface SavedPage {
   page: Page;
-  /** The whole document as it is now. */
-  doc: Node;
+  /** The whole document as it is now, where the change was to it. */
+  doc: Node | undefined;
   format: number;
   change: { at: number; by: PageAuthor; client: string | null; edit: PageEdit };
   /** What it belongs to (`MadeBy`), if anything. */
@@ -44,7 +45,8 @@ const keepChange: SaveStep = (tx, { page, format, turn, change: { at, by, client
 
 /** Keeps which Pages, Workspaces and chats it links to. */
 const keepLinks: SaveStep = (tx, { page, doc, change: { edit } }) => {
-  if (edit.type !== "made" && edit.type !== "steps") return;
+  // Both have the document.
+  if (!doc || (edit.type !== "made" && edit.type !== "steps")) return;
   const work = linksIn(doc).flatMap((to) =>
     to.kind === "workspace" || to.kind === "chat" ? [to.id] : [],
   );
@@ -67,9 +69,18 @@ const keepLinks: SaveStep = (tx, { page, doc, change: { edit } }) => {
 };
 
 /** Has Search find what it says now. Its title Search reads from the Page itself. */
-const indexText: SaveStep = (tx, { page, doc, change: { edit } }) => {
-  if (edit.type === "made" || edit.type === "steps") indexPage(tx, page.id, doc);
+const indexText: SaveStep = (tx, { page, doc }) => {
+  if (doc) indexPage(tx, page.id, doc);
+};
+
+/** The same for what it holds as a row, which another place may show and a Property take along. */
+const indexHeld: SaveStep = (tx, { page, change: { edit } }) => {
+  if (edit.type === "made" || edit.type === "value" || edit.type === "moved") {
+    indexValues(tx, page.id);
+  } else if (edit.type === "setup" && edit.of === "property" && edit.field === "there") {
+    for (const row of pagesWithValue(tx, edit.id)) indexValues(tx, row);
+  }
 };
 
 /** Run in this order. */
-export const saveSteps: readonly SaveStep[] = [keepChange, keepLinks, indexText];
+export const saveSteps: readonly SaveStep[] = [keepChange, keepLinks, indexText, indexHeld];

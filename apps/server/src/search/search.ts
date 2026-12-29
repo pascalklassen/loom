@@ -13,6 +13,7 @@ import {
   thingsToFind,
   type Findable,
   type FoundThing,
+  type LinkTarget,
   type Page,
   type Project,
   type SearchedFrom,
@@ -23,6 +24,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { pageText } from "@loom/pages";
+import { valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { readable, SearchIndex, type IsNamed } from "./search-index.ts";
@@ -114,8 +116,9 @@ export class Search {
   #pageTexts(pageId: string, isNamed: IsNamed): string[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
-    if (!doc) return [];
+    const values = valuesToFind(this.#db, pageId, { typed: false });
     // One deleted for good has no name any more.
-    return [pageText(doc, (to) => (isNamed(to) && linkNameIn(this.#db, to)) || "")];
+    const nameOf = (to: LinkTarget) => (isNamed(to) && linkNameIn(this.#db, to)) || "";
+    return [...(doc ? [pageText(doc, nameOf)] : []), ...values];
   }
 }

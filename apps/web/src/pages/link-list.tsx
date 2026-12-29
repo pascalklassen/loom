@@ -2,7 +2,7 @@
 // words in their name, a few Workspaces, chats and files with them, and last a new Page
 // inside this one.
 
-import { nameOfFile, pageTitle, workspaceStateFacts } from "@loom/contract";
+import { nameOfFile, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Plus } from "lucide-react";
@@ -84,16 +84,16 @@ function Existing({
 }: Exclude<LinkChoice, { kind: "new" }> & {
   in: (thing: { projectId: string }) => string | undefined;
 }) {
-  const row = (name: string, aside: string | undefined, icon: string | null = null) => (
+  const row = (name: string, aside: string | undefined, sign?: Pick<Page, "icon" | "database">) => (
     <>
-      <LinkSign kind={choice.kind} icon={icon} />
+      <LinkSign kind={choice.kind} {...sign} />
       <span className="min-w-0 flex-1 truncate">{name}</span>
       {aside && <Aside>{aside}</Aside>}
     </>
   );
   switch (choice.kind) {
     case "page":
-      return row(pageTitle(choice.page), projectOf(choice.page), choice.page.icon);
+      return row(pageTitle(choice.page), projectOf(choice.page), choice.page);
     case "workspace": {
       const { workspace } = choice;
       const { ended } = workspaceStateFacts[workspace.state];
@@ -108,7 +108,7 @@ function Existing({
       const { path } = choice;
       return (
         <>
-          <LinkSign kind="file" icon={null} />
+          <LinkSign kind="file" />
           <span className="min-w-0 shrink truncate">{nameOfFile(path)}</span>
           <FolderPath
             path={path.slice(0, Math.max(path.lastIndexOf("/"), 0))}

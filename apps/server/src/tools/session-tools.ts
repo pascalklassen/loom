@@ -3,6 +3,7 @@
 
 import {
   linkAddressOf,
+  type Day,
   pageAddressOf,
   pageTitle,
   type Page,
@@ -12,6 +13,7 @@ import {
 import { linksIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
+import type { Databases } from "../databases/databases.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
@@ -19,6 +21,7 @@ import type { Trash } from "../trash/trash.ts";
 import { asContent, linkToPage } from "./content.ts";
 import type { Known } from "./known-pages.ts";
 import type { Places } from "./place.ts";
+import { rowOf } from "./row-values.ts";
 import type { Sight } from "./sight.ts";
 
 export interface SessionTools {
@@ -27,8 +30,11 @@ export interface SessionTools {
   places: () => Places;
   known: Known;
   pages: Pages;
+  databases: Databases;
   search: Search;
   trash: Trash;
+  /** The day it is where Loom runs. */
+  today: () => Day;
   /** The Session's agent, in the turn it is in. */
   by: () => ChangedBy;
   /** The agent wrote on these Pages. */
@@ -67,14 +73,18 @@ export function refuseUnseenLinks(sight: Sight, text: Node, before?: Node): void
   for (const to of linksIn(text)) if (!had.has(linkAddressOf(to))) sight.mayLink(to);
 }
 
-/** The answer to a call that changed Pages: each by its title and its address. */
-export function answered(did: string, done: readonly Done[]): ToolAnswer {
+/**
+ * The answer to a call that changed Pages: each by its title and its address.
+ * `seen` are those the Session sees, with the Databases that rows are in.
+ */
+export function answered(did: string, done: readonly Done[], seen: readonly Page[]): ToolAnswer {
   const lines = done.map(({ page }) => `- ${linkToPage(page)}`);
   return {
     text: `${did}\n${asContent(lines.join("\n"))}`,
     pages: done.map(({ page, change }): ToolPage => ({
       id: page.id,
       title: pageTitle(page),
+      ...rowOf(seen, page),
       change,
     })),
   };

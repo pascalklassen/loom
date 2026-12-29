@@ -1,5 +1,5 @@
-// Search's index of texts, in loom.db (migration 0023): what each Page says, in the
-// transaction that saves it, and what the person and Claude say in a chat, as the
+// Search's index of texts, in loom.db (migration 0023): what each Page says and
+// holds, in the transaction that saves it, and what the person and Claude say in a chat, as the
 // Transcript is written. What neither saw, such as everything from before Loom had
 // an index, is found by how far each source got, and indexed as the server starts.
 
@@ -15,10 +15,28 @@ import {
   type LinkTarget,
 } from "@loom/contract";
 import { pageText, readPage } from "@loom/pages";
+import { valuesToFind } from "../databases/database-table.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 
 /** A source has this many rows at most: they are its number times this, and up. */
 const rowsEach = 2 ** 20;
+
+/**
+ * Puts what a Page holds as a row into the index, in a row of its own there, so
+ * that its text needn't be read for it. A Page that isn't indexed yet will be with it.
+ */
+export function indexValues(tx: WriteTransaction, pageId: string): void {
+  const source = tx.get<{ number: number }>(
+    "SELECT number FROM search_sources WHERE key = ?",
+    textKeys.page(pageId),
+  );
+  if (!source) return;
+  const values = valuesToFind(tx, pageId, { typed: true });
+  const row = source.number * rowsEach + 1;
+  tx.run("DELETE FROM search_index WHERE rowid = ?", row);
+  if (values.length === 0) return;
+  tx.run("INSERT INTO search_index (rowid, text) VALUES (?, ?)", row, fold(values.join("\n")));
+}
 
 /**
  * What the index has of a link's name: a file's, which the link holds itself. Those of
@@ -241,7 +259,9 @@ export class SearchIndex implements FindableTexts {
 
 function indexKeptPage(tx: WriteTransaction, pageId: string): void {
   const kept = tx.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
-  if (kept) indexPage(tx, pageId, readable(kept.doc));
+  if (!kept) return;
+  indexPage(tx, pageId, readable(kept.doc));
+  indexValues(tx, pageId);
 }
 
 /** A kept Page's document; null for one from a newer Loom, which has blocks this one doesn't know. */

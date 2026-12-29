@@ -21,10 +21,11 @@ import {
   type ViewSettings,
   type ViewSort,
 } from "@loom/contract";
+import { oneCalled } from "@loom/formula";
 import { makesColumns } from "./boards.ts";
 import { fits, type Condition } from "./conditions.ts";
 import { addDays } from "./days.ts";
-import { sameName } from "./names.ts";
+import { takenBy } from "./names.ts";
 import { hasOptions, heldValue, optionOf, optionsOf, partNames } from "./options.ts";
 import { placedAmong } from "./order.ts";
 import type { Gives } from "./formulas.ts";
@@ -400,12 +401,12 @@ export function withColumn(
 
 /** The one that has this name. */
 export const viewNamed = (name: string, { views }: Views): View | undefined =>
-  views.find((each) => sameName(each.name, name));
+  oneCalled(views, name);
 
 /** Why a View can't have this name, or null. `own` is the one that is renamed; an empty name is no trouble here. */
 export function viewNameTrouble(name: string, { views }: Views, own?: string): string | null {
   if (name.trim().length > maxViewName) return `A name has at most ${maxViewName} characters.`;
-  const there = viewNamed(name, { views: views.filter(({ id }) => id !== own) });
+  const there = takenBy(name, views, own);
   return there ? `There is already a View called “${there.name}”.` : null;
 }
 

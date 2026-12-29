@@ -24,10 +24,12 @@ import {
   isSortable,
   makesColumns,
   newView,
+  sameName,
   optionNamed,
   propertiesOf,
   shownType,
   testsFor,
+  viewNameTrouble,
   testsInPage,
   typeNames,
   viewNamed,
@@ -65,9 +67,8 @@ export function changeView(
   const refuseUnseen = refusingUnseen({ databases, sight }, databaseId);
   const before = asked.before == null ? asked.before : idOf(asked.before);
   const name = asked.name === undefined ? undefined : asLine(asked.name);
-  const taken = name === undefined ? undefined : viewNamed(name, setup());
   const refuseTaken = (own?: string) => {
-    if (taken && taken.id !== own) {
+    if (name !== undefined && viewNameTrouble(name, setup(), own) !== null) {
       throw new ToolRefusal("This Database has a View of that name already.");
     }
   };
@@ -182,7 +183,7 @@ export function settingsGiven(
   if (widths) {
     const all: Record<string, number> = { ...view.widths };
     for (const [name, width] of Object.entries(widths)) {
-      const column = asLine(name).toLowerCase() === "title" ? titleColumn : idOf(name);
+      const column = sameName(name, "Title") ? titleColumn : idOf(name);
       if (width === null) delete all[column];
       else all[column] = width;
     }

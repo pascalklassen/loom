@@ -31,6 +31,7 @@ import {
   nameTrouble,
   newProperty,
   newSetup,
+  oneCalled,
   optionsOf,
   optionTrouble,
   partNames,
@@ -69,8 +70,7 @@ export interface ReadingValues {
 
 /** The Property of this name. A name that isn't there is answered with those that are. */
 export function propertyNamed(properties: readonly Property[], name: string): Property {
-  const wanted = asLine(name).toLowerCase();
-  const found = properties.find((each) => asLine(each.name).toLowerCase() === wanted);
+  const found = oneCalled(properties, name);
   if (found) return found;
   if (properties.length === 0) throw new ToolRefusal("This Database has no Properties yet.");
   const names = properties.map((each) => `- ${each.name} (${typeNames[each.type]})`);

@@ -14,6 +14,7 @@ import {
   type Part,
   type PartKind,
 } from "./parts.ts";
+import { sameName } from "./same-name.ts";
 import type { FormulaPlace, PropertySetup } from "./setup.ts";
 import type { NameToken, Node } from "./tree.ts";
 import {
@@ -23,8 +24,8 @@ import {
   failures,
   madeDay,
   madeText,
-  sameNumber,
   passedOn,
+  sameNumber,
   type Comparison,
   type One,
   type Value,
@@ -416,7 +417,7 @@ function wayOf(
     );
   };
   if (!token.meaning) {
-    const isTitle = token.name.trim().toLowerCase() === "title";
+    const isTitle = sameName(token.name, "Title");
     if (database === undefined && isTitle) token.meaning = { is: "title" };
     else if (database !== undefined) {
       const found = names.find(database, token.name);

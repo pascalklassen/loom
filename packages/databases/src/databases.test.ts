@@ -222,6 +222,19 @@ test("a Property may keep its own name, in other capitals too", () => {
   expect(nameTrouble("Author", there, "2")).toBe("There is already a Property called “Author”.");
 });
 
+const taken = (name: string) => `There is already a Property called “${name}”.`;
+test("two names from before they counted as the same stay, and only a new or changed one is refused", () => {
+  const streets = [named("1", "Straße"), named("2", "STRASSE"), named("3", "Road")];
+  expect(nameTrouble("Strasse", streets)).toBe(taken("STRASSE"));
+  expect(nameTrouble("STRASSE", streets, "2")).toBeNull();
+  expect(nameTrouble("Straße", streets, "1")).toBeNull();
+  expect(nameTrouble("Strasse", streets, "2")).toBe(taken("Straße"));
+  expect(nameTrouble("straße", streets, "3")).toBe(taken("Straße"));
+  expect(nameTrouble("strasse", streets, "3")).toBe(taken("STRASSE"));
+  expect(nameTrouble("Due  date", [named("1", "Due date")])).toBe(taken("Due date"));
+  expect(freeName("STRASSE", streets.slice(0, 1))).toBe("STRASSE 2");
+});
+
 test("one without a name is called after its type, with the next free number", () => {
   expect(freeName("Text", there)).toBe("Text");
   expect(freeName("Author", there)).toBe("Author 2");

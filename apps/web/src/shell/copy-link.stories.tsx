@@ -7,6 +7,7 @@ import preview from "../../.storybook/preview.tsx";
 import { chats, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { monacoReady, peekMonaco } from "../code/monaco.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { doneWorkspace, seedSampleWorkspace } from "../workspaces/workspace-samples.ts";
 
 // "Copy link" for what a Page can link to besides Pages: in the "…" of a Workspace and
 // of a chat, and in Code for a file and for the lines selected in it. What a Page makes
@@ -38,13 +39,15 @@ const told = async () => waitFor(() => expect(screen.getByText("Link copied")).t
 
 /** In the "…" of a Workspace. */
 export const OfAWorkspace = meta.story({
-  ...appAt(`/projects/loom/workspaces/${ids.idle}`),
+  ...appAt(`/projects/loom/workspaces/${doneWorkspace.id}`),
+  beforeEach: seeded((queryClient) => seedSampleWorkspace(queryClient, doneWorkspace)),
   play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
     const wrote = await wroteToClipboard(async () => {
       await userEvent.click(await canvas.findByRole("button", { name: "Workspace actions" }));
       await inTheMenu("Copy link");
     });
-    await expect(wrote).toBe(at(`/projects/loom/workspaces/${ids.idle}`));
+    await expect(wrote).toBe(at(`/projects/loom/workspaces/${doneWorkspace.id}`));
     await told();
   },
 });

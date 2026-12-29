@@ -393,6 +393,19 @@ export class PageHistory {
     return Map.groupBy(read, ({ row }) => row);
   }
 
+  /** The Pages whose value for a Property followed from its setup at the change `from` or later. */
+  settledSince(propertyId: string, from: number): string[] {
+    return this.#db
+      .all<{ page_id: string }>(
+        `SELECT DISTINCT page_id FROM page_changes
+         WHERE id >= ? AND edit ->> 'type' = 'value' AND edit ->> 'property' = ?
+           AND edit ->> 'settled' IS NOT NULL`,
+        from,
+        propertyId,
+      )
+      .map(({ page_id: row }) => row);
+  }
+
   /**
    * Everything done to a Page from its change `from` on, and whether it is one of
    * those that are to be taken back. The text before that is worked out from the last Version whole.

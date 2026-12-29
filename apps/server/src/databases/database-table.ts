@@ -250,6 +250,21 @@ export function rowsHolding(
     }));
 }
 
+/** The same of the Pages that hold something for it unseen: rows in the Trash, and those moved elsewhere. */
+export const rowsAway = (
+  db: Reader,
+  databaseId: string,
+  propertyId: string,
+): { page: string; value: StoredValue }[] =>
+  db
+    .all<{ page: string; value: string }>(
+      `SELECT page_id AS page, value FROM property_values JOIN pages ON pages.id = page_id
+       WHERE property_id = ? AND (parent_id IS NOT ? OR ${pageInTrash}) ORDER BY position`,
+      propertyId,
+      databaseId,
+    )
+    .map(({ page, value }) => ({ page, value: JSON.parse(value) as StoredValue }));
+
 /** The Pages a row links to by its Properties, each once. */
 export function pagesHeld(db: Reader, pageId: string): string[] {
   const lists = db.all<{ value: string }>(

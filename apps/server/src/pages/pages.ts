@@ -83,6 +83,7 @@ import {
   putSetup,
   putValue,
   refuseLinks,
+  rowsAway,
   rowsHolding,
   setupOf,
   valueOf,
@@ -194,6 +195,8 @@ interface Saved {
   relinked: boolean;
   /** Other Pages whose place it changed. */
   along: readonly Page[];
+  /** Whether it is of a row that is away (`#saveAway`): it is no part of the act. */
+  away?: true;
 }
 
 /** What was taken from an open copy, as its row keeps it (`page_copies`). */
@@ -477,7 +480,11 @@ export class Pages {
     }
   }
 
-  /** The same after another change, for every row it is about but for those in `passOver`. */
+  /**
+   * The same after another change, for every row it is about but for those in `passOver`.
+   * Also for a row that is away: what it holds always goes by what its Database has now,
+   * so nobody has to know later what it was kept for.
+   */
   #settleAfter(
     databaseOrRow: string,
     { edit }: PageChange,
@@ -493,7 +500,8 @@ export class Pages {
     const { property, takenBack = true } = propertyOf(this.#db, propertyId) ?? {};
     if (!property || takenBack || property.deleted) return;
     const settle = (settledTo: (held: StoredValue | null) => StoredValue | null) => {
-      for (const { page, value: held } of rowsHolding(this.#db, databaseOrRow, propertyId)) {
+      const rows = [rowsHolding, rowsAway].flatMap((of) => of(this.#db, databaseOrRow, propertyId));
+      for (const { page, value: held } of rows) {
         if (passOver?.has(page)) continue;
         const value = settledTo(held);
         if (!sameValue(held, value)) change(page, settling(property, value));
@@ -1297,7 +1305,7 @@ export class Pages {
         },
         tx,
         (page, by) => keep(this.#make(tx, page, by)),
-        () => made.map(({ change }) => change.id),
+        () => made.flatMap(({ change, away }) => (away ? [] : [change.id])),
       );
     });
     this.#db.afterWrite(() => {
@@ -1331,6 +1339,10 @@ export class Pages {
 
   #save(tx: WriteTransaction, pageId: string, edit: Edit, by: ChangedBy): Saved {
     const row = this.#asKept(this.#row(pageId));
+    if (edit.type === "value" && edit.settled) {
+      const isElsewhere = propertyOf(tx, edit.property)?.databaseId !== row.parent_id;
+      if (isElsewhere || this.#isInTrash(pageId)) return this.#saveAway(tx, row, edit, by);
+    }
     // A window that had it open may still send what was typed or picked there.
     const stillTaken =
       edit.type === "steps" ||
@@ -1403,6 +1415,37 @@ export class Pages {
       ? pagesWithValue(tx, kept.id).map((id) => fromRow(this.#row(id)))
       : [];
     return { page, ...(doc ? { doc } : {}), version, ...after, relinked, along };
+  }
+
+  /**
+   * What follows from a Database's setup for a row that is in the Trash or elsewhere. An
+   * Undo finds it by the Property, not by the act it followed from, which is about the rows
+   * that are there. The Page is as it was: nothing shows that value before the row is back.
+   */
+  #saveAway(
+    tx: WriteTransaction,
+    row: KeptRow,
+    edit: Extract<Edit, { type: "value" }>,
+    { by, client }: ChangedBy,
+  ): Saved {
+    this.#history.keepNewest(tx, row);
+    const kept = { ...edit, before: valueOf(tx, row.id, edit.property) };
+    putValue(tx, row.id, edit.property, edit.value);
+    const page = fromRow(row);
+    const change = { at: this.#now(), by, client, edit: kept };
+    for (const step of saveSteps) {
+      step(tx, { page, doc: undefined, format: row.format, change, turn: undefined });
+    }
+    const id = this.#history.newestChange(row.id);
+    return {
+      page: { ...page, linksTo: this.#linksOf(row.id) },
+      version: row.version,
+      change: { id, ...change },
+      startsVersion: false,
+      relinked: false,
+      along: [],
+      away: true,
+    };
   }
 
   /** A Page's new place, and that of all in it. What it says stays, so its `updatedAt` does. */

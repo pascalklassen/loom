@@ -495,6 +495,48 @@ test.each(ways)(
   },
 );
 
+test.each(ways)(
+  "a Choice becomes a Text and a Choice again while a row is %s",
+  async (_, awayFrom) => {
+    const { client } = loom;
+    const { of, now, column, database, rows } = await databaseOf(
+      { Size: "text" },
+      { Ark: { Size: "S" }, Bee: { Size: "M" } },
+    );
+    await client.database.changeType({ ...of("Size"), type: "choice" });
+    const bee = awayFrom(rows.Bee!.id, database.id);
+    await bee.go();
+    await client.database.changeType({ ...of("Size"), type: "text" });
+    const again = await client.database.changeType({ ...of("Size"), type: "choice" });
+    expect(again).toMatchObject({ asks: null, kept: null });
+    await vi.waitFor(() => expect(now("Size").type).toBe("choice"));
+    expect(optionsOf(now("Size")).map(({ name }) => name)).toEqual(["M", "S"]);
+    await bee.back();
+    await vi.waitFor(() => expect(column("Size")).toEqual({ Ark: "S", Bee: "M" }));
+  },
+);
+
+test.each(ways)(
+  "a Property out of the Trash holds only its own type, also for a row that was %s",
+  async (_, awayFrom) => {
+    const { client } = loom;
+    const { of, now, column, database, rows, ids } = await databaseOf(
+      { Length: "text", Size: "text" },
+      { Ark: { Length: "12", Size: "S" }, Bee: { Length: "about 300", Size: "M" } },
+    );
+    await client.database.changeType({ ...of("Size"), type: "choice" });
+    const bee = awayFrom(rows.Bee!.id, database.id);
+    await bee.go();
+    await client.database.changeType({ ...of("Length"), type: "number" });
+    await client.database.changeType({ ...of("Size"), type: "text" });
+    for (const name of ["Length", "Size"]) await client.database.removeProperty(of(name));
+    await bee.back();
+    for (const name of ["Length", "Size"]) await client.trash.restore({ id: ids[name]! });
+    await vi.waitFor(() => expect(column("Size")).toEqual({ Ark: "S", Bee: "M" }));
+    expect(column("Length")).toEqual({ Ark: 12, Bee: null });
+  },
+);
+
 test("a text that reads the same as a Date is that text again after an Undo", async () => {
   const { client } = loom;
   const { of, now, column } = await databaseOf(
@@ -508,3 +550,33 @@ test("a text that reads the same as a Date is that text again after an Undo", as
   await vi.waitFor(() => expect(now("Due").type).toBe("text"));
   expect(column("Due")).toEqual({ Ark: "2026-07-15", Bee: "15 Jul 2026" });
 });
+
+test.each(ways)(
+  "another type, its Undo and that once more reach a row that is %s, and show nowhere else",
+  async (_, awayFrom) => {
+    const { client } = loom;
+    const { of, column, database, rows } = await databaseOf({ Length: "text" }, lengths);
+    const [ark, bee] = [rows.Ark!, rows.Bee!].map(({ id }) => awayFrom(id, database.id));
+    const versions = () => client.page.versions({ pageId: rows.Bee!.id });
+    for (const row of [ark!, bee!]) await row.go();
+    const before = await versions();
+    const type = await client.database.changeType({ ...of("Length"), type: "number" });
+    const undone = await client.database.takeBack({ changes: type.changes });
+    expect(undone.left).toEqual([]);
+    expect(await versions()).toEqual(before);
+    await bee!.back();
+    await vi.waitFor(() => expect(column("Length")).toMatchObject({ Bee: "about 300" }));
+
+    await bee!.go();
+    const again = await client.database.takeBack({ changes: undone.changes });
+    expect(again.left).toEqual([]);
+    for (const row of [ark!, bee!]) await row.back();
+    await vi.waitFor(() =>
+      expect(column("Length")).toEqual({ Ark: 12, Bee: null, Cog: 1200.5, Dory: null }),
+    );
+    await client.database.takeBack({ changes: again.changes });
+    await vi.waitFor(() =>
+      expect(column("Length")).toEqual({ Ark: "12", Bee: "about 300", Cog: "1,200.5", Dory: null }),
+    );
+  },
+);

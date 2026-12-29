@@ -286,7 +286,7 @@ message box, in `text-chat` (15 px at 1.6).
 - What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
-  to its diff, its command and output, or its plan.
+  to its diff, its command and output, or its plan; a link in it stays one.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
   "Read Landing". A search says how many there are, "nothing found" included, and
   folds open to those Claude was given. One that changes Pages ("Made", "Edited", "Moved",

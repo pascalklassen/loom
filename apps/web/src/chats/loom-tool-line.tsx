@@ -132,18 +132,22 @@ export function LoomToolSubject({
   tool,
   input,
   before,
+  made,
   linked = false,
 }: {
   tool: LoomToolName;
   input: Record<string, unknown>;
   /** What the Page was called then. */
   before?: string | undefined;
-  /** The Page's name leads to it. Not inside a button. */
+  /** The Page a call made, which it couldn't name yet. */
+  made?: string | undefined;
+  /** The Page's name leads to it. */
   linked?: boolean;
 }) {
   const { words, pages, part } = askedFor(tool, input);
   const [page] = pages as { id: string | null; title?: string }[];
-  const title = usePageTitle(page?.id ?? null, before ?? page?.title) ?? "a Page";
+  const id = page?.id ?? made ?? null;
+  const title = usePageTitle(id, before ?? page?.title) ?? "a Page";
   const name = "min-w-0 truncate text-foreground";
   return (
     <>
@@ -151,9 +155,9 @@ export function LoomToolSubject({
       {tool === "find" && page && <span className="shrink-0">in</span>}
       {pages.length > 1 ? (
         <span className={name}>{pages.length} Pages</span>
-      ) : linked && page?.id ? (
+      ) : linked && id ? (
         <Link
-          {...pageLink({ id: page.id })}
+          {...pageLink({ id })}
           className={`${name} rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:py-3`}
         >
           {title}
@@ -189,7 +193,8 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
             tool={tool}
             input={row.input}
             before={tool === "find" ? undefined : pages[0]?.title}
-            linked={!folds}
+            made={tool === "create" ? pages[0]?.id : undefined}
+            linked
           />
           {found && (
             <span className="shrink-0 text-2xs">

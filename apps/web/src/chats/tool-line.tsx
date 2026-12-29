@@ -20,7 +20,7 @@ import {
   Terminal,
   Wrench,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { notText } from "../find/drawn-text.ts";
 import { OpenFile } from "./changed-files.tsx";
@@ -192,7 +192,10 @@ function AgentToolLine({ row }: { row: ToolRow }) {
   );
 }
 
-/** One quiet line, which folds its children open under itself when there is more to it. */
+/**
+ * One quiet line, which folds its children open under itself when there is more to it.
+ * The button for that lies behind the words, so that a link in them stays one.
+ */
 export function LineFrame({
   row,
   line,
@@ -207,24 +210,34 @@ export function LineFrame({
   children?: ReactNode;
 }) {
   const { open, fresh, toggle } = useFold(row.id);
+  const lineId = useId();
   const classes = "flex min-h-7 max-w-full items-center gap-2 text-row text-muted-foreground";
   return (
     <div data-tool={row.name} className={cn("flex flex-col items-start", row.parentId && "pl-6")}>
       {folds ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          title={title}
-          // Its hover fill stands out over the column, so its icon stays on the text's edge.
-          className={cn(
-            classes,
-            "-mx-1.5 rounded-lg px-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11",
-          )}
-          onClick={toggle}
+        <div
+          {...notText}
+          // The hover fill stands out over the column, so the icon stays on the text's edge.
+          className={cn(classes, "relative -mx-1.5 px-1.5 touch:min-h-11")}
         >
-          {line}
-          <FoldArrow open={open} />
-        </button>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-labelledby={lineId}
+            title={title}
+            className="absolute inset-0 rounded-lg outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={toggle}
+          />
+          <span
+            id={lineId}
+            className="pointer-events-none relative flex min-w-0 items-center gap-2 [&_a]:pointer-events-auto"
+          >
+            {line}
+          </span>
+          <span className="pointer-events-none relative">
+            <FoldArrow open={open} />
+          </span>
+        </div>
       ) : (
         <p className={classes}>{line}</p>
       )}

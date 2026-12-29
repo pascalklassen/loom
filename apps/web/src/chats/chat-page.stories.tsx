@@ -761,6 +761,7 @@ export const ChangingPages = meta.story({
     const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
     const made = await transcript.findByRole("button", { name: "Made Boats this week" });
     await userEvent.click(made);
+    await expect(made).toHaveAttribute("aria-expanded", "true");
     const text = transcript.getByRole("region", { name: "What Boats this week said" });
     await expect(await within(text).findByText("Tuesday")).toBeVisible();
     await expect(transcript.getByRole("link", { name: "Open Page" })).toHaveAttribute(
@@ -773,8 +774,13 @@ export const ChangingPages = meta.story({
     await expect(both.getAllByRole("listitem")).toHaveLength(2);
     // Refused, since the person had changed the same words; then on its way again.
     await expect(transcript.getByRole("button", { name: "Couldn't edit Landing" })).toBeVisible();
-    await expect(transcript.getByRole("link", { name: "Landing" }).closest("p")).toHaveTextContent(
-      /^EditingLanding$/,
+    // Folded or not, a line's name leads to the Page.
+    const [refused, underWay] = transcript.getAllByRole("link", { name: "Landing" });
+    await expect(refused).toHaveAttribute("href", `/pages/${landing.id}`);
+    await expect(underWay!.closest("p")).toHaveTextContent(/^EditingLanding$/);
+    await expect(transcript.getByRole("link", { name: boats.title })).toHaveAttribute(
+      "href",
+      `/pages/${boats.id}`,
     );
   },
 });

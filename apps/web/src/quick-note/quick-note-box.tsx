@@ -34,6 +34,7 @@ import { DayPanel } from "../databases/values/date-value.tsx";
 import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
+import { asSentence } from "../words.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
 import { hasSomething, useQuickNote, type Outcome } from "./quick-note-store.ts";
 import { saveQuickNote, type WriteQuickNote } from "./save-quick-note.ts";
@@ -212,7 +213,7 @@ export function QuickNoteBox({
       {outcome?.kind === "saved" && !isWritten && (
         <Saved outcome={outcome} today={today} onOpen={onOpen} />
       )}
-      {outcome?.kind === "failed" && <Trouble>Couldn't save it: {outcome.why}</Trouble>}
+      {outcome?.kind === "failed" && <Trouble>Couldn't save it: {asSentence(outcome.why)}</Trouble>}
       {outcome?.kind === "asks" &&
         (outcome.asks === "database" || outcome.asks === "due-date" ? (
           <Trouble>

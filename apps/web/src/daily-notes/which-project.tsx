@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { whyFailed } from "../rpc/connection.ts";
+import { asSentence } from "../words.ts";
 import { keepIn } from "./daily-notes-query.ts";
 
 export const whichProject = {
@@ -40,7 +41,7 @@ export function ProjectsToKeepThem({ onKept }: { onKept?: (database: Page) => vo
       </ul>
       {keep.isError && (
         <p role="alert" className="text-row wrap-anywhere text-destructive">
-          Couldn't make the Database. {whyFailed(keep.error)}
+          Couldn't make the Database. {asSentence(whyFailed(keep.error))}
         </p>
       )}
     </div>

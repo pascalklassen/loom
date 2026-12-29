@@ -80,6 +80,7 @@ import { useProjects } from "../projects/projects-query.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
+import { asSentence } from "../words.ts";
 import { CreateFrom, useBaseBranches } from "./create-from.tsx";
 import { fillInPick, takePageAlong } from "./filling-in.ts";
 import {
@@ -519,12 +520,6 @@ function NewWorkspaceForm({
       </DialogFooter>
     </form>
   );
-}
-
-/** `text` ending as a sentence does: with a full stop, unless it has its own. */
-function asSentence(text: string): string {
-  const trimmed = text.trim();
-  return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 /**

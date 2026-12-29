@@ -274,7 +274,7 @@ export const NotSaved = meta.story({
     const save = await at.findByRole("button", { name: "Save" });
     await userEvent.click(save);
     await expect(await at.findByRole("alert")).toHaveTextContent(
-      "Couldn't save it: Loom can't be reached",
+      /^Couldn't save it: Loom can't be reached\.$/,
     );
     const field = at.getByRole("textbox", { name: "Note" });
     await expect(field).toHaveValue("Ask the landlord about the bike cellar");

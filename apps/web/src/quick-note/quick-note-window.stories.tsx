@@ -169,7 +169,7 @@ export const NotSaved = meta.story({
     const answer = await saving(field, userEvent);
     answer.reject(new TypeError("Failed to fetch"));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      "Couldn't save it: Loom can't be reached",
+      /^Couldn't save it: Loom can't be reached\.$/,
     );
     await expect(field).toHaveValue(note);
     await expect(close).not.toHaveBeenCalled();

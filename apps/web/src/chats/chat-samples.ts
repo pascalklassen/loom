@@ -13,9 +13,10 @@ import type {
   TranscriptEntry,
   TranscriptEvent,
 } from "@loom/contract";
-import { loomToolId, resultsAtOnce } from "@loom/contract";
+import { attachmentUrl, loomToolId, resultsAtOnce } from "@loom/contract";
 import { valueInWords } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
+import { file, picture, sampleId, sent } from "../attachments/attachment-samples.ts";
 import { databasePage, eachType, sixtyRows, jobs, tenRows } from "../databases/database-samples.ts";
 import {
   checklist,
@@ -393,6 +394,11 @@ const usedLoom = (
 export const landing = { id: pageIds.plan, title: "Landing" };
 export const quayWall = { id: pageIds.long, title: "The quay wall" };
 
+const inQuayWall = (number: number, name: string) => ({
+  page: quayWall.id,
+  attachment: attachmentUrl(sampleId(number), name),
+});
+
 export const boats = { id: pageIds.workspace, title: "Boats this week" };
 export const oldQuay = { id: "9a000000-0000-4000-8000-0000000000b1", title: "The quay in 2019" };
 export const ropes = { id: "9a000000-0000-4000-8000-0000000000b2", title: "Ropes and fenders" };
@@ -425,6 +431,23 @@ const landingChanged = nowSays(landing, {
     },
   ],
 });
+const quayPictured = nowSays(quayWall, {
+  type: "edited",
+  format: pageFormat,
+  passages: [
+    {
+      before: [paragraph("The wall is 40 metres long.")],
+      after: [
+        paragraph("The wall is 40 metres long."),
+        picture(1, "gauge at low water.jpg", {
+          shown: "small",
+          caption: "The gauge at low water, on 3 May",
+        }),
+        file(2, "Survey 2026.pdf"),
+      ],
+    },
+  ],
+});
 const boatsMade = nowSays(boats, {
   type: "created",
   in: "loom-reimagined › Landing",
@@ -448,6 +471,46 @@ const renamedWall = {
   title: "The west wall",
   passages: [{ old: "Beans need something to climb", new: "Ropes need something to hold" }],
 };
+
+const gauge = {
+  title: "The new gauge",
+  text: "It hangs at the steps, and is read from the boat.\n\n![The new gauge](shots/gauge.png)",
+};
+
+/** What the chat below was asked to take out and put in. */
+const gaugeSwapped = {
+  page: quayWall.id,
+  passages: [
+    {
+      old: `![](${attachmentUrl(sampleId(1), "gauge at low water.jpg")} "1600×1200, small, 1240000 bytes")`,
+      new: gauge.text,
+    },
+  ],
+};
+
+/** A call of a tool of Loom's own that waits for the person's leave. */
+const askToUse = (
+  id: string,
+  tool: LoomToolName,
+  input: Record<string, unknown>,
+): TranscriptEvent[] => [
+  { type: "tool-call", toolCallId: id, name: loomToolId(tool), input },
+  {
+    type: "waiting",
+    waitingPoint: {
+      kind: "approval",
+      id: `${id}-w`,
+      toolCallId: id,
+      toolName: loomToolId(tool),
+      title: loomToolId(tool),
+      input,
+      options: [
+        { id: "allow", label: "Allow", intent: "allow_once" },
+        { id: "deny", label: "Deny", intent: "reject_once" },
+      ],
+    },
+  },
+];
 
 const askToRun = (command: string, allowing: string): TranscriptEvent[] => [
   {
@@ -654,6 +717,18 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     ],
     working,
   ),
+  lookingAtFiles: sampleChat(
+    "c0000000-0000-4000-8000-000000000014",
+    "How deep is it at the wall?",
+    [
+      ...asked("How deep is it at the quay wall? It should be in the survey, or on the photo."),
+      ...usedLoom("n-r6", "read", { page: quayWall.id }, [quayWall]),
+      ...usedLoom("n-r7", "read", inQuayWall(1, "gauge at low water.jpg"), [quayWall]),
+      ...usedLoom("n-r8", "read", { ...inQuayWall(2, "Survey 2026.pdf"), part: 3 }, [quayWall]),
+      said("n4", "3.20 m at low water: the survey says so, and the gauge on the photo shows it."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+  ),
   linkedPages: sampleChat("c0000000-0000-4000-8000-000000000010", "When do the boats come in?", [
     ...asked("When do the boats come in? I wrote it down somewhere."),
     ...usedLoom("n-f2", "find", { words: "boats quay" }, [landing, quayWall]),
@@ -715,6 +790,24 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     said("n3", "I can't find that Page. Is it in another Project?"),
     { type: "turn-ended", verdict: "success" },
   ]),
+  pictureNotSeen: sampleChat("c0000000-0000-4000-8000-000000000015", "What is on the photo?", [
+    ...asked("What is on the photo in Landing?"),
+    {
+      type: "tool-call",
+      toolCallId: "n-r9",
+      name: loomToolId("read"),
+      input: { ...inQuayWall(3, "IMG_4711.jpg"), page: landing.id },
+    },
+    {
+      type: "tool-result",
+      toolCallId: "n-r9",
+      isError: true,
+      output:
+        "This file hasn't arrived in Loom yet: the device it was added on still has to send it.",
+    },
+    said("n5", "Your phone hasn't sent the photo yet. Open Loom there, then ask me again."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
   askedToRead: sampleChat(
     "c0000000-0000-4000-8000-000000000013",
     "Read Landing",
@@ -741,6 +834,24 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
           ],
         },
       },
+    ],
+    needsYou,
+  ),
+  askedToLook: sampleChat(
+    "c0000000-0000-4000-8000-000000000016",
+    "What is on the photo?",
+    [
+      ...asked("How low is the water on the photo of the gauge?"),
+      ...askToUse("n-r10", "read", inQuayWall(1, "gauge at low water.jpg")),
+    ],
+    needsYou,
+  ),
+  askedToReadAFile: sampleChat(
+    "c0000000-0000-4000-8000-000000000017",
+    "What does the survey say?",
+    [
+      ...asked("What does the survey say about the wall?"),
+      ...askToUse("n-r11", "read", inQuayWall(2, "Survey 2026.pdf")),
     ],
     needsYou,
   ),
@@ -773,6 +884,71 @@ const askTheWeb = (
   },
 ];
 
+const landscape = { size: 1_240_000, width: 1600, height: 1200 };
+/** Chats whose messages have pictures and files with them. */
+export const chatsWithFiles = {
+  aWeekAgo: sampleChat(
+    "c0000000-0000-4000-8000-0000000000f1",
+    "What does the gauge say?",
+    [
+      {
+        type: "user-message",
+        text: "What does the gauge say, and is that too low for the Anna?",
+        attachments: [
+          sent(41, "gauge at low water.jpg", landscape),
+          sent(42, "Survey 2026.pdf", { size: 2_480_000 }),
+        ],
+      },
+      { type: "turn-started" },
+      {
+        type: "tool-call",
+        toolCallId: "f-r1",
+        name: loomToolId("read"),
+        input: { attachment: attachmentUrl(sampleId(41), "gauge at low water.jpg") },
+      },
+      { type: "tool-result", toolCallId: "f-r1", isError: false, output: "1.4 m" },
+      said("f1", "It says 1.4 metres. The survey gives the Anna 1.6, so she waits for the tide."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    -7 * 24 * 60 * 60_000,
+  ),
+  several: sampleChat("c0000000-0000-4000-8000-0000000000f2", "beans.jpg and 4 more", [
+    {
+      type: "user-message",
+      text: "",
+      attachments: [
+        sent(43, "beans.jpg", landscape),
+        sent(44, "peas.jpg", { ...landscape, width: 1200, height: 1600 }),
+        sent(45, "panorama of the whole garden.jpg", { ...landscape, width: 2560, height: 320 }),
+        sent(46, "chard.jpg", landscape),
+        sent(47, "seeds.csv", { size: 4_100 }),
+      ],
+    },
+    said("f2", "Three beds and the whole garden. What shall I look for?"),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  missing: sampleChat("c0000000-0000-4000-8000-0000000000f3", "Which bean is this?", [
+    {
+      type: "user-message",
+      text: "Which bean is this?",
+      attachments: [sent(48, "bean.jpg", landscape), sent(49, "seeds.csv", { size: 4_100 })],
+    },
+    said("f3", "A runner bean."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  namedOnly: sampleChat("c0000000-0000-4000-8000-0000000000f4", "Compare the two beds", [
+    {
+      type: "user-message",
+      text: "Compare the two beds.",
+      images: ["north.jpg", "south.jpg"],
+      files: ["seeds.csv"],
+    },
+    said("f4", "The south bed is a week ahead."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+};
+
 const inGarden = { projectId: "garden", toolSet: "pages-and-web" } as const;
 const frostUrl =
   "https://example.com/gardening/calendar/last-frost-dates-by-region?region=upper-valley&year=2026&crop=broad-beans";
@@ -786,7 +962,7 @@ export const gardenChats = {
       {
         type: "user-message",
         text: "What can I sow in March, from what I have left?",
-        files: ["seeds.csv", "bed-rules.pdf"],
+        attachments: [sent(31, "seeds.csv", { size: 4_100 }), sent(32, "bed-rules.pdf")],
       },
       { type: "turn-started" },
       ...usedLoom("g-f1", "find", { words: "sowing" }, [landing]),
@@ -839,6 +1015,8 @@ export const gardenChats = {
 
 /** The turn in which Claude changed the Pages below. */
 const boatsTurn = "7e000000-0000-4000-8000-000000000001";
+/** The one in which it put a picture and a PDF into a Page. */
+const gaugeTurn = "7e000000-0000-4000-8000-000000000002";
 /** The stories' day at ten, so that it can be undone; 31 days before that, it no longer can. */
 const today = Date.UTC(2026, 11, 15, 10);
 const monthAgo = Date.UTC(2026, 10, 14, 10);
@@ -905,6 +1083,21 @@ export const chatsChangingPages = {
       },
     ],
     { ...working, editing: [landing.id] },
+  ),
+  pictureAdded: sampleChat(
+    "c0000000-0000-4000-8000-00000000004a",
+    "Put the gauge into the Page",
+    [
+      ...asked(
+        "Put the photo of the gauge and the survey into the Page of the quay wall.",
+        gaugeTurn,
+      ),
+      ...usedLoom("w-10", "edit", { edits: [{ page: quayWall.id }] }, [quayPictured]),
+      said("w2", "Both are in [The quay wall](/pages/" + quayWall.id + ") now, below its length."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
   ),
   changed: sampleChat(
     "c0000000-0000-4000-8000-000000000029",
@@ -979,6 +1172,24 @@ export const chatsChangingPages = {
           ],
         },
       },
+    ],
+    needsYou,
+  ),
+  askedToMake: sampleChat(
+    "c0000000-0000-4000-8000-00000000004b",
+    "Write down how the gauge looks",
+    [
+      ...asked("Make a Page about the new gauge, with the picture you took."),
+      ...askToUse("w-11", "create", { pages: [gauge] }),
+    ],
+    needsYou,
+  ),
+  askedToSwap: sampleChat(
+    "c0000000-0000-4000-8000-000000000046",
+    "Show the new gauge",
+    [
+      ...asked("Show the new gauge in the Page of the quay wall, in place of the old one."),
+      ...askToUse("w-12", "edit", { edits: [gaugeSwapped] }),
     ],
     needsYou,
   ),
@@ -1353,6 +1564,7 @@ const moreChats = [
   ...Object.values({
     ...chatsInStates,
     ...gardenChats,
+    ...chatsWithFiles,
     ...chatsChangingPages,
     ...chatsChangingRows,
     ...allProjectsChats,

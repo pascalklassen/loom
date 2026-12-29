@@ -6,6 +6,7 @@ import { docOf, readMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { iconIn } from "./icon.ts";
+import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
 import { knownValues, setupAround, setupGiven, valuesForChat, valuesGiven } from "./row-values.ts";
 import {
@@ -22,15 +23,20 @@ import {
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A quote whose first line starts with an emoji is a callout: “> 💡 …”. A picture or a file of a Page is a line of its own: copy it as read gave it; “small”, “medium” or “full” in a picture's is how wide it stands. With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
-    run: ({ pages: asked }) => {
+    run: async ({ pages: wanted }) => {
+      const texts = await placed(
+        tools,
+        wanted.map(({ text = "" }, index) => ({ about: `Page ${index + 1} of these`, text })),
+      );
+      const asked = wanted.map((each, index) => ({ ...each, text: texts[index]! }));
       const { all, done } = inOneGo(tools, (pages) => {
         const made = asked
           .map((each, index) => ({ ...each, about: `Page ${index + 1} of these` }))
           // Each goes on top, so the first comes last.
           .toReversed()
-          .map(({ title, text = "", icon, in: where, database, values = {}, about }) =>
+          .map(({ title, text, icon, in: where, database, values = {}, about }) =>
             part(about, () => {
               if (database && text.trim() !== "") {
                 throw new ToolRefusal("A Database has no text of its own. Leave `text` out.");

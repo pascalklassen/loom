@@ -46,7 +46,7 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   /**
-   * `picture` is a Page's picture shown large (apps/web/src/pages/picture-view.tsx): as
+   * `picture` is a picture shown large (apps/web/src/attachments/shown-large.tsx): as
    * wide as the picture, and on a phone with hardly an edge around it.
    */
   variant?: "default" | "picture";

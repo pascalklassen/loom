@@ -60,8 +60,8 @@ export function MentionList({
   useLayoutEffect(() => {
     if (!frame.current || !box.current || !list.current) return;
     const around = frame.current.getBoundingClientRect();
-    // What is seen of the page: the top bar is over it.
-    const page = frame.current.closest("main")?.getBoundingClientRect() ?? {
+    // What is seen of the page: the top bar is over it. A dialog cuts the list off too.
+    const page = frame.current.closest("main, [role=dialog]")?.getBoundingClientRect() ?? {
       top: 0,
       bottom: window.innerHeight,
     };
@@ -106,6 +106,7 @@ export function MentionList({
   return (
     <div
       ref={box}
+      data-slot="mention-list"
       style={place?.box}
       className="absolute z-30 w-72 max-w-full rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
       // Keeps the caret, and a phone's keyboard, where they are.

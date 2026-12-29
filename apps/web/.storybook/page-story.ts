@@ -49,6 +49,26 @@ export function caretIn(element: HTMLElement, at: number): void {
   document.getSelection()!.collapse(element.firstChild, at);
 }
 
+export type Copied = Partial<Record<"text/html" | "text/plain" | "vscode-editor-data", string>>;
+
+/** Pastes at the caret, as the browser does with this on the clipboard. */
+export async function paste(
+  canvas: Canvas,
+  copied: Copied | DataTransfer,
+): Promise<ClipboardEvent> {
+  const clipboardData = new DataTransfer();
+  const given =
+    copied instanceof DataTransfer
+      ? copied.types.map((type) => [type, copied.getData(type)] as const)
+      : Object.entries(copied);
+  for (const [type, data] of given) clipboardData.setData(type, data);
+  const event = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+  const text = await textOf(canvas);
+  text.focus();
+  text.dispatchEvent(event);
+  return event;
+}
+
 /** A Page's text as an outline: a line for each line, with the sign of its kind before it. */
 export function outline(doc: Node): string {
   const lines: string[] = [];

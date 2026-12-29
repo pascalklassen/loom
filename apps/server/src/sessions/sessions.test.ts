@@ -1,20 +1,15 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import {
-  maxImageBytes,
-  maxPdfBytes,
-  type PromptFile,
-  type Session,
-  type SessionDelta,
-  type SessionState,
-} from "@loom/contract";
+import type { Session, SessionDelta, SessionState } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AgentStartError, type AgentAdapter } from "../agents/agent.ts";
 import { fakeAdapter, fakeAgentDefinition } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
 import { Projects } from "../projects/projects.ts";
 import { makeRepo } from "../testing/git-repo.ts";
+import { messagesWith, photo } from "../testing/message-attachments.ts";
+import type { MessageAttachments } from "./message-attachments.ts";
 import { SessionError, Sessions, titleFrom } from "./sessions.ts";
 
 let dataDir: string;
@@ -23,6 +18,7 @@ let stores: Stores;
 let projects: Projects;
 let projectId: string;
 let sessions: Sessions | undefined;
+let messages: MessageAttachments;
 
 beforeEach(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "loom-sessions-"));
@@ -31,6 +27,7 @@ beforeEach(async () => {
   const repo = await makeRepo("chatty");
   repoDir = dirname(repo);
   projectId = (await projects.add({ path: repo })).id;
+  messages = messagesWith(dataDir);
 });
 afterEach(async () => {
   await sessions?.close();
@@ -45,6 +42,7 @@ function open(adapter: AgentAdapter = fakeAdapter({ chunkDelayMs: 1 }), idleClos
     projects,
     adapter,
     emptyFolder: join(dataDir, "no-files"),
+    messages,
     flushMs: 5,
     ...(idleCloseMs === undefined ? {} : { idleCloseMs }),
   });
@@ -63,6 +61,17 @@ async function settled(
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error(`Session ${id} never settled: ${JSON.stringify(list.get(id))}`);
+}
+
+/** All its agent has said. */
+async function everythingSaid(list: Sessions, id: string): Promise<string> {
+  const iterator = list.follow(id, undefined);
+  const snapshot = (await iterator.next()).value;
+  await iterator.return?.();
+  if (snapshot?.type !== "snapshot") throw new Error("No snapshot came");
+  return snapshot.data.entries
+    .flatMap(({ event }) => (event.type === "text" ? [event.text] : []))
+    .join("\n");
 }
 
 const inState = (state: SessionState) => (session: Session) => session.state === state;
@@ -183,51 +192,51 @@ test("unknown Projects and Sessions are refused", async () => {
   );
 });
 
-test("an agent without image prompts is sent no images: the message is refused", async () => {
+test("an agent without image prompts gets a picture as a file it can open, not as an image", async () => {
   const plain = fakeAdapter({ chunkDelayMs: 1 });
+  const id = "a".repeat(64);
+  const path = join(dataDir, id);
+  writeFileSync(path, photo);
+  messages = messagesWith(dataDir, { [id]: path });
+  const start = vi.fn<AgentAdapter["start"]>(plain.start);
   const list = open({
-    ...plain,
+    start,
+    complete: plain.complete,
     definition: {
       ...fakeAgentDefinition,
       capabilities: { ...fakeAgentDefinition.capabilities, imagePrompts: false },
     },
   });
-  const created = await list.create({ projectId, text: "hello" });
-  await settled(list, created.id, inState("idle"));
-  const image = { name: "shot.png", mediaType: "image/png" as const, data: "iVBORw0KGgo=" };
-  await expect(list.send(created.id, "look", [image])).rejects.toMatchObject({
-    reason: "invalid",
-  });
-  // Nothing of the refused message reached the Transcript, and no turn started.
-  expect(list.get(created.id)?.state).toBe("idle");
+  const attachments = await messages.take([{ id, name: "gauge.png" }]);
+  const { id: sessionId } = await list.create({ projectId, text: "look", attachments });
+  await settled(list, sessionId, inState("idle"));
+  const said = await everythingSaid(list, sessionId);
+  expect(said).toContain("not shown here): ");
+  expect(said).not.toContain("[1 image]");
+  // It may read what is there without asking.
+  const { readable } = start.mock.calls[0]![0];
+  expect(said).toContain(readable);
 });
 
-test("a message takes 20 MB of images and files together, and one with more changes nothing", async () => {
+test("messages reach the agent in the order they were sent, however long their files take", async () => {
+  const id = "a".repeat(64);
+  const path = join(dataDir, id);
+  writeFileSync(path, photo);
+  messages = messagesWith(dataDir, { [id]: path });
   const list = open();
-  const { id } = await projects.add({ name: "House move" });
-  const pdf: PromptFile = {
-    kind: "pdf",
-    name: "lease.pdf",
-    data: Buffer.alloc(maxPdfBytes).toString("base64"),
-  };
-  const image = { name: "map.png", mediaType: "image/png", data: "aGk=" } as const;
-  const tooMuch = /takes 20 MB/;
-  await expect(
-    list.create({ projectId: id, text: "look", images: [image], files: [pdf, pdf] }),
-  ).rejects.toThrow(tooMuch);
-  expect(list.list()).toEqual([]);
-
-  const made = await list.create({ projectId: id, text: "look", files: [pdf, pdf] });
-  const { updatedAt } = await settled(list, made.id, ({ lastTurn }) => lastTurn !== null);
-  await expect(list.send(made.id, "look", [image], [pdf, pdf])).rejects.toThrow(tooMuch);
-  const data = Buffer.alloc(maxImageBytes).toString("base64");
-  const five = Array.from({ length: 5 }, () => ({ ...image, data }));
-  await expect(list.send(made.id, "look", five)).rejects.toThrow(tooMuch);
-  expect(list.get(made.id)?.updatedAt).toBe(updatedAt);
-
-  // An agent that opens files takes its images as before.
-  const withFiles = await list.create({ projectId, text: "look", images: five });
-  await settled(list, withFiles.id, ({ lastTurn }) => lastTurn?.verdict === "success");
+  const { id: sessionId } = await list.create({ projectId, text: "one" });
+  await settled(list, sessionId, inState("idle"));
+  const attachments = await messages.take([{ id, name: "gauge.png" }]);
+  const slow = vi.spyOn(messages, "forAgent");
+  slow.mockImplementationOnce(async (_session, text) => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return { text, images: [], files: [] };
+  });
+  await Promise.all([list.send(sessionId, "two", attachments), list.send(sessionId, "three")]);
+  await settled(list, sessionId, inState("idle"));
+  const said = await everythingSaid(list, sessionId);
+  expect(said.indexOf("You said: two")).toBeLessThan(said.indexOf("You said: three"));
+  expect(said).toContain("You said: two");
 });
 
 test("a chat whose tools this Loom doesn't know starts no agent, and says why", async () => {

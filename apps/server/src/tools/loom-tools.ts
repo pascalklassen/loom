@@ -2,8 +2,12 @@
 // made for that Session, so each knows who asks, and what the Session may see and
 // change is decided in one place (sight.ts).
 
-import type { Day, Project, Session, Workspace } from "@loom/contract";
+import type { Day, Project, SentAttachment, Session, Workspace } from "@loom/contract";
+import type { OffLimits } from "../agents/agent.ts";
 import type { AgentTools } from "../agents/agent-tool.ts";
+import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
+import type { Attachments } from "../attachments/attachments.ts";
+import type { Uploads } from "../files/uploads.ts";
 import type { Databases } from "../databases/databases.ts";
 import type { Pages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
@@ -18,6 +22,7 @@ import type { KnownPages } from "./known-pages.ts";
 import { moveTool } from "./move.ts";
 import { Places } from "./place.ts";
 import { readTool } from "./read.ts";
+import { messageFiles, SessionFiles } from "./session-files.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { Sight } from "./sight.ts";
 import { toolSetWords } from "./tool-set-words.ts";
@@ -33,6 +38,20 @@ export interface LoomToolsOptions {
   search: Search;
   trash: Trash;
   known: KnownPages;
+  texts: AttachmentTexts;
+  attachments: Attachments;
+  /** The Pages that hold an Attachment now. */
+  holding: (attachmentId: string) => readonly string[];
+  /** Where an open Workspace's Worktree is; throws when there is none. */
+  worktree: (workspaceId: string) => string;
+  /** What went with the Session's messages, and where its agent's copy of one lies. */
+  sent: (sessionId: string) => readonly SentAttachment[];
+  copyOf: (sessionId: string, attachment: SentAttachment) => string;
+  uploads: Uploads;
+  /** Whether the person said this in the Session. */
+  hasSaid: (sessionId: string, words: string) => boolean;
+  /** What no agent may open. */
+  offLimits: () => readonly OffLimits[];
   today: () => Day;
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
@@ -69,22 +88,44 @@ const inWorkspace = `
 - Pages have no branch. What you change in the Project's own Pages applies at once and stays, even if this Workspace never lands. Change those only when the work calls for it.`;
 
 export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
-  const { pages, databases, search, trash } = options;
+  const { pages, databases, search, trash, texts, attachments } = options;
+  const session = () => options.session(sessionId);
+  const known = options.known.of(sessionId);
+  const sight = new Sight({
+    session,
+    mentioned: () => options.mentionedIn(sessionId),
+    pages: () => pages.list(),
+    projects: options.projects,
+    pageById: (id) => pages.find(id),
+    workspaces: options.workspaces,
+    holding: options.holding,
+  });
+  const message = messageFiles({
+    sent: () => options.sent(sessionId),
+    copyOf: (attachment) => options.copyOf(sessionId, attachment),
+    uploads: options.uploads,
+    hasSaid: (words) => options.hasSaid(sessionId, words),
+  });
   const tools: SessionTools = {
     pages,
     databases,
     search,
     trash,
-    places: () => new Places(options.projects(), options.workspaces()),
-    sight: new Sight({
-      session: () => options.session(sessionId),
-      mentioned: () => options.mentionedIn(sessionId),
-      pages: () => pages.list(),
-      projects: options.projects,
-      pageById: (id) => pages.find(id),
-      workspaces: options.workspaces,
+    texts,
+    attachments,
+    files: new SessionFiles({
+      session,
+      worktree: options.worktree,
+      message,
+      offLimits: options.offLimits,
+      attachments,
+      sight,
+      known,
     }),
-    known: options.known.of(sessionId),
+    message,
+    places: () => new Places(options.projects(), options.workspaces()),
+    sight,
+    known,
     today: options.today,
     by: () => ({
       by: { kind: "session", sessionId },
@@ -93,12 +134,12 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     }),
     wroteOn: (pageIds) => options.wroteOn(sessionId, pageIds),
   };
-  const session = options.session(sessionId);
+  const chat = session();
   return {
     instructions:
-      (session?.projectId === null ? acrossProjects : inOneProject) +
-      (session?.workspaceId ? inWorkspace : "") +
-      toolSetWords[session?.toolSet ?? "everything"],
+      (chat?.projectId === null ? acrossProjects : inOneProject) +
+      (chat?.workspaceId ? inWorkspace : "") +
+      toolSetWords[chat?.toolSet ?? "everything"],
     tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool, changeDatabaseTool].map(
       (make) => make(tools),
     ),

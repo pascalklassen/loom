@@ -16,6 +16,7 @@ import { installKeyboardRouter } from "./keyboard/keyboard-router.ts";
 import { detectPlatform } from "./keyboard/platform.ts";
 import { createAppRouter } from "./router.ts";
 import { registerSettingsMutation, settingsQuery } from "./settings/settings-query.ts";
+import { markCopies } from "./shell/marked-copies.ts";
 import { followLook } from "./settings/look.ts";
 
 const queryClient = createQueryClient();
@@ -30,6 +31,7 @@ installKeyboardRouter(
 );
 
 const noOverrides = {};
+markCopies();
 registerServiceWorker(
   (path) => void router.navigate({ href: path }),
   () => client.session.openWaiting(),

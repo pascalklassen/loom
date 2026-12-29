@@ -2,21 +2,13 @@
 // caption under it. A click shows it large.
 
 import { pictureWidths, type PictureAttrs, type PictureWidth } from "@loom/pages";
-import { Button } from "@loom/ui/components/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@loom/ui/components/dialog";
 import { Textarea } from "@loom/ui/components/textarea";
 import { TextSelection } from "@tiptap/pm/state";
 import { NodeViewWrapper, type Editor, type ReactNodeViewProps } from "@tiptap/react";
-import { CloudOff, ImageOff, X } from "lucide-react";
+import { CloudOff, ImageOff } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
+import { ShownLarge } from "../attachments/shown-large.tsx";
 import { isText, notText } from "../find/drawn-text.ts";
 import { SendingLine } from "./attached-file-view.tsx";
 import { AttachmentCorner } from "./attachment-corner.tsx";
@@ -62,32 +54,11 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
           </div>
         ) : (
           <div className="picture-frame">
-            <Dialog>
-              <DialogTrigger asChild>
-                <button type="button" title="Show large">
-                  {picture()}
-                </button>
-              </DialogTrigger>
-              <DialogContent variant="picture" showCloseButton={false}>
-                <DialogTitle className="sr-only">{name}</DialogTitle>
-                <div className="relative w-fit">
-                  {picture("picture-large")}
-                  <DialogClose asChild>
-                    <Button
-                      variant="on-picture"
-                      size="icon-sm"
-                      aria-label="Close"
-                      className="absolute top-1 right-1 touch:top-0 touch:right-0"
-                    >
-                      <X />
-                    </Button>
-                  </DialogClose>
-                </div>
-                <DialogDescription className={caption ? "max-sm:mx-2 max-sm:mb-2" : "sr-only"}>
-                  {caption || "The picture, large"}
-                </DialogDescription>
-              </DialogContent>
-            </Dialog>
+            <ShownLarge name={name} caption={caption} large={picture("picture-large")}>
+              <button type="button" title="Show large">
+                {picture()}
+              </button>
+            </ShownLarge>
             {state === "sending" && <SendingLine name={name} share={share} />}
             {state === "unsent" && (
               <span {...notText} role="status" className="unsent-tag">

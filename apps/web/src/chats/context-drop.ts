@@ -2,20 +2,18 @@
 // files from the person's computer become chips. Only Loom's own types and OS
 // files are taken, never bare `text/plain`: dropping stray text does nothing.
 
-import { maxUploadBytes, type DiffSide, type PanelParams } from "@loom/contract";
+import type { DiffSide, PanelParams } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type DragEvent } from "react";
 import { defaultSide, gitStatusKey } from "../git/git-query.ts";
 import { diffKey, useDiffView } from "../git/diff-view-store.ts";
-import { host } from "../host.ts";
-import { client } from "../rpc/client.ts";
 import { loomPathType, loomSelectionType, loomTabType } from "../workbench/drops.ts";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useComposerStore } from "./composer-store.ts";
-import { base64, chipsOfContent, megabytes, pictureOf, taken } from "./content-chips.ts";
 import { chipOfPath, chipOfTab, type ContextChip } from "./context-chips.ts";
+import { filesIn, useAddFiles } from "./message-files.ts";
 
 /** What the OS calls a drag of files from the computer. */
 const osFiles = "Files";
@@ -65,11 +63,8 @@ export interface SelectionDrag {
   end: number;
 }
 
-/** The chips a drop carries. Files from the computer are read, or uploaded, first. */
-export async function chipsOfDrop(
-  transfer: DataTransfer,
-  sideOf: (path: string) => DiffSide,
-): Promise<ContextChip[]> {
+/** The chips that a drag of Loom's own carries. */
+function chipsOfDrop(transfer: DataTransfer, sideOf: (path: string) => DiffSide): ContextChip[] {
   const tab = transfer.getData(loomTabType);
   if (tab) {
     const params = tabParams(tab);
@@ -83,37 +78,7 @@ export async function chipsOfDrop(
     const lines = selectionOf(selection);
     return lines ? [{ kind: "lines", ...lines }] : [];
   }
-  return chipsOfFiles([...transfer.files]);
-}
-
-/**
- * Files from the person's computer: an image goes with its bytes; any other
- * file by its path in the desktop window, or uploaded from a browser. One
- * that can't be taken says why and is left out.
- */
-export function chipsOfFiles(files: readonly File[]): Promise<ContextChip[]> {
-  return taken(files, chipOfFile);
-}
-
-async function chipOfFile(file: File): Promise<ContextChip> {
-  const picture = await pictureOf(file);
-  if (picture) return picture;
-  const path = host.pathForFile(file);
-  if (path) return { kind: "attached", name: file.name, path, file };
-  if (file.size > maxUploadBytes) {
-    throw new Error(
-      `${file.name} is larger than ${megabytes(maxUploadBytes)}, too large to upload`,
-    );
-  }
-  try {
-    const uploaded = await client.files.upload({
-      name: file.name,
-      data: base64(await file.arrayBuffer()),
-    });
-    return { kind: "attached", name: file.name, path: uploaded.path, file };
-  } catch {
-    throw new Error(`Couldn't upload ${file.name}`);
-  }
+  return [];
 }
 
 function selectionOf(value: string): SelectionDrag | null {
@@ -149,10 +114,7 @@ export function useContextDrop(key: string, opensFiles: boolean) {
   const addChips = useComposerStore((state) => state.addChips);
   const takes = ({ dataTransfer: { types } }: DragEvent) =>
     opensFiles ? carriesContext([...types]) : types.includes(osFiles);
-  const chipsOf = (transfer: DataTransfer) =>
-    opensFiles
-      ? chipsOfDrop(transfer, diffSideOf(queryClient, workspaceId))
-      : chipsOfContent([...transfer.files], useComposerStore.getState().chips[key] ?? []);
+  const addFiles = useAddFiles(key, opensFiles);
 
   return {
     dropping: over > 0,
@@ -174,9 +136,12 @@ export function useContextDrop(key: string, opensFiles: boolean) {
         setOver(0);
         if (!takes(event)) return;
         event.stopPropagation();
-        void chipsOf(event.dataTransfer).then((chips) => {
-          if (chips.length > 0) addChips(key, chips);
-        });
+        // Files dropped with something of Loom's own are what a browser makes of it.
+        const chips = opensFiles
+          ? chipsOfDrop(event.dataTransfer, diffSideOf(queryClient, workspaceId))
+          : [];
+        if (chips.length > 0) addChips(key, chips);
+        else addFiles(filesIn(event.dataTransfer));
       },
     },
   };

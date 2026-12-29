@@ -198,11 +198,14 @@ export class Trash {
       before.filter(asked).map((entry) => {
         if (entry.kind === "page") return pages.forget(tx, entry.id);
         if (entry.kind === "property") return pages.forgetProperty(tx, entry);
-        pages.forgetProject(tx, entry.id);
+        const pagesForgotten = pages.forgetProject(tx, entry.id);
         layouts.forgetProject(tx, entry.id);
         const workForgotten = workspaces.forgetProject(tx, entry.id);
         projects.forget(tx, entry.id);
-        return workForgotten;
+        return () => {
+          workForgotten();
+          pagesForgotten();
+        };
       }),
     );
     for (const tell of after) tell();

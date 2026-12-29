@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { BackupStatus, LiveEvent, Workspace } from "@loom/contract";
+import type { BackupStatus, DatabaseSnapshot, LiveEvent, Workspace } from "@loom/contract";
 import type { Unsent } from "@loom/pages";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { WebSocket } from "ws";
@@ -167,6 +167,10 @@ const idle = (client: Client, id: string) =>
 /** A Workspace without an agent, once it is open. */
 async function openWorkspace(client: Client, projectId: string, name: string): Promise<Workspace> {
   const { id } = await client.workspace.create({ projectId, name });
+  return isOpen(client, id);
+}
+
+async function isOpen(client: Client, id: string): Promise<Workspace> {
   const find = async () => (await snapshot(client.workspace.list())).find((one) => one.id === id)!;
   await expect.poll(async () => (await find()).state, { timeout: 10_000 }).toBe("open");
   return find();
@@ -445,6 +449,50 @@ test("no folder and no branch is touched, and Worktrees the backup doesn't know 
   expect((await status(third)).restored).toEqual(now.restored);
   expect(await third.backup.dismissRestored()).toMatchObject({ restored: null });
   expect(await status(third)).toMatchObject({ restored: null, restoredAt: now.restoredAt });
+});
+
+test("a Workspace whose Worktree is gone puts its Task back, and one that is there doesn't", async () => {
+  const [server, client] = await start(day(12, 1));
+  const project = await client.project.add({ path: await repository("shop") });
+  const place = { projectId: project.id, workspaceId: null, parentId: null };
+  const jobs = await client.page.create({ ...place, title: "Jobs", database: true });
+  await client.database.addProperty({ databaseId: jobs.id, name: "State", type: "status" });
+  const startedFrom = async (title: string) => {
+    const { id: pageId } = await client.page.create({ ...place, parentId: jobs.id, title });
+    const { id } = await client.workspace.create({
+      projectId: project.id,
+      source: { kind: "page", pageId },
+    });
+    return isOpen(client, id);
+  };
+  await startedFrom("Stays open");
+  const goes = await startedFrom("Closed later");
+  await client.backup.make();
+  const name = newestIn(beside());
+  await client.workspace.close({ workspaceId: goes.id });
+
+  const [again, now] = await restore(server, client, { name });
+  expect(now.restored).toMatchObject({ closed: 1 });
+  const { setup, rows } = await snapshot<DatabaseSnapshot>(
+    again.database.subscribe({ databaseId: jobs.id }),
+  );
+  const { id, options } = setup.properties.find(({ type }) => type === "status")!;
+  const titles = new Map((await snapshot(again.page.list())).map((page) => [page.id, page.title]));
+  const states = rows.map(({ page, values }) => [
+    titles.get(page),
+    options!.find((option) => option.id === values[id])?.name,
+  ]);
+  expect(Object.fromEntries(states)).toEqual({
+    "Stays open": "In progress",
+    "Closed later": "To do",
+  });
+  const workspaces = await snapshot(again.workspace.list());
+  expect(
+    workspaces.map(({ title, state, putsTaskBack }) => [title, state, putsTaskBack]).toSorted(),
+  ).toEqual([
+    ["Closed later", "closed", undefined],
+    ["Stays open", "open", true],
+  ]);
 });
 
 /** A copy of a backup in a folder of its own, changed by `change`. */

@@ -39,6 +39,7 @@ import { openToday, useDailyNotes } from "../daily-notes/daily-notes-query.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { tellsWhereOneIs, viewMark } from "./at-view.ts";
+import { BrokenLines, useBroken } from "./broken-formula.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { dueDateChoices } from "./due-date.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
@@ -49,6 +50,7 @@ import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMore, useMost } from "./show-more.tsx";
 import { useBoardColumns } from "./use-board-columns.ts";
 import { useCardMoves } from "./use-card-moves.ts";
+import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
 import { useStayingRow } from "./use-staying-row.ts";
@@ -91,6 +93,10 @@ export interface ShownRows {
   /** The Properties the View shows, in its order. */
   properties: readonly Property[];
   valuesOf: (rowId: string) => RowValues;
+  /** Whether a Formula has no value yet, for any row. */
+  waits: (propertyId: string) => boolean;
+  /** Which rows fit isn't known yet, so none show and none are counted. */
+  unsure: boolean;
   today: Day;
   /** The new row on top, while it gets its title. */
   naming: Naming | null;
@@ -126,12 +132,16 @@ export function ViewFrame({
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
   const { ref, narrow } = useNarrow();
   const pages = usePages();
-  const { setup, valuesOf } = database;
+  const { setup, valuesOf, waits } = database;
   const all = useMemo(() => rowsIn(pages ?? [], page), [pages, page]);
-  const fitting = useMemo(
-    () => rowsOf(all, { setup, view, valuesOf, today, page: thisPage }),
-    [all, setup, view, valuesOf, today, thisPage],
-  );
+  // Which rows fit isn't known while a Formula it asks for waits; how they are sorted can come later.
+  const unsure = conditionsOf(setup, view).some(({ property }) => waits(property));
+  const fitting = useMemo(() => {
+    if (unsure) return [];
+    const sorts = view.sorts.filter(({ property }) => !waits(property));
+    return rowsOf(all, { setup, view: { ...view, sorts }, valuesOf, today, page: thisPage });
+  }, [all, setup, view, valuesOf, waits, unsure, today, thisPage]);
+  const slow = useAfter(unsure, spinnerAfterMs);
   const {
     rows: listed,
     stayOnTop,
@@ -159,6 +169,7 @@ export function ViewFrame({
     // A list has no place for it before a row has a value.
     onMade: ({ name }) => toast(`Every row has the Property “${name}” now.`),
   });
+  const broken = useBroken(page.id, database);
   const more = useRef<HTMLButtonElement>(null);
   /** The values of a Choice are a board's columns, so one without any goes on to them. */
   const setUpColumns = (property: Property) => {
@@ -198,7 +209,21 @@ export function ViewFrame({
     start(at, column);
   };
 
-  const shown: ShownRows = { label: view.name, rows, properties, valuesOf, today, naming, order };
+  const filtered = conditionsOf(setup, view).length > 0;
+  const working = slow && "Working out which rows fit this filter…";
+  const noRows = unsure ? working : filtered ? "No row fits this filter." : "No rows yet.";
+
+  const shown: ShownRows = {
+    label: view.name,
+    rows,
+    properties,
+    valuesOf,
+    waits,
+    unsure,
+    today,
+    naming,
+    order,
+  };
   const layouts: MenuOfChoices = {
     label: "Layout",
     choices: viewLayouts.map((layout) => ({
@@ -287,6 +312,13 @@ export function ViewFrame({
         {...(tabs && { role: "tabpanel", "aria-label": view.name })}
         className="flex flex-col"
       >
+        {(isBoard ? by : narrow) && (
+          <BrokenLines
+            properties={properties}
+            broken={broken}
+            open={(property, at) => panels.open(property, at)}
+          />
+        )}
         {isBoard && !from.by ? (
           <NoColumns
             databaseId={page.id}
@@ -334,10 +366,8 @@ export function ViewFrame({
             Add values to {by.name}
           </Button>
         )}
-        {listed.length === 0 && !naming && (by || !isBoard) && (
-          <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>
-            {conditionsOf(setup, view).length > 0 ? "No row fits this filter." : "No rows yet."}
-          </p>
+        {listed.length === 0 && !naming && noRows && (by || !isBoard) && (
+          <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>{noRows}</p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}
         {narrow && !onlyToRead && !isBoard && propertiesOf(setup).length === 0 && (

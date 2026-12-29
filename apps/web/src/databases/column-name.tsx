@@ -2,7 +2,13 @@
 // its Property's panel, sorting, its place and width. Its name drags it, its edge
 // makes it wider. The width belongs to the View; without one it fits what is in it.
 
-import { narrowestColumn, titleColumn, widestColumn, type Property } from "@loom/contract";
+import {
+  narrowestColumn,
+  titleColumn,
+  widestColumn,
+  type Property,
+  type PropertyFit,
+} from "@loom/contract";
 import { isSortable, shownType, sortWays } from "@loom/databases";
 import {
   DropdownMenu,
@@ -30,6 +36,7 @@ import {
   type TreeMenuItem,
 } from "../shell/tree-menu.tsx";
 import { inView } from "./at-view.ts";
+import { BrokenSign, useWayBack, withWhy, type Broken } from "./broken-formula.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { removeProperty } from "./property-changes.ts";
 import { nameOf } from "./property-panel.tsx";
@@ -125,6 +132,7 @@ export function ColumnName({
   ids,
   order,
   place,
+  broken,
   isEdited,
   edit,
   focusAfter,
@@ -139,10 +147,12 @@ export function ColumnName({
   ids: readonly string[];
   order: DragOrder;
   place: (id: string, before: string | null) => void;
+  /** It is a Formula that doesn't work any more. */
+  broken: Broken | undefined;
   /** Its panel is open. */
   isEdited: boolean;
-  /** Opens it. */
-  edit: (at: HTMLElement) => void;
+  /** Opens it, with what taking a broken one back would empty, if that is to be asked. */
+  edit: (at: HTMLElement, asks?: PropertyFit) => void;
   focusAfter: (find: () => HTMLElement | null | undefined) => void;
   resize: Resize;
   /** What its menu has about the due date (`dueDateItems`). */
@@ -165,8 +175,17 @@ export function ColumnName({
     focusAfter(() => inView(beside ? `[data-property-name="${beside}"]` : "[data-add-property]"));
   };
   const sort = view.sorts.find((each) => each.property === id);
+  const back = useWayBack(broken);
   const items: (TreeMenuItem | MenuOfChoices)[] = [
-    { label: "Edit", run: () => edit(button()!) },
+    ...(back
+      ? [
+          {
+            label: back.label,
+            run: () => void back.go().then((asks) => asks && edit(button()!, asks)),
+          },
+        ]
+      : []),
+    { label: "Edit", separated: back !== undefined, run: () => edit(button()!) },
     ...(isSortable(property)
       ? sortWays(property).map((label, index) => ({
           label,
@@ -214,6 +233,7 @@ export function ColumnName({
       <DropLine across edge={order.lineAt(id)} />
       <MenuName
         {...nameOf(id)}
+        {...withWhy(property, broken)}
         {...order.source(id)}
         {...(isEdited ? { "aria-expanded": true } : {})}
         onKeyDown={(event) => {
@@ -223,10 +243,11 @@ export function ColumnName({
           step(by);
         }}
         className={cn(nameClass, shownType(property) === "number" && "justify-end")}
-        menu={<TreeDropdownItems align="start" items={items} />}
+        menu={<TreeDropdownItems align="start" items={items} about={broken?.why} />}
       >
         {isDue ? <DueSign /> : <TypeSign type={type} />}
         <span className="truncate">{name}</span>
+        <BrokenSign broken={broken} />
       </MenuName>
       <ColumnEdge column={id} resize={resize} />
     </div>

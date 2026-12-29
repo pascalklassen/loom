@@ -52,6 +52,7 @@ import { backupsQuery } from "../src/backups/backups-query.ts";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { databaseQuery } from "../src/databases/database-query.ts";
+import { databasesQuery } from "../src/databases/database-query.ts";
 import { seedNewDatabase, seedToday } from "../src/databases/database-samples.ts";
 import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
 import { keepDailyNotesIn, openTodaysNote } from "../src/daily-notes/daily-notes-samples.ts";
@@ -69,6 +70,7 @@ import { trashQuery } from "../src/trash/trash-query.ts";
 import {
   answered,
   changeType,
+  giveTypeBack,
   removeProperty,
   restoreProperty,
   takeBack,
@@ -228,6 +230,7 @@ const answers = new Map<string, Answer>(
       ],
       [orpc.database.takeBack.mutationKey(), takeBack],
       [orpc.database.changeType.mutationKey(), changeType],
+      [orpc.database.giveTypeBack.mutationKey(), giveTypeBack],
       [orpc.database.removeProperty.mutationKey(), removeProperty],
       [
         orpc.database.addProperty.mutationKey(),
@@ -435,6 +438,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(pagesQuery.queryKey, []);
+  queryClient.setQueryData(databasesQuery.queryKey, []);
   queryClient.setQueryData(openTasksQuery.queryKey, { statuses: [], tasks: [] });
   queryClient.setQueryData(trashQuery.queryKey, []);
   seedToday(queryClient);

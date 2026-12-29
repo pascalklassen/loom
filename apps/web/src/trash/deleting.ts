@@ -97,18 +97,24 @@ export async function removeProject(queryClient: QueryClient, project: Project):
   saidGone(id, line);
 }
 
-/** Puts something in the Trash back where it was. Null when that failed, which it says. */
-export async function restore(queryClient: QueryClient, id: string): Promise<Restored | null> {
+/**
+ * Puts something in the Trash back where it was. Null when that failed, which it says. A
+ * Property is taken back by Ctrl+Z in the Database `at`, which is its own unless said.
+ */
+export async function restore(
+  queryClient: QueryClient,
+  id: string,
+  at?: string,
+): Promise<Restored | null> {
   const trash = queryClient.getQueryData(trashQuery.queryKey) ?? [];
   const entry = trash.find((each) => each.id === id);
   const restoring = new MutationObserver(queryClient, orpc.trash.restore.mutationOptions());
   let back: Restored;
   const call = restoring.mutate({ id });
   if (entry?.kind === "property") {
-    const { databaseId } = entry;
     rememberChanges(
       queryClient,
-      databaseId,
+      at ?? entry.databaseId,
       call.then(({ property }) => property),
     );
   }

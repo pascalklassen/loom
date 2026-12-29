@@ -27,7 +27,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, and nothing else |
-| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late |
+| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working |
 | Working | `working` | a Session at work; for two seconds, a block of a Page that was just changed elsewhere |
 | Ready | `ready` | a Workspace whose Check passed and that can Land |
 | Healthy | `ok` | a check that passed; never git status |
@@ -583,7 +583,9 @@ no Save button and nothing that says "saved".
   beans.jpg"). It says whether the Page was deleted, or Loom went back to a backup since.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
   Version. One of Claude's names its chat, a link to it with a chat's sign; "Claude and you" is a turn
-  the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
+  the person typed in too. One of Loom's says what it did, in the name the status had
+  ("Moved to Done", "Moved back to To do"), and names the Workspace with its sign, a link
+  to it. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
 - Ask Claude (`page-chat.ts`) is in its top bar, over selected words, in the grip's
   menu, and under the first line of a Page without text as "Ask Claude to write
@@ -719,6 +721,21 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   "Yes" or "No". A press opens its line with that row. Where it can't be worked out,
   Excel's code stands in secondary text, `#DIV/0!`, with the sentence in its tooltip and,
   after a press, under the line. A list on a narrow screen leaves it out.
+- A Formula that doesn't work any more has a sign at its name (`BrokenSign`, in the
+  `needs-you` ink), in a table, on a row's page and among "Properties". A column's menu
+  says why on top, "Price was deleted." or "Price is a Text now.", and starts with the way
+  back: "Restore Price", "Make Price a Number again". One of another Database is named with
+  it, "Hours of Tasks was deleted.", as each can have its Hours. Its `Panel` has the same
+  button, and the same reason under the line until that is changed. One that reads it has a
+  sign too and names the one at fault. What was deleted for good says so and offers
+  nothing. On a row's page the reason stands in the value's place; over a
+  list and a board, which have no names, a line for each says it, "Total: Price was deleted." (`BrokenLines`). An old
+  Version says all of this too, with nothing to press.
+- A Formula that reads another Database shows "…" in secondary text until that has
+  come, and never a number that would be wrong. The rows are there meanwhile, and are
+  sorted by it once it is; a filter that asks for it says "Working out which rows fit
+  this filter…", and a board's columns have no count until then. A list and a card say
+  "Hours …", as there nothing would mean an empty value.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

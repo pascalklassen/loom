@@ -14,6 +14,8 @@ export interface Problem {
   to: number;
   /** What to offer to restore, when that would put it right. */
   deleted?: Deleted | undefined;
+  /** What it reads was deleted for good, or a value it names was: nothing brings that back. */
+  gone?: true | undefined;
   /** The Formula that is at fault, when it is another one that this one reads. */
   broken?: string | undefined;
   /** The Properties that read one another in a circle, each once, this one first. */
@@ -26,7 +28,7 @@ export class Wrong extends Error {
   constructor(
     message: string,
     place: { from: number; to: number },
-    more: Pick<Problem, "deleted" | "loop" | "broken"> = {},
+    more: Pick<Problem, "deleted" | "gone" | "loop" | "broken"> = {},
   ) {
     super(message);
     this.problem = { message, from: place.from, to: place.to, ...more };

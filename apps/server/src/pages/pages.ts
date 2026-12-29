@@ -381,8 +381,11 @@ export class Pages {
     this.#changeListeners.add(listener);
   }
 
-  /** Calls `listener` with the Database of each Property that was deleted for good by itself. */
-  onPropertyForgotten(listener: (databaseId: string) => void): void {
+  /**
+   * Calls `listener` with each Database that was deleted for good, and with that of each
+   * Property that was by itself.
+   */
+  onForgotten(listener: (databaseId: string) => void): void {
     this.#forgottenListeners.add(listener);
   }
 
@@ -904,6 +907,15 @@ export class Pages {
     return this.#history.newestChange(pageId);
   }
 
+  /**
+   * Whether anyone gave a row a value for a Property after its change `after`, as far as
+   * the changes are kept. One that only followed from the setup nobody gave.
+   */
+  wasGivenSince(pageId: string, propertyId: string, after: number): boolean {
+    const changes = this.#history.valueChanges(propertyId, [pageId]).get(pageId) ?? [];
+    return changes.some(({ id, settled: follows }) => id > after && !follows);
+  }
+
   /** Whether anyone but these turns changed what a Page says, after its change `after`. */
   othersWrote(pageId: string, turns: ReadonlySet<string>, after = 0): boolean {
     const isOurs = ({ turn }: KeptChange) => turn !== null && turns.has(turn);
@@ -1160,6 +1172,7 @@ export class Pages {
       this.#history.keepNewest(tx, this.#asKept(this.#row(id)));
       return this.#putInPlace(tx, id, { in: directlyIn(projectId) });
     });
+    const databases = this.#databasesIn("trashed_with = ?", pageId);
     tx.run("DELETE FROM pages WHERE trashed_with = ?", pageId);
     takeFromTrash(tx, pageId);
     dropLostProperties(tx);
@@ -1170,11 +1183,23 @@ export class Pages {
         // It may have been deleted for good in the same step.
         for (const row of this.#rows("id = ?", id)) this.#tellLists(fromRow(row));
       }
+      this.#forgot(databases);
     };
   }
 
-  /** Deletes for good every Page of a Project in the Trash, those deleted before it among them. */
-  forgetProject(tx: WriteTransaction, projectId: string): void {
+  #databasesIn(where: string, id: string): string[] {
+    return this.#rows(`${where} AND ${pageIsDatabase}`, id).map((row) => row.id);
+  }
+  #forgot(databaseIds: readonly string[]): void {
+    for (const id of databaseIds) for (const listener of this.#forgottenListeners) listener(id);
+  }
+
+  /**
+   * Deletes for good every Page of a Project in the Trash, those deleted before it among
+   * them. Call what this returns once the transaction has worked.
+   */
+  forgetProject(tx: WriteTransaction, projectId: string): () => void {
+    const databases = this.#databasesIn("project_id = ?", projectId);
     tx.run("UPDATE pages SET trashed_with = NULL WHERE project_id = ?", projectId);
     tx.run(
       "DELETE FROM trash WHERE kind = 'page' AND id IN (SELECT id FROM pages WHERE project_id = ?)",
@@ -1183,6 +1208,7 @@ export class Pages {
     // Together, since those inside others refer to them.
     tx.run("DELETE FROM pages WHERE project_id = ?", projectId);
     dropLostProperties(tx);
+    return () => this.#forgot(databases);
   }
 
   /** Lets go of a Property in the Trash for good, with its values. Call what this returns once the transaction has worked. */
@@ -1191,9 +1217,7 @@ export class Pages {
     { id, databaseId }: { id: string; databaseId: string },
   ): () => void {
     forgetProperty(tx, id);
-    return () => {
-      for (const listener of this.#forgottenListeners) listener(databaseId);
-    };
+    return () => this.#forgot([databaseId]);
   }
 
   /** A Page's Versions, the newest first: that one is the Page as it is now. */
@@ -1345,7 +1369,15 @@ export class Pages {
         by,
         textBefore: docBefore,
       }));
-      if (changed.length > 0) for (const listener of this.#changeListeners) listener(changed);
+      if (changed.length === 0) return;
+      for (const listener of this.#changeListeners) {
+        try {
+          listener(changed);
+        } catch (error) {
+          // The changes are kept, whatever goes wrong for one that hears of them.
+          console.error("[pages] telling of a change:", error);
+        }
+      }
     });
     return result;
   }

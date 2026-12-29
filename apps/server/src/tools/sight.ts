@@ -133,6 +133,12 @@ export class Sight {
     return this.#has.pages().find(({ id }) => id === this.#has.source());
   }
 
+  /** The same as a question about any one of them, by its id. */
+  seeing(): (pageId: string) => boolean {
+    const seen = new Set(this.pages().map(({ id }) => id));
+    return (pageId) => seen.has(pageId);
+  }
+
   /**
    * Every Page the Session may change: its Project's, its Workspaces' included, or
    * without one those of all; and each Page the person mentions with what is in it at

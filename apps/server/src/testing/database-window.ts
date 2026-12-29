@@ -44,13 +44,13 @@ export class DatabaseWindow {
   }
 
   /** What a row holds, by the ids of the Properties. */
-  values(row: { id: string }): RowValues {
-    return this.#rows.get(row.id) ?? {};
+  values(rowId: string): RowValues {
+    return this.#rows.get(rowId) ?? {};
   }
 
   /** The same by their names. */
   holds(row: { id: string }): Record<string, unknown> {
-    const values = this.values(row);
+    const values = this.values(row.id);
     return Object.fromEntries(
       this.setup!.properties.flatMap(({ id, name }) => (id in values ? [[name, values[id]]] : [])),
     );

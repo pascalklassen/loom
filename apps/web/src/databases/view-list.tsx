@@ -16,8 +16,17 @@ import type { ShownRows } from "./view-frame.tsx";
 
 const factsShown = 3;
 
-export function ViewList({ label, rows, properties, valuesOf, today, naming, order }: ShownRows) {
-  const factsOf = useRowFacts(properties, valuesOf, today);
+export function ViewList({
+  label,
+  rows,
+  properties,
+  valuesOf,
+  waits,
+  today,
+  naming,
+  order,
+}: ShownRows) {
+  const factsOf = useRowFacts({ properties, valuesOf, waits, today });
   if (rows.length === 0 && !naming) return null;
   return (
     <ul aria-label={label} className="flex flex-col border-t">

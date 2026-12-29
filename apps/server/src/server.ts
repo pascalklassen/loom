@@ -75,6 +75,7 @@ import { SourceNews } from "./tools/source-news.ts";
 import { Trash } from "./trash/trash.ts";
 import { TurnUndo } from "./undo/turn-undo.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
+import { SourceTasks } from "./workspaces/source-task.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
@@ -427,6 +428,7 @@ async function startLoom(
     worktrees,
     agent,
     page: (id) => pages.find(id),
+    tasks: () => tasks,
     now,
   });
   const files = new CheckoutFiles({ projects, workspaces });
@@ -459,6 +461,7 @@ async function startLoom(
     now,
     restoredAt: backups.status().restoredAt,
   });
+  const tasks = new SourceTasks({ db: stores.db, pages });
   const databases = new Databases({ db: stores.db, pages, today: () => today.day });
   const restoring = new Restoring({ db: stores.db, pages, today: () => today.day });
   const sourceNews = new SourceNews({

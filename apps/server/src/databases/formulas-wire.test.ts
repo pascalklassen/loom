@@ -2,9 +2,9 @@
 // it names, whoever gives it and whichever way back leads to it. What each row gives is
 // worked out by whoever looks, so no value of it is ever sent.
 
-import type { DatabaseSetup, LeftAlone, Page, PropertyType } from "@loom/contract";
+import type { DatabaseSetup, LeftAlone, Page, PropertyType, StoredValue } from "@loom/contract";
 import { formulasAmong, workedOut } from "@loom/databases";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
@@ -198,7 +198,8 @@ test("A row that is in the Trash while a type comes and goes holds what its Form
       id: databaseId,
       name: "Parts",
       setup: window.setup!,
-      valuesOf: (id) => window.values({ id }),
+      others: [],
+      valuesOf: (id) => window.values(id),
       pages: () => [],
       today: "2026-07-15",
     });
@@ -219,7 +220,7 @@ test("A row that is in the Trash while a type comes and goes holds what its Form
   await client.trash.restore({ id: keel.id });
   await vi.waitFor(() => expect(window.setup!.properties.at(-1)!.formula).toBe(kept));
   await works();
-  expect(window.values(keel)).toEqual({ [ids["Size"]!]: option.id });
+  expect(window.values(keel.id)).toEqual({ [ids["Size"]!]: option.id });
   expect(line("Big").problem).toBeUndefined();
 });
 
@@ -338,4 +339,129 @@ test("The history says that a line changed, and an old one comes back with what 
     ],
   });
   expect(line("Total").formula?.line).toBe("[Amount]*3");
+});
+
+/** A Database with a Number, a Formula that reads it, and a row for each of `held`. */
+async function priced(held: Record<string, number | null>, line = "[Price]*2") {
+  const { client } = loom;
+  const it = await parts(["Price", "number"], ["Amount", "number"]);
+  await it.formula("Total", line);
+  const price = it.ids["Price"]!;
+  const rows: Record<string, Page> = {};
+  for (const [title, value] of Object.entries(held)) {
+    rows[title] = await client.page.create({
+      projectId,
+      workspaceId: null,
+      parentId: it.databaseId,
+      title,
+      ...(value === null ? {} : { values: { [price]: value } }),
+    });
+  }
+  const of = (name: string) => ({ databaseId: it.databaseId, propertyId: it.ids[name]! });
+  return {
+    ...it,
+    rows,
+    before: (name = "Total") => client.database.typeBefore(of(name)),
+    giveBack: (type: PropertyType, emptying = 0, name = "Price") =>
+      client.database.giveTypeBack({ ...of(name), type, emptying }),
+    set: (title: string, value: StoredValue | null) =>
+      client.database.setValues({
+        rows: [{ page: rows[title]!.id, values: { [price]: value } }],
+      }),
+    prices: () =>
+      Object.fromEntries(
+        Object.entries(rows).map(([title, row]) => [title, it.window.holds(row)["Price"] ?? null]),
+      ),
+  };
+}
+
+describe("another type of what it reads", () => {
+  test("The server knows which one, and gives it back with what its rows held", async () => {
+    const it = await priced({ Mast: 4.25, Rope: null, Sail: 12, Oar: 0 });
+    expect(await it.before()).toBeNull();
+    // A Date has no place for a number, so nothing of them is left.
+    const { asks } = await it.type("Price", "date");
+    expect(asks).toMatchObject({ values: 3, misfits: 3 });
+    await it.type("Price", "date", 3);
+    await vi.waitFor(() => expect(it.line("Total").formula).toBeUndefined());
+    await it.type("Price", "text");
+    expect(await it.before()).toMatchObject({
+      property: { id: it.ids["Price"], type: "text" },
+      was: "number",
+    });
+
+    const { changes, ...given } = await it.giveBack("number");
+    expect(given).toEqual({ asks: null, kept: null });
+    await vi.waitFor(() => expect(it.line("Total").formula?.kind).toBe("number"));
+    expect(it.prices()).toEqual({ Mast: 4.25, Rope: null, Sail: 12, Oar: 0 });
+    expect(await it.before()).toBeNull();
+
+    expect(await it.back(changes)).toEqual([]);
+    await vi.waitFor(() => expect(it.line("Total").formula).toBeUndefined());
+  });
+
+  test("What was given since becomes that type where it can, and is asked for where not", async () => {
+    const it = await priced({ Mast: 4, Rope: 7, Sail: 12 });
+    await it.type("Price", "text");
+    await it.set("Mast", "about 300");
+    await it.set("Rope", "8");
+    const { asks } = await it.giveBack("number");
+    expect(asks).toEqual({ values: 2, misfits: 1, examples: ["about 300"] });
+    expect(it.line("Total").formula).toBeUndefined();
+    const { kept } = await it.giveBack("number", 1);
+    expect(kept).not.toBeNull();
+    await vi.waitFor(() => expect(it.prices()).toEqual({ Mast: null, Rope: 8, Sail: 12 }));
+  });
+
+  test("It is named through a Formula that reads the one at fault, and one after the other", async () => {
+    const it = await priced({ Mast: 4 }, "[Price]*[Amount]");
+    await it.formula("More", "[Total]+1");
+    await it.type("Price", "text");
+    await it.type("Amount", "text");
+    expect(await it.before("More")).toMatchObject({
+      property: { id: it.ids["Price"], type: "text" },
+      was: "number",
+    });
+    await it.giveBack("number");
+    expect(await it.before("More")).toMatchObject({
+      property: { id: it.ids["Amount"], type: "text" },
+      was: "number",
+    });
+    await it.giveBack("number", 0, "Amount");
+    await vi.waitFor(() => expect(it.line("More").formula?.kind).toBe("number"));
+  });
+
+  test("Another reason has no type to give back", async () => {
+    const it = await priced({});
+    await it.type("Price", "text");
+    await it.giveBack("number");
+    await it.remove("Price");
+    expect(await it.before()).toBeNull();
+    await expect(it.giveBack("checkbox")).rejects.toThrow(/no such Property/i);
+    await expect(it.giveBack("text", 0, "Amount")).rejects.toThrow(/doesn't know any more/);
+  });
+});
+
+test("An old Version of a row has no value of a Formula", async () => {
+  const { databaseId, ids, formula } = await parts(["Price", "number"]);
+  await formula("Total", "[Price]*2");
+  const { client } = loom;
+  const row = await client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: databaseId,
+    title: "Mast",
+    values: { [ids["Price"]!]: 4 },
+  });
+  await later();
+  await client.database.setValues({ rows: [{ page: row.id, values: { [ids["Price"]!]: 5 } }] });
+  const versions = await client.page.versions({ pageId: row.id });
+  expect(versions).toHaveLength(2);
+  for (const [index, price] of [5, 4].entries()) {
+    const { content } = await client.page.version({
+      pageId: row.id,
+      versionId: versions[index]!.id,
+    });
+    expect(content.values).toEqual({ [ids["Price"]!]: price });
+  }
 });

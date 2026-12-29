@@ -33,7 +33,7 @@ import { viewsIn, type ViewAttrs } from "@loom/pages";
 import type { ViewWords } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
-import { conditionGiven, settingsGiven } from "./change-views.ts";
+import { conditionGiven, refusingUnseen, settingsGiven } from "./change-views.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
@@ -108,7 +108,7 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
           equal: [...lines].filter(([name, value]) => each.lines.get(name) === value).length,
         }))
         .toSorted((a, b) => b.equal - a.equal)[0];
-      return { database, ...settingsIn(lines, setup, like) };
+      return { database, ...settingsIn(lines, setup, like, refusingUnseen(tools, database)) };
     },
   };
 }
@@ -232,10 +232,12 @@ function settingsIn(
   lines: ReadonlyMap<string, string>,
   setup: DatabaseSetup,
   like: { view: ViewAttrs; lines: ReadonlyMap<string, string> } | undefined,
+  refuseUnseen: ReturnType<typeof refusingUnseen>,
 ): Omit<ViewAttrs, "database"> {
   if (lines.has("kept")) throw noSuchLine();
   const properties = propertiesOf(setup);
   const plain = { ...plainView, shown: properties.map(({ id }) => id) };
+  const { filters: had = [], sorts = [] } = like?.view ?? {};
   const isAsThere = (name: Line) => like !== undefined && like.lines.get(name) === lines.get(name);
   const of = <Name extends Line>(name: Name): ViewInText[Name] => {
     const written = lines.get(name);
@@ -245,10 +247,13 @@ function settingsIn(
   const setting = <Name extends "match" | "sorts" | "shown" | "widths">(name: Name) =>
     like && isAsThere(name)
       ? like.view[name]
-      : (settingsGiven({ [name]: of(name) }, setup, plain)[name] ?? plain[name]);
+      : (settingsGiven({ [name]: of(name) }, setup, { ...plain, sorts }, refuseUnseen)[name] ??
+        plain[name]);
   const filters = () =>
     of("filters")?.map((each) => {
-      if (!("skipped" in each)) return conditionGiven(properties, each, true);
+      if (!("skipped" in each)) {
+        return conditionGiven(properties, each, { inPage: true, had, refuseUnseen });
+      }
       const there = like?.view.filters.find((one) => isDeepStrictEqual(one, each.skipped));
       if (there) return there;
       throw new ToolRefusal("`skipped` can only stay as read gave it.");
@@ -259,7 +264,12 @@ function settingsIn(
     // Its columns are there again once it is a board again.
     if (layout === "table") return { layout, by, folded: like?.view.folded ?? [] };
     const asked = { layout, columnsFrom: of("columnsFrom"), folded: of("folded") };
-    return { layout, by, folded: [], ...settingsGiven(asked, setup, { ...plain, by }) };
+    return {
+      layout,
+      by,
+      folded: [],
+      ...settingsGiven(asked, setup, { ...plain, by }, refuseUnseen),
+    };
   };
   return {
     match: setting("match"),

@@ -367,6 +367,9 @@ export function createRouter({
       ),
     },
     database: {
+      list: base.database.list.handler(({ lastEventId, signal }) =>
+        databases.live.follow(lastEventId, signal),
+      ),
       subscribe: base.database.subscribe.handler(({ input, lastEventId, signal }) =>
         databases.follow(input.databaseId, lastEventId, signal),
       ),
@@ -387,6 +390,10 @@ export function createRouter({
       ),
       changeType: base.database.changeType.handler(({ input, context }) =>
         databases.changeType(input, personOf(context)),
+      ),
+      typeBefore: base.database.typeBefore.handler(({ input }) => databases.typeBefore(input)),
+      giveTypeBack: base.database.giveTypeBack.handler(({ input, context }) =>
+        databases.giveTypeBack(input, personOf(context)),
       ),
       removeProperty: base.database.removeProperty.handler(({ input, context }) =>
         databases.removeProperty(input, personOf(context)),

@@ -16,6 +16,7 @@ import { use, useLayoutEffect, useRef, useState, type ComponentProps } from "rea
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
+import { useBroken } from "./broken-formula.tsx";
 import { ColumnName, columnMark, TitleName, widthStyle, type Resize } from "./column-name.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { dueDateItems } from "./due-date.ts";
@@ -64,6 +65,12 @@ export function ViewTable({
     side: "right",
     row: rows[0]?.id,
   });
+  const broken = useBroken(databaseId, database);
+  /** One that is broken says why as its sign does. */
+  const failureOf = (rowId: string, propertyId: string) => {
+    const failure = database.failureOf(rowId, propertyId);
+    return failure && { ...failure, why: broken.get(propertyId)?.why ?? failure.why };
+  };
   const ids = properties.map(({ id }) => id);
   useSameWidths(table, names, ids.join(" "));
   const focusAfter = useFocusAfter(ids);
@@ -127,8 +134,9 @@ export function ViewTable({
               ids={ids}
               order={columns}
               place={place}
+              broken={broken.get(property.id)}
               isEdited={panels.isOpen(property)}
-              edit={(at) => panels.open(property, at)}
+              edit={(at, asks) => panels.open(property, at, { asks })}
               focusAfter={focusAfter}
               resize={resize}
               due={dueDateItems(queryClient, { databaseId, setup: database.setup }, property)}
@@ -178,6 +186,7 @@ export function ViewTable({
               {properties.map(({ id, name }) => (
                 <ColumnHead key={id} {...columnMark(id)} style={widthStyle(view.widths[id])}>
                   {name}
+                  {broken.has(id) && <span className="inline-block w-5" />}
                 </ColumnHead>
               ))}
               <td className={cn("p-0", !allSet && "w-10")}>
@@ -237,9 +246,9 @@ export function ViewTable({
                         row={row}
                         property={property}
                         value={values[property.id]}
-                        failure={database.failureOf(row.id, property.id)}
+                        failure={failureOf(row.id, property.id)}
                         today={today}
-                        setUp={(at) => panels.open(property, at, row.id)}
+                        setUp={(at) => panels.open(property, at, { row: row.id })}
                       />
                     </td>
                   ))}

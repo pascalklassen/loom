@@ -21,7 +21,6 @@ import {
   questionWaitingPoint,
   type AgentEvent,
   type PermissionMode,
-  type PromptFile,
   type ProviderHandle,
   type ToolSet,
   type WaitingAnswer,
@@ -38,6 +37,7 @@ import {
   type AgentSession,
   type AnswerOutcome,
   type OffLimits,
+  type PromptFile,
   type SendOutcome,
   type StartSpec,
 } from "../agent.ts";
@@ -57,7 +57,7 @@ import { checkClaudeVersion } from "./claude-cli.ts";
 import { resultEdits } from "./claude-edits.ts";
 import { claudeSpawner } from "./claude-spawn.ts";
 import { allowed, loomServer, resultPages } from "./loom-server.ts";
-import { allowsOnlyTheCommand, SessionRules } from "./session-rules.ts";
+import { allowsOnlyTheCommand, readRule, SessionRules } from "./session-rules.ts";
 import { toolSetHooks, toolSetOptions } from "./tool-sets.ts";
 import { websiteHook, websiteRule } from "./websites.ts";
 
@@ -279,7 +279,7 @@ class ClaudeSession implements AgentSession {
   /** Whether Loom sees to it that a website is asked about; it is Claude Code's to do otherwise. */
   readonly #asksOfWebsites: boolean;
   /** Loom's own tools, which run without asking. */
-  readonly #loomTools: readonly string[];
+  readonly #allowed: readonly string[];
   /** What the CLI was last told is off limits, as JSON. */
   #closedOff: string;
   /** The streaming message and block, which name the blocks of `assistant` messages. */
@@ -303,7 +303,10 @@ class ClaudeSession implements AgentSession {
     this.#closedOff = JSON.stringify(offLimits);
     this.#toolSet = spec.toolSet;
     this.#asksOfWebsites = spec.toolSet !== "everything";
-    this.#loomTools = spec.tools ? allowed(spec.tools) : [];
+    this.#allowed = [
+      ...(spec.tools ? allowed(spec.tools) : []),
+      ...(spec.readable ? [readRule(spec.readable)] : []),
+    ];
     const looms = spec.tools && loomServer(spec.tools);
     const hooks = [
       ...toolSetHooks(spec.toolSet),
@@ -327,7 +330,7 @@ class ClaudeSession implements AgentSession {
           claudeMode(spec.permissionMode),
           spec.toolSet,
           offLimits,
-          this.#loomTools,
+          this.#allowed,
         ),
         ...(looms ? { mcpServers: looms.mcpServers } : {}),
         ...(hooks.length > 0 ? { hooks: { PreToolUse: hooks } } : {}),
@@ -368,7 +371,7 @@ class ClaudeSession implements AgentSession {
     const closedOff = JSON.stringify(offLimits);
     if (closedOff === this.#closedOff) return;
     // It replaces the `permissions` the CLI started with, so all of them go along.
-    const permissions = this.#rules.permissions(this.#toolSet, offLimits, this.#loomTools);
+    const permissions = this.#rules.permissions(this.#toolSet, offLimits, this.#allowed);
     await this.#query.applyFlagSettings({ permissions });
     this.#closedOff = closedOff;
   }

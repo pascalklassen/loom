@@ -6,7 +6,7 @@
 
 import { constants } from "node:fs";
 import { open, realpath, stat, type FileHandle } from "node:fs/promises";
-import { basename, dirname, isAbsolute, relative } from "node:path";
+import { basename, dirname, isAbsolute, normalize, relative } from "node:path";
 import {
   attachmentIdFrom,
   attachmentNameFrom,
@@ -14,6 +14,7 @@ import {
   fileMention,
   imageTypeOf,
   maxAttachmentBytes,
+  type SentAttachment,
   type Session,
 } from "@loom/contract";
 import type { NewAttachment } from "@loom/pages/markdown";
@@ -21,6 +22,7 @@ import type { OffLimits } from "../agents/agent.ts";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { isOffLimits } from "../agents/off-limits.ts";
 import { AttachmentError, type Attachments } from "../attachments/attachments.ts";
+import { headOf } from "../attachments/head-of.ts";
 import { pictureHeadBytes, pictureIn, type PictureInside } from "../attachments/picture-in.ts";
 import { insideCheckout, isOutside } from "../files/checkout-path.ts";
 import type { Uploads } from "../files/uploads.ts";
@@ -40,23 +42,38 @@ export interface SessionFilesOptions {
   known: Pick<Known, "hasSeen" | "brought">;
 }
 
-/** The files that came with the person's messages in one Session. */
+/** The pictures and files that came with the person's messages in one Session. */
 export interface MessageFiles {
+  /** By its id; undefined when none is that. */
+  attachment: (id: string) => SentAttachment | undefined;
+  /** By the path of the copy the agent has of it. */
+  attachmentAt: (path: string) => SentAttachment | undefined;
   /** Where the file is that a message names as `path`, and the folder it lies in; null when none does. */
   file: (path: string) => { path: string; root: string } | null;
 }
 
+export interface MessageFilesOptions {
+  /** What went with the Session's messages. */
+  sent: () => readonly SentAttachment[];
+  /** Where the agent's copy of one lies. */
+  copyOf: (attachment: SentAttachment) => string;
+  uploads: Pick<Uploads, "has">;
+  hasSaid: (words: string) => boolean;
+}
+
 /**
- * What a message carries today: a file dropped on it in a browser, which is kept in
- * `uploads/` and named by its path (`fileMention`). A picture goes to the agent and
- * isn't kept, and the desktop window names a file wherever it lies on the person's
- * disk, which is no leave to take it. Once messages have Attachments (issue 73),
- * they are looked up here too.
+ * A message has Attachments. Older ones name a file dropped on them in a browser by
+ * its path in `uploads/` (`fileMention`), and a conversation may still know it by
+ * that. A file of the person's disk that their words name is none of them.
  */
-export const messageFiles = (
-  uploads: Pick<Uploads, "has">,
-  hasSaid: (words: string) => boolean,
-): MessageFiles => ({
+export const messageFiles = ({
+  sent,
+  copyOf,
+  uploads,
+  hasSaid,
+}: MessageFilesOptions): MessageFiles => ({
+  attachment: (id) => sent().find((each) => each.id === id),
+  attachmentAt: (path) => sent().find((each) => copyOf(each) === normalize(path)),
   file: (path) =>
     uploads.has(path) && hasSaid(fileMention(path)) ? { path, root: dirname(path) } : null,
 });
@@ -80,6 +97,8 @@ export class SessionFiles {
         "A picture or a file can't come from a web address. Place one from this chat's Worktree or from the person's message by its path, or write a link: [words](https://…).",
       );
     }
+    const sent = spellingsOf(source).map(this.#has.message.attachmentAt).find(Boolean);
+    if (sent) return this.#known(sent.id, sent.name);
     const { name, path, root } = await this.#find(source);
     const file = await opened(path, root, name);
     try {
@@ -106,7 +125,8 @@ export class SessionFiles {
   }
 
   #sees(id: string): boolean {
-    return this.#has.known.hasSeen(id) || this.#has.sight.holdsAttachment(id);
+    const { known, message, sight } = this.#has;
+    return known.hasSeen(id) || message.attachment(id) !== undefined || sight.holdsAttachment(id);
   }
 
   async #known(id: string, name: string): Promise<NewAttachment> {
@@ -134,8 +154,7 @@ export class SessionFiles {
   /** Where the file is that the agent means, what it calls it, and the folder it may not lie outside of. */
   async #find(source: string): Promise<{ name: string; path: string; root: string }> {
     const { session, worktree, message, offLimits } = this.#has;
-    // An agent may write a space in a path as "%20", as an address has it.
-    const written = [...new Set([source, unescaped(source)])];
+    const written = spellingsOf(source);
     for (const path of written) {
       const sent = message.file(path);
       if (!sent) continue;
@@ -145,7 +164,7 @@ export class SessionFiles {
     const workspaceId = session()?.workspaceId;
     if (!workspaceId) {
       throw new ToolRefusal(
-        "This chat has no Worktree, so it can only place a file the person attached to a message here, by the path the message gives.",
+        "This chat has no Worktree, so it can only place a file the person sent with a message here, by the address or the path the message gives.",
       );
     }
     try {
@@ -173,18 +192,6 @@ export class SessionFiles {
 }
 
 const nameOf = (path: string) => basename(path).toWellFormed();
-
-/** The first bytes of a file, `most` of them at most. */
-export async function headOf(path: string, most: number): Promise<Buffer> {
-  const file = await open(path, "r");
-  try {
-    const size = Math.min(most, (await file.stat()).size);
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(size), 0, size, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await file.close();
-  }
-}
 
 /** Opens a file for reading, once it is sure that it is a file, not too large, and still where it was. */
 async function opened(path: string, root: string, name: string): Promise<FileHandle> {
@@ -218,6 +225,9 @@ const followed = (offLimits: readonly OffLimits[]): Promise<OffLimits[]> =>
       files,
     })),
   );
+
+/** An agent may write a space in a path as "%20", as an address has it. */
+const spellingsOf = (source: string): string[] => [...new Set([source, unescaped(source)])];
 
 function unescaped(path: string): string {
   try {

@@ -29,15 +29,15 @@ import type {
   WorkspaceCreateInput,
   WorkspaceRefusal,
   WorkspaceSource,
+  SentAttachment,
 } from "@loom/contract";
 import {
   workspaceActions,
   workspaceSession,
   workspaceStateFacts,
-  titleFrom,
   workspaceTitle,
 } from "@loom/contract";
-import { AgentCallError, type AgentAdapter, type NamedImage } from "../agents/agent.ts";
+import { AgentCallError, type AgentAdapter } from "../agents/agent.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { CommandError } from "../git/git-runner.ts";
 import {
@@ -49,7 +49,7 @@ import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
-import type { Sessions } from "../sessions/sessions.ts";
+import { titleOf, type Sessions } from "../sessions/sessions.ts";
 import {
   WorktreeError,
   type CommandRun as WorktreeCommandRun,
@@ -158,6 +158,8 @@ interface WorkspaceRow {
   project_id: string;
   title: string;
   prompt: string;
+  /** JSON: what goes with the first message, in the contract's `sentAttachment` shape. */
+  prompt_attachments: string | null;
   permission_mode: PermissionMode;
   model: string | null;
   state: WorkspaceState;
@@ -171,6 +173,11 @@ interface WorkspaceRow {
   /** JSON in the contract's `workspaceSource` shape. */
   source: string | null;
 }
+
+const attachmentsOf = (row: WorkspaceRow): SentAttachment[] =>
+  JSON.parse(row.prompt_attachments ?? "[]") as SentAttachment[];
+const hasFirstMessage = (row: WorkspaceRow): boolean =>
+  row.prompt !== "" || attachmentsOf(row).length > 0;
 
 /** Output kept in memory for a workspace's stream; older output is dropped. */
 const maxLiveOutputChars = 256 * 1024;
@@ -207,8 +214,6 @@ export class Workspaces {
   readonly #agent: Pick<AgentAdapter, "complete"> | undefined;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
-  /** The first message's images, held until its Session starts; lost to a restart. */
-  readonly #firstImages = new Map<string, readonly NamedImage[]>();
 
   constructor(options: WorkspacesOptions) {
     this.#db = options.db;
@@ -249,10 +254,12 @@ export class Workspaces {
    * workspace opens for the person to work in.
    */
   create(
-    input: Omit<WorkspaceCreateInput, "images"> & { images?: readonly NamedImage[] },
+    input: Omit<WorkspaceCreateInput, "images" | "attachments"> & {
+      attachments?: readonly SentAttachment[];
+    },
   ): Workspace {
     this.#projects.withRepository(input.projectId);
-    const title = workspaceTitle(input);
+    const title = workspaceTitle(input) || input.attachments?.[0]?.name;
     if (!title) {
       throw new WorkspaceError(
         "invalid",
@@ -263,12 +270,14 @@ export class Workspaces {
     const now = this.#now();
     this.#db.write((tx) =>
       tx.run(
-        `INSERT INTO workspaces (id, project_id, title, prompt, permission_mode, model, state,
-           source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'creating', ?, ?, ?)`,
+        `INSERT INTO workspaces (id, project_id, title, prompt, prompt_attachments, permission_mode,
+           model, state, source, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'creating', ?, ?, ?)`,
         id,
         input.projectId,
         title,
         input.text ?? "",
+        input.attachments?.length ? JSON.stringify(input.attachments) : null,
         input.permissionMode ?? "ask",
         input.model ?? null,
         input.source ? JSON.stringify(input.source) : null,
@@ -276,7 +285,6 @@ export class Workspaces {
         now,
       ),
     );
-    if (input.images?.length) this.#firstImages.set(id, input.images);
     const workspace = this.#require(id);
     this.live.upserted(workspace);
     this.#inBackground(id, () =>
@@ -304,7 +312,7 @@ export class Workspaces {
     id: string,
     input: {
       text: string;
-      images?: readonly NamedImage[];
+      attachments?: readonly SentAttachment[];
       permissionMode?: PermissionMode;
       /** Null for the agent's own default. */
       model?: string | null;
@@ -317,13 +325,13 @@ export class Workspaces {
     const model = input.model === undefined ? row.model : input.model;
     const session = this.#sessions.add({
       projectId: row.project_id,
-      title: titleFrom(input.text),
+      title: titleOf(input.text, input.attachments ?? []),
       permissionMode: input.permissionMode ?? row.permission_mode,
       ...(model ? { model } : {}),
       workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { session_id: session.id });
-    return this.#sessions.send(session.id, input.text, input.images);
+    return this.#sessions.send(session.id, input.text, input.attachments);
   }
 
   /**
@@ -348,7 +356,7 @@ export class Workspaces {
    * nowhere, a new branch name that is invalid or taken, or a branch of the
    * person's (or the PR's) that is checked out already or doesn't exist.
    */
-  async assertMakeable(input: Omit<WorkspaceCreateInput, "images">): Promise<void> {
+  async assertMakeable(input: WorkspaceCreateInput): Promise<void> {
     const project = this.#projects.withRepository(input.projectId);
     const pr =
       input.source?.kind === "pr"
@@ -843,7 +851,7 @@ export class Workspaces {
       this.#set(id, { state: "failed", last_error: "The Workspace's Worktree is gone." });
       return;
     }
-    if (!row.prompt || row.session_id) {
+    if (!hasFirstMessage(row) || row.session_id) {
       // No first message, or its Session started before: the person works
       // in it, or starts a thread.
       this.#set(id, { state: "open", last_error: null });
@@ -857,10 +865,8 @@ export class Workspaces {
       workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { state: "open", session_id: session.id, last_error: null });
-    const images = this.#firstImages.get(id);
-    this.#firstImages.delete(id);
     // The agent's progress is the Session's to report.
-    await this.#sessions.send(session.id, row.prompt, images);
+    await this.#sessions.send(session.id, row.prompt, attachmentsOf(row));
   }
 
   #resetOutput(runtime: Runtime, command: WorkspaceCommand): void {
@@ -1141,7 +1147,7 @@ export class Workspaces {
           }
         : null,
       sessionId: row.session_id,
-      ...(row.prompt && !row.session_id ? { firstMessageWaits: true } : {}),
+      ...(hasFirstMessage(row) && !row.session_id ? { firstMessageWaits: true } : {}),
       permissionMode: row.permission_mode,
       ...(row.model ? { model: row.model } : {}),
       setup: setup && setup.state !== "running" ? contractRun(setup) : null,

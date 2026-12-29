@@ -1,4 +1,4 @@
-// Claude's Read of one picture or file in a Page: a picture as a picture, a PDF and
+// Claude's Read of one picture or file, in a Page or in a message of the person's: a picture as a picture, a PDF and
 // a text file as their text, and of anything else its name and size.
 
 import {
@@ -15,14 +15,14 @@ import type { Node } from "@tiptap/pm/model";
 import type { AgentImage } from "../agents/agent.ts";
 import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
 import type { AttachmentText } from "../attachments/attachment-texts.ts";
-import { pictureHeadBytes, pictureIn } from "../attachments/picture-in.ts";
+import { headOf } from "../attachments/head-of.ts";
+import { longestSide, pictureHeadBytes, pictureIn } from "../attachments/picture-in.ts";
+import { textIn } from "../attachments/text-in.ts";
 import { inParts } from "../text-parts.ts";
 import { asContent } from "./content.ts";
-import { headOf } from "./session-files.ts";
+import type { MessageFiles } from "./session-files.ts";
 import type { SessionTools } from "./session-tools.ts";
 
-/** A model takes no picture with a side longer than this, in pixels. */
-const longestSide = 8000;
 /** So much of a text file is read, some two hundred parts. */
 const textFileBytes = 4 * 1024 * 1024;
 /** So long is a PDF waited for whose text is still being taken out; one alone takes a minute at most. */
@@ -38,12 +38,19 @@ interface Inside {
 
 export async function readAttachment(
   { attachments, texts }: Pick<SessionTools, "attachments" | "texts">,
-  { page, doc, attachment, part }: { page: Page; doc: Node; attachment: string; part: number },
+  {
+    of,
+    attachment,
+    part,
+  }: { of: { page: Page; doc: Node } | MessageFiles; attachment: string; part: number },
 ): Promise<ToolAnswer> {
-  const file = inPage(doc, attachment);
+  const page = "page" in of ? of.page : null;
+  const file = "page" in of ? inPage(of.doc, attachment) : inMessage(of, attachment);
   if (!file) {
     throw new ToolRefusal(
-      "There's no picture or file at that address in this Page. Give its address as read shows it in the Page's text.",
+      page
+        ? "There's no picture or file at that address in this Page. Give its address as read shows it in the Page's text."
+        : "No message of the person's in this chat came with that. For a picture or a file of a Page, name the Page too.",
     );
   }
   const found = await attachments.open(file.id);
@@ -66,7 +73,7 @@ export async function readAttachment(
     );
   }
   const head = [
-    `From the Page ${pageAddressOf(page.id)}.`,
+    page ? `From the Page ${pageAddressOf(page.id)}.` : "From a message of the person's.",
     about,
     ...(text && text.parts > 1 ? [`Part ${part} of ${text.parts}.`] : []),
   ];
@@ -85,9 +92,13 @@ export async function readAttachment(
   return {
     text: [head.join(" "), asContent(content.join("\n")), ...more].join("\n"),
     ...(image ? { images: [image] } : {}),
-    pages: [{ id: page.id, title: pageTitle(page) }],
+    ...(page ? { pages: [{ id: page.id, title: pageTitle(page) }] } : {}),
   };
 }
+
+/** By its address, or by the path of the agent's copy. */
+const inMessage = (message: MessageFiles, source: string): FileAttrs | undefined =>
+  message.attachment(attachmentIdFrom(source) ?? "") ?? message.attachmentAt(source);
 
 function inPage(doc: Node, address: string): FileAttrs | null {
   const id = attachmentIdFrom(address);
@@ -147,19 +158,4 @@ async function asTextFile(path: string, size: number, part: number): Promise<Ins
     about: "A text file.",
     text: { part: parts[part - 1], parts: parts.length, cut: size > textFileBytes },
   };
-}
-
-/** The bytes as text, or null when they are none. */
-function textIn(bytes: Buffer): string | null {
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
-  // Bytes no text has: whatever holds one is no text.
-  if (bytes.some((byte) => byte < 9 || (byte > 13 && byte < 32 && byte !== 27))) return null;
-  try {
-    // The last letter may be cut in half.
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true });
-  } catch {
-    // As Windows wrote text before.
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
 }

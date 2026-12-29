@@ -12,6 +12,8 @@ import {
   type CheckoutRef,
   type Contract,
   type Session,
+  type SentAttachment,
+  type SessionSendInput,
 } from "@loom/contract";
 import { newSetup } from "@loom/databases";
 import type { Attachments } from "./attachments/attachments.ts";
@@ -26,11 +28,11 @@ import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { Databases } from "./databases/databases.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
-import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Projects } from "./projects/projects.ts";
 import type { Search } from "./search/search.ts";
+import type { MessageAttachments } from "./sessions/message-attachments.ts";
 import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
 import type { Themes } from "./themes/themes.ts";
@@ -71,7 +73,7 @@ export interface RouterDeps {
   trash: Trash;
   undo: TurnUndo;
   files: CheckoutFiles;
-  uploads: Uploads;
+  messages: MessageAttachments;
   doctor: Doctor;
   attachments: Attachments;
   pictures: PictureFetcher;
@@ -155,7 +157,7 @@ export function createRouter({
   trash,
   undo,
   files,
-  uploads,
+  messages,
   doctor,
   attachments,
   pictures,
@@ -168,6 +170,14 @@ export function createRouter({
   linkOrigin,
   startedAt,
 }: RouterDeps): Router<Contract, RpcContext> {
+  /** What goes with a message: the person's own, and pictures of the checkout. */
+  const broughtBy = async (
+    message: Pick<SessionSendInput, "images" | "attachments">,
+    checkout: CheckoutRef | null,
+  ): Promise<SentAttachment[]> => [
+    ...(await messages.take(message.attachments ?? [])),
+    ...(await messages.keep(await files.promptImages(checkout, message.images ?? []))),
+  ];
   return base.router({
     system: {
       health: health(startedAt),
@@ -263,20 +273,15 @@ export function createRouter({
       subscribe: base.session.subscribe.handler(({ input, lastEventId, signal }) =>
         sessions.follow(input.sessionId, lastEventId, signal),
       ),
-      create: base.session.create.handler(async ({ input }) =>
-        sessions.create({
-          ...input,
-          images: await files.promptImages({ projectId: input.projectId }, input.images ?? []),
-        }),
-      ),
+      create: base.session.create.handler(async ({ input }) => {
+        const attachments = await broughtBy(input, { projectId: input.projectId });
+        return sessions.create({ ...input, attachments });
+      }),
       send: base.session.send.handler(async ({ input }) => {
         const session = sessions.get(input.sessionId);
         // A Session that isn't there is refused by `send` itself.
-        const images =
-          session && input.images
-            ? await files.promptImages(checkoutOf(session), input.images)
-            : [];
-        return sessions.send(input.sessionId, input.text, images, input.files);
+        const attachments = await broughtBy(input, session ? checkoutOf(session) : null);
+        return sessions.send(input.sessionId, input.text, attachments);
       }),
       answer: base.session.answer.handler(({ input }) =>
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
@@ -376,9 +381,6 @@ export function createRouter({
       save: base.files.save.handler(({ input }) =>
         files.save(input.checkout, input.path, input.content, input.base),
       ),
-      upload: base.files.upload.handler(({ input }) =>
-        uploads.keep(input.name, Buffer.from(input.data, "base64")),
-      ),
     },
     git: {
       status: base.git.status.handler(({ input }) => workspaces.gitStatus(input.workspaceId)),
@@ -422,11 +424,9 @@ export function createRouter({
       ),
       create: base.workspace.create.handler(async ({ input }) => {
         await workspaces.assertMakeable(input);
-        return workspaces.create({
-          ...input,
-          // A path names a file of the Main checkout: the Worktree doesn't exist yet.
-          images: await files.promptImages({ projectId: input.projectId }, input.images ?? []),
-        });
+        // A path names a file of the Main checkout: the Worktree doesn't exist yet.
+        const attachments = await broughtBy(input, { projectId: input.projectId });
+        return workspaces.create({ ...input, attachments });
       }),
       retrySetup: base.workspace.retrySetup.handler(({ input }) =>
         workspaces.retrySetup(input.workspaceId),
@@ -447,7 +447,7 @@ export function createRouter({
       startSession: base.workspace.startSession.handler(async ({ input }) =>
         workspaces.startSession(input.workspaceId, {
           text: input.text,
-          images: await files.promptImages({ workspaceId: input.workspaceId }, input.images ?? []),
+          attachments: await broughtBy(input, { workspaceId: input.workspaceId }),
           ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
           ...(input.model === undefined ? {} : { model: input.model }),
         }),

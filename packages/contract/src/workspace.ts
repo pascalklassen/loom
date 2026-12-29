@@ -9,6 +9,12 @@ import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
+import {
+  emptyMessage,
+  messageAttachments,
+  messageFields,
+  saysSomething,
+} from "./message-attachment.ts";
 import { promptImages } from "./prompt-image.ts";
 import { session, sessionId } from "./session.ts";
 
@@ -181,8 +187,10 @@ export const workspaceCreateInput = z
     name: z.string().trim().min(1).max(200).optional(),
     /** The first message, sent once setup is done. Without one, no Session starts. */
     text: z.string().trim().min(1).max(100_000).optional(),
-    /** Sent with the first message, as images. */
+    /** Images of the Project's checkout that go with the first message. */
     images: promptImages.optional(),
+    /** Pictures and files of the person's that go with it. */
+    attachments: messageAttachments.optional(),
     /** The issue or PR it is made from. A PR's Workspace works on the PR's own branch. */
     source: workspaceSource.optional(),
     /** The branch it starts from and lands on; the Project's when absent. A PR's is the PR's base. */
@@ -196,7 +204,7 @@ export const workspaceCreateInput = z
     permissionMode: permissionMode.optional(),
     model: z.string().min(1).optional(),
   })
-  .refine((input) => input.name ?? input.text ?? input.source ?? input.branch, {
+  .refine((it) => it.name ?? it.text ?? it.source ?? it.branch ?? it.attachments?.[0], {
     error: "Give the Workspace a name, a Source, a branch or a first message",
   })
   .refine((input) => !(input.branch && input.branchName), {
@@ -276,16 +284,16 @@ export const baseBranches = z.object({
 export type BaseBranches = z.infer<typeof baseBranches>;
 
 /** A new thread: another Session in the workspace's Worktree, with its first message. */
-export const workspaceStartSessionInput = z.object({
-  workspaceId,
-  text: z.string().trim().min(1).max(100_000),
-  /** Sent with the message, as images; one naming a file is read from the Worktree. */
-  images: promptImages.optional(),
-  /** The workspace's own when absent. */
-  permissionMode: permissionMode.optional(),
-  /** The workspace's own when absent; null for the agent's default. */
-  model: z.string().min(1).nullable().optional(),
-});
+export const workspaceStartSessionInput = z
+  .object({
+    workspaceId,
+    ...messageFields,
+    /** The workspace's own when absent. */
+    permissionMode: permissionMode.optional(),
+    /** The workspace's own when absent; null for the agent's default. */
+    model: z.string().min(1).nullable().optional(),
+  })
+  .refine(saysSomething, emptyMessage);
 
 export const workspaceLandInput = z.object({
   workspaceId,

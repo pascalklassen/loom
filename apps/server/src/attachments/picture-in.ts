@@ -14,6 +14,9 @@ export interface PictureInside {
 /** So much of a file is enough: what comes before a picture's size, such as a colour profile, is shorter. */
 export const pictureHeadBytes = 2 * 1024 * 1024;
 
+/** A model takes no picture with a side longer than this, in pixels. */
+export const longestSide = 8000;
+
 /** The picture these bytes begin, or null when they begin none that a browser shows. */
 export function pictureIn(head: Buffer): PictureInside | null {
   try {

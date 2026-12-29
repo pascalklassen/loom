@@ -2,7 +2,7 @@
 // made for that Session, so each knows who asks, and what the Session may see and
 // change is decided in one place (sight.ts).
 
-import type { Day, Project, Session, Workspace } from "@loom/contract";
+import type { Day, Project, SentAttachment, Session, Workspace } from "@loom/contract";
 import type { OffLimits } from "../agents/agent.ts";
 import type { AgentTools } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
@@ -41,6 +41,9 @@ export interface LoomToolsOptions {
   holding: (attachmentId: string) => readonly string[];
   /** Where an open Workspace's Worktree is; throws when there is none. */
   worktree: (workspaceId: string) => string;
+  /** What went with the Session's messages, and where its agent's copy of one lies. */
+  sent: (sessionId: string) => readonly SentAttachment[];
+  copyOf: (sessionId: string, attachment: SentAttachment) => string;
   uploads: Uploads;
   /** Whether the person said this in the Session. */
   hasSaid: (sessionId: string, words: string) => boolean;
@@ -78,6 +81,12 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     workspaces: options.workspaces,
     holding: options.holding,
   });
+  const message = messageFiles({
+    sent: () => options.sent(sessionId),
+    copyOf: (attachment) => options.copyOf(sessionId, attachment),
+    uploads: options.uploads,
+    hasSaid: (words) => options.hasSaid(sessionId, words),
+  });
   const tools: SessionTools = {
     pages,
     databases,
@@ -88,12 +97,13 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     files: new SessionFiles({
       session,
       worktree: options.worktree,
-      message: messageFiles(options.uploads, (words) => options.hasSaid(sessionId, words)),
+      message,
       offLimits: options.offLimits,
       attachments,
       sight,
       known,
     }),
+    message,
     places: () => new Places(options.projects(), options.workspaces()),
     sight,
     known,

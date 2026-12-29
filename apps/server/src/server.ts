@@ -16,7 +16,7 @@ import {
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { attachmentsDir } from "./attachments/attachment-files.ts";
-import { chatHolder, pageHolder } from "./attachments/attachment-holders.ts";
+import { chatHolder, firstMessageHolder, pageHolder } from "./attachments/attachment-holders.ts";
 import { attachmentRoutes } from "./attachments/attachment-route.ts";
 import { AttachmentTexts } from "./attachments/attachment-texts.ts";
 import { Attachments } from "./attachments/attachments.ts";
@@ -54,6 +54,7 @@ import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
 import { pagesHolding } from "./search/search-index.ts";
 import { Search } from "./search/search.ts";
+import { MessageAttachments } from "./sessions/message-attachments.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
@@ -110,6 +111,9 @@ export interface LoomServer {
   busy(): string | null;
   close(): Promise<void>;
 }
+
+/** Where agents get copies of what came with messages (agent-copies.ts). */
+const agentCopiesDir = "for-agents";
 
 /** How often to look for Devices not seen for 30 days. */
 const pruneIntervalMs = 60 * 60 * 1000;
@@ -319,7 +323,7 @@ async function startLoom(
     db: stores.db,
     dir: join(options.dataDir, attachmentsDir),
     now,
-    holders: [pageHolder(stores.db), chatHolder(stores.db)],
+    holders: [pageHolder(stores.db), chatHolder(stores.db), firstMessageHolder(stores.db)],
     backups: () => backups.attachmentCopies,
     onAdded: (id) => texts.added(id),
   });
@@ -349,11 +353,16 @@ async function startLoom(
   const offLimits = () => ownFiles(options.dataDir, backups.folder);
   const agent = createAgentAdapter(options.agent ?? "claude", offLimits);
   const uploads = new Uploads(options.dataDir);
+  const messages = new MessageAttachments(
+    attachments,
+    join(absolute(options.dataDir), agentCopiesDir),
+  );
   const known = new KnownPages();
   const sessions = new Sessions({
     db: stores.db,
     projects,
     adapter: agent,
+    messages,
     emptyFolder: join(absolute(options.dataDir), "no-files"),
     tools: (sessionId) =>
       loomTools(sessionId, {
@@ -369,6 +378,8 @@ async function startLoom(
         attachments,
         holding: (id) => pagesHolding(stores.db, id),
         worktree: (id) => workspaces.worktreePath(id),
+        sent: (id) => sessions.attachmentsOf(id),
+        copyOf: (id, attachment) => messages.copies.pathOf(id, attachment),
         uploads,
         hasSaid: (id, words) => sessions.hasSaid(id, words),
         offLimits,
@@ -456,7 +467,7 @@ async function startLoom(
     trash,
     undo,
     files,
-    uploads,
+    messages,
     doctor,
     attachments,
     pictures: new PictureFetcher(options.web ?? theWeb(), attachments),
@@ -495,6 +506,7 @@ async function startLoom(
   let closed = false;
   void attachments
     .adopt()
+    .then(() => uploads.adopt(stores.db, attachments, (named) => messages.take(named)))
     .then(tidyAttachments)
     .then(() => texts.catchUp())
     .catch((error: unknown) => console.error("[attachments] Couldn't look them through:", error))

@@ -1,6 +1,6 @@
-// Images sent with the person's message: they reach the agent as images, not as
-// words. One comes with its bytes (dropped from the person's computer), or
-// names a file of the Session's checkout, which the server reads.
+// The images an agent takes, and those of the Session's checkout that go with the
+// person's message, which the server reads. One of the person's own comes as an
+// Attachment (message-attachment.ts).
 
 import { z } from "zod";
 
@@ -8,7 +8,7 @@ import { z } from "zod";
 export const imageMediaType = z.enum(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 export type ImageMediaType = z.infer<typeof imageMediaType>;
 
-/** An image larger than this isn't sent: the model refuses it. */
+/** The agent isn't shown an image larger than this: the model refuses it. */
 export const maxImageBytes = 5 * 1024 * 1024;
 
 /** A file's name as the person knows it: no folders. */
@@ -21,19 +21,11 @@ export const fileName = z
     "A file name has no folders in it",
   );
 
-export const promptImage = z.union([
-  z.object({
-    name: fileName,
-    mediaType: imageMediaType,
-    /** The image's bytes, in base64. */
-    data: z.base64().max(Math.ceil(maxImageBytes / 3) * 4),
-  }),
-  z.object({
-    name: fileName,
-    /** A file of the Session's checkout, by its path in it. */
-    path: z.string().min(1),
-  }),
-]);
+export const promptImage = z.object({
+  name: fileName,
+  /** A file of the Session's checkout, by its path in it. */
+  path: z.string().min(1),
+});
 export type PromptImage = z.infer<typeof promptImage>;
 
 /** The images of one message. */

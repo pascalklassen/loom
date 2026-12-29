@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { attachmentUrl, fileMention, type Page } from "@loom/contract";
+import { attachmentUrl, type Page } from "@loom/contract";
 import { readPage } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
@@ -440,29 +440,35 @@ describe("Create and Edit", () => {
   });
 
   test("place a file the person attached to a message of this chat, and of no other", async () => {
-    const { client } = loom;
     const notes = pdfOf(["Tide tables for May"]);
-    const { path } = await client.files.upload({
-      name: "tide tables.pdf",
-      data: notes.toString("base64"),
-    });
-    const pages = [{ title: "Tides", text: `![](${path})` }];
+    const attachments = [{ id: await send(server, loom, notes), name: "tide tables.pdf" }];
+    const address = attachmentUrl(attachments[0]!.id, "tide tables.pdf");
+    const pages = [{ title: "Tides", text: `![](${address})` }];
     // Without a Worktree there is only the message.
     const plain = await AgentChat.start(loom, projectId);
     const before = await plain.calls("create", { pages });
     expect(before).toMatchObject({ isError: true });
-    expect(before.text).toContain("This chat has no Worktree");
+    expect(before.text).toContain("This chat sees no picture or file");
     expect(
       (await plain.calls("create", { pages: [{ title: "x", text: "![](README.md)" }] })).text,
     ).toContain("This chat has no Worktree");
 
-    await plain.say(`${fileMention(path)}\n\nKeep this`);
+    await plain.say("Keep this", attachments);
+    expect((await chat.calls("create", { pages })).text).toContain("sees no picture or file");
     const made = await plain.calls("create", { pages });
     expect(made).toMatchObject({ isError: false });
     expect(await blocksOf(made.pages![0]!)).toEqual([
       { type: "file", attrs: { id: idOf(notes), name: "tide tables.pdf", size: notes.length } },
     ]);
-    expect((await chat.calls("create", { pages })).text).toContain("inside this chat's Worktree");
+    // By its path too, where its agent has a copy.
+    const copy = join(server.dataDir, "for-agents", plain.id, idOf(notes).slice(0, 16));
+    const byPath = `![](<${join(copy, "tide tables.pdf")}>)`;
+    expect(
+      await plain.calls("create", { pages: [{ title: "Again", text: byPath }] }),
+    ).toMatchObject({ isError: false });
+    expect((await chat.calls("create", { pages: [{ title: "x", text: byPath }] })).text).toContain(
+      "inside this chat's Worktree",
+    );
   });
 });
 

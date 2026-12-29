@@ -6,6 +6,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type {
   LoomToolName,
+  MessageAttachment,
   PermissionMode,
   Session,
   ToolPage,
@@ -93,8 +94,8 @@ export class AgentChat {
   }
 
   /** Sends a message and answers with what happened in its turn, once it has ended. */
-  async say(text: string): Promise<TranscriptEvent[]> {
-    await this.#loom.client.session.send({ sessionId: this.#id, text });
+  async say(text: string, attachments: MessageAttachment[] = []): Promise<TranscriptEvent[]> {
+    await this.#loom.client.session.send({ sessionId: this.#id, text, attachments });
     return this.#turn();
   }
 

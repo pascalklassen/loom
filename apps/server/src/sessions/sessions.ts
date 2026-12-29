@@ -8,9 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import {
-  fileWeight,
   hasRepository,
-  maxMessageFilesBytes,
   midTurn,
   providerHandle,
   titleFrom,
@@ -20,8 +18,8 @@ import {
   type AnsweringClient,
   type PermissionMode,
   type Project,
-  type PromptFile,
   type ProviderHandle,
+  type SentAttachment,
   type Session,
   type SessionDelta,
   type SessionSnapshot,
@@ -40,7 +38,6 @@ import {
   UnknownToolSetError,
   type AgentAdapter,
   type AgentSession,
-  type NamedImage,
 } from "../agents/agent.ts";
 import type { AgentTools } from "../agents/agent-tool.ts";
 import { checkAnswer } from "../agents/waiting-points.ts";
@@ -49,6 +46,7 @@ import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
+import type { ForAgent, MessageAttachments } from "./message-attachments.ts";
 import { TranscriptStore } from "./transcript-store.ts";
 
 /**
@@ -76,6 +74,8 @@ export interface SessionsOptions {
    * it. It stays the same, since Claude Code keeps conversations by their folder.
    */
   emptyFolder: string;
+  /** The pictures and files that go with messages. */
+  messages: MessageAttachments;
   /** Loom's own tools for a Session's agent, asked for each time one starts. Default: none. */
   tools?: (sessionId: string) => AgentTools;
   /** How long an idle Session keeps its agent process. Default 10 minutes. */
@@ -150,6 +150,8 @@ interface Runtime {
   starting: Promise<AgentSession> | null;
   openWaiting: Set<string>;
   idleTimer: NodeJS.Timeout | null;
+  /** Settles once the message before is with the agent: they reach it in their order. */
+  sending: Promise<void>;
   /** Names the turn under way, or the last one: a call may come in late. */
   turn: string;
   /** The Pages it has written on, while it goes on. */
@@ -162,6 +164,7 @@ export class Sessions {
   readonly #projects: Projects;
   readonly #adapter: AgentAdapter;
   readonly #emptyFolder: string;
+  readonly #messages: MessageAttachments;
   readonly #tools: SessionsOptions["tools"];
   readonly #transcripts: TranscriptStore;
   readonly #idleCloseMs: number;
@@ -176,6 +179,7 @@ export class Sessions {
     this.#projects = options.projects;
     this.#adapter = options.adapter;
     this.#emptyFolder = options.emptyFolder;
+    this.#messages = options.messages;
     this.#tools = options.tools;
     this.#transcripts = new TranscriptStore(options.db, { flushMs: options.flushMs ?? 100 });
     this.#idleCloseMs = options.idleCloseMs ?? 10 * 60_000;
@@ -265,6 +269,19 @@ export class Sessions {
     return said !== undefined;
   }
 
+  /** What went with the person's messages in the Session, each once. */
+  attachmentsOf(id: string): SentAttachment[] {
+    this.#transcripts.flush();
+    const rows = this.#db.all<{ attachments: string }>(
+      `SELECT event -> 'attachments' AS attachments FROM transcript_entries
+       WHERE session_id = ? AND type = 'user-message' AND event -> 'attachments' IS NOT NULL
+       ORDER BY seq`,
+      id,
+    );
+    const sent = rows.flatMap((row) => JSON.parse(row.attachments) as SentAttachment[]);
+    return [...new Map(sent.map((each) => [`${each.id}/${each.name}`, each])).values()];
+  }
+
   /** Loom's name for the Session's turn, which what it changes in Pages goes by. */
   turnOf(id: string): string {
     return this.#runtime(id).turn;
@@ -295,15 +312,12 @@ export class Sessions {
   async create(
     input: NewSession & {
       text: string;
-      images?: readonly NamedImage[];
-      files?: readonly PromptFile[];
+      attachments?: readonly SentAttachment[];
     },
   ): Promise<Session> {
-    const { images, files, ...rest } = input;
-    this.#refuseImages(images);
-    this.#refuseTooMuch(toolSetFor(this.#requireProject(input.projectId)), images, files);
-    const session = this.add({ ...rest, title: titleFrom(input.text) });
-    return this.send(session.id, input.text, images, files);
+    const { text, attachments = [], ...rest } = input;
+    const session = this.add({ ...rest, title: titleOf(text, attachments) });
+    return this.send(session.id, text, attachments);
   }
 
   /** A closed Workspace's chats stay to be read; nothing more is said in them. */
@@ -315,27 +329,6 @@ export class Sessions {
         "This Workspace is closed. Its chat is only there to read.",
         "workspace-ended",
       );
-    }
-  }
-
-  /** Images go only to an agent that takes them. */
-  #refuseImages(images: readonly NamedImage[] = []): void {
-    if (images.length > 0 && !this.#adapter.definition.capabilities.imagePrompts) {
-      throw new SessionError("invalid", "This agent doesn't take images. Send the words alone.");
-    }
-  }
-
-  /** An agent that opens no files gets what is in them, which has to fit in one message. */
-  #refuseTooMuch(
-    toolSet: ToolSet,
-    images: readonly NamedImage[] = [],
-    files: readonly PromptFile[] = [],
-  ): void {
-    if (toolSet === "everything" && files.length === 0) return;
-    const weight = [...images, ...files].reduce((sum, file) => sum + fileWeight(file), 0);
-    if (weight > maxMessageFilesBytes) {
-      const most = maxMessageFilesBytes / (1024 * 1024);
-      throw new SessionError("invalid", `A message takes ${most} MB of images and files.`);
     }
   }
 
@@ -375,12 +368,9 @@ export class Sessions {
   async send(
     id: string,
     text: string,
-    images: readonly NamedImage[] = [],
-    files: readonly PromptFile[] = [],
+    attachments: readonly SentAttachment[] = [],
   ): Promise<Session> {
     const session = this.#require(id);
-    this.#refuseImages(images);
-    this.#refuseTooMuch(session.toolSet, images, files);
     this.#refuseOnceClosed(id);
     const startsTurn = session.state === "idle" || session.state === "interrupted";
     if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
@@ -388,33 +378,38 @@ export class Sessions {
     this.#record(id, {
       type: "user-message",
       text,
-      ...(images.length > 0 ? { images: images.map((image) => image.name) } : {}),
-      ...(files.length > 0 ? { files: files.map((file) => file.name) } : {}),
+      ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
     });
     if (startsTurn) this.#update(id, { state: "working" });
     this.#clearIdleTimer(runtime);
 
+    const { promise: isSent, resolve: sent } = Promise.withResolvers<void>();
+    const before = runtime.sending;
+    runtime.sending = isSent;
     let agent: AgentSession;
+    let message: ForAgent;
     try {
+      await before;
       agent = await this.#ensureAgent(id, runtime);
+      const { imagePrompts: takesImages } = this.#adapter.definition.capabilities;
+      message = await this.#messages.forAgent(session, text, attachments, { takesImages });
     } catch (error) {
-      const message =
+      const why =
         error instanceof AgentStartError || error instanceof SessionError
           ? error.message
           : `The agent couldn't start: ${error instanceof Error ? error.message : String(error)}`;
-      this.#record(id, { type: "agent-error", text: message });
-      this.#finishTurn(id, "failure", message);
+      this.#record(id, { type: "agent-error", text: why });
+      this.#finishTurn(id, "failure", why);
+      sent();
       return this.#require(id);
     }
-    const outcome = await agent.send(
-      text,
-      images.map(({ mediaType, data }) => ({ mediaType, data })),
-      files,
-    );
+    const outcome = await agent
+      .send(message.text, message.images, message.files)
+      .finally(() => sent());
     if (outcome !== "accepted") {
-      const message = "The agent didn't take the message. Send it again.";
-      this.#record(id, { type: "agent-error", text: message });
-      this.#finishTurn(id, "failure", message);
+      const why = "The agent didn't take the message. Send it again.";
+      this.#record(id, { type: "agent-error", text: why });
+      this.#finishTurn(id, "failure", why);
     }
     return this.#require(id);
   }
@@ -596,6 +591,7 @@ export class Sessions {
         starting: null,
         openWaiting: new Set(),
         idleTimer: null,
+        sending: Promise.resolve(),
         turn: randomUUID(),
         editing: new Set(),
       };
@@ -613,6 +609,10 @@ export class Sessions {
       const project = this.#projects.get(row.project_id);
       if (!project) throw new SessionError("invalid", "This chat's Project is in the Trash.");
       const resume = parseHandle(row.handle);
+      // The conversation goes on naming them by their paths.
+      const { copies } = this.#messages;
+      const opensFiles = row.tool_set === "everything";
+      if (opensFiles) await copies.make(id, this.attachmentsOf(id));
       const agent = await this.#adapter.start(
         {
           cwd: this.#folderOf(row),
@@ -621,6 +621,7 @@ export class Sessions {
           ...(row.model ? { model: row.model } : {}),
           ...(resume ? { resume } : {}),
           ...(this.#tools ? { tools: this.#tools(id) } : {}),
+          ...(opensFiles ? { readable: copies.folderOf(id) } : {}),
         },
         (event) => this.#onAgentEvent(id, event),
       );
@@ -634,6 +635,8 @@ export class Sessions {
     })().finally(() => {
       runtime.starting = null;
     });
+    // One that couldn't start has none to go with it.
+    runtime.starting.catch(() => this.#messages.copies.remove(id));
     return runtime.starting;
   }
 
@@ -680,6 +683,7 @@ export class Sessions {
       }
       case "ended": {
         runtime.agent = null;
+        void this.#messages.copies.remove(id);
         runtime.editing = new Set();
         runtime.openWaiting.clear();
         this.#closeWaitingPoints(id);
@@ -841,6 +845,10 @@ export class Sessions {
     }
   }
 }
+
+/** A chat's name, by its first message; one without words is called by what came with it. */
+export const titleOf = (text: string, attachments: readonly SentAttachment[]): string =>
+  titleFrom(text || (attachments[0]?.name ?? ""));
 
 /** What the agent of a new chat in a Project works with. */
 const toolSetFor = (project: Project): ToolSet =>

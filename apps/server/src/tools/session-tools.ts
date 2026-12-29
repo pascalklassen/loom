@@ -23,7 +23,7 @@ import { asContent, linkTo } from "./content.ts";
 import type { Known } from "./known-pages.ts";
 import type { Places } from "./place.ts";
 import { rowOf } from "./row-values.ts";
-import type { SessionFiles } from "./session-files.ts";
+import type { MessageFiles, SessionFiles } from "./session-files.ts";
 import type { Sight } from "./sight.ts";
 
 export interface SessionTools {
@@ -39,6 +39,8 @@ export interface SessionTools {
   attachments: Pick<Attachments, "open" | "states">;
   /** Where files come from that the agent puts into a Page. */
   files: SessionFiles;
+  /** What came with the person's messages. */
+  message: MessageFiles;
   /** The day it is where Loom runs. */
   today: () => Day;
   /** The Session's agent, in the turn it is in. */

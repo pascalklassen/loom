@@ -23,21 +23,28 @@ import type { SessionTools } from "./session-tools.ts";
 export function readTool(
   tools: Pick<
     SessionTools,
-    "sight" | "pages" | "databases" | "places" | "known" | "attachments" | "texts"
+    "sight" | "pages" | "databases" | "places" | "known" | "attachments" | "texts" | "message"
   >,
 ): AgentTool {
   const { sight, pages, databases, places, known } = tools;
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database as a table of its rows, in the person's order. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database as a table of its rows, in the person's order. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
     run: ({ page: address, attachment, part = 1 }) => {
+      if (address === undefined) {
+        if (attachment === undefined) {
+          throw new ToolRefusal("Name the Page to read, by its address: /pages/<id>.");
+        }
+        return readAttachment(tools, { of: tools.message, attachment, part });
+      }
       const page = sight.page(address);
       const seen = sight.pages();
       const setup = databases.setup(page.id);
       const around = setupAround(databases, page);
       const doc = textOf(pages, page.id);
-      if (attachment !== undefined) return readAttachment(tools, { page, doc, attachment, part });
+      if (attachment !== undefined)
+        return readAttachment(tools, { of: { page, doc }, attachment, part });
       const linked = sight.linked();
       const nameOf = (id: string) => {
         const to = linked.get(id);

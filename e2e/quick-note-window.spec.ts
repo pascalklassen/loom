@@ -122,7 +122,7 @@ test("a shortcut opens the box from any program, also with Loom in the tray", as
       .getByRole("dialog")
       .getByRole("button", { name: /^Status/ })
       .click();
-    await window.getByRole("dialog", { name: "Property" }).press("Escape");
+    await window.getByRole("dialog", { name: "Property", exact: true }).press("Escape");
     await press(app, "CommandOrControl+Alt+Shift+J");
     await quick.getByRole("button", { name: "Task" }).click();
     await quick.getByRole("textbox", { name: "Task" }).fill("Mend the fence");

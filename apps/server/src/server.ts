@@ -566,8 +566,8 @@ async function startLoom(
 /**
  * What no agent may open, so that it sees only its own Project's Pages
  * (docs/adr/0007-agents-see-one-project.md): the database, a damaged one that
- * is kept, the Attachments, the owner's credential, and the backups in every folder that
- * got copies.
+ * is kept, the Attachments, the owner's credential, the backups in every folder that
+ * got copies, and what goes with the messages of any chat but its own.
  */
 function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
   return [
@@ -579,6 +579,7 @@ function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
         serverFileName,
         `${attachmentsDir}/**`,
         `${backupsDir}/**`,
+        `${agentCopiesDir}/**`,
       ],
     },
     ...copies.map((folder) => ({

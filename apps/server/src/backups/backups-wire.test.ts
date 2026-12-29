@@ -14,15 +14,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
 import type { BackupStatus, LiveEvent } from "@loom/contract";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { openDatabase } from "../db/database.ts";
 import { loomMigrations } from "../db/stores.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { standInClaude } from "../testing/stand-in-claude.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let root: string;
@@ -542,17 +542,6 @@ test("every client sees a backup being made, and then its copy", async () => {
   expect(seen).toEqual([null, "making", null, "copying", null]);
 });
 
-/** A folder with a `claude` in it that is the stand-in CLI. */
-function standInClaude(): string {
-  const bin = folder("bin");
-  const script = fileURLToPath(
-    new URL("../agents/claude/testing/fake-claude.mjs", import.meta.url),
-  );
-  const run = `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`;
-  writeFileSync(join(bin, "claude"), run, { mode: 0o755 });
-  return bin;
-}
-
 // Windows finds only a real program on PATH, and the stand-in is a script.
 test.skipIf(process.platform === "win32")(
   "an agent can't open the database, its secret, an Attachment or a backup, in either place, whatever its mode",
@@ -561,8 +550,7 @@ test.skipIf(process.platform === "win32")(
     undo.push(() => rmSync(dirname(repo), { recursive: true, force: true }));
     const [, client] = await start(day(12, 1), {
       args: ["--agent", "claude"],
-      // Without a login shell, whose own `claude` would come first.
-      env: { PATH: [standInClaude(), process.env.PATH].join(delimiter), SHELL: "/bin/false" },
+      env: standInClaude(folder("bin")),
     });
     const picked = folder("other-disk");
     await client.backup.pickFolder({ folder: picked });

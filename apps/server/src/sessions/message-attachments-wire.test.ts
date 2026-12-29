@@ -28,6 +28,7 @@ import { photo } from "../testing/message-attachments.ts";
 import { pdfOf } from "../testing/pdf.ts";
 import { idOf, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { standInClaude } from "../testing/stand-in-claude.ts";
 import { writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
@@ -46,11 +47,15 @@ afterEach(async () => {
 
 const day = (month: number, date: number, hour = 9) => new Date(2026, month - 1, date, hour);
 
-async function start(clock = day(10, 1)): Promise<[SpawnedServer, WsClient]> {
+async function start(
+  clock = day(10, 1),
+  { agent = "fake", env = {} }: { agent?: "fake" | "claude"; env?: Record<string, string> } = {},
+): Promise<[SpawnedServer, WsClient]> {
   const worktrees = join(dataDir, "worktrees");
-  const server = await spawnServer(["--agent", "fake", "--worktree-root", worktrees], {
+  const server = await spawnServer(["--agent", agent, "--worktree-root", worktrees], {
     dataDir,
     clock,
+    env,
   });
   undo.push(() => server.stop());
   const connected = await connectClient(server);
@@ -165,6 +170,41 @@ test("an agent's copies go with it, and are back at the same paths when it goes 
   await start();
   expect(copiesOf(made)).toEqual([]);
 });
+
+test.skipIf(process.platform === "win32")(
+  "an agent opens the copies of its own chat, and of no other, whichever started first",
+  async () => {
+    const bin = mkdtempSync(join(tmpdir(), "loom-bin-"));
+    undo.push(() => rmSync(bin, { recursive: true, force: true }));
+    const [server, loom] = await start(day(10, 1), { agent: "claude", env: standInClaude(bin) });
+    /** A chat with full access in a Project of its own, with a file in its first message. */
+    const chatWith = async (words: string) => {
+      const projectId = await projectWithFiles(loom, words);
+      const id = await send(server, loom, words);
+      const made = await loom.client.session.create({
+        projectId,
+        text: "Keep this",
+        attachments: [{ id, name: "notes.txt" }],
+        permissionMode: "full-access",
+      });
+      const chat = await AgentChat.of(loom, made);
+      const opens = async (path: string) => {
+        const said = (await chat.say(`shell cat ${path}`)).findLast(
+          ({ type }) => type === "tool-result",
+        );
+        return said?.type === "tool-result" && !said.isError;
+      };
+      return { opens, copy: copiesOf(made)[0]! };
+    };
+    const first = await chatWith("tides");
+    const second = await chatWith("harbour");
+    expect(readFileSync(first.copy, "utf8")).toBe("tides");
+    expect(await first.opens(first.copy)).toBe(true);
+    expect(await second.opens(second.copy)).toBe(true);
+    expect(await second.opens(first.copy)).toBe(false);
+    expect(await first.opens(second.copy)).toBe(false);
+  },
+);
 
 test("a chat that opens no files gets what is in them, as far as it fits, and an address", async () => {
   const [server, loom] = await start();

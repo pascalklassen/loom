@@ -183,6 +183,10 @@ export const TheList = meta.story({
     await expect(rows(list)[1]).toMatch(/^Yesterday, .*18\.1 MB, in both placesRestore$/);
     await userEvent.click(canvas.getByRole("button", { name: "Show 3 more" }));
     await expect(rows(list)).toHaveLength(sampleKeptBackups.length);
+    // The button is gone, and the first one it showed has the focus.
+    await expect(
+      within(list).getAllByRole("button", { name: /^Restore the backup/ })[7],
+    ).toHaveFocus();
     await expect(rows(list).at(-1)).toMatch(/14\.0 MB, only in the second folderRestore$/);
   },
 });

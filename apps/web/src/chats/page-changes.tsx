@@ -23,6 +23,7 @@ import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { pageLink } from "../shell/links.ts";
+import { ShowMore } from "../shell/show-more.tsx";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { pagesInside } from "../trash/trash-words.ts";
 import { AllProjectsContext } from "./all-projects.tsx";
@@ -99,7 +100,6 @@ function ChangedRowsRow({
   const undo = undone?.undoOf(about);
   const isNew = itself?.changes.some(({ type }) => type === "created");
   const became = outcomes.size === 1 ? [...outcomes][0] : undefined;
-  const more = rows.length - shownRows;
   return (
     <FoldRow
       icon={<PageSign id={id} database />}
@@ -117,23 +117,22 @@ function ChangedRowsRow({
     >
       {itself && <Changes page={itself} title={title} />}
       <ul aria-label={`Rows of ${title}`} className="flex w-full flex-col pl-4">
-        {(all.open ? rows : rows.slice(0, shownRows)).map((page, at) => (
+        {(all.open ? rows : rows.slice(0, shownRows)).map((page) => (
           <ChangedPageRow
             key={page.id}
             page={page}
             inGroup
             fold={`${fold} ${page.id}`}
             undone={undone}
-            // "Show more" is gone once pressed: the first row it showed takes the focus.
-            autoFocus={all.fresh && at === shownRows}
           />
         ))}
       </ul>
-      {more > 0 && !all.open && (
-        <Button variant="ghost" size="xs" className="ml-4" onClick={all.toggle}>
-          Show {more} more
-        </Button>
-      )}
+      <ShowMore
+        size="xs"
+        className="ml-4"
+        more={all.open ? 0 : rows.length - shownRows}
+        onShow={all.toggle}
+      />
       <WaysOn id={id} what="Database">
         {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}
       </WaysOn>
@@ -146,14 +145,12 @@ function ChangedPageRow({
   inGroup = false,
   fold,
   undone,
-  autoFocus,
 }: {
   page: ChangedPage;
   /** It stands under its Database. */
   inGroup?: boolean;
   fold: string;
   undone: UndoneInTurn | undefined;
-  autoFocus?: boolean;
 }) {
   const { id, title: then, rowOf, changes } = page;
   const title = usePageTitle(id, then) ?? then;
@@ -179,7 +176,6 @@ function ChangedPageRow({
       }
       end={<Became>{became}</Became>}
       fold={useFold(fold)}
-      {...(autoFocus ? { autoFocus } : {})}
     >
       <PageChanges id={id} title={title} changes={changes} inGroup={inGroup}>
         {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}

@@ -13,6 +13,7 @@ import { Code, CodeSpans } from "../code/code-spans.tsx";
 import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { copyText } from "../shell/copy-text.ts";
+import { ShowMore } from "../shell/show-more.tsx";
 import { themeOf } from "./look.ts";
 import { insteadOf, useOwnThemes } from "./own-themes.ts";
 import { Section } from "./section.tsx";
@@ -194,21 +195,21 @@ function Lines({ title, lines }: { title: string; lines: ReactNode[] }) {
       </h4>
       <ul aria-labelledby={titleId} className="flex flex-col gap-1 pl-6">
         {shown.map((line, index) => (
-          <li key={index} className="text-row text-muted-foreground">
+          <li
+            key={index}
+            // "Show more" gives it the focus.
+            tabIndex={-1}
+            className="rounded-sm text-row text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             {line}
           </li>
         ))}
       </ul>
-      {lines.length > shown.length && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="ml-3.5 self-start touch:ml-2.5"
-          onClick={() => setAll(true)}
-        >
-          Show {lines.length - shown.length} more
-        </Button>
-      )}
+      <ShowMore
+        className="ml-3.5 touch:ml-2.5"
+        more={lines.length - shown.length}
+        onShow={() => setAll(true)}
+      />
     </div>
   );
 }

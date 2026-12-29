@@ -273,6 +273,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   an icon, the name, how it is doing and its age, the whole row a link. A
   section with nothing in it isn't shown, but for a Project's Pages, where the
   way to a first one is. Cards are for Home's recent things.
+- A long list shows its first ones and "Show 4 more" under them (`ShowMore`). Once all of
+  them show, the button is gone and the first one it showed has the focus.
 - Today opens today's note, made on the way, and is its row in the sidebar: the tree
   marks nothing meanwhile. Until a Project was picked for the daily notes it is a page
   that asks which. With their Database in the Trash it is that Database's page there,

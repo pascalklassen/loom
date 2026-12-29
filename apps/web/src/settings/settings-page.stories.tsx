@@ -337,8 +337,12 @@ export const AThemeThatIsHardToRead = meta.story({
     await expect(light.getByText("Secondary text on the page: 3.0:1, below 4.5:1")).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Hard to read in dark" })).toBeVisible();
     await expect(canvas.queryByText(/Every open Loom follows/)).toBeNull();
-    for (const more of canvas.queryAllByRole("button", { name: /^Show \d+ more$/ })) {
+    for (const more of canvas.getAllByRole("button", { name: /^Show \d+ more$/ })) {
+      const list = more.previousElementSibling!;
+      const shown = list.children.length;
       await userEvent.click(more);
+      // The first line it showed is where the person goes on.
+      await expect(list.children[shown]).toHaveFocus();
     }
     await expect(canvas.queryByRole("button", { name: /^Show \d+ more$/ })).toBeNull();
   },

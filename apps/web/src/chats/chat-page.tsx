@@ -1,7 +1,8 @@
 // A chat as a page: its Session's transcript and composer, under its title and
 // state, in one reading column. A chat of a Project works in the Project's own
-// folder, or on its Pages alone, a chat of a Workspace in its Worktree; a Workspace's current chat is
-// on the Workspace's own page instead (`workspace-page.tsx`).
+// folder, or on its Pages alone, a chat of a Workspace in its Worktree, and one across
+// all Projects on every Page; a Workspace's current chat is on the Workspace's own page
+// instead (`workspace-page.tsx`).
 
 import { hasRepository, type Session } from "@loom/contract";
 import { useEffect } from "react";
@@ -22,15 +23,24 @@ import { useSessions } from "./sessions-query.ts";
 import { ThreadView } from "./thread-view.tsx";
 import { useTranscriptStatus } from "./transcript-store.ts";
 
-export function ChatPage({ chatId, checkout }: { chatId: string; checkout: Checkout }) {
+export function ChatPage({
+  chatId,
+  checkout,
+}: {
+  chatId: string;
+  /** Where the address says it is; null for a chat across all Projects. */
+  checkout: Checkout | null;
+}) {
   const sessions = useSessions();
   const session = sessions?.find((candidate) => candidate.id === chatId);
   const here = session !== undefined && belongsTo(session, checkout);
   return (
     <>
-      <TopBarEnd>
-        <CodeButton checkout={checkout} />
-      </TopBarEnd>
+      {checkout && (
+        <TopBarEnd>
+          <CodeButton checkout={checkout} />
+        </TopBarEnd>
+      )}
       {!sessions ? (
         <Note busy>Loading the chat…</Note>
       ) : !here ? (
@@ -42,9 +52,10 @@ export function ChatPage({ chatId, checkout }: { chatId: string; checkout: Check
   );
 }
 
-/** Says that the address names a chat the checkout doesn't have. */
-export function notHere({ workspaceId }: Checkout): string {
-  return `That chat isn't in this ${workspaceId ? "Workspace" : "Project"}. It may have been removed.`;
+/** Says that the address names a chat the checkout doesn't have, or Loom. */
+export function notHere(checkout: Checkout | null): string {
+  const place = !checkout ? "Loom" : checkout.workspaceId ? "this Workspace" : "this Project";
+  return `That chat isn't in ${place}. It may have been removed.`;
 }
 
 /** The folder a chat works in: its Workspace's Worktree, or its Project's own; null for one that opens no files. */
@@ -58,7 +69,9 @@ export function useChatFolder(session: Session | undefined): string | null {
 function OpenChat({ session }: { session: Session }) {
   const folder = useChatFolder(session);
   const { id, projectId, workspaceId } = session;
-  useEffect(() => rememberChat({ projectId, workspaceId }, id), [id, projectId, workspaceId]);
+  useEffect(() => {
+    if (projectId !== null) rememberChat({ projectId, workspaceId }, id);
+  }, [id, projectId, workspaceId]);
   const findItem = useFindItem();
   return (
     <>
@@ -151,8 +164,10 @@ export function NewChat({
   );
 }
 
-/** Whether a Session is a chat of the checkout: its Workspace's, or its Project's own. */
-export function belongsTo(session: Session, { projectId, workspaceId }: Checkout): boolean {
+/** Whether a Session is a chat of the checkout: its Workspace's, or its Project's own. Without one, whether it is in no Project. */
+export function belongsTo(session: Session, checkout: Checkout | null): boolean {
+  if (!checkout) return session.projectId === null;
+  const { projectId, workspaceId } = checkout;
   if (workspaceId) return session.workspaceId === workspaceId;
   return session.projectId === projectId && !session.workspaceId;
 }

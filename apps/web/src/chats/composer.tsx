@@ -7,6 +7,7 @@
 import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar, MessageBoxField } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
+import { touchSized } from "@loom/ui/lib/touch";
 import {
   hasRepository,
   midTurn,
@@ -131,6 +132,17 @@ function ComposerBox({
     if (toRead) void readIntoComposer(composerKey);
   }, [toRead, composerKey]);
 
+  const field = useRef<HTMLTextAreaElement>(null);
+  const focusAsked = useComposerStore((state) => state.focusAsked === composerKey);
+  useEffect(() => {
+    if (!focusAsked) return;
+    useComposerStore.getState().askForFocus(null);
+    // On a touch screen that would bring up a keyboard, over what is already written.
+    if (touchSized()) return;
+    field.current?.focus();
+    field.current?.setSelectionRange(field.current.value.length, field.current.value.length);
+  }, [focusAsked]);
+
   // Context from a menu goes to the chat's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
   useEffect(() => {
@@ -166,6 +178,7 @@ function ComposerBox({
             </div>
           )}
           <MessageBoxField
+            ref={field}
             aria-label="Message"
             placeholder={placeholder}
             value={text}
@@ -361,7 +374,7 @@ function NoFilesHere({ session }: { session: Session }) {
     <p className="flex flex-wrap items-center gap-x-1.5 px-3 text-2xs text-muted-foreground">
       This chat is older than {project.name}'s repository and can't open its files.
       <Button variant="link" size="xs" className="-ml-1.5" asChild>
-        <Link {...newChatLink(session)}>Start a new chat</Link>
+        <Link {...newChatLink({ projectId: project.id })}>Start a new chat</Link>
       </Button>
     </p>
   );
@@ -478,16 +491,17 @@ function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
   };
 }
 
-/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it. */
+/** Starts a Chat in a Project, or across all of them, then opens it, unless `onStarted` shows it. */
 export function NewChatComposer({
   projectId,
-  composerKey = newChatComposerKey(projectId),
+  composerKey = newChatComposerKey(projectId ?? ""),
   placeholder = "What should Claude work on?",
   autoFocus,
   children,
   onStarted,
 }: {
-  projectId: string;
+  /** Null for a chat across all Projects, which has nothing but their Pages. */
+  projectId: string | null;
   /** What keeps its words; each Project has its own unless this says otherwise. */
   composerKey?: string;
   placeholder?: string;
@@ -520,18 +534,19 @@ export function NewChatComposer({
       sending={create.isPending}
       autoFocus={autoFocus}
       context
-      opensFiles={!project || hasRepository(project)}
+      opensFiles={projectId !== null && (!project || hasRepository(project))}
       onSend={(message) =>
         create.mutate({
           projectId,
           ...message,
-          permissionMode: choice.permissionMode,
+          permissionMode:
+            projectId === null ? defaultAgentWay.permissionMode : choice.permissionMode,
           ...(choice.model ? { model: choice.model } : {}),
         })
       }
     >
       {children}
-      <AgentChoice choice={choice} onChange={onChange} />
+      <AgentChoice choice={choice} permissions={projectId !== null} onChange={onChange} />
     </ComposerBox>
   );
 }
@@ -570,7 +585,7 @@ export function NewWorkspaceChatComposer({
       addMade(queryClient, sessionsQuery, session);
       // The Workspace's page shows its current chat, which this one is now.
       if (onStarted) onStarted(session);
-      else void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
+      else if (workspace) void navigate(workspaceLink(workspace));
     },
     onError: (error) =>
       toast.error(

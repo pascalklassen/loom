@@ -49,6 +49,7 @@ import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
+import type { SourceNews } from "../tools/source-news.ts";
 import { heardWith, withNames } from "./from-pages.ts";
 import type { ForAgent, MessageAttachments } from "./message-attachments.ts";
 import { TranscriptStore } from "./transcript-store.ts";
@@ -89,6 +90,8 @@ export interface SessionsOptions {
    * Workspace was started from. Default: nothing.
    */
   startedFrom?: (session: Session) => string | null;
+  /** What was changed in that Page since the agent read it. Default: nothing, ever. */
+  sourceNews?: Pick<SourceNews, "isThere" | "take">;
   /** How long an idle Session keeps its agent process. Default 10 minutes. */
   idleCloseMs?: number;
   /** How soon buffered Transcript entries are written. Default 100 ms. */
@@ -185,6 +188,7 @@ export class Sessions {
   readonly #tools: SessionsOptions["tools"];
   readonly #pages: () => readonly Page[];
   readonly #startedFrom: NonNullable<SessionsOptions["startedFrom"]>;
+  readonly #sourceNews: SessionsOptions["sourceNews"];
   readonly #transcripts: TranscriptStore;
   readonly #idleCloseMs: number;
   readonly #now: () => number;
@@ -202,6 +206,7 @@ export class Sessions {
     this.#tools = options.tools;
     this.#pages = options.pages ?? (() => []);
     this.#startedFrom = options.startedFrom ?? (() => null);
+    this.#sourceNews = options.sourceNews;
     this.#transcripts = new TranscriptStore(options.db, { flushMs: options.flushMs ?? 100 });
     this.#idleCloseMs = options.idleCloseMs ?? 10 * 60_000;
     this.#now = options.now ?? Date.now;
@@ -275,7 +280,16 @@ export class Sessions {
 
   #read(row: SessionRow): Session {
     const editing = this.#runtimes.get(row.id)?.editing;
-    return { ...fromRow(row), ...(editing?.size ? { editing: [...editing] } : {}) };
+    return {
+      ...fromRow(row),
+      ...(editing?.size ? { editing: [...editing] } : {}),
+      ...(this.#sourceNews?.isThere(row.id) ? { sourceChanged: true } : {}),
+    };
+  }
+
+  /** The Page its Workspace was started from has news for the Session's agent, or no longer. */
+  sourceNewsChanged(id: string): void {
+    if (this.get(id)) this.#tell(id);
   }
 
   /** Whether the person said this in a message of the Session, word for word. */
@@ -415,12 +429,14 @@ export class Sessions {
     const pages = mentions.length > 0 || passages.length > 0 ? this.#pages() : [];
     const brought = withNames({ mentions, passages }, pages);
     this.#mention(id, mentions, pages);
+    const news = this.#sourceNews?.take(id);
     this.#record(id, {
       type: "user-message",
       text,
       ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
       ...(mentions.length > 0 ? { mentions: brought.mentions } : {}),
       ...(passages.length > 0 ? { passages: brought.passages } : {}),
+      ...(news ? { sourceChanged: news.page } : {}),
     });
     if (startsTurn) this.#update(id, { state: "working" });
     this.#clearIdleTimer(runtime);
@@ -436,9 +452,12 @@ export class Sessions {
       agent = await this.#ensureAgent(id, runtime);
       const { imagePrompts: takesImages } = this.#adapter.definition.capabilities;
       // The Mentions' places count from the person's first word, so theirs are put in first.
-      const heard = [heardWith(text, brought, session), about].filter(Boolean).join("\n\n");
+      const heard = [heardWith(text, brought, session), about, news?.text]
+        .filter(Boolean)
+        .join("\n\n");
       message = await this.#messages.forAgent(session, heard, attachments, { takesImages });
     } catch (error) {
+      news?.notHeard();
       const why =
         error instanceof AgentStartError || error instanceof SessionError
           ? error.message
@@ -451,7 +470,9 @@ export class Sessions {
     const outcome = await agent
       .send(message.text, message.images, message.files)
       .finally(() => sent());
-    if (outcome !== "accepted") {
+    if (outcome === "accepted") news?.heard();
+    else {
+      news?.notHeard();
       const why = "The agent didn't take the message. Send it again.";
       this.#record(id, { type: "agent-error", text: why });
       this.#finishTurn(id, "failure", why);

@@ -30,6 +30,7 @@
     ".storybook/press-esc.ts",
     ".storybook/screenshot.ts",
     ".storybook/settled.ts",
+    ".storybook/started-from.ts",
     ".storybook/touch.ts",
     ".storybook/touch-targets.ts",
     ".storybook/touch-targets.baseline.json",

@@ -368,6 +368,9 @@ message box, in `text-chat` (15 px at 1.6).
 - A sent message shows its Pages in the sentence, and under it in quiet lines
   what went beside it: a Page, words of it in quotes, an image of the repository by
   its name.
+- When the Page a Workspace was started from has changed since Claude read it, a quiet line
+  over the message box says so and that Claude gets the changes with the next message
+  (`SourceChanged`). That message then says "What changed in" and the Page.
 - Send empties the box, and what is written from then on is the next message: it
   stays there, after the words of one that failed, or goes on to the chat that
   started, with the caret. New Workspace and the commit box do the same.
@@ -531,7 +534,12 @@ no Save button and nothing that says "saved".
   (`useStartWorkspace`): outlined, an icon only on a narrow bar, and in "…" on a phone.
 - The Workspaces started from it stand under the title and a row's Properties
   (`PageWorkspaces`), a row for each as in a Project's lists: the newest first, three
-  until "Show more". They are Loom's words, so nobody writes in them.
+  until "Show more". They are Loom's words, no part of the text.
+- One that landed says when and as what ("Landed yesterday, #12"), and folds open to its
+  Result (`WorkspaceResult`), which the person types over where it stands: Enter or
+  leaving it saves, Esc brings back what was there. While Claude writes it, it says so;
+  without one the commit's title stands there. One that ended otherwise says "Closed
+  without landing" or "Couldn't be made". On a phone these words are under the title.
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload, below
   what wasn't sent, with its Copy.

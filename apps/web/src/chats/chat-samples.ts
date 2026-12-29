@@ -1379,7 +1379,51 @@ const setUp = nowSays(jobsPage, {
     "Added Shop",
   ],
 });
+/** One View made and one changed. */
+const viewsAsked = {
+  database: `/pages/${jobsPage.id}`,
+  views: [
+    {
+      name: "This week",
+      filters: [
+        { property: "Due", test: "next-7-days" },
+        { property: "State", test: "not", part: "done" },
+      ],
+      sorts: [{ property: "Due" }, { property: "Hours", down: true }],
+      shown: ["Due", "Who"],
+      before: null,
+    },
+    { view: "Table", name: "All jobs" },
+  ],
+};
+const viewsMade = nowSays(jobsPage, {
+  type: "setup",
+  did: ["Added the View “This week”", "Renamed the View “Table” to “All jobs”"],
+});
 const rowsTurn = "7e000000-0000-4000-8000-000000000002";
+
+/** Claude wants to set a Database up, and a rule has it ask. */
+const asksFirst = (toolCallId: string, input: Record<string, unknown>): TranscriptEvent[] => {
+  const name = loomToolId("change_database");
+  return [
+    { type: "tool-call", toolCallId, name, input },
+    {
+      type: "waiting",
+      waitingPoint: {
+        kind: "approval",
+        id: `${toolCallId}-w`,
+        toolCallId,
+        toolName: name,
+        title: name,
+        input,
+        options: [
+          { id: "allow", label: "Allow", intent: "allow_once" },
+          { id: "deny", label: "Deny", intent: "reject_once" },
+        ],
+      },
+    },
+  ];
+};
 
 /** Chats in which Claude makes and changes rows of a Database. */
 export const chatsChangingRows = {
@@ -1395,32 +1439,33 @@ export const chatsChangingRows = {
     {},
     today,
   ),
+  makingViews: sampleChat(
+    "c0000000-0000-4000-8000-000000000048",
+    "What is there to do this week?",
+    [
+      ...asked("Show me what there is to do in the garden this week.", rowsTurn),
+      ...usedLoom("d-10", "change_database", viewsAsked, [viewsMade]),
+      said("d4", "“This week” has what is due in the next 7 days, the first day first."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
+  askedToMakeViews: sampleChat(
+    "c0000000-0000-4000-8000-000000000047",
+    "What is there to do this week?",
+    [
+      ...asked("Show me what there is to do in the garden this week."),
+      ...asksFirst("d-11", viewsAsked),
+    ],
+    needsYou,
+  ),
   askedToSetUp: sampleChat(
     "c0000000-0000-4000-8000-000000000045",
     "Keep track of the garden",
     [
       ...asked("Make tasks of the jobs in the garden, and rename Small to An hour."),
-      {
-        type: "tool-call",
-        toolCallId: "d-9",
-        name: loomToolId("change_database"),
-        input: limitAsked,
-      },
-      {
-        type: "waiting",
-        waitingPoint: {
-          kind: "approval",
-          id: "d-w1",
-          toolCallId: "d-9",
-          toolName: loomToolId("change_database"),
-          title: loomToolId("change_database"),
-          input: limitAsked,
-          options: [
-            { id: "allow", label: "Allow", intent: "allow_once" },
-            { id: "deny", label: "Deny", intent: "reject_once" },
-          ],
-        },
-      },
+      ...asksFirst("d-9", limitAsked),
     ],
     needsYou,
   ),

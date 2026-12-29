@@ -1,0 +1,341 @@
+// What a View shows of its rows, as tables of input and answer. Today is Monday,
+// 28 December 2026, as in the prototype.
+
+import type {
+  Property,
+  RowValues,
+  StatusPart,
+  StoredValue,
+  View,
+  ViewCondition,
+  ViewSort,
+} from "@loom/contract";
+import { describe, expect, test } from "vitest";
+import {
+  conditionInWords,
+  freeViewName,
+  newView,
+  rowsOf,
+  skippedBecause,
+  valuesOfNew,
+  viewNameTrouble,
+  viewPlaced,
+  viewsOf,
+  viewTrouble,
+  withStaying,
+} from "./index.ts";
+
+const today = "2026-12-28";
+
+const property = (
+  id: string,
+  type: Property["type"],
+  options?: (string | [string, StatusPart])[],
+  more: Partial<Property> = {},
+): Property => ({
+  id,
+  position: 0,
+  name: id[0]!.toUpperCase() + id.slice(1),
+  type,
+  deleted: false,
+  ...(options && {
+    options: options.map((each, position) => {
+      const [name, part] = typeof each === "string" ? [each] : each;
+      return { id: name, position, name, ...(part ? { part } : {}), deleted: false };
+    }),
+  }),
+  ...more,
+});
+const setup = {
+  properties: [
+    property("status", "status", [
+      ["Waiting", "todo"],
+      ["Doing", "doing"],
+      ["Done", "done"],
+      ["Cancelled", "done"],
+    ]),
+    // Not in the order of the alphabet.
+    property("size", "choice", ["Small", "Middling", "Large"]),
+    property("needs", "tags", ["Rope", "Ladder", "Gloves"]),
+    property("due", "date"),
+    property("hours", "number"),
+    property("who", "text"),
+    property("ticked", "checkbox"),
+    property("shop", "web"),
+    property("plans", "pages"),
+    property("gone", "choice", ["A", "B"], { deleted: true }),
+  ],
+};
+
+const show = (
+  rows: Record<string, RowValues>,
+  view: Partial<Pick<View, "match" | "filters" | "sorts">>,
+  on = setup,
+) =>
+  rowsOf(
+    Object.keys(rows).map((id) => ({ id })),
+    {
+      setup: on,
+      view: { match: "all", filters: [], sorts: [], ...view },
+      valuesOf: (id) => rows[id]!,
+      today,
+    },
+  ).map(({ id }) => id);
+
+describe("one condition", () => {
+  test.each<[string, Omit<ViewCondition, "property">, (StoredValue | null)[], string]>([
+    ["status", { test: "is", value: "Done" }, ["Waiting", "Done", "Cancelled"], "Done"],
+    ["status", { test: "is", value: "done" }, ["Waiting", "Done", "Cancelled"], "Done Cancelled"],
+    ["status", { test: "not", value: "done" }, ["Waiting", "Doing", "Cancelled"], "Waiting Doing"],
+    // An empty value is not this one either.
+    ["size", { test: "not", value: "Small" }, ["Small", "Large", null], "Large null"],
+    ["size", { test: "is", value: "Small" }, ["Small", "Large", null], "Small"],
+    ["size", { test: "empty" }, ["Small", null], "null"],
+    ["size", { test: "filled" }, ["Small", null], "Small"],
+    ["needs", { test: "is", value: "Rope" }, [["Gloves", "Rope"], ["Gloves"], null], "Gloves,Rope"],
+    [
+      "needs",
+      { test: "not", value: "Rope" },
+      [["Gloves", "Rope"], ["Gloves"], null],
+      "Gloves null",
+    ],
+    ["due", { test: "today" }, ["2026-12-27", today, "2026-12-29", null], today],
+    // No day is never before today.
+    ["due", { test: "before-today" }, ["2026-12-27", today, null], "2026-12-27"],
+    [
+      "due",
+      { test: "next-7-days" },
+      ["2026-12-27", today, "2027-01-04", "2027-01-05", null],
+      `${today} 2027-01-04`,
+    ],
+    [
+      "due",
+      { test: "last-30-days" },
+      ["2026-11-27", "2026-11-28", today, "2026-12-29", null],
+      `2026-11-28 ${today}`,
+    ],
+    // Nothing is not 0, and 0 is not nothing.
+    ["hours", { test: "empty" }, [0, 5, null], "null"],
+    ["ticked", { test: "ticked" }, [true, null], "true"],
+    ["ticked", { test: "unticked" }, [true, null], "null"],
+    ["plans", { test: "filled" }, [["a page"], null], "a page"],
+  ])("%s %j", (id, condition, values, fitting) => {
+    const rows = Object.fromEntries(
+      values.map((value) => [String(value), value === null ? {} : { [id]: value }]),
+    );
+    expect(show(rows, { filters: [{ property: id, ...condition }] }).join(" ")).toBe(fitting);
+  });
+});
+
+describe("several conditions", () => {
+  const rows = {
+    both: { status: "Doing", size: "Small" },
+    started: { status: "Doing", size: "Large" },
+    small: { status: "Waiting", size: "Small" },
+    none: { status: "Waiting" },
+  };
+  const filters: ViewCondition[] = [
+    { property: "status", test: "is", value: "doing" },
+    { property: "size", test: "is", value: "Small" },
+  ];
+  const deleted: ViewCondition = { property: "gone", test: "is", value: "A" };
+
+  test("all of them, or any", () => {
+    expect(show(rows, { filters })).toEqual(["both"]);
+    expect(show(rows, { filters, match: "any" })).toEqual(["both", "started", "small"]);
+  });
+  test("one of a deleted Property counts for nothing, either way", () => {
+    expect(show(rows, { filters: [filters[0]!, deleted] })).toEqual(["both", "started"]);
+    expect(show(rows, { filters: [filters[0]!, deleted], match: "any" })).toEqual([
+      "both",
+      "started",
+    ]);
+    expect(show(rows, { filters: [deleted], match: "any" })).toHaveLength(4);
+  });
+});
+
+test("a condition or a sorting that counts for nothing is named, and says why", () => {
+  const size = setup.properties[1]!;
+  const withoutLarge = {
+    properties: [
+      {
+        ...size,
+        options: size.options!.map((each) => ({ ...each, deleted: each.id === "Large" })),
+      },
+    ],
+  };
+  const why = (asked: ViewCondition | ViewSort, on = setup) => skippedBecause(on, asked);
+  expect(why({ property: "size", test: "is", value: "Large" })).toBeNull();
+  expect(why({ property: "gone", down: false })).toEqual({
+    name: "Gone",
+    why: "was deleted, so this is skipped",
+  });
+  expect(why({ property: "size", test: "is", value: "Large" }, withoutLarge)).toEqual({
+    name: "Size",
+    why: "asks for “Large”, which was deleted, so it is skipped",
+  });
+  // A Property that is of another type by now.
+  expect(why({ property: "hours", test: "today" })).toEqual({
+    name: "Hours",
+    why: "is of another type now, so this is skipped",
+  });
+});
+
+const by = (id: string, down = false) => ({ property: id, down });
+
+describe("sorted", () => {
+  test.each<[string, boolean, (StoredValue | null)[], string]>([
+    ["size", false, ["Large", null, "Small", "Middling"], "Small Middling Large null"],
+    // Empty ones come last, whichever way it sorts.
+    ["size", true, ["Small", null, "Large"], "Large Small null"],
+    ["due", true, [null, "2026-12-01", "2027-01-05"], "2027-01-05 2026-12-01 null"],
+    ["hours", false, [10, 9, null, 0], "0 9 10 null"],
+    [
+      "who",
+      false,
+      ["kim", null, "Ärne", "Zoe", "Robin 10", "Robin 9"],
+      "Ärne kim Robin 9 Robin 10 Zoe null",
+    ],
+    ["needs", false, [["Gloves"], null, ["Gloves", "Rope"]], "Gloves,Rope Gloves null"],
+    [
+      "shop",
+      false,
+      ["https://www.b.example/", "http://a.example/"],
+      "http://a.example/ https://www.b.example/",
+    ],
+    // An unticked one isn't empty.
+    ["ticked", false, [null, true], "true null"],
+    ["ticked", true, [true, null], "null true"],
+  ])("%s, down: %s", (id, down, values, sorted) => {
+    const rows = Object.fromEntries(
+      values.map((value) => [String(value), value === null ? {} : { [id]: value }]),
+    );
+    expect(show(rows, { sorts: [by(id, down)] }).join(" ")).toBe(sorted);
+  });
+
+  test("by several, and those that tie keep the order by hand", () => {
+    const rows = {
+      fourth: { size: "Large", due: "2027-01-01" },
+      second: { size: "Small", due: "2027-01-02" },
+      third: { size: "Small", due: "2027-01-02" },
+      first: { size: "Small", due: "2027-01-01" },
+    };
+    expect(show(rows, { sorts: [by("size"), by("due")] })).toEqual([
+      "first",
+      "second",
+      "third",
+      "fourth",
+    ]);
+    // The other way round, ties still don't turn.
+    expect(show(rows, { sorts: [by("size", true)] })).toEqual([
+      "fourth",
+      "second",
+      "third",
+      "first",
+    ]);
+    // A deleted Property sorts nothing.
+    expect(show(rows, { sorts: [by("gone"), by("due")] })[0]).toBe("fourth");
+  });
+});
+
+describe("a new row gets what one exact value is named for", () => {
+  test.each<[string, ViewCondition[], RowValues]>([
+    ["a value", [{ property: "size", test: "is", value: "Large" }], { size: "Large" }],
+    [
+      "each of two Tags",
+      [
+        { property: "needs", test: "is", value: "Rope" },
+        { property: "needs", test: "is", value: "Gloves" },
+      ],
+      { needs: ["Rope", "Gloves"] },
+    ],
+    ["today", [{ property: "due", test: "today" }], { due: today }],
+    ["a tick", [{ property: "ticked", test: "ticked" }], { ticked: true }],
+    ["no part of a Status", [{ property: "status", test: "is", value: "done" }], {}],
+    ["not what it is not", [{ property: "size", test: "not", value: "Large" }], {}],
+    ["no day before today", [{ property: "due", test: "before-today" }], {}],
+    ["nothing deleted", [{ property: "gone", test: "is", value: "A" }], {}],
+  ])("%s", (_, filters, values) => {
+    expect(valuesOfNew(setup, { filters, match: "all" }, today)).toEqual(values);
+  });
+
+  test("not where any of several will do", () => {
+    const filters: ViewCondition[] = [
+      { property: "size", test: "is", value: "Large" },
+      { property: "due", test: "today" },
+    ];
+    expect(valuesOfNew(setup, { filters, match: "any" }, today)).toEqual({});
+    // One alone is what it asks for, whatever is set beside it.
+    expect(valuesOfNew(setup, { filters: filters.slice(0, 1), match: "any" }, today)).toEqual({
+      size: "Large",
+    });
+  });
+});
+
+describe("the row the person is at stays where it was", () => {
+  const among = ["a", "b", "c", "d"];
+  test.each<[string, string[], string]>([
+    ["when it doesn't fit any more", ["a", "c", "d"], "abcd"],
+    ["when it would move", ["a", "c", "d", "b"], "abcd"],
+    ["as what was over it goes", ["c", "d"], "bcd"],
+    ["as others come", ["new", "a", "x", "c"], "newabxc"],
+  ])("%s", (_, fitting, shown) => {
+    const rows = fitting.map((id) => ({ id }));
+    expect(
+      withStaying(rows, { id: "b", among }, { id: "b" })
+        .map(({ id }) => id)
+        .join(""),
+    ).toBe(shown);
+  });
+  test("but not one that was deleted", () => {
+    expect(withStaying([{ id: "a" }], { id: "b", among }, undefined)).toEqual([{ id: "a" }]);
+  });
+});
+
+const viewAt = (id: string, position: number, name = id) =>
+  newView({ name, shown: [] }, position, id);
+
+test("Views have a name of their own, and an order", () => {
+  const views = { views: [viewAt("b", 1), viewAt("a", 0, "Table")] };
+  expect(viewsOf(views).map(({ id }) => id)).toEqual(["a", "b"]);
+  expect(viewNameTrouble("table ", views)).toBe("There is already a View called “Table”.");
+  expect(viewNameTrouble("table", views, "a")).toBeNull();
+  expect(viewNameTrouble("x".repeat(101), views)).toBe("A name has at most 100 characters.");
+  expect(freeViewName("Table", views)).toBe("Table 2");
+  expect([...viewPlaced(views, "b", "a")]).toEqual([["b", -1]]);
+  expect([...viewPlaced(views, "b", null)]).toEqual([]);
+});
+
+test("a View isn't set to what can't be, but keeps what became so", () => {
+  const none = { filters: [], sorts: [] };
+  const trouble = (filters: ViewCondition[], sorts: ViewSort[] = [], was = none) =>
+    viewTrouble(setup, was, { filters, sorts });
+  expect(trouble([{ property: "gone", test: "is", value: "A" }])).toBeNull();
+  expect(trouble([{ property: "due", test: "is", value: "A" }])).toBe(
+    "That can't be asked of Due.",
+  );
+  expect(trouble([{ property: "size", test: "is", value: "Huge" }])).toBe(
+    "Size has no such value any more.",
+  );
+  expect(trouble([{ property: "size", test: "is", value: "done" }])).toBe(
+    "Size has no such value any more.",
+  );
+  expect(trouble([{ property: "other", test: "empty" }])).toMatch("no such Property");
+  const odd: ViewCondition = { property: "hours", test: "today" };
+  expect(viewTrouble(setup, { filters: [odd], sorts: [] }, { filters: [odd] })).toBeNull();
+  const sorted = { property: "due", down: false };
+  expect(trouble([], [sorted, { ...sorted, down: true }])).toBe(
+    "A View sorts by a Property only once.",
+  );
+  expect(trouble([], [{ property: "plans", down: false }])).toMatch("can't be sorted by Plans");
+});
+
+const words = (condition: ViewCondition) => conditionInWords(setup, condition);
+
+test("a condition in words", () => {
+  expect(words({ property: "status", test: "not", value: "done" })).toBe(
+    "Status is not any under Done",
+  );
+  expect(words({ property: "needs", test: "is", value: "Rope" })).toBe("Needs is Rope");
+  expect(words({ property: "due", test: "next-7-days" })).toBe("Due is in the next 7 days");
+});

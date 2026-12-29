@@ -137,7 +137,7 @@ export function LeftAsItIs({ undone = [] }: { undone: readonly UndonePage[] | un
 /** The parts of a Page that go by a Property's name. */
 type OfProperty = Extract<LeftAlone, { property: string }>;
 
-const parts: Record<Exclude<LeftAlone["what"], "text" | OfProperty["what"]>, string> = {
+const parts: Record<Exclude<LeftAlone["what"], "text" | "view" | OfProperty["what"]>, string> = {
   title: "its title",
   icon: "its icon",
   place: "where it is",
@@ -169,7 +169,9 @@ function leftInWords(left: readonly LeftAlone[]): string {
         ? []
         : each.what === "option"
           ? [`${each.option} in ${each.property}`]
-          : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
+          : each.what === "view"
+            ? [each.view ? `the View “${each.view}”` : "a View that is gone"]
+            : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
     ),
   ];
   return listed.format(all);

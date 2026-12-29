@@ -34,6 +34,9 @@ const buttonVariants = cva(
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
         // with role="tab": the selected one is marked by a line underneath.
         tab: "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:text-strong aria-selected:shadow-mark-below",
+        // The Views over a Database's rows (apps/web/src/databases/view-pills.tsx), with
+        // role="tab" too: the one that shows is filled.
+        pill: "rounded-full text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:bg-chosen aria-selected:text-chosen-foreground",
         // Files, Changes and Search over Code's right sidebar
         // (apps/web/src/workbench/side-sections.tsx): the one that shows is filled.
         section:
@@ -56,6 +59,7 @@ const buttonVariants = cva(
         // four stand in one line of a narrow panel, in equal parts for a thumb.
         share: "h-7 px-2 text-xs touch:flex-1 touch:px-0 touch:text-row",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
+        pill: "h-7.5 px-3 text-xs touch:px-4 touch:text-row",
         // The message box's Send and Stop (apps/web/src/chats/composer.tsx): round.
         send: "size-8 rounded-full touch:size-11",
         icon: "size-8 touch:min-w-11",

@@ -10,8 +10,10 @@ import type {
   PropertyType,
   RowValues,
   StatusPart,
+  View,
+  ViewSettings,
 } from "@loom/contract";
-import { newSetup } from "@loom/databases";
+import { newSetup, newView } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { samplePage } from "../pages/page-samples.ts";
 import { databaseQuery, todayQuery } from "./database-query.ts";
@@ -110,18 +112,19 @@ export const peopleRows = ["Kim", "Robin"].map((name, index) =>
   samplePage(idOf("ba", 9101 + index), name, index, { parentId: people.id }),
 );
 
-/** A setup of these Properties, all of them shown in its one table. */
-export const setupOf = (properties: readonly Property[]): DatabaseSetup => ({
+/** A View of a story: its name, and what it asks for and shows. Without `shown` that is all. */
+export type SampleView = Pick<View, "name"> & Partial<ViewSettings>;
+
+/** A setup of these Properties, all of them shown in its one table, or in Views like these. */
+export const setupOf = (
+  properties: readonly Property[],
+  views: readonly SampleView[] = [{ name: "Table" }],
+): DatabaseSetup => ({
   properties: [...properties],
-  views: [
-    {
-      id: idOf("1e", 1),
-      position: 0,
-      name: "Table",
-      layout: "table",
-      shown: properties.map(({ id }) => id),
-    },
-  ],
+  views: views.map((asked, position) => {
+    const shown = properties.flatMap(({ id, deleted }) => (deleted ? [] : [id]));
+    return newView({ shown, ...asked }, position, idOf("1e", position + 1));
+  }),
 });
 
 type Given = [title: string, who?: string, hours?: number, done?: boolean, due?: string];

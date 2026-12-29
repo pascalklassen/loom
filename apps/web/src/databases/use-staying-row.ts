@@ -1,0 +1,63 @@
+// The row the person is at stays where it was, though what they just changed may have
+// it sorted elsewhere or fit the View no more. It goes once they are at another row or
+// anywhere else on the page. Menus, panels and toasts are over the page, and count as
+// where they were opened.
+
+import type { Page } from "@loom/contract";
+import { withStaying, type Staying } from "@loom/databases";
+import { useEffect, useEffectEvent, useState } from "react";
+import { inFrontOf } from "./use-drag-order.tsx";
+
+/** Marks a row, whatever it is drawn as. */
+export const rowMark = (rowId: string) => ({ "data-row": rowId });
+
+const overThePage =
+  "[role=dialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper], [data-radix-focus-guard], [data-sonner-toaster]";
+
+export function useStayingRow(
+  fitting: readonly Page[],
+  /** All of the Database's. */
+  all: readonly Page[],
+  /** It is of one View alone. */
+  viewId: string,
+): {
+  rows: Page[];
+  /** The person is at this new row, which stands on top. */
+  stayOnTop: (id: string) => void;
+  /** The order was changed by hand. */
+  placed: (id: string, before: string | null) => void;
+} {
+  const [kept, setStaying] = useState<(Staying & { viewId: string }) | null>(null);
+  const staying = kept?.viewId === viewId ? kept : null;
+  const row = staying ? all.find(({ id }) => id === staying.id) : undefined;
+  const rows = staying ? withStaying(fitting, staying, row) : [...fitting];
+  const ids = rows.map(({ id }) => id);
+
+  const cameTo = useEffectEvent((target: EventTarget | null) => {
+    if (!(target instanceof Element) || target === document.body) return;
+    if (target === document.documentElement || target.closest(overThePage)) return;
+    const id = target.closest<HTMLElement>("[data-row]")?.dataset["row"];
+    if (id === staying?.id) return;
+    // A row of another View isn't this one's.
+    setStaying(id && ids.includes(id) ? { viewId, id, among: ids } : null);
+  });
+  useEffect(() => {
+    const over = new AbortController();
+    const on = { capture: true, signal: over.signal };
+    // A press ends as a click: rows that moved under it before would be clicked instead.
+    let pressing = false;
+    document.addEventListener("pointerdown", () => (pressing = true), on);
+    document.addEventListener("click", ({ target }) => cameTo(target), on);
+    for (const end of ["pointerup", "pointercancel", "dragend"]) {
+      document.addEventListener(end, () => (pressing = false), on);
+    }
+    document.addEventListener("focusin", ({ target }) => !pressing && cameTo(target), on);
+    return () => over.abort();
+  }, []);
+  return {
+    rows,
+    stayOnTop: (id) => setStaying({ viewId, id, among: [id, ...ids] }),
+    placed: (id, before) =>
+      setStaying((now) => now && { ...now, among: inFrontOf(ids, id, before) }),
+  };
+}

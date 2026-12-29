@@ -2,7 +2,6 @@
 // names, and what a row holds once one of them is gone.
 
 import {
-  between,
   maxOptionName,
   type DatabaseSetup,
   type Option,
@@ -13,6 +12,7 @@ import {
   statusParts,
 } from "@loom/contract";
 import { sameName } from "./names.ts";
+import { placedAmong } from "./order.ts";
 
 type WithOptions = Pick<Property, "type" | "options">;
 
@@ -86,20 +86,7 @@ export function placed(
 ): Map<string, number> {
   const option = optionOf(property, id);
   if (!option || before === id) return new Map();
-  const others = beside(property, option);
-  const found = before === null ? -1 : others.findIndex((each) => each.id === before);
-  const at = found === -1 ? others.length : found;
-  const [above, under] = [others[at - 1], others[at]];
-  if ((!above || inOrder(above, option) < 0) && (!under || inOrder(option, under) < 0)) {
-    return new Map();
-  }
-  const position = between(above?.position, under?.position);
-  if (position !== undefined) return new Map([[id, position]]);
-  // No number is left between the two.
-  const all = others.toSpliced(at, 0, option);
-  return new Map(
-    all.flatMap((each, index) => (each.position === index ? [] : [[each.id, index] as const])),
-  );
+  return placedAmong(beside(property, option), option, before, inOrder);
 }
 
 /** Which status Tasks get in place of one that goes: the first one left in its part. */

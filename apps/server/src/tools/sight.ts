@@ -27,6 +27,7 @@ import {
   type Session,
   type Workspace,
   type WorkspaceState,
+  type LinesSaid,
 } from "@loom/contract";
 import type { FileLinkIn, NameOf } from "@loom/pages";
 import { ToolRefusal } from "../agents/agent-tool.ts";
@@ -62,7 +63,7 @@ export interface SightOptions {
 export type FilesNow = ReadonlyMap<string, Extract<FileNow, { state: "there" }>>;
 
 /** Links to the same lines may have been made at different times, and mean others today. */
-export const linkKey = (to: LinkTarget, words: string | null = null): string =>
+export const linkKey = (to: LinkTarget, words: LinesSaid | null = null): string =>
   JSON.stringify([linkAddressOf(to), words]);
 
 /** So long a tool waits for git to find files that were moved. */
@@ -202,7 +203,9 @@ export class Sight {
    * Workspace and a chat the name, whatever Project they are in. Of a file it is the
    * path, with the Project's name if it is another's: today's, where `files` has it.
    */
-  linkNames(files: FilesNow = new Map()): (to: LinkTarget, words?: string | null) => string | null {
+  linkNames(
+    files: FilesNow = new Map(),
+  ): (to: LinkTarget, words?: LinesSaid | null) => string | null {
     const own = this.#has.session()?.projectId;
     const projects = new Map(this.#has.projects().map((project) => [project.id, project]));
     const pages = this.linked();

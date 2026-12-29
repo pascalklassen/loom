@@ -31,4 +31,17 @@ export const howMuch = ({ pages: { all }, size }: ExportStatus): string =>
 export const whatIsMissing = (missing: number): string =>
   `${missing === 1 ? "A picture or file is" : `${missing} pictures and files are`} missing from Loom.`;
 
+const listed = new Intl.ListFormat("en-GB");
+/** So many Pages are named in a list. */
+const namedAtMost = 3;
+
+/** "The text of “Beds” and “Paths” is missing: this Loom can't read it." */
+export function whatIsUnread(titles: readonly string[]): string {
+  const named = titles.slice(0, titles.length > namedAtMost + 1 ? namedAtMost : undefined);
+  const others = titles.length - named.length;
+  const names = named.map((title) => `“${title}”`);
+  if (others > 0) names.push(`${others} more Pages`);
+  return `The text of ${listed.format(names)} is missing: this Loom can't read it.`;
+}
+
 export const zipName = ({ name }: ExportStatus): string => `${name}.zip`;

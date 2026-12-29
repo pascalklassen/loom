@@ -4,7 +4,7 @@
 // smallest steps. If it doesn't read as the agent knows it any more, nothing is
 // changed (docs/adr/0008-pages-live-in-looms-database.md).
 
-import { linkAddressOf, linkTargetAt } from "@loom/contract";
+import { linkAddressOf, linkTargetAt, type LinesSaid } from "@loom/contract";
 import { Fragment, type Node } from "@tiptap/pm/model";
 import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
@@ -219,12 +219,12 @@ function addressOfLines(node: Node): string | null {
 }
 
 /** What each link to lines in these blocks keeps of what they said, in order, by its address. */
-function saidByLinks(blocks: readonly Node[]): Map<string, (string | null)[]> {
-  const said = new Map<string, (string | null)[]>();
+function saidByLinks(blocks: readonly Node[]): Map<string, (LinesSaid | null)[]> {
+  const said = new Map<string, (LinesSaid | null)[]>();
   const look = (node: Node) => {
     const address = addressOfLines(node);
     if (address !== null) {
-      said.set(address, [...(said.get(address) ?? []), node.attrs["words"] as string | null]);
+      said.set(address, [...(said.get(address) ?? []), node.attrs["words"] as LinesSaid | null]);
     }
     node.children.forEach(look);
   };

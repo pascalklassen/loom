@@ -10,7 +10,7 @@ import { Projects } from "../projects/projects.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { messagesWith, photo } from "../testing/message-attachments.ts";
 import type { MessageAttachments } from "./message-attachments.ts";
-import { SessionError, Sessions, titleFrom } from "./sessions.ts";
+import { SessionError, Sessions, titleFrom, type SessionsOptions } from "./sessions.ts";
 
 let dataDir: string;
 let repoDir: string;
@@ -36,7 +36,11 @@ afterEach(async () => {
   for (const dir of [dataDir, repoDir]) rmSync(dir, { recursive: true, force: true });
 });
 
-function open(adapter: AgentAdapter = fakeAdapter({ chunkDelayMs: 1 }), idleCloseMs?: number) {
+function open(
+  adapter: AgentAdapter = fakeAdapter({ chunkDelayMs: 1 }),
+  idleCloseMs?: number,
+  startedFrom?: SessionsOptions["startedFrom"],
+) {
   sessions = new Sessions({
     db: stores.db,
     projects,
@@ -45,6 +49,7 @@ function open(adapter: AgentAdapter = fakeAdapter({ chunkDelayMs: 1 }), idleClos
     messages,
     flushMs: 5,
     ...(idleCloseMs === undefined ? {} : { idleCloseMs }),
+    ...(startedFrom ? { startedFrom } : {}),
   });
   return sessions;
 }
@@ -238,6 +243,50 @@ test("messages reach the agent in the order they were sent, however long their f
   expect(said.indexOf("You said: two")).toBeLessThan(said.indexOf("You said: three"));
   expect(said).toContain("You said: two");
 });
+
+/** An agent that doesn't take the first message it gets. */
+function refusingOnce(): AgentAdapter {
+  const plain = fakeAdapter({ chunkDelayMs: 1 });
+  let refuses = true;
+  return {
+    ...plain,
+    start: async (spec, emit) => {
+      const agent = await plain.start(spec, emit);
+      const send = agent.send.bind(agent);
+      agent.send = async (...message) => {
+        if (!refuses) return send(...message);
+        refuses = false;
+        return "rejected";
+      };
+      return agent;
+    },
+  };
+}
+
+const about = () => "It is about the Page on beds.";
+test.for(["the same agent", "one started after a restart"])(
+  "what a chat was started from goes with the first message its agent takes: %s",
+  async (which) => {
+    let list = open(refusingOnce(), undefined, about);
+    const refused = await list.create({ projectId, text: "Do what this Page describes." });
+    expect(refused.lastTurn).toMatchObject({ verdict: "failure" });
+    if (which !== "the same agent") {
+      await list.close();
+      list = open(undefined, undefined, about);
+    }
+    // Two at once: only the first of them brings it.
+    await Promise.all([
+      list.send(refused.id, "Do what this Page describes."),
+      list.send(refused.id, "And be quick."),
+    ]);
+    await settled(list, refused.id, inState("idle"));
+    await list.send(refused.id, "Thanks.");
+    await settled(list, refused.id, inState("idle"));
+    const said = await everythingSaid(list, refused.id);
+    expect(said).toContain(`You said: Do what this Page describes.\n\n${about()}`);
+    expect(said.split(about())).toHaveLength(2);
+  },
+);
 
 test("a chat whose tools this Loom doesn't know starts no agent, and says why", async () => {
   const start = vi.fn<AgentAdapter["start"]>(fakeAdapter({ chunkDelayMs: 1 }).start);

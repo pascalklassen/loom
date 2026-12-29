@@ -4,7 +4,13 @@
 // it does. Markdown a Page has no block for keeps its words. On an entry of its
 // own: no window needs it.
 
-import { linkAddressOf, linkTargetAt, pageAddressOf, type LinkTarget } from "@loom/contract";
+import {
+  linkAddressOf,
+  linkTargetAt,
+  pageAddressOf,
+  type LinkTarget,
+  type LinesSaid,
+} from "@loom/contract";
 import { Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { Fragment, type Node, type NodeType } from "@tiptap/pm/model";
@@ -232,7 +238,7 @@ function withNames(
   }
   return {
     type: "text",
-    text: nameOf(to, node.attrs?.["words"] as string | null | undefined),
+    text: nameOf(to, node.attrs?.["words"] as LinesSaid | null | undefined),
     marks: [...(node.marks ?? []), linkMark(to)],
   };
 }

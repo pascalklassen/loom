@@ -21,6 +21,7 @@ export {
   columnsFrom,
   columnsOf,
   makesColumns,
+  readIn,
   valueInColumn,
   valuesOfNewIn,
   type BoardColumn,

@@ -2,7 +2,7 @@
 // Project it is in, and what became of the file since it was linked. The link itself
 // has only the file's name. A press brings it too, where there is no file to open.
 
-import { linesInWords, type FileNow, type LinkedFile } from "@loom/contract";
+import { linesInWords, type FileNow, type LinkedFile, type LinesSaid } from "@loom/contract";
 import { linkTargetOf } from "@loom/pages";
 import type { Editor } from "@tiptap/react";
 import { Fragment, useRef, type ReactNode, type RefObject } from "react";
@@ -48,7 +48,7 @@ export function FileCard({
     const node = at <= view.state.doc.content.size ? view.state.doc.nodeAt(at) : null;
     const to = node && linkTargetOf(node);
     if (to?.kind !== "file") return null;
-    return { to, words: node!.attrs["words"] as string | null };
+    return { to, words: node!.attrs["words"] as LinesSaid | null };
   };
   const { rested, stay, leave } = useRestedLink(editor, ".page-link a", (link) => {
     const from = view.posAtDOM(link.closest(".page-link")!, 0);
@@ -79,7 +79,7 @@ function AboutFile({
   leave,
 }: {
   to: LinkedFile;
-  words: string | null;
+  words: LinesSaid | null;
   rested: RestedLink;
   stay: () => void;
   leave: () => void;

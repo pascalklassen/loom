@@ -25,6 +25,7 @@ import {
   type StoredValue,
   type ViewSettings,
 } from "@loom/contract";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
@@ -592,6 +593,28 @@ This View's Database was deleted.
   expect(whole.text("Spring.md")).toContain("| [Dig](Jobs/Dig.md) | 3 |");
 });
 
+test("a board says of each card which column it stands in, shown on it or not", async () => {
+  const projectId = await newProject("Autumn");
+  const jobs = await newDatabase(projectId, "Chores");
+  const ids = await withProperties(jobs, { Hours: "number", State: "status" });
+  const [hours, state] = [ids["Hours"]!, ids["State"]!];
+  await newRow(jobs, "Prune", { [hours]: 2 });
+  const board = { layout: "board" as const, by: state };
+  const page = await writtenPage(loom, { projectId }, "Autumn", [
+    view(jobs.id, { ...board, shown: [hours] }),
+    view(jobs.id, { ...board, shown: [hours, state] }),
+    // Without columns it is a table, which shows what it shows.
+    view(jobs.id, { by: state, shown: [hours] }),
+  ]);
+  const { text } = await read({ kind: "page", id: page.id });
+  const tables = text("Autumn.md").split("Chores\n\n").slice(1);
+  expect(tables.map((table) => table.trim().split("\n"))).toEqual([
+    ["| Title | State | Hours |", "| --- | --- | --- |", "| Prune | To do | 2 |"],
+    ["| Title | Hours | State |", "| --- | --- | --- |", "| Prune | 2 | To do |"],
+    ["| Title | Hours |", "| --- | --- |", "| Prune | 2 |"],
+  ]);
+});
+
 test("no cell of a CSV is a formula, and a Database without rows says so", async () => {
   const projectId = await newProject("Formulas");
   const sums = await newDatabase(projectId, "Sums");
@@ -727,6 +750,35 @@ test("pictures and files lie in one folder by their own names, and one that is m
     "*The gate*\n",
   ]);
   expect(text("Kitchen/Inside.md")).toContain("(../files/photo%201.jpg)");
+});
+
+test("a Page whose text can't be read is named, and all the rest is there", async () => {
+  const projectId = await newProject("Cellar");
+  const wines = await newDatabase(projectId, "Wines");
+  const ids = await withProperties(wines, { Shelf: "number" });
+  const red = await newRow(wines, "Red", { [ids["Shelf"]!]: 7 });
+  await writtenPage(loom, inside(red), "Tasted", ["Like plums"]);
+  await writtenPage(loom, { projectId }, "Shelves", [
+    lineOf(styled("Of "), linkOf({ kind: "page", id: red.id })),
+    view(wines.id, { shown: [ids["Shelf"]!] }),
+  ]);
+  const db = new DatabaseSync(join(server.dataDir, "loom.db"));
+  db.prepare("UPDATE pages SET doc = ? WHERE id = ?").run('{"type":"hologram"}', red.id);
+  db.close();
+
+  const { state, folder, unread, pages, missing } = await exported({
+    kind: "project",
+    id: projectId,
+  });
+  expect({ state, unread, missing }).toEqual({ state: "done", unread: ["Red"], missing: 0 });
+  expect(pages).toEqual({ done: 4, all: 4 });
+  const text = (path: string) => readFileSync(join(folder!, path), "utf8");
+  expect(text("Wines/Red.md")).toBe(
+    "# Red\n\n- **Shelf:** 7\n\nThe text of this Page is missing: Loom couldn't read it.\n",
+  );
+  expect(text("Wines/Red/Tasted.md")).toContain("Like plums");
+  expect(text("Shelves.md")).toContain("Of [Red](Wines/Red.md)");
+  expect(text("Shelves.md")).toContain("| [Red](Wines/Red.md) | 7 |");
 });
 
 test("a picture whose name is as long as a name can be is there too", async () => {

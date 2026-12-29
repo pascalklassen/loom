@@ -3,7 +3,7 @@
 // Workspace that is closed. A Page's leads to where it can be restored; a file that is
 // nowhere to open has only its card (file-card.tsx), which a click brings as well.
 
-import type { LinkTarget } from "@loom/contract";
+import type { LinesSaid, LinkTarget } from "@loom/contract";
 import { linkTargetOf } from "@loom/pages";
 import { Link } from "@tanstack/react-router";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
@@ -44,7 +44,7 @@ function pressed(event: KeyboardEvent<HTMLElement>): void {
 
 export function PageLinkView({ node }: ReactNodeViewProps) {
   const to = linkTargetOf(node)!;
-  const words = (node.attrs["words"] as string | null | undefined) ?? null;
+  const words = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;
   const linked = useLinked(to, words, usePageOfText());
   const { name, icon, database, became, deleted, isThere, link, file } = linked;
   const inside: ReactNode = (

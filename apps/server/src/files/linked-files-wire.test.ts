@@ -245,6 +245,8 @@ test("one that was deleted says when, and by which commit", async () => {
   expect(await now({ projectId }, "b.ts")).toMatchObject({ by: { hash: rewritten } });
 });
 
+const functionOf = (name: string) => [`function ${name}() {`, "  return null;", "}", ""];
+
 describe("lines", () => {
   const ten = Array.from({ length: 10 }, (_, index) => `line ${index + 1}`);
   const lines = { from: 4, to: 6 };
@@ -263,10 +265,14 @@ describe("lines", () => {
     // On Windows, and further in.
     repo.write("a.ts", ["if (all) {", ...ten.map((line) => `  ${line}`), "}"].join("\r\n"));
     expect(await at()).toEqual({ ...found, lines: { from: 5, to: 7 } });
-    // Twice, it is the one that is nearer.
+    // Twice, and nothing noted of what is around them: the nearer ones may be others.
     repo.write("a.ts", [...ten, ...ten].join("\n"));
     const further = { lines: { from: 13, to: 15 }, words };
-    expect(await at("a.ts", further)).toEqual({ ...found, lines: { from: 14, to: 16 } });
+    expect(await at("a.ts", further)).toEqual({
+      ...found,
+      lines: { from: 14, to: 16 },
+      rewritten: true,
+    });
     // In a file that has moved.
     await repo.write("a.ts", ten.join("\n")).move("a.ts", "b.ts").commit("Move it");
     expect(await at()).toEqual({ ...found, path: "b.ts" });
@@ -285,6 +291,51 @@ describe("lines", () => {
     // The file ends before them now.
     repo.write("a.ts", "short\nfile\n");
     expect(await at()).toEqual({ ...found, lines: { from: 2, to: 2 } });
+  });
+
+  test("that say what others say are found by what is around them", async () => {
+    const { repo, projectId } = await project("again-and-again");
+    const [a, b, c] = ["a", "b", "c"].map(functionOf) as [string[], string[], string[]];
+    const rest = ["// The end", "const all = [a, b, c];"];
+    const write = (...parts: string[][]) => repo.write("a.ts", parts.flat().join("\n"));
+    const tenth = { from: 10, to: 10 };
+    const at = (said: FileNowInput["words"]) =>
+      now({ projectId }, "a.ts", { lines: tenth, words: said });
+    const place = { ...there({ projectId }, "a.ts"), lines: tenth };
+    write(a, b, c, rest);
+    const linked = (await at(null)) as Extract<FileNow, { state: "there" }>;
+    expect(linked).toEqual({
+      ...place,
+      words: { words: "  return null;", above: ["function c() {"], below: [] },
+    });
+    const { words: said } = linked;
+    expect(await at(said)).toEqual(place);
+
+    // As much came in above them as takes another there.
+    write(["1", "2", "3", "4"], a, b, c, rest);
+    expect(await at(said)).toEqual({ ...place, lines: { from: 14, to: 14 } });
+    // What is below them may change, and all of it may stand further in.
+    write(a, c.map((line) => `  ${line}`).with(2, "  } // c"), b);
+    expect(await at(said)).toEqual({ ...place, lines: { from: 6, to: 6 } });
+    // They are gone, and what says the same isn't it.
+    write(a, b, rest);
+    expect(await at(said)).toEqual({ ...place, lines: { from: 6, to: 6 }, rewritten: true });
+    write(a, rest);
+    expect(await at(said)).toMatchObject({ rewritten: true });
+    // The whole of it is there twice.
+    write(a, c, b, c, rest);
+    expect(await at(said)).toEqual({ ...place, lines: { from: 6, to: 6 }, rewritten: true });
+  });
+
+  test("that nothing tells from others are said to have changed", async () => {
+    const { repo, projectId } = await project("nothing-tells");
+    const hundredth = { from: 100, to: 100 };
+    const at = (said: FileNowInput["words"]) =>
+      now({ projectId }, "a.ts", { lines: hundredth, words: said });
+    repo.write("a.ts", "the same\n".repeat(1_000));
+    const { words: said } = (await at(null)) as Extract<FileNow, { state: "there" }>;
+    expect(said).toEqual({ words: "the same", above: [], below: [] });
+    expect(await at(said)).toMatchObject({ lines: hundredth, rewritten: true });
   });
 
   test("nobody noted the words of keep their numbers, and say what is there", async () => {

@@ -22,6 +22,7 @@ import {
   viewId,
   viewSettings,
 } from "./database-setup.ts";
+import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { pageId } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
@@ -42,6 +43,17 @@ export type DatabaseSnapshot = z.infer<typeof databaseSnapshot>;
 /** All that one act changed: the whole setup, when any of it did, and each row whose values did. */
 export const databaseDelta = databaseSnapshot.partial();
 export type DatabaseDelta = z.infer<typeof databaseDelta>;
+
+/**
+ * What there is in a Database, for the Formulas of any other that name it: any Database can
+ * link to any. `name` is its title, also while it is in the Trash.
+ */
+export const databaseListed = z.object({
+  id: pageId,
+  name: z.string(),
+  properties: databaseSetup.shape.properties,
+});
+export type DatabaseListed = z.infer<typeof databaseListed>;
 
 /** How many rows one call sets values in. */
 export const rowsAtOnce = 1000;
@@ -85,6 +97,10 @@ export const databaseContract = defineContract({
   subscribe: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ databaseId: pageId }))
     .output(liveOutput(databaseSnapshot, databaseDelta)),
+  /** Every Database, those in the Trash too, with its Properties and without its rows, kept live. */
+  list: procedure({ permission: "read", callers: ["person"] }).output(
+    liveListOutput(databaseListed),
+  ),
   /**
    * Makes a Page without text a Database, with one table. What is inside it are
    * its rows from then on. Taking it back works for as long as it has no

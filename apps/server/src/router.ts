@@ -345,6 +345,9 @@ export function createRouter({
       ),
     },
     database: {
+      list: base.database.list.handler(({ lastEventId, signal }) =>
+        databases.live.follow(lastEventId, signal),
+      ),
       subscribe: base.database.subscribe.handler(({ input, lastEventId, signal }) =>
         databases.follow(input.databaseId, lastEventId, signal),
       ),

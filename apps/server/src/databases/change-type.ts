@@ -14,7 +14,7 @@ import {
 import { anotherType, converted, fitOf, formulasPutRight, nameOfOld } from "@loom/databases";
 import type { TogetherPages } from "../pages/pages.ts";
 import {
-  namedDatabase,
+  everyDatabase,
   noSuchProperty,
   rowsHolding,
   valuesKeptFor,
@@ -92,12 +92,12 @@ export function giveKind(
       });
     }
   }
-  const was = namedDatabase(db, databaseId, pages.setup(databaseId));
+  const was = everyDatabase(db);
   pages.setUp(databaseId, { type: "setup", of: "property", id, field: "type", to: kind });
-  const now = { ...was, ...pages.setup(databaseId) };
-  for (const [formula, line] of formulasPutRight(was, now)) {
+  // Those of other Databases that read it too.
+  for (const { formula, ...of } of formulasPutRight(databaseId, was, everyDatabase(db))) {
     const setting = { type: "setup", of: "property", field: "formula" } as const;
-    pages.setUp(databaseId, { ...setting, id: formula, to: line });
+    pages.setUp(of.databaseId, { ...setting, id: of.propertyId, to: formula });
   }
   return { asks: null, kept };
 }

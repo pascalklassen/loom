@@ -4,6 +4,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  rowsIn,
   titleColumn,
   type DatabaseSetup,
   type LoomToolInput,
@@ -26,9 +27,10 @@ import {
   viewsOf,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
-import { addViewTo, changeViewOf, removeViewOf, type Databases } from "../databases/databases.ts";
+import { addViewTo, changeViewOf, removeViewOf } from "../databases/databases.ts";
 import { asContent } from "./content.ts";
 import { noSuchOption, propertyNamed } from "./row-values.ts";
+import type { SessionTools } from "./session-tools.ts";
 import type { Told } from "./told.ts";
 
 type AskedOfView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
@@ -39,7 +41,7 @@ export function changeView(
   told: Told,
   asked: AskedOfView,
   knows: DatabaseSetup,
-  databases: Databases,
+  { databases, sight }: Pick<SessionTools, "databases" | "sight">,
 ): void {
   const { pages, databaseId } = told;
   const setup = () => databases.gives(databaseId, pages.setup(databaseId));
@@ -49,6 +51,21 @@ export function changeView(
     const names = viewsOf(setup()).map((view) => `- ${view.name}`);
     throw new ToolRefusal(
       `This Database has no such View. It has these:\n${asContent(names.join("\n"))}`,
+    );
+  };
+  /** Refuses to go by what a Formula gives where some of that isn't told. */
+  const refuseUnseen: RefuseUnseen = ({ id, type, name }) => {
+    if (type !== "formula") return;
+    const worked = databases.workedOut(databaseId, {
+      sees: sight.seeing(),
+      held: databases.valuesOfRows(databaseId),
+    })!;
+    const isHidden =
+      worked.namesUnseen(id).problem ||
+      rowsIn(sight.pages(), { id: databaseId }).some((row) => worked.failureOf(row.id, id)?.hidden);
+    if (!isHidden) return;
+    throw new ToolRefusal(
+      `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it.\n${asContent(name)}`,
     );
   };
   const before = asked.before == null ? asked.before : idOf(asked.before);
@@ -64,7 +81,7 @@ export function changeView(
     if (!name) throw new ToolRefusal("A new View needs a `name`.");
     if (asked.delete) throw new ToolRefusal("Say which `view` to delete.");
     refuseTaken();
-    const settings = settingsGiven(asked, setup());
+    const settings = settingsGiven(asked, setup(), refuseUnseen);
     told.run(() => {
       const { id } = addViewTo(pages, databaseId, { ...settings, name });
       told.changed.add(id);
@@ -91,22 +108,35 @@ export function changeView(
   if (asked.delete) return told.run(() => removeViewOf(pages, databaseId, id));
   if (name === "") throw new ToolRefusal("A View needs a name.");
   refuseTaken(id);
-  const settings = settingsGiven(asked, setup(), view);
+  const settings = settingsGiven(asked, setup(), refuseUnseen, view);
   told.run(() => changeViewOf(pages, databaseId, id, { ...settings, name, before }));
   // Moving one may count the others anew.
   if (before !== undefined) for (const each of setup().views) told.changed.add(each.id);
 }
 
+/** What the View goes by already may stay. */
+const stays = (had: readonly object[] = [], asked: object) =>
+  had.some((each) => isDeepStrictEqual(each, asked));
+
+type RefuseUnseen = (property: Property) => void;
+
 function settingsGiven(
   { match, filters, sorts, shown, widths }: AskedOfView,
   setup: DatabaseSetup,
+  refuseUnseen: RefuseUnseen,
   view?: View,
 ): ViewPatch {
   const properties = propertiesOf(setup);
   const idOf = (name: string) => propertyNamed(properties, name).id;
   const given: ViewPatch = {};
   if (match) given.match = match;
-  if (filters) given.filters = filters.map((each) => conditionGiven(properties, each));
+  const propertyOf = (id: string) => properties.find((each) => each.id === id)!;
+  if (filters) {
+    given.filters = filters.map((each) => conditionGiven(properties, each));
+    for (const each of given.filters) {
+      if (!stays(view?.filters, each)) refuseUnseen(propertyOf(each.property));
+    }
+  }
   if (shown) given.shown = [...new Set(shown.map(idOf))];
   if (sorts) {
     given.sorts = sorts.map(({ property: name, down = false }): ViewSort => {
@@ -122,6 +152,9 @@ function settingsGiven(
     });
     if (new Set(given.sorts.map(({ property }) => property)).size < sorts.length) {
       throw new ToolRefusal("`sorts` names each Property once.");
+    }
+    for (const each of given.sorts) {
+      if (!stays(view?.sorts, each)) refuseUnseen(propertyOf(each.property));
     }
   }
   if (widths) {

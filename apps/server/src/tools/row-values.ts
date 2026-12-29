@@ -39,14 +39,13 @@ import {
   valueInWords,
   shownType,
   type Condition,
-  type NamedDatabase,
   type NewProperty,
   type WorkedOut,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
 import { asContent, linkTo } from "./content.ts";
-import { formulaGiven } from "./formula-lines.ts";
+import { formulaGiven, formulaTold, type FormulaHome } from "./formula-lines.ts";
 import type { KnownValues } from "./known-pages.ts";
 import type { Sight } from "./sight.ts";
 
@@ -190,11 +189,16 @@ export function rowsWhere(
 }
 
 /** A new Database with these Properties, as an agent names them. */
-export function setupGiven(properties: readonly GivenProperty[], sight: Sight): DatabaseSetup {
+export function setupGiven(
+  properties: readonly GivenProperty[],
+  { sight, databases }: { sight: Sight; databases: Databases },
+): DatabaseSetup {
   const made: Property[] = [];
+  const others = databases.everyOne(sight.seeing());
+  const own = randomUUID();
   for (const [index, given] of properties.entries()) {
-    const beside = { id: randomUUID(), name: "", properties: made };
-    const property = propertyGiven(given, `Property ${index + 1}`, beside, sight);
+    const home = { database: own, all: [...others, { id: own, name: "", properties: made }] };
+    const property = propertyGiven(given, `Property ${index + 1}`, home, sight);
     made.push(newProperty(property, index, randomUUID));
   }
   // With the ids they have, which their Formulas name.
@@ -205,10 +209,11 @@ export function setupGiven(properties: readonly GivenProperty[], sight: Sight): 
 export function propertyGiven(
   { name: words, type, choices, statuses, linksTo, single, look, decimals, formula }: GivenProperty,
   which: string,
-  database: NamedDatabase,
+  home: FormulaHome,
   sight: Sight,
 ): NewProperty {
-  const beside = database.properties.filter(({ deleted }) => !deleted);
+  const { properties } = home.all.find(({ id }) => id === home.database)!;
+  const beside = properties.filter(({ deleted }) => !deleted);
   const name = asLine(words);
   if (name === "") throw new ToolRefusal(`${which} needs a name.`);
   if (nameTrouble(name, beside) !== null) {
@@ -223,7 +228,7 @@ export function propertyGiven(
     throw new ToolRefusal(`${which}: a Formula needs its line, in \`formula\`.`);
   }
   const worked =
-    formula === undefined || type !== "formula" ? null : formulaGiven(formula, which, database);
+    formula === undefined || type !== "formula" ? null : formulaGiven(formula, which, home);
   const odd =
     (formula !== undefined && !worked && "`formula` is for a Formula") ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
@@ -307,19 +312,17 @@ function optionsInWords(property: Property): string {
 
 /** A Database's Properties: each with its type, and what its values can be. */
 export function propertiesForAgent(
-  { setup, formulas }: Pick<WorkedOut<DatabaseSetup>, "setup" | "formulas">,
+  worked: Pick<WorkedOut<DatabaseSetup>, "setup" | "formulas" | "namesUnseen">,
   seen: readonly Page[],
 ): string {
-  const each = propertiesOf(setup).map((property) => {
+  const each = propertiesOf(worked.setup).map((property) => {
     const { id, name, type, linksTo, single, look, decimals } = property;
     const about: string[] = [typeNames[type]];
     if (type === "formula") {
-      const { line: words, problem } = formulas.of(id);
+      const { line: words, problem } = formulaTold(worked, id);
       about[0] = `${typeNames[type]}: ${words}`;
       about.push(
-        problem
-          ? `doesn't work now: ${problem.message}`
-          : `gives a ${typeNames[shownType(property)]}`,
+        problem ? `doesn't work now: ${problem}` : `gives a ${typeNames[shownType(property)]}`,
       );
     }
     if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
@@ -339,7 +342,11 @@ export function propertiesForAgent(
 export type LinkOf = (pageId: string) => string;
 
 export function linksSeen(sight: Sight): LinkOf {
-  const linked = sight.linked();
+  // What a Formula gives needn't be linked to by any.
+  const linked = new Map([
+    ...sight.linked(),
+    ...sight.pages().map((page) => [page.id, page] as const),
+  ]);
   return (id) => {
     const page = linked.get(id);
     return page ? linkTo(page) : "Deleted Page";

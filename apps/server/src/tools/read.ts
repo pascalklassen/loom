@@ -39,6 +39,7 @@ export function readTool(
     | "databases"
     | "places"
     | "known"
+    | "hasRead"
     | "attachments"
     | "texts"
     | "message"
@@ -103,6 +104,7 @@ export function readTool(
         values: around && knownValues(around, values, { cut: false }),
         setup: setup ?? undefined,
       });
+      tools.hasRead(page.id, part, parts.length);
       for (const { row, of, values: told } of shown[part - 1] ?? []) {
         const others = [...(known.get(row.id)?.values ?? [])].filter(
           ([id]) => !of.some((property) => property.id === id),

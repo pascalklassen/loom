@@ -5,7 +5,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
-import { sampleStoppedChat } from "../chats/chat-samples.ts";
+import { sampleDoneChat, sampleStoppedChat, tell } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { draftKey, useDrafts } from "../files/drafts.ts";
@@ -636,6 +636,65 @@ export const FromAPageOnAPhone = meta.story({
     await expect(chip.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       title.getBoundingClientRect().bottom,
     );
+  },
+});
+
+/** The same, with its chat done, so that a message can be written. */
+const doneFromAPage = seeded((queryClient) => {
+  queryClient.setQueryData(pagesQuery.queryKey, [plan]);
+  return seedSampleWorkspace(queryClient, {
+    title: doneWorkspace.title,
+    sessionId: doneWorkspace.sessionId,
+    source: { kind: "page", pageId: plan.id },
+  });
+});
+const sayItChanged = (canvas: Canvas) =>
+  waitFor(async () => {
+    tell(sampleDoneChat.session, { session: { ...sampleDoneChat.session, sourceChanged: true } });
+    await expect(canvas.getByText(/Claude gets the changes/)).toBeVisible();
+  });
+
+/** The Page was changed after Claude read it: a quiet line over the message box, and nothing to do. */
+export const SourceChanged = meta.story({
+  beforeEach: doneFromAPage,
+  play: async ({ canvas }) => {
+    await canvas.findByRole("log", { name: "Transcript" });
+    await sayItChanged(canvas);
+    const line = canvas.getByText(/Claude gets the changes/);
+    await expect(line).toHaveTextContent(
+      "Keep the counts while a chat runs changed. Claude gets the changes with your next message.",
+    );
+    await expect(within(line).getByRole("link")).toHaveAttribute("href", `/pages/${plan.id}`);
+    await expect(canvas.getByRole("textbox", { name: "Message" })).toBeEnabled();
+  },
+});
+
+export const SourceChangedOnAPhone = meta.story({
+  ...SourceChanged.input,
+  globals: phone,
+});
+
+/** The message brought what was changed: it says so under its words, and the line is gone. */
+export const SourceChangesSent = meta.story({
+  beforeEach: doneFromAPage,
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    await sayItChanged(canvas);
+    tell(
+      sampleDoneChat.session,
+      {
+        type: "user-message",
+        text: "Go on with the next part.",
+        sourceChanged: { pageId: plan.id, title: plan.title },
+      },
+      { session: sampleDoneChat.session },
+    );
+    const brought = await within(transcript).findByText("What changed in");
+    await expect(within(brought.parentElement!).getByRole("link")).toHaveAttribute(
+      "href",
+      `/pages/${plan.id}`,
+    );
+    await waitFor(() => expect(canvas.queryByText(/Claude gets the changes/)).toBeNull());
   },
 });
 

@@ -507,6 +507,9 @@ export function createRouter({
           ...(input.title ? { title: input.title } : {}),
         }),
       ),
+      setResult: base.workspace.setResult.handler(({ input }) =>
+        workspaces.setResult(input.workspaceId, input.text),
+      ),
       close: base.workspace.close.handler(({ input }) =>
         workspaces.close(input.workspaceId, input.discard ? { discard: true } : {}),
       ),

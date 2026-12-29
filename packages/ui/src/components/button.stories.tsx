@@ -1,4 +1,12 @@
-import { Columns2, Files, GitBranch, Plus, Search as SearchIcon, Trash2 } from "lucide-react";
+import {
+  ChevronRight,
+  Columns2,
+  Files,
+  GitBranch,
+  Plus,
+  Search as SearchIcon,
+  Trash2,
+} from "lucide-react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
@@ -145,6 +153,21 @@ export const Section = meta.story({
     );
     await userEvent.click(canvas.getByRole("button", { name: "Changes" }));
     await expect(args.onClick).toHaveBeenCalledOnce();
+  },
+});
+
+/** When a Workspace landed, on its line in a Page: it folds open under it. */
+export const Fold = meta.story({
+  args: {
+    variant: "fold",
+    size: "sm",
+    "aria-expanded": false,
+    children: (
+      <>
+        Landed yesterday, #12
+        <ChevronRight />
+      </>
+    ),
   },
 });
 

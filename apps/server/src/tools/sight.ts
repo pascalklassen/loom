@@ -5,6 +5,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  commitTitle,
   deletedName,
   directlyIn,
   insideOf,
@@ -81,8 +82,14 @@ const stateWords: Record<WorkspaceState, string> = {
   closed: "closed without landing",
   failed: "couldn't be made",
 };
-export const howItIsDoing = ({ state, landing }: Workspace): string =>
-  landing ? `landed on ${dayAt(landing.at)}` : stateWords[state];
+/** Of one that landed with what it changed, its Result, or else the commit's title. */
+export function howItIsDoing({ title, state, landing, result }: Workspace): string {
+  if (!landing) return stateWords[state];
+  const day = `landed on ${dayAt(landing.at)}`;
+  return result?.state === "written"
+    ? `${day}. ${result.text.replaceAll(/\s+/g, " ")}`
+    : `${day} as “${oneLine(commitTitle({ title, landing }))}”`;
+}
 
 interface NamedPlace {
   id: string;
@@ -426,6 +433,6 @@ export class Sight {
   }
 }
 
-/** A Workspace as the chats that see it get it. Its Result joins its state here (#86). */
+/** A Workspace as the chats that see it get it. */
 const inOneLine = (workspace: Workspace): string =>
   `- ${linkTo({ kind: "workspace", id: workspace.id }, workspace.title)}: ${howItIsDoing(workspace)}`;

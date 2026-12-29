@@ -20,6 +20,8 @@
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
 //   draft …     a commit message for the diff that follows: "Change <its files>"
+//   sum …       a Result for the diff that follows: "It changed <its files>."; of a
+//               change to fail.txt it fails, and of one to hang.txt it never comes
 //   anything else is echoed: "You said: <message>"
 //
 // Context mentions (`@path` lines, which a composer's chips put first) are
@@ -206,6 +208,12 @@ export function fakeTurn(message: string): FakeStep[] {
       return [{ kind: "fail", error: fakeFailure }];
     case "draft":
       return [{ kind: "say", text: `Change ${listed(diffFiles(message))}` }];
+    case "sum": {
+      const files = diffFiles(message);
+      if (files.includes("fail.txt")) return [{ kind: "fail", error: fakeFailure }];
+      if (files.includes("hang.txt")) return [{ kind: "stream-until-stopped" }];
+      return [{ kind: "say", text: `It changed ${listed(files)}.` }];
+    }
     default:
       return [{ kind: "say", text: `You said: ${message}` }];
   }

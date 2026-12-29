@@ -2,7 +2,7 @@
 
 import { Button } from "@loom/ui/components/button";
 import { Sparkles } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useFocusBack } from "../use-focus-back.ts";
 
 /** A short bar has room for its icon only. */
 export function AskClaudeToggle({
@@ -15,15 +15,7 @@ export function AskClaudeToggle({
   ask: () => void;
   close: () => void;
 }) {
-  const button = useRef<HTMLButtonElement>(null);
-  // The chat that closes takes the focus with it: it comes back to where it opened.
-  const showed = useRef(shown);
-  useEffect(() => {
-    if (showed.current && !shown && document.activeElement === document.body) {
-      button.current?.focus();
-    }
-    showed.current = shown;
-  }, [shown]);
+  const button = useFocusBack<HTMLButtonElement>(shown);
   return (
     <Button
       ref={button}

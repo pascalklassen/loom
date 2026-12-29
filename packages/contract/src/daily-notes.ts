@@ -11,8 +11,8 @@ import { projectId } from "./project.ts";
 export const dailyNotes = z.object({
   /**
    * The Database that keeps them, which may be in the Trash. Null until the person has
-   * picked its Project or one was made from Loom's own Template, and again once it is
-   * deleted for good.
+   * picked its Project or one was made from Loom's own Template, again once it is deleted
+   * for good, and while it is in a Template or a Workspace.
    */
   databaseId: pageId.nullable(),
   /** Today's, as soon as there is one. Today is the day where Loom runs (`system.today`). */
@@ -27,7 +27,7 @@ export const dailyNotesContract = defineContract({
   ),
   /**
    * Makes the Database for them in a Project, and answers with it. One that is there
-   * already stays, wherever it is; one in the Trash is no longer the one that keeps them.
+   * already stays, in whatever Project; one in the Trash no longer keeps them.
    */
   keepIn: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ projectId }))

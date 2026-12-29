@@ -1,10 +1,12 @@
 // What a Quick note needs of the daily notes, which nothing asks for over the wire yet:
 // the note of any day, and a paragraph at its end. The rest is in daily-notes-wire.test.ts.
 
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { insideOf } from "@loom/contract";
+import { newSetup } from "@loom/databases";
 import { readPage } from "@loom/pages";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Clock } from "../clock.ts";
@@ -112,4 +114,18 @@ test("a Template for every new row is what a day's note starts from, and is itse
   // Another row that starts from it has no day, as today's is taken.
   const row = pages.create({ ...insideOf(database), title: "Another" }, person);
   expect(valuesOf(stores.db, row.id)).toEqual({});
+});
+
+test("a Template for every new row that is a Database is no start for a day's note, which has a text", () => {
+  const database = notes.keepIn("home", person);
+  const place = { ...insideOf(database), title: "Meals", template: true };
+  const template = pages.create({ ...place, setup: newSetup([], randomUUID) }, person);
+  const setting = { type: "setup", of: "database", id: database.id } as const;
+  pages.together(person, ({ setUp }) =>
+    setUp(database.id, { ...setting, field: "everyTemplate", to: template.id }),
+  );
+  const note = notes.openToday(person)!;
+  expect(note.database).toBe(false);
+  expect(notes.addTo("2026-12-29", paragraph("21:40 Rain"), person)!.id).toBe(note.id);
+  expect(wordsOf(note.id)).toContain("21:40 Rain");
 });

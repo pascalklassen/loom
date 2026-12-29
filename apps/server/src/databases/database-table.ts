@@ -7,6 +7,7 @@ import {
   pageTitle,
   type DatabaseSetup,
   type Option,
+  type Page,
   type Property,
   type PropertyKind,
   type PropertyType,
@@ -379,20 +380,30 @@ export function pagesHeld(db: Reader, pageId: string): string[] {
   return [...new Set(lists.flatMap(({ value }) => listIn(JSON.parse(value) as StoredValue)))];
 }
 
-/** Whether Pages can be linked to by a Property: they are there, and in the Database it is limited to. */
+/**
+ * Whether a row can link to Pages by a Property: they are there, in the Database it is
+ * limited to, and in no Template but the one the row is in or is itself.
+ */
 export function linkTrouble(
   db: Reader,
   { linksTo }: Pick<Property, "linksTo">,
   pageIds: readonly string[],
+  { template: own }: Pick<Page, "template">,
 ): PageError | null {
   for (const id of pageIds) {
-    const page = db.get<{ parent_id: string | null }>(
-      `SELECT parent_id FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
+    const page = db.get<{ parent_id: string | null; template: string | null }>(
+      `SELECT parent_id, template FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
       id,
     );
     if (!page) return new PageError("not-found", "One of these Pages isn't there any more.");
     if (linksTo !== undefined && page.parent_id !== linksTo) {
       return new PageError("invalid", "This Property links only to the rows of one Database.");
+    }
+    if (page.template !== null && page.template !== own) {
+      return new PageError(
+        "invalid",
+        "This Page is in a Template. Only what is in the same one can link to it.",
+      );
     }
   }
   return null;

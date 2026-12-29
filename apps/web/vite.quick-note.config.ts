@@ -2,6 +2,19 @@
 // itself, after the web app and into the same folder, so that it shares no part with that:
 // one script and one style sheet, which hold nothing the page doesn't need. In dev, Vite
 // serves it with the rest (vite.config.ts), and nothing is kept.
+//
+// If this page is ever dropped, its worker's address must not go with it: a phone that gets
+// a 404 for /quick-note/sw.js keeps the last page for good. Then a worker stays there (and in
+// apps/server/src/web.ts) that takes over at once, empties its cache and goes:
+//
+//   self.addEventListener("install", () => self.skipWaiting());
+//   self.addEventListener("activate", (event) => event.waitUntil((async () => {
+//     for (const name of await caches.keys())
+//       if (name.startsWith("loom-quick-note-")) await caches.delete(name);
+//     await self.registration.unregister();
+//   })()));
+//
+// What waits on the phone isn't in that cache: Loom itself sends it (WaitingInLoom).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

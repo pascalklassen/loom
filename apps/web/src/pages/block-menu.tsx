@@ -26,6 +26,7 @@ import {
   Ruler,
   Trash2,
   Type,
+  type LucideIcon,
 } from "lucide-react";
 import { use, type ReactNode } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
@@ -106,11 +107,11 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
   );
 }
 
-const tableItems: { change: TableChange; name: string; sign: ReactNode }[] = [
-  { change: "add-row", name: "Add a row below", sign: <Plus /> },
-  { change: "add-column", name: "Add a column after", sign: <Plus /> },
-  { change: "remove-row", name: "Remove this row", sign: <Minus /> },
-  { change: "remove-column", name: "Remove this column", sign: <Minus /> },
+export const tableItems: { change: TableChange; name: string; sign: LucideIcon }[] = [
+  { change: "add-row", name: "Add a row below", sign: Plus },
+  { change: "add-column", name: "Add a column after", sign: Plus },
+  { change: "remove-row", name: "Remove this row", sign: Minus },
+  { change: "remove-column", name: "Remove this column", sign: Minus },
 ];
 
 /** They are about the cell the caret is in, which is marked while the menu is open. */
@@ -118,13 +119,13 @@ function TableItems({ editor: { state, view }, table }: { editor: Editor; table:
   const cell = cellIn(state, table);
   return (
     <>
-      {tableItems.map(({ change, name, sign }) => (
+      {tableItems.map(({ change, name, sign: Sign }) => (
         <DropdownMenuItem
           key={change}
           disabled={cell === null}
           onSelect={() => act(view, (tr) => changeTable(tr, table, cell!, change))}
         >
-          {sign}
+          <Sign />
           {cell === null ? <Withheld why="Click into a cell first.">{name}</Withheld> : name}
         </DropdownMenuItem>
       ))}
@@ -133,7 +134,11 @@ function TableItems({ editor: { state, view }, table }: { editor: Editor; table:
   );
 }
 
-const widthNames: Record<PictureWidth, string> = { small: "Small", medium: "Medium", full: "Full" };
+export const widthNames: Record<PictureWidth, string> = {
+  small: "Small",
+  medium: "Medium",
+  full: "Full",
+};
 
 /** What can be done to a picture or a file by itself. */
 function AttachmentItems({

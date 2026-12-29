@@ -496,6 +496,90 @@ export const MenuOnAPhone = meta.story({
   },
 });
 
+const besideThePicture = docOf(
+  line("Along the fence:"),
+  picture(2, "beans.jpg"),
+  line("Done by August."),
+);
+/** Marks the block under this line, and opens "⠿" on it. */
+async function panelBelow(canvas: Canvas, user: User, words: string) {
+  caretIn(await canvas.findByText(words), 5);
+  await user.keyboard("{Escape}{ArrowDown}");
+  return openPanel(canvas, user, "This block");
+}
+
+/** On a phone "⠿" has the same about a picture that is marked. */
+export const APicturesPanel = meta.story({
+  ...pageWith(besideThePicture),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await pictures(canvas, 1);
+    const panel = await panelBelow(canvas, userEvent, "Along the fence:");
+    const download = panel.getByRole("link", { name: "Download" });
+    await expect(download).toHaveAttribute("download", "beans.jpg");
+    const buttons = panel.getAllByRole("button");
+    await expect(buttons.map(({ textContent }) => textContent)).toEqual([
+      "Width",
+      "Add a caption",
+      "Move up",
+      "Move down",
+      "Duplicate",
+      "Delete",
+    ]);
+    for (const row of [download, ...buttons]) {
+      await expect(row.getBoundingClientRect().height).toBe(48);
+    }
+  },
+});
+
+/** The widths stay open there, and the caption takes the panel's place. */
+export const ChangedInThePanel = meta.story({
+  ...pageWith(besideThePicture),
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const panel = await panelBelow(canvas, userEvent, "Along the fence:");
+    const width = (name: string) => panel.getByRole("button", { name });
+    await userEvent.click(width("Width"));
+    await expect(width("Full")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(width("Small"));
+    await expect(width("Small")).toHaveAttribute("aria-pressed", "true");
+    await becomes(
+      loaded,
+      "Along the fence:",
+      "picture beans.jpg 1600×1200 small",
+      "Done by August.",
+    );
+    await userEvent.click(width("Back"));
+    await userEvent.click(panel.getByRole("button", { name: "Add a caption" }));
+    const field = await canvas.findByRole("textbox", { name: "Caption" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(canvas.queryByRole("group", { name: "This block" })).toBeNull();
+    await userEvent.keyboard("Runner beans{Enter}");
+    await becomes(
+      loaded,
+      "Along the fence:",
+      "picture beans.jpg 1600×1200 small: Runner beans",
+      "Done by August.",
+    );
+    await expect(await textOf(canvas)).toHaveFocus();
+  },
+});
+
+/** A PDF's panel: it is opened or downloaded, and moved as any block is. */
+export const AFilesPanel = meta.story({
+  ...pageWith(docOf(line("The order:"), file(1, "Seed order 2027.pdf", 48_200))),
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const panel = await panelBelow(canvas, userEvent, "The order:");
+    await expect(panel.getByRole("link", { name: "Open" })).toHaveAttribute("target", "_blank");
+    await expect(panel.getByRole("link", { name: "Download" })).toBeVisible();
+    await expect(panel.queryByRole("button", { name: "Width" })).toBeNull();
+    await userEvent.click(panel.getByRole("button", { name: "Move up" }));
+    await becomes(loaded, "file Seed order 2027.pdf", "The order:");
+    await expect(panel.getByRole("link", { name: "Open" })).toBeVisible();
+  },
+});
+
 /** The menu's widths, and the caption it leads to. */
 export const ChangedInTheMenu = meta.story({
   ...pageWith(docOf(line("Along the fence:"), picture(2, "beans.jpg"), line("Done by August."))),
@@ -580,6 +664,50 @@ export const Picked = meta.story({
     // By `printf 'beans, peas, chard' | sha256sum`.
     await expect(id).toMatch(/^[0-9a-f]{64}$/);
     await expect(await arrived.get(id)!.text()).toBe("beans, peas, chard");
+  },
+});
+
+/** Opens a panel of the phone's bar. */
+async function openPanel(canvas: Canvas, user: User, name: string) {
+  await user.click(await canvas.findByRole("button", { name }));
+  return within(await canvas.findByRole("group", { name }));
+}
+
+/** On a phone the bar over the keyboard has a button for them, and "+" lists both by themselves. */
+export const PickedOnAPhone = meta.story({
+  ...pageWith(bare),
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    const words = "The gate needs a new hinge.";
+    caretIn(await within(text).findByText(words), words.length);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a photo or a file" }));
+    // The keyboard is there again once the phone's own window is shut.
+    await expect(text).toHaveFocus();
+    await choose(text, [await screenshot("hinge.png"), small("plan.pdf", "%PDF")]);
+    await becomes(loaded, words, "picture hinge.png 320×200 full", "file plan.pdf", "");
+    await userEvent.keyboard("Both from March.");
+    const panel = await openPanel(canvas, userEvent, "Add a block");
+    await userEvent.click(panel.getByRole("button", { name: "File" }));
+    await expect(canvas.queryByRole("group", { name: "Add a block" })).toBeNull();
+    // Nothing picked, nothing is there.
+    await becomes(
+      loaded,
+      words,
+      "picture hinge.png 320×200 full",
+      "file plan.pdf",
+      "Both from March.",
+    );
+    await choose(text, [small("seeds.csv")]);
+    await becomes(
+      loaded,
+      words,
+      "picture hinge.png 320×200 full",
+      "file plan.pdf",
+      "Both from March.",
+      "file seeds.csv",
+      "",
+    );
   },
 });
 

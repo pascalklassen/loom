@@ -1,7 +1,7 @@
-import type { Node } from "@tiptap/pm/model";
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
 import {
   caretIn,
+  outline,
   serverOf,
   textOf,
   titleOf,
@@ -44,42 +44,6 @@ const beds = docOf(
   divider,
   checklist(["Order seeds", false], ["Mend the fence", true]),
 );
-
-// ---------------------------------------------------------------- reading a Page
-
-/** A Page's text as an outline: a line for each line, with the sign of its kind before it. */
-function outline(doc: Node): string {
-  const lines: string[] = [];
-  const add = (node: Node, sign: string, indent: string) => {
-    if (node.isTextblock) {
-      const own = node.type.name === "heading" ? `${"#".repeat(node.attrs["level"])} ` : "";
-      lines.push(`${indent}${sign}${own}${node.textContent}`.trimEnd());
-      return;
-    }
-    if (node.isLeaf) {
-      lines.push(`${indent}---`);
-      return;
-    }
-    // Nobody sees such a list, so none may be left.
-    if (node.childCount === 0) lines.push(`${indent}(an empty ${node.type.name})`);
-    node.forEach((child, _offset, index) => {
-      switch (node.type.name) {
-        case "bulletList":
-          return add(child, "- ", indent);
-        case "orderedList":
-          return add(child, `${index + 1}. `, indent);
-        case "taskList":
-          return add(child, child.attrs["checked"] ? "[x] " : "[ ] ", indent);
-        case "blockquote":
-          return add(child, "> ", indent);
-        default:
-          return add(child, index === 0 ? sign : "", index === 0 ? indent : `${indent}  `);
-      }
-    });
-  };
-  doc.forEach((node) => add(node, "", ""));
-  return lines.join("\n");
-}
 
 /** Resolves once the server has the text like this. */
 const becomes = (loaded: Loaded, expected: string[]) =>
@@ -349,6 +313,9 @@ export const TheListWithLittleRoom = meta.story({
       await takenShows();
       return shown.top - (await words(canvas, `${start} /`)).getBoundingClientRect().top;
     };
+    // Near the top there is more room under the line, though the bar takes some of it.
+    await words(canvas, "Row A");
+    main.scrollTop = 120;
     await expect(await fits("Row A")).toBeGreaterThan(0);
     await userEvent.keyboard("{Escape}");
     await expect(await fits("Row I")).toBeLessThan(0);

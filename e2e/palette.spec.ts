@@ -46,10 +46,7 @@ async function openPalette(page: Page) {
   await expect(palette(page)).toBeVisible();
 }
 
-test("every place in the palette opens that place, and survives a reload", async ({
-  window,
-  repo,
-}) => {
+test("every place in Search opens that place, and survives a reload", async ({ window, repo }) => {
   await ready(window);
   await addProject(window, await repo("sample-repo"));
   await startChat(window, "sample-repo", "Say hello");
@@ -106,7 +103,7 @@ test("chips are spelled for the platform, and shortcuts work anywhere", async ({
   await expect(window.locator("html")).toHaveClass(/\bdark\b/);
 });
 
-test("the palette finds the checkout's files and runs workbench commands; Relay's keys dock", async ({
+test("Search finds the checkout's files and runs Code's commands, and shortcuts dock its tabs", async ({
   window,
   repo,
 }) => {

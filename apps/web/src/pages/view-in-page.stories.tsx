@@ -508,6 +508,21 @@ export const RowDraggedInAPage = meta.story({
   },
 });
 
+/** It shows in this View, and the keys go on at its name. */
+export const ANewProperty = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a Property" }));
+    const panel = within(await screen.findByRole("dialog"));
+    await userEvent.type(await panel.findByRole("textbox", { name: "Name" }), "Tools");
+    await userEvent.click(panel.getByRole("button", { name: "Text" }));
+    const name = await canvas.findByRole("button", { name: "Tools" });
+    await waitFor(() => expect(name).toHaveFocus());
+    await waitFor(() => expect(viewsNow(loaded)[0]!.shown).toHaveLength(4));
+  },
+});
+
 const inAnItem = {
   type: "bulletList",
   content: [

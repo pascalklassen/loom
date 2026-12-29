@@ -73,7 +73,7 @@ A picture or another file in a Page's body or in a message of a chat. Loom keeps
 _Avoid_: file (that is one in a repository), upload, media
 
 **Link**:
-A place in a Page's body that leads to another Page, a Workspace, a Chat or a file, or to some lines of one, and always shows its current name. A file is meant as it is today, not as it was when it was linked.
+A place in a Page's body that leads to another Page, a Workspace, a Chat or a file, or to some lines of one, and always shows its current name. A file is meant as it is today, not as it was when it was linked: the Link follows one that is moved.
 _Avoid_: reference, link (for a website: that is a web link)
 
 **Mention**:

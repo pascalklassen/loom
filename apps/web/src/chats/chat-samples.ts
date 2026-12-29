@@ -1031,7 +1031,7 @@ const rowsTurn = "7e000000-0000-4000-8000-000000000002";
 /** Chats in which Claude makes and changes rows of a Database. */
 export const chatsChangingRows = {
   making: sampleChat(
-    "c0000000-0000-4000-8000-000000000031",
+    "c0000000-0000-4000-8000-000000000041",
     "What is there to do in the garden?",
     [
       ...asked("Make a list of what there is to do in the garden."),
@@ -1052,7 +1052,7 @@ export const chatsChangingRows = {
     working,
   ),
   oneRow: sampleChat(
-    "c0000000-0000-4000-8000-000000000032",
+    "c0000000-0000-4000-8000-000000000042",
     "The fence is broken",
     [
       ...asked("The fence is broken. Note that for tomorrow.", rowsTurn),
@@ -1064,7 +1064,7 @@ export const chatsChangingRows = {
     today,
   ),
   manyRows: sampleChat(
-    "c0000000-0000-4000-8000-000000000033",
+    "c0000000-0000-4000-8000-000000000043",
     "What is there to do in the garden?",
     [
       ...asked("Make a list of what there is to do in the garden.", rowsTurn),

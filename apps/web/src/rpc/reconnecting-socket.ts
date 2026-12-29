@@ -31,24 +31,40 @@ export class ReconnectingSocket extends EventTarget {
     this.#socket?.close();
   }
 
+  /** Gives up on the current socket. A dead network never delivers its goodbye, so nothing waits for it. */
+  drop(): void {
+    const socket = this.#socket;
+    socket?.close();
+    if (socket) this.#lost(new CloseEvent("close"));
+  }
+
   #connect(): void {
     const socket = new WebSocket(this.#url);
     socket.binaryType = "arraybuffer";
     this.#socket = socket;
+    // One given up may still say something.
+    const isCurrent = () => this.#socket === socket;
     socket.addEventListener("open", () => {
+      if (!isCurrent()) return;
       this.#failures = 0;
       this.dispatchEvent(new Event("open"));
     });
     socket.addEventListener("message", (event) => {
+      if (!isCurrent()) return;
       this.dispatchEvent(new MessageEvent("message", { data: event.data }));
     });
     socket.addEventListener("close", (event) => {
-      this.#socket = null;
-      this.dispatchEvent(new CloseEvent("close", { code: event.code, reason: event.reason }));
-      if (this.#closed) return;
-      const delay = Math.min(250 * 2 ** this.#failures, 5000);
-      this.#failures += 1;
-      setTimeout(() => this.#connect(), delay);
+      if (isCurrent())
+        this.#lost(new CloseEvent("close", { code: event.code, reason: event.reason }));
     });
+  }
+
+  #lost(event: CloseEvent): void {
+    this.#socket = null;
+    this.dispatchEvent(event);
+    if (this.#closed) return;
+    const delay = Math.min(250 * 2 ** this.#failures, 5000);
+    this.#failures += 1;
+    setTimeout(() => this.#connect(), delay);
   }
 }

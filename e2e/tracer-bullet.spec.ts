@@ -98,6 +98,46 @@ test("a lost connection shows after three seconds, and goes when it is back", as
   await expect(lost).toBeHidden({ timeout: 10_000 });
 });
 
+test("a connection that goes silent without closing is noticed within half a minute", async ({
+  window,
+}) => {
+  test.setTimeout(90_000);
+  await sidebar(window);
+  // As on a network that drops what is sent: nothing arrives any more, and nobody says so.
+  let reachable = true;
+  let opened = 0;
+  await window.routeWebSocket(/\/ws$/, async (socket) => {
+    if (!reachable) return socket.close();
+    opened += 1;
+    const server = socket.connectToServer();
+    socket.onMessage((message) => reachable && server.send(message));
+    server.onMessage((message) => reachable && socket.send(message));
+  });
+  await window.reload();
+  await sidebar(window);
+  const lost = window.getByText(lostWords);
+  reachable = false;
+  await expect(lost).toBeVisible({ timeout: 35_000 });
+  const before = opened;
+  reachable = true;
+  await expect(lost).toBeHidden({ timeout: 10_000 });
+  expect(opened).toBe(before + 1);
+});
+
+test("a browser that goes offline says so at once", async ({ app, window }) => {
+  await sidebar(window);
+  const { browser, tab } = await openBrowserTab(app);
+  try {
+    await sidebar(tab);
+    await tab.context().setOffline(true);
+    await expect(tab.getByText(lostWords)).toBeVisible();
+    await tab.context().setOffline(false);
+    await expect(tab.getByText(lostWords)).toBeHidden({ timeout: 10_000 });
+  } finally {
+    await browser.close();
+  }
+});
+
 test("Open in browser signs a browser in to the same Loom, once", async ({ app, window }) => {
   await sidebar(window);
   // Stand in for the default browser: record the URL main hands to the OS.

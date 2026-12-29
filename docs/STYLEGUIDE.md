@@ -348,7 +348,8 @@ message box, in `text-chat` (15 px at 1.6).
   a page, a Workspace's open bar. A paste, a pick from the list and a new line are each a
   step of their own to take back.
 - New Workspace has the same box for its first message. There `Enter` starts a line and
-  `Ctrl+Enter` creates.
+  `Ctrl+Enter` creates. Opened from a Page it is all filled in and Create has the focus,
+  so `Enter` alone starts it.
 - Where a mentioned Page is another Project's, a quiet line under the words says
   "Claude can read and change this Page and everything in it".
 - A sent message shows its Pages in the sentence, and under it in quiet lines
@@ -368,6 +369,8 @@ message box, in `text-chat` (15 px at 1.6).
 `apps/web/src/workspaces/workspace-page.tsx`: its chat, with its own title and
 status on top. Its further chats are pages of their own, without the bar.
 
+- Started from a Page, it has that beside its title as a chip (`PageChip`), which opens
+  it and says when it was deleted. On a phone the chip has a line of its own.
 - What it changed so far is a bar on its message box (`ChangeBar`), in the
   sidebar's tone: the files with their counts, the Check, and Land. It opens
   upwards, to the files or to what the Check printed. A Check that failed opens
@@ -488,6 +491,11 @@ no Save button and nothing that says "saved".
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".
+- Its top bar starts a Workspace from it, or opens the one that is open
+  (`useStartWorkspace`): outlined, an icon only on a narrow bar, and in "…" on a phone.
+- The Workspaces started from it stand under the title and a row's Properties
+  (`PageWorkspaces`), a row for each as in a Project's lists: the newest first, three
+  until "Show more". They are Loom's words, so nobody writes in them.
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload, below
   what wasn't sent, with its Copy.

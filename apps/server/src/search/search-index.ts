@@ -33,7 +33,7 @@ interface TranscriptRow {
   event: string;
 }
 
-/** What Claude said and thought, and the person's messages; and what ends a turn. */
+/** The messages, the person's and Claude's, whose thinking is left out below; and what ends a turn. */
 const spoken = "'user-message', 'text', 'text-delta', 'turn-ended', 'ended'";
 
 /**

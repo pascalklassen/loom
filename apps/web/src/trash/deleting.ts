@@ -19,7 +19,7 @@ import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { trashQuery } from "./trash-query.ts";
-import { backWords, entryTitle, pagesInIt } from "./trash-words.ts";
+import { backWords, entryTitle, pagesInside } from "./trash-words.ts";
 
 /** Deletes a Page with all in it, at once; a line says so and offers Undo. */
 export async function deletePage(queryClient: QueryClient, page: Page): Promise<void> {
@@ -35,7 +35,7 @@ export async function deletePage(queryClient: QueryClient, page: Page): Promise<
     toast.error(`Couldn't delete “${pageTitle(page)}”: ${(error as Error).message}`);
     return;
   }
-  const inside = pagesInIt(entry);
+  const inside = pagesInside(entry.pages.length - 1);
   toast(`Deleted “${pageTitle(page)}”`, {
     description: `It's in the Trash${inside && `, with ${inside}`}.`,
     action: { label: "Undo", onClick: () => void restoreAndSay(queryClient, id) },

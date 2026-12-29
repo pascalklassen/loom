@@ -1,6 +1,7 @@
 // The Trash in words: what went along, who deleted it, where something is back.
 
 import {
+  counted,
   hasRepository,
   pageTitle,
   type PageAuthor,
@@ -12,8 +13,6 @@ import { thingOf } from "../shell/things.tsx";
 import { step, type Known } from "../shell/trail.ts";
 
 const listed = new Intl.ListFormat("en-GB");
-
-const counted = (many: number, one: string) => `${many} ${one}${many === 1 ? "" : "s"}`;
 
 /** "5 Pages, 2 chats and 1 Workspace": what is there; empty when nothing is. */
 function amounts(things: { pages: number; chats?: number; workspaces?: number }): string {
@@ -42,11 +41,9 @@ export function wentAlong(entry: TrashEntry, known: Known): string {
     : projectHolds(entry.id, entry.pages.length, known);
 }
 
-/** "the 5 Pages in it", which went with a Page; empty when none did. */
-export function pagesInIt({ pages }: TrashEntry): string {
-  const inside = pages.length - 1;
-  return inside > 1 ? `the ${counted(inside, "Page")} in it` : inside === 1 ? "the Page in it" : "";
-}
+/** "the 5 Pages inside it", which went with a Page; empty when none did. */
+export const pagesInside = (count: number): string =>
+  count > 1 ? `the ${counted(count, "Page")} inside it` : count === 1 ? "the Page inside it" : "";
 
 export const entryTitle = (entry: TrashEntry): string =>
   entry.kind === "page" ? pageTitle(entry.pages[0]!) : entry.project.name;
@@ -73,7 +70,7 @@ const inBackups = "Backups keep it for up to 12 months.";
 /** What deleting one of them for good takes along, and what it leaves. */
 export function forGoodWords(entry: TrashEntry, trash: readonly TrashEntry[], known: Known) {
   if (entry.kind === "page") {
-    const inside = pagesInIt(entry);
+    const inside = pagesInside(entry.pages.length - 1);
     return `${inside ? `This also deletes ${inside}, with all history.` : "This also deletes its history."} ${inBackups}`;
   }
   // Those deleted before it have an entry of their own, and go with it all the same.

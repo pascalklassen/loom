@@ -20,6 +20,7 @@ import { usePageTitle } from "../pages/page-link.tsx";
 import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { pageLink } from "../shell/links.ts";
+import { pagesInside } from "../trash/trash-words.ts";
 import { FoldRow } from "./fold-row.tsx";
 import { useFold } from "./folds.ts";
 import type { ChangedPage } from "./transcript.ts";
@@ -130,7 +131,7 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
     case "deleted":
       return (
         <p className={quiet}>
-          Went into the Trash{change.along > 0 && `, with ${insideOf(change.along)}`}.
+          Went into the Trash{change.along > 0 && `, with ${pagesInside(change.along)}`}.
         </p>
       );
     case "created":
@@ -162,9 +163,6 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
       );
   }
 }
-
-const insideOf = (count: number) =>
-  count === 1 ? "the Page inside it" : `the ${count} Pages inside it`;
 
 /** The words of a change, on a sheet of their own. It scrolls by itself, so the keyboard has to reach it. */
 function Said({ label, children }: { label: string; children: ReactNode }) {

@@ -2,7 +2,7 @@
 // commands below (https://github.com/pascalklassen/loom/issues/40). Before
 // anything is typed it lists what was opened last, so Mod+K, Enter goes back.
 
-import { marksIn, searchWords, type SearchResult } from "@loom/contract";
+import { directlyIn, marksIn, searchWords, type SearchResult } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   Command,
@@ -148,12 +148,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
             title: `New Page “${text}”`,
             where: project.name,
             said: true,
-            run: () =>
-              void newPage(
-                router,
-                { projectId: project.id, workspaceId: null, parentId: null },
-                text,
-              ),
+            run: () => void newPage(router, directlyIn(project.id), text),
           },
         ]
       : [];

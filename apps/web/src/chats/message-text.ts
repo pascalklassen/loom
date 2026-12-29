@@ -1,8 +1,10 @@
-// The words of a Transcript's row as it is drawn, for finding in a chat: most of a
-// long chat isn't on the page. Like Search, it covers what the person and Claude
-// wrote, questions and plans included, not the other tool calls and what they printed.
+// What a Transcript's row says, without drawing it: most of a long chat isn't on the
+// page. Find and Search both cover the messages, the person's and Claude's. Find in a
+// chat (`wordsOfRow`) covers what else Claude says as it is drawn: its thinking,
+// questions and plans. Search (`indexedText`) knows only what the server indexes, the
+// messages alone. Neither covers the other tool calls and what they printed.
 
-import { foldText, type AnsweringClient, type FoldedText } from "@loom/contract";
+import { foldText, plainText, type AnsweringClient, type FoldedText } from "@loom/contract";
 import { isValidElement, type ReactNode } from "react";
 import markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -12,7 +14,7 @@ import type { TranscriptRow } from "./transcript.ts";
 /** A row is replaced when it changes, so its words are worked out once. */
 const known = new WeakMap<TranscriptRow, FoldedText>();
 
-/** The row's words, or null for one that has none of the person's or Claude's. */
+/** The row's words as they are drawn, or null for one that has none of the person's or Claude's. */
 export function wordsOfRow(row: TranscriptRow): FoldedText | null {
   const before = known.get(row);
   if (before) return before;
@@ -21,6 +23,15 @@ export function wordsOfRow(row: TranscriptRow): FoldedText | null {
   const words = foldText(text);
   known.set(row, words);
   return words;
+}
+
+/**
+ * The row's words as the server's index has them (apps/server/src/search/search-index.ts),
+ * so that a window finds the passage Search showed; empty for one it doesn't index.
+ */
+export function indexedText(row: TranscriptRow): string {
+  if (row.kind === "user") return row.text;
+  return row.kind === "text" && !row.thinking ? plainText(row.text) : "";
 }
 
 function textOf(row: TranscriptRow): string | null {

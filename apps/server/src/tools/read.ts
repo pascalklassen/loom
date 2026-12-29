@@ -1,6 +1,6 @@
 // Claude's Read: what one Page says, a long one in parts.
 
-import { pageAddressOf, pageTitle } from "@loom/contract";
+import { counted, pageAddressOf, pageTitle } from "@loom/contract";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -46,7 +46,9 @@ export function readTool({
         ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
         ...(parts.length > 1 ? [`Part ${part} of ${parts.length}.`] : []),
         ...(inside > 0
-          ? [`${inside === 1 ? "1 Page is" : `${inside} Pages are`} inside it: find lists them.`]
+          ? [
+              `${counted(inside, "Page")} ${inside === 1 ? "is" : "are"} inside it: find lists them.`,
+            ]
           : []),
       ];
       const title = `# ${titleIn(page)}\nIn ${places().of(page, seen)}`;

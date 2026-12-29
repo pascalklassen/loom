@@ -4,6 +4,7 @@
 // What a tool does is the server's (apps/server/src/tools).
 
 import { z } from "zod";
+import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 
 /** Loom's MCP server, as an agent knows it. */
 export const loomServerName = "loom";
@@ -19,8 +20,9 @@ const whole = z.int().max(1_000_000);
 /** How many Pages one call changes, all of them or none. */
 export const pagesAtOnce = 50;
 const markdown = z.string().max(500_000);
-const newTitle = z.string().max(1000);
-const icon = z.string().max(64);
+const newTitle = z.string().max(maxPageTitle);
+/** Not `pageIcon`: that it is one emoji is said by the tool, in words for an agent. */
+const icon = z.string().max(maxPageIcon);
 const insideOf = z
   .string()
   .max(500)

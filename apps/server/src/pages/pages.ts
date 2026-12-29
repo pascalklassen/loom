@@ -602,6 +602,7 @@ export class Pages {
   startFrom(pageId: string, templateId: string, by: ChangedBy): { changes: number[] } {
     return this.#change((change, _tx, make, made) => {
       const row = this.#row(pageId);
+      this.#refuseInTrash(row);
       const page = fromRow(row);
       const text = this.#docOf(row);
       if (row.database || !isEmpty(text)) {

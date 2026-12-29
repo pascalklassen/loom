@@ -291,6 +291,19 @@ test("a row made in a View on “this Page” has the Template's links as its ow
   expect(await holds(await madeIn(plan))).toMatchObject({ About: [plan.id] });
 });
 
+test("a Page in the Trash isn't filled from a Template", async () => {
+  const { client } = loom;
+  const visit = await create({ ...directly(), title: "Visit", template: true });
+  await write(visit, "What grows there");
+  const page = await create({ ...directly(), title: "The old orchard" });
+  await client.page.remove({ pageId: page.id });
+  await expect(client.page.startFrom({ pageId: page.id, template: visit.id })).rejects.toThrow(
+    "This Page is in the Trash. Restore it first.",
+  );
+  await client.trash.restore({ id: page.id });
+  expect(await saysOf(page)).toBe("");
+});
+
 test("only what is in a Template links to what is in it", async () => {
   const { client } = loom;
   const { tasks, bug } = await errands();

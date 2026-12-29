@@ -1487,7 +1487,7 @@ export const chatsChangingRows = {
     needsYou,
   ),
   makingViews: sampleChat(
-    "c0000000-0000-4000-8000-000000000046",
+    "c0000000-0000-4000-8000-000000000048",
     "What is there to do this week?",
     [
       ...asked("Show me what there is to do in the garden this week.", rowsTurn),

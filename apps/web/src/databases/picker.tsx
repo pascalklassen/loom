@@ -76,7 +76,7 @@ export function Picker<Id extends string | null>({
   );
 }
 
-/** One more of a list: "Add a condition", then of what. */
+/** One more of a list: "Add a condition", then of what. `data-add` marks it for the focus. */
 export function AddFrom({
   label,
   choices,
@@ -89,7 +89,7 @@ export function AddFrom({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="-ml-1.5 self-start touch:-ml-2.5">
+        <Button variant="ghost" size="sm" className="-ml-1.5 self-start touch:-ml-2.5" data-add="">
           <Plus />
           {label}
         </Button>

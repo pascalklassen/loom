@@ -102,7 +102,11 @@ export async function removeView(
     queryClient,
     {
       databaseId,
-      apply: (known) => withViews(known, (views) => views.filter(({ id }) => id !== view.id)),
+      // The others may have gone in another window meanwhile; then the server keeps this one.
+      apply: (known) =>
+        withViews(known, (views) =>
+          views.length === 1 ? [...views] : views.filter(({ id }) => id !== view.id),
+        ),
     },
     () => removing.mutate({ databaseId, viewId: view.id }),
     `delete ${view.name}`,

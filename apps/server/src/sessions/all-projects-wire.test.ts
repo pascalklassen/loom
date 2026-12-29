@@ -519,7 +519,13 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
         { database: list, change: [{ property: "Kind", type: "text" }] },
         { database: list, change: [{ property: "Kind", delete: true }] },
       ],
-      views: [{ database: list, views: [{ name: out }] }],
+      views: [
+        { database: list, views: [{ name: out }] },
+        {
+          database: list,
+          views: [{ name: "Far", filters: [{ property: "From", test: "is", value: out }] }],
+        },
+      ],
     },
   };
   const written = new Set([page.id]);

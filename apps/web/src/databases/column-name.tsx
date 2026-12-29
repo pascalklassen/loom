@@ -167,17 +167,12 @@ export function ColumnName({
   const items: (TreeMenuItem | MenuOfChoices)[] = [
     { label: "Edit", run: () => edit(button()!) },
     ...(isSortable(property)
-      ? [
-          {
-            label: "Sort",
-            separated: true,
-            choices: sortWays(property).map((label, index) => ({
-              label,
-              picked: sort !== undefined && sort.down === (index === 1),
-              run: () => change({ sorts: [{ property: id, down: index === 1 }] }),
-            })),
-          },
-        ]
+      ? sortWays(property).map((label, index) => ({
+          label,
+          separated: index === 0,
+          picked: sort !== undefined && sort.down === (index === 1),
+          run: () => change({ sorts: [{ property: id, down: index === 1 }] }),
+        }))
       : []),
     {
       label: "Move left",

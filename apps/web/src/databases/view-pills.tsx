@@ -10,11 +10,15 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { formatChord } from "../keyboard/chords.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { OtherName } from "./name-field.tsx";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import { addView, changeView, removeView } from "./view-changes.ts";
+
+const platform = detectPlatform();
 
 /** What is the Database's to say about the View that shows, not the View's own. */
 export interface ViewTabs {
@@ -83,13 +87,17 @@ export function useViewTabs({
 
   return {
     pills: (
-      <div ref={pills} className="contents">
+      <div ref={pills} className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1.5">
         <div role="tablist" aria-label="Views" onKeyDown={onKeyDown} className="contents">
           {views.map(({ id, name }) => (
             <span
               key={id}
               role="presentation"
-              className={cn("relative flex max-w-full", order.isDragged(id) && "opacity-50")}
+              className={cn(
+                // The last one keeps room for "+", which never goes on to a line alone.
+                "relative flex max-w-full last:mr-7.5 last:touch:mr-11.5",
+                order.isDragged(id) && "opacity-50",
+              )}
               {...order.target(id)}
             >
               <DropLine across edge={order.lineAt(id)} />
@@ -115,6 +123,7 @@ export function useViewTabs({
           size="icon-sm"
           aria-label="Add a View"
           title="Add a View"
+          className="-ml-7.5 touch:-ml-11.5"
           disabled={adding}
           onClick={() => {
             setAdding(true);
@@ -133,7 +142,7 @@ export function useViewTabs({
             key={renamed.id}
             open
             anchor={renaming.at}
-            title={renaming.isNew ? "New View" : "View"}
+            title={renaming.isNew ? "New View" : "Rename this View"}
             onClose={closeRenaming}
           >
             <OtherName
@@ -155,11 +164,13 @@ export function useViewTabs({
       },
       {
         label: "Move left",
+        keys: formatChord("Alt+ArrowLeft", platform),
         withheld: ids[0] === view.id ? "It is the first one." : null,
         run: () => step(-1),
       },
       {
         label: "Move right",
+        keys: formatChord("Alt+ArrowRight", platform),
         withheld: ids.at(-1) === view.id ? "It is the last one." : null,
         run: () => step(1),
       },

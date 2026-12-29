@@ -55,11 +55,15 @@ const cleared = new Set<string>();
 function nothingKept(pageId: string): void {
   if (!cleared.has(pageId)) for (const key of keptOf(pageId)) localStorage.removeItem(key);
   cleared.add(pageId);
-  useUnsent.setState({ waiting: new Set() });
 }
 
 /** The framework puts it on the story's context. */
 const routerOf = (context: object) => (context as { tanstackRouter: AnyRouter }).tanstackRouter;
+
+/** Before a story about what goes wrong with keeping: what the ones before it left is sent. */
+async function othersAreSent(): Promise<void> {
+  await waitFor(() => expect(useUnsent.getState().waiting.size).toBe(0), { timeout: 8000 });
+}
 
 const onThePage = writingOn(page, doc);
 const written = {
@@ -335,7 +339,7 @@ async function noteWhileTyping(
 /** On a phone too the note stays in sight, and what the person sees around the caret where it was. */
 export const NoRoomToKeepItOnAPhone = meta.story({
   ...noRoom,
-  beforeEach: [...noRoom.beforeEach, onALongerPage],
+  beforeEach: [othersAreSent, ...noRoom.beforeEach, onALongerPage],
   parameters: { ...written.parameters, viewport: keyboardUp },
   globals: phone,
   play: async ({ canvas, loaded, userEvent }) => {
@@ -356,6 +360,7 @@ async function throwAway(): Promise<void> {
 /** The browser threw away what was kept: it is kept again, and the person hears of it. */
 export const ThrownAwayByTheBrowser = meta.story({
   ...written,
+  beforeEach: [othersAreSent, ...written.beforeEach],
   play: async ({ canvas, loaded, userEvent }) => {
     await textOf(canvas);
     drop(loaded);
@@ -374,7 +379,7 @@ export const ThrownAwayByTheBrowser = meta.story({
 /** On a phone, while the person types on: the note stays in sight, and their line where it was. */
 export const ThrownAwayByTheBrowserOnAPhone = meta.story({
   ...written,
-  beforeEach: [...written.beforeEach, onALongerPage],
+  beforeEach: [othersAreSent, ...written.beforeEach, onALongerPage],
   parameters: { ...written.parameters, viewport: keyboardUp },
   globals: phone,
   play: async ({ canvas, loaded, userEvent }) => {

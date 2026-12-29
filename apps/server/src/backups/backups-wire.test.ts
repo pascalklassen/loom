@@ -162,6 +162,45 @@ test("a backup is made while Loom is written to, and holds what was written befo
   );
 });
 
+test("Loom answers while a big backup and its copy are checked", async () => {
+  const path = join(dataDir, "loom.db");
+  openDatabase({ path, migrations: loomMigrations() }).close();
+  const db = new DatabaseSync(path);
+  // Short rows in two indexes: SQLite takes a second for a check of these 30 MB.
+  db.exec(`
+    CREATE TABLE filler (id INTEGER PRIMARY KEY, a TEXT, b TEXT);
+    CREATE INDEX filler_a ON filler (a);
+    CREATE INDEX filler_b ON filler (b);
+    WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300000)
+      INSERT INTO filler SELECT i, hex(randomblob(8)), hex(randomblob(8)) FROM n;
+  `);
+  db.close();
+  const [, client] = await start(day(12, 1));
+  await expect.poll(async () => (await status(client)).madeAt, { timeout: 20_000 }).not.toBeNull();
+
+  const picked = folder("other-disk");
+  const making = { done: false };
+  const going = (async () => {
+    await client.backup.pickFolder({ folder: picked });
+    await client.settings.update({ appearance: "dark" });
+    return client.backup.make();
+  })().finally(() => (making.done = true));
+  let longest = 0;
+  while (!making.done) {
+    const asked = performance.now();
+    await client.system.health();
+    longest = Math.max(longest, performance.now() - asked);
+  }
+  expect(await going).toMatchObject({ failure: null, secondCopy: { problem: null } });
+
+  const copy = new DatabaseSync(join(picked, backupsIn(picked).at(-1)!), { readOnly: true });
+  const started = performance.now();
+  expect(copy.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
+  const checking = performance.now() - started;
+  copy.close();
+  expect(longest).toBeLessThan(checking / 2);
+}, 60_000);
+
 test("one is made each day something changed, also when midnight passes while Loom runs", async () => {
   const [server, client] = await start(day(12, 1, 22));
   await expect.poll(() => daysIn(beside())).toEqual(["12-01"]);

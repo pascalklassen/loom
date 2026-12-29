@@ -409,7 +409,9 @@ export function createRouter({
       write: base.quickNote.write.handler(({ input, context }) =>
         quickNotes.write(input, personOf(context)),
       ),
-      taskDatabases: base.quickNote.taskDatabases.handler(() => quickNotes.taskDatabases()),
+      taskDatabases: base.quickNote.taskDatabases.handler(({ lastEventId, signal }) =>
+        quickNotes.stream.follow(lastEventId, signal),
+      ),
     },
     trash: {
       list: base.trash.list.handler(({ lastEventId, signal }) =>

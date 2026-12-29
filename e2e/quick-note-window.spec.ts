@@ -13,6 +13,7 @@ import {
   openSettings,
   sidebar,
   test,
+  treeRow,
 } from "./fixtures.ts";
 
 const withTray = { LOOM_E2E_TRAY: "1" };
@@ -106,6 +107,28 @@ test("a shortcut opens the box from any program, also with Loom in the tray", as
     await expect(
       window.getByRole("main").getByRole("textbox", { name: "Text", exact: true }),
     ).toHaveText(/^\d\d:\d\d Ask the landlord about the shed$/);
+
+    // The first Database for Tasks is offered at the next press, though the box was ready before.
+    await (await sidebar(window)).getByRole("button", { name: "New", exact: true }).click();
+    await window.getByRole("menuitem", { name: "Database" }).click();
+    const title = window.getByRole("textbox", { name: "Page title" });
+    await expect(title).toHaveValue("");
+    await title.fill("Jobs");
+    await expect(treeRow(await sidebar(window), "Jobs")).toBeVisible();
+    const main = window.getByRole("main");
+    await main.getByRole("button", { name: "Add a Property" }).click();
+    await window.keyboard.type("State");
+    await window
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Status/ })
+      .click();
+    await window.getByRole("dialog", { name: "Property" }).press("Escape");
+    await press(app, "CommandOrControl+Alt+Shift+J");
+    await quick.getByRole("button", { name: "Task" }).click();
+    await quick.getByRole("textbox", { name: "Task" }).fill("Mend the fence");
+    await expect(quick.getByRole("button", { name: "Database: Garden › Jobs" })).toBeVisible();
+    await quick.getByRole("textbox", { name: "Task" }).press("ControlOrMeta+Enter");
+    await expect(main.getByRole("link", { name: "Mend the fence" })).toBeVisible();
   } finally {
     await app.close();
   }

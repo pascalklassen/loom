@@ -16,14 +16,17 @@ import { docOf } from "@loom/pages/markdown";
 import type { DailyNotes } from "../daily-notes/daily-notes.ts";
 import { setupOf } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
-import type { ChangedBy, Pages } from "../pages/pages.ts";
+import { LiveStream, tellAfterEach } from "../live-stream.ts";
+import type { ChangedBy, PageChanged, Pages } from "../pages/pages.ts";
 import type { Projects } from "../projects/projects.ts";
 import { dayAt } from "../today.ts";
+import type { Trash } from "../trash/trash.ts";
 
 export interface QuickNotesOptions {
   db: Database;
   pages: Pages;
   projects: Projects;
+  trash: Trash;
   dailyNotes: DailyNotes;
   now: () => number;
 }
@@ -31,10 +34,29 @@ export interface QuickNotesOptions {
 type Written = Extract<QuickNoteAnswer, { outcome: "written" }>;
 
 export class QuickNotes {
+  /** Where a Task can go (`taskDatabases`). */
+  readonly stream: LiveStream<TaskDatabases, TaskDatabases>;
   readonly #options: QuickNotesOptions;
+  readonly #closing = new AbortController();
+  /** That, as it was told last. */
+  #told: string;
 
   constructor(options: QuickNotesOptions) {
+    const { pages, projects, trash } = options;
     this.#options = options;
+    this.#told = JSON.stringify(this.taskDatabases());
+    this.stream = new LiveStream({ snapshot: () => this.taskDatabases() });
+    pages.onChanged((changed) => {
+      if (changed.some((each) => this.#isOfDatabases(each))) this.#tell();
+    });
+    const { signal } = this.#closing;
+    for (const { stream } of [projects.live, trash.live]) {
+      void tellAfterEach(stream, signal, () => this.#tell());
+    }
+  }
+
+  close(): void {
+    this.#closing.abort();
   }
 
   /** Writes one, unless it was already: then it answers with where that went. */
@@ -53,6 +75,7 @@ export class QuickNotes {
         note.task?.databaseId ?? null,
         now(),
       );
+      if (note.task) db.afterWrite(() => this.#tell());
       return answer;
     });
   }
@@ -79,6 +102,30 @@ export class QuickNotes {
       )
       .find((each) => databases.some(({ id }) => id === each.id));
     return { databases, last: used?.id ?? null };
+  }
+
+  /** Whether it may change which Databases take Tasks, or what they are called. */
+  #isOfDatabases({ page, edit }: PageChanged): boolean {
+    switch (edit.type) {
+      case "steps":
+      case "icon":
+      case "value":
+        return false;
+      case "made":
+      case "title":
+        return page.database;
+      default:
+        // What is moved takes along the Databases inside it.
+        return true;
+    }
+  }
+
+  #tell(): void {
+    const now = this.taskDatabases();
+    const told = JSON.stringify(now);
+    if (told === this.#told) return;
+    this.#told = told;
+    this.stream.publish(now);
   }
 
   #before(id: string): Written | undefined {

@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { day } from "./database-setup.ts";
+import { liveOutput } from "./live.ts";
 import { maxMessageAttachments, sentAttachment } from "./message-attachment.ts";
 import { page, pageId } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
@@ -77,5 +78,8 @@ export const quickNoteContract = defineContract({
   write: procedure({ permission: "operate", callers: ["person"] })
     .input(quickNote)
     .output(quickNoteAnswer),
-  taskDatabases: procedure({ permission: "read", callers: ["person"] }).output(taskDatabases),
+  /** Where a Task can go, kept live: a box may stay open, or be ready behind other windows. */
+  taskDatabases: procedure({ permission: "read", callers: ["person"] }).output(
+    liveOutput(taskDatabases, taskDatabases),
+  ),
 });

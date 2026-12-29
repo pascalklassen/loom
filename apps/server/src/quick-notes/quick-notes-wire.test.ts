@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page, QuickNote } from "@loom/contract";
+import type { Page, QuickNote, TaskDatabases } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { PageWindow } from "../testing/page-window.ts";
@@ -273,6 +273,48 @@ test("a Task's first line is its title and the rest its text, and it starts with
   expect(await textOf(wordy.id)).toBe(long);
 });
 
+/** Where a Task can go, as a box that opens now hears it. */
+async function taskDatabases(): Promise<TaskDatabases> {
+  const events = await loom.client.quickNote.taskDatabases();
+  const { value } = await events.next();
+  await events.return();
+  return (value as { data: TaskDatabases }).data;
+}
+
+/** Where a Task can go, as a window that stays open has it: always the newest that was said. */
+async function openBox() {
+  const box: { shows?: TaskDatabases } = {};
+  const events = await loom.client.quickNote.taskDatabases();
+  void (async () => {
+    for await (const { data } of events) box.shows = data;
+  })().catch(() => {});
+  return {
+    offers: (now: object) => vi.waitFor(() => expect(box.shows).toMatchObject(now)),
+  };
+}
+
+test("a box that stays open hears of each Database for Tasks as it comes, changes and goes", async () => {
+  const { client } = loom;
+  const box = await openBox();
+  await box.offers({ databases: [], last: null });
+  // In another window the first one is made; it takes Tasks once it has a Status.
+  const tasks = await taskDatabase("Tasks");
+  await box.offers({ databases: [{ id: tasks.id, projectName: "Moving" }], last: null });
+  await client.page.update({ pageId: tasks.id, client: "a window", nth: 1, title: "To do" });
+  await box.offers({ databases: [{ title: "To do" }] });
+
+  const { id: other } = await client.project.add({ name: "Garden" });
+  const jobs = await taskDatabase("Jobs", other);
+  await written(note("Prune", { task: { databaseId: jobs.id, due: null } }));
+  await box.offers({ databases: [{ id: jobs.id }, { id: tasks.id }], last: jobs.id });
+  await client.page.remove({ pageId: jobs.id });
+  await box.offers({ databases: [{ id: tasks.id }], last: null });
+  await client.trash.restore({ id: jobs.id });
+  await box.offers({ databases: [{ id: jobs.id }, { id: tasks.id }], last: jobs.id });
+  await client.database.removeProperty({ databaseId: tasks.id, propertyId: tasks.status.id });
+  await box.offers({ databases: [{ id: jobs.id }] });
+});
+
 test("the box offers every Database whose rows are Tasks, and which got the last one", async () => {
   const { client } = loom;
   const { id: other } = await client.project.add({ name: "Garden" });
@@ -292,16 +334,16 @@ test("the box offers every Database whose rows are Tasks, and which got the last
     { id: garden.id, title: "Jobs", projectId: other, projectName: "Garden", hasDueDate: false },
     { id: moving.id, title: "Tasks", projectId, projectName: "Moving", hasDueDate: false },
   ];
-  expect(await client.quickNote.taskDatabases()).toEqual({ databases, last: null });
+  expect(await taskDatabases()).toEqual({ databases, last: null });
   await written(note("Hand over the keys", { task: { databaseId: moving.id, due: null } }));
   await written(note("Prune", { task: { databaseId: garden.id, due: null } }));
   await keepDailyNotes();
   await written(note("Not a Task"));
-  expect(await client.quickNote.taskDatabases()).toEqual({ databases, last: garden.id });
+  expect(await taskDatabases()).toEqual({ databases, last: garden.id });
 
   // Once it is gone the one before counts.
   await client.page.remove({ pageId: garden.id });
-  expect(await client.quickNote.taskDatabases()).toEqual({
+  expect(await taskDatabases()).toEqual({
     databases: [databases[1]],
     last: moving.id,
   });

@@ -6,7 +6,7 @@ import { dailyNotesQuery } from "../daily-notes/daily-notes-query.ts";
 import { openTodaysNote } from "../daily-notes/daily-notes-samples.ts";
 import { todayQuery } from "../databases/database-query.ts";
 import { samplePage } from "../pages/page-samples.ts";
-import { orpc } from "../rpc/client.ts";
+import { taskDatabasesQuery } from "./task-databases-query.ts";
 
 const taskDatabase = (
   last: number,
@@ -28,7 +28,7 @@ export function seedTaskDatabases(
   queryClient: QueryClient,
   databases: readonly TaskDatabase[] = [moving, garden],
 ): void {
-  queryClient.setQueryData(orpc.quickNote.taskDatabases.queryKey(), {
+  queryClient.setQueryData(taskDatabasesQuery.queryKey, {
     databases: databases.toSorted((a, b) => a.projectName.localeCompare(b.projectName)),
     last: databases[0]?.id ?? null,
   });

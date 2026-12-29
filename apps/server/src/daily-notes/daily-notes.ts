@@ -13,7 +13,7 @@ import {
 import { stepAtEnd, stepsBetween } from "@loom/pages";
 import { withAtEnd } from "@loom/pages/passages";
 import type { Database } from "../db/database.ts";
-import { LiveStream } from "../live-stream.ts";
+import { LiveStream, tellAfterEach } from "../live-stream.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
 import type { Today } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
@@ -42,8 +42,9 @@ export class DailyNotes {
     pages.onChanged((changed) => {
       if (changed.some(({ edit }) => edit.type !== "steps")) this.#tell();
     });
-    void this.#tellAfterEach((signal) => trash.live.follow(undefined, signal));
-    void this.#tellAfterEach((signal) => today.stream.follow(undefined, signal));
+    const { signal } = this.#closing;
+    void tellAfterEach(trash.live.stream, signal, () => this.#tell());
+    void tellAfterEach(today.stream, signal, () => this.#tell());
   }
 
   close(): void {
@@ -110,12 +111,6 @@ export class DailyNotes {
   #database(): Page | undefined {
     const kept = dailyDatabase(this.#options.db);
     return kept && this.#options.pages.find(kept.databaseId);
-  }
-
-  /** Tells after each change of a stream, until this closes. One that falls behind starts over. */
-  async #tellAfterEach(follow: (signal: AbortSignal) => AsyncIterable<unknown>): Promise<void> {
-    const { signal } = this.#closing;
-    while (!signal.aborted) for await (const _ of follow(signal)) this.#tell();
   }
 
   #tell(): void {

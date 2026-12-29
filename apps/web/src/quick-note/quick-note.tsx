@@ -8,13 +8,14 @@ import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { QuickNoteBox, type QuickNoteBoxProps } from "./quick-note-box.tsx";
 import type { WriteQuickNote } from "./save-quick-note.ts";
+import { taskDatabasesQuery } from "./task-databases-query.ts";
 
 export function QuickNote({
   autoFocus = false,
   ...box
 }: Pick<QuickNoteBoxProps, "onOpen" | "autoFocus" | "fills">) {
   const queryClient = useQueryClient();
-  const places = useQuery(orpc.quickNote.taskDatabases.queryOptions());
+  const places = useQuery(taskDatabasesQuery);
   const write: WriteQuickNote = async (note) => {
     const writing = new MutationObserver(queryClient, orpc.quickNote.write.mutationOptions(atOnce));
     const answer = await writing.mutate(note);
@@ -24,7 +25,7 @@ export function QuickNote({
     const { task } = note;
     if (task) {
       queryClient.setQueryData(
-        orpc.quickNote.taskDatabases.queryKey(),
+        taskDatabasesQuery.queryKey,
         (known) => known && afterATask(known, task.databaseId, answer),
       );
     }
@@ -41,7 +42,7 @@ export function QuickNote({
   );
 }
 
-/** Where Tasks can go, by what the server said of the last one. */
+/** Where Tasks can go, by what the server said of the last one, before its own word of it. */
 function afterATask(
   { databases, last }: TaskDatabases,
   databaseId: string,

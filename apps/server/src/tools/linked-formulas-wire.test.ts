@@ -3,12 +3,14 @@
 // are. Every way to get at one is in a table of attempts, and what each answers is held
 // against all that the other Project has. An All Projects chat is told everything.
 
+import { plainView } from "@loom/databases";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { did, refused, turnOf } from "../testing/claude-calls.ts";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { DatabaseList, databaseOf, rowIn } from "../testing/linked-databases.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
@@ -302,6 +304,63 @@ describe("A chat that tries to get around it", () => {
     ];
     expect(besideItsLink(said.join("\n"))).not.toMatch(secrets);
     expect(said[1]).toContain("because of something this chat doesn't see");
+    await client.database.takeBack({ changes });
+  });
+
+  test("puts a View that goes by one into a text, which would tell its rows once it sees more", async () => {
+    const chat = await chatIn(here.projectId);
+    const making = (...lines: string[]) => {
+      const text = ["```view", `database: /pages/${here.specs.id}`, ...lines, "```"].join("\n");
+      return { pages: [{ title: "Mine", text }] };
+    };
+    for (const line of [
+      'sorts: [{"property":"Sum"}]',
+      'filters: [{"property":"Any","test":"ticked"}]',
+      'filters: [{"property":"Out title","test":"filled"}]',
+    ]) {
+      const text = await refused(chat, "create", making(line));
+      expect(text).toContain("can't sort or filter by it");
+      expect(besideItsLink(text)).not.toMatch(secrets);
+    }
+    const mine = 'filters: [{"property":"Own","test":"filled"}]';
+    const { pages: made } = await did(chat, "create", making(mine));
+
+    // One that the person set up so stays, and tells no rows.
+    const page = made![0]!.id;
+    const by = {
+      database: here.specs.id,
+      ...plainView,
+      sorts: [{ property: list.property(here.specs.id, "Sum").id, down: true }],
+      shown: [],
+    };
+    const theirOwn = await writtenPage(loom, { projectId: here.projectId }, "By sum", [
+      { type: "view", attrs: by },
+    ]);
+    const { text } = await did(chat, "read", { page: theirOwn.id });
+    expect(text).toContain("which rows it shows can't be said");
+    expect(besideItsLink(text)).not.toMatch(secrets);
+    await did(chat, "edit", {
+      edits: [
+        { page: theirOwn.id, passages: [{ old: "shown: []", new: 'shown: ["Budget"]' }] },
+        { page, title: "Still mine" },
+      ],
+    });
+    const again = (await did(chat, "read", { page: theirOwn.id })).text;
+    expect(again).toContain('sorts: [{"property":"Sum","down":true}]');
+  });
+
+  test("hears no more of another type than that something was changed", async () => {
+    const { client } = loom;
+    const { zephyr, specs } = here;
+    const quill = { databaseId: zephyr.id, propertyId: zephyr.ids["Quill"]! };
+    const { changes } = await client.database.changeType({ ...quill, type: "text" });
+    const chat = await chatIn(here.projectId);
+    const told = [
+      (await did(chat, "read", { page: specs.id })).text,
+      (await did(chat, "read", { page: here.boat.id })).text,
+    ].join("\n");
+    expect(told).toContain("something it reads that this chat doesn't see is gone or was changed");
+    expect(besideItsLink(told)).not.toMatch(secrets);
     await client.database.takeBack({ changes });
   });
 

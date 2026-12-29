@@ -36,6 +36,7 @@ import {
   type MoveTarget,
   type OpenedVersion,
   type Page,
+  type PageAuthor,
   type PageChange,
   type PageEdit,
   type PagePlace,
@@ -195,8 +196,9 @@ export type Edit =
 /** A change as it was saved, and what the Page is after it. */
 interface Saved {
   page: Page;
-  /** The text, where it is another now. */
+  /** The text, where it is another now, and as it was for a Page that was there. */
   doc?: Node;
+  docBefore?: Node;
   version: number;
   change: PageChange;
   /** Whether the history lists other Versions with it. */
@@ -287,6 +289,9 @@ type Ours = { turns: ReadonlyMap<string, ReadonlySet<string>> } | { changes: Rea
 export interface PageChanged {
   page: Page;
   edit: PageEdit;
+  by: PageAuthor;
+  /** The text before it, for a change to that. */
+  textBefore: Node | undefined;
 }
 
 /** What an Undo has to change in a Page, and what is known to name it when it stays. */
@@ -1510,7 +1515,12 @@ export class Pages {
       for (const saved of made) this.#tellWatching(saved);
       // The lists hear of each Page once, as it is after all of it.
       for (const saved of Map.groupBy(made, ({ page }) => page.id).values()) this.#tellOf(saved);
-      const changed = made.map(({ page, change: { edit } }) => ({ page, edit }));
+      const changed = made.map(({ page, docBefore, change: { edit, by } }) => ({
+        page,
+        edit,
+        by,
+        textBefore: docBefore,
+      }));
       if (changed.length > 0) for (const listener of this.#changeListeners) listener(changed);
     });
     return result;
@@ -1547,6 +1557,7 @@ export class Pages {
     if (row.format !== this.#format) throw fromNewerLoom();
     const page: Page = { ...fromRow(row), updatedAt: this.#now() };
     let doc: Node | undefined;
+    let docBefore: Node | undefined;
     let { version } = row;
     let kept: PageEdit;
     switch (edit.type) {
@@ -1557,7 +1568,8 @@ export class Pages {
           version,
           steps: edit.steps.map((step) => step.toJSON() as { stepType: string }),
         };
-        doc = withSteps(this.#docOf(row), edit.steps);
+        docBefore = this.#docOf(row);
+        doc = withSteps(docBefore, edit.steps);
         version += edit.steps.length;
         tx.run(
           "UPDATE pages SET doc = ?, version = ? WHERE id = ?",
@@ -1607,7 +1619,8 @@ export class Pages {
     const along = comesOrGoes(kept)
       ? pagesWithValue(tx, kept.id).map((id) => fromRow(this.#row(id)))
       : [];
-    return { page, ...(doc ? { doc } : {}), version, ...after, relinked, along };
+    const texts = doc && docBefore ? { doc, docBefore } : {};
+    return { page, ...texts, version, ...after, relinked, along };
   }
 
   /** A Page's new place, and that of all in it. What it says stays, so its `updatedAt` does. */

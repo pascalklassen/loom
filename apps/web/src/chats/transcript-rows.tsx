@@ -85,7 +85,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
 
 /** The person's message, with the Pages in its sentences, and under it what went along. */
 function PersonsMessage({ row }: { row: Extract<TranscriptRow, { kind: "user" }> }) {
-  const { text, attachments, images, files, mentions = [], passages = [] } = row;
+  const { text, attachments, images, files, mentions = [], passages = [], sourceChanged } = row;
   const sentence: ReactNode[] = [];
   let end = 0;
   for (const { pageId, at } of mentions) {
@@ -113,6 +113,12 @@ function PersonsMessage({ row }: { row: Extract<TranscriptRow, { kind: "user" }>
           <span className="line-clamp-2">“{words}”</span>
         </p>
       ))}
+      {sourceChanged && (
+        <p {...notText} className={alongLook}>
+          <span className="shrink-0">What changed in</span>
+          <SentMention id={sourceChanged.pageId} name={sourceChanged.title} beside />
+        </p>
+      )}
       {images.length > 0 && (
         <p {...notText} className={alongLook}>
           <ImageIcon aria-hidden className="size-3 shrink-0" />

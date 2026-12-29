@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { inTheMorning } from "../../.storybook/clock.ts";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, dotfiles, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { allProjectsChats } from "../chats/chat-samples.ts";
@@ -260,7 +261,7 @@ export const AskingInAProject = meta.story({
     await userEvent.click(main.getByRole("button", { name: "Project: loom-docs" }));
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "dotfiles" }));
     // The words stay when the Project changes.
-    await expect(main.getByRole("textbox", { name: "Message" })).toHaveValue(
+    await expect(main.getByRole("textbox", { name: "Message" })).toHaveTextContent(
       "Which shell is this for?",
     );
     await expect(main.getByRole("button", { name: "Project: dotfiles" })).toBeVisible();
@@ -312,18 +313,22 @@ export const TypedWhileAChatStarts = meta.story({
     // The caret goes along, so the person types on.
     await waitFor(() => expect(main.getByRole("textbox", { name: "Message" })).toHaveFocus());
     await userEvent.keyboard("at ");
-    await expect(main.getByRole("textbox", { name: "Message" })).toHaveValue("And at that");
+    await expect(writtenIn(main.getByRole("textbox", { name: "Message" }))).toBe("And at that");
     // Nothing of it is left on Home.
     await userEvent.click(
       within(canvas.getByRole("navigation", { name: "Sidebar" })).getByRole("link", {
         name: "Home",
       }),
     );
-    await expect((await page(canvas)).getByRole("textbox", { name: "Message" })).toHaveValue("");
+    await expect(writtenIn((await page(canvas)).getByRole("textbox", { name: "Message" }))).toBe(
+      "",
+    );
     // Back, for the picture.
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
     await main.findByRole("heading", { name: chats[1]!.title, level: 1 });
-    await expect(await main.findByRole("textbox", { name: "Message" })).toHaveValue("And at that");
+    await expect(writtenIn(await main.findByRole("textbox", { name: "Message" }))).toBe(
+      "And at that",
+    );
   },
 });
 
@@ -346,6 +351,6 @@ export const LeavingWhileAChatStarts = meta.story({
     // What was typed on Home after it is still there.
     await userEvent.click(nav.getByRole("link", { name: "Home" }));
     await page(canvas);
-    await expect(message()).toHaveValue("Something else");
+    await expect(writtenIn(message())).toBe("Something else");
   },
 });

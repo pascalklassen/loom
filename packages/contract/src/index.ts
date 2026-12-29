@@ -60,6 +60,7 @@ export * from "./live.ts";
 export * from "./live-list.ts";
 export * from "./loom-tools.ts";
 export * from "./matching.ts";
+export * from "./mention.ts";
 export * from "./page.ts";
 export * from "./page-limits.ts";
 export * from "./page-tree.ts";

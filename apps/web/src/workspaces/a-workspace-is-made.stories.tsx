@@ -2,6 +2,7 @@ import type { Session, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -114,7 +115,7 @@ export const TypedWhileItIsMade = meta.story({
     await isClosed();
     await expect(await itsPage(canvas)).toBeVisible();
     server.startsClaude();
-    await expect(await canvas.findByRole("textbox", { name: "Message" })).toHaveValue(
+    await expect(writtenIn(await canvas.findByRole("textbox", { name: "Message" }))).toBe(
       "And a tablet",
     );
     await expect(canvas.getByRole("log", { name: "Transcript" })).toHaveTextContent(
@@ -138,7 +139,7 @@ export const TypedWhileOneToWorkInIsMade = meta.story({
     await isClosed();
     await itsPage(canvas);
     server.isReady();
-    await expect(await canvas.findByRole("textbox", { name: "Message" })).toHaveValue(
+    await expect(writtenIn(await canvas.findByRole("textbox", { name: "Message" }))).toBe(
       "And a tablet",
     );
   },

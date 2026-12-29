@@ -43,7 +43,7 @@ export function sampleTools(whose: string): AgentTools {
         run: ({ words }: LoomToolInput<"find">) => {
           if (words === "refused") throw new ToolRefusal("Not that word.");
           if (words === "broken") throw new Error("A secret of the server's");
-          return { text: `${whose} looked for ${words}`, pages: [foundPage] };
+          return { text: `${whose} looked for ${words}`, pages: [foundPage], found: 21 };
         },
       }),
     ],
@@ -423,6 +423,7 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
             isError: false,
             output: "One looked for quay",
             pages: [foundPage],
+            found: 21,
           },
         ]);
       },

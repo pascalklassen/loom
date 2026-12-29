@@ -140,6 +140,9 @@ describe("credential", () => {
 test("responses carry the Content-Security-Policy", async () => {
   const response = await rawRequest(server.port, { path: "/login" });
   expect(response.status).toBe(200);
-  expect(response.headers["content-security-policy"]).toMatch(/^default-src 'self'/);
+  expect(response.headers["content-security-policy"]).toMatch(
+    // A picture that is still being sent shows from the window's own memory.
+    /^default-src 'self'; img-src 'self' blob:;/,
+  );
   expect(response.headers["access-control-allow-origin"]).toBeUndefined();
 });

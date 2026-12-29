@@ -1,3 +1,4 @@
+import { attachmentContract } from "./attachment.ts";
 import { backupContract } from "./backup.ts";
 import { deviceContract } from "./device.ts";
 import { doctorContract } from "./doctor.ts";
@@ -21,6 +22,7 @@ export const contractVersion = 0;
 /** Every procedure the server offers. */
 export const contract = defineContract({
   system,
+  attachment: attachmentContract,
   backup: backupContract,
   doctor: doctorContract,
   device: deviceContract,
@@ -40,6 +42,7 @@ export const contract = defineContract({
 export type Contract = typeof contract;
 
 export * from "./agent.ts";
+export * from "./attachment.ts";
 export * from "./backup.ts";
 export * from "./branch-name.ts";
 export * from "./device.ts";
@@ -70,6 +73,7 @@ export * from "./system.ts";
 export * from "./theme.ts";
 export * from "./title.ts";
 export * from "./trash.ts";
+export * from "./turn-undo.ts";
 export * from "./workspace.ts";
 export * from "./workspace-lifecycle.ts";
 export * from "./host.ts";

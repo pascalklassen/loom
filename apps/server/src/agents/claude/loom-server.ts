@@ -21,8 +21,9 @@ import { callTool, type AgentTools } from "../agent-tool.ts";
 export const allowed = ({ tools }: AgentTools): string[] =>
   tools.map(({ name }) => loomToolId(name));
 
-/** Under this an answer tells the adapter which Pages it is about; the model isn't shown it. */
+/** Under these an answer tells the adapter which Pages it is about; the model isn't shown them. */
 const pagesKey = "loom/pages";
+const foundKey = "loom/found";
 
 /** The server that hands the tools to Claude Code, and the hooks that go with it. */
 export function loomServer({ instructions, tools }: AgentTools): {
@@ -41,12 +42,19 @@ export function loomServer({ instructions, tools }: AgentTools): {
         each.description,
         each.input.shape,
         async (input) => {
-          const { text, pages, isError } = await callTool(each, input);
+          const { text, pages, found, isError } = await callTool(each, input);
           return {
             // Without `structuredContent`: Claude Code gives the model that in place of the text.
             content: [{ type: "text", text }],
             isError,
-            ...(pages ? { _meta: { [pagesKey]: pages } } : {}),
+            ...(pages
+              ? {
+                  _meta: {
+                    [pagesKey]: pages,
+                    ...(found === undefined ? {} : { [foundKey]: found }),
+                  },
+                }
+              : {}),
           };
         },
         { annotations: { readOnlyHint: each.readOnly } },
@@ -75,10 +83,17 @@ const refuseImpostor: HookCallbackMatcher["hooks"][number] = async (input) => {
   };
 };
 
-const answerMeta = z.object({ _meta: z.object({ [pagesKey]: z.array(toolPage) }) });
+const answerMeta = z.object({
+  _meta: z.object({
+    [pagesKey]: z.array(toolPage),
+    [foundKey]: z.int().nonnegative().optional(),
+  }),
+});
 
 /** The Pages an answer of Loom's tools is about, from what Claude Code reports beside its words. */
-export function resultPages(toolUseResult: unknown): ToolPage[] | undefined {
+export function resultPages(toolUseResult: unknown): { pages?: ToolPage[]; found?: number } {
   const read = answerMeta.safeParse(toolUseResult);
-  return read.success ? read.data["_meta"][pagesKey] : undefined;
+  if (!read.success) return {};
+  const { [pagesKey]: pages, [foundKey]: found } = read.data["_meta"];
+  return { pages, ...(found === undefined ? {} : { found }) };
 }

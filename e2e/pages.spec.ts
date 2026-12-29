@@ -163,3 +163,62 @@ test("what a Page says is found as soon as it is written, and opens there", asyn
   await textOf(window).click();
   await expect.poll(marked).toEqual([]);
 });
+
+/** The width of the picture as this window got it from the server. */
+const widthIn = (page: Page) =>
+  page.evaluate<number>(`(() => {
+    const image = document.querySelector('.page-text img[alt="beans.png"]');
+    return image?.src.startsWith(location.origin) ? image.naturalWidth : 0;
+  })()`);
+
+test("a picture and a PDF in a Page are there on another device, also after a reload", async ({
+  app,
+  window,
+}) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Page" }).click();
+  await expect(titleOf(window)).toBeFocused();
+  await window.keyboard.type("Beds\nAlong the fence:");
+
+  // Wider than Loom keeps one, so it is drawn anew before it is sent.
+  const wide = await window.evaluate<string>(`(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 3200, height: 800 });
+    canvas.getContext("2d").fillRect(0, 0, 3200, 800);
+    return canvas.toDataURL("image/png").split(",")[1];
+  })()`);
+  await window.locator("[data-page-files]").setInputFiles([
+    { name: "beans.png", mimeType: "image/png", buffer: Buffer.from(wide, "base64") },
+    { name: "Seed order.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") },
+  ]);
+  await expect.poll(() => widthIn(window)).toBe(2560);
+
+  // It opens in a window of its own, beside Loom.
+  await window.getByRole("link", { name: "Seed order.pdf" }).click();
+  const opened = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map(({ webContents }) => webContents.getURL()),
+    );
+  await expect
+    .poll(opened)
+    .toContainEqual(expect.stringMatching(/\/attachments\/[0-9a-f]{64}\/Seed%20order\.pdf$/));
+
+  const { tab, browser } = await openBrowserTab(app);
+  try {
+    await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+    await expect.poll(() => widthIn(tab)).toBe(2560);
+    const pdf = tab.getByRole("link", { name: "Seed order.pdf" });
+    const served = await tab.request.get(
+      new URL((await pdf.getAttribute("href"))!, tab.url()).href,
+    );
+    expect(served.headers()["content-type"]).toBe("application/pdf");
+    expect((await served.body()).toString()).toBe("%PDF-1.4");
+    await window.reload();
+    await expect.poll(() => widthIn(window)).toBe(2560);
+  } finally {
+    await browser.close();
+  }
+});

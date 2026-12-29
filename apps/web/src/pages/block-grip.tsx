@@ -222,6 +222,8 @@ export function BlockGrip({
     closeMenu(view);
     const before = focused.current;
     focused.current = null;
+    // The caption is being written now.
+    if (grippedIn(view.state)?.by === "caption") return;
     // The title, say.
     if (before instanceof HTMLElement && before !== document.body && before !== view.dom) {
       before.focus({ preventScroll: true });

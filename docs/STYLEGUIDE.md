@@ -286,10 +286,10 @@ message box, in `text-chat` (15 px at 1.6).
 - What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
-  to its diff, its command and output, or its plan.
+  to its diff, its command and output, or its plan; a link in it stays one.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
-  "Read Landing". A search says how many it found, "nothing found" included, and
-  folds open to them. One that changes Pages ("Made", "Edited", "Moved",
+  "Read Landing". A search says how many there are, "nothing found" included, and
+  folds open to its words in full and to the Pages Claude was given. One that changes Pages ("Made", "Edited", "Moved",
   "Deleted") folds open to what it changed; of several it says "5 Pages", with a
   row for each behind it.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
@@ -298,8 +298,15 @@ message box, in `text-chat` (15 px at 1.6).
   Page, then three files and "Show N more". An edit that failed or was cut off
   keeps its line.
 - A changed Page's row says where it was put and what became of it: "New",
-  "Moved", "Deleted". It folds open (`PageChanges`) to its passages in a message's
-  size, marked as an old Version marks them, and to "Open Page".
+  "Moved", "Deleted". The place shortens from its start (`FolderPath`). The row
+  folds open (`PageChanges`) to the place in full, to the Page's passages in a
+  message's size, marked as an old Version marks them, and to "Open Page".
+- What a turn changed in Pages has one Undo at the end of the summary's head
+  ("Undo Page changes" where files are listed too), and each Page its own beside
+  "Open Page" (`UndoButton`). Undone, the same button says "Redo", and the row
+  says "Undone", "In the Trash", "Undone in part" or "Left as it is". What was
+  changed since is named under the head, a line for each Page, for as long as
+  the Undo stands. After 30 days the head says "Undo ended after 30 days".
 - A diff is the same in a line, in the summary and on a card (`EditDiff`): line
   numbers, a 3 px edge, a soft fill. "Open file" leads to the file in Code.
 - What waits on the person is an amber card above the message box, and shows the
@@ -375,6 +382,18 @@ no Save button and nothing that says "saved".
 - A callout is its icon, a button for another, beside its lines, on the soft
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.
+- A picture is a third of the text wide, two thirds, or all of it, and never
+  larger than it is. Its edges snap to these under a mouse; the menu has the
+  same three. Its one caption stands under it in secondary text and is its `alt`.
+  A click shows it large in a dialog.
+- A file is a line on the sidebar's tone: sign, name, size. A PDF opens in the
+  browser, anything else is saved.
+- Both stand in the text as soon as they are added. A line shows how far one is
+  sent once that takes over a second, and what waits for a connection says "Not
+  sent yet". One that is gone names itself: "kitchen.jpg is missing. No backup
+  has it."
+- When marked, they get a line in ink around them instead of the fill. "…" in
+  their corner opens their menu under touch and from the keyboard.
 - What is pasted keeps its shape and takes the Page's look. A Page never shows
   what lies on another website: a picture in what is pasted is a link to it
   (`pasted-html.ts`).

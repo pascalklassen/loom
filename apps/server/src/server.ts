@@ -15,12 +15,18 @@ import {
 } from "@loom/contract";
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
+import { attachmentsDir } from "./attachments/attachment-files.ts";
+import { chatHolder, pageHolder } from "./attachments/attachment-holders.ts";
+import { attachmentRoutes } from "./attachments/attachment-route.ts";
+import { Attachments } from "./attachments/attachments.ts";
+import { sharedAttachmentsDir } from "./backups/backup-attachments.ts";
 import { inWords, isDamage } from "./backups/backup-error.ts";
 import { backupFilePatterns } from "./backups/backup-files.ts";
 import { BackupStore, backupsDir } from "./backups/backup-store.ts";
 import { Backups, backUpBeforeUpdate, type Restart } from "./backups/backups.ts";
 import { describeTrouble, findTrouble } from "./backups/database-trouble.ts";
 import { Recovery } from "./backups/recovery.ts";
+import { dayOf } from "./backups/retention.ts";
 import { removeStaged } from "./backups/restore.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
@@ -50,6 +56,7 @@ import { Ticker } from "./ticker.ts";
 import { KnownPages } from "./tools/known-pages.ts";
 import { loomTools } from "./tools/loom-tools.ts";
 import { Trash } from "./trash/trash.ts";
+import { TurnUndo } from "./undo/turn-undo.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
@@ -299,10 +306,18 @@ async function startLoom(
     branchPrefix: prefixFor,
     now,
   });
+  const attachments = new Attachments({
+    db: stores.db,
+    dir: join(options.dataDir, attachmentsDir),
+    now,
+    holders: [pageHolder(stores.db), chatHolder(stores.db)],
+    backups: () => backups.attachmentCopies,
+  });
   const backups = await Backups.open({
     db: stores.db,
     dataDir: options.dataDir,
     clock,
+    checkAttachments: () => attachments.check(),
     present: {
       worktrees: () => worktrees.list().filter(({ state }) => state !== "removed"),
     },
@@ -363,6 +378,7 @@ async function startLoom(
     now,
   });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
+  const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
     db: stores.db,
     projects: () => projects.list(),
@@ -372,6 +388,14 @@ async function startLoom(
     trash: () => trash.list(),
   });
   pages.thinOutHistory();
+  let tidiedOn = "";
+  /** Once a day, and after the history let go of what it no longer keeps. */
+  const tidyAttachments = async () => {
+    const today = dayOf(now());
+    if (today === tidiedOn) return;
+    tidiedOn = today;
+    await attachments.tidy();
+  };
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
@@ -408,9 +432,11 @@ async function startLoom(
     pages,
     search,
     trash,
+    undo,
     files,
     uploads,
     doctor,
+    attachments,
     backups,
     devices,
     presence,
@@ -429,16 +455,28 @@ async function startLoom(
     credentials,
     devices,
     router,
-    // An image tab's bytes, same-origin.
-    routes: (app) => app.get(imageRoute, serveImage(files)),
+    routes: (app) => {
+      // An image tab's bytes, same-origin.
+      app.get(imageRoute, serveImage(files));
+      attachmentRoutes(app, attachments);
+    },
     onClientGone: (id) => presence.disconnect(id),
   });
   port = front.port;
   const stopPruning = clock.every(pruneIntervalMs, () => {
     devices.prune();
     pages.thinOutHistory();
+    return tidyAttachments();
   });
-  backups.start();
+  // Before the first backup, which copies what is noted.
+  let closed = false;
+  void attachments
+    .adopt()
+    .then(tidyAttachments)
+    .catch((error: unknown) => console.error("[attachments] Couldn't look them through:", error))
+    .finally(() => {
+      if (!closed) backups.start();
+    });
   void search
     .catchUp()
     .catch((error: unknown) => console.error("[search] Couldn't index what was there:", error));
@@ -463,8 +501,10 @@ async function startLoom(
         : null;
     },
     close: async ({ stopWork } = { stopWork: false }) => {
+      closed = true;
       stopPruning();
       search.stop();
+      attachments.stop();
       notifier.close();
       presence.close();
       ticker.close();
@@ -482,14 +522,22 @@ async function startLoom(
 /**
  * What no agent may open, so that it sees only its own Project's Pages
  * (docs/adr/0007-agents-see-one-project.md): the database, a damaged one that
- * is kept, the owner's credential, and the backups in both places.
+ * is kept, the Attachments, the owner's credential, and the backups in both places.
  */
 function ownFiles(dataDir: string, secondCopy: string | null): OffLimits[] {
   return [
     {
       folder: absolute(dataDir),
-      files: [`${databaseFile}*`, `.${databaseFile}*`, serverFileName, `${backupsDir}/**`],
+      files: [
+        `${databaseFile}*`,
+        `.${databaseFile}*`,
+        serverFileName,
+        `${attachmentsDir}/**`,
+        `${backupsDir}/**`,
+      ],
     },
-    ...(secondCopy ? [{ folder: secondCopy, files: backupFilePatterns }] : []),
+    ...(secondCopy
+      ? [{ folder: secondCopy, files: [...backupFilePatterns, `${sharedAttachmentsDir}/**`] }]
+      : []),
   ];
 }

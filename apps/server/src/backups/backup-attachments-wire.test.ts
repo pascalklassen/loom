@@ -1,0 +1,229 @@
+// The Attachments of the backups, over the wire: a real server on its own data
+// folder, with a clock the test sets. What it leaves beside its backups is looked at
+// as the person would find it.
+
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { attachmentUrl, type BackupStatus } from "@loom/contract";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { change, picture, send } from "../testing/send-attachment.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 30_000 });
+
+let root: string;
+let dataDir: string;
+let undo: (() => Promise<void> | void)[];
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "loom-backup-attachments-"));
+  dataDir = folder("data");
+  undo = [];
+});
+afterEach(async () => {
+  for (const step of undo.toReversed()) await step();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const day = (month: number, date: number, hour = 9) => new Date(2026, month - 1, date, hour);
+
+function folder(name: string): string {
+  const path = join(root, name);
+  mkdirSync(path);
+  return path;
+}
+
+async function start(clock: Date, where = dataDir): Promise<[SpawnedServer, WsClient]> {
+  const server = await spawnServer(["--agent", "fake"], { dataDir: where, clock });
+  undo.push(() => server.stop());
+  return [server, await connect(server)];
+}
+
+async function connect(server: SpawnedServer): Promise<WsClient> {
+  const connected = await connectClient(server);
+  undo.push(connected.close);
+  return connected;
+}
+
+async function status({ client }: WsClient): Promise<BackupStatus> {
+  for await (const event of await client.backup.status()) {
+    if (event.type === "snapshot") return event.data;
+  }
+  throw new Error("The stream ended without a snapshot");
+}
+
+/** Adds a picture to a new Page. */
+async function add(server: SpawnedServer, window: WsClient, content: string) {
+  const id = await send(server, window, content);
+  const { id: projectId } = await window.client.project.add({ name: content });
+  const page = { projectId, workspaceId: null, parentId: null };
+  const { id: pageId } = await window.client.page.create(page);
+  await change(window, pageId, [picture(id, `${content}.png`)]);
+  return { id, pageId };
+}
+
+const beside = () => join(dataDir, "backups");
+const original = (id: string) => join(dataDir, "attachments", id);
+const copies = (place: string) => join(place, "loom-attachments");
+const kept = (where: string) => (existsSync(where) ? readdirSync(where).toSorted() : []);
+const newestIn = (place: string) =>
+  readdirSync(place)
+    .filter((name) => name.endsWith(".db"))
+    .toSorted()
+    .at(-1)!;
+
+const stateOf = async ({ client }: WsClient, id: string) =>
+  (await client.attachment.states({ ids: [id] }))[0]!.state;
+
+test("each place has one copy of each, which goes with the last backup that names it", async () => {
+  const [server, window] = await start(day(1, 5));
+  const { client } = window;
+  const second = folder("second");
+  const stays = await add(server, window, "stays");
+  const goes = await add(server, window, "goes");
+  await client.backup.make();
+  await client.backup.pickFolder({ folder: second });
+  const both = [stays.id, goes.id].toSorted();
+  for (const place of [beside(), second]) {
+    await vi.waitFor(() => expect(kept(copies(place))).toEqual(both));
+    // They were made in the server's time.
+    for (const id of both) utimesSync(join(copies(place), id), day(1, 5), day(1, 5));
+  }
+  writeFileSync(join(copies(second), "notes.txt"), "the person's");
+
+  await client.page.remove({ pageId: goes.pageId });
+  await client.trash.deleteForGood({ ids: [goes.pageId] });
+  // Each day something changes, so each day there is a backup: 7 daily, 4 weekly, 12 monthly.
+  const next = async (date: Date) => {
+    await server.setClock(date);
+    await client.settings.update({ appearance: date.getDate() % 2 ? "dark" : "light" });
+    await client.backup.make();
+  };
+  for (const date of [6, 20]) await next(day(1, date));
+  for (const month of [2, 3, 6, 9, 12]) await next(day(month, 20));
+  expect(kept(join(dataDir, "attachments"))).toEqual([stays.id]);
+  // The one of January is still there, and needs it.
+  expect(kept(copies(beside()))).toEqual(both);
+  expect(kept(copies(second))).toEqual([...both, "notes.txt"].toSorted());
+
+  await server.setClock(new Date(2027, 1, 3, 9));
+  await client.settings.update({ appearance: "dark" });
+  await client.backup.make();
+  // One in the folder that doesn't say what it needs may need it, so there nothing goes.
+  const unreadable = join(second, "loom-2025-01-05T08-00-00Z.db");
+  writeFileSync(unreadable, "no database");
+  for (let month = 3; month <= 24; month += 1) await next(new Date(2027, month - 1, 20, 9));
+  await vi.waitFor(() => expect(kept(copies(beside()))).toEqual([stays.id]));
+  expect(kept(copies(second))).toEqual([...both, "notes.txt"].toSorted());
+  rmSync(unreadable);
+  await next(new Date(2029, 0, 20, 9));
+  expect(kept(copies(second))).toEqual([stays.id, "notes.txt"].toSorted());
+});
+
+test("a damaged or missing one is noticed at the daily look and on opening, and comes back", async () => {
+  const [server, window] = await start(day(10, 1));
+  const damaged = await add(server, window, "damaged");
+  const missing = await add(server, window, "missing");
+  const nowhere = await add(server, window, "nowhere");
+  await window.client.backup.make();
+
+  // The same size and the same time, as a failing disk leaves it: only reading it tells.
+  utimesSync(original(damaged.id), day(9, 1), day(9, 1));
+  expect(await stateOf(window, damaged.id)).toBe("here");
+  writeFileSync(original(damaged.id), "damagex");
+  utimesSync(original(damaged.id), day(9, 1), day(9, 1));
+  await server.setClock(day(10, 2));
+  await vi.waitFor(() => expect(readFileSync(original(damaged.id), "utf8")).toBe("damaged"));
+
+  rmSync(original(missing.id));
+  expect(await stateOf(window, missing.id)).toBe("here");
+  expect(readFileSync(original(missing.id), "utf8")).toBe("missing");
+
+  // Without one in a backup it is gone, and Loom says so.
+  rmSync(original(nowhere.id));
+  writeFileSync(join(copies(beside()), nowhere.id), "nowherx");
+  expect(await stateOf(window, nowhere.id)).toBe("missing");
+  const url = `${server.origin}${attachmentUrl(nowhere.id, "nowhere.png")}`;
+  expect((await fetch(url, { headers: { cookie: server.cookie } })).status).toBe(404);
+  // Added again, it is back on every Page that shows it.
+  await send(server, window, "nowhere");
+  expect(await stateOf(window, nowhere.id)).toBe("here");
+});
+
+test("a copy that spoiled is replaced within a month, while the original is good", async () => {
+  const [server, window] = await start(day(10, 1));
+  const { id } = await add(server, window, "beans");
+  await window.client.backup.make();
+  const copy = join(copies(beside()), id);
+  writeFileSync(copy, "beanz");
+  for (let date = 2; date <= 31; date += 1) {
+    await server.setClock(day(10, date));
+    await window.client.settings.update({ appearance: date % 2 ? "dark" : "light" });
+    await window.client.backup.make();
+  }
+  expect(readFileSync(copy, "utf8")).toBe("beans");
+});
+
+test("a backup without its pictures says so", async () => {
+  const [server, window] = await start(day(10, 1));
+  await add(server, window, "beans");
+  mkdirSync(beside(), { recursive: true });
+  writeFileSync(copies(beside()), "in the way");
+  await window.client.backup.make();
+  expect((await status(window)).failure).toMatch(/^It is without some pictures and files\. /);
+  rmSync(copies(beside()));
+  await window.client.settings.update({ appearance: "dark" });
+  await window.client.backup.make();
+  expect((await status(window)).failure).toBeNull();
+});
+
+test("a restore brings them back, also on another computer from the person's folder", async () => {
+  const [server, window] = await start(day(10, 1));
+  const second = folder("second");
+  await window.client.backup.pickFolder({ folder: second });
+  const { id, pageId } = await add(server, window, "beans");
+  await window.client.backup.make();
+  const name = newestIn(beside());
+  await vi.waitFor(() => expect(newestIn(second)).toBe(name));
+
+  /** Restores, and connects again to the Loom that comes back. */
+  const restore = async (from: SpawnedServer, connected: WsClient, where?: string) => {
+    await connected.client.backup.restore({ name, ...(where ? { folder: where } : {}) });
+    let back: WsClient | undefined;
+    await expect
+      .poll(
+        async () => {
+          back = await connect(from).catch(() => undefined);
+          const soon = new Promise<null>((resolve) => setTimeout(resolve, 1_000, null));
+          const now = back && (await Promise.race([status(back).catch(() => null), soon]));
+          return !!now && now.doing === null && now.restoredAt !== null;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    return back!;
+  };
+
+  await window.client.page.remove({ pageId });
+  await window.client.trash.deleteForGood({ ids: [pageId] });
+  rmSync(join(dataDir, "attachments", id));
+  const again = await restore(server, window);
+  expect(readFileSync(join(dataDir, "attachments", id), "utf8")).toBe("beans");
+  expect(await stateOf(again, id)).toBe("here");
+
+  const elsewhere = folder("elsewhere");
+  const [other, empty] = await start(day(10, 2), elsewhere);
+  const there = await restore(other, empty, second);
+  expect(readFileSync(join(elsewhere, "attachments", id), "utf8")).toBe("beans");
+  expect(await stateOf(there, id)).toBe("here");
+});

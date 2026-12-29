@@ -72,10 +72,33 @@ export class Trash {
 
   /** Deletes several Pages, all or none. One inside another of them goes along with that. */
   removePages(pageIds: readonly string[], deletion: Omit<Deletion, "at">): void {
-    const { pages, now } = this.#options;
+    const { db, pages, now } = this.#options;
     const { entries, tell } = pages.remove(pageIds, { ...deletion, at: now() });
-    for (const id of entries) this.#added(id);
-    tell();
+    db.afterWrite(() => {
+      for (const id of entries) this.#added(id);
+      tell();
+    });
+  }
+
+  /** The entry a Page is in, and the turn it was deleted in; undefined when it isn't in the Trash. */
+  entryOf(pageId: string): { id: string; turn: string | null } | undefined {
+    return this.#options.db.get(
+      `SELECT trash.id, trash.turn FROM pages
+       JOIN trash ON trash.id = coalesce(pages.trashed_with, pages.project_id) WHERE pages.id = ?`,
+      pageId,
+    );
+  }
+
+  /** The Pages a turn deleted, and those that went along, as long as they are here. */
+  deletedInTurn(sessionId: string, turn: string): { at: number; pageIds: string[] }[] {
+    const entries = this.#options.db.all<{ id: string; at: number }>(
+      `SELECT id, at FROM trash
+       WHERE kind = 'page' AND turn = ? AND author = 'session' AND author_id = ?`,
+      turn,
+      sessionId,
+    );
+    const held = this.#options.pages.removed();
+    return entries.map(({ id, at }) => ({ at, pageIds: held.get(id)!.map((page) => page.id) }));
   }
 
   removeProject(projectId: string, by: PageAuthor): void {
@@ -96,8 +119,9 @@ export class Trash {
     const project = entries.some((each) => each.id === projectId)
       ? this.#restoreProject(projectId)
       : null;
-    const page = this.#options.pages.restoreFromTrash(id, by);
-    this.live.removed(id);
+    const { db, pages } = this.#options;
+    const page = pages.restoreFromTrash(id, by);
+    db.afterWrite(() => this.live.removed(id));
     return { page, project };
   }
 

@@ -1,0 +1,159 @@
+// The Undo of a turn's changes to Pages, in its summary: one button for all of
+// them and one for each Page, which then say Redo, and what was left as it is
+// because it was changed since.
+
+import { keptWholeSince, pageTitle, type LeftAlone, type UndonePage } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "@loom/ui/components/sonner";
+import { usePages } from "../pages/pages-query.ts";
+import { orpc } from "../rpc/client.ts";
+import { entryOfPage, useTrash } from "../trash/trash-query.ts";
+import { useNow } from "../workspaces/workspace-age.ts";
+import type { ChangedPage, TranscriptRow } from "./transcript.ts";
+
+/** How many passages of a Page are named before the rest is only counted. */
+const namedPassages = 3;
+
+/** What became of a Page's changes, at the end of its row; undefined where it is what the turn did. */
+type Outcome = "In the Trash" | "Deleted for good" | "Undone" | "Undone in part" | "Left as it is";
+
+interface Undo {
+  sessionId: string;
+  turn: string;
+  again: boolean;
+  pageIds?: string[];
+}
+
+export interface UndoneInTurn {
+  outcomeOf: (page: ChangedPage) => Outcome | undefined;
+  /** The Undo of one Page, or of all the turn changed. Null where there is none. */
+  undoOf: (page?: ChangedPage) => Undo | null;
+  /** Its 30 days are over. */
+  ended: boolean;
+}
+
+/** Where the Undo of a turn stands, as its summary shows it. */
+export function useUndoneInTurn(
+  sessionId: string,
+  { pages, turn, undone = [] }: Extract<TranscriptRow, { kind: "changes" }>,
+): UndoneInTurn {
+  const kept = usePages();
+  const trash = useTrash();
+  const now = useNow();
+  const ended = turn !== undefined && turn.at < keptWholeSince(now);
+  const isUndone = ({ id }: ChangedPage) => undone.some((page) => page.id === id && page.undone);
+  const isGone = ({ id }: ChangedPage) =>
+    kept !== undefined &&
+    trash !== undefined &&
+    !kept.some((page) => page.id === id) &&
+    !entryOfPage(trash, id);
+  return {
+    ended,
+    outcomeOf: (page) => {
+      if (turn && isGone(page)) return "Deleted for good";
+      if (!isUndone(page)) return undefined;
+      const left = undone.find(({ id }) => id === page.id)!.left;
+      if (left.some(({ what }) => what === "page" || what === "holds" || what === "trash")) {
+        return "Left as it is";
+      }
+      if (left.length > 0) return "Undone in part";
+      return entryOfPage(trash, page.id) ? "In the Trash" : "Undone";
+    },
+    undoOf: (page) => {
+      const about = (page ? [page] : pages).filter((each) => !isGone(each));
+      if (!turn || ended || about.length === 0) return null;
+      return {
+        sessionId,
+        turn: turn.id,
+        again: about.every(isUndone),
+        ...(page ? { pageIds: [page.id] } : {}),
+      };
+    },
+  };
+}
+
+/** Undo, or Redo once it was undone: the same button, so it keeps the focus. */
+export function UndoButton({
+  undo,
+  about,
+  size = "xs",
+}: {
+  undo: Undo;
+  /** What it is about, where the button itself doesn't say. */
+  about?: { shown: boolean; words: string };
+  size?: "xs" | "sm";
+}) {
+  const verb = undo.again ? "Redo" : "Undo";
+  const take = useMutation(
+    orpc.session.undoTurn.mutationOptions({
+      onError: (error) =>
+        toast.error(undo.again ? "Couldn't redo the changes" : "Couldn't undo the changes", {
+          description: error.message,
+        }),
+    }),
+  );
+  return (
+    <Button
+      variant="ghost"
+      size={size}
+      aria-disabled={take.isPending || undefined}
+      aria-label={about && !about.shown ? `${verb} ${about.words}` : undefined}
+      onClick={() => {
+        if (!take.isPending) take.mutate(undo);
+      }}
+    >
+      {about?.shown ? `${verb} ${about.words}` : verb}
+    </Button>
+  );
+}
+
+/** What the last Undo or Redo left as it is, a line for each Page. */
+export function LeftAsItIs({ undone = [] }: { undone: readonly UndonePage[] | undefined }) {
+  const pages = usePages();
+  const left = undone.filter((page) => page.left.length > 0);
+  // Always there, so that a screen reader hears of what comes into it.
+  return (
+    <div role="status" aria-label="Left as it is" className="px-2 text-row">
+      {left.length > 0 && (
+        <div className="flex flex-col gap-0.5 pt-0.5 pb-1.5">
+          <p className="text-muted-foreground">Changed since, so left as it is:</p>
+          <ul className="flex flex-col gap-0.5">
+            {left.map((page) => (
+              <li key={page.id} className="wrap-anywhere">
+                <span className="font-medium text-strong">
+                  {pageTitle(pages?.find(({ id }) => id === page.id) ?? page)}:
+                </span>{" "}
+                {leftInWords(page.left)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const parts: Record<Exclude<LeftAlone["what"], "text">, string> = {
+  title: "its title",
+  icon: "its icon",
+  place: "where it is",
+  page: "the whole Page",
+  holds: "the whole Page, for one inside it",
+  trash: "the whole Page, which is in the Trash",
+};
+
+const listed = new Intl.ListFormat("en-GB");
+
+/** "“Tell the harbour master”, its title and where it is" */
+function leftInWords(left: readonly LeftAlone[]): string {
+  const passages = left.flatMap((each) => (each.what === "text" ? [each.words] : []));
+  const said = passages.slice(0, namedPassages).map((words) => (words ? `“${words}”` : "its text"));
+  const more = passages.length - said.length;
+  const all = [
+    ...said,
+    ...(more > 0 ? [`${more} more ${more === 1 ? "passage" : "passages"}`] : []),
+    ...left.flatMap((each) => (each.what === "text" ? [] : [parts[each.what]])),
+  ];
+  return listed.format(all);
+}

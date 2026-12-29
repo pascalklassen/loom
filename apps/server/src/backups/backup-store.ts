@@ -8,6 +8,13 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { KeptBackup, RestoredBackup } from "@loom/contract";
+import { attachmentsDir } from "../attachments/attachment-files.ts";
+import {
+  attachmentsNamed,
+  copyAttachmentsTo,
+  sharedAttachmentsDir,
+  thinOutAttachments,
+} from "./backup-attachments.ts";
 import { folderGone, inWords } from "./backup-error.ts";
 import {
   backupNameAt,
@@ -26,6 +33,10 @@ export const backupsDir = "backups";
 
 export class BackupStore {
   readonly dir: string;
+  /** The Attachments themselves. */
+  readonly #attachments: string;
+  /** For each place the newest backup it was looked after for (`keepAttachments`). */
+  readonly #kept = new Map<string, string>();
   #state: BackupState;
   /** Those beside the database, newest first. */
   #backups: BackupFile[];
@@ -33,8 +44,9 @@ export class BackupStore {
   /** Each change of the notes writes them whole, so it starts from what the one before it left. */
   #changing: Promise<void> = Promise.resolve();
 
-  private constructor(dir: string, state: BackupState, backups: BackupFile[]) {
-    this.dir = dir;
+  private constructor(dataDir: string, state: BackupState, backups: BackupFile[]) {
+    this.dir = join(dataDir, backupsDir);
+    this.#attachments = join(dataDir, attachmentsDir);
     this.#state = state;
     this.#backups = backups;
   }
@@ -42,7 +54,7 @@ export class BackupStore {
   static async open(dataDir: string): Promise<BackupStore> {
     const dir = join(dataDir, backupsDir);
     const backups = await readBackups(dir).catch(() => []);
-    return new BackupStore(dir, await readBackupState(dir), backups);
+    return new BackupStore(dataDir, await readBackupState(dir), backups);
   }
 
   get backups(): readonly BackupFile[] {
@@ -151,6 +163,41 @@ export class BackupStore {
       goodAt: now,
       copied: { ...this.#state.copied, [folder]: left },
     });
+  }
+
+  /** Where the backups' Attachments lie, the place beside the database first. */
+  get attachmentCopies(): string[] {
+    const { folder } = this.#state;
+    return [this.dir, ...(folder ? [folder] : [])].map((place) =>
+      join(place, sharedAttachmentsDir),
+    );
+  }
+
+  /**
+   * Sees to it that the backups in a place have their Attachments beside them, and
+   * no others. Looks only when a backup was added since the last time that worked.
+   * `working` is called before the first copy. Throws when the place can't be read
+   * or can't take them.
+   */
+  async keepAttachments(place: string, now: number, working: () => void): Promise<void> {
+    const backups = await readBackups(place);
+    const newest = backups[0];
+    // Without a backup it is no place of theirs, or its disk isn't there.
+    if (!newest || this.#kept.get(place) === newest.name) return;
+    const { named, all } = attachmentsNamed(place, backups);
+    if (named.size > 0) working();
+    const sources = [this.#attachments, ...this.attachmentCopies];
+    await copyAttachmentsTo(place, named, sources, now, () => this.#closed);
+    if (this.#closed) return;
+    // One that can't be read may name any of them.
+    if (all) await thinOutAttachments(place, named, now);
+    this.#kept.set(place, newest.name);
+  }
+
+  /** Notes that every Attachment was read and compared today. */
+  async noteChecked(now: number): Promise<void> {
+    await mkdir(this.dir, { recursive: true });
+    await this.#change({ checkedAt: now });
   }
 
   /** Notes that the picked folder has the newest backup; once a day is enough. */

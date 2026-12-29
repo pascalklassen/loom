@@ -287,6 +287,59 @@ describe("from a link Claude gets", () => {
   });
 });
 
+describe("from a link in a Page of another Project that the person mentions", () => {
+  test("Claude gets what it gets from one in its own Project's", async () => {
+    const [[mine, path], theirs] = [await projectWithLines("Smithy"), await project("Foundry")];
+    const [ours, other] = [
+      await workspace(mine, "Our bell"),
+      await workspace(theirs, "Their bell"),
+    ];
+    const talk = await loom.client.session.create({ projectId: theirs, text: "Which bronze" });
+    const beside = await writtenPage(loom, { projectId: theirs }, "Beside", ["Marzipan"]);
+    const lines = linkOf(file(mine, "pots.txt", [2, 3]));
+    lines.attrs = { ...lines.attrs, words: "line 2\nline 3" };
+    const page = await writtenPage(loom, { projectId: theirs }, "Plan", [
+      lineOf(styled("See "), lines, linkOf(file(theirs, "src/mould.ts", [4, 4]))),
+      lineOf(...[workspaceAt(ours.id), workspaceAt(other.id), chatAt(talk.id)].map(linkOf)),
+      lineOf(linkOf({ kind: "page", id: beside.id })),
+    ]);
+    writeFileSync(join(path, "pots.txt"), `new\n${readFileSync(join(path, "pots.txt"), "utf8")}`);
+    renameSync(join(path, "pots.txt"), join(path, "jars.txt"));
+    await commitAll(path);
+
+    const chat = await AgentChat.start(loom, mine, "full-access");
+    await chat.say("Look at this", { mentions: [{ pageId: page.id }] });
+    const all = await gets(chat, page);
+    // The file of its own Project where it is today, and of the other's no more than the link.
+    expect(all).toContain(`See [jars.txt:3–4](/projects/${mine}/files/pots.txt#L2-L3)`);
+    expect(all).toContain(`[src/mould.ts:4 in Foundry](/projects/${theirs}/files/src/mould.ts#L4)`);
+    expect(all).toContain(`- [Our bell](/workspaces/${ours.id}): open`);
+    expect(all).toContain(`[Their bell](/workspaces/${other.id})[Which bronze](/chats/${talk.id})`);
+    expect(all).not.toContain(`- [Their bell]`);
+    // The Page it links to isn't mentioned with it: that has a title, and no more.
+    expect(all).toContain(`[Beside](/pages/${beside.id})`);
+    expect((await chat.calls("read", { page: beside.id })).isError).toBe(true);
+  });
+
+  test("Claude writes into it only what it may link to from its own Project", async () => {
+    const [[mine], theirs] = [await projectWithLines("Tannery"), await project("Saddlery")];
+    const other = await workspace(theirs, "Their saddle");
+    const page = await writtenPage(loom, { projectId: theirs }, "Plan", ["See"]);
+    const chat = await AgentChat.start(loom, mine);
+    await chat.say("Look at this", { mentions: [{ pageId: page.id }] });
+    await chat.calls("read", { page: page.id });
+    const add = (to: LinkTarget) =>
+      chat.calls("edit", {
+        edits: [{ page: page.id, passages: [{ new: `As in [it](${linkAddressOf(to)})` }] }],
+      });
+    expect((await add(file(mine, "pots.txt", [2, 3]))).isError).toBe(false);
+    expect(await wordsKept(page.id)).toEqual(["line 2\nline 3"]);
+    for (const to of [workspaceAt(other.id), file(theirs, "README.md")]) {
+      expect((await add(to)).isError).toBe(true);
+    }
+  });
+});
+
 /** What a chat across all Projects gets of a link: it finds every Project's Pages, so this one by its title too. */
 const getsAcross = (chat: AgentChat, page: Page): Promise<string> =>
   gets(chat, page, `see ${page.title}`);

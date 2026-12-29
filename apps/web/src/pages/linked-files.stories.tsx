@@ -12,6 +12,7 @@ import {
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleWorkspace } from "../../.storybook/sidebar-data.ts";
+import { keyboardUp } from "../../.storybook/touch.ts";
 import { monacoReady } from "../code/monaco.ts";
 import { fileNowQuery } from "../files/file-now-query.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
@@ -195,6 +196,29 @@ export const ADeletedFileOnAPhone = meta.story({
     await userEvent.click(await linkIn(canvas, "land-by-hand.ts", "button"));
     await expect((await theHash()).parentElement).toHaveTextContent(deletedBy);
     await expect(await textOf(canvas)).not.toHaveFocus();
+  },
+});
+
+/** Tapped while the text is written in: the card stands clear of the bar, and the keyboard stays. */
+export const ADeletedFileOverThePhonesBar = meta.story({
+  ...aDeletedFile,
+  globals: phone,
+  parameters: { ...aDeletedFile.parameters, viewport: keyboardUp },
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "lands by itself.");
+    const bar = await canvas.findByRole("toolbar", { name: "Writing" });
+    await userEvent.click(await linkIn(canvas, "land-by-hand.ts", "button"));
+    const card = (await theHash()).closest("[data-link-card]")!;
+    await expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      bar.getBoundingClientRect().top,
+    );
+    await expect(await textOf(canvas)).toHaveFocus();
+    // The bar goes on working, and a tap on it puts the card away.
+    await userEvent.click(within(bar).getByRole("button", { name: "Link to" }));
+    await isClosed();
+    await userEvent.click(await canvas.findByRole("button", { name: "Close" }));
+    await userEvent.click(await linkIn(canvas, "land-by-hand.ts", "button"));
+    await theHash();
   },
 });
 

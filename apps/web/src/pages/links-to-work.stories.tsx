@@ -20,6 +20,7 @@ import {
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { ids, sampleWorkspace, workspaceSession } from "../../.storybook/sidebar-data.ts";
+import { keyboardUp } from "../../.storybook/touch.ts";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { seedCheckoutFiles, sampleFilePaths } from "../files/file-samples.ts";
@@ -328,6 +329,72 @@ export const NoFilesWithoutARepository = meta.story({
 
 /** The list on a phone. */
 export const TheLongerListOnAPhone = TheLongerList.extend({ globals: phone });
+
+/** A story with the phone's keyboard up. */
+function onAPhone(doc: PageDoc) {
+  const story = writing(doc);
+  return {
+    ...story,
+    globals: phone,
+    parameters: { ...story.parameters, viewport: keyboardUp },
+  };
+}
+const barFor = (canvas: Canvas, name: string) => canvas.findByRole("toolbar", { name });
+
+/** From the bar over a phone's keyboard, the list stands on the bar, and a tap links a Workspace or a file. */
+export const FromThePhonesBar = meta.story({
+  ...onAPhone(docOf(line("As in"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const link = async (words: string, name: RegExp) => {
+      const bar = await barFor(canvas, "Writing");
+      await userEvent.click(within(bar).getByRole("button", { name: "Link to" }));
+      await userEvent.keyboard(words);
+      const option = await within(await list()).findByRole("option", { name });
+      await expect((await list()).getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        bar.getBoundingClientRect().top,
+      );
+      await userEvent.click(option);
+      await listIsGone();
+    };
+    await caretAfter(canvas, "As in");
+    await link("locally", /^Land a Workspace locally/);
+    await link("landing.ts", /^landing\.ts/);
+    await waitFor(() =>
+      expect(targets(loaded)).toEqual([
+        "As in ",
+        to.landed,
+        " ",
+        { ...inLoom, path: "src/git/landing.ts", lines: null },
+        " ",
+      ]),
+    );
+    await expect(await textOf(canvas)).toHaveFocus();
+    await userEvent.click(
+      within(await barFor(canvas, "Writing")).getByRole("button", { name: "Link to" }),
+    );
+    await userEvent.keyboard("land");
+    await expect(await offered()).toHaveLength(6);
+  },
+});
+
+/** The address of a file's lines, put in on a phone, links to them in the place of the words. */
+export const AFilesAddressInThePhonesBar = meta.story({
+  ...onAPhone(docOf(line("See the loop"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await select(canvas, "the loop");
+    const bar = await barFor(canvas, "Selected text");
+    await userEvent.click(within(bar).getByRole("button", { name: "Link" }));
+    const field = await canvas.findByRole("textbox", { name: "Address" });
+    await userEvent.type(
+      field,
+      `${window.location.origin}/projects/loom/code?tab=file%3Asrc%2Fcount-lines.ts&lines=L4-L8`,
+    );
+    const form = await canvas.findByRole("group", { name: "Link" });
+    await userEvent.click(within(form).getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(targets(loaded)).toEqual(["See ", to.lines]));
+    await expect(await linkIn(canvas, "count-lines.ts:4–8")).toBeVisible();
+  },
+});
 
 // ---------------------------------------------------------------- the links
 

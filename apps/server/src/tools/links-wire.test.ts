@@ -79,6 +79,13 @@ async function inState(id: string, state: Workspace["state"]): Promise<Workspace
 async function land(id: string): Promise<void> {
   const { worktree } = await inState(id, "open");
   writeFileSync(join(worktree!.path, "landed.txt"), "Done\n");
+  // Landing commits as the person, whom a CI machine doesn't know.
+  for (const who of [
+    ["user.name", "Loom Test"],
+    ["user.email", "test@loom.invalid"],
+  ]) {
+    await runGit(["config", ...who], { cwd: worktree!.path, kind: "write" });
+  }
   await loom.client.workspace.land({ workspaceId: id, route: "local", checkOverride: "A test" });
   await inState(id, "closed");
 }

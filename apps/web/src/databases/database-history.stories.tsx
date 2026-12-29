@@ -389,10 +389,10 @@ const reviewed: Property = {
   ],
 };
 /** Each with its state too, the last of them with the one that came later. */
-const tasksThatTake: SampleRow[] = tenThatTake.map(({ page, values: known }, index) => ({
+const tasksThatTake: SampleRow[] = tenThatTake.map(({ page, values: others }, index) => ({
   page,
   values: {
-    ...known,
+    ...others,
     [state.id]: index === 9 ? review : tenTasks[index]!.values[state.id]!,
   },
 }));
@@ -443,19 +443,19 @@ const asking = (several = false) => {
     }),
   );
 };
+const startOf = (each: Element) => {
+  const { left } = each.getBoundingClientRect();
+  return left + Number.parseFloat(getComputedStyle(each).paddingLeft);
+};
+const endOf = (each: Element) => {
+  const { right } = each.getBoundingClientRect();
+  return right - Number.parseFloat(getComputedStyle(each).paddingRight);
+};
 /** Under the bar, its words start where the bar's do, and its buttons end where the bar's end. */
 async function expectInLine(version: HTMLElement, question: HTMLElement) {
   const bar = question.parentElement!.previousElementSibling!;
-  const startOf = (within: Element) => {
-    const { left } = within.getBoundingClientRect();
-    return left + Number.parseFloat(getComputedStyle(within).paddingLeft);
-  };
   const words = question.firstElementChild!;
   await expect(startOf(words)).toBe(startOf(bar.querySelector("p")!));
-  const endOf = (within: Element) => {
-    const { right } = within.getBoundingClientRect();
-    return right - Number.parseFloat(getComputedStyle(within).paddingRight);
-  };
   await expect(endOf(question)).toBe(endOf(bar));
   await expect(version.scrollWidth).toBe(version.clientWidth);
 }
@@ -619,9 +619,9 @@ const withoutAPlace: LeftAlone[] = [
 export const ARowRestored = meta.story({
   ...atRow("?history=2", rowHistory, (queryClient) => ({
     left: withoutAPlace,
-    after: ({ values: then = {} }) => {
+    after: ({ values: old = {} }) => {
       const today = [size, picked.needs, state];
-      const back = today.map(({ id }) => [id, then[id]!] as const);
+      const back = today.map(({ id }) => [id, old[id]!] as const);
       seedDatabase(
         queryClient,
         databasePage.id,

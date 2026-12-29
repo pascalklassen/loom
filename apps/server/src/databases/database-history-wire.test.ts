@@ -99,6 +99,8 @@ async function trash(): Promise<TrashEntry[]> {
   throw new Error("The stream ended");
 }
 
+const isWidth = (words: string) => words.startsWith("Changed how wide");
+
 test("every change the person makes to a setup is in a Version, in words", async () => {
   const { client } = loom;
   const { database, databaseId, of, add, now } = await databaseOf({});
@@ -112,7 +114,6 @@ test("every change the person makes to a setup is in a Version, in words", async
     const version = await newest(database);
     expect(version.by.kind).toBe("person");
     opened = (await open(database, version.id)).did;
-    const isWidth = (words: string) => words.startsWith("Changed how wide");
     expect(opened!.filter((all) => version.did!.includes(all) || !isWidth(all))).toEqual(
       version.did,
     );

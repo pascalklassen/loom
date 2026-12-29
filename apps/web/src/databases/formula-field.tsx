@@ -29,6 +29,13 @@ import { useToday, type OpenDatabase } from "./database-query.ts";
 
 const presses = ["pointerdown", "pointerup", "pointercancel"] as const;
 
+/** Goes on once a press that is under way has done what it does. */
+function oncePressed(isPressing: boolean, goOn: () => void): void {
+  const over = () => void setTimeout(goOn);
+  if (isPressing) window.addEventListener("pointerup", over, { once: true });
+  else over();
+}
+
 /** Asked before what is in a panel goes: whether it may. */
 export type Guard = (by: "esc" | "leaving") => boolean;
 
@@ -92,14 +99,10 @@ export function FormulaField({
     };
   }, []);
   /** Without the field nothing is suggested, but what is being pressed stays under the pointer. */
-  const onBlur = () => {
-    const over = () =>
-      setTimeout(() => {
-        if (document.activeElement !== field.current) suggestFrom(null);
-      });
-    if (isPressing.current) window.addEventListener("pointerup", over, { once: true });
-    else over();
-  };
+  const onBlur = () =>
+    oncePressed(isPressing.current, () => {
+      if (document.activeElement !== field.current) suggestFrom(null);
+    });
   /** Where the caret goes once a suggestion stands in the line. */
   const placed = useRef<number | null>(null);
   useLayoutEffect(() => {

@@ -313,6 +313,8 @@ message box, in `text-chat` (15 px at 1.6).
   whole of what it asks about: the diff, the command, the plan. Once answered it
   moves up into the Transcript without its colour, and the focus passes to the
   message box, except on a touch screen, where that would open the keyboard.
+  In the Inbox the focus passes to the next card that waits, to none of its buttons,
+  and to the title once none does.
 - The message box (`MessageBox`) holds its files at the top, the words, and a
   bar: what goes with the message at its start, Send at its end. Send and Stop
   are round (`size="send"`) and share one place; Stop moves beside Send once

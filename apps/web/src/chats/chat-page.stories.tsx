@@ -1190,6 +1190,41 @@ export const AskedToSetUpADatabase = meta.story({
   },
 });
 
+/** Views Claude made and changed, by name, with one Undo. */
+export const DatabaseGivenViewsByClaude = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.makingViews.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: /^Jobs in the garden/ }));
+    const did = within(summary).getByRole("list", { name: "Setup of Jobs in the garden" });
+    await expect(did).toHaveTextContent("Added the View “This week”");
+    await expect(did).toHaveTextContent("Renamed the View “Table” to “All jobs”");
+    await expect(
+      within(summary).getByRole("button", { name: "Undo in Jobs in the garden" }),
+    ).toBeVisible();
+  },
+});
+
+/** Before it does, all that is asked of them, in words. */
+export const AskedToMakeViews = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToMakeViews.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    for (const line of [
+      "Add the View “This week”",
+      "Put “This week” last",
+      "“This week”: rows where Due is in the next 7 days and State is not any under Done",
+      "“This week”: sorted by Due, then Hours (the other way round)",
+      "“This week”: shows Title, Due, Who",
+      "Rename the View “Table” to “All jobs”",
+    ]) {
+      await expect(within(card).getByText(line)).toBeVisible();
+    }
+  },
+});
+
 /** A row Claude made, in the turn's summary: its Database beside it, folded open what it holds. */
 export const ARowMadeByClaude = meta.story({
   ...withRows(tenRows),

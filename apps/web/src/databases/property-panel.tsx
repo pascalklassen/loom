@@ -1,36 +1,37 @@
 // The one small panel for a Property, wherever its name shows: a new one gets a name
 // and then a type, one that is there gets another name. Changes are kept at once.
-// What a type has to set up is under its name, and a new one goes on with it.
+// What a type has to set up is under its name, and a new one goes on with it. From a
+// View it starts at the list of all of them, and each step leads back there.
 
 import { propertyTypes, type Property, type PropertyType, type View } from "@loom/contract";
 import { hasOptions, nameTrouble, propertiesOf, typeNames, typeTrouble } from "@loom/databases";
-import { Input } from "@loom/ui/components/input";
 import { Panel, type PanelProps } from "@loom/ui/components/panel";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { OpenDatabase } from "./database-query.ts";
+import { NameField, OtherName } from "./name-field.tsx";
 import { PagesSetup } from "./pages-setup.tsx";
 import { addProperty, changeProperty } from "./property-changes.ts";
+import { PropertyList } from "./property-list.tsx";
 import { PropertyOptions } from "./property-options.tsx";
 import { TypeSign } from "./property-types.tsx";
+import type { ViewHandle } from "./view-changes.ts";
 
 /** Marks the button with a Property's name, where a panel for it opens. */
 export const nameOf = (propertyId: string) => ({ "data-property-name": propertyId });
 
+/** What the panel shows: all Properties of the View, a new one, or one that is there. */
+type Step =
+  | { is: "list"; /** The one the person comes back from. */ from?: string }
+  | { is: "new" }
+  | { is: "setup"; property: string; /** It was just made. */ isNew?: boolean };
+
 interface Opened {
-  /** Null for a new one. */
-  property: string | null;
+  step: Step;
   at: HTMLElement;
-  /** It was just made, and goes on to its setup. */
-  isNew?: boolean;
+  /** It began at the list, and leads back there. */
+  fromList?: boolean;
 }
 
 /** Whether there is more to set up than its name. */
@@ -38,6 +39,8 @@ const hasSetup = (type: PropertyType) => hasOptions(type) || type === "pages";
 
 export interface PropertyPanels {
   open: (property: Property | null, at: HTMLElement) => void;
+  /** Opens the list of all of them, for a View. */
+  openList: (at: HTMLElement) => void;
   /** Whether it is open for this Property, or with null for a new one. */
   isOpen: (property: Property | null) => boolean;
   /** Draws the open one. */
@@ -49,13 +52,16 @@ export function usePropertyPanel({
   databaseId,
   database,
   view,
-  side,
+  change,
+  side = "bottom",
   onMade,
 }: {
   databaseId: string;
   database: OpenDatabase;
   /** Where a new one shows. */
   view: View | undefined;
+  /** Changes that View: which Properties it shows, and in which order. */
+  change?: ViewHandle["change"];
   side?: NonNullable<PanelProps["side"]>;
   /** For a place where a new one doesn't show by itself. */
   onMade?: (property: Property) => void;
@@ -64,42 +70,110 @@ export function usePropertyPanel({
   /** What was just made, until it shows, and what its panel stood at. */
   const [made, setMade] = useState<{ id: string; type: PropertyType; at: HTMLElement }>();
   const properties = propertiesOf(database.setup);
-  const property = properties.find(({ id }) => id === opened?.property);
   const isThere = properties.some(({ id }) => id === made?.id);
   // What was just made may stand past the edge of a wide table.
   useLayoutEffect(() => {
     if (!made || !isThere) return;
     const name = document.querySelector<HTMLElement>(`[data-property-name="${made.id}"]`);
     name?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    if (hasSetup(made.type)) setOpened({ property: made.id, at: name ?? made.at, isNew: true });
+    if (hasSetup(made.type))
+      setOpened({ step: { is: "setup", property: made.id, isNew: true }, at: name ?? made.at });
     else name?.focus({ preventScroll: true });
     setMade(undefined);
   }, [made, isThere]);
-  const shared = { databaseId, database, properties, close: () => setOpened(undefined) };
+
+  const close = () => setOpened(undefined);
+  const step = opened?.step;
+  const property =
+    step?.is === "setup" ? properties.find(({ id }) => id === step.property) : undefined;
+  const go = (next: Step) => setOpened((now) => now && { ...now, step: next });
+  const back = opened?.fromList
+    ? {
+        label: "Properties",
+        go: () => go(property ? { is: "list", from: property.id } : { is: "list" }),
+      }
+    : undefined;
+  const madeOne = (added: Property) => {
+    if (opened?.fromList) {
+      go(
+        hasSetup(added.type)
+          ? { is: "setup", property: added.id, isNew: true }
+          : { is: "list", from: added.id },
+      );
+      return;
+    }
+    setMade({ id: added.id, type: added.type, at: opened!.at });
+    close();
+    onMade?.(added);
+  };
+  const shared = { databaseId, database, properties };
+  const drawn = ():
+    | { title: string; key: string; back?: PanelProps["back"]; inside: ReactNode }
+    | undefined => {
+    switch (step?.is) {
+      case "list":
+        return {
+          title: "Properties",
+          key: "list",
+          inside: view && change && (
+            <PropertyList
+              properties={properties}
+              view={view}
+              change={change}
+              from={step.from}
+              open={(id) => go(id === null ? { is: "new" } : { is: "setup", property: id })}
+            />
+          ),
+        };
+      case "new":
+        return {
+          title: "New Property",
+          key: "new",
+          back,
+          inside: <NewProperty {...shared} view={view} change={change} onMade={madeOne} />,
+        };
+      case "setup":
+        return (
+          property && {
+            title: "Property",
+            key: property.id,
+            back,
+            inside: (
+              <PropertySetup
+                {...shared}
+                property={property}
+                isNew={step.isNew ?? false}
+                close={close}
+              />
+            ),
+          }
+        );
+      default:
+        return undefined;
+    }
+  };
+  const content = drawn();
   return {
-    open: (which, at) => setOpened({ property: which?.id ?? null, at }),
-    isOpen: (which) => opened?.property === (which?.id ?? null) && opened !== undefined,
-    panel: !opened ? null : opened.property === null ? (
-      <NewProperty
-        {...shared}
-        at={opened.at}
-        view={view}
-        onMade={(added) => {
-          setMade({ id: added.id, type: added.type, at: opened.at });
-          onMade?.(added);
-        }}
-      />
-    ) : (
-      property && (
-        <PropertySetup
-          key={property.id}
-          {...shared}
-          at={opened.at}
-          property={property}
-          isNew={opened.isNew ?? false}
-          side={side ?? "bottom"}
-        />
-      )
+    open: (which, at) =>
+      setOpened({ step: which ? { is: "setup", property: which.id } : { is: "new" }, at }),
+    openList: (at) => setOpened({ step: { is: "list" }, at, fromList: true }),
+    isOpen: (which) =>
+      which === null ? step?.is === "new" : step?.is === "setup" && step.property === which.id,
+    panel: opened && content && (
+      <Panel
+        // One that began at the list stays the same panel from step to step.
+        key={opened.fromList ? "list" : content.key}
+        open
+        anchor={opened.at}
+        title={content.title}
+        side={step?.is === "setup" && !opened.fromList ? side : "bottom"}
+        back={content.back}
+        onClose={close}
+      >
+        <div key={content.key} className="contents">
+          {content.inside}
+        </div>
+      </Panel>
     ),
   };
 }
@@ -108,18 +182,20 @@ interface InPanel {
   databaseId: string;
   database: OpenDatabase;
   properties: readonly Property[];
-  at: HTMLElement;
-  close: () => void;
 }
 
 function NewProperty({
   databaseId,
+  database,
   properties,
-  at,
-  close,
   view,
+  change,
   onMade,
-}: InPanel & { view: View | undefined; onMade: (property: Property) => void }) {
+}: InPanel & {
+  view: View | undefined;
+  change: ViewHandle["change"] | undefined;
+  onMade: (property: Property) => void;
+}) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [making, setMaking] = useState(false);
@@ -128,10 +204,16 @@ function NewProperty({
   const make = async (type: PropertyType) => {
     if (trouble || making) return;
     setMaking(true);
-    const made = await addProperty(queryClient, databaseId, { name, type, view });
+    // A View kept elsewhere, in a Page's text, is no part of the Database's act.
+    const isItsOwn = database.setup.views.some(({ id }) => id === view?.id);
+    const made = await addProperty(queryClient, databaseId, {
+      name,
+      type,
+      view: isItsOwn ? view : undefined,
+    });
     setMaking(false);
     if (!made) return;
-    close();
+    if (view && !isItsOwn) change?.({ shown: [...view.shown, made.id] });
     onMade(made);
   };
   const choices = () => [...types.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")];
@@ -144,7 +226,7 @@ function NewProperty({
     all[(next + all.length) % all.length]?.focus();
   };
   return (
-    <Panel open anchor={at} title="New Property" onClose={close}>
+    <>
       <NameField
         name={name}
         onName={setName}
@@ -184,7 +266,7 @@ function NewProperty({
           );
         })}
       </div>
-    </Panel>
+    </>
   );
 }
 
@@ -192,37 +274,20 @@ function PropertySetup({
   databaseId,
   database,
   properties,
-  at,
-  close,
   property,
   isNew,
-  side,
-}: InPanel & { property: Property; isNew: boolean; side: NonNullable<PanelProps["side"]> }) {
+  close,
+}: InPanel & { property: Property; isNew: boolean; close: () => void }) {
   const queryClient = useQueryClient();
-  const [name, setName] = useState(property.name);
-  const trouble = nameTrouble(name, properties, property.id);
-  /** What can't be a name leaves the one it has. */
-  const keep = () => {
-    const words = name.trim();
-    if (trouble || !words) return setName(property.name);
-    if (words !== property.name)
-      void changeProperty(queryClient, databaseId, property, { name: words });
-  };
   return (
-    <Panel open anchor={at} side={side} title="Property" onClose={close}>
-      <NameField
-        name={name}
+    <>
+      <OtherName
+        name={property.name}
         // What was just made goes on to its values, and a thumb may want those too.
         autoFocus={!isNew && !(hasSetup(property.type) && touchSized())}
-        onName={setName}
-        trouble={trouble}
-        onBlur={keep}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing || trouble) return;
-          event.preventDefault();
-          keep();
-          close();
-        }}
+        troubleWith={(name) => nameTrouble(name, properties, property.id)}
+        keep={(name) => void changeProperty(queryClient, databaseId, property, { name })}
+        close={close}
       />
       <p className="flex min-h-row items-center gap-2 px-1">
         <span className="w-14 text-muted-foreground">Type</span>
@@ -235,44 +300,6 @@ function PropertySetup({
       {property.type === "pages" && (
         <PagesSetup databaseId={databaseId} database={database} property={property} />
       )}
-    </Panel>
-  );
-}
-
-function NameField({
-  name,
-  autoFocus = true,
-  onName,
-  trouble,
-  onBlur,
-  onKeyDown,
-}: {
-  name: string;
-  autoFocus?: boolean;
-  onName: (name: string) => void;
-  trouble: string | null;
-  onBlur?: () => void;
-  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-}) {
-  const why = useId();
-  return (
-    <div className="flex flex-col gap-1">
-      <Input
-        autoFocus={autoFocus}
-        aria-label="Name"
-        placeholder="Name"
-        aria-invalid={trouble !== null || undefined}
-        aria-describedby={trouble === null ? undefined : why}
-        value={name}
-        onChange={(event) => onName(event.target.value)}
-        onBlur={onBlur}
-        onKeyDown={onKeyDown}
-      />
-      {trouble !== null && (
-        <p id={why} role="alert" className="text-xs text-destructive">
-          {trouble}
-        </p>
-      )}
-    </div>
+    </>
   );
 }

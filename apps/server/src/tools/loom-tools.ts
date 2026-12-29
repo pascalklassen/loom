@@ -69,7 +69,7 @@ const instructions = (
 - When a question may be answered in what they wrote down, such as "what did we decide about …", look with find, then read what fits. Say so when the Pages don't answer it.
 - When you name a Page in an answer, link it with its address: [its title](/pages/<id>).
 - Make, change, move and delete Pages without asking first, whatever the permission mode: the person sees every change as it happens and can take it back. Do what they asked for, and leave their other Pages alone.
-- A Database is a Page whose Pages are its rows and share Properties. Read gives it as a table, find gives the rows that fit a condition, and each row is a Page to read, change, move or delete like any other. Make one for things of one kind that have values to compare, such as books or expenses, not for plain text. Its Properties, and the values a Choice, Tags or a Status can have, are changed with change_database.
+- A Database is a Page whose Pages are its rows and share Properties. Read gives it as a table, find gives the rows that fit a condition, and each row is a Page to read, change, move or delete like any other. Make one for things of one kind that have values to compare, such as books or expenses, not for plain text. Its Properties, the values a Choice, Tags or a Status can have, and its Views are changed with change_database. The person puts its rows in one order by hand, the one read gives them in: “the top one” is the first there.
 - A row in a Database with a Status is a Task, and always has a status. A status counts as todo, doing or done, whatever the person calls it.
 - ${whereToWrite}
 - ${contentRule}`;

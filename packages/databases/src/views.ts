@@ -1,0 +1,399 @@
+// What a View makes of its Database's rows: which of them fit its filter, in which
+// order they come, and what a new one holds from the start. A window runs it over the
+// rows it has, so that a change shows at once. What names a Property or a value that
+// is gone is skipped, and says so.
+
+import {
+  maxViewName,
+  statusParts,
+  type ConditionTest,
+  type DatabaseSetup,
+  type Day,
+  type Property,
+  type PropertyType,
+  type RowValues,
+  type StatusPart,
+  type StoredValue,
+  type View,
+  type ViewCondition,
+  type ViewSettings,
+  type ViewSort,
+} from "@loom/contract";
+import { fits, type Condition } from "./conditions.ts";
+import { addDays } from "./days.ts";
+import { sameName } from "./names.ts";
+import { heldValue, optionOf, optionsOf, partNames } from "./options.ts";
+import { placedAmong } from "./order.ts";
+import { valueInWords } from "./values.ts";
+
+type Properties = Pick<DatabaseSetup, "properties">;
+type Views = Pick<DatabaseSetup, "views">;
+
+// -- conditions
+
+/** What can be asked of each type, the usual one first. */
+export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
+  text: ["empty", "filled"],
+  number: ["empty", "filled"],
+  checkbox: ["ticked", "unticked"],
+  date: ["today", "before-today", "next-7-days", "last-30-days", "empty", "filled"],
+  web: ["empty", "filled"],
+  choice: ["is", "not", "empty", "filled"],
+  tags: ["is", "not", "empty", "filled"],
+  // A Task always has one.
+  status: ["is", "not"],
+  pages: ["empty", "filled"],
+};
+
+/** As they stand after a Property's name. */
+export const testWords: Record<ConditionTest, string> = {
+  is: "is",
+  not: "is not",
+  today: "is today",
+  "before-today": "is before today",
+  "next-7-days": "is in the next 7 days",
+  "last-30-days": "is in the last 30 days",
+  ticked: "is ticked",
+  unticked: "is not ticked",
+  empty: "is empty",
+  filled: "is not empty",
+};
+
+/** Whether it asks for one of the Property's values, or for a part of a Status. */
+export const asksForValue = (test: ConditionTest): boolean => test === "is" || test === "not";
+
+const isPart = (value: string | undefined): value is StatusPart =>
+  statusParts.some((part) => part === value);
+
+/** "Done" for one of its values, "any under Done" for a whole part; null for one it never had. */
+export function conditionValueInWords(
+  { options = [] }: Pick<Property, "options">,
+  value: string | undefined,
+): string | null {
+  if (isPart(value)) return `any under ${partNames[value]}`;
+  return options.find(({ id }) => id === value)?.name ?? null;
+}
+
+const propertyIn = ({ properties }: Properties, id: string): Property | undefined =>
+  properties.find((each) => each.id === id);
+
+/** What the first condition on a Property asks, until the person says otherwise. */
+export function newCondition(property: Property): ViewCondition {
+  const [first] = optionsOf(property);
+  const test = testsFor[property.type].find((each) => first || !asksForValue(each))!;
+  return {
+    property: property.id,
+    test,
+    ...(asksForValue(test) && first ? { value: first.id } : {}),
+  };
+}
+
+/** Why a condition can't be asked of a Property, whether or not that is still there; null when it can. */
+export function conditionTrouble(
+  property: Property | undefined,
+  { test, value }: Pick<ViewCondition, "test" | "value">,
+): string | null {
+  if (!property) return "There's no such Property in this Database any more.";
+  if (!testsFor[property.type].includes(test)) return `That can't be asked of ${property.name}.`;
+  if (!asksForValue(test)) return null;
+  const known = isPart(value)
+    ? property.type === "status"
+    : property.options?.some(({ id }) => id === value);
+  return known ? null : `${property.name} has no such value any more.`;
+}
+
+/** Why a condition or a sorting counts for nothing now, as it stands after the name; null when it counts. */
+export function skippedBecause(
+  setup: Properties,
+  asked: ViewCondition | ViewSort,
+): { name: string; why: string } | null {
+  const property = propertyIn(setup, asked.property);
+  if (!property || property.deleted) {
+    return { name: property?.name ?? "Its Property", why: "was deleted, so this is skipped" };
+  }
+  if (!("test" in asked)) {
+    return isSortable(property) ? null : { name: property.name, why: noFit };
+  }
+  if (conditionTrouble(property, asked) !== null) return { name: property.name, why: noFit };
+  if (asksForValue(asked.test) && !isPart(asked.value) && !optionOf(property, asked.value)) {
+    const value = conditionValueInWords(property, asked.value);
+    return { name: property.name, why: `asks for “${value}”, which was deleted, so it is skipped` };
+  }
+  return null;
+}
+const noFit = "is of another type now, so this is skipped";
+
+/** The conditions that count: none of a deleted Property or value. */
+export const conditionsOf = (
+  setup: Properties,
+  { filters }: Pick<View, "filters">,
+): ViewCondition[] => filters.filter((each) => skippedBecause(setup, each) === null);
+
+/** What a day has to be, or a value that isn't picked. */
+const plainly = (test: ConditionTest, today: Day): Condition => {
+  switch (test) {
+    case "today":
+      return { is: today };
+    case "before-today":
+      return { to: addDays(today, -1) };
+    case "next-7-days":
+      return { from: today, to: addDays(today, 7) };
+    case "last-30-days":
+      return { from: addDays(today, -30), to: today };
+    case "ticked":
+      return { is: true };
+    case "filled":
+      return { not: null };
+    default:
+      return { is: null };
+  }
+};
+
+function holds(
+  property: Property,
+  { test, value }: ViewCondition,
+  held: StoredValue | null,
+  today: Day,
+): boolean {
+  if (!asksForValue(test)) return fits(held, plainly(test, today));
+  const has = isPart(value)
+    ? optionOf(property, held)?.part === value
+    : held === value || (Array.isArray(held) && held.includes(value!));
+  return has === (test === "is");
+}
+
+/** Whether a row fits a View's filter. */
+function fitsIn(
+  setup: Properties,
+  view: Pick<View, "filters" | "match">,
+  today: Day,
+): (values: RowValues) => boolean {
+  const asked = conditionsOf(setup, view).map((condition) => ({
+    condition,
+    property: propertyIn(setup, condition.property)!,
+  }));
+  if (asked.length === 0) return () => true;
+  return (values) => {
+    const isTrue = ({ condition, property }: (typeof asked)[number]) =>
+      holds(property, condition, values[property.id] ?? null, today);
+    return view.match === "all" ? asked.every(isTrue) : asked.some(isTrue);
+  };
+}
+
+// -- sorting
+
+/** Of Pages there may be several, whose titles say nothing about the row. */
+export const isSortable = ({ type }: Pick<Property, "type">): boolean => type !== "pages";
+
+/** What the two ways to sort by a Property are called: as it is, and the other way round. */
+export function sortWays({ type }: Pick<Property, "type">): readonly [string, string] {
+  switch (type) {
+    case "choice":
+    case "tags":
+    case "status":
+      return ["In its own order", "The other way round"];
+    case "date":
+      return ["Earliest first", "Latest first"];
+    case "number":
+      return ["Smallest first", "Largest first"];
+    case "checkbox":
+      return ["Ticked first", "Ticked last"];
+    default:
+      return ["A to Z", "Z to A"];
+  }
+}
+
+/** The sortings that count; without any, the order is the one by hand. */
+export const sortsOf = (setup: Properties, { sorts }: Pick<View, "sorts">): ViewSort[] =>
+  sorts.filter((each) => skippedBecause(setup, each) === null);
+
+/** The same in every window and on the server, whatever language either is set to. */
+const words = new Intl.Collator("en-GB", { numeric: true, sensitivity: "base" });
+
+/** What a row's value sorts by, null for an empty one. */
+function sortKey(property: Property): (held?: StoredValue | null) => string | number | null {
+  if (property.type === "checkbox") return (held) => (held === true ? 0 : 1);
+  if (property.options) {
+    const at = new Map(optionsOf(property).map(({ id }, index) => [id, index]));
+    return (held = null) => {
+      const [first] = [heldValue(property, held)].flat();
+      return at.get(String(first)) ?? null;
+    };
+  }
+  if (property.type === "web") return (held = null) => valueInWords(property, held) || null;
+  return (held) => (typeof held === "number" || typeof held === "string" ? held : null);
+}
+
+function byKey(a: string | number | null, b: string | number | null, down: boolean): number {
+  if (a === b) return 0;
+  // Empty ones come last, whichever way it sorts.
+  if (a === null) return 1;
+  if (b === null) return -1;
+  const order =
+    typeof a === "number" && typeof b === "number" ? a - b : words.compare(String(a), String(b));
+  return down ? -order : order;
+}
+
+/** What a View goes by, to say what it shows. */
+export interface Viewed {
+  setup: Properties;
+  view: Pick<View, "filters" | "match" | "sorts">;
+  valuesOf: (rowId: string) => RowValues;
+  today: Day;
+}
+
+/** The rows that fit a View, sorted as it says. `rows` come in the order by hand, which those that tie keep. */
+export function rowsOf<Row extends { id: string }>(
+  rows: readonly Row[],
+  { setup, view, valuesOf, today }: Viewed,
+): Row[] {
+  const fit = fitsIn(setup, view, today);
+  const sorts = sortsOf(setup, view).map(({ property, down }) => ({
+    id: property,
+    down,
+    keyOf: sortKey(propertyIn(setup, property)!),
+  }));
+  const fitting = rows.filter(({ id }) => fit(valuesOf(id)));
+  if (sorts.length === 0) return fitting;
+  return fitting
+    .map((row) => {
+      const values = valuesOf(row.id);
+      return { row, keys: sorts.map(({ id, keyOf }) => keyOf(values[id])) };
+    })
+    .toSorted((a, b) => {
+      for (const [index, { down }] of sorts.entries()) {
+        const order = byKey(a.keys[index]!, b.keys[index]!, down);
+        if (order !== 0) return order;
+      }
+      return 0;
+    })
+    .map(({ row }) => row);
+}
+
+/** The row the person is at, and all that showed as they came to it. */
+export interface Staying {
+  id: string;
+  among: readonly string[];
+}
+
+/**
+ * The rows of a View with the one the person is at still where it was, though it
+ * may not fit there any more. The others come and go around it.
+ */
+export function withStaying<Row extends { id: string }>(
+  fitting: readonly Row[],
+  { id, among }: Staying,
+  row: Row | undefined,
+): Row[] {
+  const at = among.indexOf(id);
+  if (!row || at === -1) return [...fitting];
+  const others = fitting.filter((each) => each.id !== id);
+  const places = new Map(others.map((each, index) => [each.id, index]));
+  const above = among.slice(0, at).findLast((each) => places.has(each));
+  return others.toSpliced(above === undefined ? 0 : places.get(above)! + 1, 0, row);
+}
+
+/**
+ * What a new row holds so that it fits where it is made: what a condition names as
+ * one exact value. "Before today", "is not" and a filter where any will do name none.
+ */
+export function valuesOfNew(
+  setup: Properties,
+  view: Pick<View, "filters" | "match">,
+  today: Day,
+): RowValues {
+  const conditions = conditionsOf(setup, view);
+  if (view.match === "any" && conditions.length > 1) return {};
+  const values: RowValues = {};
+  for (const { property: id, test, value } of conditions) {
+    if (test === "ticked") values[id] = true;
+    if (test === "today") values[id] = today;
+    if (test !== "is" || isPart(value)) continue;
+    const isTags = propertyIn(setup, id)!.type === "tags";
+    values[id] = isTags ? [...new Set([values[id] ?? []].flat() as string[]), value!] : value!;
+  }
+  return values;
+}
+
+// -- the Views of a Database
+
+const inOrder = (a: View, b: View) => a.position - b.position || (a.id < b.id ? -1 : 1);
+
+/** In the person's order: the first one opens first. */
+export const viewsOf = ({ views }: Views): View[] => views.toSorted(inOrder);
+
+/** What a View asks and shows before anyone says so. */
+const plain: Omit<ViewSettings, "shown"> = { match: "all", filters: [], sorts: [], widths: {} };
+
+export const newView = (
+  asked: Partial<ViewSettings> & Pick<View, "name" | "shown">,
+  position: number,
+  id: string,
+): View => ({ id, position, layout: "table", ...plain, ...asked });
+
+/** The one that has this name. */
+export const viewNamed = (name: string, { views }: Views): View | undefined =>
+  views.find((each) => sameName(each.name, name));
+
+/** Why a View can't have this name, or null. `own` is the one that is renamed; an empty name is no trouble here. */
+export function viewNameTrouble(name: string, { views }: Views, own?: string): string | null {
+  if (name.trim().length > maxViewName) return `A name has at most ${maxViewName} characters.`;
+  const there = viewNamed(name, { views: views.filter(({ id }) => id !== own) });
+  return there ? `There is already a View called “${there.name}”.` : null;
+}
+
+/** The name, or with a number behind it the first that none has: "Table 2". */
+export function freeViewName(name: string, setup: Views): string {
+  let free = name;
+  for (let count = 2; viewNamed(free, setup); count += 1) free = `${name} ${count}`;
+  return free;
+}
+
+/** The position of a View that goes after all others. */
+export const viewPositionAtEnd = ({ views }: Views): number =>
+  Math.max(-1, ...views.map(({ position }) => position)) + 1;
+
+/** The positions to change so that a View stands in front of another, or with null last. */
+export function viewPlaced(setup: Views, id: string, before: string | null): Map<string, number> {
+  const all = viewsOf(setup);
+  const view = all.find((each) => each.id === id);
+  if (!view || before === id) return new Map();
+  const others = all.filter((each) => each !== view);
+  return placedAmong(others, view, before, inOrder);
+}
+
+const isKept = <Asked extends object>(all: readonly Asked[], asked: Asked) =>
+  all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
+
+/**
+ * Why a View can't be set to this, or null. What stands in it already may stay,
+ * whatever became of its Property since.
+ */
+export function viewTrouble(
+  setup: Properties,
+  was: Pick<View, "filters" | "sorts">,
+  to: Partial<Pick<View, "filters" | "sorts">>,
+): string | null {
+  for (const condition of to.filters ?? []) {
+    if (isKept(was.filters, condition)) continue;
+    const trouble = conditionTrouble(propertyIn(setup, condition.property), condition);
+    if (trouble !== null) return trouble;
+  }
+  const sorted = (to.sorts ?? []).map(({ property }) => property);
+  if (new Set(sorted).size < sorted.length) return "A View sorts by a Property only once.";
+  for (const sort of to.sorts ?? []) {
+    if (isKept(was.sorts, sort)) continue;
+    const property = propertyIn(setup, sort.property);
+    if (!property) return "There's no such Property in this Database any more.";
+    if (!isSortable(property))
+      return `Rows can't be sorted by ${property.name}, which holds Pages.`;
+  }
+  return null;
+}
+
+/** "Status is not any under Done", for a condition that counts or not. */
+export function conditionInWords(setup: Properties, { property: id, test, value }: ViewCondition) {
+  const property = propertyIn(setup, id);
+  const which = property && asksForValue(test) ? conditionValueInWords(property, value) : null;
+  return [property?.name ?? "A deleted Property", testWords[test], which].filter(Boolean).join(" ");
+}

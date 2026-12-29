@@ -11,7 +11,7 @@ import {
   type LoomToolName,
   statusParts,
 } from "@loom/contract";
-import { partNames, typeNames } from "@loom/databases";
+import { partNames, testWords, typeNames } from "@loom/databases";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import type { ComponentProps, ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
@@ -151,6 +151,9 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
               ...choices.map((choice) => `${property}: ${choiceInWords(choice)}`),
             ].map((line, index) => <p key={`change ${at} ${index}`}>{line}</p>),
           )}
+          {asked.views?.flatMap((view, at) =>
+            viewInWords(view).map((line, index) => <p key={`view ${at} ${index}`}>{line}</p>),
+          )}
         </>,
       ];
     }
@@ -214,6 +217,55 @@ function choiceInWords({ choice, name, part, before, delete: goes }: GivenChoice
       : [`put ${choice ?? "it"} ${before === null ? "last" : `before ${before}`}`]),
   ].join(", ");
 }
+
+type GivenView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
+
+/** What is asked of one View, a line for each thing: "“Open”: rows where State is not any under Done". */
+function viewInWords(asked: GivenView): string[] {
+  const { view, name, before, match, filters, sorts, shown, widths } = asked;
+  if (asked.delete) return [`Delete the View “${view}”`];
+  const called = `“${name ?? view}”`;
+  return [
+    ...(view === undefined
+      ? [`Add the View ${called}`]
+      : name === undefined
+        ? []
+        : [`Rename the View “${view}” to ${called}`]),
+    ...(before === undefined
+      ? []
+      : [`Put ${called} ${before === null ? "last" : `before “${before}”`}`]),
+    ...(filters
+      ? [
+          filters.length === 0
+            ? `${called}: every row`
+            : `${called}: rows where ${filters.map(conditionInWords).join(match === "any" ? " or " : " and ")}`,
+        ]
+      : match
+        ? [
+            `${called}: rows where ${match} of its conditions ${match === "any" ? "is" : "are"} true`,
+          ]
+        : []),
+    ...(sorts
+      ? [
+          sorts.length === 0
+            ? `${called}: in the order by hand`
+            : `${called}: sorted by ${sorts.map(({ property, down }) => `${property}${down ? " (the other way round)" : ""}`).join(", then ")}`,
+        ]
+      : []),
+    ...(shown ? [`${called}: shows ${["Title", ...shown].join(", ")}`] : []),
+    ...(widths ? [`${called}: how wide ${Object.keys(widths).join(", ")} is`] : []),
+  ];
+}
+
+const conditionInWords = ({
+  property,
+  test,
+  value,
+  part,
+}: NonNullable<GivenView["filters"]>[number]): string =>
+  [property, testWords[test], part ? `any under ${partNames[part]}` : value]
+    .filter(Boolean)
+    .join(" ");
 
 /** A row's values as Claude gives them, by Property. */
 function Values({ values = {} }: { values?: LoomToolInput<"edit">["edits"][number]["values"] }) {

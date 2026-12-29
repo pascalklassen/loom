@@ -98,13 +98,70 @@ export const property = z.object({
 });
 export type Property = z.infer<typeof property>;
 
-export const view = z.object({
+export const maxViewName = 100;
+
+/**
+ * What a View can ask of a row's value; which of them a type has says
+ * `testsFor` (`@loom/databases`). Days are counted from the day it is.
+ */
+export const conditionTests = [
+  "is",
+  "not",
+  "today",
+  "before-today",
+  "next-7-days",
+  "last-30-days",
+  "ticked",
+  "unticked",
+  "empty",
+  "filled",
+] as const;
+export const conditionTest = z.enum(conditionTests);
+export type ConditionTest = z.infer<typeof conditionTest>;
+
+/** One line of a View's filter. */
+export const viewCondition = z.object({
+  property: propertyId,
+  test: conditionTest,
+  /** For "is" and "not": one of the Property's options, or a whole part of a Status. */
+  value: z.union([option.shape.id, statusPart]).optional(),
+});
+export type ViewCondition = z.infer<typeof viewCondition>;
+
+export const viewSort = z.object({
+  property: propertyId,
+  /** The other way round: the largest, the latest, the last in the person's order first. */
+  down: z.boolean(),
+});
+export type ViewSort = z.infer<typeof viewSort>;
+
+/** Under this many pixels a column says nothing any more. */
+export const narrowestColumn = 80;
+export const widestColumn = 2000;
+export const columnWidth = z.int().min(narrowestColumn).max(widestColumn);
+/** Names the column of the rows' titles, which is no Property's. */
+export const titleColumn = "title";
+
+/** What of a View its own page and one in a Page's text set up alike. */
+export const viewSettings = z.object({
+  /** Whether a row has to fit all of the conditions, or any of them. */
+  match: z.enum(["all", "any"]).default("all"),
+  filters: z.array(viewCondition).max(100).default([]),
+  /** The first one counts, the next where rows tie. None: the order by hand. */
+  sorts: z.array(viewSort).max(100).default([]),
+  /** The Properties it shows beside the title, in order. */
+  shown: z.array(propertyId),
+  /** In pixels, by the Property's id or `titleColumn`; a column without one fits what is in it. */
+  widths: z.record(z.union([propertyId, z.literal(titleColumn)]), columnWidth).default({}),
+});
+export type ViewSettings = z.infer<typeof viewSettings>;
+
+export const view = viewSettings.extend({
   id: viewId,
+  /** A lower one comes first; the first one opens first. */
   position: z.number(),
   name: z.string(),
   layout: z.enum(["table"]),
-  /** The Properties it shows beside the title, in order. */
-  shown: z.array(propertyId),
 });
 export type View = z.infer<typeof view>;
 
@@ -135,6 +192,9 @@ const setting = <Of extends string, Field extends string, Value extends z.ZodTyp
 const optionSetting = <Field extends string, Value extends z.ZodType>(field: Field, value: Value) =>
   setting("option", field, value).extend({ in: propertyId });
 
+const viewSetting = <Field extends keyof ViewSettings>(field: Field) =>
+  setting("view", field, viewSettings.shape[field]);
+
 /**
  * One setting of a Database's, changed. "there" makes the thing as a whole, or
  * with null takes it away. The newest one wins, setting by setting, so two
@@ -154,6 +214,15 @@ export const setupEdit = z.discriminatedUnion("of", [
     optionSetting("part", statusPart),
     optionSetting("position", z.number()),
   ]),
-  setting("view", "shown", z.array(propertyId)),
+  z.discriminatedUnion("field", [
+    setting("view", "there", view.nullable()),
+    setting("view", "name", z.string()),
+    setting("view", "position", z.number()),
+    viewSetting("match"),
+    viewSetting("filters"),
+    viewSetting("sorts"),
+    viewSetting("shown"),
+    viewSetting("widths"),
+  ]),
 ]);
 export type SetupEdit = z.infer<typeof setupEdit>;

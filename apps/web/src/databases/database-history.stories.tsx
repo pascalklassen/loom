@@ -296,6 +296,20 @@ export const AFormulaThen = meta.story({
   },
 });
 
+/** On a phone the long words over it wrap, and Close stays beside them. */
+export const AFormulaThenOnAPhone = meta.story({
+  ...AFormulaThen.input,
+  globals: phone,
+  play: async ({ canvas }) => {
+    const version = within(await oldVersion(canvas));
+    const close = version.getByRole("button", { name: "Back to now" });
+    const words = await version.findByText(/, as it is now/);
+    await expect(close.getBoundingClientRect().left).toBeGreaterThan(
+      words.getBoundingClientRect().right,
+    );
+  },
+});
+
 /** Restored from there, the Formula is the old one again, and gives what it gave. */
 export const AFormulaRestored = meta.story({
   ...withHistory(

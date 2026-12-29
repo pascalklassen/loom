@@ -18,6 +18,7 @@ import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { useShownRows } from "./shown-rows.ts";
+import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
 import { useStayingRow } from "./use-staying-row.ts";
@@ -75,12 +76,16 @@ export function ViewFrame({
   const queryClient = useQueryClient();
   const { ref, narrow } = useNarrow();
   const pages = usePages();
-  const { setup, valuesOf } = database;
+  const { setup, valuesOf, waits } = database;
   const all = useMemo(() => rowsIn(pages ?? [], page), [pages, page]);
-  const fitting = useMemo(
-    () => rowsOf(all, { setup, view, valuesOf, today }),
-    [all, setup, view, valuesOf, today],
-  );
+  // Which rows fit isn't known while a Formula it asks for waits; how they are sorted can come later.
+  const unsure = conditionsOf(setup, view).some(({ property }) => waits(property));
+  const fitting = useMemo(() => {
+    if (unsure) return [];
+    const sorts = view.sorts.filter(({ property }) => !waits(property));
+    return rowsOf(all, { setup, view: { ...view, sorts }, valuesOf, today });
+  }, [all, setup, view, valuesOf, waits, unsure, today]);
+  const slow = useAfter(unsure, spinnerAfterMs);
   const { rows: listed, stayOnTop, placed } = useStayingRow(fitting, all, view.id);
   const most = useShownRows((state) => state.most[view.id]) ?? rowsAtOnce;
   const rows = listed.slice(0, most);
@@ -115,6 +120,10 @@ export function ViewFrame({
     if (id && most >= listed.length) titleOf(id)?.focus({ preventScroll: true });
   }, [most, listed.length]);
   const moreRows = Math.min(rowsAtOnce, listed.length - most);
+
+  const filtered = conditionsOf(setup, view).length > 0;
+  const working = slow && "Working out which rows fit this filter…";
+  const noRows = unsure ? working : filtered ? "No row fits this filter." : "No rows yet.";
 
   const shown: ShownRows = { label: view.name, rows, properties, valuesOf, today, naming, order };
   return (
@@ -174,10 +183,8 @@ export function ViewFrame({
             change={change}
           />
         )}
-        {listed.length === 0 && !naming && (
-          <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>
-            {conditionsOf(setup, view).length > 0 ? "No row fits this filter." : "No rows yet."}
-          </p>
+        {listed.length === 0 && !naming && noRows && (
+          <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>{noRows}</p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}
         {narrow && propertiesOf(setup).length === 0 && (

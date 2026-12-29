@@ -4,7 +4,7 @@
 // that doesn't.
 
 import { pageTitle, rowsIn, type Property } from "@loom/contract";
-import { typeGiven, valueInWords, type Gives } from "@loom/databases";
+import { databasesRead, typeGiven, valueInWords, type Gives } from "@loom/databases";
 import type { Formula, Suggestion, Suggestions } from "@loom/formula";
 import { Button } from "@loom/ui/components/button";
 import { MarkedTextarea } from "@loom/ui/components/textarea";
@@ -23,14 +23,14 @@ import {
 import { useLinkNames } from "../pages/linked-pages.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
-import { useToday, type OpenDatabase } from "./database-query.ts";
+import { useDatabase, useToday, type OpenDatabase } from "./database-query.ts";
 
 /** Asked before what is in a panel goes: whether it may. */
 export type Guard = (by: "esc" | "leaving") => boolean;
 
 export function FormulaField({
   databaseId,
-  database: { formulas, give },
+  database: { formulas },
   property,
   rowId,
   typed,
@@ -170,13 +170,7 @@ export function FormulaField({
           {wrong ? (
             <span className="text-destructive">{wrong.message}</span>
           ) : formula && !unfinished ? (
-            <Tried
-              databaseId={databaseId}
-              rowId={rowId}
-              formula={formula}
-              property={property}
-              give={give}
-            />
+            <Tried databaseId={databaseId} rowId={rowId} formula={formula} property={property} />
           ) : call ? (
             <Signature call={call} />
           ) : (
@@ -257,29 +251,31 @@ function Tried({
   rowId,
   formula,
   property,
-  give,
 }: {
   databaseId: string;
   rowId: string | undefined;
   formula: Formula;
   property: Property | undefined;
-  give: OpenDatabase["give"];
 }): ReactNode {
   const titleOf = useLinkNames();
   const today = useToday();
+  // The line may lead where none that is kept does.
+  const database = useDatabase(databaseId, databasesRead(formula));
   const rows = rowsIn(usePages() ?? [], { id: databaseId });
   const row = rows.find(({ id }) => id === rowId) ?? rows[0];
   if (!row) return "It works. There is no row to try it on yet.";
-  const given = give(formula, row.id);
+  const given = database?.give(formula, row.id);
   const shownAs: Property & Gives = {
     ...(property ?? { id: "", position: 0, name: "", deleted: false }),
     type: "formula",
     gives: typeGiven(formula),
   };
   const words =
-    "error" in given
-      ? `${given.error}. ${given.why}`
-      : valueInWords(shownAs, given.value, { today, titleOf, whole: true });
+    !given || ("waits" in given && given.waits)
+      ? "…"
+      : "error" in given
+        ? `${given.error}. ${given.why}`
+        : valueInWords(shownAs, given.value, { today, titleOf, whole: true });
   return (
     <>
       “{pageTitle(row)}” gives <span className="font-medium text-strong">{words || "nothing"}</span>

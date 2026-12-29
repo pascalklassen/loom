@@ -1,0 +1,243 @@
+import type { Property } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, waitFor, within } from "storybook/test";
+import { appAt } from "../../.storybook/app-at.ts";
+import { body, nameIn, phone, rowTitles, table, value } from "../../.storybook/database-story.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
+import preview from "../../.storybook/preview.tsx";
+import { seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
+import { databaseQuery } from "./database-query.ts";
+import type { SampleRow, SampleView } from "./database-samples.ts";
+import {
+  fourSpecs,
+  linkedPages,
+  manyTasks,
+  ofSpecs,
+  ofTasks,
+  seedSpecs,
+  seedTasks,
+  sevenTasks,
+  specsPage,
+  tasksPage,
+} from "./linked-samples.ts";
+
+// Formulas that follow links into another Database: Specs, worked out from the Tasks that
+// link to them. What they say while those Tasks aren't known yet is here too.
+
+const meta = preview.meta({
+  parameters: { layout: "fullscreen" },
+  decorators: [withKeyboardShortcuts],
+});
+
+const { finished, hours, notes } = ofSpecs;
+const { state, spec, touches } = ofTasks;
+
+/** The app at the Specs. Without `tasks` the server has told only how the Tasks are set up. */
+function specs({
+  tasks = sevenTasks,
+  known = true,
+  properties = [finished, hours],
+  ofEach,
+  views,
+  at = specsPage.id,
+}: {
+  tasks?: readonly SampleRow[];
+  known?: boolean;
+  properties?: Property[];
+  /** The Properties of a Task. */
+  ofEach?: Property[];
+  views?: readonly SampleView[];
+  at?: string;
+} = {}) {
+  return {
+    ...appAt(`/pages/${at}`),
+    beforeEach: ({ loaded }: { loaded: Loaded }) => {
+      const queryClient = loaded.queryClient as QueryClient;
+      const undo = seedSidebar(queryClient);
+      queryClient.setQueryData(pagesQuery.queryKey, linkedPages(tasks));
+      seedTasks(queryClient, known ? tasks : null, ofEach);
+      seedSpecs(queryClient, properties, views);
+      return undo;
+    },
+  };
+}
+
+const field = () => body().getByRole("textbox", { name: "Formula" });
+const says = (words: string | RegExp) =>
+  waitFor(() => expect(field()).toHaveAccessibleDescription(words));
+const marked = () => field().parentElement!.querySelector("mark")?.textContent;
+const suggested = async () => {
+  const list = within(await body().findByRole("listbox", { name: "Suggestions" }));
+  return list.getAllByRole("option").map((each) => each.textContent);
+};
+const shows = async (canvas: Canvas, label: string, words: string) =>
+  waitFor(async () => expect(await value(canvas, label)).toHaveTextContent(words));
+const isFollowed = (loaded: Loaded, id: string) =>
+  ((loaded.queryClient as QueryClient)
+    .getQueryCache()
+    .find({ queryKey: databaseQuery(id).queryKey })
+    ?.getObserversCount() ?? 0) > 0;
+
+/** How much of a Spec is done, from the Tasks that link to it. */
+export const FinishedShare = meta.story({
+  ...specs(),
+  play: async ({ canvas, userEvent }) => {
+    await shows(canvas, "Finished of Search in every Page", "50%");
+    await shows(canvas, "Finished of Dark reading", "100%");
+    await shows(canvas, "Finished of Print a Page", "0%");
+    // Without a Task there is no share.
+    await shows(canvas, "Finished of Two windows", "#DIV/0!");
+    await shows(canvas, "Hours of Search in every Page", "15");
+    await userEvent.click(await value(canvas, "Finished of Search in every Page"));
+    await expect(field()).toHaveValue('COUNTIF([Tasks].[State],"Done")/COUNTA([Tasks])');
+    await says("“Search in every Page” gives 50%");
+  },
+});
+
+/** On the Spec's own page. */
+export const OnASpec = meta.story({
+  ...specs({ at: fourSpecs[0]!.page.id }),
+  play: async ({ canvas }) => shows(canvas, "Finished of Search in every Page", "50%"),
+});
+
+/** On a phone. */
+export const OnAPhone = meta.story({
+  ...specs(),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("50%, Hours 15", { exact: false })).toBeVisible();
+  },
+});
+
+/** After a link come the Properties of the Pages it leads to. */
+export const SuggestionsThroughALink = meta.story({
+  ...specs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Hours of Dark reading"));
+    await userEvent.clear(field());
+    await userEvent.type(field(), "SUM([[Tasks].");
+    await expect((await suggested()).map((each) => each!.split(" ")[0])).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^Hours/), expect.stringMatching(/^State/)]),
+    );
+  },
+});
+
+/** Two Properties of the Tasks lead here, so there are two names to pick from. */
+export const TwoWaysIn = meta.story({
+  ...specs({ ofEach: [state, spec, ofTasks.hours, touches] }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Hours of Dark reading"));
+    await userEvent.clear(field());
+    await userEvent.type(field(), "COUNTA([[Tas");
+    const both = await suggested();
+    await expect(both).toHaveLength(2);
+    await expect(both[0]).toMatch(/^Tasks, Spec/);
+    await expect(both[1]).toMatch(/^Tasks, Touches/);
+  },
+});
+
+/** What a link leads to is known only once it is limited to one Database. */
+export const AMissingLimit = meta.story({
+  ...specs({ properties: [finished, hours, notes] }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Hours of Dark reading"));
+    await userEvent.clear(field());
+    await userEvent.type(field(), "SUM([[Read first].[[Hours])");
+    await says(/Read first.*limit/i);
+    await expect(body().getByRole("button", { name: "Save" })).toBeDisabled();
+    // Counting them needs none.
+    await userEvent.clear(field());
+    await userEvent.type(field(), "COUNTA([[Read first])");
+    await says("“Dark reading” gives 0");
+  },
+});
+
+/** A Formula gives one value, and says how to get one out of a list. */
+export const AListIsNotOneValue = meta.story({
+  ...specs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Hours of Dark reading"));
+    await userEvent.clear(field());
+    await userEvent.type(field(), "[[Tasks].[[Hours]");
+    await says(/SUM/);
+    await expect(marked()).toBeTruthy();
+    await expect(body().getByRole("button", { name: "Save" })).toBeDisabled();
+  },
+});
+
+/** The rows are there before the Tasks are. No number shows that would be wrong. */
+export const WhileTheTasksComeIn = meta.story({
+  ...specs({
+    known: false,
+    views: [{ name: "Table", sorts: [{ property: hours.id, down: true }] }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await expect(rowTitles(canvas)).toEqual(fourSpecs.map(({ page }) => page.title));
+    const waiting = await value(canvas, "Finished of Dark reading");
+    await expect(waiting).toHaveTextContent("…");
+    await expect(waiting).toHaveAttribute("title", "The Pages it reads are still on their way.");
+    await userEvent.click(waiting);
+    await says("“Dark reading” gives …");
+  },
+});
+
+/** Once they are, the values stand there, and the rows are sorted by them. */
+export const OnceTheyAreThere = WhileTheTasksComeIn.extend({
+  play: async ({ canvas, loaded }) => {
+    await shows(canvas, "Finished of Dark reading", "…");
+    seedTasks(loaded.queryClient as QueryClient, sevenTasks);
+    await shows(canvas, "Finished of Dark reading", "100%");
+    await expect(rowTitles(canvas)).toEqual([
+      "Search in every Page",
+      "Print a Page",
+      "Dark reading",
+      "Two windows",
+    ]);
+  },
+});
+
+/** Which rows fit isn't known yet, so none show, and it doesn't say that none fit. */
+export const AFilterThatWaits = meta.story({
+  ...specs({
+    known: false,
+    views: [{ name: "Begun", filters: [{ property: hours.id, test: "filled" }] }],
+  }),
+  play: async ({ canvas, loaded }) => {
+    await expect(
+      await canvas.findByText("Working out which rows fit this filter…"),
+    ).toBeInTheDocument();
+    await expect(canvas.queryByText("No row fits this filter.")).not.toBeInTheDocument();
+    await expect(isFollowed(loaded, tasksPage.id)).toBe(true);
+  },
+});
+
+/** Only a Database that a Formula reads is followed. */
+export const NothingToFollow = meta.story({
+  ...specs({ known: false, properties: [notes] }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    await expect(isFollowed(loaded, tasksPage.id)).toBe(false);
+    // A line that is being written reads it at once, and it goes with that line.
+    await userEvent.click(await nameIn(canvas, "Add a Property"));
+    await userEvent.type(body().getByRole("textbox", { name: "Name" }), "How many");
+    await userEvent.click(body().getByRole("button", { name: "Formula" }));
+    await userEvent.type(field(), "SUM([[Tasks].[[Hours])");
+    await says("“Search in every Page” gives …");
+    await expect(isFollowed(loaded, tasksPage.id)).toBe(true);
+    seedTasks(loaded.queryClient as QueryClient, sevenTasks);
+    await says("“Search in every Page” gives 15");
+    await userEvent.clear(field());
+    await waitFor(() => expect(isFollowed(loaded, tasksPage.id)).toBe(false));
+  },
+});
+
+/** Over many Tasks, the rows are there first and the numbers right after. */
+export const OverManyTasks = meta.story({
+  ...specs({ tasks: manyTasks(3000), properties: [hours] }),
+  play: async ({ canvas }) => {
+    await shows(canvas, "Hours of Search in every Page", "3,000");
+  },
+});

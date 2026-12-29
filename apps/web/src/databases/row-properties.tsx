@@ -7,7 +7,14 @@ import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { usePages } from "../pages/pages-query.ts";
-import { databaseQuery, useDatabase, useToday, type OpenDatabase } from "./database-query.ts";
+import {
+  databaseQuery,
+  databasesQuery,
+  hasFormulas,
+  useDatabase,
+  useToday,
+  type OpenDatabase,
+} from "./database-query.ts";
 import { nameOf, usePropertyPanel } from "./property-panel.tsx";
 import { TypeSign } from "./property-types.tsx";
 import { valuesTogether } from "./values/from-value-to-value.ts";
@@ -21,7 +28,10 @@ export function usePropertiesKnown(page: Page): boolean {
   const home = databaseOf(usePages() ?? [], page);
   const setup = useQuery({ ...databaseQuery(home?.id ?? ""), enabled: home !== undefined });
   const today = useToday();
-  return !home || (setup.data !== undefined && today !== undefined);
+  const { data: databases } = useQuery(databasesQuery);
+  if (!home) return true;
+  if (!setup.data || !today) return false;
+  return databases !== undefined || !hasFormulas(setup.data);
 }
 
 /** Nothing for a Page that is no row. */

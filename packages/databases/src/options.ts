@@ -117,6 +117,21 @@ export function settled(property: WithOptions, value: StoredValue | null): Store
   }
 }
 
+/**
+ * What a row holds of a value that was settled, by all it held since someone gave it
+ * one, the oldest first. So a value that is back is held again, and a Task whose own
+ * status is still gone keeps the first one it got instead that is there.
+ */
+export function settledSince(
+  property: WithOptions,
+  held: readonly (StoredValue | null)[],
+): StoredValue | null {
+  const left = held.map((value) =>
+    property.type === "status" && !optionOf(property, value) ? null : settled(property, value),
+  );
+  return left.find((value) => value !== null) ?? settled(property, held.at(-1) ?? null);
+}
+
 /** A value as it is shown: Tags in the person's order, and nothing that was deleted. */
 export function heldValue(property: WithOptions, value: StoredValue | null): StoredValue | null {
   if (!hasOptions(property.type)) return value;

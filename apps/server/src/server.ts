@@ -350,8 +350,9 @@ async function startLoom(
     storedPublicOrigins: () => settings.read().publicOrigins,
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
+  const emptyFolder = join(absolute(options.dataDir), "no-files");
   const offLimits = () => ownFiles(options.dataDir, backups.folders);
-  const agent = createAgentAdapter(options.agent ?? "claude", offLimits);
+  const agent = createAgentAdapter(options.agent ?? "claude", { offLimits, emptyFolder });
   const uploads = new Uploads(options.dataDir);
   const messages = new MessageAttachments(
     attachments,
@@ -363,7 +364,7 @@ async function startLoom(
     projects,
     adapter: agent,
     messages,
-    emptyFolder: join(absolute(options.dataDir), "no-files"),
+    emptyFolder,
     tools: (sessionId) =>
       loomTools(sessionId, {
         session: (id) => sessions.get(id),

@@ -85,7 +85,7 @@ function valueGiven(
       const linked = pageIdFrom(String(address));
       return linked !== null && has.includes(linked) ? linked : sight.page(String(address)).id;
     });
-    const links = fittingValue(property, ids);
+    const links = fittingValue(property, ids, held[id] ?? null);
     if (links !== undefined) return links;
     throw new ToolRefusal(`This Property links to one Page at most:\n${asContent(name)}`);
   }
@@ -151,11 +151,19 @@ export function rowsWhere(
     }
     const read = (given: GivenValue | undefined) =>
       given === undefined ? undefined : valueGiven(property, given, reading);
+    const bound = (given: GivenValue | undefined) => {
+      const value = read(given);
+      if (value !== null) return value;
+      // It would leave no row out, and so answer with rows nobody asked for.
+      throw new ToolRefusal(
+        "`from` and `to` need a Number or a day. Leave one out, or ask for the empty ones with `is` and null.",
+      );
+    };
     const condition: Condition = {
       is: read(is),
       not: read(not),
-      from: read(from) ?? undefined,
-      to: read(to) ?? undefined,
+      from: bound(from),
+      to: bound(to),
     };
     return { id: property.id, condition };
   });

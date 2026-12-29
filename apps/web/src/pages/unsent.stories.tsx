@@ -17,6 +17,9 @@ import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { keyboardUp } from "../../.storybook/touch.ts";
 import { chatsChangingPages } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { sampleBackups } from "../../.storybook/story-data.ts";
+import { picture } from "../attachments/attachment-samples.ts";
+import { backupsQuery } from "../backups/backups-query.ts";
 import { useConnection } from "../rpc/connection.ts";
 import { seedHistory } from "./history-samples.ts";
 import {
@@ -446,32 +449,51 @@ export const GoneForGoodWhileOpen = meta.story({
   },
 });
 
-/** What an earlier window left of a Page that was deleted for good, its two lines. */
-const leftOfAGonePage = {
+const twoLines = docOf(
+  lineWith("Peas go in first, see ", linkTo(page.id), "."),
+  line("Squash needs a bed of its own."),
+);
+const typedWords = {
+  title: "Beds for next year",
+  text: {
+    version: 3,
+    before: docOf(line("")),
+    steps: [{ stepType: "replace", from: 0, to: 2, slice: { content: twoLines.content } }],
+    after: twoLines,
+  },
+};
+const addedPicture = docOf(line(""), picture(2, "beans.jpg"));
+/** A picture and an icon, which have no words. */
+const noWords = {
+  icon: "🌷",
+  text: {
+    version: 3,
+    before: docOf(line("")),
+    steps: [
+      { stepType: "replace", from: 2, to: 2, slice: { content: addedPicture.content!.slice(1) } },
+    ],
+    after: addedPicture,
+  },
+};
+
+/** What an earlier window left of a Page that isn't there any more; Loom went back to a backup then. */
+const leftOfAGonePage = (unsent: object, restoredAt: number | null = null) => ({
   beforeEach: [
     seeded((queryClient) => {
       const undo = seedSidebar(queryClient);
       queryClient.setQueryData(pagesQuery.queryKey, [page]);
+      queryClient.setQueryData(backupsQuery.queryKey, { ...sampleBackups, restoredAt });
       return undo;
     }),
     () => nothingKept(goneId),
     ({ loaded, ...context }: { loaded: Loaded }) => {
-      const text = docOf(
-        lineWith("Peas go in first, see ", linkTo(page.id), "."),
-        line("Squash needs a bed of its own."),
-      );
       const entry = `loom.unsent.${goneId}.${crypto.randomUUID()}`;
       const left = {
         format: 1,
         client: "a tab that was closed",
         called: "Beds",
-        title: "Beds for next year",
-        text: {
-          version: 3,
-          before: docOf(line("")),
-          steps: [{ stepType: "replace", from: 0, to: 2, slice: { content: text.content } }],
-          after: text,
-        },
+        restoredAt: null,
+        ...unsent,
       };
       localStorage.setItem(entry, JSON.stringify(left));
       const servers = loaded.pageServers as SamplePageServers;
@@ -480,12 +502,12 @@ const leftOfAGonePage = {
       return () => localStorage.removeItem(entry);
     },
   ],
-};
+});
 
 /** As Loom starts, a line says so wherever the person is, and leads to the words. */
 export const NotSentAtTheStart = meta.story({
   ...appAt("/settings"),
-  ...leftOfAGonePage,
+  ...leftOfAGonePage(typedWords),
   play: async ({ canvas }) => {
     const body = within(document.body);
     const told = await body.findByText("What you typed in “Beds” wasn't sent");
@@ -498,7 +520,7 @@ export const NotSentAtTheStart = meta.story({
 /** The Page was deleted for good before what was typed got there: its words are here to copy. */
 export const GoneForGood = meta.story({
   ...appAt(`/pages/${goneId}`),
-  ...leftOfAGonePage,
+  ...leftOfAGonePage(typedWords),
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByRole("heading", { level: 1, name: "Beds" })).toBeVisible();
     await expect(canvas.getByText("This Page was deleted for good.")).toBeVisible();
@@ -522,5 +544,55 @@ export const GoneForGoodOnAPhone = GoneForGood.extend({
   globals: phone,
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Squash needs a bed of its own/)).toBeVisible();
+  },
+});
+
+/** What was changed there had no words: Loom names it, as there is nothing to copy. */
+export const GoneForGoodWithoutWords = meta.story({
+  ...appAt(`/pages/${goneId}`),
+  ...leftOfAGonePage(noWords),
+  play: async ({ canvas }) => {
+    const lost = await canvas.findByRole("region", {
+      name: "What you changed here that wasn't sent",
+    });
+    await expect(lost).toHaveTextContent("The icon 🌷 and the picture beans.jpg.");
+    await expect(canvas.getByText("This Page was deleted for good.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Copy" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Remove from this device" })).toBeVisible();
+  },
+});
+
+/** On a phone, with words to copy and an icon to name. */
+export const GoneForGoodWithAnIconOnAPhone = meta.story({
+  ...appAt(`/pages/${goneId}`),
+  ...leftOfAGonePage({ ...typedWords, icon: "🌷" }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("And the icon 🌷.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Copy" })).toBeVisible();
+  },
+});
+
+/** The line at the start, for a change without words. */
+export const ChangeNotSentAtTheStart = meta.story({
+  ...appAt("/settings"),
+  ...leftOfAGonePage(noWords),
+  play: async () => {
+    const body = within(document.body);
+    const told = await body.findByText("What you changed in “Beds” wasn't sent");
+    await waitFor(() => expect(told).toBeVisible());
+  },
+});
+
+/** Loom went back to a backup that is older than the Page: it wasn't deleted, and nobody is told so. */
+export const NotInTheBackup = meta.story({
+  ...appAt(`/pages/${goneId}`),
+  ...leftOfAGonePage(typedWords, 1_798_000_000_000),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/Squash needs a bed of its own/)).toBeVisible();
+    await expect(
+      canvas.getByText("Loom has gone back to a backup since, and no longer has this Page."),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/deleted for good/)).toBeNull();
   },
 });

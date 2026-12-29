@@ -28,6 +28,12 @@ export function usePages(): Page[] | undefined {
   return useQuery(pagesQuery).data;
 }
 
+/** Pages as the tree and lists of them show them: without rows, which show in their Database. */
+export function withoutRows(pages: readonly Page[]): Page[] {
+  const databases = new Set(pages.filter(({ database }) => database).map(({ id }) => id));
+  return pages.filter(({ parentId }) => parentId === null || !databases.has(parentId));
+}
+
 /** Pages made here with a name, until they open: their text is what comes next. */
 const named = new Set<string>();
 
@@ -36,15 +42,23 @@ export function wasJustNamed(pageId: string): boolean {
   return named.delete(pageId);
 }
 
-/** Makes an empty Page there and opens it, with its title when it has one already. */
-export async function newPage(router: AnyRouter, place: PagePlace, title?: string): Promise<void> {
+/** Makes an empty Page there and opens it, with its title when it has one already, or as a Database. */
+export async function newPage(
+  router: AnyRouter,
+  place: PagePlace,
+  { title, database }: { title?: string; database?: true } = {},
+): Promise<void> {
   const { queryClient } = router.options.context;
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions());
   let page: Page;
   try {
-    page = await making.mutate(title ? { ...place, title } : place);
+    page = await making.mutate({
+      ...place,
+      ...(title ? { title } : {}),
+      ...(database ? { database } : {}),
+    });
   } catch (error) {
-    toast.error(`Couldn't make the Page: ${(error as Error).message}`);
+    toast.error(`Couldn't make the ${database ? "Database" : "Page"}: ${(error as Error).message}`);
     return;
   }
   // The page looks it up in the list, which the server's word of it may not have reached.

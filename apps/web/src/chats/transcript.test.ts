@@ -220,6 +220,25 @@ test("the Pages a turn changed join its summary, each once, and what it only rea
   });
 });
 
+test("a changed row stays with its Database in the summary", () => {
+  const [row, jobs] = ["a", "b"].map((end) => `00000000-0000-4000-8000-00000000000${end}`);
+  const rowOf = { id: jobs!, title: "Jobs" };
+  const change: ToolPageChange = {
+    type: "edited",
+    values: [{ property: "Hours", type: "number", from: "", to: "6" }],
+    passages: [],
+    format: 1,
+  };
+  const state = foldTranscript(session, [
+    entry({ type: "turn-started" }),
+    ...changedPages("p1", "edit", [{ id: row!, title: "Mend the fence", rowOf, change }]),
+    entry({ type: "turn-ended", verdict: "success" }),
+  ]);
+  expect(state.rows.get(state.order[0]!)).toMatchObject({
+    pages: [{ id: row, title: "Mend the fence", rowOf, changes: [change] }],
+  });
+});
+
 test("the summary of a turn holds where its Undo stands, a Page at a time", () => {
   const [turn, quay, crane] = ["a", "b", "c"].map(
     (end) => `00000000-0000-4000-8000-00000000000${end}`,

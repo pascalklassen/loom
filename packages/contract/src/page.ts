@@ -5,6 +5,7 @@
 // and its steps go over the wire as the editor's own JSON.
 
 import { z } from "zod";
+import { databaseSetup, propertyId, rowValues, setupEdit, storedValue } from "./database-setup.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
@@ -41,6 +42,8 @@ export const page = pageSpot.extend({
   title: z.string(),
   /** Null until the person picks one: lists show a plain sign. */
   icon: pageIcon.nullable(),
+  /** Whether it is a Database: the Pages directly in it are its rows (`rowsIn`). */
+  database: z.boolean(),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
   /** When what it says last changed, not its place; a list hears of typing at most once a minute. */
@@ -75,6 +78,10 @@ export const pageContent = z.object({
   /** Absent in what was kept before a Page could have one: it had none. */
   icon: pageIcon.nullable().optional(),
   doc: pageDoc,
+  /** What a row holds, by Property. Absent when that is nothing, as in what was kept before Databases. */
+  values: rowValues.optional(),
+  /** A Database's; absent for any other Page. */
+  setup: databaseSetup.optional(),
 });
 export type PageContent = z.infer<typeof pageContent>;
 
@@ -99,6 +106,15 @@ export const pageEdit = z.discriminatedUnion("type", [
   }),
   /** What is inside it went along, without a change of its own. */
   z.object({ type: z.literal("moved"), to: pageSpot, before: pageSpot }),
+  /** A row's value for one Property; null when it is empty. */
+  z.object({
+    type: z.literal("value"),
+    property: propertyId,
+    value: storedValue.nullable(),
+    before: storedValue.nullable(),
+  }),
+  /** One setting of a Database's. */
+  setupEdit,
 ]);
 export type PageEdit = z.infer<typeof pageEdit>;
 
@@ -142,7 +158,13 @@ const typedTitle = z
 export const pageUpdateInput = z.object({ pageId, client: pageClient, title: typedTitle });
 
 /** A place for a new Page, and its title when it has one already. */
-export const pageCreateInput = pagePlace.extend({ title: typedTitle.optional() });
+export const pageCreateInput = pagePlace.extend({
+  title: typedTitle.optional(),
+  /** Makes it a Database, with one table and no Properties. */
+  database: z.literal(true).optional(),
+  /** For a row: what it holds from the start. */
+  values: rowValues.optional(),
+});
 
 /** Where a move leads: into a place, on top of what is there, or just beside another Page. */
 export const pageTarget = z.union([
@@ -203,7 +225,7 @@ export function keptWholeSince(now: number): number {
 export const pageContract = defineContract({
   /** Every Page but those in the Trash, kept live, without its text. */
   list: procedure({ permission: "read", callers: ["person"] }).output(liveListOutput(page)),
-  /** Makes an empty Page, on top of what is there. */
+  /** Makes an empty Page, on top of what is there: a row where that is a Database. */
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(pageCreateInput)
     .output(page),

@@ -1,0 +1,526 @@
+import type { Page, Property } from "@loom/contract";
+import { propertiesOf } from "@loom/databases";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, fn, waitFor, within } from "storybook/test";
+import { appAt } from "../../.storybook/app-at.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { titleOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
+import preview from "../../.storybook/preview.tsx";
+import { seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { samplePage } from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
+import { orpc } from "../rpc/client.ts";
+import { databaseQuery } from "./database-query.ts";
+import {
+  databasePage,
+  eachType,
+  jobs,
+  nine,
+  seedDatabase,
+  setupOf,
+  sixtyRows,
+  tenRows,
+  type SampleRow,
+} from "./database-samples.ts";
+
+// Databases: their page with its rows as a table and as a list, the panel for a
+// Property, each value while it is changed, and a row's own page.
+
+const meta = preview.meta({
+  parameters: { layout: "fullscreen" },
+  decorators: [withKeyboardShortcuts],
+});
+
+const phone = { viewport: { value: "phone" } };
+const body = () => within(document.body);
+const readingList = samplePage("9a000000-0000-4000-8000-0000000000aa", "Reading list", 9000);
+
+/** The app at the Database, or at one of its rows. */
+function gardenJobs({
+  rows = tenRows,
+  properties = eachType,
+  at = databasePage,
+}: { rows?: SampleRow[]; properties?: readonly Property[]; at?: Page } = {}) {
+  return {
+    ...appAt(`/pages/${at.id}`),
+    beforeEach: ({ loaded }: { loaded: Loaded }) => {
+      const queryClient = loaded.queryClient as QueryClient;
+      const undo = seedSidebar(queryClient);
+      queryClient.setQueryData(pagesQuery.queryKey, [
+        readingList,
+        databasePage,
+        ...rows.map(({ page }) => page),
+      ]);
+      seedDatabase(queryClient, databasePage.id, setupOf(properties), rows);
+      return undo;
+    },
+  };
+}
+
+const known = (loaded: Loaded, id = databasePage.id) =>
+  (loaded.queryClient as QueryClient).getQueryData(databaseQuery(id).queryKey)!;
+const valueOf = (loaded: Loaded, row: SampleRow, property: Property) =>
+  known(loaded).rows.find(({ page }) => page === row.page.id)?.values[property.id];
+const table = (canvas: Canvas) => canvas.findByRole("table");
+const names = (canvas: Canvas) => canvas.findByRole("group", { name: "Properties" });
+const nameIn = async (canvas: Canvas, name: string) =>
+  within(await names(canvas)).getByRole("button", { name });
+const value = (canvas: Canvas, label: string) =>
+  canvas.findByRole("button", { name: new RegExp(`^${label}: `) });
+const rowTitles = (canvas: Canvas) =>
+  canvas.getAllByRole("rowheader").map((each: HTMLElement) => each.textContent);
+
+/** One that was just made: the title's column, and what to do next written out. */
+export const New = meta.story({
+  ...gardenJobs({ rows: [], properties: [] }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("No rows yet.")).toBeVisible();
+    await expect(
+      within(await names(canvas)).getByRole("button", { name: "Add a Property" }),
+    ).toHaveTextContent("Add a Property");
+    await expect(canvas.getByRole("button", { name: "New row" })).toBeVisible();
+    // It is no text to write in.
+    await expect(canvas.queryByRole("textbox", { name: "Text" })).not.toBeInTheDocument();
+  },
+});
+
+/** Ten rows with a value of each type. The Database is in the tree, its rows aren't. */
+export const TenRows = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas }) => {
+    const rows = within(await table(canvas));
+    await expect(rows.getAllByRole("row")).toHaveLength(11);
+    await expect(await value(canvas, "Due of Mend the fence")).toHaveTextContent("Today");
+    const tree = within(await canvas.findByRole("list", { name: "Projects" }));
+    await expect(tree.getByRole("link", { name: "Jobs in the garden" })).toBeVisible();
+    await expect(tree.queryByRole("link", { name: "Mend the fence" })).not.toBeInTheDocument();
+  },
+});
+
+/** 50 rows, and how many more there are. Titles of columns stay in sight further down. */
+export const SixtyRows = meta.story({
+  ...gardenJobs({ rows: sixtyRows, properties: [jobs.who, jobs.hours] }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await expect(rowTitles(canvas)).toHaveLength(50);
+    const more = canvas.getByRole("button", { name: "Show 10 more" });
+    more.scrollIntoView({ block: "end" });
+    const top = canvas.getByRole("main").getBoundingClientRect().top;
+    await waitFor(async () =>
+      expect(Math.abs((await names(canvas)).getBoundingClientRect().top - top)).toBeLessThan(2),
+    );
+    await userEvent.click(more);
+    await expect(rowTitles(canvas)).toHaveLength(60);
+    await expect(canvas.getByRole("link", { name: "Bed 51" })).toHaveFocus();
+    await expect(canvas.queryByRole("button", { name: /^Show/ })).not.toBeInTheDocument();
+  },
+});
+
+/** Nine columns, scrolled sideways: the titles and "+" stay, the names go along. */
+export const WideTableScrolled = meta.story({
+  ...gardenJobs({ properties: nine }),
+  play: async ({ canvas }) => {
+    const sideways = await canvas.findByRole("region", { name: "Table" });
+    await expect(sideways.scrollWidth).toBeGreaterThan(sideways.clientWidth);
+    sideways.scrollLeft = 300;
+    const head = await names(canvas);
+    await waitFor(() => expect(head.scrollLeft).toBe(sideways.scrollLeft));
+    const { left } = sideways.getBoundingClientRect();
+    const title = canvas.getByRole("rowheader", { name: "Mend the fence" });
+    await expect(Math.abs(title.getBoundingClientRect().left - left)).toBeLessThan(2);
+    // A column's name stands over its values.
+    const [name, cost] = [
+      await nameIn(canvas, "Cost"),
+      await value(canvas, "Cost of Mend the fence"),
+    ];
+    await expect(
+      Math.abs(name.getBoundingClientRect().right - cost.getBoundingClientRect().right),
+    ).toBeLessThan(2);
+  },
+});
+
+/** New Database in New: an empty one, with the caret in its title. */
+export const MadeFromNew = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const head = within(canvas.getByRole("navigation", { name: "Sidebar" }));
+    await userEvent.click(head.getByRole("button", { name: "New" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Database" }));
+    await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(""));
+    await waitFor(async () => expect(await titleOf(canvas)).toHaveFocus());
+    await expect(canvas.getByText("No rows yet.")).toBeVisible();
+    // On from the title is its first row.
+    await userEvent.keyboard("Plants{Enter}");
+    await expect(canvas.getByRole("button", { name: "New row" })).toHaveFocus();
+  },
+});
+
+const blank = samplePage("9a000000-0000-4000-8000-000000000031", "Books", 1);
+/** An empty Page offers to be a Database instead; a line says what happened, with Undo. */
+export const MadeOfAnEmptyPage = meta.story({
+  ...writingOn(blank),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Make it a Database" }));
+    await expect(await canvas.findByText("No rows yet.")).toBeVisible();
+    await expect(await titleOf(canvas)).toHaveValue("Books");
+    const said = await body().findByText("This Page is a Database now.");
+    await waitFor(() => expect(said).toBeVisible());
+  },
+});
+
+/** Undo gives the text back; the offer goes once something is written. */
+export const MakingUndone = meta.story({
+  ...writingOn(blank),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Make it a Database" }));
+    await userEvent.click(await body().findByRole("button", { name: "Undo" }));
+    const text = await canvas.findByRole("textbox", { name: "Text" });
+    const offer = await canvas.findByRole("button", { name: "Make it a Database" });
+    await userEvent.click(text);
+    await userEvent.keyboard("A list");
+    await waitFor(() => expect(offer).not.toBeInTheDocument());
+  },
+});
+
+/** New puts a row on top with the caret in its title; Tab goes on to its first value. */
+export const NewRow = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const page = within(canvas.getByRole("main"));
+    await userEvent.click(page.getByRole("button", { name: "New row" }));
+    await expect(page.getByRole("textbox", { name: "Title" })).toHaveFocus();
+    await userEvent.keyboard("Rake the leaves{Tab}");
+    await waitFor(() =>
+      expect(canvas.getByRole("textbox", { name: "Who of Rake the leaves" })).toHaveFocus(),
+    );
+    await expect(rowTitles(canvas)[0]).toBe("Rake the leaves");
+    await userEvent.keyboard("Kim{Enter}");
+    await expect(await value(canvas, "Who of Rake the leaves")).toHaveTextContent("Kim");
+  },
+});
+
+/** The empty title of a new row. Esc leaves no row behind. */
+export const NewRowLeft = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const page = within(canvas.getByRole("main"));
+    await userEvent.click(page.getByRole("button", { name: "New row" }));
+    await expect(rowTitles(canvas)).toHaveLength(11);
+    await userEvent.keyboard("{Escape}");
+    await expect(rowTitles(canvas)).toHaveLength(10);
+    await expect(page.getByRole("button", { name: "New row" })).toHaveFocus();
+  },
+});
+
+/** "+" after the last column: a name, then what it holds. */
+export const PanelForANewProperty = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await nameIn(canvas, "Add a Property"));
+    const panel = within(await body().findByRole("dialog", { name: "New Property" }));
+    await expect(panel.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await userEvent.keyboard("Helpers");
+    for (const type of ["Text", "Number", "Checkbox", "Date"]) {
+      await expect(panel.getByRole("button", { name: type })).toBeVisible();
+    }
+  },
+});
+
+/** Its type makes it: the column is there, and its name has the focus. */
+export const PropertyAdded = meta.story({
+  ...gardenJobs({ rows: tenRows.slice(0, 3) }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await nameIn(canvas, "Add a Property"));
+    await userEvent.keyboard("Helpers");
+    await userEvent.click(body().getByRole("button", { name: "Number" }));
+    await waitFor(async () => expect(await nameIn(canvas, "Helpers")).toHaveFocus());
+    await expect(propertiesOf(known(loaded).setup).at(-1)).toMatchObject({
+      name: "Helpers",
+      type: "number",
+    });
+  },
+});
+
+/** Two can't share a name, which stands under it at once. */
+export const NameThatIsTaken = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await nameIn(canvas, "Add a Property"));
+    await userEvent.keyboard("hours");
+    await expect(await body().findByText("There is a hours already.")).toBeVisible();
+  },
+});
+
+/** A column's name opens its panel, where it gets another one. */
+export const RenamingAProperty = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await nameIn(canvas, "Who"));
+    const field = await body().findByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.clear(field);
+    await userEvent.type(field, "Helper{Enter}");
+    await expect(await nameIn(canvas, "Helper")).toBeVisible();
+    await waitFor(() => expect(known(loaded).setup.properties[0]!.name).toBe("Helper"));
+  },
+});
+
+/** A text is typed where it stands. */
+export const ChangingAText = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Who of Mend the fence"));
+    const field = await canvas.findByRole("textbox", { name: "Who of Mend the fence" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(field).toHaveValue("Kim");
+  },
+});
+
+/** Enter keeps, Tab goes on, Esc leaves it as it was. */
+export const KeptAndLeft = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const fence = tenRows[1]!;
+    await userEvent.click(await value(canvas, "Who of Mend the fence"));
+    await userEvent.keyboard("{Control>}a{/Control}Robin{Enter}");
+    await expect(await value(canvas, "Who of Mend the fence")).toHaveTextContent("Robin");
+    await expect(await value(canvas, "Who of Mend the fence")).toHaveFocus();
+    await waitFor(() => expect(valueOf(loaded, fence, jobs.who)).toBe("Robin"));
+    // Enter opens it again, and Tab keeps it and goes on to the next one.
+    await userEvent.keyboard("{Enter}{Control>}a{/Control}Kim{Tab}");
+    const hours = await canvas.findByRole("textbox", { name: "Hours of Mend the fence" });
+    await waitFor(() => expect(hours).toHaveFocus());
+    await waitFor(() => expect(valueOf(loaded, fence, jobs.who)).toBe("Kim"));
+    await userEvent.keyboard("{Control>}a{/Control}99{Escape}");
+    await expect(await value(canvas, "Hours of Mend the fence")).toHaveTextContent("6");
+    await expect(valueOf(loaded, fence, jobs.hours)).toBe(6);
+  },
+});
+
+/** A number, typed as the person writes one. */
+export const ChangingANumber = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Hours of Prune the apple trees"));
+    const field = await canvas.findByRole("textbox", { name: "Hours of Prune the apple trees" });
+    await waitFor(() => expect(field).toHaveFocus());
+  },
+});
+
+/** What can't be read stays open and says so; nothing is kept. */
+export const NotANumber = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await value(canvas, "Hours of Mend the fence"));
+    await userEvent.keyboard("{Control>}a{/Control}a day{Enter}");
+    const field = await canvas.findByRole("textbox", { name: "Hours of Mend the fence" });
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(await body().findByRole("alert")).toBeVisible();
+    await expect(field).toHaveFocus();
+    await expect(valueOf(loaded, tenRows[1]!, jobs.hours)).toBe(6);
+  },
+});
+
+/** A press ticks a Checkbox, and one more takes the tick away. */
+export const Ticked = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const box = await canvas.findByRole("checkbox", { name: "Done of Mend the fence" });
+    await userEvent.click(box);
+    await expect(box).toBeChecked();
+    await waitFor(() => expect(valueOf(loaded, tenRows[1]!, jobs.done)).toBe(true));
+    await userEvent.click(box);
+    await expect(box).not.toBeChecked();
+    await waitFor(() => expect(valueOf(loaded, tenRows[1]!, jobs.done)).toBeUndefined());
+  },
+});
+
+/** A Date: typed, one of three quick ones, or a day of the calendar. */
+export const ChangingADate = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Due of Order seed potatoes"));
+    const panel = within(await body().findByRole("dialog", { name: "Due of Order seed potatoes" }));
+    await waitFor(() => expect(panel.getByRole("textbox")).toHaveFocus());
+    for (const quick of ["Today", "Tomorrow", "In a week", "No date"]) {
+      await expect(panel.getByRole("button", { name: quick })).toBeVisible();
+    }
+  },
+});
+
+/** "5 Jan" is the next one, and "No date" empties it. */
+export const DateTyped = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const potatoes = tenRows[2]!;
+    await userEvent.click(await value(canvas, "Due of Order seed potatoes"));
+    await body().findByRole("dialog", { name: "Due of Order seed potatoes" });
+    await userEvent.keyboard("{Control>}a{/Control}5 Jan{Enter}");
+    await waitFor(() => expect(valueOf(loaded, potatoes, jobs.due)).toBe("2027-01-05"));
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(await value(canvas, "Due of Order seed potatoes"));
+    await userEvent.click(await body().findByRole("button", { name: "No date" }));
+    await waitFor(() => expect(valueOf(loaded, potatoes, jobs.due)).toBeUndefined());
+  },
+});
+
+/** What the server wouldn't keep goes back to what it was, and says why. */
+export const ValueNotKept = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const refused = fn(async () => Promise.reject(new Error("Loom has no room left on its disk.")));
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.setValues.mutationKey(), {
+      mutationFn: refused,
+    });
+    await userEvent.click(await value(canvas, "Who of Mend the fence"));
+    await userEvent.keyboard("{Control>}a{/Control}Robin{Enter}");
+    const trouble = await body().findByText("Couldn't keep Who");
+    await waitFor(() => expect(trouble).toBeVisible());
+    await expect(await value(canvas, "Who of Mend the fence")).toHaveTextContent("Kim");
+    await expect(refused).toHaveBeenCalledOnce();
+  },
+});
+
+/** What is searched for in the page is found in the rows' titles and values too. */
+export const FoundInTheRows = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.keyboard("{Control>}f{/Control}");
+    const search = within(await body().findByRole("search", { name: "Find in Page" }));
+    await userEvent.type(search.getByRole("textbox"), "robin");
+    // Not the names of columns, nor what a screen reader alone is told.
+    await waitFor(() => expect(search.getByText("1 of 5")).toBeVisible());
+  },
+});
+
+/** A row's own menu, with what there is to do with a Page. */
+export const ARowsMenu = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    const more = await canvas.findByRole("button", { name: "More for Mend the fence" });
+    await userEvent.click(more);
+    for (const name of ["Open", "Move to…", "Delete"]) {
+      await expect(await body().findByRole("menuitem", { name })).toBeVisible();
+    }
+  },
+});
+
+/** Its rows go with it, and are called that. */
+export const ADatabaseDeleted = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    const tree = within(await canvas.findByRole("list", { name: "Projects" }));
+    tree.getByRole("link", { name: "Jobs in the garden" }).focus();
+    await userEvent.click(tree.getByRole("button", { name: "Jobs in the garden actions" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
+    const said = await body().findByText("It's in the Trash, with its 10 rows.");
+    await waitFor(() => expect(said).toBeVisible());
+  },
+});
+
+const fence = tenRows[1]!;
+/** "+" on a Database's row in the tree makes a row, and opens it. */
+export const RowFromTheTree = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    const tree = within(await canvas.findByRole("list", { name: "Projects" }));
+    tree.getByRole("link", { name: "Jobs in the garden" }).focus();
+    await userEvent.click(tree.getByRole("button", { name: "New in Jobs in the garden" }));
+    await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(""));
+    await waitFor(async () => expect(await titleOf(canvas)).toHaveFocus());
+    await expect(await value(canvas, "Who of Untitled")).toHaveTextContent("Empty");
+    await expect(tree.queryByRole("link", { name: "Untitled" })).not.toBeInTheDocument();
+  },
+});
+
+/** A row's own page: its Properties under the title, then its text. */
+export const RowPage = meta.story({
+  ...gardenJobs({ at: fence.page }),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await value(canvas, "Who of Mend the fence")).toHaveTextContent("Kim");
+    const way = canvas.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(within(way).getByRole("link", { name: "Jobs in the garden" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Add a Property" }));
+    await expect(await body().findByRole("dialog", { name: "New Property" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+  },
+});
+
+/** Back from a row returns to the same place among the rows, with as many shown. */
+export const BackFromARow = meta.story({
+  ...gardenJobs({ rows: sixtyRows, properties: [jobs.who, jobs.hours] }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Show 10 more" }));
+    const row = canvas.getByRole("link", { name: "Bed 55" });
+    row.scrollIntoView({ block: "center" });
+    const main = canvas.getByRole("main");
+    const was = main.scrollTop;
+    await expect(was).toBeGreaterThan(500);
+    await userEvent.click(row);
+    await waitFor(async () => expect(await titleOf(canvas)).toHaveValue("Bed 55"));
+    await waitFor(() => expect(main.scrollTop).toBe(0));
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await table(canvas);
+    await waitFor(() => expect(Math.abs(main.scrollTop - was)).toBeLessThan(2));
+  },
+});
+
+/** Where there is no room for columns: titles, and up to three of what they hold. */
+export const ListOnAPhone = meta.story({
+  ...gardenJobs(),
+  globals: phone,
+  play: async ({ canvas }) => {
+    const list = within(await canvas.findByRole("list", { name: "Table" }));
+    await expect(list.getAllByRole("listitem")).toHaveLength(10);
+    await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
+    await expect(list.getByRole("link", { name: /Mend the fence/ })).toHaveTextContent(
+      "Kim, Hours 6, Today",
+    );
+  },
+});
+
+export const NewOnAPhone = meta.story({
+  ...gardenJobs({ rows: [], properties: [] }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("No rows yet.")).toBeVisible();
+  },
+});
+
+/** The panel as a sheet at the bottom edge. */
+export const PanelOnAPhone = meta.story({
+  ...gardenJobs({ at: fence.page }),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a Property" }));
+    const sheet = await body().findByRole("dialog", { name: "New Property" });
+    await waitFor(() =>
+      expect(window.innerHeight - sheet.getBoundingClientRect().bottom).toBeLessThan(10),
+    );
+  },
+});
+
+export const DateOnAPhone = meta.story({
+  ...gardenJobs({ at: fence.page }),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Due of Mend the fence"));
+    await expect(
+      await body().findByRole("dialog", { name: "Due of Mend the fence" }),
+    ).toBeVisible();
+  },
+});
+
+export const RowPageOnAPhone = meta.story({
+  ...gardenJobs({ at: fence.page }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await value(canvas, "Hours of Mend the fence")).toHaveTextContent("6");
+  },
+});

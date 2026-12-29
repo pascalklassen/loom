@@ -13,6 +13,14 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("icon") }),
   /** Where the Page is; also when the place it would go back to is gone. */
   z.object({ what: z.literal("place") }),
+  /** A row's value, by its Property's name. */
+  z.object({ what: z.literal("value"), property: z.string() }),
+  /** A Property's name, by what it is called now. */
+  z.object({ what: z.literal("name"), property: z.string() }),
+  /** A Property, which would have gone: someone filled it in, or renamed it. */
+  z.object({ what: z.literal("property"), property: z.string() }),
+  /** That the Page is a Database: it has Properties by now. */
+  z.object({ what: z.literal("database") }),
   /** The Page itself, which would have gone into the Trash: someone wrote in it. */
   z.object({ what: z.literal("page") }),
   /** The same for one that nobody wrote in, but that holds a Page which stays. */

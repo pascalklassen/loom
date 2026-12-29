@@ -4,7 +4,7 @@ import type { Page } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Popover, PopoverTrigger } from "@loom/ui/components/popover";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileText } from "lucide-react";
+import { Database, FileText } from "lucide-react";
 import { useState } from "react";
 import { EmojiPanel } from "./emoji-panel.tsx";
 import { setPageIcon } from "./pages-query.ts";
@@ -26,7 +26,7 @@ export function PageHeadIcon({ page }: { page: Page }) {
           title="Change the icon"
           className="-ml-2 self-start"
         >
-          {page.icon ?? <FileText />}
+          {page.icon ?? (page.database ? <Database /> : <FileText />)}
         </Button>
       </PopoverTrigger>
       <EmojiPanel onPick={pick} onRemove={page.icon === null ? undefined : () => pick(null)} />

@@ -2,8 +2,9 @@
 // made for that Session, so each knows who asks, and what the Session may see and
 // change is decided in one place (sight.ts).
 
-import type { Project, Session, Workspace } from "@loom/contract";
+import type { Day, Project, Session, Workspace } from "@loom/contract";
 import type { AgentTools } from "../agents/agent-tool.ts";
+import type { Databases } from "../databases/databases.ts";
 import type { Pages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
 import type { Trash } from "../trash/trash.ts";
@@ -25,9 +26,11 @@ export interface LoomToolsOptions {
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
   pages: Pages;
+  databases: Databases;
   search: Search;
   trash: Trash;
   known: KnownPages;
+  today: () => Day;
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
   /** A Session's agent wrote on these Pages. */
@@ -39,6 +42,7 @@ const instructions = `Loom is the app the person talks to you in. They keep Page
 - When a question may be answered in what they wrote down, such as "what did we decide about …", look with find, then read what fits. Say so when the Pages don't answer it.
 - When you name a Page in an answer, link it with its address: [its title](/pages/<id>).
 - Make, change, move and delete Pages without asking first, whatever the permission mode: the person sees every change as it happens and can take it back. Do what they asked for, and leave their other Pages alone.
+- A Database is a Page whose Pages are its rows and share Properties. Read gives it as a table, find gives the rows that fit a condition, and each row is a Page to read, change, move or delete like any other. Make one for things of one kind that have values to compare, such as books or expenses, not for plain text.
 - Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.
 - ${contentRule}`;
 
@@ -48,18 +52,21 @@ const inWorkspace = `
 - Pages have no branch. What you change in the Project's own Pages applies at once and stays, even if this Workspace never lands. Change those only when the work calls for it.`;
 
 export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
-  const { pages, search, trash } = options;
+  const { pages, databases, search, trash } = options;
   const tools: SessionTools = {
     pages,
+    databases,
     search,
     trash,
     places: () => new Places(options.projects(), options.workspaces()),
     sight: new Sight({
       session: () => options.session(sessionId),
       pages: () => pages.list(),
+      pageById: (id) => pages.find(id),
       workspaces: options.workspaces,
     }),
     known: options.known.of(sessionId),
+    today: options.today,
     by: () => ({
       by: { kind: "session", sessionId },
       client: null,

@@ -6,7 +6,7 @@
 import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
 import { Toaster } from "@loom/ui/components/sonner";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
 import { MovePageDialog } from "../pages/move-page-dialog.tsx";
@@ -19,6 +19,7 @@ import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
 import { NewDialogs } from "./new-dialogs.tsx";
 import { useNew } from "./new-store.ts";
 import { useRememberThings } from "./recent-things.ts";
+import { useSamePlace } from "./same-place.ts";
 import { toggleSidebar, useSidebar } from "./sidebar-store.ts";
 import { Sidebar } from "./sidebar.tsx";
 import { TopBar, TopBarEndContext } from "./top-bar.tsx";
@@ -34,6 +35,8 @@ export function Shell({ children }: { children: ReactNode }) {
   useRememberThings();
   useDrawerMakesWay();
   const docked = wide && !hidden;
+  const main = useRef<HTMLElement>(null);
+  useSamePlace(main);
 
   return (
     <div className="flex h-svh overflow-hidden bg-background text-foreground">
@@ -58,7 +61,9 @@ export function Shell({ children }: { children: ReactNode }) {
         />
         <SomethingMissing />
         <TopBarEndContext value={ends}>
-          <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+          <main ref={main} className="min-h-0 flex-1 overflow-auto">
+            {children}
+          </main>
         </TopBarEndContext>
       </div>
       <WaitingAnnouncement />

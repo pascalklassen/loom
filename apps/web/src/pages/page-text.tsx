@@ -5,8 +5,16 @@ import type { PageSnapshot } from "@loom/contract";
 import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { EditorContent, useEditor, type Editor } from "@tiptap/react";
-import { use, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import {
+  use,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { AddList } from "./add-list.tsx";
 import { addingIn } from "./block-editing.ts";
@@ -24,6 +32,7 @@ export function PageText({
   sync,
   readOnly,
   onLeave,
+  offers,
   ref,
 }: {
   /** The Page as the copy starts. Another one needs another `PageText`. */
@@ -32,6 +41,8 @@ export function PageText({
   readOnly: boolean;
   /** The person goes up out of the first line. */
   onLeave: () => void;
+  /** What else the Page could become, under its first line for as long as nothing is written. */
+  offers?: ReactNode;
   ref: Ref<PageTextHandle>;
 }) {
   const attachments = use(AttachmentServerContext);
@@ -80,6 +91,13 @@ export function PageText({
     window.addEventListener("resize", show);
     return () => window.removeEventListener("resize", show);
   }, [editor]);
+  const nothingWritten = useEditorState({
+    editor,
+    selector: ({ editor: { state } }) =>
+      state.doc.childCount === 1 &&
+      state.doc.firstChild!.type.name === "paragraph" &&
+      state.doc.firstChild!.content.size === 0,
+  });
   const frame = useRef<HTMLDivElement>(null);
   return (
     // As wide as the column with the room beside it, where the grip is.
@@ -87,6 +105,7 @@ export function PageText({
       <EditorContent editor={editor} />
       {!readOnly && (
         <>
+          {nothingWritten && offers && <div className="absolute top-10">{offers}</div>}
           <AddList editor={editor} frame={frame} />
           <BlockGrip editor={editor} frame={frame} />
         </>

@@ -2,6 +2,7 @@
 // page: the palette, a shortcut, the New menu.
 
 import {
+  databaseOf,
   hasRepository,
   workspaceStateFacts,
   type Page,
@@ -18,6 +19,9 @@ import type { Checkout } from "./links.ts";
 const projectsOf = (router: AnyRouter): Project[] | undefined =>
   router.options.context.queryClient.getQueryData(projectsQuery.queryKey);
 
+const pagesOf = (router: AnyRouter): Page[] | undefined =>
+  router.options.context.queryClient.getQueryData(pagesQuery.queryKey);
+
 /** The Page that shows, if it is in Loom. */
 export function pageIdHere(router: AnyRouter): string | null {
   const { pageId } = (router.state.matches.at(-1)?.params ?? {}) as { pageId?: string };
@@ -30,10 +34,7 @@ function openIn(router: AnyRouter): PagePlace | null {
     Checkout & { pageId: string }
   >;
   if (projectId) return { projectId, workspaceId: workspaceId ?? null, parentId: null };
-  const pages: Page[] | undefined = router.options.context.queryClient.getQueryData(
-    pagesQuery.queryKey,
-  );
-  return pages?.find(({ id }) => id === pageId) ?? null;
+  return pagesOf(router)?.find(({ id }) => id === pageId) ?? null;
 }
 
 /** The checkout the person's page belongs to; null on a page of no Project, or of one without a repository. */
@@ -67,12 +68,17 @@ export function projectHere(router: AnyRouter): string | null {
 }
 
 /**
- * Where a new Page goes: beside the Page that shows, or in the Workspace the
- * person is at; once that is closed, or anywhere else, in the Project they are
- * at, else their first. Null without any Project.
+ * Where a new Page goes: beside the Page that shows, or beside its Database when that
+ * is a row, or in the Workspace the person is at; once that is closed, or anywhere
+ * else, in the Project they are at, else their first. Null without any Project.
  */
 export function pagePlaceHere(router: AnyRouter): PagePlace | null {
-  const open = openIn(router);
+  let open = openIn(router);
+  const pages = pagesOf(router) ?? [];
+  // A row is made in its Database, by its own New.
+  for (let home = open && databaseOf(pages, open); home; home = databaseOf(pages, home)) {
+    open = home;
+  }
   const projectId = open?.projectId ?? projectsOf(router)?.[0]?.id;
   if (!projectId) return null;
   const workspaces: Workspace[] | undefined = router.options.context.queryClient.getQueryData(

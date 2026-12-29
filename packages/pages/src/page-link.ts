@@ -4,7 +4,6 @@
 
 import { pageId } from "@loom/contract";
 import { Node as Block } from "@tiptap/core";
-import type { Node } from "@tiptap/pm/model";
 
 const name = "pageLink";
 
@@ -37,17 +36,3 @@ export const PageLink = Block.create({
   // One sign for the rules on what is typed, which count by it where the words are.
   renderText: () => "\ufffc",
 });
-
-/** The Page a node of the text links to, if it is such a link. */
-export const linkedPage = (node: Node): string | null =>
-  node.type.name === name ? (node.attrs["id"] as string) : null;
-
-/** The Pages a text links to, each once, in an order of their own. */
-export function pagesLinkedIn(doc: Node): string[] {
-  const found = new Set<string>();
-  doc.descendants((node) => {
-    const id = linkedPage(node);
-    if (id !== null) found.add(id);
-  });
-  return [...found].toSorted();
-}

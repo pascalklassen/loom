@@ -1,13 +1,14 @@
 // Claude's Create: new Pages, with their text.
 
-import { pageAddressOf, pagesAtOnce, type ToolPageChange } from "@loom/contract";
-import { linkedPage, pageFormat, type PageDoc } from "@loom/pages";
+import { linkAddressOf, pagesAtOnce, type ToolPageChange } from "@loom/contract";
+import { linkTargetOf, pageFormat, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
+import { rememberLines } from "./lines-said.ts";
 import { knownValues, setupAround, setupGiven, valuesForChat, valuesGiven } from "./row-values.ts";
 import {
   answered,
@@ -24,7 +25,7 @@ import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(
@@ -97,6 +98,7 @@ export function createTool(tools: SessionTools): AgentTool {
       });
       for (const { page, knows } of done) known.set(page.id, knows);
       wroteOn(done.map(({ page }) => page.id));
+      await rememberLines(tools, new Map(done.map(({ page }) => [page.id, null])));
       return answered(
         "Made. You know what they say, so you can change them right away.",
         done,
@@ -117,8 +119,8 @@ function startOf(doc: Node): Pick<Created, "text" | "format" | "cut"> {
   const shown = doc.children.filter((block) => (size += block.nodeSize) <= shownAtMost);
   // Of a first block that is too long by itself, the start of its words.
   const start = doc.textBetween(0, Math.min(shownAtMost, doc.content.size), "\n", (node) => {
-    const id = linkedPage(node);
-    return id === null ? "" : `[Page](${pageAddressOf(id)})`;
+    const to = linkTargetOf(node);
+    return to ? `[Link](${linkAddressOf(to)})` : "";
   });
   const text = shown.length > 0 ? shown : readMarkdown(start);
   return {

@@ -4,6 +4,7 @@
 import { hasRepository, type Project } from "@loom/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { exportItem } from "../export/export-store.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { projectSettingsLink } from "../shell/links.ts";
 import { useNew } from "../shell/new-store.ts";
@@ -14,6 +15,7 @@ export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
   const router = useRouter();
   const queryClient = useQueryClient();
   const pages = usePages() ?? [];
+  const hasPages = ({ id }: Project) => pages.some(({ projectId }) => projectId === id);
   return (project) => [
     ...(hasRepository(project)
       ? []
@@ -29,11 +31,10 @@ export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
       run: () => void router.navigate(projectSettingsLink(project.id)),
       separated: hasRepository(project),
     },
+    exportItem({ kind: "project", id: project.id }, hasPages(project) ? null : "It has no Pages."),
     {
       // It asks first when it holds Pages.
-      label: pages.some(({ projectId }) => projectId === project.id)
-        ? "Remove from Loom…"
-        : "Remove from Loom",
+      label: hasPages(project) ? "Remove from Loom…" : "Remove from Loom",
       run: () => askToRemove(queryClient, project),
       separated: true,
     },

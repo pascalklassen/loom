@@ -3,7 +3,7 @@
 
 import type { Day, Property, RowValues, StoredValue } from "@loom/contract";
 import { valueInWords } from "@loom/databases";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 
 /** Answers with a row's values in words, those that say anything, in the View's order. */
 export function useRowFacts(
@@ -11,7 +11,7 @@ export function useRowFacts(
   valuesOf: (rowId: string) => RowValues,
   today: Day,
 ): (rowId: string) => string[] {
-  const titleOf = useLinkNames();
+  const titleOf = usePageNames();
   /** Nothing else says what a bare number is, nor what is ticked. */
   const fact = (property: Property, value: StoredValue) => {
     if (property.type === "checkbox") return property.name;

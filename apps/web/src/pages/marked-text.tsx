@@ -1,5 +1,6 @@
 // What a Page says, only to read, with what a change added and removed marked: an
-// old Version, and what Claude changed as its chat shows it.
+// old Version, and what Claude changed as its chat shows it. `PageOfTextContext` says
+// which Page it is.
 
 import { changedWords, type MarkedDoc } from "@loom/pages";
 import { cn } from "@loom/ui/lib/class-names";
@@ -8,11 +9,14 @@ import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { use, useRef, useState } from "react";
 import { AllProjectsContext } from "../chats/all-projects.tsx";
 import { asksFirst, outsideAddress } from "../outside-address.ts";
 import { drawnBlocks } from "./editor-extensions.ts";
+import { FileCard } from "./file-card.tsx";
 import { LinkCard } from "./link-card.tsx";
+import { usePageOfText } from "./linked.ts";
 import { pagesLinked } from "./linked-pages.ts";
 
 /** Blocks, as a Page draws them. What it says is fixed: another text is another one. */
@@ -27,9 +31,11 @@ export function MarkedText({
   inChat?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const pageId = usePageOfText();
   const across = use(AllProjectsContext);
   const [extensions] = useState(() => {
-    const blocks = drawnBlocks(pagesLinked(queryClient));
+    const blocks = drawnBlocks(pagesLinked(queryClient, router, pageId));
     return [...(across ? blocks.map(askingLinks) : blocks), marking(text, inChat)];
   });
   const editor = useEditor({
@@ -49,6 +55,7 @@ export function MarkedText({
     <div ref={frame} className="relative w-full min-w-0">
       <EditorContent editor={editor} />
       {!inChat && <LinkCard editor={editor} frame={frame} />}
+      <FileCard editor={editor} frame={frame} />
     </div>
   );
 }

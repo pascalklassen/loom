@@ -12,7 +12,7 @@ import {
   type SentPassage,
   type Session,
 } from "@loom/contract";
-import { asContent, linkTo } from "../tools/content.ts";
+import { asContent, linkTo, linkToPage } from "../tools/content.ts";
 
 /** The same with the names the Pages have now. */
 export interface SentFromPages {
@@ -44,7 +44,7 @@ export function heardWith(
   const parts = [addressed(text, mentions)];
   if (mentions.length > 0) {
     const names = new Map(mentions.map(({ pageId, title }) => [pageId, title]));
-    const lines = [...names].map(([id, title]) => `- ${linkTo({ id, title })}`);
+    const lines = [...names].map(([id, title]) => `- ${linkTo({ kind: "page", id }, title)}`);
     const right =
       projectId === null
         ? ""
@@ -81,5 +81,5 @@ export function aboutSource(page: Page | undefined, mayChange: boolean): string 
   const right = mayChange
     ? "Leave its text alone unless the person asks you to change it."
     : "It is in another Project, so you can only read it.";
-  return `[Loom: this Workspace was started from this Page, and the person may just say “this Page”. Read it with Loom's tools, and the Pages it links to, before you begin. ${right} The person's Pages are private and a repository may not be: no branch, commit or PR says that the work came from a Page, links to it or quotes it.]\n${asContent(`- ${linkTo(page)}`)}`;
+  return `[Loom: this Workspace was started from this Page, and the person may just say “this Page”. Read it with Loom's tools, and the Pages it links to, before you begin. ${right} The person's Pages are private and a repository may not be: no branch, commit or PR says that the work came from a Page, links to it or quotes it.]\n${asContent(`- ${linkToPage(page)}`)}`;
 }

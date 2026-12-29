@@ -5,12 +5,13 @@
 // instead (`workspace-page.tsx`).
 
 import { hasRepository, type Session } from "@loom/contract";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
-import { chatLink, type Checkout } from "../shell/links.ts";
+import { copyLinkItem } from "../shell/copy-link.ts";
 import { CornerMenu } from "../shell/corner-menu.tsx";
+import { chatLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
@@ -84,9 +85,13 @@ function OpenChat({ session }: { session: Session }) {
     if (projectId !== null) rememberChat({ projectId, workspaceId }, id);
   }, [id, projectId, workspaceId]);
   const findItem = useFindItem();
+  const router = useRouter();
   return (
     <>
-      <CornerMenu label="Chat actions" items={[findItem]} />
+      <CornerMenu
+        label="Chat actions"
+        items={[findItem, copyLinkItem(router, chatLink(session))]}
+      />
       <ThreadView
         sessionId={session.id}
         checkout={folder}

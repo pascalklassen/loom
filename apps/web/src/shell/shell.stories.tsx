@@ -382,6 +382,7 @@ export const TheSettingsPage = meta.story({
       "Keyboard",
       "Worktrees",
       "Backups",
+      "Export",
       "Devices",
       "Remote access",
       "Doctor",

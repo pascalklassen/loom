@@ -1,4 +1,5 @@
-// Which Page a text is of, for what stands in it and asks about that Page.
+// Which Page a text is, for a View in it: only there it shows its rows. What Claude changed,
+// as a chat shows it, belongs to a Page too (`PageOfTextContext` in linked.ts), but isn't one.
 
 import { createContext } from "react";
 

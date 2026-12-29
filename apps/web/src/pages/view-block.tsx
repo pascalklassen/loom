@@ -5,7 +5,7 @@
 // Only its name, its rows and its controls answer a press. It is held by the grip, by
 // Esc from within it, or by the caret, which stops at it; from there Tab goes into it.
 
-import type { Page, ViewPatch } from "@loom/contract";
+import { pageTitle, type Page, type TrashEntry, type ViewPatch } from "@loom/contract";
 import { viewIn, type ViewAttrs } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
@@ -30,7 +30,6 @@ import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { entryTitle } from "../trash/trash-words.ts";
 import { useAfter } from "../use-after.ts";
 import { blockAt, canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
-import { linkedPageOf, linkName } from "./linked-pages.ts";
 import { PageIcon } from "./page-icon.tsx";
 import { useClosedWorkspaceOf } from "./page-menu.tsx";
 import { usePages } from "./pages-query.ts";
@@ -47,9 +46,21 @@ function heldAt(doc: Node, at: number): Held {
 /** Marks the block's first line, which the grip stands beside. */
 const firstLine = { "data-first-line": "" };
 
+/** Its Database, in the Trash too. Until both lists are there, nothing says that it is gone. */
+function viewedDatabase(
+  id: string,
+  pages: readonly Page[] | undefined,
+  trash: readonly TrashEntry[] | undefined,
+): { page: Page | undefined; deleted: boolean } {
+  const page = pages?.find((each) => each.id === id);
+  if (page) return { page, deleted: false };
+  const removed = trash?.flatMap((entry) => entry.pages).find((each) => each.id === id);
+  return { page: removed, deleted: pages !== undefined && trash !== undefined };
+}
+
 export function ViewBlockView({ editor, node, getPos, decorations }: ReactNodeViewProps) {
   const view = viewIn(node)!;
-  const linked = linkedPageOf(view.database, usePages(), useTrash());
+  const linked = viewedDatabase(view.database, usePages(), useTrash());
   const inPage = use(TextOf) !== null;
   /** During a press that takes the focus from the text for nothing. */
   const takesFocus = useRef(false);
@@ -107,7 +118,7 @@ const Name = ({ database }: { database: Page }) => (
     className="-mx-1.5 flex min-h-8 max-w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-md px-1.5 text-base font-semibold text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0"
   >
     <PageIcon icon={database.icon} database />
-    <span className="truncate">{linkName({ page: database, deleted: false })}</span>
+    <span className="truncate">{pageTitle(database)}</span>
   </Link>
 );
 
@@ -152,7 +163,7 @@ function Deleted({
     >
       <p {...notText} className="min-w-0 wrap-anywhere text-muted-foreground">
         {page
-          ? `This View's Database, “${linkName({ page, deleted: true })}”, was deleted.`
+          ? `This View's Database, “${pageTitle(page)}”, was deleted.`
           : "This View's Database was deleted."}
       </p>
       {entry && canRestore && editable && (
@@ -262,7 +273,7 @@ function Shown({
     // Which one of those of this Database it is: this window remembers by it what shows.
     id: `${pageId} ${page.id} ${nth}${editable ? "" : " read"}`,
     // By it a screen reader tells those of one Database apart.
-    name: linkName({ page, deleted: false }) + (nth > 0 ? ` ${nth + 1}` : ""),
+    name: pageTitle(page) + (nth > 0 ? ` ${nth + 1}` : ""),
     position: 0,
   };
   return (

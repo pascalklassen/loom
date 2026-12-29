@@ -1,6 +1,9 @@
 // Writing a Page: from New to words that are kept, in two windows at once.
 
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { readZip } from "../apps/server/src/testing/read-zip.ts";
 import {
   expect,
   newProject,
@@ -303,3 +306,53 @@ test("a picture and a PDF in a Page are there on another device, also after a re
     await browser.close();
   }
 });
+
+test("a Page is exported into a folder from the desktop app, and as one zip file from a browser", async ({
+  app,
+  window,
+}) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  await pickInRow(window, "Garden", "New Page");
+  await expect(titleOf(window)).toBeFocused();
+  await window.keyboard.type("Beds: 2027\nBeans by the fence");
+
+  const { tab, browser } = await openBrowserTab(app);
+  try {
+    // Once it shows there, the server has it all.
+    await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+    await expect(titleOf(tab)).toHaveValue("Beds: 2027");
+    await expect(textOf(tab)).toHaveText("Beans by the fence");
+    const text = "# Beds: 2027\n\nBeans by the fence\n";
+
+    const folder = test.info().outputPath("exports");
+    mkdirSync(folder, { recursive: true });
+    await app.evaluate(({ dialog: system }, picked) => {
+      system.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
+    }, folder);
+    await exportFrom(window, "Choose a folder…");
+    await expect(window.getByRole("dialog", { name: "Exported “Beds: 2027”" })).toBeVisible();
+    const written = join(folder, "Beds- 2027", "Beds- 2027.md");
+    expect(readFileSync(written, "utf8")).toBe(text);
+
+    const download = tab.waitForEvent("download");
+    await exportFrom(tab, "Save the zip file");
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("Beds- 2027.zip");
+    const files = readZip(readFileSync(await file.path()));
+    expect(files.get("Beds- 2027/Beds- 2027.md")?.toString()).toBe(text);
+    await expect(tab.getByRole("dialog", { name: "Exported “Beds: 2027”" })).toBeVisible();
+  } finally {
+    await browser.close();
+  }
+});
+
+/** "Export…" from the "…" of the Page that shows. */
+async function exportFrom(page: Page, how: string): Promise<void> {
+  await topBar(page)
+    .getByRole("button", { name: /^More for/ })
+    .click();
+  await page.getByRole("menuitem", { name: "Export…" }).click();
+  await page.getByRole("button", { name: how }).click();
+}

@@ -2,7 +2,15 @@
 // (`pageBlocks` in @loom/pages): how it draws some of them, and what helps the
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
-import { pageBlocks, pageCollab, viewAsHtml, viewIn } from "@loom/pages";
+import {
+  linkAttributes,
+  linkBlocks,
+  linkTargetOf,
+  pageBlocks,
+  pageCollab,
+  viewAsHtml,
+  viewIn,
+} from "@loom/pages";
 import {
   Extension,
   type AnyExtension,
@@ -25,8 +33,9 @@ import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { fetchingPictures } from "./fetching-pictures.ts";
+import { linesSaid } from "./lines-said.ts";
 import { LinkEditing } from "./link-editing.ts";
-import { pageAddress, type PagesAround } from "./linked-pages.ts";
+import type { PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
 import { StillUnderPointer } from "./still-under-pointer.ts";
@@ -90,27 +99,37 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
 };
 
+const linkNames = new Set(linkBlocks.map(({ name }) => name));
+
+/** What the lines said that a link leads to, where it keeps that. */
+const wordsIn = (node: PageNode) => node.attrs["words"] as string | null | undefined;
+
+type AroundLinks = Pick<PagesAround, "nameOf" | "addressOf">;
+
 /** What a View of a Database is drawn as, and what it says where only words count. */
 const namedView =
-  (nameOf: PagesAround["nameOf"]) =>
+  ({ nameOf, addressOf }: AroundLinks) =>
   (view: AnyExtension): AnyExtension =>
     (view as Node).extend({
       addNodeView: () =>
         ReactNodeViewRenderer(ViewBlockView, { className: "view-block", stopEvent: stopsInView }),
       extendNodeSchema: ({ name }) =>
         name === view.name
-          ? { leafText: (node: PageNode) => `View of ${nameOf(viewIn(node)!.database)}` }
+          ? {
+              leafText: (node: PageNode) =>
+                `View of ${nameOf({ kind: "page", id: viewIn(node)!.database })}`,
+            }
           : {},
       // Other programs get a link to its Database.
       renderHTML({ node }) {
-        const { database: id } = viewIn(node)!;
-        return ["div", viewAsHtml(node), ["a", { href: pageAddress({ id }) }, nameOf(id)]];
+        const to = { kind: "page" as const, id: viewIn(node)!.database };
+        return ["div", viewAsHtml(node), ["a", { href: addressOf(to) }, nameOf(to)]];
       },
     });
 
-/** What a link to a Page is drawn as, and what it says where only words count. */
+/** What a link to something in Loom is drawn as, and what it says where only words count. */
 const namedLink =
-  (nameOf: PagesAround["nameOf"]) =>
+  ({ nameOf, addressOf }: AroundLinks) =>
   (link: AnyExtension): AnyExtension =>
     (link as Node).extend({
       addNodeView: () =>
@@ -121,20 +140,23 @@ const namedLink =
         }),
       extendNodeSchema: ({ name }) =>
         name === link.name
-          ? { leafText: (node: PageNode) => nameOf(node.attrs["id"] as string) }
+          ? { leafText: (node: PageNode) => nameOf(linkTargetOf(node)!, wordsIn(node)) }
           : {},
-      // Copied, it leads to the Page from other programs too.
+      // Copied, it leads there from other programs too.
       renderHTML: ({ node }) => {
-        const id = node.attrs["id"] as string;
-        return ["a", { "data-page": id, href: pageAddress({ id }) }, nameOf(id)];
+        const to = linkTargetOf(node)!;
+        const words = wordsIn(node);
+        const held = linkAttributes(to, words);
+        return ["a", { ...held, href: addressOf(to, words) }, nameOf(to, words)];
       },
     });
 
 /** The kinds of block as the editor draws them, and nothing that helps to write. */
-export const drawnBlocks = ({ nameOf }: Pick<PagesAround, "nameOf">): Extensions => [
+export const drawnBlocks = (around: AroundLinks): Extensions => [
   ...pageBlocks.map((block) => {
-    const draw = { ...drawn, pageLink: namedLink(nameOf), view: namedView(nameOf) }[block.name];
-    return draw?.(block) ?? block;
+    if (linkNames.has(block.name)) return namedLink(around)(block);
+    if (block.name === "view") return namedView(around)(block);
+    return drawn[block.name]?.(block) ?? block;
   }),
   CodeColours,
 ];
@@ -174,7 +196,11 @@ export function editorExtensions(
     }),
     Extension.create({
       name: "sync",
-      addProseMirrorPlugins: () => [pageCollab(version, client), arrivedTint()],
+      addProseMirrorPlugins: () => [
+        pageCollab(version, client),
+        arrivedTint(),
+        linesSaid(around.wordsOf),
+      ],
     }),
   ];
 }

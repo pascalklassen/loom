@@ -30,6 +30,7 @@ export default defineConfig({
       "/files/image": { target },
       // The pictures and files in Pages.
       "/attachments": { target },
+      "/exports": { target },
     },
   },
   // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts),

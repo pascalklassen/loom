@@ -60,6 +60,16 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
         return asParagraph(this.parent?.(node, helpers, context) ?? "");
       },
     }),
+  // The signs a heading ends with after a space are none of its words, for whoever reads it.
+  heading: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        const text = this.parent?.(node, helpers, context) ?? "";
+        return text.replace(/(?<=\s)#+(?=\s*$)/, "\\$&");
+      },
+    }),
+  blockquote: apartFromQuote,
+  callout: apartFromQuote,
   // One of Loom's own, whatever its words are: what looks the same in all of them, the link does.
   link: (mark) =>
     mark.extend({
@@ -73,11 +83,27 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
         return { type: "text", text: "Link", marks: [...marks, linkMark(to)] };
       },
     }),
-  table: apartInItem,
-  horizontalRule: apartInItem,
+  // One that is written out as a file of its own (written-out.ts) shows from there.
+  picture: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        const { address, caption, name } = node.attrs ?? {};
+        if (typeof address !== "string") return this.parent?.(node, helpers, context) ?? "";
+        const words = wordsMarkdown(String(caption || name)).replaceAll("\n", " ");
+        return `![${words}](${address})`;
+      },
+    }),
+  table: (block) => apartInItem(block, () => true),
+  horizontalRule: (block) => apartInItem(block, () => true),
   orderedList: (block) => {
     const tokenizer = block.config.markdownTokenizer;
-    return block.extend({
+    // Right under words only a list that starts at 1 is one.
+    return apartInItem(block, ({ attrs }) => (attrs?.["start"] ?? 1) !== 1).extend({
+      renderMarkdown(node, helpers, context) {
+        const text = this.parent?.(node, helpers, context) ?? "";
+        // One that is written out stays apart from the one before it (written-out.ts).
+        return node.attrs?.["apart"] ? text.replaceAll(/^(\w+)\. /gm, "$1) ") : text;
+      },
       // Tiptap leaves a space before what is under an item's line, in code say.
       markdownTokenizer: tokenizer && {
         ...tokenizer,
@@ -94,14 +120,25 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
   },
 };
 
-/** Right under an item's line it would be more of it, so an empty line comes first. */
-function apartInItem(block: Extensions[number]): Extensions[number] {
+/** Right under what is before it in an item it would be more of that, so an empty line comes first. */
+function apartInItem(
+  block: Extensions[number],
+  when: (node: JSONContent, before: JSONContent | null | undefined) => boolean,
+): Extensions[number] {
   return block.extend({
     renderMarkdown(node, helpers, context) {
       const text = this.parent?.(node, helpers, context) ?? "";
-      return context.parentType?.endsWith("Item") ? `\n${text}` : text;
+      const before = context.previousNode;
+      // An outermost item without words has one already, and would end at a second.
+      const wordless = context.level === 1 && context.index === 1 && !before?.content?.length;
+      const apart = context.parentType?.endsWith("Item") && !wordless && when(node, before);
+      return apart ? `\n${text}` : text;
     },
   });
+}
+
+function apartFromQuote(block: Extensions[number]): Extensions[number] {
+  return apartInItem(block, (_, before) => /^(?:blockquote|callout)$/.test(before?.type ?? ""));
 }
 
 const markdown = new MarkdownManager({
@@ -142,13 +179,19 @@ function withNames(node: JSONContent, nameOf: NameOf): JSONContent {
   };
 }
 
+const blockMarkdown = (block: JSONContent): string =>
+  markdown.serialize({ type: "doc", content: [block] }).replaceAll(/^\n+|\n+$/g, "");
+
+/** Words as they stand in Markdown: none of their signs means anything there. */
+const wordsMarkdown = (text: string): string => blockMarkdown(line(text));
+
 /** Each of these blocks as Markdown. */
 export const blocksMarkdown = (blocks: readonly Node[], nameOf: NameOf): string[] =>
-  blocks.map((block) => {
-    const written = withNames(block.toJSON() as JSONContent, nameOf);
-    const text = markdown.serialize({ type: "doc", content: [written] });
-    return text.replaceAll(/^\n+|\n+$/g, "");
-  });
+  blocks.map((block) => blockMarkdown(withNames(block.toJSON() as JSONContent, nameOf)));
+
+/** Blocks that hold no link of Loom's own, as one Markdown text. */
+export const textMarkdown = (blocks: readonly JSONContent[]): string =>
+  blocks.map(blockMarkdown).filter(Boolean).join(between);
 
 /** What a Page says, without its title; `nameOf` says what a link shows. */
 export function pageMarkdown(doc: Node, nameOf: NameOf): string {

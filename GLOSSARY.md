@@ -142,7 +142,11 @@ _Avoid_: revert, rollback (an old Version is restored; a turn is undone)
 
 **Backup**:
 A copy of everything in Loom on one day, chats, Workspaces and Attachments included but no code. Restoring one takes all of Loom back to that day.
-_Avoid_: export (that is Pages written out as files, which Loom doesn't read back), snapshot
+_Avoid_: export, snapshot
+
+**Export**:
+A Page, a Project or all Pages, written out as Markdown files that read without Loom. Loom doesn't read them back.
+_Avoid_: backup, download, sync
 
 ## Look
 

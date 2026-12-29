@@ -35,6 +35,8 @@ import { Databases } from "./databases/databases.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
 import { Doctor } from "./doctor/doctor.ts";
+import { exportRoutes } from "./export/export-route.ts";
+import { Exports } from "./export/exports.ts";
 import { CheckoutFiles } from "./files/checkout-files.ts";
 import { serveImage } from "./files/image-route.ts";
 import { LinkedFiles } from "./files/linked-files.ts";
@@ -371,6 +373,14 @@ async function startLoom(
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });
   const files = new CheckoutFiles({ projects, workspaces });
   const linkedFiles = new LinkedFiles({ files, workspaces });
+  const exports = new Exports({
+    db: stores.db,
+    dataDir: options.dataDir,
+    now,
+    attachments,
+    workspace: (id) => workspaces.get(id),
+    fileNow: (link) => linkedFiles.now(link),
+  });
   const sources = new CreateFromSearch({
     projects,
     branchPrefix: prefixFor,
@@ -454,6 +464,7 @@ async function startLoom(
     doctor,
     attachments,
     backups,
+    exports,
     devices,
     presence,
     notifier,
@@ -475,6 +486,7 @@ async function startLoom(
       // An image tab's bytes, same-origin.
       app.get(imageRoute, serveImage(files));
       attachmentRoutes(app, attachments);
+      exportRoutes(app, exports);
     },
     onClientGone: (id) => presence.disconnect(id),
   });
@@ -512,9 +524,10 @@ async function startLoom(
       const workspace = workspaces
         .list()
         .find((candidate) => workspaceStateFacts[candidate.state].busy);
-      return workspace
-        ? `The Workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
-        : null;
+      if (workspace) {
+        return `The Workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`;
+      }
+      return exports.running ? "Loom is exporting Pages." : null;
     },
     close: async ({ stopWork } = { stopWork: false }) => {
       closed = true;
@@ -527,6 +540,7 @@ async function startLoom(
       ticker.close();
       today.close();
       themes.close();
+      await exports.close();
       await sessions.close();
       if (stopWork) await workspaces.stopCommands();
       await workspaces.stopWatching();

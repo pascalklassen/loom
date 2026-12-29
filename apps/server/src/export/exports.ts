@@ -1,0 +1,404 @@
+// Exports: Pages written out as Markdown files, when the person asks for it
+// (docs/adr/0008-pages-live-in-looms-database.md). One at a time, of Loom as it was
+// when it began: what changes or is deleted meanwhile doesn't show in it.
+//
+// Into a folder, all is written under a name that says it is unfinished, and gets its
+// own name last, so a folder by that name is always whole. One that stops or fails is
+// removed again. A browser gets a zip file, made while it fetches it.
+
+import { randomUUID } from "node:crypto";
+import { lstat, mkdir, realpath, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
+import {
+  deletedName,
+  hasRepository,
+  workspaceStateFacts,
+  type CheckoutRef,
+  type ExportOf,
+  type ExportStarted,
+  type ExportStatus,
+  type FileNow,
+  type FileNowInput,
+  type Page,
+  type Workspace,
+} from "@loom/contract";
+import type { FileLinkIn } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
+import { moveFinished, writeUnfinished } from "../atomic-file.ts";
+import type { Attachments } from "../attachments/attachments.ts";
+import { inWords } from "../backups/backup-error.ts";
+import { folderAt } from "../backups/backups.ts";
+import type { Database } from "../db/database.ts";
+import { LiveStream } from "../live-stream.ts";
+import { linkNameIn } from "../pages/link-names.ts";
+import { Pages } from "../pages/pages.ts";
+import { isInsideOrSame } from "../paths.ts";
+import { Projects } from "../projects/projects.ts";
+import { exportedFiles, type ExportedFile } from "./exported-files.ts";
+import { numbered } from "./file-names.ts";
+import { layoutOf, type Layout, type Tree } from "./layout.ts";
+import { zipOf } from "./zip.ts";
+
+/** An export the server refuses, with a message fit to show the person. */
+export class ExportError extends Error {
+  readonly reason: "invalid" | "conflict" | "not-found";
+
+  constructor(reason: ExportError["reason"], message: string) {
+    super(message);
+    this.name = "ExportError";
+    this.reason = reason;
+  }
+}
+
+export interface ExportsOptions {
+  db: Database;
+  /** Loom's own, which no export goes into. */
+  dataDir: string;
+  now: () => number;
+  attachments: Pick<Attachments, "open">;
+  /** As they are now: which of them has a file that a Page links to. */
+  workspace: (id: string) => Workspace | undefined;
+  fileNow: (link: FileNowInput) => Promise<FileNow>;
+}
+
+/** A browser that hasn't fetched its file by then won't. */
+const fetchedWithinMs = 60_000;
+/** While it runs, those who watch hear of it this often. */
+const tellEveryMs = 200;
+/** A drive that hangs doesn't keep Loom from closing. */
+const closingMs = 5_000;
+
+/** What Loom held at one moment. */
+interface Held extends Tree {
+  textOf: (pageId: string) => Node;
+}
+
+/** The one under way. */
+interface Run {
+  /** Loom as it was when it began. */
+  db: Database;
+  layout: Layout;
+  files: AsyncGenerator<ExportedFile>;
+  stopping: AbortController;
+  /** Its zip file on the way to the browser. */
+  sending?: Readable;
+  /** Ends the wait for the browser. */
+  waiting?: NodeJS.Timeout;
+  /** Resolves once nothing of it runs any more. */
+  over: Promise<void>;
+}
+
+export class Exports {
+  readonly live: LiveStream<ExportStatus | null, ExportStatus | null>;
+  readonly #options: ExportsOptions;
+  #status: ExportStatus | null = null;
+  #run: Run | null = null;
+  /** While it is looked whether one can begin. */
+  #beginning = false;
+  #closed = false;
+  #toldAt = 0;
+
+  constructor(options: ExportsOptions) {
+    this.#options = options;
+    this.live = new LiveStream({ snapshot: () => this.#status, capacity: 16 });
+  }
+
+  /** Whether one is under way. */
+  get running(): boolean {
+    return this.#run !== null;
+  }
+
+  async start({
+    of,
+    folder,
+    anyName = false,
+  }: {
+    of: ExportOf;
+    folder?: string | undefined;
+    anyName?: boolean | undefined;
+  }): Promise<ExportStarted> {
+    if (this.#beginning || this.#run || this.#closed) {
+      throw new ExportError(
+        "conflict",
+        "Loom makes one export at a time. Stop the other one first.",
+      );
+    }
+    this.#beginning = true;
+    try {
+      const into = folder === undefined ? null : await this.#folderAt(folder);
+      const db = this.#options.db.asOfNow();
+      try {
+        const held = this.#heldIn(db);
+        const layout = layoutOf(of, held);
+        if (!layout) throw new ExportError("not-found", "There is no Page to export.");
+        if (into !== null && !anyName && (await isThere(join(into, layout.name)))) {
+          db.close();
+          const free = await freeName(into, layout.name);
+          return { began: false, folder: join(into, layout.name), free };
+        }
+        return { began: true, status: this.#begin(of, into, db, held, layout) };
+      } catch (error) {
+        db.close();
+        throw error;
+      }
+    } finally {
+      this.#beginning = false;
+    }
+  }
+
+  async #folderAt(input: string): Promise<string> {
+    const folder = await folderAt(input);
+    // Whatever links lead there.
+    const [own, meant] = await Promise.all([realpath(this.#options.dataDir), realpath(folder)]);
+    if (isInsideOrSame(own, meant)) {
+      throw new ExportError("invalid", "That is Loom's own folder. Pick another one.");
+    }
+    return folder;
+  }
+
+  /** What Loom holds in a database, by the same rules as everywhere. */
+  #heldIn(db: Database): Held {
+    const projects = new Projects(db);
+    const pages = new Pages({
+      db,
+      hasProject: (id) => projects.get(id) !== undefined,
+      workspace: this.#options.workspace,
+      now: this.#options.now,
+    });
+    return {
+      projects: projects.list(),
+      pages: pages.list(),
+      textOf: (pageId: string) => pages.read(pageId),
+      workspaceTitle: (id: string) =>
+        linkNameIn(db, { kind: "workspace", id }) ?? deletedName.workspace,
+    };
+  }
+
+  #begin(
+    of: ExportOf,
+    into: string | null,
+    db: Database,
+    held: Held,
+    layout: Layout,
+  ): ExportStatus {
+    const status: ExportStatus = {
+      id: randomUUID(),
+      of,
+      name: layout.name,
+      into,
+      state: "running",
+      pages: { done: 0, all: layout.pages.size },
+      size: 0,
+      missing: 0,
+      folder: null,
+      why: null,
+      left: null,
+    };
+    this.#status = status;
+    const stopping = new AbortController();
+    const withFiles = new Set(held.projects.filter(hasRepository).map(({ id }) => id));
+    const files = exportedFiles({
+      db,
+      textOf: held.textOf,
+      layout,
+      attachments: this.#options.attachments,
+      fileNow: (page, link) =>
+        withFiles.has(link.to.projectId) ? this.#fileNow(page, link) : null,
+      signal: stopping.signal,
+      told: {
+        pageDone: () =>
+          this.#tell(run, ({ pages: { done, all } }) => ({ pages: { done: done + 1, all } })),
+        missing: () => this.#tell(run, ({ missing }) => ({ missing: missing + 1 })),
+      },
+    });
+    const run: Run = { db, layout, files, stopping, over: Promise.resolve() };
+    this.#run = run;
+    if (into === null) {
+      run.waiting = setTimeout(
+        () => this.#end(run, { state: "failed", why: "Your browser never fetched the file." }),
+        fetchedWithinMs,
+      );
+    } else run.over = this.#writeInto(run, into);
+    this.live.publish(this.#status);
+    return this.#status;
+  }
+
+  /** A file of the Page's own Workspace is meant as that has it, while it is open. */
+  #fileNow({ workspaceId }: Page, { to, words }: FileLinkIn): Promise<FileNow> {
+    const workspace = workspaceId === null ? undefined : this.#options.workspace(workspaceId);
+    const own =
+      workspace?.projectId === to.projectId && !workspaceStateFacts[workspace.state].ended;
+    const checkout: CheckoutRef = own ? { workspaceId: workspace.id } : { projectId: to.projectId };
+    return this.#options.fileNow({ checkout, path: to.path, lines: to.lines, words });
+  }
+
+  async stop(id: string): Promise<ExportStatus | null> {
+    if (this.#status?.id === id) await this.#cutShort({ state: "stopped" });
+    return this.#status;
+  }
+
+  /** Ends the one under way, and resolves once nothing of it runs. */
+  async #cutShort(end: Partial<ExportStatus>): Promise<void> {
+    const run = this.#run;
+    if (!run) return;
+    run.stopping.abort();
+    // A browser that takes nothing more would hold up what waits for it.
+    if (this.#status?.into === null) {
+      this.#end(run, end);
+      run.sending?.destroy(new Error("The export was stopped"));
+    }
+    await run.over;
+  }
+
+  /** Before the database closes. One that runs is stopped. */
+  async close(): Promise<void> {
+    this.#closed = true;
+    let timer: NodeJS.Timeout | undefined;
+    const enough = new Promise<void>((done) => (timer = setTimeout(done, closingMs)));
+    await Promise.race([this.#cutShort({ state: "stopped" }), enough]);
+    clearTimeout(timer);
+  }
+
+  // -- into a folder
+
+  async #writeInto(run: Run, into: string): Promise<void> {
+    let unfinished: string | null = null;
+    try {
+      unfinished = await newFolder(into, `${run.layout.name} (unfinished)`);
+      const made = new Set([unfinished]);
+      for await (const { path, content } of run.files) {
+        const to = join(unfinished, ...path.split("/"));
+        if (!made.has(dirname(to))) {
+          await mkdir(dirname(to), { recursive: true });
+          made.add(dirname(to));
+        }
+        const bytes = typeof content === "string" ? [Buffer.from(content)] : content.read();
+        await writeUnfinished(to, 0, this.#counted(run, bytes), Infinity);
+      }
+      run.stopping.signal.throwIfAborted();
+      const folder = join(into, await freeName(into, run.layout.name));
+      await moveFinished(unfinished, folder);
+      this.#end(run, { state: "done", folder });
+    } catch (error) {
+      const left = unfinished === null ? null : await leftOf(unfinished);
+      if (run.stopping.signal.aborted) return this.#end(run, { state: "stopped", left });
+      console.error("[export] It failed:", error);
+      this.#end(run, { state: "failed", why: inWords(error), left });
+    }
+  }
+
+  /** The same bytes, counted as they go. */
+  async *#counted(
+    run: Run,
+    bytes: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
+  ): AsyncGenerator<Uint8Array> {
+    for await (const chunk of bytes) {
+      yield chunk;
+      this.#tell(run, ({ size }) => ({ size: size + chunk.length }));
+    }
+  }
+
+  // -- to a browser
+
+  /** The zip file of the export that waits to be fetched, once; null for any other. */
+  send(id: string, { peek }: { peek: boolean }): { name: string; bytes: Readable | null } | null {
+    const run = this.#run;
+    if (!run || this.#status?.id !== id || this.#status.into !== null || run.sending) return null;
+    const name = `${run.layout.name}.zip`;
+    if (peek) return { name, bytes: null };
+    clearTimeout(run.waiting);
+    const over = Promise.withResolvers<void>();
+    run.over = over.promise;
+    run.sending = Readable.from(this.#zipped(run), { objectMode: false });
+    run.sending.once("close", () => {
+      // Nothing happens when it came to its end.
+      this.#end(run, { state: "failed", why: "The download was cut off." });
+      over.resolve();
+    });
+    return { name, bytes: run.sending };
+  }
+
+  async *#zipped(run: Run): AsyncGenerator<Uint8Array> {
+    const inFolder = async function* () {
+      for await (const { path, content } of run.files) {
+        yield { path: `${run.layout.name}/${path}`, content };
+      }
+    };
+    try {
+      yield* this.#counted(run, zipOf(inFolder(), new Date(this.#options.now())));
+      this.#end(run, { state: "done" });
+    } catch (error) {
+      if (!run.stopping.signal.aborted && !run.sending?.destroyed) {
+        console.error("[export] It failed:", error);
+        this.#end(run, { state: "failed", why: inWords(error) });
+      }
+      // Not a proper end, or the browser would keep half a file as a whole one.
+      throw error;
+    }
+  }
+
+  // -- what is said of it, for as long as it is the one under way: one that was stopped
+  // may still be ending while the next one runs.
+
+  #tell(run: Run, change: (now: ExportStatus) => Partial<ExportStatus>): void {
+    if (run !== this.#run || !this.#status) return;
+    this.#status = { ...this.#status, ...change(this.#status) };
+    if (performance.now() - this.#toldAt < tellEveryMs) return;
+    this.#toldAt = performance.now();
+    this.live.publish(this.#status);
+  }
+
+  #end(run: Run, end: Partial<ExportStatus>): void {
+    if (run !== this.#run || !this.#status) return;
+    clearTimeout(run.waiting);
+    this.#run = null;
+    this.#status = { ...this.#status, ...end };
+    this.live.publish(this.#status);
+    // Whatever still asks it is over by then, one way or the other.
+    void run.over.finally(() => run.db.close());
+  }
+}
+
+/** Whether anything has this name, a link that leads nowhere included. */
+async function isThere(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+/** The name, or with a number behind it the first one nothing in the folder has. */
+async function freeName(folder: string, name: string): Promise<string> {
+  for (let count = 1; ; count += 1) {
+    if (!(await isThere(join(folder, numbered(name, count))))) return numbered(name, count);
+  }
+}
+
+/** Makes a folder that wasn't there: what an export that was cut off left stays as it is. */
+async function newFolder(folder: string, name: string): Promise<string> {
+  for (let count = 1; ; count += 1) {
+    const path = join(folder, numbered(name, count));
+    try {
+      await mkdir(path);
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+}
+
+/** Removes a folder an export made. Answers what is left of it, as far as that can be told. */
+async function leftOf(folder: string): Promise<ExportStatus["left"]> {
+  try {
+    // Without `force`, which takes a folder on a drive that is gone for one that is removed.
+    await rm(folder, { recursive: true, maxRetries: 5, retryDelay: 100 });
+    return null;
+  } catch (error) {
+    console.error(`[export] ${folder} can't be removed:`, error);
+    return { folder, seen: await isThere(folder).catch(() => false) };
+  }
+}

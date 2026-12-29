@@ -12,9 +12,10 @@ import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
+  directlyIn,
   movePage,
   pagesAbove,
-  pagesByHolder,
+  pagesFromTheTop,
   pagesIn,
   pagesUnder,
   placeOfTarget,
@@ -215,7 +216,12 @@ export class Pages {
       this.#rows(pageInTrash),
       (row) => row.trashed_with ?? row.project_id,
     );
-    return new Map([...entries].map(([id, rows]) => [id, fromTheTop(rows.map(fromRow))]));
+    return new Map(
+      [...entries].map(([id, rows]) => [
+        id,
+        pagesFromTheTop(rows.map(fromRow)).map(({ page }) => page),
+      ]),
+    );
   }
 
   /** Calls `listener` with each Page that changes while it is in the Trash: its place, or its title. */
@@ -449,8 +455,7 @@ export class Pages {
       takeFromTrash(tx, pageId);
       const { project_id: projectId, parent_id: parentId } = this.#row(pageId);
       if (parentId === null || this.list().some(({ id }) => id === parentId)) return;
-      const directly = { projectId, workspaceId: null, parentId: null };
-      change(pageId, { type: "moved", to: { in: directly } }, by);
+      change(pageId, { type: "moved", to: { in: directlyIn(projectId) } }, by);
     });
     this.#db.afterWrite(() => {
       for (const { id } of back) this.#tellLists(fromRow(this.#row(id)));
@@ -481,8 +486,7 @@ export class Pages {
       pageId,
     );
     const moved = left.flatMap(({ id, project_id: projectId }) => {
-      const directly = { projectId, workspaceId: null, parentId: null };
-      return this.#putInPlace(tx, id, { in: directly });
+      return this.#putInPlace(tx, id, { in: directlyIn(projectId) });
     });
     tx.run("DELETE FROM pages WHERE trashed_with = ?", pageId);
     takeFromTrash(tx, pageId);
@@ -812,20 +816,6 @@ const spotOf = ({ projectId, workspaceId, parentId, position }: Page) => ({
   parentId,
   position,
 });
-
-/** Those of one entry, each before the ones inside it. */
-function fromTheTop(pages: readonly Page[]): Page[] {
-  const ids = new Set(pages.map(({ id }) => id));
-  const held = pagesByHolder(pages);
-  const withInside = (page: Page): Page[] => [
-    page,
-    ...(held.get(page.id) ?? []).flatMap(withInside),
-  ];
-  return pages
-    .filter(({ parentId }) => parentId === null || !ids.has(parentId))
-    .toSorted((a, b) => a.position - b.position)
-    .flatMap(withInside);
-}
 
 const fromNewerLoom = () =>
   new PageError("conflict", "A newer Loom wrote this Page, and this one can't read it.");

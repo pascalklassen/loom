@@ -2,7 +2,7 @@
 // Workspaces, also closed ones, which have no place in the tree. The one that
 // changed last is on top. It is there while empty too, with the way to a first one.
 
-import { pagesAbove, pageTitle, type PagePlace } from "@loom/contract";
+import { directlyIn, pagesAbove, pageTitle, type PagePlace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -41,7 +41,7 @@ export function PagesSection({ projectId }: { projectId: string }) {
           ))}
         </PageRows>
       )}
-      <NewPageButton place={{ projectId, workspaceId: null, parentId: null }} />
+      <NewPageButton place={directlyIn(projectId)} />
     </PageSection>
   );
 }

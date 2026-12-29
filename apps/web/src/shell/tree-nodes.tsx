@@ -5,6 +5,7 @@
 // of thing adds a function here that makes its rows. Over it, the Favourites.
 
 import {
+  directlyIn,
   hasRepository,
   insideOf,
   pageHolder,
@@ -82,7 +83,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
     const chats = sessions.filter(
       (session) => session.projectId === project.id && !session.workspaceId,
     );
-    const place: PagePlace = { projectId: project.id, workspaceId: null, parentId: null };
+    const place = directlyIn(project.id);
     return {
       ...thingOf(step.project(project.id), known)!,
       unfoldedAtFirst: true,

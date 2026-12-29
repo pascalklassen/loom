@@ -2,6 +2,7 @@
 // there, with everything in it. What dragging it onto a row does.
 
 import {
+  directlyIn,
   fold,
   holdsEvery,
   insideOf,
@@ -165,7 +166,7 @@ function placesFor(
     .toSorted((a, b) => Number(b.id === page.projectId) - Number(a.id === page.projectId))
     .flatMap(({ id: projectId }) => {
       const key = step.project(projectId);
-      const directly: PagePlace = { projectId, workspaceId: null, parentId: null };
+      const directly = directlyIn(projectId);
       const { live } = orderWorkspaces(
         workspaces.filter((workspace) => workspace.projectId === projectId),
         workspaceOrder?.[projectId],

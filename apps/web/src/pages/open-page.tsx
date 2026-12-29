@@ -2,7 +2,7 @@
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
 // what changes elsewhere shows as it happens. Its history opens beside it.
 
-import type { Page, PageSnapshot } from "@loom/contract";
+import { directlyIn, type Page, type PageSnapshot } from "@loom/contract";
 import { PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
@@ -165,7 +165,6 @@ function InAClosedWorkspace({ page }: { page: Page }) {
   const project = useProjects()?.find(({ id }) => id === page.projectId);
   const workspace = useClosedWorkspaceOf(page);
   if (!workspace || !project) return null;
-  const directly = { projectId: project.id, workspaceId: null, parentId: null };
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-card p-3">
       <p className="min-w-0 flex-1 basis-56 text-row wrap-anywhere">
@@ -174,7 +173,7 @@ function InAClosedWorkspace({ page }: { page: Page }) {
       <Button
         variant="outline"
         className="max-w-full"
-        onClick={() => void movePageTo(queryClient, page.id, { in: directly })}
+        onClick={() => void movePageTo(queryClient, page.id, { in: directlyIn(project.id) })}
       >
         <span className="truncate">Move to {project.name}</span>
       </Button>

@@ -4,6 +4,7 @@
 // there. It is worked out anew for each call, since Pages move while a chat runs.
 
 import {
+  directlyIn,
   insideOf,
   pageIdFrom,
   workspaceIdFrom,
@@ -68,7 +69,7 @@ export class Sight {
     const session = this.#has.session();
     if (!session) throw new ToolRefusal("This chat is no longer in Loom.");
     const { projectId, workspaceId: own = null } = session;
-    const directly = { projectId, workspaceId: null, parentId: null };
+    const directly = directlyIn(projectId);
     if (where === undefined) return { ...directly, workspaceId: own };
     const word = where.trim().toLowerCase();
     if (word === "project") return directly;

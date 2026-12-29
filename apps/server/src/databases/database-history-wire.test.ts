@@ -285,6 +285,39 @@ const inShort = async (now: () => Promise<OpenedVersion["content"]["setup"] & ob
   };
 };
 
+test("which Date is the due date is in the history, and goes back with a Version", async () => {
+  const { client } = loom;
+  const { database, databaseId, of, ids, now } = await databaseOf({ Due: "date", Bought: "date" });
+  const mark = (name: string | null) =>
+    client.database.setDueDate({ databaseId, propertyId: name && ids[name]! });
+  const none = await newest(database);
+  await later();
+  await mark("Due");
+  const due = await newest(database);
+  expect(due.did).toEqual(["Made Due the due date"]);
+
+  await later();
+  await mark("Bought");
+  await client.database.removeProperty(of("Due"));
+  const done = await restore(database, due.id);
+  expect(done).toMatchObject({ restored: true, left: [] });
+  expect((await now()).dueDate).toBe(ids["Due"]);
+  await takeBack(done.changes);
+  expect((await now()).dueDate).toBe(ids["Bought"]);
+  await restore(database, none.id);
+  expect((await now()).dueDate).toBeUndefined();
+
+  // Its Date is gone for good.
+  await mark("Bought");
+  await client.database.removeProperty(of("Due"));
+  await client.trash.deleteForGood({ ids: [ids["Due"]!] });
+  expect((await restore(database, due.id)).left).toEqual([
+    { what: "property", property: "Due" },
+    { what: "due-date" },
+  ]);
+  expect((await now()).dueDate).toBe(ids["Bought"]);
+});
+
 test("going back brings a setup back whole, in one step that one Undo takes back", async () => {
   const { client } = loom;
   const { database, databaseId, of, add, now, ids, window, row } = await databaseOf({

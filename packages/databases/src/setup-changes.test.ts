@@ -42,6 +42,7 @@ const state = property(3, "State", "status", {
   ],
 });
 const spec = property(4, "Spec", "pages");
+const due = property(5, "Due", "date");
 const all = [price, size, state, spec];
 const shown = all.map((each) => each.id);
 const table = newView({ name: "Table", shown }, 0, id(91));
@@ -181,6 +182,23 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
     ["Renamed the View “Table” to “Everything”"],
   ],
 ];
+
+const inWords = (from: DatabaseSetup, to: DatabaseSetup) => setupChangesInWords(from, to, titleOf);
+
+test("the mark of the due date, which goes along with its Date without a word", () => {
+  const dated = withProperties(...all, due);
+  const marked: DatabaseSetup = { ...dated, dueDate: due.id };
+  expect(inWords(dated, marked)).toEqual(["Made Due the due date"]);
+  expect(inWords(marked, dated)).toEqual(["Due is no longer the due date"]);
+  expect(inWords(plain, marked)).toEqual(["Added Due", "Made Due the due date"]);
+  expect(inWords(marked, plain)).toEqual(["Deleted Due"]);
+  for (const [from, to] of [
+    [dated, marked],
+    [marked, dated],
+  ] as const) {
+    expect(setupChanges(from, to).reduce<DatabaseSetup | null>(withSetupEdit, from)).toEqual(to);
+  }
+});
 
 test.each(cases)("in words: %s", (_, now, words) => {
   expect(setupChangesInWords(plain, now, titleOf)).toEqual(words);

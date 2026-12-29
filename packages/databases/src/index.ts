@@ -21,6 +21,7 @@ export {
   columnsFrom,
   columnsOf,
   makesColumns,
+  toldIn,
   valueInColumn,
   valuesOfNewIn,
   type BoardColumn,
@@ -84,6 +85,15 @@ export {
   type SetupNames,
   type SetupTold,
 } from "./setup-words.ts";
+export {
+  dueDateOf,
+  taskGroupNames,
+  taskGroupOf,
+  taskGroups,
+  tasksInOrder,
+  withTasksChanged,
+  type TaskGroup,
+} from "./tasks.ts";
 export {
   fittingValue,
   listIn,

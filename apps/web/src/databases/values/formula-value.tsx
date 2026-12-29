@@ -30,7 +30,7 @@ export function FormulaValue({
       empty={empty}
       atEnd={shownType(property) === "number"}
       aria-haspopup="dialog"
-      onClick={(event) => setUp(event.currentTarget)}
+      onClick={(event) => setUp?.(event.currentTarget)}
     >
       {failure && <span className="text-muted-foreground">{failure.error}</span>}
     </ValueButton>

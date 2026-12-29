@@ -520,6 +520,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
         { database: list, change: [{ property: "Kind", type: "text" }] },
         { database: list, change: [{ property: "Kind", delete: true }] },
       ],
+      dueDate: [{ database: list, dueDate: out }],
       views: [
         { database: list, views: [{ name: out }] },
         {

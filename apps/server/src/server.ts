@@ -36,6 +36,7 @@ import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
 import { Databases } from "./databases/databases.ts";
+import { OpenTasks } from "./databases/open-tasks.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
 import { Doctor } from "./doctor/doctor.ts";
@@ -473,6 +474,12 @@ async function startLoom(
   });
   sourceNews.start();
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
+  const openTasks = new OpenTasks({
+    db: stores.db,
+    pages,
+    // What goes into the Trash or comes out of it, and a Workspace that closes.
+    changesWith: [trash.live.stream, workspaces.live.stream],
+  });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
     db: stores.db,
@@ -526,6 +533,7 @@ async function startLoom(
     pages,
     restoring,
     databases,
+    openTasks,
     search,
     trash,
     undo,
@@ -622,6 +630,7 @@ async function startLoom(
       await workspaces.stopWatching();
       await front.close();
       await backups.close();
+      openTasks.close();
       stores.close();
     },
   };

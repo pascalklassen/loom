@@ -84,5 +84,7 @@ function withoutTrash(setup: DatabaseSetup): DatabaseSetup {
     filters: view.filters.filter(({ property }) => there.has(property)),
     sorts: view.sorts.filter(({ property }) => there.has(property)),
   }));
-  return { ...setup, properties, views };
+  const { dueDate, ...others } = setup;
+  const isDueThere = dueDate !== undefined && there.has(dueDate);
+  return { ...others, ...(isDueThere ? { dueDate } : {}), properties, views };
 }

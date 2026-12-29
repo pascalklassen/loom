@@ -228,6 +228,12 @@ export const databaseSetup = z.object({
    * elsewhere by now, and counts for nothing then (`everyTemplateOf`).
    */
   everyTemplate: z.uuid().optional(),
+  /**
+   * The Date that says when its Tasks are due, by the mark the person put on it. It may
+   * be in the Trash or of another type by now: `dueDateOf` (`@loom/databases`) says
+   * whether it counts.
+   */
+  dueDate: propertyId.optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -262,6 +268,7 @@ export const setupEdit = z.discriminatedUnion("of", [
   z.discriminatedUnion("field", [
     setting("database", "there", databaseSetup.nullable()),
     setting("database", "everyTemplate", z.uuid().nullable()),
+    setting("database", "dueDate", propertyId.nullable()),
   ]),
   z.discriminatedUnion("field", [
     setting("property", "there", property.nullable()).extend({

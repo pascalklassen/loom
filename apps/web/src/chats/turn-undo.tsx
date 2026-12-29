@@ -146,6 +146,7 @@ const parts: Record<
   place: "where it is",
   database: "that it is a Database",
   "every-template": "which Template every new row starts from",
+  "due-date": "which Date is the due date",
   page: "the whole Page",
   holds: "the whole Page, for one inside it",
   trash: "the whole Page, which is in the Trash",

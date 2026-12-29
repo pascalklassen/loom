@@ -22,8 +22,12 @@ export const pageInTrash = `(pages.trashed_with IS NOT NULL OR ${projectInTrash(
  */
 export const pageInTemplate = "pages.template IS NOT NULL";
 
+/** Whether the Property whose id is in this column is in the Trash. */
+export const propertyIdInTrash = (propertyId: string): string =>
+  `${propertyId} IN (SELECT id FROM trash WHERE kind = 'property')`;
+
 /** Whether a row of `properties` is in the Trash; the query calls the table by that name. */
-export const propertyInTrash = "properties.id IN (SELECT id FROM trash WHERE kind = 'property')";
+export const propertyInTrash = propertyIdInTrash("properties.id");
 
 /** Who deletes something, and when. */
 export interface Deletion {

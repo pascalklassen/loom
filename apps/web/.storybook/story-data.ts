@@ -56,6 +56,7 @@ import { orpc } from "../src/rpc/client.ts";
 import { saveSettingsKey } from "../src/settings/save-settings.ts";
 import { ownThemesQuery } from "../src/settings/own-themes.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
+import { openTasksQuery } from "../src/tasks/open-tasks-query.ts";
 import { trashQuery } from "../src/trash/trash-query.ts";
 import {
   answered,
@@ -267,6 +268,7 @@ const answers = new Map<string, Answer>(
       ],
       [orpc.database.changeProperty.mutationKey(), () => ({ changes: [4] })],
       [orpc.database.setValues.mutationKey(), () => ({ changes: [5] })],
+      [orpc.database.setDueDate.mutationKey(), () => ({ changes: [12] })],
       [
         orpc.database.addView.mutationKey(),
         (client, input) => {
@@ -410,6 +412,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(pagesQuery.queryKey, []);
+  queryClient.setQueryData(openTasksQuery.queryKey, { statuses: [], tasks: [] });
   queryClient.setQueryData(trashQuery.queryKey, []);
   seedToday(queryClient);
   queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);

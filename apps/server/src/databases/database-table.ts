@@ -106,6 +106,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
     databaseId,
   );
   if (!own) return null;
+  const { dueDate, ...others } = JSON.parse(own.setup) as OwnSetup;
   const properties = db
     .all<PropertyRow>(
       `SELECT ${propertyColumns} FROM properties
@@ -125,8 +126,22 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
       sorts: view.sorts.filter(({ property }) => there.has(property)),
       by: view.by !== null && there.has(view.by) ? view.by : null,
     }));
-  return { ...(JSON.parse(own.setup) as OwnSetup), properties, views };
+  return {
+    ...others,
+    ...(dueDate !== undefined && there.has(dueDate) ? { dueDate } : {}),
+    properties,
+    views,
+  };
 }
+
+/** The Status of each Database that has one, but for those in the Trash. */
+export const statusesOf = (db: Reader): { databaseId: string; status: Property }[] =>
+  db
+    .all<PropertyRow>(
+      `SELECT ${propertyColumns} FROM properties
+       WHERE type = 'status' AND taken_back = 0 AND NOT ${propertyInTrash} ORDER BY database_id`,
+    )
+    .map((row) => ({ databaseId: row.database_id, status: propertyFrom(row) }));
 
 /** These Properties as those of a Database, for the Formulas that name them. */
 export const namedDatabase = (
@@ -369,6 +384,19 @@ export function changeSetup(
     const { properties: _p, views: _v, everyTemplate = null, ...own } = setup;
     writeOwnSetup(tx, pageId, { ...own, everyTemplate: change.to ?? undefined });
     return { ...change, before: everyTemplate };
+  }
+  if (change.of === "database" && change.field === "dueDate") {
+    if (!setup) throw notADatabase();
+    if (change.to !== null) {
+      const date = setup.properties.find(({ id, deleted }) => id === change.to && !deleted);
+      if (!date) throw noSuchProperty();
+      if (date.type !== "date") {
+        throw new PageError("invalid", "Only a Date can be the due date.");
+      }
+    }
+    const { properties: _p, views: _v, dueDate = null, ...own } = setup;
+    writeOwnSetup(tx, pageId, { ...own, dueDate: change.to ?? undefined });
+    return { ...change, before: dueDate };
   }
   if (change.of === "database") {
     if (change.to === null) {

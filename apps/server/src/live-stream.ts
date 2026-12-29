@@ -21,6 +21,7 @@ export class LiveStream<S, D> {
   readonly #onSubscribers: ((count: number) => void) | undefined;
   readonly #recent: { seq: number; data: D }[] = [];
   readonly #subscribers = new Set<(event: LiveEvent<S, D>) => void>();
+  readonly #listeners = new Set<() => void>();
   #seq = 0;
 
   constructor(options: LiveStreamOptions<S>) {
@@ -44,6 +45,12 @@ export class LiveStream<S, D> {
     if (this.#recent.length > this.#capacity) this.#recent.shift();
     const event: LiveEvent<S, D> = { type: "delta", stream: this.id, seq: this.#seq, data };
     for (const subscriber of this.#subscribers) subscriber(event);
+    for (const listener of this.#listeners) listener();
+  }
+
+  /** Calls `listener` after each delta, for as long as Loom runs: whatever else depends on this. */
+  onPublished(listener: () => void): void {
+    this.#listeners.add(listener);
   }
 
   /**

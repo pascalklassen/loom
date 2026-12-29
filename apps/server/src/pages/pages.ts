@@ -1591,6 +1591,7 @@ export class Pages {
       }
       case "setup":
         if (makesDatabase(edit) && !isEmpty(this.#docOf(row))) throw noTextInDatabase();
+        // Its rows hold something else with it, and their Versions are from before that.
         if (comesOrGoes(edit)) {
           for (const id of pagesWithValue(tx, edit.id)) {
             this.#history.keepNewest(tx, this.#asKept(this.#row(id)));

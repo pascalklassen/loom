@@ -50,12 +50,22 @@ export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[
     }),
     ...from.views.flatMap((was) => (hasViews.has(was.id) ? [] : there("view", was.id, was, null))),
     ...everyTemplateChanges(from.everyTemplate ?? null, to.everyTemplate ?? null),
+    ...dueDateChange(from, to),
   ];
 }
 
 /** The Database's own id isn't in its setup. */
 const everyTemplateChanges = (before: string | null, to: string | null): SetupEdit[] =>
   before === to ? [] : [setting({ of: "database", id: "", field: "everyTemplate", to, before })];
+
+/** The mark goes along with its Date without a word. Whose it is, a setup doesn't know. */
+function dueDateChange(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
+  const [before, now] = [from.dueDate ?? null, to.dueDate ?? null];
+  const isThere = to.properties.some(({ id }) => id === (now ?? before));
+  return now === before || !isThere
+    ? []
+    : [setting({ of: "database", field: "dueDate", to: now, before })];
+}
 
 const there = (of: "property" | "view", id: string, before: unknown, to: unknown): SetupEdit[] => [
   setting({ of, id, field: "there", to, before }),
@@ -112,8 +122,8 @@ export function withSetupEdit(setup: DatabaseSetup | null, edit: SetupEdit): Dat
   if (edit.of === "database" && edit.field === "there") return edit.to;
   if (!setup) return null;
   if (edit.of === "database") {
-    const { everyTemplate: _was, ...rest } = setup;
-    return edit.to === null ? rest : { ...rest, everyTemplate: edit.to };
+    const { [edit.field]: _was, ...others } = setup;
+    return edit.to === null ? others : { ...others, [edit.field]: edit.to };
   }
   if (edit.of === "view") return { ...setup, views: changed(setup.views, edit) };
   if (edit.of === "property") return { ...setup, properties: changed(setup.properties, edit) };

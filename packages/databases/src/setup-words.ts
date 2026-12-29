@@ -27,7 +27,7 @@ export type SetupTold = SetupEdit extends infer Edit
   : never;
 
 export interface SetupNames {
-  /** What the Property is called that it is about, or whose value it is about; a board's columns, too. */
+  /** What the Property is called that it is about, or whose value it is about; a board's columns and the due date, too. */
   property?: string | undefined;
   /** What the View is called that it is about. */
   view?: string | undefined;
@@ -47,6 +47,11 @@ export function setupInWords(
       if (edit.field === "everyTemplate") {
         if (edit.to === null) return "Every new row starts empty again";
         return `Every new row starts from the Template “${titleOf(edit.to)}”`;
+      }
+      if (edit.field === "dueDate") {
+        return edit.to === null
+          ? `${property} is no longer the due date`
+          : `Made ${property} the due date`;
       }
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
     case "view":
@@ -149,6 +154,11 @@ function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
   if (edit.of === "view") {
     const by = edit.field === "by" ? named(String(edit.to), to.properties, from.properties) : null;
     return { view: named(edit.id, to.views, from.views)?.name, property: by?.name };
+  }
+  if (edit.of === "database") {
+    return edit.field === "dueDate"
+      ? { property: named((edit.to ?? edit.before)!, to.properties, from.properties)?.name }
+      : {};
   }
   const property = named(edit.of === "option" ? edit.in : edit.id, to.properties, from.properties);
   return { property: property?.name, option: named(edit.id, property?.options ?? [])?.name };

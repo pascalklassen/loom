@@ -57,6 +57,7 @@ const meta = preview.meta({
   ],
 });
 
+const phone = { viewport: { value: "phone" } };
 const inAChat = appAt(`/projects/loom/chats/${idle.id}`);
 
 type Canvas = ReturnType<typeof within>;
@@ -71,6 +72,8 @@ const offers = (canvas: Canvas, ...names: string[]) =>
   waitFor(async () => expect(await offered(canvas)).toEqual(names));
 const listGoes = (canvas: Canvas) =>
   waitFor(() => expect(canvas.queryByRole("listbox")).toBeNull());
+/** Where the message box of this field stands. */
+const boxOf = (words: HTMLElement) => words.closest("form")!.getBoundingClientRect();
 const quietLine = "Claude can read and change this Page and everything in it";
 
 /** The Pages of this Project, then others' with its name, then at most three files. */
@@ -125,6 +128,19 @@ export const LeavingItAsWords = NoMatch.extend({
       images: [],
       files: [],
     });
+  },
+});
+
+/** The same on a phone, where it says so on top of the message box. */
+export const NoMatchOnAPhone = NoMatch.extend({
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.type(words, "Ask @zebra");
+    const said = await canvas.findByText("No Page or file has this in its name.");
+    await waitFor(() =>
+      expect(said.getBoundingClientRect().bottom).toBeLessThanOrEqual(boxOf(words).top),
+    );
   },
 });
 
@@ -195,6 +211,12 @@ export const AFile = meta.story({
     );
     await expect(words).toHaveTextContent(/^Explain$/);
     await expect(words).toHaveFocus();
+  },
+});
+
+export const SendingAFile = AFile.extend({
+  play: async ({ canvas, userEvent }) => {
+    await AFile.input.play!({ canvas, userEvent } as never);
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(sent).toHaveBeenCalledOnce());
     await expect(sent.mock.calls[0]![0]).toEqual({
@@ -260,6 +282,9 @@ export const Sent = meta.story({
   },
 });
 
+/** On a phone. */
+export const SentOnAPhone = Sent.extend({ globals: phone });
+
 /** On Home the picked Project's Pages come first, and its files are offered. */
 export const OnHome = meta.story({
   ...appAt("/"),
@@ -273,6 +298,12 @@ export const OnHome = meta.story({
     await offers(main, "Guide to the app", "📱App on a phoneloom-reimagined", "app.tssrc");
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(await main.findByText(quietLine)).toBeVisible();
+  },
+});
+
+export const SendingOnHome = OnHome.extend({
+  play: async ({ canvas, userEvent }) => {
+    await OnHome.input.play!({ canvas, userEvent } as never);
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(sent).toHaveBeenCalledOnce());
     await expect(sent.mock.calls[0]![0]).toMatchObject({
@@ -300,11 +331,11 @@ export const InAWorkspace = meta.story({
 /** On a phone the list stands on the message box, over the keyboard, as wide as the box. */
 export const OnAPhone = meta.story({
   ...inAChat,
-  globals: { viewport: { value: "phone" } },
+  globals: phone,
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await field(canvas), "Read @");
     const options = await list(canvas);
-    const box = (await field(canvas)).closest("form")!.getBoundingClientRect();
+    const box = boxOf(await field(canvas));
     await waitFor(() =>
       expect(options.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.top),
     );
@@ -314,5 +345,75 @@ export const OnAPhone = meta.story({
 
 /** A Page of another Project in the sentence, on a phone. */
 export const MentionedOnAPhone = OfAnotherProject.extend({
-  globals: { viewport: { value: "phone" } },
+  globals: phone,
+});
+
+/** On Home nothing much is over the message box: the list stands under it, and is in sight. */
+export const OnHomeOnAPhone = meta.story({
+  ...appAt("/"),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const main = within(await canvas.findByRole("main"));
+    const words = await field(main);
+    await userEvent.type(words, "Read @");
+    const options = await list(main);
+    await waitFor(() =>
+      expect(options.getBoundingClientRect().top).toBeGreaterThanOrEqual(boxOf(words).bottom),
+    );
+    await expect(options.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+  },
+});
+
+/** Where a line ends before a Page's name, its icon goes on to the next line with the name. */
+export const TheIconStaysWithTheName = meta.story({
+  ...inAChat,
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.type(words, "Read @beds");
+    await offers(canvas, "🌱Beds for next year");
+    await userEvent.keyboard("{Enter}");
+    document.getSelection()!.collapse(words.querySelector("p")!, 0);
+    const mention = words.querySelector("[data-mention]")!;
+    const icon = mention.querySelector("[aria-hidden]")!;
+    const name = within(mention as HTMLElement).getByText(beds.title);
+    const first = document.createRange();
+    const lines = new Set<number>();
+    for (const letter of "Before the first frost, please ") {
+      await userEvent.keyboard(letter);
+      first.setStart(name.firstChild!, 0);
+      first.setEnd(name.firstChild!, 1);
+      const [sign, start] = [icon.getBoundingClientRect(), first.getBoundingClientRect()];
+      lines.add(Math.round(start.top));
+      await expect(Math.abs(sign.bottom - start.bottom)).toBeLessThan(6);
+      await expect(sign.right).toBeLessThanOrEqual(start.left);
+    }
+    await expect(lines.size).toBeGreaterThan(1);
+  },
+});
+
+/** Each of these is a step of its own to take back: a paste, a Page from the list, and a new line. */
+export const TakenBackStepByStep = meta.story({
+  ...inAChat,
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    const undo = () => userEvent.keyboard("{Control>}z{/Control}");
+    await userEvent.type(words, "Compare ");
+    const data = new DataTransfer();
+    data.setData("text/plain", "these: ");
+    await userEvent.paste(data);
+    await userEvent.keyboard("the @beds");
+    await offers(canvas, "🌱Beds for next year");
+    await userEvent.keyboard("{Enter}{Shift>}{Enter}{/Shift}");
+    await expect(words.querySelectorAll("p")).toHaveLength(2);
+    await undo();
+    await expect(words.querySelectorAll("p")).toHaveLength(1);
+    await expect(words).toHaveTextContent("Compare these: the 🌱Beds for next year");
+    await undo();
+    await expect(words).toHaveTextContent("Compare these: the @beds");
+    await undo();
+    await expect(words).toHaveTextContent(/^Compare these:$/);
+    await undo();
+    await expect(words).toHaveTextContent(/^Compare$/);
+  },
 });

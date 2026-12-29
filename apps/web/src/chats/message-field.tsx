@@ -30,6 +30,7 @@ import {
   docOf,
   finish,
   mentioningIn,
+  stepOfItsOwn,
   messageParts,
   pasteWords,
   pointAt,
@@ -131,9 +132,15 @@ export function MessageField({
           }
         }
         if (key !== "Enter") return false;
-        if (shiftKey) return splitBlock(view.state, view.dispatch);
+        if (shiftKey) return splitBlock(view.state, (tr) => stepOfItsOwn(view, tr));
         onSend();
         return true;
+      },
+      handleDOMEvents: {
+        // Esc is for what this stands in, such as a chat beside a Page, unless the list is
+        // open. The editor would claim it without a use for it.
+        keydown: (view, { key, isComposing }) =>
+          key === "Escape" && !isComposing && !mentioningIn(view.state),
       },
       handlePaste: pasteWords,
       // What is dropped here is the message box's to take (context-drop.ts), never words.

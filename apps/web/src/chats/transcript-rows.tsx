@@ -102,7 +102,7 @@ function PersonsMessage({ row }: { row: Extract<TranscriptRow, { kind: "user" }>
       {sentence}
       {beside.map(({ pageId, title }) => (
         <p key={pageId} {...notText} className={alongLook}>
-          <SentMention id={pageId} name={title} />
+          <SentMention id={pageId} name={title} beside />
         </p>
       ))}
       {passages.map(({ pageId, words }) => (

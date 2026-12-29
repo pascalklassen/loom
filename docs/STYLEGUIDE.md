@@ -325,8 +325,13 @@ message box, in `text-chat` (15 px at 1.6).
   there are words to send.
 - `@` in it lists Pages, then at most three files under a hairline
   (`mention-list.tsx`): in `CaretList`'s look, at the caret, and on a phone on top
-  of the message box and as wide. A Page stands in the sentence as a link to one
-  does in a text; a file becomes a chip.
+  of the message box and as wide. On Home a phone has no room over the box: with less
+  than three rows there the list stands under it. A Page stands in the sentence as a
+  link to one does in a text, its icon always on the line its name starts on; a file
+  becomes a chip.
+- `Esc` in a message box closes that list, or else what the box stands in: the chat beside
+  a page, a Workspace's open bar. A paste, a pick from the list and a new line are each a
+  step of their own to take back.
 - Where a mentioned Page is another Project's, a quiet line under the words says
   "Claude can read and change this Page and everything in it".
 - A sent message shows its Pages in the sentence, and under it in quiet lines
@@ -434,9 +439,12 @@ no Save button and nothing that says "saved".
   keyboard, there while the text is written in. It stands in the shell's `Foot`, which
   takes its room from the page. "+" and "⠿" open a panel where the keyboard was, as high
   as that was, with rows of 48 px; a panel stays while what it does can be done again.
-  The list for "@" stands over the bar, with a Close.
+  The list for "@" stands over the bar, and the field for an address in its place, each
+  with a Close. What a panel is about is drawn in the text: the block, and the selected
+  words.
 - Whatever takes room from a Page, the caret or the marked block stays in sight
-  (`showCaret`). A tap on the bar never takes the focus from the text.
+  (`showCaret`), and so does a caption that is written. A tap on the bar never takes the
+  focus from the text.
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
   The caret and what the person sees around it stay where they are.

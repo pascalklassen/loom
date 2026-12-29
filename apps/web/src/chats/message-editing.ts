@@ -5,6 +5,7 @@
 
 import { Extension, Node, type Extensions, type JSONContent } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";
+import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, Slice, type Node as Written, type Schema } from "@tiptap/pm/model";
 import {
   Plugin,
@@ -88,6 +89,12 @@ export function showWords(view: EditorView, words: Words): void {
   );
 }
 
+/** Does this as a step of its own to take back, not together with what is typed around it. */
+export function stepOfItsOwn(view: EditorView, tr: Transaction): void {
+  view.dispatch(closeHistory(tr));
+  view.dispatch(closeHistory(view.state.tr));
+}
+
 /** Words from elsewhere, line by line; whatever they looked like there. */
 const plainSlice = (schema: Schema, words: string): Slice =>
   new Slice(
@@ -105,7 +112,7 @@ export function pasteWords(view: EditorView, event: ClipboardEvent): boolean {
   const words = event.clipboardData?.getData("text/plain");
   if (words) {
     const tr = view.state.tr.replaceSelection(plainSlice(view.state.schema, words));
-    view.dispatch(tr.scrollIntoView().setMeta("paste", true).setMeta("uiEvent", "paste"));
+    stepOfItsOwn(view, tr.scrollIntoView().setMeta("paste", true).setMeta("uiEvent", "paste"));
   }
   return true;
 }
@@ -176,7 +183,7 @@ export function finish(view: EditorView, page?: { id: string; title: string }): 
     tr.replaceWith(now.from, now.to, schema.nodes["mention"]!.create(page));
     if (goesOn) tr.insertText(" ", now.from + 1);
   } else tr.delete(now.from, now.to);
-  view.dispatch(tr.setMeta(key, { now: null }).scrollIntoView());
+  stepOfItsOwn(view, tr.setMeta(key, { now: null }).scrollIntoView());
 }
 
 // ---------------------------------------------------------------- the editor's parts

@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
+import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, garden, ids } from "../../.storybook/sidebar-data.ts";
 import { gardenChats } from "../chats/chat-samples.ts";
@@ -146,6 +147,23 @@ export const MentioningBesideAPage = meta.story({
     await expect(list.parentElement!.getBoundingClientRect().bottom).toBeLessThan(
       window.innerHeight,
     );
+  },
+});
+
+/** Esc in the message box closes only the list that "@" opened, and the next one the chat. */
+export const EscInTheMessageBox = meta.story({
+  ...asking(page, text),
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const chat = await chatBeside(canvas);
+    await userEvent.type(await messageOf(chat), "Compare it with @read");
+    await within(chat).findByRole("listbox");
+    await pressEsc();
+    await waitFor(() => expect(within(chat).queryByRole("listbox")).toBeNull());
+    await expect(await messageOf(chat)).toHaveFocus();
+    await pressEsc();
+    await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
   },
 });
 

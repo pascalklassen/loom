@@ -15,6 +15,7 @@ import { BackupError, inWords, isDamage } from "./backup-error.ts";
 import { madeAtOf, readBackupSizes } from "./backup-files.ts";
 import { BackupStore, noFolder } from "./backup-store.ts";
 import {
+  carryLastSignIns,
   putInPlace,
   removeStaged,
   stageBackup,
@@ -338,7 +339,11 @@ export async function pathsWanted(
   return folder === undefined ? store.pathsOf(name) : [join(resolve(folder), name)];
 }
 
-/** The last of a restore, with nothing open: the database changes places, and what came of it is noted. */
+/**
+ * The last of a restore, with nothing open: the present is backed up once more
+ * if it changed while Loom was stopping, the database changes places, and what
+ * came of it is noted.
+ */
 export async function finishRestore(
   dataDir: string,
   clock: Clock,
@@ -346,7 +351,21 @@ export async function finishRestore(
   { name, keepOld }: { name: string; keepOld: boolean },
 ): Promise<void> {
   const now = clock.now();
-  const damagedFile = await putInPlace(dataDir, keepOld ? new Date(now) : null);
   const store = await BackupStore.open(dataDir);
+  const damaged = keepOld || !(await keepLast(dataDir, store, now));
+  const damagedFile = await putInPlace(dataDir, damaged ? new Date(now) : null);
   await store.noteRestored({ madeAt: madeAtOf(name) ?? now, ...staged, damagedFile }, now);
+}
+
+/** What was accepted after the present was copied is kept too. False when the database turns out damaged. */
+async function keepLast(dataDir: string, store: BackupStore, now: number): Promise<boolean> {
+  const path = join(dataDir, databaseFile);
+  try {
+    await store.add(now, (to) => copyDatabase(path, to), { onlyIfChanged: true });
+    carryLastSignIns(dataDir);
+    return true;
+  } catch (error) {
+    if (isDamage(error)) return false;
+    throw new Error(`Loom couldn't back up the present first. ${inWords(error)}`, { cause: error });
+  }
 }

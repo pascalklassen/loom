@@ -2,7 +2,7 @@ import type { BaseBranches, CreateFromResults, CreateFromQuery, Workspace } from
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
-import { pasteInto } from "../../.storybook/paste-into.ts";
+import { pasteInto } from "../../.storybook/message-box.ts";
 import { gardenPhoto, sent } from "../attachments/attachment-samples.ts";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";

@@ -22,7 +22,7 @@
     ".storybook/no-server.ts",
     ".storybook/nothing-on-its-way.ts",
     ".storybook/page-story.ts",
-    ".storybook/paste-into.ts",
+    ".storybook/message-box.ts",
     ".storybook/press-esc.ts",
     ".storybook/screenshot.ts",
     ".storybook/settled.ts",

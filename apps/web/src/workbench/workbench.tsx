@@ -137,14 +137,21 @@ function WideWorkbench({
     current.current.tab = tab;
   });
 
-  /** Puts a tab in the URL: a new tab is a step Back can undo; a closed one is replaced. */
+  /**
+   * Puts a tab in the URL: a new tab is a step Back can undo; a closed one is
+   * replaced, and so is an address that named none.
+   */
   const showTab = (next: string | undefined, replace: boolean) => {
-    if (next === current.current.tab) return;
+    const { tab: shown } = current.current;
+    if (next === shown) return;
     current.current.tab = next;
+    const replaces = replace || shown === undefined;
     void navigate({
       to: ".",
       search: (prev: Record<string, unknown>) => ({ ...prev, tab: next }),
-      replace,
+      replace: replaces,
+      // The step is still the one that opened the chat, if it was.
+      ...(replaces ? { state: true } : {}),
     });
   };
 
@@ -175,10 +182,10 @@ function WideWorkbench({
       state.applied = key;
       setAppliedKey(key);
       setAppliedPlace(place);
-      // The URL names the active tab: a restored one that it doesn't name takes its place.
-      const active = tab ? undefined : activeTab(api);
-      if (active) showTab(active, true);
     }
+    // The URL names the active tab, whichever way led here: one that names none gets it.
+    const active = tab ? undefined : activeTab(api);
+    if (active) showTab(active, true);
     // Only when the URL's tab changes: a save that refreshes `stored` mustn't steal focus.
     const wanted = `${key}|${tab ?? ""}`;
     if (state.opened === wanted) return;

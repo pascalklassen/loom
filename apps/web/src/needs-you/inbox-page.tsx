@@ -8,16 +8,18 @@
 
 import type { Session } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { touchSized } from "@loom/ui/lib/touch";
+import { useEffect, useRef, useState } from "react";
 import { SessionStateIcon, stateLabel } from "../chats/session-state.tsx";
 import { usePlaceOfChat, useSessions } from "../chats/sessions-query.ts";
 import { useChatSession, useTranscriptRow, useWaitingRows } from "../chats/transcript-store.ts";
-import { WaitingCard } from "../chats/waiting-card.tsx";
+import { openCards, WaitingCard } from "../chats/waiting-card.tsx";
 import { useLateCopy } from "../backups/backups-query.ts";
 import { LateCopyNotice } from "../backups/late-copy-notice.tsx";
 import { useShowingSession } from "../presence/showing.ts";
 import { chatLink } from "../shell/links.ts";
 import { Page } from "../shell/page.tsx";
+import { isUnfocused } from "../unfocused.ts";
 
 /** How long a Session that stopped waiting stays listed. */
 const lingerMs = 8_000;
@@ -59,8 +61,19 @@ export function InboxPage() {
     .filter((session) => session.state === "needs-you" || seen.has(session.id))
     .toSorted((a, b) => since(b) - since(a));
 
+  const title = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // The answered card's buttons go, and the focus with them: it passes to the next
+  // thing that waits, or to the title. A touch screen stays where it is.
+  const onAnswered = (card: HTMLElement | null) => {
+    if (!(isUnfocused() || card?.contains(document.activeElement))) return;
+    const others = openCards(list.current).filter((each) => each !== card);
+    const next = others.find((each) => card && isBefore(card, each)) ?? others[0];
+    (next ?? title.current)?.focus({ preventScroll: touchSized() });
+  };
+
   return (
-    <Page title="Inbox">
+    <Page title="Inbox" titleRef={title}>
       {!sessions ? (
         <p aria-busy="true" className="text-row text-muted-foreground">
           Loading…
@@ -72,10 +85,10 @@ export function InboxPage() {
           </p>
         )
       ) : (
-        <ul aria-label="Waiting for you" className="flex flex-col gap-3">
+        <ul ref={list} aria-label="Waiting for you" className="flex flex-col gap-3">
           {listed.map((session) => (
             <li key={session.id}>
-              <WaitingSession session={session} />
+              <WaitingSession session={session} onAnswered={onAnswered} />
             </li>
           ))}
         </ul>
@@ -85,8 +98,13 @@ export function InboxPage() {
   );
 }
 
+const isBefore = (one: Element, other: Element) =>
+  (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+type OnAnswered = (card: HTMLElement | null) => void;
+
 /** A Session's link to its chat, then the Waiting cards it has shown here. */
-function WaitingSession({ session }: { session: Session }) {
+function WaitingSession({ session, onAnswered }: { session: Session; onAnswered: OnAnswered }) {
   const loaded = useChatSession(session.id) !== undefined;
   useShowingSession(session.id);
   const rows = useWaitingRows(session.id);
@@ -99,7 +117,7 @@ function WaitingSession({ session }: { session: Session }) {
       <ChatLink session={session} />
       <div className="flex flex-col gap-2 px-3 pb-3 empty:hidden">
         {rows.map((rowId) => (
-          <OpenWaitingCard key={rowId} session={session} rowId={rowId} />
+          <OpenWaitingCard key={rowId} session={session} rowId={rowId} onAnswered={onAnswered} />
         ))}
       </div>
     </article>
@@ -128,7 +146,15 @@ function ChatLink({ session }: { session: Session }) {
  * A Waiting point that is open, or was while the inbox showed it; older,
  * settled ones belong to the Transcript.
  */
-function OpenWaitingCard({ session, rowId }: { session: Session; rowId: string }) {
+function OpenWaitingCard({
+  session,
+  rowId,
+  onAnswered,
+}: {
+  session: Session;
+  rowId: string;
+  onAnswered: OnAnswered;
+}) {
   const row = useTranscriptRow(session.id, rowId);
   const [shown, setShown] = useState(false);
   if (row?.kind !== "waiting") return null;
@@ -136,5 +162,7 @@ function OpenWaitingCard({ session, rowId }: { session: Session; rowId: string }
   if (open && !shown) setShown(true);
   if (!open && !shown) return null;
   // Named by its Session: the Inbox lists several.
-  return <WaitingCard sessionId={session.id} row={row} of={session.title} />;
+  return (
+    <WaitingCard sessionId={session.id} row={row} of={session.title} onAnswered={onAnswered} />
+  );
 }

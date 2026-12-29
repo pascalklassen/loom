@@ -1,7 +1,14 @@
 // Settings on the server: one row per setting in loom.db, served as a live
 // stream so a change in one client reaches every other.
 
-import { defaultSettings, settings, type Settings, type SettingsPatch } from "@loom/contract";
+import {
+  defaultSettings,
+  settings,
+  withFavourite,
+  type FavouriteInput,
+  type Settings,
+  type SettingsPatch,
+} from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 
@@ -51,6 +58,11 @@ export class SettingsStore {
     });
     this.live.publish(changed);
     return this.read();
+  }
+
+  /** Adds or takes away one favourite of the list as it is now, whatever the client last saw. */
+  setFavourite(favourite: FavouriteInput): Settings {
+    return this.update({ favourites: withFavourite(this.read().favourites, favourite) });
   }
 }
 

@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
-import { pasteInto } from "../../.storybook/paste-into.ts";
+import { pasteInto } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import {

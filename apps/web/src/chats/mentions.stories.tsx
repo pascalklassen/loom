@@ -2,7 +2,7 @@ import type { Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
-import { pasteInto } from "../../.storybook/paste-into.ts";
+import { pasteInto } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { gardenPhoto, sent as attached } from "../attachments/attachment-samples.ts";

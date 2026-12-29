@@ -5,12 +5,13 @@
 import { pageTitle } from "@loom/contract";
 import { MessageBoxField } from "@loom/ui/components/message-box";
 import { splitBlock } from "@tiptap/pm/commands";
-import { Selection } from "@tiptap/pm/state";
+import { Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import {
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -42,7 +43,16 @@ import {
 
 const nothing: readonly PlacedMention[] = [];
 
+/** Where the caret is in a message box, or what is selected there. */
+export type CaretPlace = { from: number; to: number };
+export interface MessageCaret {
+  /** Null while the focus is elsewhere. */
+  place: () => CaretPlace | null;
+  put: (place: CaretPlace) => void;
+}
+
 export function MessageField({
+  caret,
   composerKey,
   label = "Message",
   placeholder,
@@ -54,6 +64,8 @@ export function MessageField({
   onFiles,
   onSend,
 }: {
+  /** Says where the caret is, and puts it there. */
+  caret?: RefObject<MessageCaret | null>;
   composerKey: string;
   label?: string;
   placeholder: string;
@@ -182,6 +194,24 @@ export function MessageField({
     const words = { text, mentions };
     if (!sameWords(wordsIn(editor.state.doc), words)) showWords(editor.view, words);
   }, [editor, text, mentions]);
+
+  useImperativeHandle(
+    caret,
+    () => ({
+      place: () => {
+        const { from, to } = editor.state.selection;
+        return editor.view.hasFocus() ? { from, to } : null;
+      },
+      put: ({ from, to }) => {
+        const { state, view } = editor;
+        const end = state.doc.content.size - 1;
+        const selection = TextSelection.create(state.doc, Math.min(from, end), Math.min(to, end));
+        view.dispatch(state.tr.setSelection(selection));
+        view.focus();
+      },
+    }),
+    [editor],
+  );
 
   // Not Tiptap's own `focus`, which waits a frame: the next letter would be lost.
   const takeFocus = useEffectEvent(() => {

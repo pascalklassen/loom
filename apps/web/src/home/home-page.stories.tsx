@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { inTheMorning } from "../../.storybook/clock.ts";
+import { wordsOf } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, dotfiles, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -178,5 +179,67 @@ export const OnAPhone = meta.story({
     await page(canvas);
     const root = canvasElement.ownerDocument.documentElement;
     await expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+  },
+});
+
+/** Starting a chat hangs until the story lets the server answer with one of the Project's chats. */
+function hangingStart(loaded: Record<string, unknown>) {
+  const answer = Promise.withResolvers<Session>();
+  (loaded.queryClient as QueryClient).setMutationDefaults(orpc.session.create.mutationKey(), {
+    mutationFn: () => answer.promise,
+  });
+  return () => answer.resolve({ ...chats[1]!, createdAt: Date.now() });
+}
+
+/** What the person types while a chat starts is the next message: it goes along to that chat. */
+export const TypedWhileAChatStarts = meta.story({
+  ...appAt("/"),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const main = await page(canvas);
+    const answer = hangingStart(loaded);
+    await userEvent.type(main.getByRole("textbox", { name: "Message" }), "Look at this{Enter}");
+    await userEvent.keyboard("And that{ArrowLeft>4/}");
+    answer();
+    await main.findByRole("heading", { name: chats[1]!.title, level: 1 });
+    // The caret goes along, so the person types on.
+    await waitFor(() => expect(main.getByRole("textbox", { name: "Message" })).toHaveFocus());
+    await userEvent.keyboard("at ");
+    await expect(wordsOf(main.getByRole("textbox", { name: "Message" }))).toBe("And at that");
+    // Nothing of it is left on Home.
+    await userEvent.click(
+      within(canvas.getByRole("navigation", { name: "Sidebar" })).getByRole("link", {
+        name: "Home",
+      }),
+    );
+    await expect(wordsOf((await page(canvas)).getByRole("textbox", { name: "Message" }))).toBe("");
+    // Back, for the picture.
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await main.findByRole("heading", { name: chats[1]!.title, level: 1 });
+    await expect(wordsOf(await main.findByRole("textbox", { name: "Message" }))).toBe(
+      "And at that",
+    );
+  },
+});
+
+/** Gone elsewhere while a chat starts, the person stays there; the chat has its row in the tree. */
+export const LeavingWhileAChatStarts = meta.story({
+  ...appAt("/"),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const answer = hangingStart(loaded);
+    change(loaded, (all) => all.filter(({ id }) => id !== chats[1]!.id));
+    const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
+    const message = () => canvas.getByRole("textbox", { name: "Message" });
+    await page(canvas);
+    await userEvent.type(message(), "Look at this{Enter}");
+    await userEvent.type(message(), "Something else");
+    await userEvent.click(nav.getByRole("link", { name: /^Inbox/ }));
+    await canvas.findByRole("heading", { name: "Inbox", level: 1 });
+    answer();
+    await expect(await nav.findByRole("link", { name: chats[1]!.title })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+    // What was typed on Home after it is still there.
+    await userEvent.click(nav.getByRole("link", { name: "Home" }));
+    await page(canvas);
+    await expect(wordsOf(message())).toBe("Something else");
   },
 });

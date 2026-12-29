@@ -4,7 +4,8 @@
 // message with how its agent works, and whether setup runs. Without a first
 // message no agent starts, and the Workspace opens for the person to work in.
 // Ctrl+Enter creates from anywhere in it; what is filled in stays per Project
-// until a Create succeeds.
+// until a Create. As in a chat's message box, what comes after that is the next
+// one's, and a Create that fails gives back what it took.
 
 import {
   branchNameFor,
@@ -33,6 +34,7 @@ import {
 import { Input } from "@loom/ui/components/input";
 import { Kbd } from "@loom/ui/components/kbd";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
+import { toast } from "@loom/ui/components/sonner";
 import { Switch } from "@loom/ui/components/switch";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,7 +52,13 @@ import {
 import { useId, useMemo, useRef, useState } from "react";
 import { AgentChoice } from "../chats/agent-choice.tsx";
 import { AttachFiles, ChipList, OpensOthers } from "../chats/composer.tsx";
-import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
+import {
+  firstChatKey,
+  isWritten,
+  newWorkspaceChatKey,
+  newWorkspaceComposerKey,
+  useComposerStore,
+} from "../chats/composer-store.ts";
 import { contextMessage, type ContextChip, type PlacedMention } from "../chats/context-chips.ts";
 import { useAddFiles, useOnceThere } from "../chats/message-files.ts";
 import { MessageField } from "../chats/message-field.tsx";
@@ -128,8 +136,6 @@ function NewWorkspaceForm({
 }) {
   const draft = useNewWorkspaceDraft(projectId);
   const updateDraft = useNewWorkspaceStore((state) => state.update);
-  const created = useNewWorkspaceStore((state) => state.created);
-  const watch = useNewWorkspaceStore((state) => state.watch);
   const update = (patch: Partial<NewWorkspaceDraft>) => updateDraft(projectId, patch);
   const composerKey = newWorkspaceComposerKey(projectId);
   const words = useComposerStore((state) => state.words[composerKey] ?? "");
@@ -137,7 +143,6 @@ function NewWorkspaceForm({
   const chips = useComposerStore((state) => state.chips[composerKey] ?? noChips);
   const askForFocus = useComposerStore((state) => state.askForFocus);
   const setWords = useComposerStore((state) => state.setWords);
-  const clearComposer = useComposerStore((state) => state.clearComposer);
 
   const projects = useProjects() ?? [];
   const project = projects.find((each) => each.id === projectId);
@@ -154,6 +159,7 @@ function NewWorkspaceForm({
   const taken = useMemo(() => new Set(bases?.branches.map((branch) => branch.name) ?? []), [bases]);
 
   const [more, setMore] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const goToMessage = () => askForFocus(composerKey);
@@ -180,18 +186,38 @@ function NewWorkspaceForm({
 
   const create = useMutation({
     ...orpc.workspace.create.mutationOptions(),
-    onSuccess: (workspace) => {
+    onMutate: () => ({
+      filledIn: useNewWorkspaceStore.getState().take(projectId),
+      sent: useComposerStore.getState().take(composerKey),
+    }),
+    onSuccess: (workspace, _input, took) => {
       // The Workspace's page finds it in the list.
       addMade(queryClient, workspacesQuery, workspace);
+      const { watch, created, drafts } = useNewWorkspaceStore.getState();
       watch(workspace.id);
-      clearComposer(composerKey);
-      created(projectId, more);
+      // Closed, or gone on to another Project: the person stays there.
+      if (!formRef.current) return;
       if (more) {
-        searchRef.current?.focus();
+        const isBegun = isWritten(composerKey) || drafts[projectId] !== took.filledIn.left;
+        if (!isBegun) searchRef.current?.focus();
         return;
       }
+      created(projectId, took.filledIn);
+      const { handOn } = useComposerStore.getState();
+      const chat = workspace.firstMessageWaits ? firstChatKey : newWorkspaceChatKey;
+      handOn(composerKey, chat(workspace.id));
       onClose();
       open(workspace);
+    },
+    onError: (error, _input, took) => {
+      if (took) {
+        useNewWorkspaceStore.getState().restore(projectId, took.filledIn);
+        useComposerStore.getState().restore(composerKey, took.sent);
+      }
+      if (formRef.current) return;
+      toast.error("Couldn't create the Workspace", {
+        description: `${asSentence(error.message)} What you filled in is still in New Workspace.`,
+      });
     },
   });
 
@@ -241,6 +267,7 @@ function NewWorkspaceForm({
   const createChord = formatChord("Mod+Enter", platform);
   return (
     <form
+      ref={formRef}
       aria-label="New Workspace"
       className="contents"
       onSubmit={(event) => {

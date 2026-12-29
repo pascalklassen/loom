@@ -8,3 +8,7 @@ export function pasteInto(message: HTMLElement, files: readonly File[], words = 
     new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
   );
 }
+
+/** What is written in a message box, line by line. */
+export const wordsOf = (message: HTMLElement): string =>
+  [...message.querySelectorAll("p")].map((line) => line.textContent).join("\n");

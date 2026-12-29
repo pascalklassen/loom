@@ -1,5 +1,5 @@
 // What the person has filled into New Workspace and not created yet, per
-// Project, kept until a Create succeeds (docs/adr/0002-new-workspace-from-a-source.md).
+// Project, kept unless a Create succeeds (docs/adr/0002-new-workspace-from-a-source.md).
 // The first message's words and chips live in the composer store, under
 // `newWorkspaceComposerKey`, like every composer's. The Workspaces just
 // created are watched until they are ready (new-workspace-ready.tsx).
@@ -84,17 +84,27 @@ interface NewWorkspaceState {
   drafts: Record<string, NewWorkspaceDraft>;
   update(projectId: string, patch: Partial<NewWorkspaceDraft>): void;
   /**
-   * After a Create: everything goes, or with "Create more" all but where it
-   * starts and how its agent works.
+   * Takes it for a Create. What is filled in from then on is the next one's, which
+   * keeps where it starts and how its agent works.
    */
-  created(projectId: string, more: boolean): void;
+  take(projectId: string): TakenDraft;
+  /** Puts back what a Create that failed took, except what was filled in since. */
+  restore(projectId: string, taken: TakenDraft): void;
+  /** After a Create the dialog closes: the next one starts from nothing, unless it was begun. */
+  created(projectId: string, taken: TakenDraft): void;
   /** Workspaces created here and not ready yet, by id. */
   pending: readonly string[];
   watch(workspaceId: string): void;
   unwatch(workspaceId: string): void;
 }
 
-export const useNewWorkspaceStore = create<NewWorkspaceState>()((set) => ({
+/** What a Create took, and what it left in its place. */
+export interface TakenDraft {
+  draft: NewWorkspaceDraft;
+  left: NewWorkspaceDraft;
+}
+
+export const useNewWorkspaceStore = create<NewWorkspaceState>()((set, get) => ({
   drafts: {},
   update: (projectId, patch) =>
     set((state) => ({
@@ -103,17 +113,27 @@ export const useNewWorkspaceStore = create<NewWorkspaceState>()((set) => ({
         [projectId]: { ...(state.drafts[projectId] ?? emptyDraft), ...patch },
       },
     })),
-  created: (projectId, more) =>
+  take: (projectId) => {
+    const draft = get().drafts[projectId] ?? emptyDraft;
+    const { tab, baseBranch, runSetup, model, permissionMode } = draft;
+    const left = { ...emptyDraft, tab, baseBranch, runSetup, model, permissionMode };
+    set((state) => ({ drafts: { ...state.drafts, [projectId]: left } }));
+    return { draft, left };
+  },
+  restore: (projectId, { draft, left }) =>
     set((state) => {
-      const { [projectId]: draft, ...rest } = state.drafts;
-      if (!more || !draft) return { drafts: rest };
-      const { tab, baseBranch, runSetup, model, permissionMode } = draft;
+      const now = state.drafts[projectId] ?? left;
+      const since = Object.entries(now).filter(
+        ([field, value]) => value !== left[field as keyof NewWorkspaceDraft],
+      );
       return {
-        drafts: {
-          ...rest,
-          [projectId]: { ...emptyDraft, tab, baseBranch, runSetup, model, permissionMode },
-        },
+        drafts: { ...state.drafts, [projectId]: { ...draft, ...Object.fromEntries(since) } },
       };
+    }),
+  created: (projectId, { left }) =>
+    set((state) => {
+      const { [projectId]: now, ...rest } = state.drafts;
+      return now === left ? { drafts: rest } : {};
     }),
   pending: [],
   watch: (workspaceId) => set((state) => ({ pending: [...state.pending, workspaceId] })),

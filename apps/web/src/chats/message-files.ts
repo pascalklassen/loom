@@ -39,9 +39,13 @@ async function addInTurn(
   opensFiles: boolean,
 ): Promise<void> {
   const store = useComposerStore.getState();
-  const isAdding = () => useComposerStore.getState().adding[key] ?? [];
-  store.setAdding(key, [...isAdding(), ...files.map(({ name }) => name)]);
+  store.startAdding(key, files);
   for (const file of files) {
+    const add = (chip: ContextChip) => {
+      // What was being written may have gone on to the chat that has started meanwhile.
+      const now = store.doneAdding(file);
+      if (now !== undefined) store.addChips(now, [chip]);
+    };
     try {
       if (attachmentsOf(heldBy(key)).length >= maxMessageAttachments) {
         throw new NotAddedError(
@@ -50,17 +54,16 @@ async function addInTurn(
       }
       const { attrs, file: ready } = await prepareFile(file);
       sendAttachment(server, attrs.id, ready);
-      store.addChips(key, [{ kind: "attachment", ...attrs }]);
+      add({ kind: "attachment", ...attrs });
     } catch (error) {
       const path = opensFiles ? host.pathForFile(file) : null;
-      if (path) store.addChips(key, [{ kind: "outside", name: file.name, path }]);
+      if (path) add({ kind: "outside", name: file.name, path });
       else {
         if (!(error instanceof NotAddedError)) console.error(error);
         sayRefused(error instanceof NotAddedError ? error.message : `Couldn't add ${file.name}.`);
       }
     }
-    const names = isAdding();
-    store.setAdding(key, names.toSpliced(names.indexOf(file.name), 1));
+    store.doneAdding(file);
   }
 }
 
@@ -93,7 +96,7 @@ function useOnTheirWay(key: string): string {
       .map(({ name }) => name)
       .join(", "),
   );
-  return [...(adding ?? []), ...(sending ? [sending] : [])].join(", ");
+  return [...(adding ?? []).map(({ name }) => name), ...(sending ? [sending] : [])].join(", ");
 }
 
 export interface OnceThere {
@@ -108,16 +111,18 @@ export interface OnceThere {
 /** Sends a composer's message once all its files are there. `send` is called with what it holds then. */
 export function useOnceThere(key: string, send: () => void): OnceThere {
   const onTheirWay = useOnTheirWay(key);
-  const [waits, setWaits] = useState(false);
+  // Not for the chat that shows next in the same place.
+  const [waitsAs, setWaitsAs] = useState<string | null>(null);
+  const waits = waitsAs === key;
   const goes = waits && onTheirWay === "";
   useEffect(() => {
     if (!goes) return;
-    setWaits(false);
+    setWaitsAs(null);
     send();
   }, [goes, send]);
   return {
-    send: () => (onTheirWay === "" ? send() : setWaits(true)),
-    hold: () => setWaits(false),
+    send: () => (onTheirWay === "" ? send() : setWaitsAs(key)),
+    hold: () => setWaitsAs(null),
     waitsFor: waits && onTheirWay !== "" ? onTheirWay : null,
   };
 }

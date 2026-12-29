@@ -7,7 +7,7 @@ import { create } from "zustand";
 import type { AgentWay } from "./agent-choice.tsx";
 import { chipKey, type ContextChip, type PlacedMention } from "./context-chips.ts";
 
-/** What a composer sent, put back when sending fails. */
+/** What a composer sends, put back when sending fails. */
 export interface Sent {
   words: string;
   mentions?: readonly PlacedMention[];
@@ -21,8 +21,8 @@ interface ComposerState {
   mentions: Record<string, readonly PlacedMention[]>;
   /** The context chips of each composer. */
   chips: Record<string, ContextChip[]>;
-  /** The names of files being made ready for each composer (message-files.ts), a large photo for a moment. */
-  adding: Record<string, string[]>;
+  /** The files being made ready for each composer (message-files.ts), a large photo for a moment. */
+  adding: Record<string, readonly File[]>;
   /** How the agent of a chat not started yet will work, as far as the person picked it. */
   ways: Record<string, Partial<AgentWay>>;
   /** The Project a chat not started yet goes to, where the person picks one. */
@@ -35,13 +35,19 @@ interface ComposerState {
   offered: { key: string; chips: readonly ContextChip[] } | null;
   /** The composer that is asked to take the focus, until it has. */
   focusAsked: string | null;
+  /**
+   * The message boxes that show, by their key, each with the key it writes under: its
+   * own, or once it has started a chat that chat's, until the chat shows in its place.
+   */
+  boxes: Record<string, string>;
   /** Without `mentions` the words mention no Page. */
   setWords(key: string, text: string, mentions?: readonly PlacedMention[]): void;
-  clearWords(key: string): void;
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
-  setAdding(key: string, names: string[]): void;
+  startAdding(key: string, files: readonly File[]): void;
+  /** One is ready, or can't be added; returns the composer it is for now. */
+  doneAdding(file: File): string | undefined;
   /**
    * Puts what the person looks at on a composer, in place of what was put there
    * the last time, on this composer or another; nothing only takes that away.
@@ -52,8 +58,19 @@ interface ComposerState {
   setProject(key: string, projectId: string): void;
   /** Clears a composer's words and chips, its Project, and how its agent would work. */
   clearComposer(key: string): void;
-  /** Puts back what a composer sent. */
+  /** Takes the words and chips off a composer, to send them: what comes after is the next message. */
+  take(key: string): Sent;
+  /** Puts back what a composer sent, before what was written there since. */
   restore(key: string, sent: Sent): void;
+  /**
+   * What a composer started is there, a chat say: what was written there since goes on
+   * to that one's own, and the composer is as new. A box that shows it writes on there.
+   */
+  handOn(key: string, to: string): void;
+  /** A box shows, and writes under its own key. */
+  showBox(key: string): void;
+  /** It is gone; returns the key it wrote under. */
+  hideBox(key: string): string;
   setAgentComposer(key: string | null): void;
   /** Context for the chat composer that shows, from a menu. */
   addToAgentContext(chips: readonly ContextChip[]): void;
@@ -70,6 +87,7 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   waiting: [],
   offered: null,
   focusAsked: null,
+  boxes: {},
   setWords: (key, text, mentions = none) =>
     set((state) => ({
       words: { ...state.words, [key]: text },
@@ -78,11 +96,6 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         ? { mentions: { ...state.mentions, [key]: mentions } }
         : {}),
     })),
-  clearWords: (key) =>
-    set((state) => {
-      const { [key]: _gone, ...words } = state.words;
-      return { words };
-    }),
   addChips: (key, added) =>
     set((state) => ({ chips: { ...state.chips, [key]: merged(state.chips[key] ?? [], added) } })),
   removeChip: (key, chip) =>
@@ -92,7 +105,15 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         [key]: (state.chips[key] ?? []).filter((other) => chipKey(other) !== chipKey(chip)),
       },
     })),
-  setAdding: (key, names) => set((state) => ({ adding: { ...state.adding, [key]: names } })),
+  startAdding: (key, files) =>
+    set(({ adding }) => ({ adding: { ...adding, [key]: [...(adding[key] ?? []), ...files] } })),
+  doneAdding: (file) => {
+    const [key, files] = Object.entries(get().adding).find(([, all]) => all.includes(file)) ?? [];
+    if (key === undefined || !files) return undefined;
+    const rest = files.toSpliced(files.indexOf(file), 1);
+    set(({ adding }) => ({ adding: { ...adding, [key]: rest } }));
+    return key;
+  },
   offer: (key, chips) => {
     const { offered, removeChip } = get();
     for (const chip of offered?.chips ?? []) removeChip(offered!.key, chip);
@@ -123,12 +144,45 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         ...(state.offered?.key === key ? { offered: null } : {}),
       };
     }),
-  restore: (key, sent) =>
+  take: (key) => {
+    const { words, mentions, chips } = get();
     set((state) => ({
-      words: { ...state.words, [key]: sent.words },
-      mentions: { ...state.mentions, [key]: sent.mentions ?? none },
-      chips: { ...state.chips, [key]: merged(sent.chips, state.chips[key] ?? []) },
-    })),
+      words: { ...state.words, [key]: "" },
+      mentions: { ...state.mentions, [key]: none },
+      chips: { ...state.chips, [key]: [] },
+      ...(state.offered?.key === key ? { offered: null } : {}),
+    }));
+    return {
+      words: words[key] ?? "",
+      mentions: mentions[key] ?? none,
+      chips: chips[key] ?? [],
+    };
+  },
+  restore: (key, sent) =>
+    set((state) => {
+      const since = { words: state.words[key] ?? "", mentions: state.mentions[key] ?? none };
+      const { words, mentions = none } = joined(sent, since);
+      return {
+        words: { ...state.words, [key]: words },
+        mentions: { ...state.mentions, [key]: mentions },
+        chips: { ...state.chips, [key]: merged(sent.chips, state.chips[key] ?? []) },
+      };
+    }),
+  handOn: (key, to) => {
+    set(({ boxes }) => (key in boxes ? { boxes: { ...boxes, [key]: to } } : {}));
+    get().restore(to, get().take(key));
+    get().clearComposer(key);
+    // A file that is still being made ready goes along too.
+    set(({ adding: { [key]: more = [], ...adding } }) =>
+      more.length > 0 ? { adding: { ...adding, [to]: [...(adding[to] ?? []), ...more] } } : {},
+    );
+  },
+  showBox: (key) => set(({ boxes }) => ({ boxes: { ...boxes, [key]: key } })),
+  hideBox: (key) => {
+    const { [key]: wrote = key, ...boxes } = get().boxes;
+    set({ boxes });
+    return wrote;
+  },
   setAgentComposer: (key) => {
     const { waiting } = get();
     if (key === null || waiting.length === 0) {
@@ -147,6 +201,30 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
 
 const none: readonly PlacedMention[] = [];
 
+/** Whether something was written in a composer, or added to it. */
+export function isWritten(key: string): boolean {
+  const { words, chips, adding } = useComposerStore.getState();
+  return Boolean(words[key]) || Boolean(chips[key]?.length) || Boolean(adding[key]?.length);
+}
+
+/** Two messages as one, each a paragraph, with what each mentions. */
+function joined(
+  first: Pick<Sent, "words" | "mentions">,
+  second: Pick<Sent, "words" | "mentions">,
+): Pick<Sent, "words" | "mentions"> {
+  if (!first.words.trim()) return second;
+  if (!second.words.trim()) return first;
+  const before = `${first.words}\n\n`;
+  const further = (second.mentions ?? none).map(({ pageId, at: { from, to } }) => ({
+    pageId,
+    at: { from: from + before.length, to: to + before.length },
+  }));
+  return {
+    words: before + second.words,
+    mentions: [...(first.mentions ?? none), ...further],
+  };
+}
+
 function merged(chips: readonly ContextChip[], added: readonly ContextChip[]): ContextChip[] {
   const keys = new Set(chips.map(chipKey));
   const result = [...chips];
@@ -163,6 +241,11 @@ export const newChatComposerKey = (projectId: string) => `new:${projectId}`;
 export const homeComposerKey = "home";
 /** The words of a Workspace's next chat. */
 export const newWorkspaceChatKey = (workspaceId: string) => `new-thread:${workspaceId}`;
+/**
+ * What is written in New Workspace after a first message was sent, until Claude starts on
+ * that one, in a chat which then takes it.
+ */
+export const firstChatKey = (workspaceId: string) => `first-chat:${workspaceId}`;
 /** The words of a Project's next workspace. */
 export const newWorkspaceComposerKey = (projectId: string) => `new-workspace:${projectId}`;
 /** The commit message being written in a workspace's Changes panel. */

@@ -15,6 +15,7 @@ import { FoldRow } from "./fold-row.tsx";
 import { useFold } from "./folds.ts";
 import { ChangedPages } from "./page-changes.tsx";
 import type { ChangedFile, TranscriptRow } from "./transcript.ts";
+import { LeftAsItIs, UndoButton, useUndoneInTurn } from "./turn-undo.tsx";
 
 /** How many files show before the rest is asked for. */
 const shownFiles = 3;
@@ -36,9 +37,20 @@ export function OpenFile({ path }: { path: string }) {
   );
 }
 
-/** What a turn changed: every Page, then the files, three at first. */
-export function ChangedInTurn({ row }: { row: Extract<TranscriptRow, { kind: "changes" }> }) {
+/**
+ * What a turn changed: every Page, then the files, three at first. What it changed
+ * in Pages has its Undo here; the files are taken back with git, in Changes.
+ */
+export function ChangedInTurn({
+  sessionId,
+  row,
+}: {
+  sessionId: string;
+  row: Extract<TranscriptRow, { kind: "changes" }>;
+}) {
   const { id, pages, files } = row;
+  const undone = useUndoneInTurn(sessionId, row);
+  const undo = undone.undoOf();
   const all = useFold(`${id} all`);
   const shown = all.open ? files : files.slice(0, shownFiles);
   const hidden = files.length - shown.length;
@@ -49,19 +61,32 @@ export function ChangedInTurn({ row }: { row: Extract<TranscriptRow, { kind: "ch
       className="my-2 flex flex-col rounded-xl border p-1.5 text-row"
     >
       {(pages.length > 0 || files.length > 1) && (
-        <p className="flex flex-wrap items-center gap-x-3 px-2 py-1 text-xs text-muted-foreground">
-          {pages.length > 0 && <span>{countOf(pages, "changed Page")}</span>}
-          {files.length > 0 && (
-            <span className="flex items-center gap-2">
-              {countOf(files, "changed file")}
-              <LineCounts edits={files.flatMap((file) => file.edits)} />
-            </span>
+        <div className="flex items-center gap-x-3 pl-2 text-xs text-muted-foreground">
+          <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 py-1 whitespace-nowrap">
+            {pages.length > 0 && <span>{countOf(pages, "changed Page")}</span>}
+            {files.length > 0 && (
+              <span className="flex items-center gap-2">
+                {countOf(files, "changed file")}
+                <LineCounts edits={files.flatMap((file) => file.edits)} />
+              </span>
+            )}
+          </p>
+          {undo && (
+            <UndoButton
+              undo={undo}
+              size="sm"
+              about={{ words: "Page changes", shown: files.length > 0 }}
+            />
           )}
-        </p>
+          {pages.length > 0 && undone.ended && (
+            <span className="shrink-0 pr-2">Undo ended after 30 days</span>
+          )}
+        </div>
       )}
+      {pages.length > 0 && <LeftAsItIs undone={row.undone} />}
       {pages.length > 0 && (
         <ul aria-label="Changed Pages" className="flex flex-col">
-          <ChangedPages pages={pages} fold={id} />
+          <ChangedPages pages={pages} fold={id} undone={undone} />
         </ul>
       )}
       {files.length > 0 && (

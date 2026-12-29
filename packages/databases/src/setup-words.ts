@@ -11,7 +11,7 @@ import {
   type ViewSettings,
 } from "@loom/contract";
 import type { Formulas } from "@loom/formula";
-import { columnName, columnsFrom, columnsOf } from "./boards.ts";
+import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { lineOf } from "./formulas.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
@@ -284,10 +284,7 @@ function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
 /** The names of a board's folded columns, as they stand. */
 function foldedIn(setup: DatabaseSetup, view: ViewSettings): string[] {
   const by = columnsBy(setup, view);
-  if (!by) return [];
-  return columnsOf([], { by, valuesOf: () => ({}), withNone: true })
-    .filter(({ id }) => view.folded.includes(id))
-    .map((column) => columnName(by, column));
+  return by ? foldedOf(by, view).map((column) => columnName(by, column)) : [];
 }
 
 /** "Size is Small and Due is empty", null where it asks nothing. */

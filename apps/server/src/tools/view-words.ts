@@ -5,8 +5,8 @@ import { titleColumn, type DatabaseSetup, type View } from "@loom/contract";
 import {
   columnName,
   columnsFrom,
-  columnsOf,
   conditionInWords,
+  foldedOf,
   shownIn,
   skippedBecause,
   sortWays,
@@ -30,9 +30,7 @@ function boardInWords(setup: DatabaseSetup, view: View): string {
       ? `a board without columns [skipped: ${from.lost.name} was deleted, or is of another type now]`
       : "a board without columns [it takes them from no Property]";
   }
-  const folded = columnsOf([], { by, valuesOf: () => ({}), withNone: true })
-    .filter(({ id }) => view.folded.includes(id))
-    .map((column) => columnName(by, column));
+  const folded = foldedOf(by, view).map((column) => columnName(by, column));
   return `a board with columns from ${by.name}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`;
 }
 

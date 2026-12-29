@@ -20,6 +20,7 @@ export {
   columnProperties,
   columnsFrom,
   columnsOf,
+  foldedOf,
   makesColumns,
   toldIn,
   valueInColumn,

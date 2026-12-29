@@ -106,13 +106,14 @@ export function setupInWords(
 
 /**
  * What changed from one setup to another, a line for each thing. Undefined is a Page that
- * was no Database. Widths are said only where nothing else changed: they are seldom
- * what someone looks for.
+ * was no Database. Widths are seldom what someone looks for: unless it is to be the
+ * `whole` of it, they are said only where nothing else changed.
  */
 export function setupChangesInWords(
   from: DatabaseSetup | undefined,
   to: DatabaseSetup | undefined,
   titleOf: (pageId: string) => string,
+  { whole = false }: { whole?: boolean } = {},
 ): string[] {
   if (!to) return from ? ["Made it a plain Page again"] : [];
   if (!from) {
@@ -125,7 +126,7 @@ export function setupChangesInWords(
     return [[edit, setupInWords(edit, names)]];
   });
   const others = lines.filter(([{ field }]) => field !== "widths");
-  return [...new Set((others.length > 0 ? others : lines).map(([, words]) => words))];
+  return [...new Set((others.length > 0 && !whole ? others : lines).map(([, words]) => words))];
 }
 
 const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each[])[]) =>
@@ -189,8 +190,10 @@ export function heldInWords(
     if (options.length === 0) return "No values yet";
     if (type !== "status") return options.map(({ name }) => name).join(", ");
     return statusParts
-      .map((part) => options.filter((each) => each.part === part).map(({ name }) => name))
-      .map((names) => names.join(", "))
+      .map((part) => {
+        const names = options.filter((each) => each.part === part).map(({ name }) => name);
+        return `${partNames[part]}: ${names.join(", ")}`;
+      })
       .join("; ");
   }
   if (type === "pages") {

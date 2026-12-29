@@ -14,6 +14,15 @@ test("Code's tab names a tab and drops anything else", () => {
   expect(codeSearch.parse({ tab: 3 })).toEqual({ tab: undefined });
 });
 
+test("Code's lines are lines of a file and drops anything else", () => {
+  const tab = "file:src/app.ts";
+  expect(codeSearch.parse({ tab, lines: "L40-L52" })).toEqual({ tab, lines: "L40-L52" });
+  expect(codeSearch.parse({ tab, lines: "L7" })).toEqual({ tab, lines: "L7" });
+  for (const lines of ["40", "L0", "L9-L3", "", 40]) {
+    expect(codeSearch.parse({ tab, lines })).toEqual({ tab, lines: undefined });
+  }
+});
+
 test("Code's panel names Files, Changes or Search and drops anything else", () => {
   expect(codeSearch.parse({ panel: "changes", tab: "diff:a.ts" })).toEqual({
     panel: "changes",

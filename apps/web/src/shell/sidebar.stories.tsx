@@ -388,6 +388,7 @@ export const AProjectsMenus = meta.story({
       "Add to favourites",
       "Copy link",
       "Project settings",
+      "Export…It has no Pages.",
       "Remove from Loom",
     ]);
   },

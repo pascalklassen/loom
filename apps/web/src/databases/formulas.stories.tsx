@@ -12,7 +12,7 @@ import {
   value,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
-import type { Loaded } from "../../.storybook/page-story.ts";
+import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { buying, fiveToBuy } from "./database-samples.ts";
 
@@ -44,6 +44,13 @@ const lineOf = (loaded: Loaded, name: string) =>
 /** What stands under the line. */
 const says = (words: string | RegExp) =>
   waitFor(() => expect(field()).toHaveAccessibleDescription(words));
+/** That none of their words are cut off. */
+async function readsWhole(options: HTMLElement[]) {
+  await expect(options.length).toBeGreaterThan(3);
+  for (const words of options.flatMap((option) => [...option.children])) {
+    await expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
+  }
+}
 /** The letters that are underlined. */
 const marked = () => field().parentElement!.querySelector("mark")?.textContent;
 /** Leaves the panel, by a press on the page beside it. */
@@ -80,6 +87,34 @@ export const ANewOneSaved = ANewOne.extend({
     await expect(lineOf(loaded, "Total")).toBe(total.formula);
     await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("168");
     await expect(await nameIn(canvas, "Total")).toHaveFocus();
+  },
+});
+
+/** The way back to the types makes nothing, and the line waits there. */
+export const ANewOneAtTheTypes = ANewOne.extend({
+  play: async (context) => {
+    await ANewOne.input.play!(context as never);
+    const { userEvent, loaded } = context;
+    const making = await panel("New Property");
+    await userEvent.click(button("All types"));
+    await expect(making.getByRole("button", { name: "Formula" })).toBeEnabled();
+    await expect(known(loaded).setup.properties).toHaveLength(3);
+    await userEvent.click(making.getByRole("button", { name: "Formula" }));
+    await expect(field()).toHaveValue("[Price]*[Amount]");
+    await userEvent.click(button("All types"));
+    await expect(making.getByRole("button", { name: "Number" })).toBeEnabled();
+  },
+});
+
+/** Cancel drops it, line and all, whether it works or not. */
+export const ANewOneCancelled = ANewOne.extend({
+  play: async (context) => {
+    await ANewOne.input.play!(context as never);
+    const { canvas, userEvent, loaded } = context;
+    await userEvent.click(button("Cancel"));
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(known(loaded).setup.properties).toHaveLength(3);
+    await expect(await nameIn(canvas, "Add a Property")).toHaveFocus();
   },
 });
 
@@ -123,6 +158,51 @@ export const Suggestions = meta.story({
     );
     await userEvent.keyboard("{ArrowDown}");
     await says(/^IF\(/);
+  },
+});
+
+/** What each function does has a line of its own under its name. */
+export const SuggestedFunctions = meta.story({
+  ...toBuy(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Total of Gate hinges"));
+    await userEvent.clear(field());
+    await userEvent.keyboard("i");
+    const list = within(await body().findByRole("listbox", { name: "Suggestions" }));
+    await expect(list.getByRole("option", { name: /^IF / })).toHaveTextContent(
+      "One value when a condition is true, and another when it isn't.",
+    );
+    await readsWhole(list.getAllByRole("option"));
+    await says("");
+  },
+});
+
+/** Save takes the first press, though the list goes with it: nothing moves before the press is over. */
+export const SavedFromSuggestions = meta.story({
+  ...toBuy(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await value(canvas, "Total of Gate hinges"));
+    await userEvent.type(field(), "*[[Amount]");
+    await says("“Gate hinges” gives €27.60");
+    const inPrice = async () => {
+      await userEvent.pointer({ keys: "[MouseLeft]", target: field(), offset: 3 });
+      await body().findByRole("listbox", { name: "Suggestions" });
+    };
+    await inPrice();
+    for (const name of ["Save", "Cancel"]) {
+      const { top } = button(name).getBoundingClientRect();
+      await userEvent.pointer({ keys: "[MouseLeft>]", target: button(name) });
+      await new Promise((done) => setTimeout(done, 50));
+      await expect(body().getByRole("listbox")).toBeVisible();
+      await expect(button(name).getBoundingClientRect().top).toBe(top);
+      if (name === "Cancel") break;
+      // Let go beside it, so nothing is saved yet.
+      await userEvent.pointer({ keys: "[/MouseLeft]", target: field() });
+      await inPrice();
+    }
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: button("Cancel") });
+    await expect(field()).toHaveValue("[Price]*[Amount]");
+    await expect(lineOf(loaded, "Total")).toBe(total.formula);
   },
 });
 
@@ -264,11 +344,21 @@ export const WhatItReadsIsGone = meta.story({
     await says("Price was deleted.");
     await expect(marked()).toBe("[Price]");
     await expect(button("Restore")).toBeEnabled();
-    // Nothing was changed, so nothing keeps the panel open.
-    await userEvent.click(button("Close Formula"));
+  },
+});
+
+/** Nothing was changed, so nothing keeps the panel open. */
+export const WhatItReadsIsGoneClosed = WhatItReadsIsGone.extend({
+  play: async (context) => {
+    await WhatItReadsIsGone.input.play!(context as never);
+    await context.userEvent.click(button("Close Formula"));
     await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
   },
 });
+
+/** The rows while a panel is open, which has all else hidden from a screen reader. */
+const titlesBeside = (canvas: Canvas) =>
+  canvas.getAllByRole("rowheader", { hidden: true }).map((title: HTMLElement) => title.textContent);
 
 /** A View asks a Formula what it would ask a value of that kind, and sorts by it. */
 export const FilteredAndSorted = meta.story({
@@ -289,9 +379,11 @@ export const FilteredAndSorted = meta.story({
     const filter = await panel("Filter");
     await userEvent.click(filter.getByRole("button", { name: "What Dear must be: is ticked" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "is not ticked" }));
-    await userEvent.keyboard("{Escape}");
+    await expect(
+      filter.getByRole("button", { name: "What Dear must be: is not ticked" }),
+    ).toBeVisible();
     await waitFor(() =>
-      expect(rowTitles(canvas)).toEqual([
+      expect(titlesBeside(canvas)).toEqual([
         "Gate hinges",
         "Seed potatoes",
         "Garden twine",
@@ -311,8 +403,8 @@ export const HowItLooks = meta.story({
     await userEvent.click(button("Looks like: Euro"));
     await userEvent.click(await body().findByRole("menuitem", { name: "Percent" }));
     await says("“Seed potatoes” gives 1,350%");
-    await userEvent.click(button("Close Formula"));
-    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("16,800%");
+    const gravel = canvas.getByRole("button", { name: /^Total of Gravel: /, hidden: true });
+    await expect(gravel).toHaveTextContent("16,800%");
   },
 });
 
@@ -354,10 +446,68 @@ export const SuggestionsOnAPhone = OnAPhone.extend({
   globals: phone,
   play: async (context) => {
     await OnAPhone.input.play!(context as never);
+    await context.userEvent.type(field(), "+i");
+    const list = within(await body().findByRole("listbox", { name: "Suggestions" }));
+    await readsWhole(list.getAllByRole("option"));
+    const sheet = await body().findByRole("dialog", { name: "Formula" });
+    await expect(sheet.scrollWidth).toBe(sheet.clientWidth);
+  },
+});
+
+/** A tap takes one. */
+export const SuggestionTakenOnAPhone = OnAPhone.extend({
+  globals: phone,
+  play: async (context) => {
+    await OnAPhone.input.play!(context as never);
     await context.userEvent.type(field(), "+[[");
     const list = within(await body().findByRole("listbox", { name: "Suggestions" }));
     await context.userEvent.click(list.getByRole("option", { name: /^Amount/ }));
     await expect(field()).toHaveValue("[Price]*[Amount]+[Amount]");
+    // Changed, it can be left as it was, without an Esc.
+    await expect(button("Cancel")).toBeVisible();
+  },
+});
+
+/** A wrong line on a phone, which has no Esc: Cancel is the way out. */
+export const AWrongOneOnAPhone = OnAPhone.extend({
+  globals: phone,
+  play: async (context) => {
+    await OnAPhone.input.play!(context as never);
+    const { userEvent, loaded } = context;
+    await userEvent.type(field(), "*[[Prise]");
+    await says("There is no Property called Prise. Did you mean Price?");
+    await userEvent.click(button("Close Formula"));
+    await expect(field()).toBeVisible();
+    await userEvent.click(button("Cancel"));
+    await expect(field()).toHaveValue("[Price]*[Amount]");
+    await userEvent.type(field(), "*[[Prise]");
+    await expect(button("Cancel")).toBeVisible();
+    await expect(lineOf(loaded, "Total")).toBe(total.formula);
+  },
+});
+
+/** The same for a new one. */
+export const ANewWrongOneOnAPhone = meta.story({
+  ...toBuy({ at: fiveToBuy[1]!.page, properties: [price, amount, from] }),
+  globals: phone,
+  play: async ({ canvas, userEvent, loaded }) => {
+    const write = async () => {
+      await userEvent.click(await canvas.findByRole("button", { name: "Add a Property" }));
+      const making = await panel("New Property");
+      await userEvent.type(making.getByRole("textbox", { name: "Name" }), "Half");
+      await userEvent.click(making.getByRole("button", { name: "Formula" }));
+      await userEvent.type(field(), "[[Prise]*2");
+      await says("There is no Property called Prise. Did you mean Price?");
+    };
+    await write();
+    await userEvent.click(button("Cancel"));
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+    await write();
+    await userEvent.click(button("All types"));
+    await userEvent.click(button("Formula"));
+    await expect(field()).toHaveValue("[Prise]*2");
+    await expect(button("Cancel")).toBeVisible();
+    await expect(known(loaded).setup.properties).toHaveLength(3);
   },
 });
 

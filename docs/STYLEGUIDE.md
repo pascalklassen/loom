@@ -198,7 +198,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 - Code shows Files, Changes or Search as a list, then one file or one diff, and Back
   (`apps/web/src/workbench/phone-workbench.tsx`). No tabs, splits, groups or
   focus mode; lines wrap, a diff has one column, and the top bar names the
-  file. The layout the server keeps is left untouched, so the wide layout
+  file, without the "Read only" beside it. The layout the server keeps is left untouched, so the wide layout
   comes back on a wide screen.
 - What opens beside a page covers it here, and Back returns to the page at the
   same place. So it does everywhere: Back and Forward find a page where it was
@@ -312,9 +312,10 @@ message box, in `text-chat` (15 px at 1.6).
   One that is gone says so, as in a Page.
 - On the message box each is a chip, with how far it is once that takes over a
   second. A message sent too early says "Sends once Loom has survey.pdf." and then
-  goes by itself, unless the person writes on.
+  goes by itself, unless the person writes on. One that Loom or this device refuses has
+  a line under the chips, as in a Page: "survey.pdf: Not sent", with "Try again".
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
-  icon before it and opens it in Loom.
+  icon before it and opens it in Loom; one to a website opens beside Loom.
 - A chat across all Projects says "All Projects" where others name their Project, and
   the sidebar marks Home for it. A link in it that leads out of Loom shows its
   whole address and asks before it opens (`chats/all-projects.tsx`).
@@ -440,13 +441,33 @@ no Save button and nothing that says "saved".
   past both edges. It never shows over code.
 - `@` opens the Pages under the caret (`link-list.tsx`), in the look of "/"
   (`CaretList`): this Project's first, one of another with its Project's name,
-  and last "New Page", which goes inside the open one. That line is always there. The
-  list closes once the words read as a sentence, so that Enter ends its line: no
+  and last "New Page", which goes inside the open one. That line is always there. With
+  words typed, at most three Workspaces, chats and files stand between them, all
+  together: the best of each kind first, a closed Workspace with "Landed" or "Closed"
+  at its end (of another Project, "loom-docs · Landed"), a file with its folder. Files are the Page's own Project's. The list closes once the words read as a sentence, so that Enter ends its line: no
   Page has them, and they hold a full stop, a comma or another such sign, or are more
-  than three words.
-- A link to a Page is its icon and its name, in ink over a quiet line. A link to
-  a website has the link colour. One whose Page was deleted is in secondary text,
-  with "deleted" after it, and still leads there.
+  than three words. Where only Workspaces, chats or files have words that end with such
+  a sign, the list stays with none of them marked: Enter ends the line, an arrow key
+  marks one. With such a sign, a slip in a file's name isn't forgiven.
+- A link to a Page, a Workspace, a chat or a file is its sign and its name, in ink
+  over a quiet line; lines of a file follow its name, as "landing.ts:40–52". A link to
+  a website has the link colour. One to something deleted is in secondary text, with
+  "deleted" after it, and still leads there; gone for good it is "Deleted chat", say,
+  without a line where nothing is left to open. A closed Workspace's says "landed" or
+  "closed" (`linked.ts`).
+- Resting on a link to a file shows its path, its lines and its Project
+  (`file-card.tsx`). A click opens it in Code, at its lines, which are marked: in a
+  Workspace's Page the Workspace's copy while it is open, everywhere else the Project's.
+- A link to a file says where it is today, without changing the text. Moved, it has the
+  new name, and its card says what it was linked as. Rewritten lines have "changed"
+  after them, and Code opens near the old place with the toast "These lines have
+  changed". A file that only an open Workspace has shows that Workspace's name, and
+  opens there. One that is "deleted", or "not in this Project's code", leads nowhere: a
+  click opens the card, which says when and by which commit, or why it may be missing,
+  and stays until it is put away. Until git has answered, a link shows what it was
+  written as; it never waits.
+- "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
+  file and of the selected lines. Pasted into a Page, the address becomes such a link.
 - Resting on a link to a website shows its address with Copy, Edit and Remove
   (`link-card.tsx`), and in an old Version with Copy alone. A click opens it. Words
   that are selected have the bar, and no card.
@@ -466,7 +487,8 @@ no Save button and nothing that says "saved".
   browser, anything else is saved.
 - Both stand in the text as soon as they are added. A line shows how far one is
   sent once that takes over a second, and what waits for a connection says "Not
-  sent yet". One that is gone names itself: "kitchen.jpg is missing. No backup
+  sent yet". What Loom or this device refuses has a line under it, "Not sent", with
+  "Try again". One that is gone names itself: "kitchen.jpg is missing. No backup
   has it."
 - When marked, they get a line in ink around them instead of the fill. "…" in
   their corner opens their menu under touch and from the keyboard.
@@ -504,10 +526,11 @@ no Save button and nothing that says "saved".
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload, below
   what wasn't sent, with its Copy.
-- The page of one that was deleted for good has its old name as long as this device
-  holds words that didn't get into it.
+- The page of one that isn't there any more has its old name as long as this device
+  holds what didn't get into it: words to copy, and by name what has none ("The picture
+  beans.jpg"). It says whether the Page was deleted, or Loom went back to a backup since.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
-  Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
+  Version. One of Claude's names its chat, a link to it with a chat's sign; "Claude and you" is a turn
   the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
 - Ask Claude (`page-chat.ts`) is in its top bar, over selected words, in the grip's
@@ -518,6 +541,21 @@ no Save button and nothing that says "saved".
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one. A row's values stand in
   their lines as on its page, marked the same way.
+
+## An export
+
+`apps/web/src/export`: "Export…" stands before Delete or Remove in the "…" of a Page
+and a Project, and in Settings for everything. All open the shell's one `ExportDialog`
+(`askToExport`).
+
+- The dialog goes from what comes out, to how far it is, to where it lies. How far is a
+  line filled by the Pages done, with their count and the size under it. Close is its
+  default, never Stop.
+- It goes on when the dialog is closed; "Export…" shows it again, and a toast in the
+  window that began it says how it ended. While one is made, every "Export…" shows that one.
+- A folder that is there already is no failure: the dialog names the new one, and offers
+  another place. What didn't work says why in `destructive`, then in grey what is left
+  on the disk, and no more than Loom knows of it.
 
 ## A Database
 
@@ -545,9 +583,9 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   person is at it, and goes once they press or focus something else on the page.
 - Its history says in words what each Version changed in the setup, by
   `setupChangesInWords` of `packages/databases`: up to three lines, else two and "and 6
-  more changes". An old Version has all of them under the title, then its Properties and
-  its Views as two tables, marked as an old Version's words are, and says that the rows
-  are today's.
+  more changes", and widths only where nothing else changed. An old Version has all of
+  them under the title, then its Properties and its Views as two tables, marked as an old
+  Version's words are, and says that the rows are today's.
 - What empties values asks first, in place (`AskFirst`): how many don't fit, with one or
   two of them, what becomes of them, and "Cancel" beside the button that does it. So do a
   Property's new type and restoring a Version. What a Version couldn't bring back stands
@@ -562,6 +600,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
   opens a `Panel`. Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
+  A field nobody typed in keeps nothing: what someone else wrote meanwhile stays.
 - A Choice, Tags, a Status and Pages open a `Panel` with a field over a list
   (`PickList`), which starts at what is picked. A Choice and a Status close with it;
   Tags and Pages stay open, and Backspace in the empty field takes the last off.
@@ -597,12 +636,14 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   column. What the person types is read in that look: 15 is 15% under percent.
 - A Formula's `Panel` is wider and has its line, typed in the code's font
   (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
-  Enter or Tab. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it
+  Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it
   was opened at, or else the first; or what is wrong, in a sentence, with a wavy line
   under its letters. While a word is being typed nothing is wrong with it yet. A new one
   is made once its line works.
 - Save is off until the line works. Leaving the `Panel` saves too, and says so with Undo,
-  and stays while the line doesn't work; Cancel, or Esc, leaves it as it was.
+  and stays while the line doesn't work; Cancel, there once something was changed, or
+  Esc leaves it as it was, and drops a new one. The way back to the types makes nothing,
+  and the line waits there.
 - What a Formula gives looks like any value of that kind, but can only be read; a tick is
   "Yes" or "No". A press opens its line with that row. Where it can't be worked out,
   Excel's code stands in secondary text, `#DIV/0!`, with the sentence in its tooltip and,

@@ -20,6 +20,7 @@ import {
 import { cn } from "@loom/ui/lib/class-names";
 import type { DockviewApi, IDockviewPanel, IDockviewPanelHeaderProps } from "dockview-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { Pin, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { gitBadgeWords, GitStatusBadge } from "../git/git-badge.tsx";
@@ -39,7 +40,8 @@ import {
   toggleFocus,
 } from "./docking.ts";
 import { capitalized } from "../words.ts";
-import { panelParamsOf } from "./panel-kinds.ts";
+import { copyFileLink } from "./file-link.ts";
+import { panelParamsOf, showsFile } from "./panel-kinds.ts";
 import { useWorkbenchPlace } from "./place.ts";
 import { DraftDot, useTabDraft } from "./tab-draft.tsx";
 import { keepTab, otherTabs, pinTab, tabsToTheRight, unpinTab } from "./tabs.ts";
@@ -180,7 +182,9 @@ function TabMenuItems({
 }) {
   const closeTabs = useCloseTabs();
   const queryClient = useQueryClient();
-  const { workspaceId } = useWorkbenchPlace();
+  const router = useRouter();
+  const place = useWorkbenchPlace();
+  const { workspaceId } = place;
   if (!panel) return null;
   const own = panelParamsOf(panel.params);
   const chip = own ? tabChipOf(own, queryClient, workspaceId) : null;
@@ -240,6 +244,16 @@ function TabMenuItems({
       >
         {focused ? "Leave focus" : "Focus group"}
       </ContextMenuItem>
+      {own?.path && showsFile(own.kind) && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            onSelect={() => copyFileLink(router, place, { path: own.path!, lines: null })}
+          >
+            Copy link
+          </ContextMenuItem>
+        </>
+      )}
       {chip && (
         <>
           <ContextMenuSeparator />

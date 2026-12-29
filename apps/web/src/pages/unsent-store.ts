@@ -1,10 +1,10 @@
 // What waits on this device to be sent, as far as the screen says so. Apart from
 // what does the work (unsent.ts), since the top bar is there before any Page is.
 
-import type { Unsent } from "@loom/pages";
+import type { NameOf, Unsent } from "@loom/pages";
 import { create } from "zustand";
 
-/** Words the server won't take any more. They stay here until the person removes them. */
+/** What the server won't take any more. It stays here until the person removes it. */
 export interface Undelivered {
   pageId: string;
   /** What the Page was called. */
@@ -21,8 +21,8 @@ interface UnsentState {
    */
   trouble: {
     why: "full" | "cleared";
-    /** What wasn't sent, to copy; `nameOf` says what a link to a Page shows. */
-    words: (nameOf: (pageId: string) => string) => string;
+    /** What wasn't sent, to copy; `nameOf` says what a link shows. */
+    words: (nameOf: NameOf) => string;
   } | null;
   /** By their entry. */
   undelivered: Readonly<Record<string, Undelivered>>;

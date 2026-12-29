@@ -7,6 +7,7 @@ import { AttachmentError } from "./attachments/attachments.ts";
 import { BackupError } from "./backups/backup-error.ts";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { DeviceError } from "./devices/devices.ts";
+import { ExportError } from "./export/exports.ts";
 import { PageError } from "./pages/page-error.ts";
 import { ProjectError } from "./projects/projects.ts";
 import { SessionError } from "./sessions/sessions.ts";
@@ -29,7 +30,8 @@ export function wireError(error: unknown): ORPCError<string, unknown> | undefine
     error instanceof AttachmentError ||
     error instanceof TrashError ||
     error instanceof TurnUndoError ||
-    error instanceof BackupError
+    error instanceof BackupError ||
+    error instanceof ExportError
   ) {
     return new ORPCError(codes[error.reason], { message: error.message });
   }

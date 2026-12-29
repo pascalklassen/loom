@@ -10,7 +10,7 @@ import {
 } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { leftInWords } from "../chats/turn-undo.tsx";
 import { dayInWords, timeInWords } from "../day-words.ts";
 import { AskFirst, misfitsInWords } from "../databases/ask-first.tsx";
@@ -73,7 +73,9 @@ export function AskToRestore({
   waiting,
   cancel,
   goOn,
-}: Pick<ReturnType<typeof useRestoring>, "asks" | "waiting" | "cancel" | "goOn">) {
+  ...insets
+}: Pick<ReturnType<typeof useRestoring>, "asks" | "waiting" | "cancel" | "goOn"> &
+  Pick<ComponentProps<typeof AskFirst>, "inset" | "wordsInset">) {
   return (
     <AskFirst
       label="Restore this Version?"
@@ -81,6 +83,7 @@ export function AskToRestore({
       waiting={waiting}
       cancel={cancel}
       change={goOn}
+      {...insets}
     >
       {asks.map(({ propertyId, property, type, ...fit }) => (
         <p key={propertyId}>

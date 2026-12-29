@@ -13,7 +13,7 @@ import {
   withGives,
 } from "@loom/databases";
 import { useMemo } from "react";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 import { useOtherDatabases } from "./database-query.ts";
 
@@ -58,7 +58,7 @@ export function SetupThen({
       <PropertiesThen now={then} before={earlier} />
       <ViewsThen setup={then.setup} before={earlier.setup} />
       <p className="text-muted-foreground">
-        A Version doesn't hold the rows. They are as they are today.
+        Rows aren't part of a Version. They stay as they are today.
       </p>
     </div>
   );
@@ -108,7 +108,7 @@ function Table({
 const typed = (property?: Property) => (property ? typeNames[property.type] : "");
 
 function PropertiesThen({ now, before }: { now: Then; before: Then }) {
-  const titleOf = useLinkNames();
+  const titleOf = usePageNames();
   const all = together(propertiesOf(now.setup), propertiesOf(before.setup));
   if (all.length === 0) return <p className="text-muted-foreground">It had no Properties yet.</p>;
   const held = (property: Property | undefined, { formulas }: Then) =>

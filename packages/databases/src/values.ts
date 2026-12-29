@@ -101,11 +101,13 @@ function readNumber(text: string, look?: NumberLook): number | undefined {
 /**
  * What of a value a Property of this type can hold, as Loom keeps it: null when
  * it is empty, as an unticked Checkbox and a text of spaces are, and undefined
- * when it doesn't fit.
+ * when it doesn't fit. Of the links a row holds already some may stay, though its
+ * Property takes only one by now: a row in the Trash doesn't keep it from that limit.
  */
 export function fittingValue(
   property: OfType,
   value: StoredValue | null,
+  held: StoredValue | null = null,
 ): StoredValue | null | undefined {
   if (value === null) return null;
   switch (property.type) {
@@ -131,7 +133,8 @@ export function fittingValue(
     }
     case "pages": {
       const ids = eachOnce(value);
-      return !ids || (property.single && ids.length > 1) ? undefined : listOrNull(ids);
+      const isLess = ids?.every((id) => listIn(held).includes(id));
+      return !ids || (property.single && ids.length > 1 && !isLess) ? undefined : listOrNull(ids);
     }
     case "formula":
       return undefined;
@@ -204,9 +207,14 @@ const styles: Record<NumberLook, Intl.NumberFormatOptions> = {
 function numberInWords(value: number, { look, decimals }: OfType, whole = false): string {
   const isMoney = look !== undefined && look !== "percent";
   const exactly = whole ? undefined : decimals;
+  // Every figure may be what was changed, also far behind the point.
+  if (exactly === undefined && !isMoney) {
+    const style = look ? styles[look] : {};
+    return value.toLocaleString("en-GB", { ...style, maximumSignificantDigits: 21 });
+  }
   return value.toLocaleString("en-GB", {
     ...(look ? styles[look] : {}),
-    minimumFractionDigits: exactly ?? (isMoney ? 2 : 0),
+    minimumFractionDigits: exactly ?? 2,
     maximumFractionDigits: exactly ?? 20,
   });
 }

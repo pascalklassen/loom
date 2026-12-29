@@ -15,7 +15,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 import { wireError } from "../domain-errors.ts";
 import type { GuardEnv } from "../guards.ts";
-import type { Attachments } from "./attachments.ts";
+import { CutOffError, type Attachments } from "./attachments.ts";
 
 /**
  * The response's own policy: opened on its own, it runs nothing, asks nobody for
@@ -55,7 +55,7 @@ async function serve(c: Context<GuardEnv>, attachments: Attachments) {
 }
 
 /** Its name for a file that is saved, whatever letters it has (RFC 6266). */
-function savedAs(name: string): string {
+export function savedAs(name: string): string {
   const escaped = encodeURIComponent(name).replace(
     /['()*]/g,
     (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,
@@ -85,9 +85,10 @@ async function take(c: Context<GuardEnv>, attachments: Attachments) {
   } catch (error) {
     // Nobody is there to hear of it. What came so far stays, and the next try goes on from it.
     if (c.req.raw.signal.aborted) return c.body(null, 400);
+    if (error instanceof CutOffError) return c.text(error.message, 408);
+    await readToEnd(chunks);
     const wire = wireError(error);
     if (!wire) throw error;
-    await readToEnd(chunks);
     return c.text(wire.message, wire.status as ContentfulStatusCode);
   }
 }

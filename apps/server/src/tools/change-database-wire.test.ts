@@ -384,6 +384,109 @@ test("Undo of a turn brings back values it deleted, with the rows that had them"
   expect(holds(punt)).toEqual({ Wood: "Ash", State: "To do" });
 });
 
+test("Undo gives a value back to rows that were away when it was deleted, and names the one filled in since", async () => {
+  const { projectId, chat, database, rows, values, holds, person, property, call } = await yard(
+    "Keel",
+    ["Skiff", "Punt", "Raft"].map((title) => ({ title, values: { Wood: "Oak", State: "Drying" } })),
+  );
+  const [skiff, punt, raft] = rows as [Page, Page, Page];
+  const { page } = loom.client;
+  await page.remove({ pageId: skiff.id });
+  for (const { id } of [punt, raft]) {
+    await page.move({ pageId: id, to: { in: { projectId, workspaceId: null, parentId: null } } });
+  }
+  const { turn } = await turnOf(chat, [
+    ...call({
+      change: [
+        { property: "Wood", choices: [{ choice: "Oak", delete: true }] },
+        { property: "State", choices: [{ choice: "Drying", delete: true }] },
+      ],
+    }),
+  ]);
+  await loom.client.trash.restore({ id: skiff.id });
+  for (const { id } of [punt, raft]) {
+    await page.move({
+      pageId: id,
+      to: { in: { projectId, workspaceId: null, parentId: database.id } },
+    });
+  }
+  await vi.waitFor(() => {
+    for (const row of rows) expect(holds(row)).toEqual({ State: "Sawing" });
+  });
+  await person(raft, "Wood", optionsOf(property("Wood")).find(({ name }) => name === "Ash")!.id);
+
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([{ what: "held", property: "Wood", row: "Raft" }]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak", "Ash"]));
+  expect(holds(skiff)).toEqual({ Wood: "Oak", State: "Drying" });
+  expect(holds(punt)).toEqual({ Wood: "Oak", State: "Drying" });
+  expect(holds(raft)).toEqual({ Wood: "Ash", State: "Drying" });
+
+  // Done again and undone once more, it is the same.
+  await undo(chat, turn, true);
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ State: "Sawing" }));
+  await undo(chat, turn);
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ Wood: "Oak", State: "Drying" }));
+  expect(holds(raft)).toEqual({ Wood: "Ash", State: "Drying" });
+});
+
+test("Undo of the Database alone leaves what Claude wrote in its rows, which have an Undo of their own", async () => {
+  const { chat, database, rows, holds, call } = await yard("Rudder", [
+    { title: "Skiff", values: { Wood: "Oak", Shop: "example.com" } },
+    { title: "Punt", values: { Wood: "Oak" } },
+  ]);
+  const [skiff, punt] = rows as [Page, Page];
+  const { turn } = await turnOf(
+    chat,
+    ["read", { page: skiff.id }],
+    [
+      "edit",
+      {
+        edits: [
+          {
+            page: skiff.id,
+            title: "Long skiff",
+            passages: [{ new: "Tar it twice." }],
+            values: { Shop: "example.com/tar" },
+          },
+        ],
+      },
+    ],
+    [...call({ change: [{ property: "Wood", choices: [{ choice: "Oak", delete: true }] }] })],
+  );
+  const titles = async () => rowsIn(await pages(), database).map(({ title }) => title);
+  const shown = (words: string, wood: object) =>
+    vi.waitFor(async () => {
+      expect(await titles()).toEqual([words, "Punt"]);
+      expect(holds(skiff)).toMatchObject(wood);
+    });
+
+  // Of Punt the turn changed nothing else, so it is undone with the Database.
+  const undone = await undo(chat, turn, false, [database.id]);
+  expect(undone.map(({ title, left }) => [title, left])).toEqual([
+    ["Boats", []],
+    ["Punt", []],
+  ]);
+  await shown("Long skiff", { Wood: "Oak", Shop: "https://example.com/tar" });
+  expect(holds(punt)).toMatchObject({ Wood: "Oak" });
+  expect((await did(chat, "read", { page: skiff.id })).text).toContain("Tar it twice.");
+
+  const [alone] = await undo(chat, turn, false, [skiff.id]);
+  expect(alone!.left).toEqual([]);
+  await shown("Skiff", { Wood: "Oak", Shop: "https://example.com/" });
+  expect((await did(chat, "read", { page: skiff.id })).text).not.toContain("Tar it twice.");
+
+  // Each is done again by itself too.
+  await undo(chat, turn, true, [skiff.id]);
+  await shown("Long skiff", { Wood: "Oak", Shop: "https://example.com/tar" });
+  await undo(chat, turn, true, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).not.toHaveProperty("Wood"));
+  expect(holds(punt)).not.toHaveProperty("Wood");
+  expect(await titles()).toEqual(["Long skiff", "Punt"]);
+  await undo(chat, turn);
+  await shown("Skiff", { Wood: "Oak", Shop: "https://example.com/" });
+});
+
 test("Undo leaves a new value that the person picked since, and names it", async () => {
   const { chat, rows, values, holds, person, property, call } = await yard("Oar", [
     { title: "Skiff" },
@@ -429,6 +532,57 @@ test("a new Status makes every row a Task, and Undo makes them rows again", asyn
   });
   await undo(chat, turn);
   await vi.waitFor(() => expect(window.names).toEqual([]));
+});
+
+/** A Database to which a turn has just added a Status, and what a row made in it takes. */
+async function withNewStatus(name: string) {
+  const { id: projectId } = await loom.client.project.add({ name });
+  const chat = await AgentChat.start(loom, projectId, "full-access");
+  const { pages: made } = await did(chat, "create", {
+    pages: [{ title: "Jobs", database: { properties: [] } }],
+  });
+  const jobs = made![0]!;
+  const { turn } = await turnOf(chat, [
+    "change_database",
+    { database: jobs.id, add: [{ name: "State", type: "status" }] },
+  ]);
+  const window = await DatabaseWindow.open(loom, jobs.id);
+  const state = window.setup!.properties[0]!;
+  const done = { [state.id]: state.options!.at(-1)!.id };
+  return {
+    projectId,
+    chat,
+    turn,
+    window,
+    done,
+    place: { projectId, workspaceId: null, parentId: jobs.id },
+  };
+}
+
+test("a new Status goes again while nobody picked one, whatever rows came meanwhile", async () => {
+  const { projectId, chat, turn, window, place } = await withNewStatus("Slip");
+  await loom.client.page.create({ ...place, title: "Paint" });
+  const sand = await writtenPage(loom, { projectId }, "Sand");
+  await loom.client.page.move({ pageId: sand.id, to: { in: place } });
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([]);
+  await vi.waitFor(() => expect(window.names).toEqual([]));
+});
+
+test("a new Status stays once someone picked one, in a row that was there or a new one", async () => {
+  const stays = async ({ chat, turn, window }: Awaited<ReturnType<typeof withNewStatus>>) => {
+    const [undone] = await undo(chat, turn);
+    expect(undone!.left).toEqual([{ what: "property", property: "State" }]);
+    expect(window.names).toEqual(["State"]);
+  };
+  const { page, database } = loom.client;
+  const there = await withNewStatus("Ramp");
+  const paint = await page.create({ ...there.place, title: "Paint" });
+  await database.setValues({ rows: [{ page: paint.id, values: there.done }] });
+  await stays(there);
+  const fresh = await withNewStatus("Rail");
+  await page.create({ ...fresh.place, title: "Oil", values: fresh.done });
+  await stays(fresh);
 });
 
 test("Undo brings a limit back with the links that fit it, and no link that a newer one rules out", async () => {
@@ -490,6 +644,55 @@ test("Redo of a new value alone gives it to the rows again that its Undo took it
   await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak", "Ash"]));
   await undo(chat, turn, true);
   await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Wood: "Teak" }));
+});
+
+test("Undo says so when something comes back by another name, as its own is taken meanwhile", async () => {
+  const { chat, database, rows, values, holds, window, property, call } = await yard("Tiller", [
+    { title: "Skiff", values: { Wood: "Oak" } },
+  ]);
+  await did(chat, ...call({ views: [{ name: "All boats" }] }));
+  const { turn } = await turnOf(chat, [
+    ...call({
+      change: [{ property: "Wood", choices: [{ choice: "Oak", delete: true }] }],
+      views: [{ view: "All boats", delete: true }],
+    }),
+  ]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Ash"]));
+  await loom.client.database.addOption({
+    databaseId: database.id,
+    propertyId: property("Wood").id,
+    name: "Oak",
+  });
+  await loom.client.database.addView({ databaseId: database.id, name: "All boats" });
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([
+    { what: "renamed", name: "Oak", now: "Oak 2", property: "Wood" },
+    { what: "renamed", name: "All boats", now: "All boats 2" },
+  ]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak 2", "Ash", "Oak"]));
+  expect(window.setup!.views.map(({ name }) => name)).toContain("All boats 2");
+  expect(holds(rows[0]!)).toMatchObject({ Wood: "Oak 2" });
+});
+
+test("a value whose name the turn itself gave to another comes back by its own", async () => {
+  const { chat, values, call } = await yard("Cleat");
+  const { turn } = await turnOf(chat, [
+    ...call({
+      change: [
+        {
+          property: "Wood",
+          choices: [
+            { choice: "Oak", delete: true },
+            { choice: "Ash", name: "Oak" },
+          ],
+        },
+      ],
+    }),
+  ]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak"]));
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak", "Ash"]));
 });
 
 test("Undo puts names back that were handed on from one Property to another", async () => {
@@ -577,6 +780,58 @@ test("another type is told what it would empty first, and all of it is undone wi
   await vi.waitFor(() => expect(window.holds(skiff)).toMatchObject({ Length: 13 }));
   expect(property("Length")).toMatchObject({ type: "number", decimals: 1 });
   expect(await trashedOf(database)).toEqual(["Length (Text): 3"]);
+});
+
+test("Undo of the Database alone gives rows back what another type took, also where Claude wrote or that were away", async () => {
+  const { projectId, chat, database, rows, holds, person, property, call } = await yard(
+    "Sheer",
+    ["Skiff", "Punt", "Raft", "Dory"].map((title) => ({ title })),
+  );
+  const [skiff, punt, raft, dory] = rows as [Page, Page, Page, Page];
+  await did(chat, ...call({ add: [{ name: "Length", type: "text" }] }));
+  await did(chat, "edit", {
+    edits: rows.map(({ id: page }) => ({ page, values: { Length: "about 300" } })),
+  });
+  const { page } = loom.client;
+  await page.remove({ pageId: raft.id });
+  const { turn } = await turnOf(
+    chat,
+    ["read", { page: skiff.id }],
+    [...call({ change: [{ property: "Length", type: "number", emptying: 3 }] })],
+    ["edit", { edits: [{ page: skiff.id, title: "Long skiff" }] }],
+  );
+  await loom.client.trash.restore({ id: raft.id });
+  await vi.waitFor(() => {
+    for (const row of rows) expect(holds(row)).not.toHaveProperty("Length");
+  });
+  await person(dory, "Length", 4);
+  // One that is away again when it is undone gets it as it comes back.
+  await page.move({
+    pageId: punt.id,
+    to: { in: { projectId, workspaceId: null, parentId: null } },
+  });
+
+  const undone = await undo(chat, turn, false, [database.id]);
+  expect(undone.map(({ title, left }) => [title, left])).toEqual([
+    ["Boats", []],
+    ["Dory", [{ what: "value", property: "Length" }]],
+  ]);
+  await vi.waitFor(() => expect(property("Length").type).toBe("text"));
+  expect(holds(skiff)).toMatchObject({ Length: "about 300" });
+  expect(holds(raft)).toMatchObject({ Length: "about 300" });
+  expect(holds(dory)).toMatchObject({ Length: "4" });
+  await page.move({
+    pageId: punt.id,
+    to: { in: { projectId, workspaceId: null, parentId: database.id } },
+  });
+  await vi.waitFor(() => expect(holds(punt)).toMatchObject({ Length: "about 300" }));
+
+  await undo(chat, turn, true, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).not.toHaveProperty("Length"));
+  expect(holds(dory)).toMatchObject({ Length: 4 });
+  await undo(chat, turn, false, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Length: "about 300" }));
+  expect(holds(raft)).toMatchObject({ Length: "about 300" });
 });
 
 test("Claude deletes a Property into the Trash, and Undo of the turn brings it back", async () => {

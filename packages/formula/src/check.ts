@@ -380,10 +380,11 @@ function onwards(work: Work, from: Value, { run, several }: Way): Value {
       continue;
     }
     const value = run(work, page as string);
+    // Counted before it is copied: one that was known already took nothing to get.
+    work.spend(Array.isArray(value) ? value.length + 1 : 2);
     if (Array.isArray(value)) for (const one of value as One[]) found.push(one);
     else if (!several || value !== null) found.push(value as One);
   }
-  work.spend(found.length + from.length);
   return found;
 }
 

@@ -579,7 +579,9 @@ const all: LoomFunction[] = [
       kind: { of: "checkbox" },
       run: (work, page) => {
         const value = part!.run(work, page);
-        return Array.isArray(value) ? value.every((one) => one === null) : value === null;
+        if (!Array.isArray(value)) return value === null;
+        work.spend(value.length);
+        return value.every((one) => one === null);
       },
     }),
   },
@@ -605,9 +607,10 @@ const all: LoomFunction[] = [
         run: (work, page): Value => {
           const found = value.run(work, page);
           if (found instanceof Failed) return instead.run(work, page);
-          if (!Array.isArray(found) || !found.some((one) => one instanceof Failed)) return found;
-          const other = instead.run(work, page) as One;
+          if (!Array.isArray(found)) return found;
           work.spend(found.length);
+          if (!found.some((one) => one instanceof Failed)) return found;
+          const other = instead.run(work, page) as One;
           return found.map((one) => (one instanceof Failed ? other : one));
         },
       };

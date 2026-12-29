@@ -2,6 +2,7 @@
 
 import {
   counted,
+  linkAddressOf,
   pageAddressOf,
   pageTitle,
   rowsIn,
@@ -10,13 +11,14 @@ import {
   type RowValues,
 } from "@loom/contract";
 import { propertiesOf, type WorkedOut } from "@loom/databases";
+import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { inParts, partLength } from "../text-parts.ts";
-import { asContent, titleIn, titleLine } from "./content.ts";
+import { asContent, titleIn } from "./content.ts";
 import { readAttachment } from "./read-attachment.ts";
 import {
   knownValues,
@@ -42,26 +44,26 @@ export function readTool(
     description:
       "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
-    run: ({ page: address, attachment, part = 1 }) => {
+    run: async ({ page: address, attachment, part = 1 }) => {
       if (address === undefined) {
         if (attachment === undefined) {
           throw new ToolRefusal("Name the Page to read, by its address: /pages/<id>.");
         }
         return readAttachment(tools, { of: tools.message, attachment, part });
       }
+      const asked = sight.page(address);
+      const before = textOf(pages, asked.id);
+      if (attachment !== undefined) {
+        return readAttachment(tools, { of: { page: asked, doc: before }, attachment, part });
+      }
+      const files = await sight.filesNow(fileLinksIn(before));
+      // From here on it is as it stands at this moment.
       const page = sight.page(address);
       const seen = sight.pages();
       const sees = sight.seeing();
       const setup = databases.setup(page.id);
       const around = setupAround(databases, page);
       const doc = textOf(pages, page.id);
-      if (attachment !== undefined)
-        return readAttachment(tools, { of: { page, doc }, attachment, part });
-      const linked = sight.linked();
-      const nameOf = (id: string) => {
-        const to = linked.get(id);
-        return to ? titleLine(to) : "Deleted Page";
-      };
       const linkOf = linksSeen(sight);
       const rows = setup ? rowsIn(seen, page) : [];
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
@@ -71,7 +73,7 @@ export function readTool(
             about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}`,
             linkOf,
           })
-        : { parts: inParts(pageMarkdown(doc, nameOf)), shown: [] };
+        : { parts: inParts(pageMarkdown(doc, sight.linkWords(files))), shown: [] };
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(
@@ -110,12 +112,19 @@ export function readTool(
           ? [valuesAsList(databases.workedOut(page.parentId!, { sees })!, page.id, linkOf)]
           : []),
       ].join("\n\n");
+      const workspaces = sight.workspacesBehind(
+        linksIn(doc).filter((to) => text.includes(`](${linkAddressOf(to)})`)),
+      );
+      const behind =
+        workspaces.length > 0
+          ? `\nWorkspaces it links to, and how they are now:\n${asContent(workspaces.join("\n"))}`
+          : "";
       const more =
         part < parts.length
           ? `\n${setup ? "The table" : "The text"} goes on: call read again with part: ${part + 1}.`
           : "";
       return {
-        text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${more}`,
+        text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${behind}${more}`,
         pages: [{ id: page.id, title: pageTitle(page), ...rowOf(seen, page) }],
       };
     },

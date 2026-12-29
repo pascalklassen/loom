@@ -2,9 +2,11 @@
 // its looks (pasted-html.ts); what is copied reads well in a program that takes
 // only text.
 
-import { webAddress } from "@loom/pages";
-import { Extension } from "@tiptap/core";
-import type { Fragment, Node, Slice } from "@tiptap/pm/model";
+import { linkAddressOf } from "@loom/contract";
+import { linkTargetOf, loomAddressed, webAddress } from "@loom/pages";
+import { createNodeFromContent, Extension } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
+import type { Fragment, Node, Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { isInTable } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
@@ -38,7 +40,7 @@ function copiedCode(data: DataTransfer): string | null {
   }
 }
 
-/** The address of a website or a Page, if the text is one and nothing else. */
+/** The address of a website or of something in Loom, if the text is one and nothing else. */
 const addressIn = (text: string): string | null =>
   /^\s*https?:\/\/\S+\s*$/i.test(text) ? webAddress(text.trim()) : null;
 
@@ -54,6 +56,18 @@ function shapeOf(data: DataTransfer): string | null {
   const address = addressIn(text);
   if (address !== null) return addressHtml(address);
   return isMarkdown(text) ? markdownHtml(text) : null;
+}
+
+/** The link to `address` in what is copied, if it is to lines of a file: it holds what they said. */
+function linesLinkIn(html: string, address: string, schema: Schema): Node | null {
+  const to = loomAddressed(address);
+  if (!html || to?.kind !== "file") return null;
+  let found: Node | null = null;
+  createNodeFromContent(html, schema).descendants((node) => {
+    const target = node.type.name === "fileLink" ? linkTargetOf(node) : null;
+    if (target && linkAddressOf(target) === linkAddressOf(to)) found ??= node;
+  });
+  return found;
 }
 
 /**
@@ -91,7 +105,10 @@ function paste(
   const words = wordsAlone ? null : selectedWords(state);
   const address = words && addressIn(data.getData("text/plain"));
   if (words && address !== null) {
-    linkWords(view, words, address, around);
+    const link = linesLinkIn(cleaned(copied, around.has), address, state.schema);
+    if (link && around.has(linkTargetOf(link)!)) {
+      view.dispatch(closeHistory(state.tr.replaceWith(words.from, words.to, link)));
+    } else linkWords(view, words, address, around);
     return;
   }
   const isCode = state.selection.$from.parent.type.spec.code;
@@ -99,7 +116,7 @@ function paste(
   if (html === null) {
     view.pasteText(data.getData("text/plain") || wordsOf(data.getData("text/html")), event);
   } else if (takesOnlyLines(state) && !(isInTable(state) && isTable(html))) {
-    view.pasteHTML(cleanedToLines(html, around.isPage), event);
+    view.pasteHTML(cleanedToLines(html, around.has), event);
   } else {
     const before = state.doc;
     const pictures = pasteHtml(view, html, event);
@@ -207,7 +224,7 @@ export const Clipboard = Extension.create<{ around: PagesAround }>({
             },
           },
           // What is dropped goes through here too.
-          transformPastedHTML: (html) => cleaned(html, around.isPage, pictures),
+          transformPastedHTML: (html) => cleaned(html, around.has, pictures),
           clipboardTextSerializer: textOf,
         },
       }),

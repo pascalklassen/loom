@@ -227,11 +227,12 @@ export function attachmentOf(node: PageNode): FileAttrs | null {
     : null;
 }
 
-/** "340 KB", "1.2 MB". */
+/** "340 KB", "1.2 MB", "3.4 GB". */
 export function sizeInWords(bytes: number): string {
   const kilo = 1024;
   if (bytes < kilo * kilo) return `${Math.max(bytes === 0 ? 0 : 1, Math.round(bytes / kilo))} KB`;
-  return `${(bytes / kilo / kilo).toFixed(1)} MB`;
+  const mega = bytes / kilo / kilo;
+  return mega < kilo ? `${mega.toFixed(1)} MB` : `${(mega / kilo).toFixed(1)} GB`;
 }
 
 /** What Search finds a block by: its name, and a picture's caption, each in a line. */

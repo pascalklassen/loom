@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import {
   counted,
   databaseOf,
+  deletedName,
   pageIdFrom,
   pageTitle,
   statusParts,
@@ -44,7 +45,7 @@ import {
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
-import { asContent, linkTo } from "./content.ts";
+import { asContent, linkToPage } from "./content.ts";
 import { formulaGiven, formulaTold, type FormulaHome } from "./formula-lines.ts";
 import type { KnownValues } from "./known-pages.ts";
 import type { Sight } from "./sight.ts";
@@ -91,7 +92,7 @@ function valueGiven(
       const linked = pageIdFrom(String(address));
       return linked !== null && has.includes(linked) ? linked : sight.page(String(address)).id;
     });
-    const links = fittingValue(property, ids);
+    const links = fittingValue(property, ids, held[id] ?? null);
     if (links !== undefined) return links;
     throw new ToolRefusal(`This Property links to one Page at most:\n${asContent(name)}`);
   }
@@ -169,11 +170,19 @@ export function rowsWhere(
     const asked = { ...property, type };
     const read = (given: GivenValue | undefined) =>
       given === undefined ? undefined : valueGiven(asked, given, reading);
+    const bound = (given: GivenValue | undefined) => {
+      const value = read(given);
+      if (value !== null) return value;
+      // It would leave no row out, and so answer with rows nobody asked for.
+      throw new ToolRefusal(
+        "`from` and `to` need a Number or a day. Leave one out, or ask for the empty ones with `is` and null.",
+      );
+    };
     const condition: Condition = {
       is: read(is),
       not: read(not),
-      from: read(from) ?? undefined,
-      to: read(to) ?? undefined,
+      from: bound(from),
+      to: bound(to),
     };
     return { id: property.id, condition };
   });
@@ -328,7 +337,7 @@ export function propertiesForAgent(
     if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
     if (linksTo !== undefined) {
       const home = seen.find((page) => page.id === linksTo);
-      about.push(`only from ${home ? linkTo(home) : "a Database this chat doesn't see"}`);
+      about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
     }
     if (single) about.push("one at most");
     if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
@@ -349,7 +358,7 @@ export function linksSeen(sight: Sight): LinkOf {
   ]);
   return (id) => {
     const page = linked.get(id);
-    return page ? linkTo(page) : "Deleted Page";
+    return page ? linkToPage(page) : deletedName.page;
   };
 }
 
@@ -425,7 +434,10 @@ export function rowsAsTable(
       line(["Title", ...properties].map(() => "---")),
     ].join("\n"),
     lines: rows.map((row) =>
-      line([linkTo(row), ...properties.map((property) => inList(told, property, row.id, linkOf))]),
+      line([
+        linkToPage(row),
+        ...properties.map((property) => inList(told, property, row.id, linkOf)),
+      ]),
     ),
   };
 }

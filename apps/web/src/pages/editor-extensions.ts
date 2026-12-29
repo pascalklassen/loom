@@ -2,7 +2,7 @@
 // (`pageBlocks` in @loom/pages): how it draws some of them, and what helps the
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
-import { pageBlocks, pageCollab } from "@loom/pages";
+import { linkAttributes, linkBlocks, linkTargetOf, pageBlocks, pageCollab } from "@loom/pages";
 import {
   Extension,
   type AnyExtension,
@@ -25,8 +25,9 @@ import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { fetchingPictures } from "./fetching-pictures.ts";
+import { linesSaid } from "./lines-said.ts";
 import { LinkEditing } from "./link-editing.ts";
-import { pageAddress, type PagesAround } from "./linked-pages.ts";
+import type { PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
 import { StillUnderPointer } from "./still-under-pointer.ts";
@@ -81,9 +82,16 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
 };
 
-/** What a link to a Page is drawn as, and what it says where only words count. */
+const linkNames = new Set(linkBlocks.map(({ name }) => name));
+
+/** What the lines said that a link leads to, where it keeps that. */
+const wordsIn = (node: PageNode) => node.attrs["words"] as string | null | undefined;
+
+type AroundLinks = Pick<PagesAround, "nameOf" | "addressOf">;
+
+/** What a link to something in Loom is drawn as, and what it says where only words count. */
 const namedLink =
-  (nameOf: PagesAround["nameOf"]) =>
+  ({ nameOf, addressOf }: AroundLinks) =>
   (link: AnyExtension): AnyExtension =>
     (link as Node).extend({
       addNodeView: () =>
@@ -94,19 +102,21 @@ const namedLink =
         }),
       extendNodeSchema: ({ name }) =>
         name === link.name
-          ? { leafText: (node: PageNode) => nameOf(node.attrs["id"] as string) }
+          ? { leafText: (node: PageNode) => nameOf(linkTargetOf(node)!, wordsIn(node)) }
           : {},
-      // Copied, it leads to the Page from other programs too.
+      // Copied, it leads there from other programs too.
       renderHTML: ({ node }) => {
-        const id = node.attrs["id"] as string;
-        return ["a", { "data-page": id, href: pageAddress({ id }) }, nameOf(id)];
+        const to = linkTargetOf(node)!;
+        const words = wordsIn(node);
+        const held = linkAttributes(to, words);
+        return ["a", { ...held, href: addressOf(to, words) }, nameOf(to, words)];
       },
     });
 
 /** The kinds of block as the editor draws them, and nothing that helps to write. */
-export const drawnBlocks = ({ nameOf }: Pick<PagesAround, "nameOf">): Extensions => [
+export const drawnBlocks = (around: AroundLinks): Extensions => [
   ...pageBlocks.map((block) =>
-    block.name === "pageLink" ? namedLink(nameOf)(block) : (drawn[block.name]?.(block) ?? block),
+    linkNames.has(block.name) ? namedLink(around)(block) : (drawn[block.name]?.(block) ?? block),
   ),
   CodeColours,
 ];
@@ -115,7 +125,11 @@ export const drawnBlocks = ({ nameOf }: Pick<PagesAround, "nameOf">): Extensions
 export function editorExtensions(
   version: number,
   client: string,
-  { around, attachments }: { around: PagesAround; attachments: AttachmentServer },
+  {
+    pageId,
+    around,
+    attachments,
+  }: { pageId: string; around: PagesAround; attachments: AttachmentServer },
 ): Extensions {
   return [
     ...drawnBlocks(around),
@@ -126,7 +140,7 @@ export function editorExtensions(
     LinkEditing.configure({ around }),
     PhonePanel,
     Clipboard.configure({ around }),
-    addingFiles(attachments),
+    addingFiles(attachments, pageId),
     fetchingPictures(attachments),
     CodeEditing,
     TableEditing,
@@ -136,7 +150,11 @@ export function editorExtensions(
     }),
     Extension.create({
       name: "sync",
-      addProseMirrorPlugins: () => [pageCollab(version, client), arrivedTint()],
+      addProseMirrorPlugins: () => [
+        pageCollab(version, client),
+        arrivedTint(),
+        linesSaid(around.wordsOf),
+      ],
     }),
   ];
 }

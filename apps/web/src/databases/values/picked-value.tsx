@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Settings2 } from "lucide-react";
 import { Fragment, useState } from "react";
 import { flushSync } from "react-dom";
+import { valueNow } from "../database-query.ts";
 import { addOption } from "../property-changes.ts";
 import { goToValue } from "./from-value-to-value.ts";
 import { OptionTag } from "./option-tag.tsx";
@@ -91,6 +92,18 @@ function Options({
     keep(id);
     close();
   };
+  const make = async (name: string) => {
+    const which = { databaseId: row.parentId!, property };
+    if (!isTags) {
+      void addOption(queryClient, which, { name, row: row.id });
+      return close();
+    }
+    const made = await addOption(queryClient, which, { name });
+    // Others may have been picked meanwhile.
+    if (made) {
+      keepTags([...new Set([...listIn(valueNow(queryClient, row, property)), made.id])]);
+    }
+  };
   const linesFor = (words: string): PickLine[] => {
     const options: PickLine[] = optionsOf(property)
       .filter(({ name }) => fold(name).includes(fold(words)))
@@ -117,7 +130,7 @@ function Options({
         return [{ id: "nothing", disabled: true, show: none, run: () => {} }, setup];
       }
       if (property.type === "status" || optionNamed(property, words)) return options;
-      const make: PickLine = {
+      const making: PickLine = {
         id: "make",
         show: (
           <>
@@ -125,13 +138,9 @@ function Options({
             <span className="truncate">Make “{words}”</span>
           </>
         ),
-        run: () => {
-          const which = { databaseId: row.parentId!, property };
-          void addOption(queryClient, which, { name: words, row: row.id });
-          if (!isTags) close();
-        },
+        run: () => void make(words),
       };
-      return [...options, make];
+      return [...options, making];
     }
     const none: PickLine = {
       id: "none",

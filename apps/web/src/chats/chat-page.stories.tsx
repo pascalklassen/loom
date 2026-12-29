@@ -725,6 +725,23 @@ export const ReadingPages = meta.story({
   },
 });
 
+/** So are a file, a chat and a Workspace: each has its sign, and leads there. */
+export const AnAnswerThatLinksWork = meta.story({
+  args: { chatId: states.linkedWork.session.id },
+  play: async ({ canvas }) => {
+    const answer = within((await canvas.findByText(/has why\.$/)).closest("p")!);
+    const leads = (name: string, to: string) =>
+      expect(answer.getByRole("link", { name })).toHaveAttribute("href", to);
+    await leads(
+      "count-lines.ts",
+      "/projects/loom/code?tab=file%3Asrc%2Fcount-lines.ts&lines=L4-L8",
+    );
+    const workspace = `/projects/loom/workspaces/${sampleWorkspace.id}`;
+    await leads("The chat", `${workspace}/chats/${olderChat.id}`);
+    await leads("the Workspace", workspace);
+  },
+});
+
 const looked = async (canvas: Canvas) => {
   const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
   const links = await transcript.findAllByRole("link", { name: "The quay wall" });
@@ -769,12 +786,12 @@ export const AnAnswerThatLinksPages = meta.story({
       `/pages/${pageIds.plan}`,
     );
     await expect(answer.getByRole("link", { name: /Landing$/ })).toHaveTextContent("⚓Landing");
-    // It opens in Loom; what is on the web opens as before.
+    // It opens in Loom; what is on the web opens beside it. The desktop app drops a link
+    // that would take Loom's own window there.
     await expect(answer.getByRole("link", { name: /Landing$/ })).not.toHaveAttribute("target");
-    await expect(answer.getByRole("link", { name: "tide tables" })).toHaveAttribute(
-      "href",
-      "https://example.com/tides",
-    );
+    const tides = answer.getByRole("link", { name: "tide tables" });
+    await expect(tides).toHaveAttribute("href", "https://example.com/tides");
+    await expect(tides).toHaveAttribute("target", "_blank");
   },
 });
 
@@ -1167,6 +1184,43 @@ export const SettingUpADatabase = meta.story({
     await expect(
       within(summary).getByRole("button", { name: "Undo in Jobs in the garden" }),
     ).toBeVisible();
+  },
+});
+
+const settingUp = rowsBy.settingUp.session;
+/**
+ * Undone: rows that were filled in since are named with the Database, a few of them, and
+ * so is a value that is back under another name.
+ */
+export const UndoneInADatabase = meta.story({
+  args: { chatId: settingUp.id },
+  beforeEach: [
+    ...withRows(tenRows).beforeEach,
+    seeded((queryClient) =>
+      queryClient.setMutationDefaults(orpc.session.undoTurn.mutationKey(), {
+        mutationFn: async ({ turn, again }: UndoAsked) => {
+          const left: UndonePage["left"] = tenRows
+            .slice(0, 5)
+            .map(({ page }) => ({ what: "held", property: "Size", row: page.title }));
+          left.push({ what: "renamed", name: "Small", now: "Small 2", property: "Size" });
+          const { id, title } = databasePage;
+          const pages = [{ id, title, undone: !again, left }];
+          tell(settingUp, { type: "turn-undone", turn, pages });
+          return { pages };
+        },
+      }),
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: "Undo Page changes" }));
+    await waitFor(() =>
+      expect(within(summary).getByRole("status")).toHaveTextContent(
+        "Jobs in the garden: Size of Prune the apple trees, Size of Mend the fence, " +
+          "Size of Order seed potatoes, Size of 2 more rows and " +
+          "the name Small in Size (it is back as Small 2)",
+      ),
+    );
   },
 });
 

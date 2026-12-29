@@ -30,7 +30,9 @@ export type DatabaseMode =
   /** Written by a newer build whose write floor this build meets. */
   | "newer-writable"
   /** Written by a newer build this build must not write to. */
-  | "newer-read-only";
+  | "newer-read-only"
+  /** What it held at one moment, on a connection of its own (`Database.asOfNow`). */
+  | "as-of-then";
 
 export class ReadOnlyDatabaseError extends Error {
   constructor(path: string) {
@@ -83,7 +85,7 @@ export class Database {
   }
 
   get readOnly(): boolean {
-    return this.mode === "newer-read-only";
+    return this.mode === "newer-read-only" || this.mode === "as-of-then";
   }
 
   /** How often this process wrote, so a copy can tell whether it is still current. */
@@ -97,6 +99,25 @@ export class Database {
    */
   async copyTo(path: string): Promise<void> {
     await backup(this.#db, path);
+  }
+
+  /**
+   * The database as it is at this moment, to read from for as long as it stays open,
+   * whatever is written meanwhile. Whoever asks closes it: until then the `-wal` file
+   * only grows.
+   */
+  asOfNow(): Database {
+    const db = new DatabaseSync(this.path, { readOnly: true });
+    try {
+      applyConnectionPragmas(db);
+      db.exec("BEGIN");
+      // A transaction sees what was there at its first read.
+      db.prepare("SELECT count(*) FROM sqlite_master").get();
+      return new Database(this.path, db, "as-of-then", this.fileVersion);
+    } catch (error) {
+      db.close();
+      throw error;
+    }
   }
 
   all<T>(sql: string, ...params: SQLInputValue[]): T[] {

@@ -323,6 +323,31 @@ test("a Pages Property is limited once every link that is there fits", async () 
   await fill(hull, [note.id, keel.id]);
 });
 
+test("a row that comes back with more links than its Property takes by now can let go of them one by one", async () => {
+  const { client } = loom;
+  const { rows, of, fill, window } = await databaseWith("Spec", "pages", ["Hull"]);
+  const [hull] = rows as [Page];
+  const [a, b, c, d] = [
+    await writtenPage(loom, { projectId }, "Keel"),
+    await writtenPage(loom, { projectId }, "Sail"),
+    await writtenPage(loom, { projectId }, "Tar"),
+    await writtenPage(loom, { projectId }, "Rope"),
+  ];
+  await fill(hull, [a.id, b.id, c.id]);
+  await client.page.remove({ pageId: hull.id });
+  await client.database.changeProperty({ ...of, single: true });
+  await client.trash.restore({ id: hull.id });
+  const links = (...these: Page[]) =>
+    vi.waitFor(() => expect(window.holds(hull)["Spec"]).toEqual(these.map(({ id }) => id)));
+  await links(a, b, c);
+  await expect(fill(hull, [a.id, b.id, d.id])).rejects.toThrow("one Page at most");
+  await fill(hull, [a.id, c.id]);
+  await links(a, c);
+  await expect(fill(hull, [a.id, b.id])).rejects.toThrow("one Page at most");
+  await fill(hull, [d.id]);
+  await links(d);
+});
+
 test("a renamed value is found by its new name", async () => {
   const { client } = loom;
   const { rows, of, add, idOf, names } = await databaseWith("Shelf", "choice", ["Hull"]);

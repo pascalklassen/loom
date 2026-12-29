@@ -394,7 +394,7 @@ export function workOut(source: Source): (formula: Formula, page: string) => Giv
   return (formula, page) => {
     const part = partsOf.get(formula);
     if (!part) throw new TypeError("This Formula was not read by formulasOf()");
-    return shownValue(work.formula(part.run, page), formula.kind);
+    return shownValue(work.whole(part.run, page), formula.kind);
   };
 }
 

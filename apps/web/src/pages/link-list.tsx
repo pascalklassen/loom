@@ -1,16 +1,18 @@
-// The list of Pages that "@" opens under the caret (link-editing.ts): those with the
-// typed words in their name, and last a new one inside this Page.
+// The list that "@" opens under the caret (link-editing.ts): the Pages with the typed
+// words in their name, a few Workspaces, chats and files with them, and last a new Page
+// inside this one.
 
-import { pageTitle } from "@loom/contract";
+import { allProjects, nameOfFile, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
 import { Withheld } from "@loom/ui/components/withheld";
-import { useQuery } from "@tanstack/react-query";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Plus } from "lucide-react";
 import type { RefObject } from "react";
-import { useProjects } from "../projects/projects-query.ts";
-import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { FolderPath } from "../files/folder-path.tsx";
+import { checkoutOf, useFileTree } from "../files/files-query.ts";
+import { workspaceStateLabel } from "../workspaces/workspace-summary.ts";
 import { CaretList, FootList, type ListToPick } from "./caret-list.tsx";
-import { linkChoices, type PagesAround } from "./linked-pages.ts";
+import { checkoutOfPage, useLinkable } from "./linked.ts";
+import { linkChoices, type LinkChoice, type PagesAround } from "./linked-pages.ts";
 import {
   leaveLinkList,
   linkingIn,
@@ -19,8 +21,7 @@ import {
   pickLink,
   pointAtLink,
 } from "./link-editing.ts";
-import { PageIcon } from "./page-icon.tsx";
-import { usePages } from "./pages-query.ts";
+import { LinkSign } from "./page-link-view.tsx";
 
 export function LinkList({
   editor,
@@ -39,33 +40,25 @@ export function LinkList({
   atFoot: boolean;
 }) {
   const linking = useEditorState({ editor, selector: (now) => linkingIn(now.editor.state) });
-  const pages = usePages() ?? [];
-  const workspaces = useQuery(workspacesQuery).data ?? [];
-  const projects = useProjects() ?? [];
+  const linkable = useLinkable();
+  const place = linking && checkoutOfPage(pageId, linkable);
+  const files = useFileTree(place && checkoutOf(place)).data;
   if (!linking) return null;
-  const choices = linkChoices({ pages, workspaces }, pageId, linking.words);
-  const here = pages.find(({ id }) => id === pageId)?.projectId;
+  const choices = linkChoices(linkable, files?.paths, pageId, linking.words);
+  const here = linkable.pages?.find(({ id }) => id === pageId)?.projectId;
+  /** Of another Project it says which, or that it is across all of them. */
+  const projectOf = ({ projectId }: InProject) => {
+    if (projectId === null) return allProjects;
+    if (projectId === here) return undefined;
+    return linkable.projects?.find(({ id }) => id === projectId)?.name;
+  };
   const list: ListToPick = {
     at: Math.min(linking.at, choices.length - 1),
     id: linkListId,
-    label: "Link a Page",
+    label: "Link to",
     options: choices.map((choice) => {
       const id = linkOptionId(choice);
-      if (choice.kind === "page") {
-        const { page } = choice;
-        const project = projects.find((each) => each.id === page.projectId);
-        return {
-          id,
-          content: (
-            <>
-              <PageIcon icon={page.icon} />
-              <span className="min-w-0 flex-1 truncate">{pageTitle(page)}</span>
-              {/* Of another Project it says which. */}
-              {project && project.id !== here && <Aside>{project.name}</Aside>}
-            </>
-          ),
-        };
-      }
+      if (choice.kind !== "new") return { id, content: <Existing {...choice} in={projectOf} /> };
       const { title, withheld } = choice;
       const name = title ? `New Page “${title}”` : "New Page";
       return {
@@ -95,6 +88,61 @@ export function LinkList({
   ) : (
     <CaretList {...list} editor={editor} frame={frame} from={linking.from} />
   );
+}
+
+type InProject = { projectId: string | null };
+
+/** What is there already: its sign, its name, and at the end what tells it from others. */
+function Existing({
+  in: projectOf,
+  ...choice
+}: Exclude<LinkChoice, { kind: "new" }> & {
+  in: (thing: InProject) => string | undefined;
+}) {
+  const row = (name: string, aside: string | undefined, sign?: Pick<Page, "icon" | "database">) => (
+    <>
+      <LinkSign kind={choice.kind} {...sign} />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {aside && <Aside>{aside}</Aside>}
+    </>
+  );
+  switch (choice.kind) {
+    case "page":
+      return row(pageTitle(choice.page), projectOf(choice.page), choice.page);
+    case "workspace": {
+      const { workspace } = choice;
+      const { ended } = workspaceStateFacts[workspace.state];
+      const project = projectOf(workspace);
+      const state = ended ? workspaceStateLabel(workspace) : undefined;
+      if (!project || !state) return row(workspace.title, project ?? state);
+      return (
+        <>
+          <LinkSign kind="workspace" />
+          <span className="min-w-0 flex-1 truncate">{workspace.title}</span>
+          {/* How it ended stays whole beside a long Project's name. */}
+          <span className="flex max-w-32 shrink-0 text-2xs whitespace-pre text-muted-foreground">
+            <span className="truncate">{project}</span>
+            <span className="shrink-0"> · {state}</span>
+          </span>
+        </>
+      );
+    }
+    case "chat":
+      return row(choice.chat.title, projectOf(choice.chat));
+    case "file": {
+      const { path } = choice;
+      return (
+        <>
+          <LinkSign kind="file" />
+          <span className="min-w-0 shrink truncate">{nameOfFile(path)}</span>
+          <FolderPath
+            path={path.slice(0, Math.max(path.lastIndexOf("/"), 0))}
+            className="ml-auto max-w-28 min-w-0 text-2xs"
+          />
+        </>
+      );
+    }
+  }
 }
 
 function Aside({ children }: { children: string }) {

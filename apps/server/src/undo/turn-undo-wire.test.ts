@@ -21,7 +21,7 @@ import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { PageWindow } from "../testing/page-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { lineOf, linkTo, styled, writtenPage } from "../testing/written-page.ts";
+import { lineOf, linkOf, linkTo, styled, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
@@ -137,6 +137,39 @@ test("links to Pages go back too, and are named in what is left", async () => {
   expect(undone!.left).toEqual([{ what: "text", words: "Then Tar and on the boat." }]);
   await says(window, "Oil  first.\nThen  and  on the boat.");
   expect((await pageOf(page.id))!.linksTo.toSorted()).toEqual([winch.id, tar.id].toSorted());
+});
+
+test("a link to a Workspace, a chat or a file goes and comes back as it was", async () => {
+  const { projectId, chat } = await chatIn("Rigging");
+  const file = { kind: "file", projectId, path: "src/mast.ts" } as const;
+  const [toChat, toLines] = [
+    linkOf({ kind: "chat", id: chat.id }),
+    linkOf({ ...file, lines: { from: 4, to: 9 } }),
+  ];
+  // What the lines said is kept with the link, and Claude's Markdown has none of it.
+  toLines.attrs = { ...toLines.attrs, words: "raise(mast)" };
+  const page = await writtenPage(loom, { projectId }, "Sails", [
+    lineOf(styled("See "), toChat, styled(" and "), toLines, styled(".")),
+  ]);
+  const { turn } = await turnOf(chat, read(page), change(page, "See ", "Look at "));
+  const window = await open(page.id);
+  const lines = () => window.state.doc.toJSON() as unknown;
+  const said = (words: string) => ({
+    type: "doc",
+    content: [lineOf(styled(words), toChat, styled(" and "), toLines, styled("."))],
+  });
+  expect(lines()).toMatchObject(said("Look at "));
+  await undo(chat, turn);
+  await vi.waitFor(() => expect(lines()).toMatchObject(said("See ")));
+
+  const { turn: second } = await turnOf(
+    chat,
+    read(page),
+    change(page, `[hello](/chats/${chat.id})`, `[it](/projects/${projectId}/files/src/mast.ts)`),
+  );
+  await vi.waitFor(() => expect(window.linkTargets[0]).toEqual({ ...file, lines: null }));
+  await undo(chat, second);
+  await vi.waitFor(() => expect(lines()).toMatchObject(said("See ")));
 });
 
 test("Undo takes back a turn's text, titles, icons and moves, and Redo does them again", async () => {
@@ -377,6 +410,33 @@ test("a Page Claude deleted comes back as it was, and Redo deletes it again", as
   const again = await redo(chat, turn);
   expect(again.find(({ id }) => id === cups.id)).toMatchObject({ left: [{ what: "page" }] });
   expect(await pageOf(cups.id)).toMatchObject({ title: "Cups" });
+});
+
+test("a Page the person made a Database keeps no text, and the rest of the turn is undone", async () => {
+  const { projectId, chat } = await chatIn("Slip");
+  const jobs = await writtenPage(loom, { projectId }, "Jobs", ["Scrape the hull"]);
+  const quay = await writtenPage(loom, { projectId }, "Quay", ["East side"]);
+  const { turn } = await turnOf(
+    chat,
+    read(jobs),
+    read(quay),
+    change(jobs, "Scrape the hull", ""),
+    ["edit", { edits: [{ page: jobs.id, title: "Work" }] }],
+    change(quay, "East side", "West side"),
+  );
+  await loom.client.database.make({ pageId: jobs.id });
+
+  const undone = await undo(chat, turn);
+  expect(undone).toMatchObject([
+    { id: jobs.id, undone: true, left: [{ what: "text", words: "" }] },
+    { id: quay.id, undone: true, left: [] },
+  ]);
+  expect(await pageOf(jobs.id)).toMatchObject({ title: "Jobs", database: true });
+  await serverSays(quay.id, "East side");
+
+  expect(await redo(chat, turn)).toMatchObject([{ left: [] }, { left: [] }]);
+  expect(await pageOf(jobs.id)).toMatchObject({ title: "Work", database: true });
+  await serverSays(quay.id, "West side");
 });
 
 test("one Page of a turn is undone alone; what is in the Trash meanwhile is left there", async () => {

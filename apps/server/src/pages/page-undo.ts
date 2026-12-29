@@ -7,7 +7,7 @@
 import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
 import type { LeftAlone, PageEdit } from "@loom/contract";
-import { takenBack, type WrittenRun } from "@loom/pages";
+import { takenBack, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
 
@@ -27,8 +27,8 @@ export interface PageTakenBack {
 
 /** What else has to be known to take back what was done to a Page, and to name what is left. */
 export interface AboutPage {
-  /** What a link to a Page shows, by that Page's id. */
-  titleOf: (pageId: string) => string;
+  /** What a link shows. */
+  linkName: NameOf;
   /** What a Property is called now, by its id. */
   nameOf: (propertyId: string) => string;
   /** What one of a Property's options is called now, by both their ids. */
@@ -45,7 +45,7 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   const did: PageTakenBack = { edits: [], move: null, left: [] };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {
-      const { steps, left } = takenBack(text, runsOf(text, changes), about.titleOf);
+      const { steps, left } = takenBack(text, runsOf(text, changes), about.linkName);
       if (steps.length > 0) did.edits.push({ type: "steps", steps });
       did.left.push(...left.map((words) => ({ what: "text", words }) as const));
     } else did.left.push({ what: "text", words: "" });
@@ -179,6 +179,7 @@ export const eachOnce = (left: readonly LeftAlone[]): LeftAlone[] => [
   ...new Map(left.map((each) => [JSON.stringify(each), each])).values(),
 ];
 
+const isSettled = (edit: PageEdit) => edit.type === "value" && edit.settled === true;
 const isThere = (edit: Edit | PageEdit) => edit.type === "setup" && edit.field === "there";
 const takesAway = (edit: Edit | PageEdit) =>
   edit.type === "setup" && edit.field === "there" && edit.to === null;
@@ -273,7 +274,12 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
       return {
         was: JSON.stringify(edit.before),
         is: JSON.stringify(edit.value),
-        back: { type: "value", property: edit.property, value: edit.before },
+        back: {
+          type: "value",
+          property: edit.property,
+          value: edit.before,
+          ...(edit.settled ? { settled: true } : {}),
+        },
       };
     case "setup": {
       // Of a thing that came or went, only whether it is there.
@@ -294,10 +300,12 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
 
 /** How something is named that stays as it is. */
 export function leftOf(
-  back: ValueChange["back"],
+  back: Edit,
   { nameOf, optionNameOf, viewNameOf }: Pick<AboutPage, "nameOf" | "optionNameOf" | "viewNameOf">,
 ): LeftAlone {
   switch (back.type) {
+    case "steps":
+      return { what: "text", words: "" };
     case "title":
     case "icon":
       return { what: back.type };
@@ -332,7 +340,8 @@ function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {
   const values = new Map<string, ValueChange[]>();
   for (const { edit, ours } of changes) {
     const value = valueIn(edit);
-    if (!value) continue;
+    // What only followed from someone else's change to the Database is nobody's word.
+    if (!value || (!ours && isSettled(edit))) continue;
     const key = partOf(edit);
     values.set(key, [...(values.get(key) ?? []), { ...value, ours }]);
   }
@@ -354,7 +363,12 @@ function valueBack(all: readonly ValueChange[]): ValueChange["back"] | "left" | 
     now = change;
   }
   if (!first || !last || !now || first.was === last.is || first.was === now.is) return null;
-  return now === last || now.is === last.is ? first.back : "left";
+  if (now !== last && now.is !== last.is) return "left";
+  // What only followed goes back as no more than that, unless the turns gave a value themselves.
+  const theirs = all.slice(all.indexOf(first)).filter(({ ours }) => ours);
+  return first.back.type === "value" && theirs.some(({ back }) => !("settled" in back))
+    ? { type: "value", property: first.back.property, value: first.back.value }
+    : first.back;
 }
 
 /**

@@ -12,13 +12,14 @@ import { Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
 import { Fragment, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { pagesToLink, useLinkNames, whyNoNewPage } from "../../pages/linked-pages.ts";
+import { usePageNames } from "../../pages/linked.ts";
+import { pagesToLink, whyNoNewPage } from "../../pages/linked-pages.ts";
 import { PageIcon } from "../../pages/page-icon.tsx";
 import { makePage, usePages } from "../../pages/pages-query.ts";
 import { useProjects } from "../../projects/projects-query.ts";
 import { pageLink } from "../../shell/links.ts";
 import { workspacesQuery } from "../../workspaces/workspaces-query.ts";
-import { databaseQuery } from "../database-query.ts";
+import { valueNow } from "../database-query.ts";
 import { goToValue } from "./from-value-to-value.ts";
 import { PickList, type PickLine } from "./pick-list.tsx";
 import type { ValueProps } from "./row-value.tsx";
@@ -27,7 +28,7 @@ import { ValueButton } from "./value-button.tsx";
 export function PagesValue(props: ValueProps) {
   const { property, value, label, spot, empty } = props;
   const [at, setAt] = useState<HTMLElement | null>(null);
-  const nameOf = useLinkNames();
+  const nameOf = usePageNames();
   const linked = listIn(value);
   const close = () => flushSync(() => setAt(null));
   return (
@@ -73,7 +74,7 @@ export function PagesValue(props: ValueProps) {
 
 /** What a Page is called now, with its icon; of one in the Trash too. */
 function PageName({ id }: { id: string }) {
-  const nameOf = useLinkNames();
+  const nameOf = usePageNames();
   const page = usePages()?.find((each) => each.id === id);
   return (
     <>
@@ -92,7 +93,7 @@ function Pages({
   close,
 }: ValueProps & { linked: readonly string[]; close: () => void }) {
   const queryClient = useQueryClient();
-  const nameOf = useLinkNames();
+  const nameOf = usePageNames();
   const pages = usePages() ?? [];
   const projects = useProjects() ?? [];
   const workspaces = useQuery(workspacesQuery).data ?? [];
@@ -133,9 +134,7 @@ function Pages({
     const made = await makePage(queryClient, insideOf(into!), { title });
     if (!made) return;
     // Another one may have been picked meanwhile.
-    const known = queryClient.getQueryData(databaseQuery(row.parentId!).queryKey);
-    const held = known?.rows.find(({ page }) => page === row.id)?.values[property.id];
-    link(made.id, listIn(held));
+    link(made.id, listIn(valueNow(queryClient, row, property)));
   };
   /** Of another Project it says which. */
   const projectOf = ({ projectId }: Page) =>

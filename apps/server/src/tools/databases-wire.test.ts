@@ -211,6 +211,14 @@ test("Find picks rows by what they hold, and lists a Database without its rows",
     "This isn't a day.",
   );
   expect(await refused(chat, "find", where({ property: "Due" }))).toContain("Say what");
+  // An empty bound would leave no row out.
+  for (const empty of [
+    { property: "Due", from: "" },
+    { property: "Pages", to: " " },
+    { property: "Pages", from: 300, to: "" },
+  ]) {
+    expect(await refused(chat, "find", where(empty))).toContain("`from` and `to` need");
+  }
   expect(await refused(chat, "find", where({ property: "Due" }, rows[0]))).toContain("a Database");
 });
 

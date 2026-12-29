@@ -307,13 +307,27 @@ const beds: SampleRow[] = sixtyRows.slice(0, 28).map(({ page, values }, index) =
   values: { ...values, [state.id]: idOf(state, index % 9 === 0 ? "Under way" : "Not started") },
 }));
 
-/** Ten cards show, then ten more, and the count says how many there are. */
+/** Ten cards show, and the count says how many there are. */
 export const LongColumn = meta.story({
   ...onBoard(byState, { rows: beds }),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     const notStarted = within(await column(canvas, "Not started"));
     await expect(cardsIn(canvas, "Not started")).toHaveLength(10);
     await expect(notStarted.getByText("24")).toBeVisible();
+    const more = notStarted.getByRole("button", { name: "Show 10 more in Not started" });
+    more.scrollIntoView({ block: "end" });
+    await expect(more).toBeVisible();
+    // The Page scrolls, never the window around it.
+    const { scrollHeight, clientHeight } = document.documentElement;
+    await expect(scrollHeight).toBe(clientHeight);
+  },
+});
+
+/** Ten more each time, and the button keeps the focus until all of them show. */
+export const MoreCards = meta.story({
+  ...onBoard(byState, { rows: beds }),
+  play: async ({ canvas, userEvent }) => {
+    const notStarted = within(await column(canvas, "Not started"));
     await userEvent.click(notStarted.getByRole("button", { name: "Show 10 more in Not started" }));
     await expect(cardsIn(canvas, "Not started")).toHaveLength(20);
     await expect(notStarted.getByRole("button", { name: /^Show 4 more/ })).toHaveFocus();

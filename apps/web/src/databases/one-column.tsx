@@ -42,7 +42,7 @@ export function OneColumn({
   if (!picked) return null;
   const newRow = isNewIn(naming, picked);
   return (
-    <div className="flex flex-col">
+    <div className="relative flex flex-col">
       <div role="group" aria-label={by.name} className="flex flex-wrap gap-0.5 pb-2">
         {all.map((column) => (
           <Button

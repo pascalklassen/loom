@@ -76,7 +76,8 @@ export function ViewBoard({
       // It scrolls by itself, so the keyboard has to reach it.
       tabIndex={0}
       onScroll={(event) => scrolled(view.id, event.currentTarget.scrollLeft)}
-      className="-m-1 flex items-start gap-3 overflow-x-auto overscroll-x-contain rounded-xl p-1 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      // What only a screen reader reads is placed in it, or it would make the window scroll.
+      className="relative -m-1 flex items-start gap-3 overflow-x-auto overscroll-x-contain rounded-xl p-1 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       {all.map((column) => {
         const { id, name, option, rows, shown, hidden } = column;
@@ -91,8 +92,9 @@ export function ViewBoard({
               aria-expanded={false}
               title={`Unfold ${name}`}
               onClick={() => fold(id, false)}
+              // Its text runs down, and so "px" is over and under it.
               className={cn(
-                "flex min-h-36 w-9 shrink-0 items-center gap-2 rounded-xl py-3 font-medium text-muted-foreground outline-none [writing-mode:vertical-rl] hover:text-strong focus-visible:ring-2 focus-visible:ring-ring touch:w-11",
+                "flex min-h-36 w-9 shrink-0 items-center gap-2 rounded-xl px-3 font-medium text-muted-foreground outline-none [writing-mode:vertical-rl] hover:text-strong focus-visible:ring-2 focus-visible:ring-ring touch:w-11",
                 over,
               )}
             >

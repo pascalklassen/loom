@@ -16,7 +16,8 @@ export function useRowFacts(
   const fact = (property: Property, value: StoredValue) => {
     if (property.type === "checkbox") return property.name;
     const words = valueInWords(property, value, { today, titleOf });
-    return property.type === "number" ? `${property.name} ${words}` : words;
+    // On one line with its name.
+    return property.type === "number" ? `${property.name}\u00a0${words}` : words;
   };
   return (rowId) => {
     const values = valuesOf(rowId);

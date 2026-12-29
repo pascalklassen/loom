@@ -365,7 +365,7 @@ export const NotKept = meta.story({
     caretIn(await within(text).findByText("Bread"), 5);
     await userEvent.keyboard(" and butter");
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      /couldn't keep the last words/,
+      /couldn't keep what you changed here last/,
     );
     // They are still there to copy.
     await expect(text).toHaveTextContent("Bread");

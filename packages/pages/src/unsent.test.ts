@@ -1,9 +1,10 @@
 // What was typed before a new format goes into a Page that has it by now. (The rest
 // is tested over the wire: apps/server/src/pages/unsent-wire.test.ts.)
 
+import { Transform } from "@tiptap/pm/transform";
 import { expect, test } from "vitest";
-import { pageText, readPage, type PageDoc, type PageMigration } from "./format.ts";
-import { stepsOnto, wordsToCopy } from "./unsent.ts";
+import { pageSchema, pageText, readPage, type PageDoc, type PageMigration } from "./format.ts";
+import { changesToName, stepsOnto, wordsToCopy, type Unsent } from "./unsent.ts";
 
 const docOf = (...lines: string[]): PageDoc => ({
   type: "doc",
@@ -61,4 +62,76 @@ test("a link to a Page is copied as the name it shows, also from a text no build
   expect(wordsToCopy({ text: typed }, nameOf)).toBe("See Beans\nBeans");
   const unheardOf = { ...typed, after: after(linked, { type: "unheard-of" }) };
   expect(wordsToCopy({ text: unheardOf }, nameOf)).toBe("Beds\nSee Beans\nBeans");
+});
+
+const picture = (name: string, caption = "") => ({
+  type: "picture",
+  attrs: { id: "0a".repeat(32), name, size: 3, width: 4, height: 3, shown: "full", caption },
+});
+const file = { type: "file", attrs: { id: "0b".repeat(32), name: "order.pdf", size: 3 } };
+const having = (...content: object[]) => ({ type: "doc", content }) as PageDoc;
+const one = (text: string) => docOf(text).content![0]!;
+/** The text once this was done to it. */
+function done(before: PageDoc, does: (tr: Transform) => unknown): Unsent["text"] {
+  const tr = new Transform(readPage(before));
+  does(tr);
+  const steps = tr.steps.map((step) => step.toJSON() as { stepType: string });
+  return { version: 1, before, after: tr.doc.toJSON() as PageDoc, steps };
+}
+const node = (block: object) => pageSchema.nodeFromJSON(block);
+
+test.each<[string, Partial<Unsent>, ReturnType<typeof changesToName>]>([
+  ["nothing", {}, []],
+  ["an icon", { icon: "🌷" }, [{ is: "icon", icon: "🌷" }]],
+  ["no icon", { icon: null }, [{ is: "icon", icon: null }]],
+  [
+    "a picture and a file",
+    { text: done(docOf("Beds"), (tr) => tr.insert(6, [node(picture("beans.jpg")), node(file)])) },
+    [
+      { is: "picture", name: "beans.jpg" },
+      { is: "file", name: "order.pdf" },
+    ],
+  ],
+  [
+    "a deletion",
+    { text: done(docOf("Beds", "Beans"), (tr) => tr.delete(6, 13)) },
+    [{ is: "deletion" }],
+  ],
+  ["no title any more", { title: " " }, [{ is: "deletion" }]],
+  [
+    "another look",
+    { text: done(docOf("Beds"), (tr) => tr.setBlockType(1, 1, pageSchema.nodes["heading"]!)) },
+    [{ is: "other" }],
+  ],
+  [
+    "what this build can't read",
+    { text: { version: 1, before: having({ type: "unheard-of" }), steps: [], after: docOf("") } },
+    [{ is: "other" }],
+  ],
+  // The text is as it was: there is nothing to say.
+  [
+    "typed and deleted again",
+    { text: done(docOf("Beds"), (tr) => tr.insert(1, pageSchema.text("x")).delete(1, 2)) },
+    [],
+  ],
+  ["an empty line", { text: done(docOf("Beds"), (tr) => tr.split(5)) }, []],
+])("%s is named, as it has no words to copy", (_, unsent, named) => {
+  expect(changesToName({ format: 1, client: "a", called: "Beds", ...unsent })).toEqual(named);
+});
+
+test("beside words to copy only what isn't among them is named", () => {
+  const text = done(docOf("Beds", "Beans"), (tr) =>
+    tr.replaceWith(6, 13, node(picture("beans.jpg"))).insert(5, pageSchema.text(" in March")),
+  );
+  const unsent = { format: 1, client: "a", called: "Beds", text };
+  expect(changesToName(unsent)).toEqual([{ is: "picture", name: "beans.jpg" }]);
+  expect(wordsToCopy(unsent, nameOf)).toBe("Beds in March");
+});
+
+test("a caption is words to copy", () => {
+  const before = having(one("Beds"), picture("beans.jpg", "Beans"));
+  const text = done(before, (tr) => tr.setNodeAttribute(6, "caption", "Beans in July"));
+  const unsent = { text };
+  expect(wordsToCopy(unsent, nameOf)).toBe("Beans in July");
+  expect(changesToName({ format: 1, client: "a", called: "Beds", ...unsent })).toEqual([]);
 });

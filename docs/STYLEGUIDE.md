@@ -459,8 +459,9 @@ no Save button and nothing that says "saved".
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload, below
   what wasn't sent, with its Copy.
-- The page of one that was deleted for good has its old name as long as this device
-  holds words that didn't get into it.
+- The page of one that isn't there any more has its old name as long as this device
+  holds what didn't get into it: words to copy, and by name what has none ("The picture
+  beans.jpg"). It says whether the Page was deleted, or Loom went back to a backup since.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
   Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
   the person typed in too. One opens over the Page, which stays as it was under it, with a bar on

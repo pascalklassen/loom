@@ -7,6 +7,7 @@
 // lock, and whoever gets it finds what is left and sends it (`PageSync` with `unsent`).
 
 import {
+  changesToName,
   PageSync,
   wordsToCopy,
   type PageServer,
@@ -182,12 +183,11 @@ function sendOnceFree(
   });
 }
 
-/** Has it shown to copy, or lets go of it when there are no words in it. */
+/** Has it shown, its words to copy, or lets go of it when nothing in it would be missed. */
 function undeliverable(entry: string): Undelivered | null {
   const unsent = read(entry);
   if (!unsent) return null;
-  // A link to a Page counts too, whatever that is called.
-  if (wordsToCopy(unsent, () => "Page") === "") {
+  if (!hasWords(unsent) && changesToName(unsent).length === 0) {
     remove(entry);
     return null;
   }
@@ -196,7 +196,10 @@ function undeliverable(entry: string): Undelivered | null {
   return shown;
 }
 
-/** Takes words that were shown to copy off the device. What it returns puts them back. */
+/** Whether there is something to copy. A link to a Page counts too, whatever that is called. */
+export const hasWords = (unsent: Unsent): boolean => wordsToCopy(unsent, () => "Page") !== "";
+
+/** Takes what was shown off the device. What it returns puts them back. */
 export function removeUndelivered(entry: string): () => void {
   const json = localStorage.getItem(entry);
   const { [entry]: shown, ...undelivered } = useUnsent.getState().undelivered;

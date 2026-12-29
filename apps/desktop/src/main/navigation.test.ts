@@ -24,9 +24,30 @@ test("a PDF in a Page opens in a window of Loom's own, and nothing else does", (
   );
 });
 
-test("only https links open in the OS browser", () => {
-  expect(opensExternally("https://github.com/")).toBe(true);
-  expect(opensExternally("http://example.com/")).toBe(false);
-  expect(opensExternally("file:///C:/")).toBe(false);
-  expect(opensExternally("javascript:alert(1)")).toBe(false);
+test("a link that a Page may have opens in the system's own program", () => {
+  expect(opensExternally("https://github.com/", origin)).toBe("https://github.com/");
+  expect(opensExternally("http://nas.local:8080/beans", origin)).toBe(
+    "http://nas.local:8080/beans",
+  );
+  expect(opensExternally("mailto:anna@example.com?subject=Beans", origin)).toBe(
+    "mailto:anna@example.com?subject=Beans",
+  );
+  expect(opensExternally("tel:+4930123456", origin)).toBe("tel:+4930123456");
+});
+
+test.each([
+  "file:///C:/Windows/System32/calc.exe",
+  "javascript:alert(1)",
+  "data:text/html,beans",
+  "smb://nas.local/share",
+  "ms-settings:",
+  "vscode://file/etc/passwd",
+  "ssh://nas.local",
+  "\\\\nas.local\\share",
+  "not a url",
+  "",
+  // The system's browser isn't signed in to Loom.
+  `${origin}/settings`,
+])("%s doesn't", (url) => {
+  expect(opensExternally(url, origin)).toBeNull();
 });

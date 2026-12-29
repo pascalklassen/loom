@@ -228,7 +228,9 @@ function createWindow(origin: () => string): BrowserWindow {
       const webPreferences = { contextIsolation: true, sandbox: true, plugins: true };
       return { action: "allow", overrideBrowserWindowOptions: { webPreferences } };
     }
-    if (opensExternally(url)) void shell.openExternal(url);
+    const address = opensExternally(url, origin());
+    // It rejects where no program is there for it, and the system has said so by then.
+    if (address !== null) shell.openExternal(address).catch(console.error);
     return { action: "deny" };
   });
   window.webContents.on("did-create-window", ({ webContents }) => {

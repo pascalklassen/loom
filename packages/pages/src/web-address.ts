@@ -2,7 +2,10 @@
 
 import { pageId } from "@loom/contract";
 
-/** What a click may open: a website, a mail or a call. Never a script, a file or a place in Loom. */
+/**
+ * What a click may open: a website, a mail or a call. Never a script, a file or a place
+ * in Loom. The desktop app hands these to the system's own programs, and nothing else.
+ */
 const opened = ["https:", "http:", "mailto:", "tel:"];
 
 /** The address, written out as the browser reads it, or null for one no link may have. */

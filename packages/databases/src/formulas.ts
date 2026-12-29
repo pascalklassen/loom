@@ -1,8 +1,8 @@
 // A Database's Formulas, worked out over its rows. The language is `@loom/formula`;
 // here it is given what a Database has: its Properties, what its rows hold and which
 // Pages there are. Nothing of it is ever kept, so whoever looks works it out: a window,
-// and the server for an agent. Formulas can follow links between the rows of their own
-// Database so far. Of a Page elsewhere they read the title.
+// and the server for an agent. Formulas follow links into other Databases and back, so
+// all of those are given too; what isn't known of one yet is waited for, never guessed.
 
 import {
   isTemplate,
@@ -10,12 +10,14 @@ import {
   type Day,
   type Page,
   type Property,
+  type PropertyKind,
   type PropertyType,
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
 import {
   formulasOf,
+  namedIn,
   workOut,
   type DatabaseSetup as FormulaDatabase,
   type Formula,
@@ -48,29 +50,30 @@ export interface NamedDatabase extends Pick<DatabaseSetup, "properties"> {
   id: string;
   /** Its title. */
   name: string;
+  /** The Template it is or is in: only what is in the same one knows that it links there. */
+  template?: string | undefined;
+  /** In the Trash, where a line can still say its name. */
+  deleted?: boolean | undefined;
+  /** For one that whoever writes a line may not know of: the sentence that says so. */
+  unseen?: string | undefined;
 }
 
-const unread = "Formulas can't read the Properties of another Database yet.";
-
-/** Reads the lines of these Databases' Formulas. Make it anew when a setup changes. */
+/**
+ * Reads the lines of Formulas, given every Database there is: any can link here, and a
+ * Formula that reads another goes on to where that one leads. Make it anew when a setup
+ * changes.
+ */
 export function formulasAmong(databases: readonly NamedDatabase[]): Formulas {
-  const all = new Map<string, FormulaDatabase>();
-  for (const { properties } of databases) {
-    for (const { linksTo } of properties) {
-      if (linksTo) all.set(linksTo, { id: linksTo, name: "", properties: [], unread });
-    }
-  }
-  for (const { id, name, properties } of databases) {
-    all.set(id, {
-      id,
-      name,
+  return formulasOf(
+    databases.map(({ properties, template, ...database }): FormulaDatabase => ({
+      ...database,
+      within: template,
       properties: properties.map(({ options, ...property }) => ({
         ...property,
         ...(hasOptions(property.type) ? { values: optionsOf({ options }) } : {}),
       })),
-    });
-  }
-  return formulasOf(all.values());
+    })),
+  );
 }
 
 /** The same setup, with what each Formula gives. */
@@ -97,9 +100,17 @@ export interface ToWorkOut<Setup> {
   id: string;
   /** Its title. */
   name: string;
+  template?: string | undefined;
   setup: Setup;
-  /** What its rows hold, as it is kept. */
-  valuesOf: (rowId: string) => RowValues;
+  /** Every other Database there is, those in the Trash too: any can link here. */
+  others: readonly NamedDatabase[];
+  /** What a row of one of them holds, as it is kept. */
+  valuesOf: (rowId: string, databaseId: string) => RowValues;
+  /**
+   * Whether the rows of a Database are known. A Formula that reads one that isn't has no
+   * value yet, instead of a wrong one.
+   */
+  isThere?: ((databaseId: string) => boolean) | undefined;
   /** Every Page but those in the Trash. It is asked only once a Formula needs one. */
   pages: () => Iterable<Pick<Page, "id" | "title" | "parentId" | "template">>;
   today: Day;
@@ -111,6 +122,8 @@ export interface ToWorkOut<Setup> {
 export interface Failure {
   /** Whoever looks doesn't see a Page it is worked out from. */
   hidden?: true;
+  /** What it reads isn't known yet. */
+  waits?: true;
   /** Excel's code, or that it reads what may not be seen here. */
   error: string;
   /** In a sentence. */
@@ -127,6 +140,13 @@ export interface WorkedOut<Setup = Pick<DatabaseSetup, "properties">> {
    */
   valuesOf: (rowId: string) => RowValues;
   failureOf: (rowId: string, propertyId: string) => Failure | undefined;
+  /** Whether a Formula waits for the rows of a Database, and so has no value for any row. */
+  waits: (propertyId: string) => boolean;
+  /**
+   * Whether the line of a Formula says a name out of another Database that isn't seen, and
+   * whether what is wrong with it could: that can be about any Formula it goes on to read.
+   */
+  namesUnseen: (propertyId: string) => { line: boolean; problem: boolean };
   /** What any line gives for a row, one that isn't kept as well. */
   give: (formula: Formula, rowId: string) => { value: StoredValue | null } | Failure;
 }
@@ -138,18 +158,37 @@ const notSeen: Failure = {
   error: "reads another Project",
   why: "It is worked out from Pages this chat doesn't see.",
 };
+const brokenUnseen: Failure = {
+  hidden: true,
+  error: "doesn't work",
+  why: "Something it reads that this chat doesn't see is gone or was changed.",
+};
+const waiting: Failure = {
+  waits: true,
+  error: "…",
+  why: "The Pages it reads are still on their way.",
+};
+
+/** The Databases whose rows a Formula reads. Of Pages elsewhere it knows only the titles. */
+export const databasesRead = ({ readsInAll }: Formula): readonly string[] => readsInAll.databases;
 
 /** Works a Database's Formulas out, for as long as what they read stays as it is. */
 export function workedOut<Setup extends Pick<DatabaseSetup, "properties">>(
   looked: ToWorkOut<Setup>,
 ): WorkedOut<Setup> {
-  const { id, name, valuesOf: held } = looked;
-  const formulas = formulasAmong([{ id, name, properties: looked.setup.properties }]);
+  const { id, name, others, isThere = () => true, sees = () => true } = looked;
+  const held = (rowId: string) => looked.valuesOf(rowId, id);
+  const formulas = formulasAmong([
+    ...others,
+    { id, name, template: looked.template, properties: looked.setup.properties },
+  ]);
   const setup = withGives(looked.setup, formulas);
   const own = setup.properties.filter((each) => isFormula(each) && !each.deleted);
   const work = workOut(sourceOf(looked));
+  const isWaiting = (formula: Formula) => !databasesRead(formula).every(isThere);
 
   const give = (formula: Formula, rowId: string) => {
+    if (isWaiting(formula)) return waiting;
     let given: Given;
     try {
       given = work(formula, rowId);
@@ -161,10 +200,17 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties">>(
     const { value } = given;
     return { value: typeof value === "object" && value !== null ? [...value] : value };
   };
+  const hasUnseen = (all: ReadonlySet<string>) =>
+    [...all].some((each) => each !== id && !sees(each));
+  const namesUnseen = (propertyId: string) => {
+    const { own: line, inAll: problem } = formulas.namesOf(propertyId);
+    return { line: hasUnseen(line), problem: hasUnseen(problem) };
+  };
   const giveOf = (propertyId: string, rowId: string) => {
     const { formula, problem } = formulas.of(propertyId);
     if (formula) return give(formula, rowId);
-    return { error: problem.deleted ? "#REF!" : "#VALUE!", why: problem.message };
+    if (namesUnseen(propertyId).problem) return brokenUnseen;
+    return { error: problem.deleted || problem.gone ? "#REF!" : "#VALUE!", why: problem.message };
   };
 
   const known = new Map<string, RowValues>();
@@ -172,6 +218,11 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties">>(
     setup,
     formulas,
     give,
+    namesUnseen,
+    waits: (propertyId) => {
+      const formula = own.some((each) => each.id === propertyId) && formulas.of(propertyId).formula;
+      return formula ? isWaiting(formula) : false;
+    },
     valuesOf: (rowId) => {
       if (own.length === 0) return held(rowId);
       let values = known.get(rowId);
@@ -198,40 +249,54 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties">>(
   };
 }
 
+/** Whether a Page counts for one that is elsewhere: outside of Templates, or in the same one. */
+const isInReach = (from: Pick<Page, "template"> | undefined, page: Pick<Page, "template">) =>
+  page.template === undefined || page.template === from?.template;
+
 function sourceOf({
-  id: home,
+  id,
   setup,
+  others,
   valuesOf,
   pages,
   today,
   sees = () => true,
 }: ToWorkOut<Pick<DatabaseSetup, "properties">>): Source {
-  let all: Map<string, Pick<Page, "id" | "title" | "parentId" | "template">> | undefined;
+  type There = Pick<Page, "id" | "title" | "parentId" | "template">;
+  let all: Map<string, There> | undefined;
   const there = () => (all ??= new Map([...pages()].map((page) => [page.id, page])));
-  const linked = new Map(
-    setup.properties.flatMap((each) => (each.type === "pages" ? [[each.id, each]] : [])),
-  );
+  let rows: Map<string | null, There[]> | undefined;
+  const rowsOf = (databaseId: string) =>
+    (rows ??= Map.groupBy(there().values(), ({ parentId }) => parentId)).get(databaseId) ?? [];
+  /** Each Property of them all, with the Database it is one of. */
+  const known = new Map<string, { property: Property; home: string }>();
+  for (const { id: home, properties } of [...others, { id, ...setup }]) {
+    for (const property of properties) known.set(property.id, { property, home });
+  }
   const see = (pageId: string) => {
     if (!sees(pageId)) throw new NotSeen();
   };
   /** The links a row holds that lead somewhere. */
-  const linksOf = (row: string, { id, linksTo }: Property): string[] =>
-    listIn(valuesOf(row)[id]).filter((pageId) => {
+  const linksOf = (row: string, { id: of, linksTo }: Property, home: string): string[] =>
+    listIn(valuesOf(row, home)[of]).filter((pageId) => {
       const page = there().get(pageId);
-      return page !== undefined && (linksTo === undefined || page.parentId === linksTo);
+      if (!page || !isInReach(there().get(row), page)) return false;
+      return linksTo === undefined || page.parentId === linksTo;
     });
   /** By Property, the rows that link to each Page. A Template is no row. */
   const incoming = new Map<string, Map<string, string[]>>();
-  const linkingBy = (property: Property) => {
-    const known = incoming.get(property.id);
-    if (known) return known;
+  const linkingBy = (property: Property, home: string) => {
+    const before = incoming.get(property.id);
+    if (before) return before;
     const found = new Map<string, string[]>();
-    for (const { id: row, parentId, template } of there().values()) {
-      if (parentId !== home || isTemplate({ id: row, template })) continue;
-      for (const to of linksOf(row, property)) {
+    for (const row of rowsOf(home)) {
+      if (isTemplate(row)) continue;
+      for (const to of linksOf(row.id, property, home)) {
+        // What is in a Template links to nothing outside, but for its own reckoning.
+        if (!isInReach(there().get(to), row)) continue;
         const from = found.get(to);
-        if (from) from.push(row);
-        else found.set(to, [row]);
+        if (from) from.push(row.id);
+        else found.set(to, [row.id]);
       }
     }
     incoming.set(property.id, found);
@@ -239,15 +304,22 @@ function sourceOf({
   };
   return {
     today,
-    title: (pageId) => there().get(pageId)?.title ?? null,
+    title: (pageId) => {
+      see(pageId);
+      return there().get(pageId)?.title ?? null;
+    },
     value: (pageId, propertyId) => {
       see(pageId);
-      const link = linked.get(propertyId);
-      return link ? linksOf(pageId, link) : valuesOf(pageId)[propertyId];
+      const { property, home } = known.get(propertyId)!;
+      return property.type === "pages"
+        ? linksOf(pageId, property, home)
+        : valuesOf(pageId, home)[propertyId];
     },
     linksTo: (pageId, propertyId) => {
-      const link = linked.get(propertyId);
-      const from = (link && linkingBy(link).get(pageId)) ?? [];
+      const { property, home } = known.get(propertyId)!;
+      // That none link here is told by a Database that isn't seen too.
+      for (const each of [pageId, home]) see(each);
+      const from = linkingBy(property, home).get(pageId) ?? [];
       for (const row of from) see(row);
       return from;
     },
@@ -258,33 +330,104 @@ function sourceOf({
 export const lineOf = (formulas: Formulas, propertyId: string): string =>
   formulas.of(propertyId).line;
 
+/** A Formula's line, as it is to be kept. */
+export interface LinePutRight {
+  databaseId: string;
+  propertyId: string;
+  formula: string;
+}
+
 /**
- * What a Database's Formulas are to be kept as once one of its Properties has another
- * type, by their ids: those that would stop working, but say the same when their line is
- * read again. So the name of a value is a text from then on when a Choice becomes one.
+ * What Formulas are to be kept as once a Property of the Database `changed` has another
+ * type: those that would stop working, but say the same when their line is read again. So
+ * the name of a value is a text from then on when a Choice becomes one. Those of other
+ * Databases that read it are among them. One comes after those it reads.
  */
-export function formulasPutRight(was: NamedDatabase, now: NamedDatabase): Map<string, string> {
-  const before = formulasAmong([was]);
-  const lines = new Map(
-    was.properties.flatMap(({ id, type, deleted }) => {
-      const { formula } = type === "formula" && !deleted ? before.of(id) : {};
-      return formula ? [[id, formula] as const] : [];
+export function formulasPutRight(
+  changed: string,
+  was: readonly NamedDatabase[],
+  now: readonly NamedDatabase[],
+): LinePutRight[] {
+  const before = formulasAmong(was);
+  // One in the Trash can't be changed there.
+  const there = was.filter((database) => !database.deleted);
+  const lines = there.flatMap(({ id: databaseId, properties }) =>
+    properties.flatMap(({ id: propertyId, type, deleted }) => {
+      if (type !== "formula" || deleted) return [];
+      if (!before.namesOf(propertyId).inAll.has(changed)) return [];
+      const { formula } = before.of(propertyId);
+      return formula ? [{ databaseId, propertyId, formula }] : [];
     }),
   );
-  const right = new Map<string, string>();
+  const right = new Map<string, LinePutRight>();
   // One may read another that has to be put right first.
   for (let count = -1; right.size > count;) {
     count = right.size;
-    const properties = now.properties.map((each) => ({
-      ...each,
-      ...(right.has(each.id) ? { formula: right.get(each.id) } : {}),
-    }));
-    const after = formulasAmong([{ ...now, properties }]);
-    for (const [id, { line, stored }] of lines) {
-      if (right.has(id)) continue;
-      const { formula } = after.read(line, { database: now.id, property: id });
-      if (formula && formula.stored !== stored) right.set(id, formula.stored);
+    const after = formulasAmong(
+      now.map((database) => ({
+        ...database,
+        properties: database.properties.map((each) => ({
+          ...each,
+          ...(right.has(each.id) ? { formula: right.get(each.id)!.formula } : {}),
+        })),
+      })),
+    );
+    for (const { databaseId, propertyId, formula } of lines) {
+      if (right.has(propertyId)) continue;
+      const again = after.read(formula.line, { database: databaseId, property: propertyId });
+      if (again.formula && again.formula.stored !== formula.stored) {
+        right.set(propertyId, { databaseId, propertyId, formula: again.formula.stored });
+      }
     }
   }
-  return right;
+  return [...right.values()];
+}
+
+/** What a Property was before it got another type. */
+export interface KindBefore {
+  property: string;
+  kind: PropertyKind;
+}
+
+/**
+ * What a Formula that stopped working needs back when nothing it reads was deleted: the
+ * Property that has another type now, in whichever Database, as what it was when the line
+ * worked. Of `before`, which has the newest first, it takes the one that puts the line
+ * right; where several have to come back, the first in the line.
+ */
+export function typeToGiveBack(
+  databases: readonly NamedDatabase[],
+  formulaId: string,
+  before: readonly KindBefore[],
+): KindBefore | undefined {
+  const { problem } = formulasAmong(databases).of(formulaId);
+  if (!problem || problem.deleted) return undefined;
+  const atFault = problem.broken ?? formulaId;
+  const all = new Map(
+    databases.flatMap(({ properties }) => properties.map((each) => [each.id, each] as const)),
+  );
+  const named = namedIn(all.get(atFault)?.formula ?? "");
+  const worksWith = (kinds: readonly KindBefore[]) => {
+    // What is in the Trash is another reason, with a way back of its own.
+    const again = databases.map((database) => ({
+      ...database,
+      deleted: database.deleted && !database.properties.some(({ id }) => named.includes(id)),
+      properties: database.properties.map((each): Property => {
+        const { id, position, name } = each;
+        const kind = kinds.find(({ property }) => property === id)?.kind;
+        const deleted = each.deleted && !named.includes(id);
+        return kind ? { id, position, name, deleted, ...kind } : { ...each, deleted };
+      }),
+    }));
+    return formulasAmong(again).of(atFault).formula !== undefined;
+  };
+  const changed = named.flatMap((id) =>
+    before.filter(({ property, kind }) => property === id && kind.type !== all.get(id)?.type),
+  );
+  const alone = changed.find((each) => worksWith([each]));
+  if (alone) return alone;
+  const newest = [...Map.groupBy(changed, ({ property }) => property).values()].map(
+    ([first]) => first!,
+  );
+  return worksWith(newest) ? newest[0] : undefined;
 }

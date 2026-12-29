@@ -555,6 +555,35 @@ test("what Formulas give is written out as it is on that day, errors too, and no
 `);
 });
 
+test("a Formula that reads another Database is written out, though that one isn't exported", async () => {
+  const projectId = await newProject("Plans");
+  const specs = await newDatabase(projectId, "Specs");
+  const tasks = await newDatabase(await newProject("Work"), "Tasks");
+  const { Hours: hours } = await withProperties(tasks, { Hours: "number" });
+  const { property: spec } = await loom.client.database.addProperty({
+    databaseId: tasks.id,
+    name: "Spec",
+    type: "pages",
+  });
+  await loom.client.database.changeProperty({
+    databaseId: tasks.id,
+    propertyId: spec.id,
+    linksTo: specs.id,
+  });
+  await loom.client.database.addProperty({
+    databaseId: specs.id,
+    name: "Hours",
+    type: "formula",
+    formula: `SUM({linked:${spec.id}}.{property:${hours!}})`,
+  });
+  const search = await newRow(specs, "Search");
+  await newRow(tasks, "Rank", { [hours!]: 3, [spec.id]: [search.id] });
+  await newRow(tasks, "Read", { [hours!]: 4, [spec.id]: [search.id] });
+
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("Specs.csv").trim().split(/\r?\n/)).toEqual(["Title,Hours", "Search,7"]);
+});
+
 test("a View in a Page is its rows as that Page sees them, also of a Database that stays out", async () => {
   const projectId = await newProject("Spring");
   const jobs = await newDatabase(projectId, "Jobs");

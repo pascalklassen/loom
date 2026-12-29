@@ -50,9 +50,7 @@ export function findTool({
       const held = parent?.database
         ? databases.valuesOfRows(parent.id)
         : new Map<string, RowValues>();
-      const seeing = new Set(seen.map(({ id }) => id));
-      const worked =
-        parent && databases.workedOut(parent.id, { sees: (id) => seeing.has(id), held });
+      const worked = parent && databases.workedOut(parent.id, { sees: sight.seeing(), held });
       if (where && !worked) {
         throw new ToolRefusal("`where` needs `in` with the address of a Database.");
       }

@@ -551,6 +551,24 @@ test("a Formula is worked out for each row, and kept once it works", async ({ wi
   await expect(each("Gravel")).toHaveText("10.5");
   await window.reload();
   await expect(each("Gravel")).toHaveText("10.5");
+
+  // What it reads goes, or gets another type: its name says why, and has the way back.
+  const inMenuOf = async (name: string | RegExp, item: string) => {
+    await main.getByRole("button", { name, exact: true }).click();
+    await window.getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  await inMenuOf("Price", "Delete");
+  await expect(each("Gravel")).toHaveText("#REF!");
+  await inMenuOf("Each: Price was deleted.", "Restore Price");
+  await expect(each("Gravel")).toHaveText("10.5");
+  await inMenuOf("Price", "Edit");
+  await window.getByRole("button", { name: "Type: Number" }).click();
+  await window.getByRole("menuitem", { name: "Text" }).click();
+  await window.keyboard.press("Escape");
+  await expect(each("Gravel")).toHaveText("#VALUE!");
+  await inMenuOf("Each: Price is a Text now.", "Make Price a Number again");
+  await expect(window.getByText("Changed Price to Number.")).toBeVisible();
+  await expect(each("Gravel")).toHaveText("10.5");
 });
 
 test("a board's cards go from column to column, by the person and by Claude", async ({
@@ -630,6 +648,80 @@ test("a board's cards go from column to column, by the person and by Claude", as
   await treeRow(nav, "Jobs").click();
   await main.getByRole("tab", { name: "Board" }).click();
   await expect(done).toContainText("3");
+});
+
+test("a Formula adds up the rows of another Database that link to its row", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Database" }).click();
+  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await window.keyboard.type("Plans");
+  await expect(treeRow(nav, "Plans")).toBeVisible();
+  const plans = new URL(window.url()).pathname;
+  const properties = [
+    { name: "Plan", type: "pages", linksTo: plans, single: true },
+    { name: "Hours", type: "number" },
+  ];
+  await startChat(
+    window,
+    "Garden",
+    [
+      `loom create ${JSON.stringify({ pages: [{ title: "Shed", in: plans }] })}`,
+      `loom create ${JSON.stringify({ pages: [{ title: "Steps", database: { properties } }] })}`,
+    ].join("\n"),
+  );
+  await expect(window.getByRole("group", { name: "Changed in this turn" })).toBeVisible();
+
+  const main = window.getByRole("main");
+  await treeRow(nav, "Steps").click();
+  for (const [name, hours] of [
+    ["Dig", "3"],
+    ["Haul", "5"],
+  ] as const) {
+    await main.getByRole("button", { name: "New row" }).click();
+    await window.keyboard.type(name);
+    await window.keyboard.press("Enter");
+    await main.getByRole("button", { name: `Hours of ${name}: ` }).click();
+    await window.keyboard.type(hours);
+    await window.keyboard.press("Enter");
+    await main.getByRole("button", { name: `Plan of ${name}: ` }).click();
+    await window.keyboard.type("Shed");
+    await window.getByRole("option", { name: /^Shed/ }).click();
+    await window.keyboard.press("Escape");
+  }
+
+  // The names of the other Database are suggested, and what it gives is there at once.
+  await treeRow(nav, "Plans").click();
+  await main.getByRole("button", { name: "Add a Property" }).click();
+  await window.keyboard.type("Hours");
+  await window.getByRole("dialog").getByRole("button", { name: "Formula" }).click();
+  const line = window.getByRole("textbox", { name: "Formula" });
+  await expect(line).toBeFocused();
+  await window.keyboard.type("SUM(ste");
+  await window.keyboard.press("Enter");
+  await window.keyboard.type(".hou");
+  await window.keyboard.press("Enter");
+  await window.keyboard.press("End");
+  await window.keyboard.type(")");
+  await expect(line).toHaveValue("SUM([Steps].[Hours])");
+  await expect(line).toHaveAccessibleDescription("“Shed” gives 8");
+  await window.getByRole("button", { name: "Save" }).click();
+  const hours = main.getByRole("button", { name: "Hours of Shed: " });
+  await expect(hours).toHaveText("8");
+
+  // It follows what changes there.
+  await treeRow(nav, "Steps").click();
+  await main.getByRole("button", { name: "Hours of Haul: " }).click();
+  await window.keyboard.type("6");
+  await window.keyboard.press("Enter");
+  await expect(main.getByRole("button", { name: "Hours of Haul: " })).toHaveText("6");
+  await treeRow(nav, "Plans").click();
+  await expect(hours).toHaveText("9");
+  await window.reload();
+  await expect(hours).toHaveText("9");
 });
 
 test("a View in a Page is set up from two windows, and each takes back its own", async ({

@@ -15,6 +15,8 @@ import {
 import { useMemo } from "react";
 import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
+import { usePages } from "../pages/pages-query.ts";
+import { useOtherDatabases } from "./database-query.ts";
 
 export function SetupThen({
   databaseId,
@@ -30,13 +32,19 @@ export function SetupThen({
   /** The one before that Version; none for a Page's first, where nothing is marked. */
   before: DatabaseSetup | undefined;
 } & Pick<OpenedVersion, "did">) {
+  // Those a Formula names, by what they are called today.
+  const others = useOtherDatabases(databaseId);
+  const template = usePages()?.find(({ id }) => id === databaseId)?.template;
   const [then, earlier] = useMemo(
     () =>
       [kept, before ?? kept].map((each): Then => {
-        const formulas = formulasAmong([{ id: databaseId, name, properties: each.properties }]);
+        const formulas = formulasAmong([
+          ...(others ?? []),
+          { id: databaseId, name, template, properties: each.properties },
+        ]);
         return { setup: withGives(each, formulas), formulas };
       }) as [Then, Then],
-    [databaseId, name, kept, before],
+    [databaseId, name, template, kept, before, others],
   );
   return (
     <div className="flex flex-col gap-6 text-row">

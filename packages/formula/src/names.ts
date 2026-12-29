@@ -83,17 +83,24 @@ export class Names {
       return name;
     };
 
+    const home = this.databases.get(database);
     const deleted = new Map<string, { name: string; deleted: Deleted }>();
     const gone = (name: string, what: Deleted) =>
       deleted.set(loose(name), { name: shownName(name), deleted: what });
-    for (const property of this.databases.get(database)?.properties ?? []) {
+    for (const property of (home?.unseen === undefined && home?.properties) || []) {
       if (property.deleted) gone(property.name, { database, property: property.id });
       else add(shownName(property.name), { is: "property", property: property.id }, property);
     }
     const title = add(loosely.has(loose("Title")) ? "Page title" : "Title", { is: "title" });
 
+    const seen = this.#linksTo
+      .get(database)
+      ?.filter(
+        ({ database: { unseen, within } }) =>
+          unseen === undefined && (within === undefined || within === home?.within),
+      );
     const linked = Map.groupBy(
-      this.#linksTo.get(database) ?? [],
+      (home?.unseen === undefined && seen) || [],
       ({ database: from, property }) => {
         if (from.deleted) gone(from.name, { database: from.id });
         else if (property.deleted) gone(from.name, { database: from.id, property: property.id });
@@ -131,6 +138,11 @@ export class Names {
     const name = this.in(home ?? "").called.get(`${meaning.is} ${meaning.property}`);
     if (name !== undefined) return name;
     return shownName(meaning.is === "property" ? found.property.name : found.database.name);
+  }
+
+  /** The sentence for one whose Property is in a Database that may not be known of here. */
+  unseen(property: string): string | undefined {
+    return this.property(property)?.database.unseen;
   }
 
   /** A Choice's, a Status's or Tags' values. One without a name goes by "Untitled" too. */

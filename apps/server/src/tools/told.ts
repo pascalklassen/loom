@@ -21,6 +21,8 @@ export class Told {
       ...pages,
       setUp: (id, change) => {
         const edit = pages.setUp(id, change);
+        // A Formula of another Database that follows is that one's.
+        if (id !== databaseId) return edit;
         this.#edits.push(edit);
         if (edit.of === "view") this.changed.add(edit.id);
         return edit;

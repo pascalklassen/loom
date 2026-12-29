@@ -74,7 +74,7 @@ export function createTool(tools: SessionTools): AgentTool {
               }
               const reading = { today: today(), sight, ofTemplate: template };
               const given = around ? valuesGiven(around, values, reading) : [];
-              const setup = database && setupGiven(database, sight);
+              const setup = database && setupGiven(database, tools);
               const held = Object.fromEntries(
                 given.map(({ property, value }) => [property.id, value]),
               );

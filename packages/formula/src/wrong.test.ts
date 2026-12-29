@@ -2,7 +2,7 @@
 // ones between « and ».
 
 import { describe, expect, test } from "vitest";
-import { formulasOf, type DatabaseSetup, type PropertySetup } from "./index.ts";
+import { formulasOf, namedIn, type DatabaseSetup, type PropertySetup } from "./index.ts";
 import { databases } from "./testing/sample.ts";
 
 function said(line: string, database = "tasks", setup = databases) {
@@ -234,7 +234,7 @@ test.each([
   // A whole line gives one value.
   [
     "[Tags]",
-    "«[Tags]» This can be several values, and a Formula gives one. A function such as TEXTJOIN or COUNTIF makes one text of them.",
+    "«[Tags]» This can be several values, and a Formula gives one. A function such as TEXTJOIN makes one text of them, and COUNTIF counts them.",
   ],
   [
     "[Waits for].[Price]",
@@ -280,11 +280,44 @@ describe("a Formula that worked", () => {
       deleted: { database: "tasks", property: "price" },
       broken: "total",
     });
+    // And through that one again: it names the one at fault, not only its neighbour.
+    const more: PropertySetup = {
+      id: "more",
+      name: "More",
+      type: "formula",
+      formula: "{property:total}+1",
+    };
+    const setup = databases.map((each) => ({
+      ...each,
+      properties: [
+        ...each.properties.map((one) => (one.id === "price" ? { ...one, deleted: true } : one)),
+        ...(each.id === "tasks" ? [more] : []),
+      ],
+    }));
+    expect(formulasOf(setup).open("{property:more}*2", { database: "tasks" })).toMatchObject({
+      line: "[More]*2",
+      problem: { message: "Total doesn't work: Price was deleted.", broken: "total" },
+    });
     expect(later("[Price]*2", "price", "gone for good")).toMatchObject({
       line: "[#REF!]*2",
       at: "[#REF!]",
-      message: "What stood here was deleted for good.",
+      message: "A Property it reads was deleted for good.",
     });
+  });
+
+  test("says of which Database one was that it reads through a link", () => {
+    expect(later("SUM([Tasks].[Price])", "price", { deleted: true }, "specs")).toMatchObject({
+      at: "[Price]",
+      message: "Price of Tasks was deleted.",
+      deleted: { database: "tasks", property: "price" },
+    });
+    expect(later("COUNTA([Tasks])", "spec", { deleted: true }, "specs")).toMatchObject({
+      message: "Spec of Tasks was deleted.",
+    });
+    // Those of its own Database need no such word, also through a link.
+    expect(later("SUM([Waits for].[Price])", "price", { deleted: true }).message).toBe(
+      "Price was deleted.",
+    );
   });
 
   test("says when a Property has another type", () => {
@@ -295,7 +328,7 @@ describe("a Formula that worked", () => {
     expect(later('[Status]="Done"', "status", { type: "text", values: undefined })).toMatchObject({
       line: '[Status]="#REF!"',
       at: '"#REF!"',
-      message: "This was a value of Status, which has none now.",
+      message: "It names a value of Status, which has none now.",
     });
     expect(later("[Spec].[Title]&[Spec].[Area]", "spec", { linksTo: undefined })).toMatchObject({
       at: "[Area]",
@@ -315,7 +348,7 @@ describe("a Formula that worked", () => {
   test("says when a value or a whole Database was deleted", () => {
     const values = [{ id: "open", name: "Open" }];
     expect(later('[Status]="Done"', "status", { values }).message).toBe(
-      "This was a value of Status, and it was deleted.",
+      "It names a value of Status that was deleted.",
     );
     const setup = databases.map((each) => ({ ...each, deleted: each.id === "specs" }));
     const { problem } = formulasOf(setup).read("[Spec].[Area]", { database: "tasks" });
@@ -338,6 +371,15 @@ describe("a Formula that worked", () => {
   });
 });
 
+test("what a stored line names is known whether it works or not", () => {
+  const { formula } = formulasOf(databases).read(
+    'IF([Status]="Done",[Price]*[Price],LEN([Title]))',
+    { database: "tasks" },
+  );
+  expect(namedIn(formula!.stored)).toEqual(["status", "price"]);
+  expect(namedIn("{property:gone}*2")).toEqual(["gone"]);
+});
+
 test("the name of a deleted Property is told when it is typed", () => {
   const setup = databases.map((each) => ({
     ...each,
@@ -349,13 +391,73 @@ test("the name of a deleted Property is told when it is typed", () => {
   expect(said("[price]*2", "tasks", setup)).toBe("«[price]»*2 Price was deleted.");
 });
 
-test("A Database whose Properties can't be read here says why, and its Pages still count", () => {
-  const setup: DatabaseSetup[] = [
-    ...databases.filter(({ id }) => id !== "specs"),
-    { id: "specs", name: "", properties: [], unread: "Those are kept elsewhere." },
+describe("a Database that whoever writes the line doesn't see", () => {
+  const unseen = "You don't see that one.";
+  const hide = (id: string, more: PropertySetup[] = []): DatabaseSetup[] =>
+    databases.map((each) => ({
+      ...each,
+      ...(each.id === id ? { unseen } : {}),
+      ...(each.id === "tasks" ? { properties: [...each.properties, ...more] } : {}),
+    }));
+  const area = { id: "its", name: "Its area", type: "formula" as const };
+  const stage = [{ ...area, formula: "{property:spec}.{property:area}" }];
+
+  test.each([
+    // The same answer to a name that is there and to one that isn't.
+    ["[Spec].[Budget]*2", "[Spec].«[Budget]»*2 You don't see that one."],
+    ["[Spec].[Budgit]*2", "[Spec].«[Budgit]»*2 You don't see that one."],
+    ["COUNTA([Spec].[Tasks])", "COUNTA([Spec].«[Tasks]») You don't see that one."],
+    ['[Its area]="App"', '[Its area]=«"App"» You don\'t see that one.'],
+    ['[Its area]="Nope"', '[Its area]=«"Nope"» You don\'t see that one.'],
+    ['COUNTIF([Its area],"<>App")', 'COUNTIF([Its area],«"<>App"») You don\'t see that one.'],
+    ['COUNTIF([Its area],">App")', 'COUNTIF([Its area],«">App"») You don\'t see that one.'],
+    // Its Pages can be counted and named, and a Formula that is there can be read.
+    ["COUNTA([Spec])&[Spec].[Title]", "It works."],
+    ['[Its area]&"!"', "It works."],
+  ])("%s", (line, answer) => {
+    expect(said(line, "tasks", hide("specs", stage))).toBe(answer);
+  });
+
+  test("what links in from there is no name here", () => {
+    const setup = hide("tasks");
+    const nothing = "COUNTA(«[Tasks]») There is no Property called Tasks.";
+    expect(said("COUNTA([Tasks])", "specs", setup)).toBe(nothing);
+    const formulas = formulasOf(setup);
+    const { items } = formulas.suggest("[", 1, { database: "specs" });
+    expect(items.map(({ name }) => name)).not.toContain("Tasks");
+    // A line that is kept goes on working, and says whose names are in it.
+    expect(formulas.of("open").formula?.kind).toBe("pages");
+    expect([...formulas.namesOf("open").own]).toEqual(["tasks"]);
+  });
+
+  test("no names of its values are suggested", () => {
+    const formulas = formulasOf(hide("specs", stage));
+    const line = '[Its area]="';
+    expect(formulas.suggest(line, line.length, { database: "tasks" }).items).toEqual([]);
+    expect(formulas.suggest("[Spec].[", 8, { database: "tasks" }).items).toHaveLength(1);
+  });
+});
+
+test("whose names a line says, and those of the Formulas it reads", () => {
+  const more: PropertySetup[] = [
+    { id: "a", name: "A", type: "formula", formula: "{property:spec}.{property:area}" },
+    { id: "b", name: "B", type: "formula", formula: "{property:a}={value:area:app}" },
+    { id: "c", name: "C", type: "formula", formula: "{property:a}&{property:gone}" },
   ];
-  expect(said("[Spec].[Budget]*2", "tasks", setup)).toBe(
-    "[Spec].«[Budget]»*2 Those are kept elsewhere.",
+  const formulas = formulasOf(
+    databases.map((each) =>
+      each.id === "tasks" ? { ...each, properties: [...each.properties, ...more] } : each,
+    ),
   );
-  expect(said("COUNTA([Spec])&[Spec].[Title]", "tasks", setup)).toBe("It works.");
+  const of = (id: string) => {
+    const { own, inAll } = formulas.namesOf(id);
+    return [[...own].toSorted(), [...inAll].toSorted()];
+  };
+  expect(of("total")).toEqual([["tasks"], ["tasks"]]);
+  expect(of("a")).toEqual([
+    ["specs", "tasks"],
+    ["specs", "tasks"],
+  ]);
+  expect(of("b")[0]).toEqual(["specs", "tasks"]);
+  expect(of("c")).toEqual([["tasks"], ["specs", "tasks"]]);
 });

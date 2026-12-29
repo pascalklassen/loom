@@ -23,6 +23,8 @@ export function OneColumn({
   by,
   properties,
   valuesOf,
+  waits,
+  unsure,
   today,
   naming,
   view,
@@ -32,13 +34,13 @@ export function OneColumn({
   /** Opens the panel of the columns' Property. */
   setUp: (at: HTMLElement) => void;
 }) {
-  const factsOf = useRowFacts(properties, valuesOf, today);
+  const factsOf = useRowFacts({ properties, valuesOf, waits, today });
   const { pick } = useShownRows.getState();
   const pickedId = picked?.id;
-  // It goes on showing when its last card goes.
+  // It goes on showing when its last card goes. Before the cards are known none is the first with some.
   useEffect(() => {
-    if (pickedId) useShownRows.getState().pick(view.id, pickedId);
-  }, [view.id, pickedId]);
+    if (pickedId && !unsure) useShownRows.getState().pick(view.id, pickedId);
+  }, [view.id, pickedId, unsure]);
   if (!picked) return null;
   const newRow = isNewIn(naming, picked);
   return (
@@ -58,9 +60,11 @@ export function OneColumn({
             onClick={() => pick(view.id, column.id)}
           >
             <span className="truncate">{column.name}</span>
-            <span className="font-normal text-muted-foreground tabular-nums">
-              {column.rows.length}
-            </span>
+            {!unsure && (
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {column.rows.length}
+              </span>
+            )}
           </Button>
         ))}
       </div>

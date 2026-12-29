@@ -2,28 +2,46 @@
 // what this window just changed shown before the server has answered. Which Pages
 // are its rows, their titles and their order are in the list of Pages
 // (`rowsIn`). What its Formulas give is worked out here whenever it is looked at, and
-// never kept with what the server told. What the person changes about its Properties is in property-changes.ts,
-// about its Views in view-changes.ts.
+// never kept with what the server told. The other Databases those follow links to are
+// followed as this one is, for as long as a Formula reads them. What the person changes
+// about its Properties is in property-changes.ts, about its Views in view-changes.ts.
 // Nothing here knows what day it is but by `useToday`.
 
 import {
+  applyListDelta,
   insideOf,
   pageTitle,
   type BesidePage,
   type DatabaseDelta,
+  type DatabaseListed,
   type DatabaseSetup,
   type DatabaseSnapshot,
   type Day,
+  type ListDelta,
   type Page,
   type Property,
   type PropertyType,
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
-import { valueInWords, workedOut, type GivenValues, type WorkedOut } from "@loom/databases";
+import {
+  databasesRead,
+  formulasAmong,
+  valueInWords,
+  workedOut,
+  type GivenValues,
+  type NamedDatabase,
+  type WorkedOut,
+} from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
-import { MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import {
+  MutationObserver,
+  useQueries,
+  useQuery,
+  type QueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
@@ -42,6 +60,14 @@ export const databaseQuery = (databaseId: string) =>
       streamOf(client.database.subscribe({ databaseId }, { lastEventId: resumeFrom, signal })),
     apply: withDelta,
   });
+
+/** How every Database is set up, those in the Trash too: a Formula can name any of them. */
+export const databasesQuery = liveQueryOptions<DatabaseListed[], ListDelta<DatabaseListed>>({
+  queryKey: ["database", "list"],
+  open: (resumeFrom, signal) =>
+    streamOf(client.database.list(undefined, { lastEventId: resumeFrom, signal })),
+  apply: applyListDelta,
+});
 
 export const todayQuery = liveQueryOptions<Day, Day>({
   queryKey: ["system", "today"],
@@ -81,36 +107,135 @@ export const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: 
 /** A Database with what each row holds, by Property, and what its Formulas give for it. */
 export type OpenDatabase = WorkedOut<DatabaseSetup>;
 
-/** A Database as this window shows it; undefined until it is known, and what day it is. */
-export function useDatabase(databaseId: string): OpenDatabase | undefined {
+/** With what this window changed in it that the server hasn't confirmed. */
+const withAhead = (data: DatabaseSnapshot, changes: readonly Ahead[], databaseId: string) =>
+  changes
+    .filter((each) => each.databaseId === databaseId)
+    .reduce((so, { apply }) => apply(so), data);
+
+/** Whether it has Formulas, which are read only once every Database is known. */
+export const hasFormulas = ({ setup }: DatabaseSnapshot) =>
+  setup.properties.some(({ type }) => type === "formula");
+
+/** Every other Database, by its title today, to read Formulas with; undefined until they are known. */
+export function useOtherDatabases(databaseId: string): readonly NamedDatabase[] | undefined {
+  const { data: listed } = useQuery(databasesQuery);
+  const pages = usePages();
+  return useMemo(() => {
+    if (!listed || !pages) return undefined;
+    const others = listed.filter(({ id }) => id !== databaseId);
+    const ids = new Set(others.map(({ id }) => id));
+    const there = new Map(pages.flatMap((page) => (ids.has(page.id) ? [[page.id, page]] : [])));
+    return others.map(({ id, name, properties }) => {
+      const page = there.get(id);
+      return page
+        ? { id, name: pageTitle(page), template: page.template, properties }
+        : { id, name, properties, deleted: true };
+    });
+  }, [listed, pages, databaseId]);
+}
+
+type Followed = ReadonlyMap<string, DatabaseSnapshot>;
+const noneYet: Followed = new Map();
+const dataOf = (results: UseQueryResult<DatabaseSnapshot>[]) => results.map(({ data }) => data);
+/** Formulas over more rows than these in all come once the rows of the View are painted. */
+const quickly = 2000;
+
+/** False until this has been painted, if it has to `wait` for that. */
+function usePainted(wait: boolean): boolean {
+  const [painted, setPainted] = useState(!wait);
+  useEffect(() => {
+    if (painted) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The frame is painted right after this, and before the timer.
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setPainted(true));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [painted]);
+  return painted;
+}
+
+/** What is known of these Databases. Where there is much of it, everything else shows first. */
+function useFollowed(ids: readonly string[]): Followed {
+  const known = useQueries({ queries: ids.map(databaseQuery), combine: dataOf });
+  const { changes } = useAhead();
+  const key = ids.join(" ");
+  const followed = useMemo((): Followed => {
+    const each = key.split(" ").map((id, index) => [id, known[index]] as const);
+    return new Map(
+      each.flatMap(([id, data]) => (data ? [[id, withAhead(data, changes, id)]] : [])),
+    );
+  }, [key, known, changes]);
+  const rows = [...followed.values()].reduce((sum, each) => sum + each.rows.length, 0);
+  const painted = usePainted(rows > quickly);
+  return useDeferredValue(painted ? followed : noneYet);
+}
+
+const valuesIn = ({ rows }: DatabaseSnapshot) =>
+  new Map(rows.map(({ page, values }) => [page, values]));
+
+/**
+ * A Database as this window shows it; undefined until it is known, and what day it is.
+ * A Formula that reads another one waits (`waits`) until that is known as well. A line
+ * that isn't kept yet can read others besides: `alsoReads`.
+ */
+export function useDatabase(
+  databaseId: string,
+  alsoReads: readonly string[] = [],
+): OpenDatabase | undefined {
   const { data } = useQuery(databaseQuery(databaseId));
   const { changes } = useAhead();
   const today = useToday();
+  const pages = usePages();
+  const named = useOtherDatabases(databaseId);
   const known = useMemo(
-    () =>
-      data &&
-      changes
-        .filter((each) => each.databaseId === databaseId)
-        .reduce((so, { apply }) => apply(so), data),
+    () => data && withAhead(data, changes, databaseId),
     [data, changes, databaseId],
   );
-  // Only Formulas read what the other Pages are.
-  const reads = known?.setup.properties.some(({ type }) => type === "formula") ?? false;
-  const all = usePages();
-  const pages = reads ? all : undefined;
+  const name = useMemo(() => {
+    const own = pages?.find(({ id }) => id === databaseId);
+    return own ? pageTitle(own) : "";
+  }, [pages, databaseId]);
+  const template = pages?.find(({ id }) => id === databaseId)?.template;
+  const reads = useMemo(() => {
+    if (!known || !named || !hasFormulas(known)) return [];
+    const { properties } = known.setup;
+    const formulas = formulasAmong([...named, { id: databaseId, name, template, properties }]);
+    return properties.flatMap(({ id, type, deleted }) => {
+      const formula = type === "formula" && !deleted && formulas.of(id).formula;
+      return formula ? databasesRead(formula) : [];
+    });
+  }, [known, named, name, template, databaseId]);
+  const followed = useFollowed(
+    [...new Set([...reads, ...alsoReads])].filter((id) => id !== databaseId),
+  );
   return useMemo(() => {
     if (!known || !today) return undefined;
-    const values = new Map(known.rows.map(({ page, values: held }) => [page, held]));
-    const own = pages?.find(({ id }) => id === databaseId);
+    if (hasFormulas(known) && !(named && pages)) return undefined;
+    const values = new Map([
+      [databaseId, valuesIn(known)],
+      ...[...followed].map(([id, each]) => [id, valuesIn(each)] as const),
+    ]);
     return workedOut({
       id: databaseId,
-      name: own ? pageTitle(own) : "",
+      name,
+      template,
       setup: known.setup,
-      valuesOf: (rowId) => values.get(rowId) ?? {},
+      // The setup that what its rows hold belongs to, where they are read.
+      others: (named ?? []).map((each) => {
+        const properties = followed.get(each.id)?.setup.properties;
+        return properties ? { ...each, properties } : each;
+      }),
+      valuesOf: (rowId, of) => values.get(of)?.get(rowId) ?? {},
+      isThere: (id) => values.has(id),
       pages: () => pages ?? [],
       today,
     });
-  }, [known, pages, today, databaseId]);
+  }, [known, named, name, template, followed, pages, today, databaseId]);
 }
 
 /**

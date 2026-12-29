@@ -70,6 +70,9 @@ test.each([
   ["[Spec].[|", ["Title", "Area", "Due date", "Budget", "Main Task", "Open Tasks", "Tasks"]],
   ["[Spec].|", ["Title", "Area", "Due date", "Budget", "Main Task", "Open Tasks", "Tasks"]],
   ["SUM([Spec].[Main Task].[am|", ["Amount"]],
+  // Without its bracket too, and then it is no function.
+  ["[Spec].a|", ["Area", "Due date", "Main Task", "Open Tasks", "Tasks"]],
+  ["SUM([Spec].[Main Task].am|", ["Amount"]],
   ["[About].[|", ["Title"]],
   ["[Price].[|", []],
   ["[Nobody].[|", []],

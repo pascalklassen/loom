@@ -343,7 +343,7 @@ export const WhatItReadsIsGone = meta.story({
     await userEvent.click(gone);
     await says("Price was deleted.");
     await expect(marked()).toBe("[Price]");
-    await expect(button("Restore")).toBeEnabled();
+    await expect(button("Restore Price")).toBeEnabled();
   },
 });
 

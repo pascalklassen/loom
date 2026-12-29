@@ -70,8 +70,7 @@ export function readTool(
       // From here on it is as it stands at this moment.
       const page = sight.page(address);
       const seen = sight.pages();
-      const seeing = new Set(seen.map(({ id }) => id));
-      const sees = (id: string) => seeing.has(id);
+      const sees = sight.seeing();
       const setup = databases.setup(page.id);
       const around = setupAround(databases, page);
       const doc = textOf(pages, page.id);

@@ -17,6 +17,7 @@ import { formulasAmong } from "@loom/databases";
 import { pagesLinkedIn, readPage, stepsBetween, viewsIn, type PageDoc } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
+import { DatabaseList } from "../testing/linked-databases.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { line, lineOf, linkTo, styled, type Block } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
@@ -506,6 +507,42 @@ test("a copied Database's Formulas read its own Properties, and one that broke s
     expect(formulas.of(twice!).formula?.reads.properties).toEqual([own]);
     expect(formulas.of(withTax!)).toMatchObject({ line: "[#REF!]+1", problem: {} });
   }
+});
+
+test("copied Databases that link to each other are read by each other's Formulas alone", async () => {
+  const { client } = loom;
+  const kit = await create({ ...directly(), title: "Trip kit", template: true });
+  const [trips, costs] = [
+    await create({ ...within(kit), title: "Trips", database: true }),
+    await create({ ...within(kit), title: "Costs", database: true }),
+  ];
+  const [amount, trip] = [await add(costs, "Amount", "number"), await add(costs, "Trip", "pages")];
+  await client.database.changeProperty({
+    databaseId: costs.id,
+    propertyId: trip.id,
+    linksTo: trips.id,
+  });
+  const total = `SUM({linked:${trip.id}}.{property:${amount.id}})`;
+  await client.database.addProperty({
+    databaseId: trips.id,
+    name: "Total",
+    type: "formula",
+    formula: total,
+  });
+  const alps = await create({ ...within(trips), title: "Alps" });
+  const train = await create({ ...within(costs), title: "Train" });
+  await fill(train, { [amount.id]: 80, [trip.id]: [alps.id] });
+
+  const made = await create({ ...directly(), title: "Summer", from: kit.id });
+  const copies = await inside(made);
+  const idOf = (title: string) => copies.find((page) => page.title === title)!.id;
+  const list = await DatabaseList.open(loom);
+  const { formula, line: words } = list.formula(idOf("Trips"), "Total");
+  expect(words).toBe("SUM([Costs].[Amount])");
+  expect(formula!.reads.properties.toSorted()).toEqual(
+    ["Amount", "Trip"].map((name) => list.property(idOf("Costs"), name).id).toSorted(),
+  );
+  expect(list.property(idOf("Costs"), "Trip").linksTo).toBe(idOf("Trips"));
 });
 
 test("a Database with Templates stays one, and a Template without its Database is the Project's", async () => {

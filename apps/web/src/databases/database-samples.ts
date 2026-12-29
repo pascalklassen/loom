@@ -2,6 +2,7 @@
 // put where the window keeps what the server told it.
 
 import type {
+  DatabaseListed,
   DatabaseSetup,
   DatabaseSnapshot,
   Option,
@@ -16,20 +17,20 @@ import type {
 import { newSetup, newView } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { samplePage } from "../pages/page-samples.ts";
-import { databaseQuery, todayQuery } from "./database-query.ts";
+import { databaseQuery, databasesQuery, todayQuery } from "./database-query.ts";
 
 /** The stories' day, a Tuesday. */
 export const storyDay = "2026-12-15";
 
 /** An id that says of what it is: Page, Property, View or value, in the order of a story. */
-const idOf = (kind: "ba" | "0b" | "1e" | "0a", number: number) =>
+export const idOf = (kind: "ba" | "0b" | "1e" | "0a", number: number) =>
   `${kind}000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 
 export const databasePage: Page = samplePage(idOf("ba", 9999), "Jobs in the garden", 10, {
   database: true,
 });
 
-const property = (
+export const property = (
   number: number,
   name: string,
   type: PropertyType,
@@ -58,7 +59,7 @@ export const eachType = [jobs.who, jobs.hours, jobs.done, jobs.due];
 export const nine = Object.values(jobs);
 
 /** Values of a Property by their names, a Status's with the part each counts under. */
-const options = (of: number, names: readonly (string | [string, StatusPart])[]) => ({
+export const options = (of: number, names: readonly (string | [string, StatusPart])[]) => ({
   options: names.map((each, position): Option => {
     const [name, part] = typeof each === "string" ? [each] : each;
     return {
@@ -122,7 +123,8 @@ export const setupOf = (
 ): DatabaseSetup => ({
   properties: [...properties],
   views: views.map((asked, position) => {
-    const shown = properties.flatMap(({ id, deleted }) => (deleted ? [] : [id]));
+    // One in the Trash keeps its place, as on the server.
+    const shown = properties.map(({ id }) => id);
     return newView({ shown, ...asked }, position, idOf("1e", position + 1));
   }),
 });
@@ -162,9 +164,14 @@ export interface SampleRow {
   values: RowValues;
 }
 
-const rowAt = (number: number, title: string, values: RowValues): SampleRow => ({
+export const rowAt = (
+  number: number,
+  title: string,
+  values: RowValues,
+  database = databasePage,
+): SampleRow => ({
   page: samplePage(idOf("ba", number), title, number, {
-    parentId: databasePage.id,
+    parentId: database.id,
     position: number,
   }),
   values,
@@ -266,6 +273,15 @@ export const buying = {
   }),
   dear: property(26, "Dear", "formula", { formula: `{property:${total.id}}>30` }),
 };
+/** What reads the day it is: whether a job is late, and what to say of it. */
+export const lateness = {
+  overdue: property(27, "Overdue", "formula", {
+    formula: `AND({property:${jobs.due.id}}<TODAY(),NOT({property:${jobs.done.id}}))`,
+  }),
+  sign: property(28, "Sign", "formula", {
+    formula: `IF(AND({property:${jobs.due.id}}<TODAY(),NOT({property:${jobs.done.id}})),"⚠️ "&DAYS(TODAY(),{property:${jobs.due.id}})&" late","")`,
+  }),
+};
 type Bought = [title: string, price?: number, amount?: number, from?: string];
 const bought: Bought[] = [
   ["Seed potatoes", 4.5, 3, "Nursery"],
@@ -291,6 +307,18 @@ export const sixtyRows: SampleRow[] = Array.from({ length: 60 }, (_, index) =>
   }),
 );
 
+/** Puts how a Database is set up in the list of them, as the server tells it. */
+export function seedListed(
+  queryClient: QueryClient,
+  { id, title: name }: Pick<Page, "id" | "title">,
+  { properties }: DatabaseSetup,
+): void {
+  queryClient.setQueryData<DatabaseListed[]>(databasesQuery.queryKey, (listed = []) => [
+    ...listed.filter((each) => each.id !== id),
+    { id, name, properties },
+  ]);
+}
+
 /** Puts what the server tells of a Database where the window keeps it. */
 export function seedDatabase(
   queryClient: QueryClient,
@@ -302,6 +330,7 @@ export function seedDatabase(
     setup,
     rows: rows.map(({ page, values }) => ({ page: page.id, values })),
   });
+  seedListed(queryClient, { id: pageId, title: "" }, setup);
 }
 
 /** One that was just made. */

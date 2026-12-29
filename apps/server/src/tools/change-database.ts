@@ -88,8 +88,8 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
             changeProperty(told, property, asked, tools);
           }
           for (const [index, given] of add.entries()) {
-            const beside = databases.named(page.id, pages.setup(page.id));
-            const property = propertyGiven(given, `New Property ${index + 1}`, beside, sight);
+            const home = { database: page.id, all: databases.everyOne(sight.seeing(), page.id) };
+            const property = propertyGiven(given, `New Property ${index + 1}`, home, sight);
             told.run(() => {
               const added = addTo(told.pages, page.id, property);
               // With several Views, those stay as they are.
@@ -100,7 +100,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
             });
           }
           if (dueDate !== undefined) markDue(told, dueDate, knows);
-          for (const asked of views) changeView(told, asked, knows, databases);
+          for (const asked of views) changeView(told, asked, knows, tools);
           if (isAboutRows) {
             if (pages.setup(page.id).everyTemplate !== knows.everyTemplate) {
               throw new ToolRefusal(
@@ -117,8 +117,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       rowsFollow(tools, page, setup, before);
       wroteOn([page.id]);
       const seen = sight.pages();
-      // Of its rows nothing is told here.
-      const worked = databases.workedOut(page.id, { sees: () => false })!;
+      const worked = databases.workedOut(page.id, { sees: sight.seeing() })!;
       const answer = answered(
         did.length === 0 ? "It was so already." : "Changed.",
         [{ page, change: { type: "setup", did } }],
@@ -205,8 +204,12 @@ function changeProperty(
   const formula =
     line === undefined
       ? undefined
-      : formulaGiven(line, "`formula`", databases.named(databaseId, pages.setup(databaseId)), id)
-          .formula;
+      : formulaGiven(
+          line,
+          "`formula`",
+          { database: databaseId, all: databases.everyOne(sight.seeing(), databaseId) },
+          id,
+        ).formula;
   told.run(() => {
     changeSettings(pages, databaseId, id, { linksTo: to, ...settings, formula });
     const now = databases.gives(databaseId, pages.setup(databaseId)).properties;

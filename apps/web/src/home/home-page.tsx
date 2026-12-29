@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronDown, MessageCircle, Pencil, Search } from "lucide-react";
 import { useState } from "react";
 import { RestoreFromFolder } from "../backups/restore-from-folder.tsx";
@@ -24,6 +24,7 @@ import { NewProjectForm } from "../projects/new-project-form.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { openQuickNote } from "../quick-note/quick-note-store.ts";
+import { projectLink } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
 import { ShowMore } from "../shell/show-more.tsx";
@@ -40,6 +41,7 @@ export function HomePage() {
 }
 
 function FirstProject() {
+  const navigate = useNavigate();
   return (
     <Page>
       <NewProjectForm
@@ -49,6 +51,7 @@ function FirstProject() {
             <label htmlFor={nameId}>What is your first Project called?</label>
           </h1>
         )}
+        onMade={({ id }) => void navigate(projectLink(id))}
       />
       <p className="flex flex-wrap items-center text-row text-muted-foreground">
         Used Loom before?

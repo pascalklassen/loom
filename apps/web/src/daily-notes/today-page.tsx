@@ -39,7 +39,7 @@ export function TodayPage() {
         others={
           projects.length > 0 && (
             <Button variant="outline" onClick={() => setInsteadOf(databaseId)}>
-              Pick another Project
+              {whichProject.another}
             </Button>
           )
         }
@@ -50,19 +50,7 @@ export function TodayPage() {
   if (projects.length === 0) return <ToHome />;
   return (
     <Page title={whichProject.question} note={whichProject.note}>
-      {entry && (
-        <p className="text-row text-muted-foreground">Your notes so far stay in the Trash.</p>
-      )}
-      <ProjectsToKeepThem />
-      {entry && (
-        <Button
-          variant="ghost"
-          className="-ml-2.5 self-start touch:-ml-3.5"
-          onClick={() => setInsteadOf(null)}
-        >
-          Cancel
-        </Button>
-      )}
+      <ProjectsToKeepThem onCancel={entry && (() => setInsteadOf(null))} />
     </Page>
   );
 }

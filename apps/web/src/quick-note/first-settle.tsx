@@ -44,22 +44,10 @@ export function FirstSettle({
         </p>
       </div>
       {picks ? (
-        <>
-          {asks === "daily-notes" && (
-            <p className="text-row text-muted-foreground">Your notes so far stay in the Trash.</p>
-          )}
-          <ProjectsToKeepThem onKept={onSettled} />
-          {asks === "daily-notes" && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="-ml-2.5 self-start touch:-ml-3.5"
-              onClick={() => setPicks(false)}
-            >
-              Cancel
-            </Button>
-          )}
-        </>
+        <ProjectsToKeepThem
+          onKept={onSettled}
+          onCancel={asks === "daily-notes" ? () => setPicks(false) : undefined}
+        />
       ) : (
         <div className="flex flex-wrap gap-2">
           {entry && (
@@ -75,7 +63,7 @@ export function FirstSettle({
             </Button>
           )}
           <Button type="button" size="sm" variant="outline" onClick={() => setPicks(true)}>
-            Pick another Project
+            {whichProject.another}
           </Button>
         </div>
       )}

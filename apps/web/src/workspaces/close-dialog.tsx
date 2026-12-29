@@ -70,7 +70,7 @@ export function CloseDialog({
             The Worktree of “{workspace.title}” will be removed. What is committed stays on its
             branch, and its chat stays to read.
             {workspace.putsTaskBack &&
-              " Its Task goes back to the status it had before, unless that was changed since."}
+              " Its Task goes back to its earlier status, unless you or Claude changed it since."}
           </DialogDescription>
         </DialogHeader>
         {loses && (

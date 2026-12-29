@@ -100,8 +100,16 @@ const loom = (what: string, workspaceId: string, hour: number, minute: number): 
   reason: { type: "did", what, workspaceId },
   content: { title: task.title, doc: text },
 });
-const closed = started(ids.closed, { title: "Mend it with old boards", createdAt: 0 });
-const landed = started(ids.landed);
+const closed = started(ids.closed, {
+  title: "Mend it with old boards",
+  createdAt: 0,
+  updatedAt: new Date(2026, 11, 15, 8, 45).getTime(),
+});
+const landedAt = new Date(2026, 11, 15, 11, 30).getTime();
+const landed = started(ids.landed, {
+  landing: { ...of(ids.landed).landing!, at: landedAt },
+  updatedAt: landedAt,
+});
 const history: SampleVersion[] = [
   { at: new Date(2026, 11, 14, 17, 20), content: { title: task.title, doc: text } },
   loom("Moved to Under way", closed.id, 8, 10),

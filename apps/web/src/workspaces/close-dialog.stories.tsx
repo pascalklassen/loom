@@ -78,7 +78,7 @@ export const WithATask = meta.story({
     const dialog = await askToClose(canvas, userEvent);
     await expect(
       dialog.getByText(
-        /its chat stays to read\. Its Task goes back to the status it had before, unless that was changed since\.$/,
+        /its chat stays to read\. Its Task goes back to its earlier status, unless you or Claude changed it since\.$/,
       ),
     ).toBeVisible();
   },

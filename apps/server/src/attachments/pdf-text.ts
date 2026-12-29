@@ -73,8 +73,9 @@ export function readPdf(path: string, signal: AbortSignal): Promise<PdfText> {
       else settle(() => resolve({ outcome: message.why }));
     });
     child.on("error", (error) => settle(() => reject(error)));
-    // Without a last word: the system took it down, for its memory most likely.
-    child.on("exit", (code, by) => {
+    // Without a last word: the system took it down, for its memory most likely. Not on
+    // `exit`, which on Windows can come before what it said last has been read.
+    child.on("close", (code, by) => {
       if (isStarted) tooMuch();
       else settle(() => reject(new Error(`The PDF reader didn't start (${code ?? by})`)));
     });

@@ -60,6 +60,16 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
         return asParagraph(this.parent?.(node, helpers, context) ?? "");
       },
     }),
+  // The signs a heading ends with after a space are none of its words, for whoever reads it.
+  heading: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        const text = this.parent?.(node, helpers, context) ?? "";
+        return text.replace(/(?<=\s)#+(?=\s*$)/, "\\$&");
+      },
+    }),
+  blockquote: apartFromQuote,
+  callout: apartFromQuote,
   // One of Loom's own, whatever its words are: what looks the same in all of them, the link does.
   link: (mark) =>
     mark.extend({
@@ -83,11 +93,17 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
         return `![${words}](${address})`;
       },
     }),
-  table: apartInItem,
-  horizontalRule: apartInItem,
+  table: (block) => apartInItem(block, () => true),
+  horizontalRule: (block) => apartInItem(block, () => true),
   orderedList: (block) => {
     const tokenizer = block.config.markdownTokenizer;
-    return block.extend({
+    // Right under words only a list that starts at 1 is one.
+    return apartInItem(block, ({ attrs }) => (attrs?.["start"] ?? 1) !== 1).extend({
+      renderMarkdown(node, helpers, context) {
+        const text = this.parent?.(node, helpers, context) ?? "";
+        // One that is written out stays apart from the one before it (written-out.ts).
+        return node.attrs?.["apart"] ? text.replaceAll(/^(\w+)\. /gm, "$1) ") : text;
+      },
       // Tiptap leaves a space before what is under an item's line, in code say.
       markdownTokenizer: tokenizer && {
         ...tokenizer,
@@ -104,14 +120,25 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
   },
 };
 
-/** Right under an item's line it would be more of it, so an empty line comes first. */
-function apartInItem(block: Extensions[number]): Extensions[number] {
+/** Right under what is before it in an item it would be more of that, so an empty line comes first. */
+function apartInItem(
+  block: Extensions[number],
+  when: (node: JSONContent, before: JSONContent | null | undefined) => boolean,
+): Extensions[number] {
   return block.extend({
     renderMarkdown(node, helpers, context) {
       const text = this.parent?.(node, helpers, context) ?? "";
-      return context.parentType?.endsWith("Item") ? `\n${text}` : text;
+      const before = context.previousNode;
+      // An outermost item without words has one already, and would end at a second.
+      const wordless = context.level === 1 && context.index === 1 && !before?.content?.length;
+      const apart = context.parentType?.endsWith("Item") && !wordless && when(node, before);
+      return apart ? `\n${text}` : text;
     },
   });
+}
+
+function apartFromQuote(block: Extensions[number]): Extensions[number] {
+  return apartInItem(block, (_, before) => /^(?:blockquote|callout)$/.test(before?.type ?? ""));
 }
 
 const markdown = new MarkdownManager({

@@ -506,6 +506,8 @@ test("Markdown a Page has no block for keeps its words, and lines that only look
 });
 
 const anAttachment = `/attachments/${"ab".repeat(32)}`;
+/** An empty line inside an item of a list, as it is written there. */
+const gap = "  ";
 /** Every kind of block, look and link as Read shows it, each with "words" in it that a change can name. */
 const everyKind = (page: string, others: string) => `# Large words
 
@@ -517,7 +519,7 @@ Other words: ${others}, **bold ${others}**
 
 *Italic words*, ~~struck words~~, \`code words * <b>\`, \`\`a \` tick\`\`, **bold *and italic words***, [**bold linked words**](https://example.com/)
 
-## Middle words
+## Middle words \\#
 
 - Bullet words
   - Inner words
@@ -532,6 +534,17 @@ Other words: ${others}, **bold ${others}**
    step words
      indented
    \`\`\`
+
+- Counted words
+${gap}
+  3. Third words
+  4. Fourth words
+- Told words
+  > Said words
+${gap}
+  > Answered words
+${gap}
+  > 🌱 Noted words
 
 - [x] Done words
 - [ ] Open words

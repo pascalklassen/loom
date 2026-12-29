@@ -40,6 +40,9 @@ startPresenceReporter({
   system: host.system,
 });
 
+// With the editor's code, which the first paint doesn't wait for.
+void import("./pages/start-sending-kept.ts").then(({ sendWhatIsKept }) => sendWhatIsKept(router));
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

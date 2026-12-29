@@ -7,8 +7,17 @@
 import type { Node } from "@tiptap/pm/model";
 import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
-import { blocksMarkdown, docOf, readMarkdown } from "./markdown.ts";
+import { blocksMarkdown as markdownOf, docOf, readMarkdown } from "./markdown.ts";
 import { stepsBetween } from "./steps-between.ts";
+
+/**
+ * A link to a Page is that link by its address alone: its name may have been changed
+ * since, and an agent may have written others words for it.
+ */
+const linkWords = "Page";
+const blocksMarkdown = (blocks: readonly Node[]) => markdownOf(blocks, () => linkWords);
+const withLinkWords = (text: string) =>
+  text.replaceAll(/\[(?:\\.|[^\\[\]])*\](?=\(\/pages\/[\da-f-]{36}\))/gi, `[${linkWords}]`);
 
 export interface Passage {
   /** As the agent read it; absent to add `new` at the end. */
@@ -67,7 +76,8 @@ type Run = readonly [number, number];
 /** Where the passage stands in both texts, and how it is written there. */
 function placeOf(known: Node, now: Node, old: string): { known: Run; now: Run; words: string } {
   // An agent may write "Q&A" where it read "Q&amp;A": as Loom writes it, then.
-  const tries = [old, blocksMarkdown(readMarkdown(old)).join("\n\n")].filter(Boolean);
+  const asWritten = blocksMarkdown(readMarkdown(old)).join("\n\n");
+  const tries = [old, withLinkWords(old), asWritten].filter(Boolean);
   const words = tries.find((each) => runsOf(known, each).length > 0);
   if (words === undefined) throw new PassageError("missing");
   const [run, ...more] = runsOf(known, words);

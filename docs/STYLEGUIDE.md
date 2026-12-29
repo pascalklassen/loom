@@ -242,7 +242,12 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   corner`) the page's "…". A page has no second bar.
 - A connection lost for three seconds shows in the top bar until it is back:
   before the page's own actions, or hanging below the bar where that is
-  narrow, so nothing moves. Nothing else says how the server is.
+  narrow, so nothing moves. What opens over a page there (Find in Page, a history,
+  an old Version) starts below it (`below-notice`). Nothing else says how the
+  server is.
+- When a device can't keep what is typed on it, a note in the frame says so, with
+  Copy (`KeepingTrouble`). It is in sight at any place on the page, and moves
+  nothing of it: it stands under the page, or over it when the caret is down there.
 - What Loom can't work without, such as Claude Code, shows over the page Loom
   opens on, with its fix, only while it is missing. The rest of what Doctor
   checks is in Settings.
@@ -374,6 +379,23 @@ no Save button and nothing that says "saved".
 - `/` and "+" open one list of blocks under the caret, 18rem wide with rows of
   `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
+- Selected words have a bar over them (`selection-bar.tsx`): the kind of their
+  block, bold, italic, strikethrough, code and link, each with its shortcut in
+  its tooltip. It waits until the pointer lets go, goes below where there is no
+  room above, and at the top of what is seen of words that go on past both edges. It
+  never shows over code.
+- `@` opens the Pages under the caret (`link-list.tsx`), in the look of "/"
+  (`CaretList`): this Project's first, one of another with its Project's name,
+  and last "New Page", which goes inside the open one. That line is always there. The
+  list closes once the words read as a sentence, so that Enter ends its line: no
+  Page has them, and they hold a full stop, a comma or another such sign, or are more
+  than three words.
+- A link to a Page is its icon and its name, in ink over a quiet line. A link to
+  a website has the link colour. One whose Page was deleted is in secondary text,
+  with "deleted" after it, and still leads there.
+- Resting on a link to a website shows its address with Copy, Edit and Remove
+  (`link-card.tsx`), and in an old Version with Copy alone. A click opens it. Words
+  that are selected have the bar, and no card.
 - "+" and the grip stand in the room beside the block under the pointer, and
   never under touch. What the grip's menu and drag do, the keys do too: Esc marks
   the block, arrows go on, `Alt` with an arrow moves it.
@@ -403,14 +425,18 @@ no Save button and nothing that says "saved".
   The caret and what the person sees around it stay where they are.
 - While Claude writes on it the top bar says "Claude is editing", in the colour of
   work, until its turn ends; a press opens that chat. On a narrow bar it hangs
-  below it, as a lost connection does, and gives way to that.
+  below it, as a lost connection does, and gives way to that, and to "Not sent yet".
 - Its icon stands over the title: a plain sign until the person picks an emoji
   (`EmojiPanel`, in a `Popover`). Lists, rows and the way in the top bar show it
   before the name, through `PageIcon`.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
-  under a hairline, in quiet lines folded shut: "2 Pages inside".
+  under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
+  3 Pages".
 - A Page in a closed Workspace says so over its icon, with the way out of it.
-- When a copy can't go on, a note over the title says why and offers Reload.
+- When a copy can't go on, a note over the title says why and offers Reload, below
+  what wasn't sent, with its Copy.
+- The page of one that was deleted for good has its old name as long as this device
+  holds words that didn't get into it.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
   Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
   the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
@@ -426,6 +452,9 @@ Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 matches the platform (`⌘,` or `Ctrl+,`); `pnpm lint` refuses one written out.
 The defaults are Relay's. An action shows in Search and its keys work only
 where it can do something: what moves tabs and groups, in Code alone.
+A Page's text has the usual keys for words and blocks (`text-keys.ts`), which are
+no actions. It keeps `Mod+K` while words are selected; everywhere else that is
+Search.
 
 The tree is one Tab stop. ↑ and ↓ move through its rows, → and ← open and
 fold them or go in and out, Home and End go to its ends, and Tab goes on to

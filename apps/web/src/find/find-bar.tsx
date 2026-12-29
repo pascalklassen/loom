@@ -17,7 +17,7 @@ import type { Find } from "./use-find.ts";
 export function FindBar({ find: { finding, field, close } }: { find: Find }) {
   if (!finding) return null;
   return (
-    <div className="pointer-events-none sticky top-0 z-10 flex shrink-0 justify-end px-3 py-1.5">
+    <div className="below-notice pointer-events-none sticky top-0 z-10 flex shrink-0 justify-end px-3 py-1.5">
       <Bar finding={finding} field={field} close={close} />
     </div>
   );

@@ -1,19 +1,24 @@
 // The kinds of block a Page's text has, for the server and the editor alike:
-// what each may hold, how it is written as HTML and as Markdown, and the signs that make it
-// ("# ", "- "), and the link its words can carry. How the editor draws one is the web app's
-// (apps/web/src/pages/editor-extensions.ts). A new kind is one more entry here.
+// what each may hold, how it is written as HTML and as Markdown, the signs that make it
+// ("# ", "- "), and the looks and links its words can carry. How the editor draws one is
+// the web app's (apps/web/src/pages/editor-extensions.ts). A new kind is one more entry here.
 // One that changes what documents already kept look like also needs a migration
 // (format.ts).
 
 import { Mark, mergeAttributes, Node, textblockTypeInputRule, type Extensions } from "@tiptap/core";
 import { Blockquote } from "@tiptap/extension-blockquote";
+import { Bold } from "@tiptap/extension-bold";
+import { Code } from "@tiptap/extension-code";
 import { Document } from "@tiptap/extension-document";
 import { Heading } from "@tiptap/extension-heading";
 import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
+import { Italic } from "@tiptap/extension-italic";
 import { BulletList, ListItem, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { Paragraph } from "@tiptap/extension-paragraph";
+import { Strike } from "@tiptap/extension-strike";
 import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
+import { PageLink } from "./page-link.ts";
 import { tableBlocks } from "./table-blocks.ts";
 import { webAddress } from "./web-address.ts";
 
@@ -84,7 +89,7 @@ const Callout = Node.create({
 });
 
 /** Lines of code: one text with line breaks. "```" and a space make it, or "```ts" with its language. */
-const Code = Node.create({
+const CodeBlock = Node.create({
   name: "codeBlock",
   group: "block",
   content: "text*",
@@ -175,6 +180,13 @@ const WebLink = Mark.create({
   },
 });
 
+/**
+ * How words can look: "**bold**", "*italic*", "~~struck~~" and "`code`" make them
+ * too. Those signs count where they are typed; what is pasted is read as Markdown
+ * or is left as it is (apps/web/src/pages/clipboard.ts).
+ */
+const looks = [Bold, Italic, Strike, Code].map((look) => look.extend({ addPasteRules: () => [] }));
+
 export const pageBlocks: Extensions = [
   Document,
   Paragraph,
@@ -182,7 +194,7 @@ export const pageBlocks: Extensions = [
   PageHeading,
   Quote,
   Callout,
-  Code,
+  CodeBlock,
   ...tableBlocks,
   ...attachmentBlocks,
   HorizontalRule,
@@ -194,5 +206,7 @@ export const pageBlocks: Extensions = [
     nested: true,
     a11y: { checkboxLabel: (node) => node.firstChild?.textContent || "Empty item" },
   }),
+  PageLink,
   WebLink,
+  ...looks,
 ];

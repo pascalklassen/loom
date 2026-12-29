@@ -155,6 +155,21 @@ function keep(id: string, name: string, pageId: string): void {
   });
 }
 
+/** Whether this device keeps one of this window's until it is there, or it is there already. */
+export async function isKept(id: string): Promise<boolean> {
+  await keeping.get(id);
+  return useSending.getState().notKept[id] === undefined;
+}
+
+/**
+ * Whether this device keeps one no more, since it is there or nothing shows it. While a
+ * window is sending it, that is waited for.
+ */
+export async function hasLeft(id: string): Promise<boolean> {
+  await navigator.locks.request(turnOf(id), () => {});
+  return (await keptFile(id)) === undefined;
+}
+
 /** Whether this device could keep it matters no more. */
 function isSettled(id: string): void {
   const { [id]: name, ...notKept } = useSending.getState().notKept;
@@ -194,6 +209,9 @@ function begins(id: string, file: Blob): void {
   useSending.setState(({ files }) => ({ files: { ...files, [id]: sending } }));
 }
 
+/** The lock that the window has which sends it. */
+const turnOf = (id: string) => `loom.attachment.${id}`;
+
 /** Has it sent once no other window sends it, and no other file is before it. */
 function takeTurn(
   server: AttachmentServer,
@@ -205,7 +223,7 @@ function takeTurn(
   turns.set(id, turn);
   tellTheRest();
   const isOver = () => turns.get(id) !== turn || !useSending.getState().files[id];
-  void navigator.locks.request(`loom.attachment.${id}`, async () => {
+  void navigator.locks.request(turnOf(id), async () => {
     if (await isWanted()) await inALane(() => untilThere(server, id, isOver), id);
     else if (!isOver()) done(id);
     const isHere = () => useSending.getState().files[id] !== undefined;

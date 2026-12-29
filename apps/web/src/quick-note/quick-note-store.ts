@@ -12,12 +12,20 @@ import {
   type Page,
   type QuickNote,
   type QuickNoteAsks,
+  type TaskDatabase,
 } from "@loom/contract";
 import { z } from "zod";
 import { create } from "zustand";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { attachmentsOf } from "../chats/context-chips.ts";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
+
+/** Where a Task can go, as far as the box has to know. */
+export interface TaskPlaces {
+  databases: readonly Omit<TaskDatabase, "projectId">[];
+  /** The one that got the last. */
+  last: string | null;
+}
 
 /** What came of the last Save. */
 export type Outcome =
@@ -30,6 +38,8 @@ export type Outcome =
       /** The Database a Task went to. */
       database: string | null;
     }
+  /** This device keeps it, and sends it by itself. */
+  | { kind: "waits" }
   /** Something has to be settled first. */
   | { kind: "asks"; asks: QuickNoteAsks; database: string | null }
   | { kind: "failed"; why: string };

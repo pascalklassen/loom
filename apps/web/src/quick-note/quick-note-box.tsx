@@ -3,7 +3,7 @@
 // than in the shell's dialog (quick-note-dialog.tsx), and is told what to do it with.
 
 import { dayInWords, longDay, addDays, newProperty } from "@loom/databases";
-import type { Day, Page, TaskDatabase, TaskDatabases } from "@loom/contract";
+import type { Day, Page, TaskDatabase } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Kbd } from "@loom/ui/components/kbd";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
@@ -24,10 +24,10 @@ import {
 import { flushSync } from "react-dom";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { keepForMessage } from "../attachments/sending.ts";
-import { AttachFiles, ChipList } from "../chats/composer.tsx";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { attachmentsOf } from "../chats/context-chips.ts";
 import { useContextDrop } from "../chats/context-drop.ts";
+import { AttachFiles, ChipList } from "../chats/message-chips.tsx";
 import { filesIn, useAddFiles } from "../chats/message-files.ts";
 import { Picker } from "../databases/picker.tsx";
 import { DayPanel } from "../databases/values/date-value.tsx";
@@ -36,14 +36,14 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { asSentence } from "../words.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
-import { hasSomething, useQuickNote, type Outcome } from "./quick-note-store.ts";
+import { hasSomething, useQuickNote, type Outcome, type TaskPlaces } from "./quick-note-store.ts";
 import { saveQuickNote, type WriteQuickNote } from "./save-quick-note.ts";
 import { FirstSettle } from "./first-settle.tsx";
 
 export interface QuickNoteBoxProps {
   /** The Databases a Task can go to; undefined until they are known. */
-  places: TaskDatabases | undefined;
-  /** By the computer's clock; undefined until it is known. */
+  places: TaskPlaces | undefined;
+  /** By the computer's clock, or that of a phone it can't be asked from; undefined until it is known. */
   today: Day | undefined;
   write: WriteQuickNote;
   /** Shows the note or the Task that was written. Without it, there is no way there. */
@@ -106,7 +106,8 @@ export function QuickNoteBox({
   }, [autoFocus]);
   // The next one can follow at once. On a touch screen that would bring the keyboard back.
   useEffect(() => {
-    if (outcome?.kind === "saved" && !touchSized()) field.current?.focus();
+    const isDone = outcome?.kind === "saved" || outcome?.kind === "waits";
+    if (isDone && !touchSized()) field.current?.focus();
   }, [outcome]);
 
   return (
@@ -134,6 +135,8 @@ export function QuickNoteBox({
           onClick={(event: MouseEvent<HTMLElement>) => {
             const on = event.target as HTMLElement;
             if (event.currentTarget.contains(on) && !on.closest("button, textarea, input, li")) {
+              // Where it has the focus without the keyboard, only a new focus brings that.
+              if (touchSized()) field.current!.blur();
               focusField();
             }
           }}
@@ -238,7 +241,8 @@ export function QuickNoteBox({
   );
 }
 
-const placeName = ({ projectName, title }: TaskDatabase) => `${projectName} › ${title}`;
+export const placeName = ({ projectName, title }: Pick<TaskDatabase, "projectName" | "title">) =>
+  `${projectName} › ${title}`;
 
 const dueDate = newProperty({ name: "Due date", type: "date" }, 0, () => "due");
 
@@ -276,12 +280,12 @@ function DueDate({ due, today, disabled }: { due: Day | null; today: Day; disabl
 }
 
 /** What was saved, with the way to it. */
-function Saved({
+export function Saved({
   outcome: { page, day, database },
   today,
   onOpen,
 }: {
-  outcome: Extract<Outcome, { kind: "saved" }>;
+  outcome: Omit<Extract<Outcome, { kind: "saved" }>, "kind">;
   today: Day | undefined;
   onOpen: ((page: Page) => void) | undefined;
 }) {

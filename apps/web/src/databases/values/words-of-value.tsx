@@ -1,7 +1,7 @@
 // A value where it is only read: what its button says elsewhere, and no way to change it.
 
 import type { Day, Property, StoredValue } from "@loom/contract";
-import { heldValue, listIn, optionOf, valueInWords } from "@loom/databases";
+import { heldValue, optionOf, valueInWords } from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
 import { useLinkNames } from "../../pages/linked-pages.ts";
 import { OptionTag } from "./option-tag.tsx";
@@ -17,6 +17,8 @@ export function WordsOfValue({
 }) {
   const titleOf = useLinkNames();
   const isPicked = property.options !== undefined;
+  // One of a Choice or a Status, a list of Tags.
+  const picked = isPicked ? [heldValue(property, value)].flat() : [];
   const words = valueInWords(property, value, { today, titleOf });
   return (
     <span
@@ -27,9 +29,9 @@ export function WordsOfValue({
       )}
     >
       {isPicked ? (
-        listIn(heldValue(property, value) ?? value).flatMap((id) => {
+        picked.flatMap((id) => {
           const option = optionOf(property, id);
-          return option ? [<OptionTag key={id} option={option} />] : [];
+          return option ? [<OptionTag key={option.id} option={option} />] : [];
         })
       ) : (
         <span className="truncate in-[td:not([data-set])]:max-w-56">{words}</span>

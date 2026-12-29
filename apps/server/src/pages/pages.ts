@@ -465,10 +465,12 @@ export class Pages {
   #start(make: Making, page: NewPage, template: Page | undefined, by: ChangedBy): Page {
     if (!template) return make(page, by).page;
     const says = page.doc && !isEmpty(page.doc) ? page.doc : undefined;
-    const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(template));
+    const held = this.#toCopy(template);
+    const [top, ...inside] = withIdsOfTheirOwn(held);
     const made = make(
       {
         ...page,
+        values: page.values && this.#asInCopy(page.values, held[0]!.values, top!.copied),
         id: top!.id,
         icon: page.icon ?? template.icon,
         doc: !says
@@ -486,6 +488,30 @@ export class Pages {
       make({ ...rest, doc: readPage(doc) }, by);
     }
     return made;
+  }
+
+  /**
+   * What a new row is given, with the links that its Template `held` too as they are in
+   * the copy: a View has them beside its own. One that the row can't have is left out, as
+   * it is where nothing is given.
+   */
+  #asInCopy(
+    given: NonNullable<NewPage["values"]>,
+    held: RowValues,
+    copied: RowValues,
+  ): NewPage["values"] {
+    return Object.fromEntries(
+      Object.entries(given).map(([id, value]) => {
+        const property = propertyOf(this.#db, id)?.property;
+        if (property?.type !== "pages" || !Array.isArray(value)) return [id, value];
+        const [before, after] = [listIn(held[id]), listIn(copied[id])];
+        const can = new Set(linksWithin(this.#db, property, after));
+        const links = value.map((link) =>
+          before.includes(link) ? after[before.indexOf(link)]! : link,
+        );
+        return [id, links.filter((link) => !after.includes(link) || can.has(link))];
+      }),
+    );
   }
 
   /** The Template a new Page starts from, if it does from any. */
@@ -1212,7 +1238,7 @@ export class Pages {
       if (value !== null && !taken) held[property.id] = value;
     }
     for (const [property, given] of Object.entries(values ?? {})) {
-      const value = this.#valueFor(page, property, given);
+      const value = this.#valueFor(page, property, given, held[property]);
       refuseTakenDay(this.#db, place.parentId, property, value);
       if (value === null) delete held[property];
       else held[property] = value;

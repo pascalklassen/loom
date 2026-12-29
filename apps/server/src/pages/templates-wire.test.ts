@@ -13,7 +13,7 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
-import { formulasAmong } from "@loom/databases";
+import { formulasAmong, valuesOverTemplate } from "@loom/databases";
 import { pagesLinkedIn, readPage, stepsBetween, viewsIn, type PageDoc } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
@@ -253,6 +253,42 @@ test("what a row's Template holds of itself and of what is in it is the row's ow
   expect(pagesLinkedIn(await docOf(row)).toSorted()).toEqual(
     [row.id, copyOf("Steps").id].toSorted(),
   );
+});
+
+test("a row made in a View on “this Page” has the Template's links as its own, and that Page beside them", async () => {
+  const { tasks, bug } = await errands();
+  const { client } = loom;
+  const about = await add(tasks, "About", "pages");
+  const steps = await create({ ...within(bug), title: "Steps" });
+  const gone = await create({ ...directly(), title: "Gone" });
+  const here = await create({ ...directly(), title: "The garden" });
+  await fill(bug, { [about.id]: [steps.id, bug.id, gone.id] });
+  await client.page.remove({ pageId: gone.id });
+
+  // As the window has it, which knows what the Template holds.
+  const madeIn = async (page: Page) => {
+    const window = await DatabaseWindow.open(loom, tasks.id);
+    const filters = [{ property: about.id, test: "this-page" as const }];
+    const [view, held] = [{ match: "all" as const, filters }, window.values(bug.id)];
+    const values = valuesOverTemplate(window.setup!, view, "2026-12-29", held, page);
+    return create({ ...within(tasks), from: bug.id, values });
+  };
+  const row = await madeIn(here);
+  const [copy] = await inside(row);
+  expect(copy!.title).toBe("Steps");
+  expect(await holds(row)).toMatchObject({ About: [copy!.id, row.id, gone.id, here.id] });
+
+  // One that a later limit leaves out of any new row is left out here too.
+  await fill(bug, { [about.id]: [here.id] });
+  await client.page.remove({ pageId: row.id });
+  const plans = await newDatabase("Plans");
+  await client.database.changeProperty({
+    databaseId: tasks.id,
+    propertyId: about.id,
+    linksTo: plans.id,
+  });
+  const plan = await create({ ...within(plans), title: "Plan" });
+  expect(await holds(await madeIn(plan))).toMatchObject({ About: [plan.id] });
 });
 
 test("a row saved as a Template leaves its Status and its days, and a Database in it its rows", async () => {

@@ -2,7 +2,15 @@ import type { LinkTarget, Page, Project, Session, TrashEntry, Workspace } from "
 import { linkNode, linkTargetOf, pageSchema, type PageDoc } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { caretAfter, copied, offered, paste, select } from "../../.storybook/link-story.ts";
+import {
+  caretAfter,
+  copied,
+  list,
+  listIsGone,
+  offered,
+  paste,
+  select,
+} from "../../.storybook/link-story.ts";
 import {
   serverOf,
   textOf,
@@ -185,6 +193,86 @@ export const ChoosingAWorkspaceAChatAndAFile = meta.story({
     await waitFor(() =>
       expect(targets(loaded).slice(0, 5)).toEqual(["As in ", to.landed, " ", to.chat, " @land"]),
     );
+  },
+});
+
+/** The one of the list that Enter takes, if it takes any. */
+const marked = async () => within(await list()).queryAllByRole("option", { selected: true });
+
+/** A name that ends a sentence is still offered, but not marked: Enter ends the line, and an arrow key takes it. */
+export const ANameThatEndsASentence = meta.story({
+  ...writing(docOf(line("Ask ")), {
+    more: (queryClient) =>
+      queryClient.setQueryData(fileTreeKey({ projectId: "loom" }), {
+        paths: ["src/home.ts", "src/petter.md", "src/petter.ts"],
+      }),
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAfter(canvas, "Ask ");
+    // A slip is forgiven in a name, but not once a sentence ends there.
+    await userEvent.keyboard("@peter");
+    await expect((await offered())[0]).toBe("petter.md src");
+    await userEvent.keyboard(".");
+    await listIsGone();
+    await userEvent.keyboard("{Enter}Then go @home.");
+    await expect((await offered())[0]).toBe("home.ts src");
+    await expect(await marked()).toEqual([]);
+    await userEvent.keyboard("{Enter}");
+    await listIsGone();
+    await userEvent.keyboard("As in @home.");
+    await expect(await marked()).toEqual([]);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(await marked()).toHaveLength(1);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(
+        serverOf(loaded, page.id).doc.children.map((each) =>
+          each.children.map((node) => linkTargetOf(node) ?? node.text),
+        ),
+      ).toEqual([
+        ["Ask @peter."],
+        ["Then go @home."],
+        ["As in ", { ...inLoom, path: "src/home.ts", lines: null }, " "],
+      ]),
+    );
+    await userEvent.keyboard("{Enter}Not @home.");
+    await list();
+  },
+});
+
+/** One of another Project says which, and a closed Workspace there how it ended as well. */
+export const AClosedWorkspaceOfAnotherProject = meta.story({
+  ...writing(docOf(line("As in ")), {
+    more: (queryClient) =>
+      queryClient.setQueryData(workspacesQuery.queryKey, [
+        { ...work.landed, projectId: "docs" },
+        { ...work.closed, projectId: "docs" },
+        { ...work.open, projectId: "docs" },
+      ]),
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "As in ");
+    await userEvent.keyboard("@land ");
+    await expect((await offered()).slice(2, 5)).toEqual([
+      "Land a Workspace locally loom-docs · Landed",
+      "Why landing failed",
+      "landing.ts src/git",
+    ]);
+  },
+});
+
+/** A file whose name has a control character in it, as macOS's "Icon", has no address: it isn't offered. */
+export const AFileThatCantBeLinked = meta.story({
+  ...writing(docOf(line("As in ")), {
+    more: (queryClient) =>
+      queryClient.setQueryData(fileTreeKey({ projectId: "loom" }), {
+        paths: ["Icon\r", "a/Icon\r", "b/Icon\r", "src/icons.ts"],
+      }),
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "As in ");
+    await userEvent.keyboard("@icon");
+    await expect(await offered()).toEqual(["icons.ts src", "New Page “icon” in this Page"]);
   },
 });
 
@@ -446,11 +534,10 @@ export const CopyingThem = meta.story({
   },
 });
 
-/** Lines copied in Code bring what they say along, which stays with the link. */
+/** Lines copied in Code bring what they say along, which stays with the link, over words too. */
 export const PastingLinesOfAFile = meta.story({
-  ...writing(docOf(line("See "))),
+  ...writing(docOf(line("See "), line("and the old one"))),
   play: async ({ canvas, loaded }) => {
-    await caretAfter(canvas, "See ");
     const link = document.createElement("a");
     const words = "for (const line of lines) {\n  count += 1;";
     link.href = `${window.location.origin}/projects/loom/code?tab=file%3Asrc%2Fcount-lines.ts&lines=L4-L5`;
@@ -461,14 +548,22 @@ export const PastingLinesOfAFile = meta.story({
       words,
     });
     link.append("count-lines.ts:4–5");
-    await paste(canvas, { "text/html": link.outerHTML, "text/plain": link.href });
+    const lines = { "text/html": link.outerHTML, "text/plain": link.href };
+    await caretAfter(canvas, "See ");
+    await paste(canvas, lines);
+    await select(canvas, "the old one");
+    await paste(canvas, lines);
+    const kept = {
+      projectId: "loom",
+      path: "src/count-lines.ts",
+      lines: { from: 4, to: 5 },
+      words,
+    };
     await waitFor(() =>
-      expect(serverOf(loaded, page.id).doc.firstChild!.lastChild!.attrs).toEqual({
-        projectId: "loom",
-        path: "src/count-lines.ts",
-        lines: { from: 4, to: 5 },
-        words,
-      }),
+      expect(serverOf(loaded, page.id).doc.children.map((each) => each.lastChild!.attrs)).toEqual([
+        kept,
+        kept,
+      ]),
     );
   },
 });

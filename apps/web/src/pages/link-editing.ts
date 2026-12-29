@@ -18,7 +18,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { editorKeys, keepsChordsAttribute } from "../keyboard/chords.ts";
 import { lookKeys } from "../keyboard/text-keys.ts";
 import { signTyped } from "./block-editing.ts";
-import { targetOf, type LinkChoice, type PagesAround } from "./linked-pages.ts";
+import { sentenceSign, targetOf, type LinkChoice, type PagesAround } from "./linked-pages.ts";
 
 /** The list of what there is to link to is open. */
 export interface Linking {
@@ -27,7 +27,7 @@ export interface Linking {
   to: number;
   /** What it is narrowed to. */
   words: string;
-  /** The one `Enter` takes. */
+  /** The one `Enter` takes; -1 while it takes none, and ends the line. */
   at: number;
 }
 
@@ -65,7 +65,16 @@ const longest = 60;
  * ends a part of one, or more than three words. `Enter` is the end of a line then.
  */
 const isSentence = (words: string): boolean =>
-  /[.,;:!?…)]/.test(words) || words.trim().split(/\s+/).length > 3;
+  sentenceSign.test(words) || words.trim().split(/\s+/).length > 3;
+
+/**
+ * The one `Enter` takes as these words are typed: the first; or none where a sentence may
+ * end with them, unless a Page has them. The arrows still go to one then.
+ */
+const firstAt = (words: string, choices: readonly LinkChoice[]): number =>
+  sentenceSign.test(words.trimEnd().slice(-1)) && !choices.some(({ kind }) => kind === "page")
+    ? -1
+    : 0;
 
 function nextLinking(tr: Transaction, before: Linking | null, around: PagesAround): Linking | null {
   if (!tr.docChanged && !tr.selectionSet) return before;
@@ -82,8 +91,10 @@ function nextLinking(tr: Transaction, before: Linking | null, around: PagesAroun
   const words = typed.slice(1);
   if (!typed.startsWith("@") || /^\s|[\n\ufffc]|[.!?]\s/.test(words)) return null;
   if (words.length > longest) return null;
-  if (isSentence(words) && around.choices(words).every(({ kind }) => kind === "new")) return null;
-  return { from, to, words, at: words === before.words ? before.at : 0 };
+  if (words === before.words) return { from, to, words, at: before.at };
+  const choices = around.choices(words);
+  if (isSentence(words) && choices.every(({ kind }) => kind === "new")) return null;
+  return { from, to, words, at: firstAt(words, choices) };
 }
 
 /** Whether the caret is in code, whose letters stay as they are. */
@@ -153,10 +164,14 @@ function listKey(view: EditorView, event: KeyboardEvent, around: PagesAround): b
       pointAtLink(view, (linking.at + 1) % choices.length);
       return true;
     case "ArrowUp":
-      pointAtLink(view, (linking.at + choices.length - 1) % choices.length);
+      pointAtLink(view, (Math.max(linking.at, 0) + choices.length - 1) % choices.length);
       return true;
     case "Enter":
     case "Tab":
+      if (linking.at < 0) {
+        closeLinkList(view);
+        return false;
+      }
       pickLink(view, choices[Math.min(linking.at, choices.length - 1)]!, around);
       return true;
     default:

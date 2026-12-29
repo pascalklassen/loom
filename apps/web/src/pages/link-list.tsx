@@ -34,7 +34,7 @@ export function LinkList({
   const place = linking && checkoutOfPage(pageId, linkable);
   const files = useFileTree(place && checkoutOf(place)).data;
   if (!linking) return null;
-  const choices = linkChoices(linkable, files?.paths ?? [], pageId, linking.words);
+  const choices = linkChoices(linkable, files?.paths, pageId, linking.words);
   const here = linkable.pages?.find(({ id }) => id === pageId)?.projectId;
   /** Of another Project it says which. */
   const projectOf = ({ projectId }: { projectId: string }) =>
@@ -97,9 +97,19 @@ function Existing({
     case "workspace": {
       const { workspace } = choice;
       const { ended } = workspaceStateFacts[workspace.state];
-      return row(
-        workspace.title,
-        projectOf(workspace) ?? (ended ? workspaceStateLabel(workspace) : undefined),
+      const project = projectOf(workspace);
+      const state = ended ? workspaceStateLabel(workspace) : undefined;
+      if (!project || !state) return row(workspace.title, project ?? state);
+      return (
+        <>
+          <LinkSign kind="workspace" />
+          <span className="min-w-0 flex-1 truncate">{workspace.title}</span>
+          {/* How it ended stays whole beside a long Project's name. */}
+          <span className="flex max-w-32 shrink-0 text-2xs whitespace-pre text-muted-foreground">
+            <span className="truncate">{project}</span>
+            <span className="shrink-0"> · {state}</span>
+          </span>
+        </>
       );
     }
     case "chat":

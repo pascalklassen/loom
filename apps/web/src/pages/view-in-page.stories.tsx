@@ -403,6 +403,7 @@ export const ItsMenu = meta.story({
     await expect(names).toEqual([
       "Properties",
       expect.stringMatching(/^Layout/),
+      expect.stringMatching(/^Due date/),
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),
       "Remove from this Page",

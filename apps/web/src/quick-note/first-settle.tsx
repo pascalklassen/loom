@@ -44,7 +44,22 @@ export function FirstSettle({
         </p>
       </div>
       {picks ? (
-        <ProjectsToKeepThem onKept={onSettled} />
+        <>
+          {asks === "daily-notes" && (
+            <p className="text-row text-muted-foreground">Your notes so far stay in the Trash.</p>
+          )}
+          <ProjectsToKeepThem onKept={onSettled} />
+          {asks === "daily-notes" && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="-ml-2.5 self-start touch:-ml-3.5"
+              onClick={() => setPicks(false)}
+            >
+              Cancel
+            </Button>
+          )}
+        </>
       ) : (
         <div className="flex flex-wrap gap-2">
           {entry && (

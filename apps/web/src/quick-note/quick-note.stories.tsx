@@ -363,6 +363,30 @@ export const RestoringThem = meta.story({
   },
 });
 
+/** Another Project instead: the question of the first time, with a way back to the first one. */
+export const PickingAnotherProject = meta.story({
+  ...DailyNotesInTheTrash.input,
+  play: async (story) => {
+    await DailyNotesInTheTrash.input.play!(story);
+    const { userEvent } = story;
+    const at = await box();
+    await userEvent.click(at.getByRole("button", { name: "Pick another Project" }));
+    await userEvent.click(await at.findByRole("button", { name: "Cancel" }));
+    const says = at.getByRole("heading", { name: "Your daily notes are in the Trash" });
+    await waitFor(() => expect(says).toHaveFocus());
+    await userEvent.click(at.getByRole("button", { name: "Pick another Project" }));
+    await expect(
+      at.getByRole("heading", { name: "Which Project keeps your daily notes?" }),
+    ).toBeVisible();
+    await expect(at.getByText("Your notes so far stay in the Trash.")).toBeVisible();
+    await expect(at.getByRole("button", { name: "Cancel" })).toBeVisible();
+  },
+});
+export const PickingAnotherProjectOnAPhone = meta.story({
+  ...PickingAnotherProject.input,
+  globals: phone,
+});
+
 /** Its words stay, and go again as the same note: its answer may have been lost. */
 export const NotSaved = meta.story({
   beforeEach: words("Ask the landlord about the bike cellar"),

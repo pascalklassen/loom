@@ -27,6 +27,8 @@ const panelVariants = cva("overflow-y-auto overscroll-contain text-row", {
   compoundVariants: [
     { kind: "setup", wide: true, className: "w-76" },
     { kind: "value", wide: true, className: "w-75" },
+    // As a sheet it has a head, which stands as it does in every other.
+    { kind: "value", wide: false, className: "p-3" },
   ],
 });
 

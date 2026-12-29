@@ -104,9 +104,11 @@ test("no two Properties share a name, whichever way they get it", async () => {
   await add(books, "Author", "text");
   const pagesRead = await add(books, "Pages", "number");
   const { client } = loom;
-  const refused = "There is a author already.";
+  const refused = "There is already a Property called “Author”.";
   await expect(add(books, "author", "date")).rejects.toThrow(refused);
-  await expect(add(books, "title", "text")).rejects.toThrow("There is a title already.");
+  await expect(add(books, "title", "text")).rejects.toThrow(
+    "There is already a Property called “Title”.",
+  );
   await expect(add(books, "a [b]", "text")).rejects.toThrow("A name can't hold [ ] or \".");
   const rename = (name: string) =>
     client.database.changeProperty({ databaseId: books.id, propertyId: pagesRead.id, name });

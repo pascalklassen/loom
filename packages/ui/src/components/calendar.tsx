@@ -169,7 +169,6 @@ function Calendar({ value, today, at, onAt, onPick, ref, className }: CalendarPr
                     className={cn(
                       "h-8 w-full rounded-lg tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11",
                       !day.startsWith(at.slice(0, 7)) && "text-muted-foreground",
-                      day === at && "bg-accent",
                       day === today && "font-semibold text-strong ring-1 ring-input ring-inset",
                       day === value && "bg-primary text-primary-foreground hover:bg-primary/80",
                     )}

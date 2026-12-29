@@ -33,10 +33,11 @@ export function shownIn(
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-/** The title has its column too. */
-const taken = (name: string, properties: readonly Named[], own?: string) =>
-  same(name, "Title") ||
-  properties.some((each) => !each.deleted && each.id !== own && same(each.name, name));
+/** The name that is there already, as it is written there. The title has its column too. */
+const takenBy = (name: string, properties: readonly Named[], own?: string): string | undefined =>
+  [{ name: "Title" }, ...properties.filter((each) => !each.deleted && each.id !== own)].find(
+    (each) => same(each.name, name),
+  )?.name;
 
 /**
  * Why a Property can't have this name, in a sentence to show beside it; null when
@@ -52,13 +53,15 @@ export function nameTrouble(
   if (name.trim().length > maxPropertyName) {
     return `A name has at most ${maxPropertyName} characters.`;
   }
-  return taken(name, properties, own) ? `There is a ${name.trim()} already.` : null;
+  const there = takenBy(name, properties, own);
+  return there === undefined ? null : `There is already a Property called “${there}”.`;
 }
 
 /** The name, or with a number behind it the first that isn't taken: "Text 2". */
 export function freeName(name: string, properties: readonly Named[]): string {
   let free = name;
-  for (let count = 2; taken(free, properties); count += 1) free = `${name} ${count}`;
+  for (let count = 2; takenBy(free, properties) !== undefined; count += 1)
+    free = `${name} ${count}`;
   return free;
 }
 

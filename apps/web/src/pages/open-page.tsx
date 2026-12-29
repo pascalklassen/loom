@@ -11,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { DatabaseRows } from "../databases/database-rows.tsx";
 import { MakeItADatabase } from "../databases/make-it-a-database.tsx";
-import { RowProperties } from "../databases/row-properties.tsx";
+import { RowProperties, usePropertiesKnown } from "../databases/row-properties.tsx";
 import { toNewRow } from "../databases/view-frame.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -117,7 +117,9 @@ function Writing({ page }: { page: Page }) {
     if (isNew) titleField.current?.focus();
   }, [isNew]);
   // One made with a name, at its text.
-  const opened = copy !== null;
+  const known = usePropertiesKnown(page);
+  const [opened, setOpened] = useState(false);
+  if (copy && known && !opened) setOpened(true);
   useEffect(() => {
     if (opened && wasJustNamed(page.id)) text.current?.enter();
   }, [opened, page.id]);
@@ -136,7 +138,7 @@ function Writing({ page }: { page: Page }) {
   return (
     <article
       ref={article}
-      aria-busy={copy === null && stopped === null}
+      aria-busy={!opened && stopped === null}
       className={cn(
         "mx-auto flex w-full flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10",
         // A Database has more to lay out than a column of text.
@@ -158,7 +160,7 @@ function Writing({ page }: { page: Page }) {
       />
       <RowProperties page={page} />
       {page.database && <DatabaseRows page={page} mayAdd={!closed} />}
-      {copy && !page.database && (
+      {opened && copy && !page.database && (
         <PageText
           key={copy.taken}
           ref={text}
@@ -169,7 +171,7 @@ function Writing({ page }: { page: Page }) {
           offers={!closed && <MakeItADatabase page={page} />}
         />
       )}
-      {copy && !page.database && <PageEnd page={page} />}
+      {opened && !page.database && <PageEnd page={page} />}
     </article>
   );
 }

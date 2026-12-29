@@ -12,12 +12,15 @@ import {
 } from "@loom/contract";
 import { shownIn } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
+import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePages } from "../pages/pages-query.ts";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
+import { usePropertyPanel } from "./property-panel.tsx";
 import { useShownRows } from "./shown-rows.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { openValue, valueSpot, valuesTogether } from "./values/from-value-to-value.ts";
@@ -66,6 +69,13 @@ export function ViewFrame({
   const most = useShownRows((state) => state.most[view.id]) ?? rowsAtOnce;
   const rows = all.slice(0, most);
   const properties = shownIn(database.setup, view);
+  const panels = usePropertyPanel({
+    databaseId: page.id,
+    database,
+    view,
+    // A list has no place for it before a row has a value.
+    onMade: ({ name }) => toast(`Every row has the Property “${name}” now.`),
+  });
   const { naming, start } = useNaming((title) => makeRow(queryClient, page, title), properties[0]);
   // "Show more" goes once all rows show; then the first one it showed takes the focus.
   const firstNew = useRef<string | null>(null);
@@ -86,13 +96,35 @@ export function ViewFrame({
   };
   return (
     <div ref={ref} {...valuesTogether} className="flex flex-col">
-      {mayAdd && (
-        <div className="flex min-h-9 items-center justify-end pb-1.5">
-          <Button size="sm" aria-label="New row" {...newRowButton} onClick={start}>
-            New
-          </Button>
+      {(mayAdd || narrow) && (
+        <div className="flex min-h-9 items-center pb-1.5">
+          {/* A table has "+" after its last column; a list has no columns. */}
+          {narrow && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2.5 touch:-ml-3.5"
+              aria-expanded={panels.isOpen(null)}
+              onClick={(event) => panels.open(null, event.currentTarget)}
+            >
+              <Plus />
+              Add a Property
+            </Button>
+          )}
+          {mayAdd && (
+            <Button
+              size="sm"
+              className="ml-auto"
+              aria-label="New row"
+              {...newRowButton}
+              onClick={start}
+            >
+              New
+            </Button>
+          )}
         </div>
       )}
+      {narrow && panels.panel}
       {narrow ? (
         <ViewList {...shown} />
       ) : (

@@ -5,6 +5,7 @@
 
 import {
   insideOf,
+  pageTitle,
   type DatabaseDelta,
   type DatabaseSetup,
   type DatabaseSnapshot,
@@ -16,6 +17,7 @@ import {
   type StoredValue,
   type View,
 } from "@loom/contract";
+import { valueInWords } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -106,6 +108,8 @@ async function aheadOf(
   ahead: Ahead,
   call: () => Promise<unknown>,
   attempt: string,
+  /** What the person loses with it, for them to type again. */
+  lost = "",
 ): Promise<void> {
   useAhead.setState(({ changes }) => ({ changes: [...changes, ahead] }));
   const over = () =>
@@ -114,7 +118,7 @@ async function aheadOf(
     await call();
   } catch (error) {
     over();
-    toast.error(`Couldn't ${attempt}`, { description: (error as Error).message });
+    toast.error(`Couldn't ${attempt}`, { description: `${lost}${(error as Error).message}` });
     return;
   }
   const { databaseId, row, renamed } = ahead;
@@ -160,7 +164,8 @@ export function setValue(
     queryClient,
     { databaseId: row.parentId!, row: { page: row.id, values } },
     () => setting.mutate({ rows: [{ page: row.id, values }] }),
-    `keep ${property.name}`,
+    `change ${property.name} of “${pageTitle(row)}”`,
+    value === null || value === true ? "" : `“${valueInWords(property, value)}” wasn't kept. `,
   );
 }
 

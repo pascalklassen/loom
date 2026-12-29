@@ -1012,8 +1012,8 @@ export const ChangingRows = meta.story({
       canvas.getByRole("button", { name: "Made 50 rows of Jobs in the garden" }),
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Edited Mend the fence" }));
-    const changed = canvas.getByRole("region", { name: "What changed in Mend the fence" });
-    await expect(wordsThat(changed, "del")).toEqual(["Kim", "Tomorrow"]);
+    const changed = canvas.getByRole("group", { name: "Values of Mend the fence" });
+    await expect(wordsThat(changed, "del")).toEqual(["Kim", "16 Dec 2026"]);
     await expect(wordsThat(changed, "ins")).toEqual(["Robin", "Yes"]);
   },
 });
@@ -1031,6 +1031,8 @@ export const ARowMadeByClaude = meta.story({
     const shown = within(summary);
     await userEvent.click(shown.getByRole("button", { name: /^Mend the fence/ }));
     await expect(shown.getByText(/^Hours:/)).toHaveTextContent("Hours: 6");
+    // The day itself: what a chat says still holds next week.
+    await expect(shown.getByText(/^Due:/)).toHaveTextContent("Due: 16 Dec 2026");
     await expect(shown.getByRole("region", { name: "What Mend the fence said" })).toBeVisible();
     await expect(shown.getByRole("button", { name: "Undo in Mend the fence" })).toBeVisible();
   },
@@ -1048,10 +1050,22 @@ export const FiftyRowsMadeByClaude = meta.story({
     await userEvent.click(shown.getByRole("button", { name: /^Jobs in the garden/ }));
     const rows = within(shown.getByRole("list", { name: "Rows of Jobs in the garden" }));
     await expect(rows.getAllByRole("listitem")).toHaveLength(10);
+    await expect(shown.getByRole("button", { name: "Show 40 more" })).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Undo in Jobs in the garden" })).toBeVisible();
+  },
+});
+
+/** All fifty: "Show more" is gone, and the first one it showed has the focus. */
+export const AllFiftyRowsMadeByClaude = meta.story({
+  ...withRows(sixtyRows.slice(0, 50)),
+  args: { chatId: rowsBy.manyRows.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const shown = within(await canvas.findByRole("group", { name: summaryName }));
+    await userEvent.click(shown.getByRole("button", { name: /^Jobs in the garden/ }));
+    const rows = within(shown.getByRole("list", { name: "Rows of Jobs in the garden" }));
     await userEvent.click(shown.getByRole("button", { name: "Show 40 more" }));
     await expect(rows.getAllByRole("listitem")).toHaveLength(50);
     await expect(rows.getByRole("button", { name: /^Bed 11/ })).toHaveFocus();
-    await expect(shown.getByRole("button", { name: "Undo in Jobs in the garden" })).toBeVisible();
   },
 });
 
@@ -1280,6 +1294,8 @@ export const RowsMadeOnAPhone = meta.story({
     await userEvent.click(summary.getByRole("button", { name: /^Jobs in the garden/ }));
     await userEvent.click(summary.getByRole("button", { name: /^Bed 1 / }));
     await expect(await summary.findByText(/^Hours:/)).toBeVisible();
+    // Under its Database nothing says again where it is.
+    await expect(summary.queryByText(/^In /)).not.toBeInTheDocument();
     await fitsThePhone(canvasElement);
   },
 });

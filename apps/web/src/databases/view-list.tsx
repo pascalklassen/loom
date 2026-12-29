@@ -23,7 +23,10 @@ export function ViewList({ label, rows, properties, valuesOf, today, naming }: S
     <ul aria-label={label} className="flex flex-col border-t">
       {naming && (
         <li className="flex min-h-13 items-center border-b">
-          <NewRowTitle naming={naming} />
+          {/* Its words start where the titles under it do. */}
+          <div className="-mx-2 flex min-w-0 flex-1">
+            <NewRowTitle naming={naming} />
+          </div>
         </li>
       )}
       {rows.map((row) => {

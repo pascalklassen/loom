@@ -50,7 +50,7 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
       <PopoverAnchor asChild>
         <span data-value={spot} data-typed="" className="block">
           <Input
-            variant="inPlace"
+            variant={isNumber ? "numberInPlace" : "inPlace"}
             // Its column stays as wide as it is.
             size={1}
             className="min-w-16"

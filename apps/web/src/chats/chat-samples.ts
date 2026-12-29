@@ -16,13 +16,7 @@ import type {
 import { loomToolId, resultsAtOnce } from "@loom/contract";
 import { valueInWords } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
-import {
-  databasePage,
-  eachType,
-  sixtyRows,
-  storyDay,
-  tenRows,
-} from "../databases/database-samples.ts";
+import { databasePage, eachType, sixtyRows, jobs, tenRows } from "../databases/database-samples.ts";
 import { checklist, heading, line as paragraph, pageIds } from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
 
@@ -1001,7 +995,7 @@ const rowMade = (page: Page, values: RowValues, text: ReturnType<typeof paragrap
               {
                 property: property.name,
                 type: property.type,
-                value: valueInWords(property, value, storyDay),
+                value: valueInWords(property, value),
               },
             ];
       }),
@@ -1010,7 +1004,7 @@ const rowMade = (page: Page, values: RowValues, text: ReturnType<typeof paragrap
   rowOf: jobsPage,
 });
 const fence = tenRows[1]!;
-const fenceMade = rowMade(fence.page, fence.values, [
+const fenceMade = rowMade(fence.page, { ...fence.values, [jobs.due.id]: "2026-12-16" }, [
   paragraph("Two boards are rotten, and the gate hangs on one hinge."),
 ]);
 const fenceChanged: ToolPage = {
@@ -1021,7 +1015,7 @@ const fenceChanged: ToolPage = {
       values: [
         { property: "Who", type: "text", from: "Kim", to: "Robin" },
         { property: "Done", type: "checkbox", from: "", to: "Yes" },
-        { property: "Due", type: "date", from: "Tomorrow", to: "" },
+        { property: "Due", type: "date", from: "16 Dec 2026", to: "" },
       ],
       passages: [],
       format: pageFormat,

@@ -432,7 +432,8 @@ no Save button and nothing that says "saved".
 to 72rem wide, so that a table has room; a row's own page is as any Page's.
 
 - Under 560 px of its own width, wherever it stands, a table is a list: each row its
-  title and up to three of its values, and a press opens the row (`useNarrow`).
+  title and up to three of its values, and a press opens the row (`useNarrow`). It
+  has no "+" after a last column, so "Add a Property" stands beside New.
 - A row is a hairline and `h-list-row`. Its title is the way to its page. The titles
   stay in sight at the left, "+" and a row's "…" at the right, the names of the
   Properties at the top; what scrolls goes on under them, and a line sets the titles

@@ -126,7 +126,8 @@ function DayPanel({
           {trouble}
         </p>
       )}
-      <div className="flex flex-wrap">
+      {/* All four in one line, for a thumb as well, or the calendar is pushed out of sight. */}
+      <div className="-mx-1 flex touch:mx-0">
         {(
           [
             ["Today", today],
@@ -138,7 +139,7 @@ function DayPanel({
           <Button
             key={name}
             variant="choice"
-            size="sm"
+            size="share"
             aria-pressed={value === day}
             onClick={() => pick(day)}
           >

@@ -41,12 +41,15 @@ export function usePropertyPanel({
   database,
   view,
   side,
+  onMade,
 }: {
   databaseId: string;
   database: OpenDatabase;
   /** Where a new one shows. */
   view: View | undefined;
   side?: NonNullable<PanelProps["side"]>;
+  /** For a place where a new one doesn't show by itself. */
+  onMade?: (property: Property) => void;
 }): PropertyPanels {
   const [opened, setOpened] = useState<Opened>();
   const [made, setMade] = useState<string>();
@@ -66,7 +69,15 @@ export function usePropertyPanel({
     open: (which, at) => setOpened({ property: which?.id ?? null, at }),
     isOpen: (which) => opened?.property === (which?.id ?? null) && opened !== undefined,
     panel: !opened ? null : opened.property === null ? (
-      <NewProperty {...shared} at={opened.at} view={view} onMade={setMade} />
+      <NewProperty
+        {...shared}
+        at={opened.at}
+        view={view}
+        onMade={(added) => {
+          setMade(added.id);
+          onMade?.(added);
+        }}
+      />
     ) : (
       property && (
         <PropertySetup
@@ -95,7 +106,7 @@ function NewProperty({
   close,
   view,
   onMade,
-}: InPanel & { view: View | undefined; onMade: (id: string) => void }) {
+}: InPanel & { view: View | undefined; onMade: (property: Property) => void }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [making, setMaking] = useState(false);
@@ -108,7 +119,7 @@ function NewProperty({
     setMaking(false);
     if (!made) return;
     close();
-    onMade(made.id);
+    onMade(made);
   };
   const choices = () => [...types.current!.querySelectorAll<HTMLElement>("button")];
   const byArrows = (event: KeyboardEvent) => {

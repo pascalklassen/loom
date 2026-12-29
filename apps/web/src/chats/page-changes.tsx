@@ -166,7 +166,7 @@ function ChangedPageRow({
       fold={useFold(fold)}
       {...(autoFocus ? { autoFocus } : {})}
     >
-      <PageChanges id={id} title={title} changes={changes}>
+      <PageChanges id={id} title={title} changes={changes} inGroup={inGroup}>
         {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}
       </PageChanges>
     </FoldRow>
@@ -193,15 +193,18 @@ function placeOf(changes: readonly ToolPageChange[]): string | null {
 /** All that was done to one Page, one after the other, and the way to it. */
 export function PageChanges({
   children,
+  inGroup = false,
   ...page
 }: ChangedPage & {
+  /** It stands under its Database, so where it was made is said. */
+  inGroup?: boolean;
   /** What else can be done, beside the way to it. */
   children?: ReactNode;
 }) {
   const isDatabase = page.changes.some((change) => "properties" in change && change.properties);
   return (
     <>
-      <Changes page={page} title={page.title} />
+      <Changes page={page} title={page.title} inGroup={inGroup} />
       <WaysOn id={page.id} what={isDatabase ? "Database" : "Page"}>
         {children}
       </WaysOn>
@@ -209,10 +212,18 @@ export function PageChanges({
   );
 }
 
-const Changes = ({ page: { changes }, title }: { page: ChangedPage; title: string }) => (
+const Changes = ({
+  page: { changes },
+  title,
+  inGroup = false,
+}: {
+  page: ChangedPage;
+  title: string;
+  inGroup?: boolean;
+}) => (
   <div className="flex w-full flex-col items-start gap-2 px-2">
     {changes.map((change, at) => (
-      <PageChange key={at} change={change} title={title} />
+      <PageChange key={at} change={change} title={title} inGroup={inGroup} />
     ))}
   </div>
 );
@@ -237,7 +248,15 @@ const WaysOn = ({
 type Blocks = PageDoc[];
 const quiet = "text-row wrap-anywhere text-muted-foreground";
 
-function PageChange({ change, title }: { change: ToolPageChange; title: string }) {
+function PageChange({
+  change,
+  title,
+  inGroup,
+}: {
+  change: ToolPageChange;
+  title: string;
+  inGroup: boolean;
+}) {
   switch (change.type) {
     case "moved":
       return (
@@ -255,9 +274,11 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
     case "created":
       return (
         <>
-          <p className={quiet}>
-            In <span className="text-foreground">{change.in}</span>
-          </p>
+          {!inGroup && (
+            <p className={quiet}>
+              In <span className="text-foreground">{change.in}</span>
+            </p>
+          )}
           {change.properties && change.properties.length > 0 && (
             <p className={quiet}>
               Properties:{" "}
@@ -267,13 +288,13 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
             </p>
           )}
           {change.values && change.values.length > 0 && (
-            <div>
+            <Values of={title}>
               {change.values.map(({ property, value }) => (
                 <p key={property} className={quiet}>
                   {property}: <span className="text-foreground">{value}</span>
                 </p>
               ))}
-            </div>
+            </Values>
           )}
           {saysSomething(change.text) && (
             <Said label={`What ${title} said`}>
@@ -285,28 +306,45 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
       );
     case "edited":
       return (
-        <Said label={`What changed in ${title}`}>
-          {change.title && (
-            <p className="text-chat wrap-anywhere text-strong">
-              <span className="text-muted-foreground">Title: </span>
-              <MarkedWords was={change.title.from} is={change.title.to} />
-            </p>
+        <>
+          {change.values && change.values.length > 0 && (
+            <Values of={title}>
+              {change.values.map(({ property, from, to }) => (
+                <p key={property} className={quiet}>
+                  {property}:{" "}
+                  <span className="text-foreground">
+                    {from && <del className="page-change">{from}</del>}{" "}
+                    {to && <ins className="page-change">{to}</ins>}
+                  </span>
+                </p>
+              ))}
+            </Values>
           )}
-          {change.icon && <ChangedIcon was={change.icon.from} is={change.icon.to} />}
-          {change.values?.map(({ property, from, to }) => (
-            <p key={property} className="text-chat wrap-anywhere text-strong">
-              <span className="text-muted-foreground">{property}: </span>
-              {from && <del className="page-change">{from}</del>}{" "}
-              {to && <ins className="page-change">{to}</ins>}
-            </p>
-          ))}
-          {change.passages.map((passage, at) => (
-            <Passage key={at} {...passage} format={change.format} />
-          ))}
-        </Said>
+          {(change.title || change.icon || change.passages.length > 0) && (
+            <Said label={`What changed in ${title}`}>
+              {change.title && (
+                <p className="text-chat wrap-anywhere text-strong">
+                  <span className="text-muted-foreground">Title: </span>
+                  <MarkedWords was={change.title.from} is={change.title.to} />
+                </p>
+              )}
+              {change.icon && <ChangedIcon was={change.icon.from} is={change.icon.to} />}
+              {change.passages.map((passage, at) => (
+                <Passage key={at} {...passage} format={change.format} />
+              ))}
+            </Said>
+          )}
+        </>
       );
   }
 }
+
+/** What a row holds, a line for each Property. */
+const Values = ({ of: row, children }: { of: string; children: ReactNode }) => (
+  <div role="group" aria-label={`Values of ${row}`}>
+    {children}
+  </div>
+);
 
 /** A Database has no text, and a row often none. */
 const saysSomething = (text: Blocks) =>

@@ -4,13 +4,25 @@
 import { databaseOf, type Page } from "@loom/contract";
 import { propertiesOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
+import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { usePages } from "../pages/pages-query.ts";
-import { useDatabase, useToday, type OpenDatabase } from "./database-query.ts";
+import { databaseQuery, useDatabase, useToday, type OpenDatabase } from "./database-query.ts";
 import { nameOf, usePropertyPanel } from "./property-panel.tsx";
 import { TypeSign } from "./property-types.tsx";
 import { valuesTogether } from "./values/from-value-to-value.ts";
 import { RowValue } from "./values/row-value.tsx";
+
+/**
+ * Whether a Page's Properties are known, or it has none: until then what is under
+ * them would move down as they come.
+ */
+export function usePropertiesKnown(page: Page): boolean {
+  const home = databaseOf(usePages() ?? [], page);
+  const setup = useQuery({ ...databaseQuery(home?.id ?? ""), enabled: home !== undefined });
+  const today = useToday();
+  return !home || (setup.data !== undefined && today !== undefined);
+}
 
 /** Nothing for a Page that is no row. */
 export function RowProperties({ page }: { page: Page }) {
@@ -77,7 +89,7 @@ function Properties({
       <Button
         variant="ghost"
         size="sm"
-        className="-ml-2.5"
+        className="-ml-2.5 touch:-ml-3.5"
         aria-expanded={panels.isOpen(null)}
         onClick={(event) => panels.open(null, event.currentTarget)}
       >

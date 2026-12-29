@@ -166,9 +166,9 @@ const there = [named("2", "Length"), named("1", "Author"), named("3", "Shelf", t
 test.each([
   ["Pages", null],
   ["", null],
-  ["length", "There is a length already."],
-  [" Author ", "There is a Author already."],
-  ["Title", "There is a Title already."],
+  ["length", "There is already a Property called “Length”."],
+  [" Author ", "There is already a Property called “Author”."],
+  ["Title", "There is already a Property called “Title”."],
   // What is in the Trash keeps no name from others.
   ["Shelf", null],
   ["a[b", "A name can't hold [ ] or \"."],
@@ -178,7 +178,7 @@ test.each([
 
 test("a Property may keep its own name, in other capitals too", () => {
   expect(nameTrouble("LENGTH", there, "2")).toBeNull();
-  expect(nameTrouble("Author", there, "2")).toBe("There is a Author already.");
+  expect(nameTrouble("Author", there, "2")).toBe("There is already a Property called “Author”.");
 });
 
 test("one without a name is called after its type, with the next free number", () => {

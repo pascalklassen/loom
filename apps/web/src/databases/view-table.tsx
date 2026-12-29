@@ -88,7 +88,7 @@ export function ViewTable({
                 aria-expanded={panels.isOpen(property)}
                 onClick={(event) => panels.open(property, event.currentTarget)}
                 className={cn(
-                  "flex min-h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-accent touch:min-h-11",
+                  "flex min-h-7 w-full items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-accent touch:min-h-11",
                   property.type === "number" && "justify-end",
                 )}
               >

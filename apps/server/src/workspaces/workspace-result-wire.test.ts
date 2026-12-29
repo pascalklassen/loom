@@ -11,7 +11,7 @@ import { runGit } from "../git/git-runner.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { writtenPage } from "../testing/written-page.ts";
+import { lineOf, linkOf, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 30_000 });
@@ -156,5 +156,13 @@ test("an agent reads the Result on the Workspace's line, and of another Project'
   expect(await linesFor(across, page)).toMatch(/landed on \S+ as “Add paint\.txt”\n$/);
   expect(await linesFor(await AgentChat.start(loom, garden), page)).toBe(
     "- Paint the shop, in another Project\n",
+  );
+  // So it does of one that a Page links to.
+  await loom.client.workspace.setResult({ workspaceId, text: "It is blue now." });
+  const notes = await writtenPage(loom, { projectId: shop }, "Notes", [
+    lineOf(linkOf({ kind: "workspace", id: workspaceId })),
+  ]);
+  expect((await across.calls("read", { page: notes.id })).text).toMatch(
+    /\n- \[Paint the shop\]\(\/workspaces\/\S+\): landed on \S+\. It is blue now\.\n/,
   );
 });

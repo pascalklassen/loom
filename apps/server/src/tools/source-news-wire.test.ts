@@ -12,7 +12,7 @@ import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { PageWindow } from "../testing/page-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { lineOf, linkTo, styled, writtenPage } from "../testing/written-page.ts";
+import { lineOf, linkOf, linkTo, styled, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 30_000 });
@@ -336,6 +336,26 @@ test("a row's values are news as well, and links go by the titles the chat may k
   const { lines, around } = await brought(chat);
   expect(lines).toContain(`- Cut it, see [another Page](/pages/${secret.id})`);
   expect(`${lines?.join()} ${around}`).not.toContain("oak");
+});
+
+test("links to a chat and a file go by their words, and one to a chat that is gone from the Page by none", async () => {
+  const { id } = await AgentChat.start(loom, garden);
+  const toChat = { kind: "chat", id } as const;
+  const toFile = { kind: "file", projectId: shop, path: "docs/peas.md", lines: null } as const;
+  const page = await writtenPage(loom, { projectId: garden }, "Peas", [
+    lineOf(styled("See "), linkOf(toChat)),
+    lineOf(styled("And "), linkOf(toFile)),
+  ]);
+  const chat = await chatThatRead(page);
+  const window = await types(page, "Do ");
+  await lineComes(chat);
+  const { lines } = await brought(chat);
+  expect(lines).toContainEqual(expect.stringMatching(/^\+ Do See \[(?!another).+\]\(\/chats\//));
+  expect(lines).toContainEqual(expect.stringContaining("[docs/peas.md]("));
+
+  window.unlink(toChat);
+  await lineComes(chat);
+  expect((await brought(chat)).lines).toContain(`- Do See [another chat](/chats/${id})`);
 });
 
 test("a message that didn't reach the agent leaves the news for the next one", async () => {

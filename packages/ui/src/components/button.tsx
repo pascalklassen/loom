@@ -82,6 +82,8 @@ const buttonVariants = cva(
           "size-15 text-page-icon text-muted-foreground [&_svg]:stroke-1 [&_svg:not([class*='size-'])]:size-11",
       },
     },
+    // Its words are a caption, like those of the lines beside it, whatever its size.
+    compoundVariants: [{ variant: "fold", className: "text-2xs touch:text-2xs" }],
     defaultVariants: {
       variant: "default",
       size: "default",

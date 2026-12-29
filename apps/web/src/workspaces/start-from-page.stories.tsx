@@ -5,7 +5,7 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
-import { garden, ids, sampleWorkspace } from "../../.storybook/sidebar-data.ts";
+import { garden, ids } from "../../.storybook/sidebar-data.ts";
 import { from, of, withStarted } from "../../.storybook/started-from.ts";
 import { kitchen, kitchenGone } from "../../.storybook/trash-data.ts";
 import { writingOn } from "../../.storybook/page-story.ts";
@@ -408,7 +408,10 @@ export const AllFiveLines = meta.story({
   },
 });
 
-/** Started in other Projects, one of which was removed since: its line stays, and says where it is. */
+const plannerResult =
+  "The planner shows the week before its pictures, which load as they come into view.";
+
+/** Started in other Projects, one of which was removed since: its line stays, says where it is, and has its Result. */
 export const InOtherProjects = meta.story({
   ...at(
     landing,
@@ -418,22 +421,25 @@ export const InOtherProjects = meta.story({
         title: "Say in the docs that it is faster",
         ...daysAgo(1),
       }),
-      sampleWorkspace("1a000000-0000-4000-8000-0000000000f2", "The same for the planner", 0, {
+      from(landing, of(ids.landed), {
+        id: "1a000000-0000-4000-8000-0000000000f2",
+        title: "The same for the planner",
         ...daysAgo(4),
         projectId: kitchen.id,
-        source: { kind: "page", pageId: landing.id },
-        state: "closed",
+        result: { state: "written", text: plannerResult },
       }),
     ),
     seeded((queryClient) => {
       queryClient.setQueryData(trashQuery.queryKey, [kitchenGone]);
     }),
   ),
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     const [docs, planner] = await linesOf(canvas);
     await expect(docs).toHaveTextContent("loom-docs");
     await expect(planner).toHaveTextContent("The same for the planner");
     await expect(planner).toHaveTextContent("Kitchen, in the Trash");
+    await userEvent.click(within(planner!).getByRole("button", { name: /^Landed/ }));
+    await expect(within(planner!).getByRole("textbox")).toHaveValue(plannerResult);
   },
 });
 

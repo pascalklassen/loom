@@ -38,7 +38,9 @@ export function LandedFold({
       variant="fold"
       size="sm"
       aria-expanded={open}
-      className="relative shrink-0 sm:-mr-2 max-sm:mt-1 max-sm:-ml-2.5 max-sm:touch:-ml-3.5"
+      // On a phone its words stand close under the title, as the other lines' do, and the
+      // rest of a thumb's height lies below them.
+      className="relative shrink-0 sm:-mr-2 max-sm:mt-1 max-sm:-ml-2.5 max-sm:touch:mt-0 max-sm:touch:-mb-1.5 max-sm:touch:-ml-3.5 max-sm:touch:items-start max-sm:touch:pt-1"
       onClick={onToggle}
     >
       Landed {dayInWords(landing.at, now)}, {landedAs(landing)}

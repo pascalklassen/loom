@@ -61,6 +61,17 @@ export const Result = meta.story({
   },
 });
 
+/** Typed in: the ring tells it from one that is only under the pointer. */
+export const ResultFocused = meta.story({
+  ...Result.input,
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: /changed$/ });
+    await userEvent.click(field);
+    await expect(field).toHaveFocus();
+    await expect(getComputedStyle(field).boxShadow).not.toBe("none");
+  },
+});
+
 /** Before it has any words. */
 export const TitleWithoutWords = meta.story({
   args: { variant: "title", rows: 1, "aria-label": "Page title", placeholder: "Untitled" },

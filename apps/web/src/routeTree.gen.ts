@@ -14,6 +14,7 @@ import { Route as DoctorRouteImport } from './routes/doctor'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as TrashRouteImport } from './routes/trash'
 import { Route as ChatsChatIdRouteImport } from './routes/chats/$chatId'
 import { Route as PagesPageIdRouteImport } from './routes/pages/$pageId'
@@ -56,6 +57,11 @@ const NeedsYouRoute = NeedsYouRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksRoute = TasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TrashRoute = TrashRouteImport.update({
@@ -166,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof InboxRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
+  '/tasks': typeof TasksRoute
   '/trash': typeof TrashRoute
   '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
   '/chats/$chatId': typeof ChatsChatIdRoute
@@ -191,6 +198,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof InboxRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
+  '/tasks': typeof TasksRoute
   '/trash': typeof TrashRoute
   '/chats/$chatId': typeof ChatsChatIdRoute
   '/pages/$pageId': typeof PagesPageIdRoute
@@ -215,6 +223,7 @@ export interface FileRoutesById {
   '/inbox': typeof InboxRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
+  '/tasks': typeof TasksRoute
   '/trash': typeof TrashRoute
   '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
   '/chats/$chatId': typeof ChatsChatIdRoute
@@ -242,6 +251,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/needs-you'
     | '/settings'
+    | '/tasks'
     | '/trash'
     | '/projects/$projectId'
     | '/chats/$chatId'
@@ -267,6 +277,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/needs-you'
     | '/settings'
+    | '/tasks'
     | '/trash'
     | '/chats/$chatId'
     | '/pages/$pageId'
@@ -290,6 +301,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/needs-you'
     | '/settings'
+    | '/tasks'
     | '/trash'
     | '/projects/$projectId'
     | '/chats/$chatId'
@@ -316,6 +328,7 @@ export interface RootRouteChildren {
   InboxRoute: typeof InboxRoute
   NeedsYouRoute: typeof NeedsYouRoute
   SettingsRoute: typeof SettingsRoute
+  TasksRoute: typeof TasksRoute
   TrashRoute: typeof TrashRoute
   ProjectsProjectIdRouteRoute: typeof ProjectsProjectIdRouteRouteWithChildren
   ChatsChatIdRoute: typeof ChatsChatIdRoute
@@ -358,6 +371,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks': {
+      id: '/tasks'
+      path: '/tasks'
+      fullPath: '/tasks'
+      preLoaderRoute: typeof TasksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/trash': {
@@ -553,6 +573,7 @@ const rootRouteChildren: RootRouteChildren = {
   InboxRoute: InboxRoute,
   NeedsYouRoute: NeedsYouRoute,
   SettingsRoute: SettingsRoute,
+  TasksRoute: TasksRoute,
   TrashRoute: TrashRoute,
   ProjectsProjectIdRouteRoute: ProjectsProjectIdRouteRouteWithChildren,
   ChatsChatIdRoute: ChatsChatIdRoute,

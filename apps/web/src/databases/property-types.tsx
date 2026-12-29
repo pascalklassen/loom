@@ -4,6 +4,7 @@ import type { PropertyType } from "@loom/contract";
 import {
   AtSign,
   Calendar,
+  CalendarClock,
   CircleCheck,
   CircleDot,
   Globe,
@@ -25,6 +26,15 @@ const signs: Record<PropertyType, LucideIcon> = {
   status: CircleCheck,
   pages: AtSign,
 };
+
+/** In place of a Date's own sign, on the one that says when Tasks are due. */
+export function DueSign() {
+  return (
+    <span title="Due date" className="shrink-0">
+      <CalendarClock role="img" aria-label="Due date" className="size-3.5 text-muted-foreground" />
+    </span>
+  );
+}
 
 export function TypeSign({ type }: { type: PropertyType }) {
   const Sign = signs[type];

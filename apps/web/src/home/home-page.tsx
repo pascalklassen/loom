@@ -1,5 +1,5 @@
 // Home, where Loom opens: a message box for any Project or all of them, what waits for
-// the person, what they had open, and the latest chats of every Project. A section
+// the person, what is due, what they had open, and the latest chats of every Project. A section
 // with nothing in it isn't shown. Without a Project, it asks for the first.
 
 import { allProjects, type Project } from "@loom/contract";
@@ -28,6 +28,7 @@ import { Page, PageSection } from "../shell/page.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useRecent } from "../shell/recent-things.ts";
 import { useThings, type Thing } from "../shell/things.tsx";
+import { DueOnHome } from "../tasks/due-on-home.tsx";
 import { useNow } from "../workspaces/workspace-age.ts";
 
 export function HomePage() {
@@ -80,6 +81,7 @@ function Home({ projects }: { projects: Project[] }) {
           <ChatRows chats={waiting} label="Waiting for you" where={placeOf} />
         </PageSection>
       )}
+      <DueOnHome />
       {recent.length > 0 && (
         <PageSection title="Recent">
           <ul aria-label="Recent" className="grid grid-cols-2 gap-3 pt-0.5 sm:grid-cols-4">

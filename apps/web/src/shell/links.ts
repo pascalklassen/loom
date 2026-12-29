@@ -13,6 +13,8 @@ export interface Checkout {
 
 /** Where Loom opens. */
 export const homeLink = { to: "/" } as const;
+/** The open Tasks of every Database. */
+export const allTasksLink = { to: "/tasks" } as const;
 export const inboxLink = { to: "/inbox" } as const;
 /** What was deleted, until it is restored or deleted for good. */
 export const trashLink = { to: "/trash" } as const;

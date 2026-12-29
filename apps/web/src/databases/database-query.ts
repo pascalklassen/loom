@@ -29,6 +29,7 @@ import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { pagesQuery, showMoved } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { whyFailed } from "../rpc/connection.ts";
+import { openTasksQuery, withStatus, type Given } from "../tasks/open-tasks-query.ts";
 
 export const databaseQuery = (databaseId: string) =>
   liveQueryOptions<DatabaseSnapshot, DatabaseDelta>({
@@ -68,8 +69,10 @@ interface Ahead {
   databaseId: string;
   /** Makes the change. Made to what has it already, it changes nothing. */
   apply: (known: DatabaseSnapshot) => DatabaseSnapshot;
+  /** The values it gives a row, for the list of open Tasks. */
+  gives?: Given;
 }
-const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
+export const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
 export interface OpenDatabase {
   setup: DatabaseSetup;
@@ -164,6 +167,10 @@ export async function aheadOf<Answer>(
     return null;
   }
   change(queryClient, ahead.databaseId, ahead.apply);
+  const { gives } = ahead;
+  if (gives) {
+    queryClient.setQueryData(openTasksQuery.queryKey, (list) => list && withStatus(list, gives));
+  }
   over();
   return answer;
 }
@@ -200,7 +207,11 @@ export async function setValue(
   const putBack = to && showMoved(queryClient, row.id, to);
   const answer = await aheadOf(
     queryClient,
-    { databaseId: row.parentId!, apply: (known) => withRow(known, row.id, values) },
+    {
+      databaseId: row.parentId!,
+      apply: (known) => withRow(known, row.id, values),
+      gives: { page: row.id, values },
+    },
     () => setting.mutate({ rows: [{ page: row.id, values, ...(to ? { to } : {}) }] }),
     `change ${property.name} of “${pageTitle(row)}”`,
     typed ? `“${valueInWords(property, value)}” wasn't kept. ` : "",

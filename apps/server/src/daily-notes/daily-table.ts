@@ -15,12 +15,22 @@ export interface KeptIn {
   dayProperty: string;
 }
 
-/** The Database that keeps the daily notes, also while it is in the Trash. */
+/**
+ * The Database that keeps the daily notes, also while it is in the Trash. None does while
+ * it is in a Template, or in a Workspace, which closes some day.
+ */
 export function dailyDatabase(db: Reader): KeptIn | undefined {
-  return db.get<KeptIn>(
-    "SELECT database_id AS databaseId, day_property AS dayProperty FROM daily_notes",
-  );
+  return db.get<KeptIn>(`${markedOne}
+    JOIN pages ON pages.id = database_id WHERE template IS NULL AND workspace_id IS NULL`);
 }
+
+/**
+ * The same wherever it is. Moved back out it keeps them again, unless another one does by
+ * then, so its days follow the rules meanwhile.
+ */
+const markedDatabase = (db: Reader): KeptIn | undefined => db.get<KeptIn>(markedOne);
+
+const markedOne = "SELECT database_id AS databaseId, day_property AS dayProperty FROM daily_notes";
 
 /** Has this Database keep them from now on, instead of any other. */
 export function keepDailyNotesIn(tx: WriteTransaction, { databaseId, dayProperty }: KeptIn): void {
@@ -60,7 +70,7 @@ export function isTakenDay(
   value: StoredValue | null,
 ): boolean {
   if (value === null || isTemplate(row)) return false;
-  const kept = dailyDatabase(db);
+  const kept = markedDatabase(db);
   if (kept?.databaseId !== row.parentId || kept?.dayProperty !== property) return false;
   return noteOf(db, value, row.id) !== undefined;
 }
@@ -74,7 +84,7 @@ export function refuseTakenDay(...row: Parameters<typeof isTakenDay>): void {
 
 /** Throws for the Property that says which day a note is for: it can't go or become another type. */
 export function refuseNotesDay(db: Reader, propertyId: string): void {
-  if (dailyDatabase(db)?.dayProperty !== propertyId) return;
+  if (markedDatabase(db)?.dayProperty !== propertyId) return;
   throw new PageError(
     "conflict",
     "This Date says which day each daily note is for, so it stays as it is.",

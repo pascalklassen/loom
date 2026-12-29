@@ -3,12 +3,20 @@
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { applyListDelta, rowsIn, type DailyNotes, type ListDelta, type Page } from "@loom/contract";
+import { dirname, join } from "node:path";
+import {
+  applyListDelta,
+  rowsIn,
+  type DailyNotes,
+  type ListDelta,
+  type Page,
+  type PagePlace,
+} from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { did, refused, turnOf } from "../testing/claude-calls.ts";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
+import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
@@ -326,6 +334,56 @@ test("their Database takes them along to another Project, and out of the Trash",
   await client.page.remove({ pageId: second.id });
   await client.trash.deleteForGood({ ids: [second.id] });
   await vi.waitFor(() => expect(window.now).toEqual({ databaseId: null, todaysId: null }));
+});
+
+test("moved into a Template or a Workspace it keeps them no longer, until it is moved back", async () => {
+  const { database, today, day } = await kept();
+  const { client } = loom;
+  const window = await following(phone);
+  const note = await today();
+  const directly = { projectId, workspaceId: null, parentId: null };
+  const template = await client.page.create({ ...directly, title: "Move house", template: true });
+  const repo = await makeRepo("house");
+  await client.project.addRepository({ id: projectId, path: repo });
+  const workspace = await client.workspace.create({ projectId, name: "Paint the hall" });
+  const moveTo = (place: PagePlace) => client.page.move({ pageId: database.id, to: { in: place } });
+
+  for (const place of [
+    { ...directly, parentId: template.id },
+    { ...directly, workspaceId: workspace.id },
+  ]) {
+    await moveTo(place);
+    // As before the first time: no note is made in there, and a Project is asked for.
+    await vi.waitFor(() => expect(window.now).toEqual({ databaseId: null, todaysId: null }));
+    expect(await client.dailyNotes.openToday()).toBeNull();
+    // Its day stays one meanwhile, for when it comes back.
+    const property = { databaseId: database.id, propertyId: day };
+    await expect(client.database.removeProperty(property)).rejects.toThrow("stays as it is");
+    await moveTo(directly);
+    await vi.waitFor(() =>
+      expect(window.now).toEqual({ databaseId: database.id, todaysId: note.id }),
+    );
+    expect((await today()).id).toBe(note.id);
+  }
+
+  // Another one takes over while it is away, and stays the one that keeps them.
+  await moveTo({ ...directly, workspaceId: workspace.id });
+  const second = await client.page.create({ ...directly, database: "daily-notes" });
+  await vi.waitFor(() => expect(window.now).toEqual({ databaseId: second.id, todaysId: null }));
+  await moveTo(directly);
+  expect(await today()).toMatchObject({ parentId: second.id });
+  expect(rowsIn(window.pages, database)).toMatchObject([{ id: note.id }]);
+
+  // So does one for a Project that is picked.
+  await moveTo({ ...directly, parentId: template.id });
+  await client.page.move({
+    pageId: second.id,
+    to: { in: { ...directly, parentId: template.id } },
+  });
+  const third = await client.dailyNotes.keepIn({ projectId });
+  expect([database.id, second.id]).not.toContain(third.id);
+  expect(await today()).toMatchObject({ parentId: third.id });
+  rmSync(dirname(repo), { recursive: true, force: true });
 });
 
 test("the first Database from Loom's own Template keeps them, and any other is an ordinary one", async () => {

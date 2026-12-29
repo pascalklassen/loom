@@ -15,6 +15,7 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 /** What this process tells the server, a page at a time. */
 export type PdfReaderMessage =
   | { type: "started" }
+  /** What it says is tidied already; "" for one that says nothing. */
   | { type: "page"; text: string }
   /** `cut` when there was more than it may take. */
   | { type: "done"; cut: boolean }
@@ -98,7 +99,7 @@ async function readAll(): Promise<void> {
     let cut = document.numPages > limits.pages;
     for (let number = 1; number <= Math.min(document.numPages, limits.pages); number += 1) {
       const { text, isWhole } = await pageText(await document.getPage(number), left);
-      tell({ type: "page", text });
+      tell({ type: "page", text: tidied(text) });
       left -= text.length;
       if (isWhole) continue;
       cut = true;
@@ -137,4 +138,20 @@ async function pageText(page: PdfPage, most: number): Promise<{ text: string; is
   }
   page.cleanup();
   return { text, isWhole: true };
+}
+
+/** A page's lines as they read: a word that was split at the end of one is whole again. */
+function tidied(text: string): string {
+  return (
+    text
+      .toWellFormed()
+      // oxlint-disable-next-line no-control-regex
+      .replaceAll(/[\0-\x08\x0b-\x1f\x7f]/g, "")
+      // Only from where a run of spaces begins: from each of them takes hours for a long one.
+      .replaceAll(/(?<![ \t])[ \t]+$/gm, "")
+      // "Vor-" before "und" or "oder" keeps its hyphen, and so does the next line's own word.
+      .replaceAll(/(\p{Ll})[-\u00ad]\n(?!(?:und|oder|bzw|and|or)\b)(?=\p{Ll})/gu, "$1")
+      .replaceAll(/\n{3,}/g, "\n\n")
+      .trim()
+  );
 }

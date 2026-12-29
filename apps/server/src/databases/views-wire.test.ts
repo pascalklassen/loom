@@ -128,7 +128,7 @@ test("a deleted View comes back as it was, by the Undo of its line", async () =>
   );
 });
 
-test("a Property that is taken back leaves the filter until it is there again", async () => {
+test("a Property that is taken back stays while a View asks for it, and goes with the filter", async () => {
   const { page, window, change, view } = await books();
   const [first] = window.setup!.views as [View];
   const { client } = loom;
@@ -137,10 +137,15 @@ test("a Property that is taken back leaves the filter until it is there again", 
     name: "Read",
     type: "checkbox",
   });
-  await change(first, { filters: [{ property: property.id, test: "ticked" }] });
+  const filtered = await change(first, { filters: [{ property: property.id, test: "ticked" }] });
   await vi.waitFor(() => expect(view(first.id)!.filters).toHaveLength(1));
-  const back = await client.database.takeBack({ changes });
+  const { left } = await client.database.takeBack({ changes });
+  expect(left).toEqual([{ page: page.id, left: [{ what: "property", property: "Read" }] }]);
+  const all = [...changes, ...filtered.changes];
+  const back = await client.database.takeBack({ changes: all });
+  expect(back.left).toEqual([]);
   await vi.waitFor(() => expect(view(first.id)!.filters).toEqual([]));
+  expect(window.names).toEqual([]);
   await client.database.takeBack({ changes: back.changes });
   await vi.waitFor(() => expect(view(first.id)!.filters).toHaveLength(1));
 });

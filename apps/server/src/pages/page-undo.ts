@@ -6,7 +6,7 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
-import type { LeftAlone, PageEdit } from "@loom/contract";
+import type { LeftAlone, PageEdit, View, ViewCondition, ViewSort } from "@loom/contract";
 import { takenBack, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
@@ -35,6 +35,8 @@ export interface AboutPage {
   optionNameOf: (propertyId: string, optionId: string) => string;
   /** What a View of this Database is called now; "" for one that is gone. */
   viewNameOf: (viewId: string) => string;
+  /** The Views it has as a Database. */
+  views: () => readonly View[];
   /** The ids of the Properties it has as a Database. */
   properties: () => string[];
   /** Whether anyone else gave a row its value for this Property, or this one of its options. */
@@ -95,23 +97,6 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
       edit.field === "there" ||
       edit.field === "name",
   );
-  // The same for one of a Property's options, but for those that go with their Property.
-  for (const edit of did.edits) {
-    if (edit.type !== "setup" || edit.of !== "option" || !takesAway(edit)) continue;
-    if (!othersSetUp(edit.id) && !about.othersFilledIn(edit.in, edit.id)) continue;
-    did.edits = did.edits.filter((each) => !(each.type === "setup" && each.id === edit.id));
-    did.left.push(leftOf(edit, about));
-  }
-  for (const id of goes) {
-    if (!othersSetUp(id) && !about.othersFilledIn(id)) continue;
-    did.edits = did.edits.filter((edit) => !(edit.type === "setup" && edit.id === id));
-    did.left = did.left.filter(
-      (each) => each.what !== "name" || each.property !== about.nameOf(id),
-    );
-    did.left.push({ what: "property", property: about.nameOf(id) });
-    goes.delete(id);
-    stays.add(id);
-  }
   // One that came and went in the turns has nothing to go back to.
   for (const { edit, ours } of changes) {
     if (!ours || edit.type !== "setup" || edit.of !== "view" || !takesAway(edit)) continue;
@@ -134,6 +119,26 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     if (isChanged) did.left.push(leftOf(edit, about));
     wholeViews.add(edit.id);
   }
+  const asked = askedOnceBack(about.views(), did.edits);
+  // The same for one of a Property's options, but for those that go with their Property.
+  for (const edit of did.edits) {
+    if (edit.type !== "setup" || edit.of !== "option" || !takesAway(edit)) continue;
+    const isAsked = asked.some((each) => "value" in each && each.value === edit.id);
+    if (!isAsked && !othersSetUp(edit.id) && !about.othersFilledIn(edit.in, edit.id)) continue;
+    did.edits = did.edits.filter((each) => !(each.type === "setup" && each.id === edit.id));
+    did.left.push(leftOf(edit, about));
+  }
+  for (const id of goes) {
+    const isAsked = asked.some(({ property }) => property === id);
+    if (!isAsked && !othersSetUp(id) && !about.othersFilledIn(id)) continue;
+    did.edits = did.edits.filter((edit) => !(edit.type === "setup" && edit.id === id));
+    did.left = did.left.filter(
+      (each) => each.what !== "name" || each.property !== about.nameOf(id),
+    );
+    did.left.push({ what: "property", property: about.nameOf(id) });
+    goes.delete(id);
+    stays.add(id);
+  }
   // What goes with its Property needs no edit of its own.
   did.edits = did.edits.filter(
     (edit) => !(edit.type === "setup" && edit.of === "option" && goes.has(edit.in)),
@@ -150,6 +155,27 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     did.left.push({ what: "database" });
   }
   return did;
+}
+
+/**
+ * What the Views ask for once these are made: what of it isn't the turns' own, or is of
+ * a View that stays whole. A Property or a value that goes would take it along unseen.
+ */
+function askedOnceBack(
+  views: readonly View[],
+  edits: readonly Edit[],
+): (ViewCondition | ViewSort)[] {
+  const setTo = edits.filter((edit) => edit.type === "setup").filter(({ of }) => of === "view");
+  const back = setTo.flatMap(({ field, to }) => (field === "there" && to ? [to as View] : []));
+  return [...views, ...back].flatMap((view) => {
+    const own = setTo.filter(({ id }) => id === view.id);
+    if (own.some(takesAway)) return [];
+    const { filters, sorts } = Object.assign(
+      { ...view },
+      ...own.filter(({ field }) => field !== "there").map(({ field, to }) => ({ [field]: to })),
+    ) as View;
+    return [...filters, ...sorts];
+  });
 }
 
 /**

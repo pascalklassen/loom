@@ -587,6 +587,7 @@ export class Pages {
             ?.name ?? "",
         viewNameOf: (id) =>
           setupOf(this.#db, pageId)?.views.find((each) => each.id === id)?.name ?? "",
+        views: () => setupOf(this.#db, pageId)?.views ?? [],
         properties: () => setupOf(this.#db, pageId)?.properties.map(({ id }) => id) ?? [],
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, from, ours, optionId),
       } satisfies AboutPage;

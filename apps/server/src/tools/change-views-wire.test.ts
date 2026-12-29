@@ -204,6 +204,87 @@ test("Undo leaves a View that the person changed since, and names it", async () 
   });
 });
 
+test("Undo leaves a Property and a value that a View of the person's asks for, and names them", async () => {
+  const { chat, databaseId, window, idOf, optionOf, view, call, person, undo } = await yard("Jib");
+  const setUp = (more: object): ["change_database", object] => [
+    "change_database",
+    { database: databaseId, ...more },
+  ];
+  const asks = (property: string) => ({ property: idOf(property), test: "ticked" as const });
+  const { turn } = await turnOf(
+    chat,
+    setUp({
+      add: [
+        { name: "Sound", type: "checkbox" },
+        { name: "Dry", type: "checkbox" },
+        { name: "Sold", type: "checkbox" },
+        { name: "Paid", type: "checkbox" },
+      ],
+      change: [{ property: "Wood", choices: [{ name: "Teak" }, { name: "Elm" }] }],
+    }),
+    [
+      ...call([
+        { name: "Sold", filters: [{ property: "Sold", test: "ticked" }] },
+        { view: "Table", sorts: [{ property: "Paid" }] },
+      ]),
+    ],
+  );
+  await vi.waitFor(() => expect(view("Sold")).toBeDefined());
+  const filters = [
+    asks("Sound"),
+    { property: idOf("Wood"), test: "not" as const, value: optionOf("Wood", "Teak") },
+  ];
+  const mine = await loom.client.database.addView({ databaseId, name: "Mine" });
+  await person(mine.view, { filters, sorts: [{ property: idOf("Dry"), down: false }] });
+  await vi.waitFor(() => expect(view("Mine")?.filters).toHaveLength(2));
+
+  const [undone] = await undo(turn);
+  expect(undone!.left).toHaveLength(3);
+  expect(undone!.left).toEqual(
+    expect.arrayContaining([
+      { what: "property", property: "Sound" },
+      { what: "property", property: "Dry" },
+      { what: "option", property: "Wood", option: "Teak" },
+    ]),
+  );
+  // What only Claude's own Views asked for goes with them.
+  await vi.waitFor(() =>
+    expect(window.names).toEqual(["Wood", "State", "Due", "Plans", "Sound", "Dry"]),
+  );
+  expect(view("Mine")).toMatchObject({ filters, sorts: [{ property: idOf("Dry"), down: false }] });
+  expect(view("Table")!.sorts).toEqual([]);
+  const { options } = window.setup!.properties.find(({ name }) => name === "Wood")!;
+  expect(options!.filter(({ deleted }) => !deleted).map(({ name }) => name)).toEqual([
+    "Oak",
+    "Ash",
+    "Teak",
+  ]);
+
+  // The next condition counts beside them, and Redo brings the rest.
+  await person(view("Mine")!, { filters: [filters[0]!] });
+  expect((await undo(turn, true))[0]!.left).toEqual([]);
+  await vi.waitFor(() => expect(window.names).toHaveLength(8));
+  expect(view("Mine")!.filters).toEqual([filters[0]]);
+});
+
+test("Undo leaves what a View that stays asks for", async () => {
+  const { chat, databaseId, window, names, view, call, person, undo } = await yard("Luff");
+  const { turn } = await turnOf(
+    chat,
+    ["change_database", { database: databaseId, add: [{ name: "Sold", type: "checkbox" }] }],
+    [...call([{ name: "Sold", filters: [{ property: "Sold", test: "ticked" }] }])],
+  );
+  await vi.waitFor(() => expect(view("Sold")).toBeDefined());
+  await person(view("Sold")!, { name: "Gone" });
+  expect((await undo(turn))[0]!.left).toEqual([
+    { what: "view", view: "Gone" },
+    { what: "property", property: "Sold" },
+  ]);
+  expect(names()).toEqual(["Table", "Gone"]);
+  expect(window.names).toContain("Sold");
+  expect(view("Gone")!.filters).toHaveLength(1);
+});
+
 test("Claude sees the rows in the one order by hand", async () => {
   const { chat, databaseId } = await yard("Oar");
   await did(chat, "create", {

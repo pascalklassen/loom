@@ -75,15 +75,14 @@ export function withAtEnd(doc: Node, added: readonly Node[]): Node {
 }
 
 /**
- * Adds what an agent says as Markdown at the end. An empty last line stays below it, as
- * someone may be typing there; only a text that is no more than that line is replaced.
+ * Adds what an agent says as Markdown at the end. An empty last line stays below it, also
+ * in a text that is no more than that line: someone may be typing there, without a
+ * connection too, and their words would be gone with it.
  */
 export function addAtEnd(doc: Node, text: string, views?: ViewWords): ReplacedPassage {
   const added = readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""), views);
-  const steps =
-    doc.childCount === 1 ? stepsBetween(doc, withAtEnd(doc, added)) : [stepAtEnd(doc, added)];
-  const after = steps.reduce((now, step) => step.apply(now).doc!, doc);
-  return { steps, after, shown: changedPart([], added) };
+  const step = stepAtEnd(doc, added);
+  return { steps: [step], after: step.apply(doc).doc!, shown: changedPart([], added) };
 }
 
 /** Some of a text's blocks: from the first up to, but without, the second. */

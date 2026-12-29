@@ -199,22 +199,23 @@ function PropertySetup({
   side,
 }: InPanel & { property: Property; isNew: boolean; side: NonNullable<PanelProps["side"]> }) {
   const queryClient = useQueryClient();
-  const [name, setName] = useState(property.name);
-  const trouble = nameTrouble(name, properties, property.id);
+  /** While it is changed. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const trouble = typed === null ? null : nameTrouble(typed, properties, property.id);
   /** What can't be a name leaves the one it has. */
   const keep = () => {
-    const words = name.trim();
-    if (trouble || !words) return setName(property.name);
-    if (words !== property.name)
+    const words = typed?.trim();
+    if (!trouble && words && words !== property.name)
       void changeProperty(queryClient, databaseId, property, { name: words });
+    setTyped(null);
   };
   return (
     <Panel open anchor={at} side={side} title="Property" onClose={close}>
       <NameField
-        name={name}
+        name={typed ?? property.name}
         // What was just made goes on to its values, and a thumb may want those too.
         autoFocus={!isNew && !(hasSetup(property.type) && touchSized())}
-        onName={setName}
+        onName={setTyped}
         trouble={trouble}
         onBlur={keep}
         onKeyDown={(event) => {

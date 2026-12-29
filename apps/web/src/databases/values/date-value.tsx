@@ -57,7 +57,8 @@ function DayPanel({
   close: () => void;
   goOn: (by: 1 | -1) => void;
 }) {
-  const typedAtFirst = valueToEdit(property, value);
+  // As it was then: the value may change while the panel is open.
+  const [typedAtFirst] = useState(() => valueToEdit(property, value));
   const [words, setWords] = useState(typedAtFirst);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [shown, setShown] = useState(value ?? today);

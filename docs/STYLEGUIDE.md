@@ -486,6 +486,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
   opens a `Panel`. Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
+  A field nobody typed in keeps nothing: what someone else wrote meanwhile stays.
 - A Choice, Tags, a Status and Pages open a `Panel` with a field over a list
   (`PickList`), which starts at what is picked. A Choice and a Status close with it;
   Tags and Pages stay open, and Backspace in the empty field takes the last off.

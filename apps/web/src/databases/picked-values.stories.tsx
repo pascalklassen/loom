@@ -17,7 +17,9 @@ import { titleOf, type Canvas, type Loaded } from "../../.storybook/page-story.t
 import preview from "../../.storybook/preview.tsx";
 import { orpc } from "../rpc/client.ts";
 import { useSidebar } from "../shell/sidebar-store.ts";
+import { change, withRow } from "./database-query.ts";
 import {
+  databasePage,
   eachPicked,
   optionIn,
   people,
@@ -118,6 +120,24 @@ export const FillingInAChoice = meta.story({
       "No Size",
       "Edit values",
     ]);
+  },
+});
+
+/** The mark is on the value the row has now, so Enter alone keeps what someone else picked. */
+export const PickedMeanwhile = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await filling(canvas, userEvent, "Size of Mend the fence");
+    await waitFor(() => expect(panel.getByRole("combobox")).toHaveFocus());
+    const small = optionIn(picked.size, "Small").id;
+    change(loaded.queryClient as QueryClient, databasePage.id, (now) =>
+      withRow(now, fence!.page.id, { [picked.size.id]: small }),
+    );
+    await panel.findByRole("option", { name: "Small (picked)" });
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(await value(canvas, "Size of Mend the fence")).toHaveTextContent("Small");
+    await expect(valueOf(loaded, fence!, picked.size)).toBe(small);
   },
 });
 

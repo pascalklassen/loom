@@ -32,5 +32,12 @@ export type PromptFile = z.infer<typeof promptFile>;
 /** The images and files of one message together: the model takes no more at once. */
 export const maxMessageFilesBytes = 20 * 1024 * 1024;
 
+/** How much of that one of them takes. */
+export function fileWeight(file: { data: string } | { text: string }): number {
+  if ("text" in file) return file.text.length;
+  const padding = file.data.endsWith("==") ? 2 : file.data.endsWith("=") ? 1 : 0;
+  return (file.data.length * 3) / 4 - padding;
+}
+
 /** The files of one message. */
 export const promptFiles = z.array(promptFile).max(20);

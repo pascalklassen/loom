@@ -1,8 +1,15 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Session, SessionDelta, SessionState } from "@loom/contract";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import {
+  maxImageBytes,
+  maxPdfBytes,
+  type PromptFile,
+  type Session,
+  type SessionDelta,
+  type SessionState,
+} from "@loom/contract";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AgentStartError, type AgentAdapter } from "../agents/agent.ts";
 import { fakeAdapter, fakeAgentDefinition } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
@@ -193,6 +200,48 @@ test("an agent without image prompts is sent no images: the message is refused",
   });
   // Nothing of the refused message reached the Transcript, and no turn started.
   expect(list.get(created.id)?.state).toBe("idle");
+});
+
+test("a message takes 20 MB of images and files together, and one with more changes nothing", async () => {
+  const list = open();
+  const { id } = await projects.add({ name: "House move" });
+  const pdf: PromptFile = {
+    kind: "pdf",
+    name: "lease.pdf",
+    data: Buffer.alloc(maxPdfBytes).toString("base64"),
+  };
+  const image = { name: "map.png", mediaType: "image/png", data: "aGk=" } as const;
+  const tooMuch = /takes 20 MB/;
+  await expect(
+    list.create({ projectId: id, text: "look", images: [image], files: [pdf, pdf] }),
+  ).rejects.toThrow(tooMuch);
+  expect(list.list()).toEqual([]);
+
+  const made = await list.create({ projectId: id, text: "look", files: [pdf, pdf] });
+  const { updatedAt } = await settled(list, made.id, ({ lastTurn }) => lastTurn !== null);
+  await expect(list.send(made.id, "look", [image], [pdf, pdf])).rejects.toThrow(tooMuch);
+  const data = Buffer.alloc(maxImageBytes).toString("base64");
+  const five = Array.from({ length: 5 }, () => ({ ...image, data }));
+  await expect(list.send(made.id, "look", five)).rejects.toThrow(tooMuch);
+  expect(list.get(made.id)?.updatedAt).toBe(updatedAt);
+
+  // An agent that opens files takes its images as before.
+  const withFiles = await list.create({ projectId, text: "look", images: five });
+  await settled(list, withFiles.id, ({ lastTurn }) => lastTurn?.verdict === "success");
+});
+
+test("a chat whose tools this Loom doesn't know starts no agent, and says why", async () => {
+  const start = vi.fn<AgentAdapter["start"]>(fakeAdapter({ chunkDelayMs: 1 }).start);
+  const list = open({ ...fakeAdapter(), start });
+  const { id } = list.add({ projectId, title: "From a newer Loom" });
+  stores.db.write((tx) => tx.run("UPDATE sessions SET tool_set = 'all-projects' WHERE id = ?", id));
+  const { lastTurn } = await list.send(id, "shell echo hi");
+  expect(lastTurn).toMatchObject({
+    verdict: "failure",
+    error:
+      "This chat is from a newer Loom, and this one can't tell which tools it has. Update Loom to go on with it.",
+  });
+  expect(start).not.toHaveBeenCalled();
 });
 
 test("titles are the first line, shortened at a word", () => {

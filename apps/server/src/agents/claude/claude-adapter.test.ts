@@ -8,6 +8,7 @@ import {
   type AgentEvent,
   type PermissionMode,
   type ProviderHandle,
+  type ToolSet,
 } from "@loom/contract";
 import { AgentStartError, type AgentAdapter, type AgentSession, type OffLimits } from "../agent.ts";
 import { agentSeamSuite, EventLog, sampleTools } from "../testing/seam-suite.ts";
@@ -34,6 +35,20 @@ describe("Claude adapter start-up", () => {
     });
     await expect(start(adapter)).rejects.toThrow(AgentStartError);
     await expect(start(adapter)).rejects.toThrow(/2\.1\.300 is too old.*2\.1\.326/);
+  });
+
+  test("refuses a set of tools it doesn't know, which would else have no limits", async () => {
+    const adapter = claudeAdapter({ executable: fakeClaude, tree: systemProcessTree() });
+    // Also the name of something every object has.
+    for (const name of ["all-projects", "constructor"]) {
+      const toolSet = name as ToolSet;
+      const started = adapter.start(
+        { cwd: process.cwd(), permissionMode: "full-access", toolSet },
+        () => {},
+      );
+      await expect(started).rejects.toThrow(AgentStartError);
+      await expect(started).rejects.toThrow(/from a newer Loom/);
+    }
   });
 
   test("refuses a CLI that isn't there", async () => {

@@ -8,14 +8,18 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import {
+  fileWeight,
   hasRepository,
+  maxMessageFilesBytes,
   midTurn,
   providerHandle,
   titleFrom,
+  toolSet as knownToolSet,
   waitingPoint,
   type AgentEvent,
   type AnsweringClient,
   type PermissionMode,
+  type Project,
   type PromptFile,
   type ProviderHandle,
   type Session,
@@ -32,6 +36,7 @@ import {
 import {
   AgentAnswerError,
   AgentStartError,
+  UnknownToolSetError,
   type AgentAdapter,
   type AgentSession,
   type NamedImage,
@@ -248,6 +253,7 @@ export class Sessions {
   ): Promise<Session> {
     const { images, files, ...rest } = input;
     this.#refuseImages(images);
+    this.#refuseTooMuch(toolSetFor(this.#requireProject(input.projectId)), images, files);
     const session = this.add({ ...rest, title: titleFrom(input.text) });
     return this.send(session.id, input.text, images, files);
   }
@@ -271,14 +277,24 @@ export class Sessions {
     }
   }
 
+  /** An agent that opens no files gets what is in them, which has to fit in one message. */
+  #refuseTooMuch(
+    toolSet: ToolSet,
+    images: readonly NamedImage[] = [],
+    files: readonly PromptFile[] = [],
+  ): void {
+    if (toolSet === "everything" && files.length === 0) return;
+    const weight = [...images, ...files].reduce((sum, file) => sum + fileWeight(file), 0);
+    if (weight > maxMessageFilesBytes) {
+      const most = maxMessageFilesBytes / (1024 * 1024);
+      throw new SessionError("invalid", `A message takes ${most} MB of images and files.`);
+    }
+  }
+
   /** Adds an idle Session; its agent starts with the first `send`. */
   add(input: NewSession & { title: string }): Session {
-    const project = this.#projects.get(input.projectId);
-    if (!project) {
-      throw new SessionError("not-found", `There's no Project ${input.projectId}`);
-    }
     // Decided here, once: a repository added later changes no chat that is there.
-    const toolSet: ToolSet = hasRepository(project) ? "everything" : "pages-and-web";
+    const toolSet = toolSetFor(this.#requireProject(input.projectId));
     const now = this.#now();
     const id = randomUUID();
     this.#db.write((tx) =>
@@ -316,6 +332,7 @@ export class Sessions {
   ): Promise<Session> {
     const session = this.#require(id);
     this.#refuseImages(images);
+    this.#refuseTooMuch(session.toolSet, images, files);
     this.#refuseOnceClosed(id);
     const startsTurn = session.state === "idle" || session.state === "interrupted";
     if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
@@ -514,6 +531,12 @@ export class Sessions {
     return session;
   }
 
+  #requireProject(id: string): Project {
+    const project = this.#projects.get(id);
+    if (!project) throw new SessionError("not-found", `There's no Project ${id}`);
+    return project;
+  }
+
   #runtime(id: string): Runtime {
     let runtime = this.#runtimes.get(id);
     if (!runtime) {
@@ -536,6 +559,7 @@ export class Sessions {
     if (this.#closing) return Promise.reject(new SessionError("invalid", "Loom is shutting down."));
     runtime.starting ??= (async () => {
       const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id)!;
+      if (!knownToolSet.safeParse(row.tool_set).success) throw new UnknownToolSetError();
       const project = this.#projects.get(row.project_id);
       if (!project) throw new SessionError("invalid", "This chat's Project is in the Trash.");
       const resume = parseHandle(row.handle);
@@ -760,6 +784,10 @@ export class Sessions {
     }
   }
 }
+
+/** What the agent of a new chat in a Project works with. */
+const toolSetFor = (project: Project): ToolSet =>
+  hasRepository(project) ? "everything" : "pages-and-web";
 
 function parseHandle(json: string | null): ProviderHandle | undefined {
   if (!json) return undefined;

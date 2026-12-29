@@ -130,6 +130,15 @@ export class AgentStartError extends Error {
   override name = "AgentStartError";
 }
 
+/** A Session's set of tools that this Loom doesn't know: to guess would be to give it too much. */
+export class UnknownToolSetError extends AgentStartError {
+  constructor() {
+    super(
+      "This chat is from a newer Loom, and this one can't tell which tools it has. Update Loom to go on with it.",
+    );
+  }
+}
+
 export class AgentAnswerError extends Error {
   override name = "AgentAnswerError";
 }

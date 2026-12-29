@@ -18,6 +18,7 @@
 
 import type { HookCallbackMatcher, Options, Settings } from "@anthropic-ai/claude-agent-sdk";
 import type { ToolSet } from "@loom/contract";
+import { UnknownToolSetError } from "../agent.ts";
 
 interface Limits {
   /** Claude Code's own tools that are in the set. */
@@ -26,7 +27,6 @@ interface Limits {
   servers: readonly string[];
 }
 
-/** Null for a set with nothing left out. */
 const limitsOf: Record<ToolSet, Limits | null> = {
   everything: null,
   "pages-and-web": {
@@ -45,14 +45,20 @@ const limitsOf: Record<ToolSet, Limits | null> = {
   },
 };
 
+/** Null for a set with nothing left out. Throws for one a newer Loom wrote down. */
+function limitsIn(toolSet: ToolSet): Limits | null {
+  if (!Object.hasOwn(limitsOf, toolSet)) throw new UnknownToolSetError();
+  return limitsOf[toolSet];
+}
+
 /** The rules that hold in a set beside Loom's others; they belong in the same `permissions`. */
 export function deniedIn(toolSet: ToolSet): string[] {
-  return limitsOf[toolSet] ? ["Read", "Edit"] : [];
+  return limitsIn(toolSet) ? ["Read", "Edit"] : [];
 }
 
 /** The settings of a set, but for its permissions. */
 export function settingsOf(toolSet: ToolSet): Settings {
-  if (!limitsOf[toolSet]) return {};
+  if (!limitsIn(toolSet)) return {};
   return {
     disableSkillShellExecution: true,
     // It would be one memory for every such chat, whatever its Project.
@@ -62,13 +68,13 @@ export function settingsOf(toolSet: ToolSet): Settings {
 
 /** The options that hold Claude Code to a set. */
 export function toolSetOptions(toolSet: ToolSet): Pick<Options, "tools" | "settingSources"> {
-  const limits = limitsOf[toolSet];
+  const limits = limitsIn(toolSet);
   return limits ? { tools: [...limits.tools], settingSources: ["user"] } : {};
 }
 
 /** Refuses each call of a tool that isn't in the set, whatever let it through. */
 export function toolSetHooks(toolSet: ToolSet): HookCallbackMatcher[] {
-  const limits = limitsOf[toolSet];
+  const limits = limitsIn(toolSet);
   if (!limits) return [];
   return [
     {

@@ -2,6 +2,7 @@
 // no files: an image, a PDF, or text.
 
 import {
+  fileWeight,
   imageMediaType,
   imageMediaTypeOf,
   maxImageBytes,
@@ -53,9 +54,8 @@ export async function readIntoComposer(key: string): Promise<void> {
 
 /** How much of a message a chip takes. */
 function weightOf(chip: ContextChip): number {
-  if (chip.kind === "picture") return (chip.data.length * 3) / 4;
-  if (chip.kind !== "content") return 0;
-  return chip.file.kind === "pdf" ? (chip.file.data.length * 3) / 4 : chip.file.text.length;
+  if (chip.kind === "picture") return fileWeight(chip);
+  return chip.kind === "content" ? fileWeight(chip.file) : 0;
 }
 
 /** The chips of the files that can be taken; each other one says why it isn't. */

@@ -4,7 +4,13 @@
 // A Formula alone has a Save: its line counts once it works (formula-field.tsx). From a
 // View it starts at the list of all of them, and each step leads back there.
 
-import { propertyTypes, type Property, type PropertyType, type View } from "@loom/contract";
+import {
+  propertyTypes,
+  type Property,
+  type PropertyFit,
+  type PropertyType,
+  type View,
+} from "@loom/contract";
 import {
   hasOptions,
   nameTrouble,
@@ -28,6 +34,7 @@ import {
   type RefObject,
 } from "react";
 import { inView } from "./at-view.ts";
+import { useBroken, type Broken } from "./broken-formula.tsx";
 import { did, type OpenDatabase } from "./database-query.ts";
 import { FormulaField, type Guard } from "./formula-field.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
@@ -62,14 +69,19 @@ interface Opened {
   fromList?: boolean;
   /** The row it was opened at. */
   row?: string | undefined;
+  /** What taking a broken Formula back would empty, which is asked there. */
+  asks?: PropertyFit | undefined;
 }
 
 /** Whether there is more to set up than its name. */
 const hasSetup = (type: PropertyType) => hasOptions(type) || type === "pages" || type === "number";
 
 export interface PropertyPanels {
-  /** At a row's value, `row` is that row: a Formula is tried on it. */
-  open: (property: Property | null, at: HTMLElement, row?: string) => void;
+  /**
+   * At a row's value, `row` is that row: a Formula is tried on it. `asks` is what doesn't
+   * fit when a broken one is taken back, which it asks first.
+   */
+  open: (property: Property | null, at: HTMLElement, of?: Pick<Opened, "row" | "asks">) => void;
   /** Opens the list of all of them, for a View. */
   openList: (at: HTMLElement) => void;
   /** Whether it is open for this Property, or with null for a new one. */
@@ -104,6 +116,7 @@ export function usePropertyPanel({
   /** What was just made, until it shows, and what its panel stood at. */
   const [made, setMade] = useState<{ id: string; type: PropertyType; at: HTMLElement }>();
   const properties = propertiesOf(database.setup);
+  const broken = useBroken(databaseId, database);
   // A View in a Page's text learns of it a moment after its Database.
   const isShown = !view || !change || view.shown.some((id) => id === made?.id);
   const isThere = isShown && properties.some(({ id }) => id === made?.id);
@@ -162,6 +175,7 @@ export function usePropertyPanel({
               view={view}
               change={change}
               from={step.from}
+              broken={broken}
               open={(id) => go(id === null ? { is: "new" } : { is: "setup", property: id })}
             />
           ),
@@ -210,6 +224,8 @@ export function usePropertyPanel({
                 property={property}
                 isNew={step.isNew ?? false}
                 row={opened?.row ?? row}
+                broken={broken.get(property.id)}
+                asks={opened?.asks}
                 guard={guard}
                 close={close}
                 done={() => (opened?.fromList ? go({ is: "list", from: property.id }) : close())}
@@ -224,11 +240,11 @@ export function usePropertyPanel({
   };
   const content = drawn();
   return {
-    open: (which, at, atRow) =>
+    open: (which, at, of) =>
       setOpened({
+        ...of,
         step: which ? { is: "setup", property: which.id } : { is: "new" },
         at,
-        row: atRow,
       }),
     openList: (at) => setOpened({ step: { is: "list" }, at, fromList: true }),
     isOpen: (which) =>
@@ -384,12 +400,16 @@ function PropertySetup({
   property,
   isNew,
   row,
+  broken,
+  asks,
   guard,
   close,
   done,
   goes,
 }: InPanel & {
   property: Property;
+  broken: Broken | undefined;
+  asks: PropertyFit | undefined;
   isNew: boolean;
   close: () => void;
   /** A Formula is saved. */
@@ -419,6 +439,8 @@ function PropertySetup({
           rowId={row}
           typed={line}
           onTyped={setLine}
+          broken={broken}
+          asks={asks}
           guard={guard}
           save={(formula, by) => {
             void changeFormula(queryClient, databaseId, property, formula);

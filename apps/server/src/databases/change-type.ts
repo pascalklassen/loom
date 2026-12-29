@@ -14,7 +14,7 @@ import {
 import { anotherType, converted, fitOf, formulasPutRight, nameOfOld } from "@loom/databases";
 import type { TogetherPages } from "../pages/pages.ts";
 import {
-  namedDatabase,
+  everyDatabase,
   noSuchProperty,
   rowsHolding,
   valuesKeptFor,
@@ -26,6 +26,8 @@ export interface KindToGive {
   propertyId: string;
   /** What it is to be, by all that its rows hold and by what it is now. */
   to: (held: readonly StoredValue[], property: Property) => PropertyKind;
+  /** Rows that get a value of their own afterwards, whatever becomes of the one they hold. */
+  comesBack?: ReadonlySet<string>;
   /** How many of its values may be empty then. */
   emptying: number;
   today: Day;
@@ -47,13 +49,13 @@ export const asType =
 export function giveKind(
   db: Reader,
   pages: TogetherPages,
-  { databaseId, propertyId: id, to, emptying, today }: KindToGive,
+  { databaseId, propertyId: id, to, comesBack, emptying, today }: KindToGive,
 ): KindGiven {
   const { properties, views } = pages.setup(databaseId);
   const property = properties.find((each) => each.id === id && !each.deleted);
   if (!property) throw noSuchProperty();
-  const values = rowsHolding(db, databaseId, id).flatMap(({ value }) =>
-    value === null ? [] : [value],
+  const values = rowsHolding(db, databaseId, id).flatMap(({ page, value }) =>
+    value === null || comesBack?.has(page) ? [] : [value],
   );
   // Also what rows in the Trash and those moved elsewhere held, which may come back.
   const all = valuesKeptFor(db, id);
@@ -92,12 +94,12 @@ export function giveKind(
       });
     }
   }
-  const was = namedDatabase(db, databaseId, pages.setup(databaseId));
+  const was = everyDatabase(db);
   pages.setUp(databaseId, { type: "setup", of: "property", id, field: "type", to: kind });
-  const now = { ...was, ...pages.setup(databaseId) };
-  for (const [formula, line] of formulasPutRight(was, now)) {
+  // Those of other Databases that read it too.
+  for (const { formula, ...of } of formulasPutRight(databaseId, was, everyDatabase(db))) {
     const setting = { type: "setup", of: "property", field: "formula" } as const;
-    pages.setUp(databaseId, { ...setting, id: formula, to: line });
+    pages.setUp(of.databaseId, { ...setting, id: of.propertyId, to: formula });
   }
   return { asks: null, kept };
 }

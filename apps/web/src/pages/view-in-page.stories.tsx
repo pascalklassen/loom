@@ -1,8 +1,9 @@
-import type { Page, TrashEntry, View } from "@loom/contract";
+import type { Page, Property, TrashEntry, View } from "@loom/contract";
 import { newView } from "@loom/databases";
 import { pageFormat, viewsIn, type ViewAttrs } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
+import { intoTheTrash } from "../../.storybook/database-answers.ts";
 import {
   body,
   dragging,
@@ -27,14 +28,26 @@ import { PageChanges } from "../chats/page-changes.tsx";
 import {
   databasePage,
   jobs,
+  lateness,
   picked,
   seedDatabase,
+  seedToday,
   setupOf,
   tenRows,
   tenTasks,
   type SampleRow,
   type SampleView,
 } from "../databases/database-samples.ts";
+import {
+  linkedPages,
+  ofSpecs,
+  ofTasks,
+  sevenTasks,
+  seedSpecs,
+  seedTasks,
+  specsPage,
+  tasksPage,
+} from "../databases/linked-samples.ts";
 import { useShownRows } from "../databases/shown-rows.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import { seedHistory } from "./history-samples.ts";
@@ -129,6 +142,28 @@ function planning(
       return undo;
     },
   };
+}
+
+/** A View of the Specs, whose Formulas read the Tasks that link to them. */
+const specsShown = viewOf({
+  database: specsPage.id,
+  shown: [ofSpecs.finished.id, ofSpecs.hours.id],
+});
+/** The two Databases, with the Hours of the Tasks as this. Without `tasks` only their setup is known. */
+function seedPlans(
+  queryClient: QueryClient,
+  now: Partial<Property> = {},
+  tasks: typeof sevenTasks | null = sevenTasks,
+) {
+  const { state: done, spec, hours } = ofTasks;
+  queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages = []) => [
+    ...pages,
+    ...linkedPages(),
+  ]);
+  if (now.deleted) seedTasks(queryClient, sevenTasks, [done, spec, hours]);
+  if (now.deleted) intoTheTrash(queryClient, tasksPage.id, hours);
+  seedTasks(queryClient, tasks, [done, spec, { ...hours, ...now }]);
+  seedSpecs(queryClient, [ofSpecs.finished, ofSpecs.hours]);
 }
 
 // ---------------------------------------------------------------- hands
@@ -684,6 +719,37 @@ export const InAnOldVersion = meta.story({
   },
 });
 
+/** What a Formula gives stands there too, and why where one doesn't work any more. */
+export const FormulasInAnOldVersion = meta.story({
+  ...planning(around(specsShown), {
+    more: (queryClient, loaded) => {
+      seedPlans(queryClient, { deleted: true });
+      const content = { title: plan.title, doc: around(specsShown) };
+      seedHistory(queryClient, plan, server(loaded), [
+        { at: day(12), content: { title: plan.title, doc: docOf(specsShown) } },
+        { at: day(14), content },
+      ]);
+    },
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    const lines = within(await version.findByRole("list", { name: "Formulas that don't work" }));
+    await expect(lines.getByText("Hours of Tasks was deleted.")).toBeVisible();
+    await expect(lines.queryByRole("button")).toBeNull();
+  },
+});
+export const FormulasInAnOldVersionThatIsWide = FormulasInAnOldVersion.extend({
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    const then = within(await version.findByRole("table"));
+    await expect(then.getAllByText("#REF!")).toHaveLength(4);
+    await expect(then.getByText("50%")).toBeVisible();
+  },
+});
+
 /** One that was taken out since is named, without its rows. */
 export const TakenOutSince = meta.story({
   ...history,
@@ -799,5 +865,82 @@ export const ADeletedDatabaseOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("button", { name: "Restore" })).toBeVisible();
+  },
+});
+
+// ---------------------------------------------------------------- Formulas
+
+const givesHours = (canvas: Canvas, words: string) =>
+  waitFor(async () =>
+    expect(await value(canvas, "Hours of Search in every Page")).toHaveTextContent(words),
+  );
+
+/** Formulas follow links in a Page as they do on a Database's own page. */
+export const FormulasThatFollowLinks = meta.story({
+  ...planning(around(specsShown), { more: (queryClient) => seedPlans(queryClient) }),
+  play: async ({ canvas }) => {
+    await givesHours(canvas, "15");
+    await expect(await value(canvas, "Finished of Search in every Page")).toHaveTextContent("50%");
+  },
+});
+
+/** Which rows fit isn't known before the Tasks are there. */
+export const AFormulaThatWaits = meta.story({
+  ...planning(
+    around(
+      viewOf({
+        database: specsPage.id,
+        shown: [ofSpecs.hours.id],
+        filters: [{ property: ofSpecs.finished.id, test: "filled" }],
+      }),
+    ),
+    { more: (queryClient) => seedPlans(queryClient, {}, null) },
+  ),
+  play: async ({ canvas, loaded }) => {
+    await expect(
+      await canvas.findByText("Working out which rows fit this filter…"),
+    ).toBeInTheDocument();
+    seedTasks(loaded.queryClient as QueryClient, sevenTasks);
+    await givesHours(canvas, "15");
+    // The one without a Task has no share.
+    await expect(rowTitles(canvas)).toHaveLength(3);
+  },
+});
+
+/** What broke says so here too, with the way back. */
+export const AFormulaBrokenElsewhere = meta.story({
+  ...planning(around(specsShown), {
+    more: (queryClient) => seedPlans(queryClient, { deleted: true }),
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const name = "Hours: Hours of Tasks was deleted.";
+    await userEvent.click(await canvas.findByRole("button", { name }));
+    await expect(await item("Restore Hours of Tasks")).toBeVisible();
+  },
+});
+
+/** At midnight the rows of a View in an open Page are those of the new day. */
+export const AtMidnight = meta.story({
+  ...planning(
+    around(
+      viewOf({
+        shown: [jobs.due.id],
+        filters: [{ property: lateness.overdue.id, test: "ticked" }],
+      }),
+    ),
+    {
+      more: (queryClient) => {
+        const all = setupOf([...properties, jobs.done, lateness.overdue], views);
+        seedDatabase(queryClient, garden.id, all, rows);
+      },
+    },
+  ),
+  play: async ({ canvas, loaded }) => {
+    await table(canvas);
+    const yesterday = rowTitles(canvas);
+    seedToday(loaded.queryClient as QueryClient, "2026-12-20");
+    await waitFor(() => expect(rowTitles(canvas).length).toBeGreaterThan(yesterday.length));
+    await expect(rowTitles(canvas)).toEqual(expect.arrayContaining(yesterday));
   },
 });

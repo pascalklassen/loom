@@ -24,6 +24,7 @@ import {
   viewLayout,
   viewSettings,
 } from "./database-setup.ts";
+import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { besidePage, pageId } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
@@ -44,6 +45,17 @@ export type DatabaseSnapshot = z.infer<typeof databaseSnapshot>;
 /** All that one act changed: the whole setup, when any of it did, and each row whose values did. */
 export const databaseDelta = databaseSnapshot.partial();
 export type DatabaseDelta = z.infer<typeof databaseDelta>;
+
+/**
+ * What there is in a Database, for the Formulas of any other that name it: any Database can
+ * link to any. `name` is its title, also while it is in the Trash.
+ */
+export const databaseListed = z.object({
+  id: pageId,
+  name: z.string(),
+  properties: databaseSetup.shape.properties,
+});
+export type DatabaseListed = z.infer<typeof databaseListed>;
 
 /** A Task, as far as the list of open ones goes by it. What it is called and where it is are in `page.list`. */
 export const listedTask = z.object({
@@ -96,6 +108,14 @@ export const propertyFit = z.object({
 });
 export type PropertyFit = z.infer<typeof propertyFit>;
 
+/** A Property that has another type now, and the one it had. */
+export const typeBefore = z.object({
+  databaseId: pageId,
+  property: property.pick({ id: true, name: true, type: true }),
+  was: propertyType,
+});
+export type TypeBefore = z.infer<typeof typeBefore>;
+
 /** An option of a Property's. */
 const oneOption = z.object({ databaseId: pageId, propertyId, optionId: option.shape.id });
 
@@ -121,6 +141,10 @@ export const databaseContract = defineContract({
   subscribe: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ databaseId: pageId }))
     .output(liveOutput(databaseSnapshot, databaseDelta)),
+  /** Every Database, those in the Trash too, with its Properties and without its rows, kept live. */
+  list: procedure({ permission: "read", callers: ["person"] }).output(
+    liveListOutput(databaseListed),
+  ),
   /**
    * Makes a Page without text a Database, with one table. What is inside it are
    * its rows from then on. Taking it back works for as long as it has no
@@ -185,6 +209,29 @@ export const databaseContract = defineContract({
    * empty then, and a copy of the Property as it was goes into the Trash, `kept`.
    */
   changeType: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      z.object({
+        databaseId: pageId,
+        propertyId,
+        type: propertyType,
+        emptying: z.int().nonnegative().default(0),
+      }),
+    )
+    .output(did.extend({ asks: propertyFit.nullable(), kept: propertyId.nullable() })),
+  /**
+   * For a Formula that doesn't work since one of the Properties it reads, itself or through
+   * another Formula, has another type: which one, and the type (`was`) it worked with. Null when
+   * that isn't why, or isn't known any more (single changes are kept for 30 days).
+   */
+  typeBefore: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, propertyId }))
+    .output(typeBefore.nullable()),
+  /**
+   * Gives a Property back a type it had, set up as it was. Rows hold again what they held,
+   * but for values that were given since: those become that type as in `changeType`, which
+   * asks and answers the same way.
+   */
+  giveTypeBack: procedure({ permission: "operate", callers: ["person"] })
     .input(
       z.object({
         databaseId: pageId,

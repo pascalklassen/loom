@@ -43,6 +43,11 @@ export class DatabaseWindow {
     return this.setup!.properties.map(({ name }) => name);
   }
 
+  /** The same by their ids. */
+  values(rowId: string): RowValues {
+    return this.#rows.get(rowId) ?? {};
+  }
+
   /** What a row holds, by the names of the Properties. */
   holds(row: { id: string }): Record<string, unknown> {
     const values = this.#rows.get(row.id) ?? {};

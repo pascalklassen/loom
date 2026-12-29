@@ -3,8 +3,8 @@
 
 import type { Node } from "./tree.ts";
 import { inBrackets } from "./tokens.ts";
-import type { KindName } from "./values.ts";
-import type { Run } from "./work.ts";
+import type { KindName, Value } from "./values.ts";
+import type { Run, Work } from "./work.ts";
 import { Wrong } from "./wrong.ts";
 
 export interface PartKind {
@@ -31,6 +31,13 @@ export interface Part {
   parts?: readonly Part[] | undefined;
   /** For one that decides, such as IF: those of which it gives one. */
   ways?: readonly Part[] | undefined;
+  /** For the Tags of several Pages: the Tags of each, and whose Pages those are. */
+  tags?: { many: string; of: (work: Work, page: string) => Value | readonly Value[] } | undefined;
+  /**
+   * For an answer about each tag of several Pages: the one about each Page, which is what
+   * picks Pages.
+   */
+  perPage?: Pick<Part, "kind" | "run"> | undefined;
 }
 
 const words: Record<PartKind["of"], [one: string, several: string]> = {
@@ -132,6 +139,28 @@ export function sharedRows(parts: readonly Part[]): string | undefined {
     rows = kind.many;
   }
   return rows;
+}
+
+type Made = Pick<Part, "kind" | "run" | "perPage">;
+/**
+ * Puts parts together one by one. Where some are about Tags it is done for their Pages
+ * too, and only for those where the others are about the Pages themselves.
+ */
+export function perPageToo(parts: readonly Part[], make: (parts: readonly Part[]) => Made): Made {
+  if (!parts.some(({ perPage }) => perPage)) return make(parts);
+  const tried = (some: readonly Part[]) => {
+    try {
+      return { made: make(some) };
+    } catch (error) {
+      if (error instanceof Wrong) return { error };
+      throw error;
+    }
+  };
+  const own = tried(parts);
+  const ofPages = tried(parts.map((part) => ({ ...part, ...part.perPage, perPage: undefined })));
+  if (own.made) return { ...own.made, perPage: ofPages.made };
+  if (ofPages.made) return ofPages.made;
+  throw own.error;
 }
 
 export const heightOver = (parts: readonly Part[]) => {

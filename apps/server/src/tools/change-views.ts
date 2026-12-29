@@ -4,6 +4,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  rowsIn,
   noValueColumn,
   titleColumn,
   type ConditionTest,
@@ -33,9 +34,10 @@ import {
   viewsOf,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
-import { addViewTo, changeViewOf, removeViewOf, type Databases } from "../databases/databases.ts";
+import { addViewTo, changeViewOf, removeViewOf } from "../databases/databases.ts";
 import { asContent } from "./content.ts";
 import { noSuchOption, propertyNamed } from "./row-values.ts";
+import type { SessionTools } from "./session-tools.ts";
 import type { Told } from "./told.ts";
 
 type AskedOfView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
@@ -48,7 +50,7 @@ export function changeView(
   told: Told,
   asked: AskedOfView,
   knows: DatabaseSetup,
-  databases: Databases,
+  { databases, sight }: Pick<SessionTools, "databases" | "sight">,
 ): void {
   const { pages, databaseId } = told;
   const setup = () => databases.gives(databaseId, pages.setup(databaseId));
@@ -60,6 +62,7 @@ export function changeView(
       `This Database has no such View. It has these:\n${asContent(names.join("\n"))}`,
     );
   };
+  const refuseUnseen = refusingUnseen({ databases, sight }, databaseId);
   const before = asked.before == null ? asked.before : idOf(asked.before);
   const name = asked.name === undefined ? undefined : asLine(asked.name);
   const taken = name === undefined ? undefined : viewNamed(name, setup());
@@ -73,7 +76,12 @@ export function changeView(
     if (!name) throw new ToolRefusal("A new View needs a `name`.");
     if (asked.delete) throw new ToolRefusal("Say which `view` to delete.");
     refuseTaken();
-    const settings = settingsGiven(asked, setup(), newView({ name, shown: [] }, 0, ""));
+    const settings = settingsGiven(
+      asked,
+      setup(),
+      newView({ name, shown: [] }, 0, ""),
+      refuseUnseen,
+    );
     told.run(() => {
       const { id } = addViewTo(pages, databaseId, { ...settings, name });
       told.changed.add(id);
@@ -100,11 +108,35 @@ export function changeView(
   if (asked.delete) return told.run(() => removeViewOf(pages, databaseId, id));
   if (name === "") throw new ToolRefusal("A View needs a name.");
   refuseTaken(id);
-  const settings = settingsGiven(asked, setup(), view);
+  const settings = settingsGiven(asked, setup(), view, refuseUnseen);
   told.run(() => changeViewOf(pages, databaseId, id, { ...settings, name, before }));
   // Moving one may count the others anew.
   if (before !== undefined) for (const each of setup().views) told.changed.add(each.id);
 }
+
+/** What the View goes by already may stay. */
+const stays = (had: readonly object[], asked: object) =>
+  had.some((each) => isDeepStrictEqual(each, asked));
+
+type RefuseUnseen = (property: Property) => void;
+
+/** Refuses to go by what a Formula of this Database gives where some of that isn't told. */
+export const refusingUnseen =
+  ({ databases, sight }: Pick<SessionTools, "databases" | "sight">, databaseId: string) =>
+  ({ id, type, name }: Property): void => {
+    if (type !== "formula") return;
+    const worked = databases.workedOut(databaseId, {
+      sees: sight.seeing(),
+      held: databases.valuesOfRows(databaseId),
+    })!;
+    const isHidden =
+      worked.namesUnseen(id).problem ||
+      rowsIn(sight.pages(), { id: databaseId }).some((row) => worked.failureOf(row.id, id)?.hidden);
+    if (!isHidden) return;
+    throw new ToolRefusal(
+      `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it.\n${asContent(name)}`,
+    );
+  };
 
 /** What an agent may ask of a View in a text, and more than of one with its Database. */
 type AskedSettings = Omit<AskedOfView, "view" | "name" | "before" | "delete" | "filters"> & {
@@ -115,13 +147,18 @@ type AskedSettings = Omit<AskedOfView, "view" | "name" | "before" | "delete" | "
 export function settingsGiven(
   { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded }: AskedSettings,
   setup: DatabaseSetup,
-  view: Pick<View, "widths" | "layout" | "by">,
+  view: Pick<View, "filters" | "sorts" | "widths" | "layout" | "by">,
+  refuseUnseen: RefuseUnseen,
 ): ViewPatch {
   const properties = propertiesOf(setup);
   const idOf = (name: string) => propertyNamed(properties, name).id;
   const given: ViewPatch = {};
   if (match) given.match = match;
-  if (filters) given.filters = filters.map((each) => conditionGiven(properties, each));
+  const propertyOf = (id: string) => properties.find((each) => each.id === id)!;
+  if (filters) {
+    const about = { refuseUnseen, had: view.filters };
+    given.filters = filters.map((each) => conditionGiven(properties, each, about));
+  }
   if (shown) given.shown = [...new Set(shown.map(idOf))];
   if (sorts) {
     given.sorts = sorts.map(({ property: name, down = false }): ViewSort => {
@@ -137,6 +174,9 @@ export function settingsGiven(
     });
     if (new Set(given.sorts.map(({ property }) => property)).size < sorts.length) {
       throw new ToolRefusal("`sorts` names each Property once.");
+    }
+    for (const each of given.sorts) {
+      if (!stays(view.sorts, each)) refuseUnseen(propertyOf(each.property));
     }
   }
   if (widths) {
@@ -182,10 +222,25 @@ export function settingsGiven(
   return given;
 }
 
+/** `had` is what the View asks already. */
 export function conditionGiven(
   properties: readonly Property[],
+  asked: AskedCondition,
+  {
+    inPage = false,
+    had,
+    refuseUnseen,
+  }: { inPage?: boolean; had: readonly ViewCondition[]; refuseUnseen: RefuseUnseen },
+): ViewCondition {
+  const condition = conditionOf(properties, asked, inPage);
+  if (!stays(had, condition)) refuseUnseen(properties.find(({ id }) => id === condition.property)!);
+  return condition;
+}
+
+function conditionOf(
+  properties: readonly Property[],
   { property: name, test, value, part }: AskedCondition,
-  inPage = false,
+  inPage: boolean,
 ): ViewCondition {
   const property = propertyNamed(properties, name);
   const { id } = property;

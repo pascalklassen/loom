@@ -7,7 +7,15 @@ import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { usePages } from "../pages/pages-query.ts";
-import { databaseQuery, useDatabase, useToday, type OpenDatabase } from "./database-query.ts";
+import { BrokenSign, useBroken, withWhy } from "./broken-formula.tsx";
+import {
+  databaseQuery,
+  databasesQuery,
+  hasFormulas,
+  useDatabase,
+  useToday,
+  type OpenDatabase,
+} from "./database-query.ts";
 import { nameOf, usePropertyPanel } from "./property-panel.tsx";
 import { TypeSign } from "./property-types.tsx";
 import { valuesTogether } from "./values/from-value-to-value.ts";
@@ -21,7 +29,10 @@ export function usePropertiesKnown(page: Page): boolean {
   const home = databaseOf(usePages() ?? [], page);
   const setup = useQuery({ ...databaseQuery(home?.id ?? ""), enabled: home !== undefined });
   const today = useToday();
-  return !home || (setup.data !== undefined && today !== undefined);
+  const { data: databases } = useQuery(databasesQuery);
+  if (!home) return true;
+  if (!setup.data || !today) return false;
+  return databases !== undefined || !hasFormulas(setup.data);
 }
 
 /** Nothing for a Page that is no row. */
@@ -58,6 +69,13 @@ function Properties({
     row: row.id,
   });
   const values = database.valuesOf(row.id);
+  const broken = useBroken(databaseId, database);
+  /** There is no column here to say why one doesn't work. */
+  const failureOf = (propertyId: string) => {
+    const failure = database.failureOf(row.id, propertyId);
+    const why = broken.get(propertyId)?.why;
+    return failure && why !== undefined ? { ...failure, error: why, why: "" } : failure;
+  };
   return (
     <div {...valuesTogether} className="flex flex-col items-start">
       <dl aria-label="Properties" className="w-full">
@@ -67,12 +85,14 @@ function Properties({
               <button
                 type="button"
                 {...nameOf(property.id)}
+                {...withWhy(property, broken.get(property.id))}
                 aria-expanded={panels.isOpen(property)}
                 onClick={(event) => panels.open(property, event.currentTarget)}
                 className="-ml-2 flex min-h-7.5 max-w-full items-center gap-1.5 rounded-md px-2 text-left text-row text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent touch:min-h-11"
               >
                 <TypeSign type={property.type} />
                 <span className="truncate">{property.name}</span>
+                <BrokenSign broken={broken.get(property.id)} />
               </button>
             </dt>
             <dd className="min-w-0 flex-1 sm:max-w-96">
@@ -80,7 +100,7 @@ function Properties({
                 row={row}
                 property={property}
                 value={values[property.id]}
-                failure={database.failureOf(row.id, property.id)}
+                failure={failureOf(property.id)}
                 today={today}
                 empty="Empty"
                 setUp={(at) => panels.open(property, at)}

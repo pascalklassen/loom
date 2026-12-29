@@ -1,5 +1,5 @@
 import { expect, fn, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { orpc } from "../rpc/client.ts";
 import { beds, seedTrash, tools } from "../../.storybook/trash-data.ts";
@@ -26,7 +26,7 @@ const shows = async (found: Promise<HTMLElement>) => {
 
 async function pickInRow(nav: Canvas, click: Click, row: string, item: string) {
   nav.getByRole("link", { name: row }).focus();
-  await click(nav.getByRole("button", { name: `${row} actions` }));
+  await click(nav.getByRole("button", { name: `More for ${row}` }));
   const menu = within(await body().findByRole("menu"));
   const offered = menu.getAllByRole("menuitem").map((each) => each.textContent);
   await expect(offered).toEqual([...new Set(offered)]);
@@ -52,7 +52,7 @@ export const APageDeleted = meta.story({
 export const ItsMenu = meta.story({
   ...appAt(`/pages/${beds.id}`),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
+    await userEvent.click(await cornerMore(canvas));
     const item = await body().findByRole("menuitem", { name: "Delete" });
     await expect(item).toHaveAttribute("data-variant", "default");
   },
@@ -62,7 +62,7 @@ export const ItsMenu = meta.story({
 export const Undone = meta.story({
   ...appAt(`/pages/${beds.id}`),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
+    await userEvent.click(await cornerMore(canvas));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     await expect(await canvas.findByText(/^In the Trash since today/)).toBeVisible();
     await userEvent.click(await body().findByRole("button", { name: "Undo" }));
@@ -85,7 +85,8 @@ export const Refused = meta.story({
   play: async ({ canvas, userEvent }) => {
     const nav = await tree(canvas);
     await pickInRow(nav, userEvent.click, "Beds", "Delete");
-    await shows(body().findByText("Couldn't delete “Beds”: The database is locked."));
+    await shows(body().findByText("Couldn't delete “Beds”"));
+    await expect(body().getByText("The database is locked.")).toBeVisible();
     await expect(nav.getByRole("link", { name: "Beds" })).toBeVisible();
   },
 });
@@ -94,7 +95,7 @@ export const DeletedOnAPhone = meta.story({
   ...appAt(`/pages/${beds.id}`),
   globals: phone,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
+    await userEvent.click(await cornerMore(canvas));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     await shows(body().findByRole("button", { name: "Undo" }));
   },

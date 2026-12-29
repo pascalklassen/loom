@@ -3,7 +3,7 @@
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
 import type { DatabaseSetup, View } from "@loom/contract";
-import { arrivedRanges, viewIn } from "@loom/pages";
+import { viewIn } from "@loom/pages";
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Schema } from "@tiptap/pm/model";
@@ -36,20 +36,14 @@ import {
   turnInto,
   unmark,
 } from "./blocks.ts";
+import { caretIn, listHeld, signTyped, typedSince, type CaretTyping } from "./caret-typing.ts";
 import { cellIn } from "./table-editing.ts";
 import type { DatabasesAround, ViewChoice, ViewStep } from "./view-choices.ts";
 
 /** The list of blocks is open. */
-export interface Adding {
-  /** Where what the person typed for it starts, and where the caret is. */
-  from: number;
-  to: number;
+export interface Adding extends CaretTyping {
   /** Whether a "/" opened it; "+" leaves nothing in the text. */
   slash: boolean;
-  /** What it is narrowed to. */
-  words: string;
-  /** The one `Enter` takes. */
-  at: number;
   /** Which list a View of a Database is picked from; null for the kinds of block. */
   step: ViewStep | null;
 }
@@ -93,35 +87,21 @@ export const addOptionId = ({ id }: Pick<AddChoice, "id">): string => `add-${id}
 
 // ---------------------------------------------------------------- the list
 
-/** Whether this is the person's "/", or another such sign, at the caret and the start of a word. */
-export function signTyped(tr: Transaction, caret: number, sign: "/" | "@"): boolean {
-  if (tr.steps.length !== 1 || tr.getMeta("history$") || tr.getMeta("paste")) return false;
-  if (tr.doc.content.size !== tr.before.content.size + 1 || arrivedRanges(tr).length > 0) {
-    return false;
-  }
-  const { parent, parentOffset } = tr.doc.resolve(caret);
-  const before = parent.textBetween(Math.max(0, parentOffset - 2), parentOffset, "", "\ufffc");
-  return before.endsWith(sign) && /^[\s(\ufffc]?$/.test(before.slice(0, -1));
-}
-
 function nextAdding(tr: Transaction, before: Adding | null): Adding | null {
   if (!tr.docChanged && !tr.selectionSet) return before;
-  const { selection, doc } = tr;
-  const { $from } = selection;
-  if (!(selection instanceof TextSelection) || !selection.empty || $from.parent.type.spec.code) {
-    return null;
-  }
+  const { $from } = tr.selection;
+  const caret = caretIn(tr);
+  if (caret === null || $from.parent.type.spec.code) return null;
   // A cell has lines alone, and the table around it isn't what "/" would change.
   if (cellAround($from)) return null;
-  const to = $from.pos;
   if (!before) {
-    return signTyped(tr, to, "/")
-      ? { from: to - 1, to, slash: true, words: "", at: 0, step: null }
+    return signTyped(tr, caret, "/")
+      ? { from: caret - 1, to: caret, slash: true, words: "", at: 0, step: null }
       : null;
   }
-  const from = tr.mapping.map(before.from, -1);
-  if (from < $from.start() || from > to) return null;
-  const typed = doc.textBetween(from, to, "\n", "\ufffc");
+  const since = typedSince(tr, before);
+  if (!since) return null;
+  const { from, to, typed } = since;
   if (before.slash && !typed.startsWith("/")) return null;
   const words = before.slash ? typed.slice(1) : typed;
   // A sentence, and not a name any more.
@@ -130,17 +110,9 @@ function nextAdding(tr: Transaction, before: Adding | null): Adding | null {
   return { ...before, from, to, words, at: words === before.words ? before.at : 0 };
 }
 
-export function closeList(view: EditorView): void {
-  if (addingIn(view.state)) view.dispatch(set(view.state.tr, { adding: null }));
-}
-
-/** Marks the list's entry `at` as the one `Enter` takes. */
-export function pointAt(view: EditorView, at: number): void {
-  const adding = addingIn(view.state);
-  if (adding && adding.at !== at) {
-    view.dispatch(set(view.state.tr, { adding: { ...adding, at } }));
-  }
-}
+export const { close: closeList, pointAt } = listHeld(addingIn, (tr, adding) =>
+  set(tr, { adding }),
+);
 
 const choicesIn = ({ step, words }: Adding, around: DatabasesAround): AddChoice[] | null =>
   step ? around.choices(step, words) : blockChoices(words);

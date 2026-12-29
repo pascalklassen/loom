@@ -13,6 +13,7 @@ import {
 } from "@loom/ui/components/dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { whyFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { useKnown } from "../shell/trail.ts";
 import { goneFromTrash } from "./deleting.ts";
@@ -62,7 +63,7 @@ export function ForGoodDialog({
             <Words asked={last} />
             {deleting.isError && (
               <p role="alert" className="wrap-anywhere text-destructive">
-                {deleting.error.message}
+                {whyFailed(deleting.error)}
               </p>
             )}
             <DialogFooter>

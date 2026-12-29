@@ -5,7 +5,7 @@ colours, fonts, corners, shadows and density in
 `packages/ui/src/styles/tokens.css`, type steps in `globals.css`. They are
 Loom's own Theme, whose file, code colours included, is
 `packages/ui/src/themes/loom.json`; a value changes in both, and a test holds
-the two equal.
+the two equal. A measure stands here only where the code has no name for it.
 
 ## Colour roles
 
@@ -19,7 +19,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Side areas | `sidebar` | the sidebar; Code's right sidebar with Files, Changes and Search; code blocks |
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, callouts, shortcut keys |
 | Chips | `chip` | a picked item or an attached file, on the page or in a dialog; the question in a `Panel` |
-| Floating | `popover` | dialogs, menus, the palette, toasts |
+| Floating | `popover` | dialogs, menus, Search, toasts |
 | Strong text | `strong` | titles, the item in use, the line that marks what shows |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
 | Main action | `primary` | the one main action of a view: ink, with the page's colour on it |
@@ -33,7 +33,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Healthy | `ok` | a check that passed; never git status |
 | Destructive | `destructive` | actions that can't be undone, and errors; git status `!`, removed lines' count |
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
-| Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the 3 px edge at its start; what an old Version of a Page changed |
+| Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
@@ -69,8 +69,8 @@ shows only where it says something. Areas are set off by tone and hairlines.
   one place it is for. Call sites pass layout classes only; `pnpm lint`
   enforces it.
 - A form field is the kit's: Input, InputGroup, Textarea, Switch, Checkbox,
-  RadioGroup. A field the kit lacks is added to it. `pnpm ratchets` holds it;
-  its baseline lists the raw fields still to move.
+  RadioGroup. A field the kit lacks is added to it. `pnpm ratchets` refuses
+  a raw one.
 
 ## Type
 
@@ -79,7 +79,7 @@ file may name either for any of the three (`fonts.interface`, `fonts.page`,
 `fonts.code`), or Literata, a serif that is bundled too and that no Theme Loom
 ships uses. Any other font shows only on a device that has it.
 
-The body is 14 px. A Theme can set its size; every step follows in proportion.
+The body is `text-row`. A Theme can set its size; every step follows in proportion.
 
 | Step | For |
 |---|---|
@@ -100,25 +100,25 @@ The body is 14 px. A Theme can set its size; every step follows in proportion.
   in use (the current Project, the active tab), never a bigger size.
 - A preview tab's label is italic; a pinned tab carries a pin icon. Neither
   changes the size.
-- Monaco sets code in the same mono family at 13.5 px (`theme.codeFont`).
+- Monaco sets code in the same mono family (`theme.codeFont`).
 
 ## Corners, shadows and density
 
 | Token | For |
 |---|---|
 | `rounded-sm`, `rounded-md` | what sits in a row or a button: a chip, a tag; what sits close inside a rounded box |
-| `rounded-lg` | rows, buttons, fields, menu items (8 px) |
-| `rounded-xl` | cards, panels, dialogs, menus (14 px) |
-| `rounded-2xl` | the message box and the person's messages (18 px) |
+| `rounded-lg` | rows, buttons, fields, menu items |
+| `rounded-xl` | cards, panels, dialogs, menus |
+| `rounded-2xl` | the message box and the person's messages |
 | `rounded-full` | the Send button, dots, switches, counts |
 | `shadow-card` | a card on a page |
-| `shadow-float` | what floats: dialogs, menus, the palette, toasts, a dragged tab |
+| `shadow-float` | what floats: dialogs, menus, Search, toasts, a dragged tab |
 | `shadow-mark-below` | the ink line under New Workspace's tab that shows, and under the row a dragged one goes after |
 | `shadow-mark-above` | the same line over the row a dragged one goes before |
-| `h-row` | a row in a side area (30 px) |
-| `min-h-list-row` | a row in a list on a page (38 px) |
+| `h-row` | a row in a side area |
+| `min-h-list-row` | a row in a list on a page |
 
-On a touch screen both grow to a thumb's 44 px by themselves (Small screens).
+On a touch screen both grow to a thumb's height by themselves (Small screens).
 
 A theme can change every value here, so a component names the token.
 `pnpm lint` (`loom/theme-tokens`) refuses a corner, shadow, font or spacing
@@ -150,7 +150,7 @@ Match feedback to how long the wait is likely to be.
 | up to 3 s | a spinner |
 | beyond 3 s | stage labels: what is happening now |
 
-Disable at once and bring in the spinner after about 200 ms, so a fast local
+Disable at once and bring in the spinner after `spinnerAfterMs`, so a fast local
 call stays calm and a slow one still answers. Reserve the width a label will
 need, so nothing shifts when it changes.
 
@@ -158,14 +158,17 @@ need, so nothing shifts when it changes.
 
 - Claim a result once it exists. "Link copied" appears after the clipboard
   write resolves; until then the copy is about the attempt ("Copying…").
-- Say what failed in plain words: "Couldn't copy the link".
+- Say what failed in plain words, and why: "Couldn't create the Project: Loom can't be
+  reached." `apps/web/src/failure.ts` says it for whatever is asked of the server: `couldnt`
+  in a line, `sayFailed` in a toast, and `whyFailed` alone where the place says what was
+  tried, as in a dialog. Nothing prints an error's own `message`.
 - Sentence case, no exclamation marks.
 
 ## A way back out
 
 Every action has a quiet way back:
 
-- Esc closes a dialog, a menu, the palette, Find in Page or what a Workspace's
+- Esc closes a dialog, a menu, Search, Find in Page or what a Workspace's
   bar opened, and leaves focus mode. In a chat beside a page it closes the
   chat, and from a Page's history or an old Version it goes back to now.
 - Back undoes a change of place, or of the tab in Code: every place has an
@@ -190,7 +193,7 @@ the destructive style, never the default focus of a destructive choice.
 
 ## Small screens
 
-Below Tailwind's `md` (48rem) the page takes the whole screen:
+Below Tailwind's `md` the page takes the whole screen:
 
 - The sidebar is a drawer over the page, opened by the top bar's first button.
   Choosing a place shuts it, and so do Esc, Back and a tap beside it. Forward
@@ -208,9 +211,9 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
   for a file or a tab. The selection's grip adds the selected lines with a tap.
 - What shows under the pointer on a computer, a row's "…", always shows on a
   touch screen, and its menu holds what "+" does.
-- Every place fits 360 px wide with no sideways scroll. Let a header wrap its
+- Every place fits the width of the stories' `phone` with no sideways scroll. Let a header wrap its
   actions below the title rather than squeeze the title.
-- What a thumb answers is at least 44 px tall on a touch screen, and the kit
+- What a thumb answers is at least a `thumb` tall (`@loom/ui/lib/touch`) on a touch screen, and the kit
   sees to it: every size of Button, the fields, Switch, Checkbox, RadioGroup,
   menu items, results and the `row` and `list-row` heights grow to it by
   themselves. With a mouse they keep the dense size. It is the touch that
@@ -221,10 +224,10 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
   variant (`globals.css`); what is sized in code, such as Monaco's bars, asks
   `touchSized()` from `@loom/ui/lib/touch`.
 - Check it at a phone viewport: stories take `globals: { viewport: { value:
-  "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone, or
+  "phone" } }`, as `e2e/phone.spec.ts` sizes its phone, or
   `"tablet"`. Such a story is drawn as a touch screen draws it, in its test, in
   its reference image and by `pnpm stories:shot`;
-  its test measures every control, and fails on one under 44 px.
+  its test measures every control, and fails on one under a `thumb`.
   `apps/web/.storybook/touch-targets.baseline.json`, the list of gaps let
   through, is empty and stays so.
 
@@ -240,14 +243,16 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name (heavier for the current Project), and at its
   end a `StatusMark` or a count.
-  "…" and "+" show under the pointer and while the row has the focus. The row
+  "…" and "+" show under the pointer and while the row has the focus. To a screen reader
+  every "…" is "More for" and what it is about: "More for Beds". The row
   of the place that shows is a `chosen-row`; a place without a row marks the
   nearest one above it.
 - The top bar holds the sidebar's button, Back, Forward and the way to the
   place, whose last step is the place itself. A page's own actions go at its
   end, through `TopBarEnd`: first its buttons, then the star that makes the
   place a favourite, which the shell draws, and in the corner (`TopBarEnd
-  corner`) the page's "…". A page has no second bar.
+  corner`) the page's "…". A page has no second bar; an old Version, which lies over its
+  Page, brings one of its own.
 - A connection lost for three seconds shows in the top bar until it is back:
   before the page's own actions, or hanging below the bar where that is
   narrow, so nothing moves. What opens over a page there (Find in Page, a history,
@@ -272,6 +277,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - A Project's Templates stand under its Pages (`ProjectTemplates`): a press makes a Page
   from one, and what is about the Template itself is in its "…". While there is none, "New
   Template" is in the Project's "…" alone.
+- A long list shows its first ones and "Show 4 more" under them (`ShowMore`). Once all of
+  them show, the button is gone and the first one it showed has the focus.
 - Today opens today's note, made on the way, and is its row in the sidebar: the tree
   marks nothing meanwhile. Until a Project was picked for the daily notes it is a page
   that asks which. With their Database in the Trash it is that Database's page there,
@@ -289,12 +296,12 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   it shows; there is no line under or over it. Code lies on the page's own
   background, with its status line below.
 - Code's right sidebar starts under the top bar, so the way in the bar keeps
-  its room. It is 272 px wide, between 208 and 480, and can be hidden.
-- The way in a bar under 48rem leaves out the Project before it shortens what
-  is in it: a 1024 px window with both sidebars still names the Workspace.
+  its room. It is as wide as the person drags it (`sideWidth`), and can be hidden.
+- The way in a narrow bar leaves out the Project before it shortens what
+  is in it: the stories' `small-window` with both sidebars still names the Workspace.
 - What goes with a page opens beside it, in `SidePlace`
-  (`apps/web/src/shell/side-place.tsx`): a card, 25rem wide and at most 42% of
-  the page, with its name, its own buttons and Close in one line. In Code it is
+  (`apps/web/src/shell/side-place.tsx`): a card that leaves
+  the page the larger part, with its name, its own buttons and Close in one line. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
   back, as they were, when it closes or when the person asks for them. Beside a
   Page it is its history, or the chat Ask Claude opens there. The button
@@ -302,8 +309,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
 ## A chat
 
-`apps/web/src/chats`: one column of 43rem (`ChatColumn`), from the title to the
-message box, in `text-chat` (15 px at 1.6).
+`apps/web/src/chats`: one column (`ChatColumn`), from the title to the
+message box, in `text-chat`.
 
 - What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
@@ -324,7 +331,7 @@ message box, in `text-chat` (15 px at 1.6).
   reload. With its files there and something else in its way, such as another chat at
   work in the Worktree, it says "Sends as soon as it can." One that Loom or this device
   refuses has a line under the chips, as in a Page: "survey.pdf: Not sent", with "Try again".
-- A link in a message is underlined. One to a Page (`PageLink`) has the Page's
+- A link in a message is underlined. One to a Page (`LoomLink`) has the Page's
   icon before it and opens it in Loom; one to a website opens beside Loom.
 - A chat across all Projects says "All Projects" where others name their Project, and
   the sidebar marks Home for it. A link in it that leads out of Loom shows its
@@ -349,7 +356,7 @@ message box, in `text-chat` (15 px at 1.6).
   changed since is named under the head, a line for each Page, for as long as
   the Undo stands. After 30 days the head says "Undo ended after 30 days".
 - A diff is the same in a line, in the summary and on a card (`EditDiff`): line
-  numbers, a 3 px edge, a soft fill. "Open file" leads to the file in Code.
+  numbers, an edge, a soft fill. "Open file" leads to the file in Code.
 - What waits on the person is an amber card above the message box, and shows the
   whole of what it asks about: the diff, the command, the plan. Once answered it
   moves up into the Transcript without its colour, and the focus passes to the
@@ -361,7 +368,7 @@ message box, in `text-chat` (15 px at 1.6).
   are round (`size="send"`) and share one place; Stop moves beside Send once
   there are words to send.
 - `@` in it lists Pages, then at most three files under a hairline
-  (`mention-list.tsx`): in `CaretList`'s look, at the caret, and on a phone on top
+  (`mention-list.tsx`): a `CaretList`, at the caret, and on a phone on top
   of the message box and as wide. On Home a phone has no room over the box: with less
   than three rows there the list stands under it. A Page stands in the sentence as a
   link to one does in a text, its icon always on the line its name starts on; a file
@@ -468,7 +475,7 @@ day's note, or become a Task.
 `apps/web/src/pages`: its title and its text, both typed where they stand, with
 no Save button and nothing that says "saved".
 
-- The text is 16 px at 1.6 in a column of 43rem, with 3.5rem beside it for what
+- The text is `text-document` in a column of 43rem, with 3.5rem beside it for what
   appears next to a block; a phone keeps 1rem.
 - The editor draws the blocks, so their look is in one sheet,
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
@@ -476,7 +483,7 @@ no Save button and nothing that says "saved".
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).
-- `/` and "+" open one list of blocks under the caret, 18rem wide with rows of
+- `/` and "+" open one list of blocks under the caret, with rows of
   `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
@@ -549,7 +556,7 @@ no Save button and nothing that says "saved".
   grip and the bar over selected words do (`phone-bar.tsx`): 48 px high, on top of the
   keyboard, there while the text is written in. It stands in the shell's `Foot`, which
   takes its room from the page. "+" and "⠿" open a panel where the keyboard was, as high
-  as that was, with rows of 48 px; a panel stays while what it does can be done again.
+  as that was, with rows as high as the bar (`panel-row`); a panel stays while what it does can be done again.
   The list for "@" stands over the bar, and the field for an address in its place, each
   with a Close. What a panel is about is drawn in the text: the block, and the selected
   words.
@@ -625,7 +632,7 @@ and a Project, and in Settings for everything. All open the shell's one `ExportD
 `apps/web/src/databases`: a Page with its rows in the place of a text. The page is up
 to 72rem wide, so that a table has room; a row's own page is as any Page's.
 
-- Under 560 px of its own width, wherever it stands, a table is a list: each row its
+- Under `narrowUnder` of its own width, wherever it stands, a table is a list: each row its
   title and up to three of its values, and a press opens the row (`useNarrow`). It
   has no names of columns, so "Properties" in the View's "…" leads to their setup.
 - The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
@@ -653,7 +660,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   longest one ends, and a line shows its place among the cards there; in a sorted View there is no line, as its place follows. `Alt` and an arrow
   does the same, up, down and to the next column, and so does the card's "…". One that
   goes where it isn't seen gives the focus to that column.
-- Under 560 px a board shows one column as a list, and the others are pills with their
+- Under `narrowUnder` a board shows one column as a list, and the others are pills with their
   counts over it, with a line around the one that would take a dragged card. A press on a
   card's status moves it.
 - A board without columns says why, and offers each Property that could make some, or
@@ -705,7 +712,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   A type with something to set up goes on to that once it is made.
 - Another type counts at once when every value fits. When some don't, a filled group under
   the type says how many, with an example, and what becomes of them; it takes the focus,
-  and "Change to Number" is what goes on. The old column is then in the Trash whole, as
+  and "Change to Number" is what goes on. The old Property is then in the Trash whole, as
   "Takes (Text)". A type it can't have stays in the menu, faint, with the reason.
 - A row that is moved where some of its Properties aren't says so in a toast that names
   them and holds Undo. It doesn't ask before.
@@ -718,8 +725,8 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   its "…" says why.
 - A limit that doesn't fit isn't set, and the reason right under it says how many rows
   are in the way.
-- A Number has a look (plain, percent or a currency) and its decimals, for the whole
-  column. What the person types is read in that look: 15 is 15% under percent.
+- A Number has a look (plain, percent or a currency) and its decimals, for all
+  its values. What the person types is read in that look: 15 is 15% under percent.
 - A Formula's `Panel` is wider and has its line, typed in the code's font
   (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
   Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it
@@ -797,7 +804,7 @@ name, a link to it, in the place of the Views.
 Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 `shortcutLabel(actionId)`, or `formatChord` for a chord with no action, so it
 matches the platform (`⌘,` or `Ctrl+,`); `pnpm lint` refuses one written out.
-The defaults are Relay's. An action shows in Search and its keys work only
+An action's `shortcuts` are the defaults, which the person can change in Settings. It shows in Search and its keys work only
 where it can do something: what moves tabs and groups, in Code alone.
 A Page's text has the usual keys for words and blocks (`text-keys.ts`), which are
 no actions. It keeps `Mod+K` while words are selected; everywhere else that is

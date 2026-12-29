@@ -1,6 +1,6 @@
 import type { Session, Workspace } from "@loom/contract";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions, sampleWorkspaceChats, sampleWorkspaceId } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
@@ -246,7 +246,7 @@ export const ToTheAgentsContext = meta.story({
   beforeEach: withWorkspace,
   play: async ({ canvas, canvasElement }) => {
     await reading(canvasElement, "app.ts");
-    await userEvent.click(canvas.getByRole("button", { name: "File menu" }));
+    await userEvent.click(await cornerMore(canvas));
     await userEvent.click(
       await within(canvasElement.ownerDocument.body).findByRole("menuitem", {
         name: "Add to agent context",
@@ -287,7 +287,7 @@ export const ClosingADraft = ADraft.extend({
   play: async ({ canvas, canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     await reading(canvasElement, "app.ts");
-    await userEvent.click(canvas.getByRole("button", { name: "File menu" }));
+    await userEvent.click(await cornerMore(canvas));
     await userEvent.click(await body.findByRole("menuitem", { name: "Close" }));
     const asking = await body.findByRole("dialog", { name: "Save your changes to app.ts?" });
     await userEvent.click(within(asking).getByRole("button", { name: "Don't save" }));

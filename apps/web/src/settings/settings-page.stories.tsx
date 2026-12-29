@@ -115,8 +115,9 @@ export const Refused = meta.story({
     }));
     await expect(await pressed("Theme", "GitHub")).toBeVisible();
     refusing.reject(new Error("The database is locked"));
-    const toast = await screen.findByText("Couldn't save the setting: The database is locked");
+    const toast = await screen.findByText("Couldn't save the setting");
     await waitFor(() => expect(toast).toBeVisible());
+    await expect(screen.getByText("The database is locked.")).toBeVisible();
     await expect(await pressed("Appearance", "System")).toBeVisible();
     await expect(await pressed("Theme", "GitHub")).toBeVisible();
   },
@@ -197,14 +198,14 @@ export const AThemeOfYourOwn = meta.story({
     await expect(names).toEqual(["Loom", "Notion", "GitHub", "Atom One", "Dusk", "Newsprint"]);
     await expect(themes.getByRole("button", { name: "Dusk", pressed: true })).toBeVisible();
     // Nothing is wrong with the other, so it takes no room.
-    const files = within(canvas.getByRole("list", { name: "Your themes" }));
+    const files = within(canvas.getByRole("list", { name: "Your Themes" }));
     await expect(files.getAllByRole("heading", { level: 3 })).toHaveLength(1);
     await expect(files.getByText(fileAt(`${themesFolder}\\dusk.json`))).toBeVisible();
     await expect(files.getByText(/Every open Loom follows/)).toBeVisible();
   },
 });
 
-/** "New theme" starts from the one that shows, and answers with where the file is. */
+/** "New Theme" starts from the one that shows, and answers with where the file is. */
 export const NewTheme = meta.story({
   render: () => <ThemeSection />,
   beforeEach: [
@@ -221,7 +222,7 @@ export const NewTheme = meta.story({
     ),
   ],
   play: async ({ canvas, loaded, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "New theme" }));
+    await userEvent.click(canvas.getByRole("button", { name: "New Theme" }));
     await expect(
       await canvas.findByRole("button", { name: "My theme", pressed: true }),
     ).toBeVisible();
@@ -260,7 +261,7 @@ export const AThemeBrokenSinceTheStart = meta.story({
     await expect(canvas.getByRole("button", { name: "dusk", pressed: true })).toBeVisible();
     await expect(canvas.getByText(/Every open Loom follows/)).toBeVisible();
     await expect(canvas.getByText(/Can't read it, line 4\./)).toHaveTextContent(
-      'before "light". Loom shows its own theme until the file is fixed.',
+      'before "light". Loom shows its own Theme until the file is fixed.',
     );
   },
 });
@@ -336,8 +337,12 @@ export const AThemeThatIsHardToRead = meta.story({
     await expect(light.getByText("Secondary text on the page: 3.0:1, below 4.5:1")).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Hard to read in dark" })).toBeVisible();
     await expect(canvas.queryByText(/Every open Loom follows/)).toBeNull();
-    for (const more of canvas.queryAllByRole("button", { name: /^Show \d+ more$/ })) {
+    for (const more of canvas.getAllByRole("button", { name: /^Show \d+ more$/ })) {
+      const list = more.previousElementSibling!;
+      const shown = list.children.length;
       await userEvent.click(more);
+      // The first line it showed is where the person goes on.
+      await expect(list.children[shown]).toHaveFocus();
     }
     await expect(canvas.queryByRole("button", { name: /^Show \d+ more$/ })).toBeNull();
   },
@@ -349,7 +354,7 @@ export const AThemeThatIsGone = meta.story({
   beforeEach: withThemes("dusk.json"),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "dusk", pressed: true })).toBeVisible();
-    await expect(canvas.getByText(/is gone\. Loom shows its own theme/)).toBeVisible();
+    await expect(canvas.getByText(/is gone\. Loom shows its own Theme/)).toBeVisible();
   },
 });
 

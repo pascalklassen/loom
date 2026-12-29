@@ -8,6 +8,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { couldnt, whyFailed } from "../failure.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
 import { Section } from "../settings/section.tsx";
@@ -42,7 +43,7 @@ export function BackupsSection() {
         {status && <LastBackup status={status} making={making} />}
         {make.isError && (
           <p role="alert" className="text-row text-destructive">
-            Couldn't back up: {make.error.message}
+            {couldnt("back up", make.error)}
           </p>
         )}
         {status && <SecondCopyCard copy={status.secondCopy} copying={status.doing === "copying"} />}
@@ -71,7 +72,7 @@ function KeptBackups({ folder }: { folder: string | null }) {
       <h3 className="text-row font-medium text-strong">Go back to a backup</h3>
       {kept.isError && (
         <p role="alert" className="text-row text-destructive">
-          Couldn't list the backups: {kept.error.message}
+          {couldnt("list the backups", kept.error)}
         </p>
       )}
       {kept.data &&
@@ -192,7 +193,7 @@ function FolderChoice({ folder }: { folder: string | null }) {
   };
   const error = pick.isError && (
     <p id={errorId} role="alert" className="basis-full text-destructive">
-      {pick.error.message}
+      {whyFailed(pick.error)}
     </p>
   );
   return (

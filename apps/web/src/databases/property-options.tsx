@@ -6,22 +6,15 @@ import { statusParts, type Option, type Property, type StatusPart } from "@loom/
 import { isLastOfPart, optionsOf, optionTrouble, partNames } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
-import { Input } from "@loom/ui/components/input";
 import { cn } from "@loom/ui/lib/class-names";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, GripVertical, Plus } from "lucide-react";
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type DragEvent,
-  type KeyboardEvent,
-} from "react";
+import { useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
+import { NameField, OtherName } from "./name-field.tsx";
 import { addOption, changeOption, removeOption } from "./property-changes.ts";
 import { OptionTag } from "./values/option-tag.tsx";
 
@@ -171,10 +164,14 @@ export function PropertyOptions({
                 >
                   <GripVertical className="size-3.5" />
                 </span>
-                <OptionName
-                  option={option}
-                  property={property}
-                  keep={(to) => move(option, { name: to })}
+                <OtherName
+                  listed
+                  autoFocus={false}
+                  label={`Name of ${option.name}`}
+                  data-focus={`name ${option.id}`}
+                  name={option.name}
+                  troubleWith={(words) => optionTrouble(words, property, option.id)}
+                  keep={(words) => move(option, { name: words })}
                 />
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
@@ -230,37 +227,6 @@ function DropLine() {
   );
 }
 
-/** A name in its field, kept by Enter and by leaving it. What can't be one leaves the one it has. */
-function OptionName({
-  option: { id, name },
-  property,
-  keep,
-}: {
-  option: Option;
-  property: Property;
-  keep: (name: string) => void;
-}) {
-  /** While it is changed. */
-  const [typed, setTyped] = useState<string | null>(null);
-  const trouble = typed === null ? null : optionTrouble(typed, property, id);
-  const keepTyped = () => {
-    const words = typed?.trim();
-    if (!trouble && words && words !== name) keep(words);
-    setTyped(null);
-  };
-  return (
-    <OptionField
-      label={`Name of ${name}`}
-      mark={`name ${id}`}
-      words={typed ?? name}
-      trouble={trouble}
-      onWords={setTyped}
-      onBlur={keepTyped}
-      onEnter={() => trouble === null && keepTyped()}
-    />
-  );
-}
-
 function NewOption({
   property,
   label,
@@ -282,66 +248,20 @@ function NewOption({
     if (!(await add(name))) setWords((now) => now || name);
   };
   return (
-    <OptionField
+    <NameField
+      listed
       label={label}
       placeholder={property.type === "status" ? "New status" : "New value"}
       autoFocus={autoFocus}
-      words={words}
+      name={words}
       trouble={trouble}
-      onWords={setWords}
+      onName={setWords}
       onBlur={() => void keep()}
-      onEnter={() => void keep()}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        void keep();
+      }}
     />
-  );
-}
-
-function OptionField({
-  label,
-  mark,
-  placeholder,
-  autoFocus = false,
-  words,
-  trouble,
-  onWords,
-  onBlur,
-  onEnter,
-}: {
-  label: string;
-  mark?: string;
-  placeholder?: string;
-  autoFocus?: boolean;
-  words: string;
-  trouble: string | null;
-  onWords: (words: string) => void;
-  onBlur: () => void;
-  onEnter: () => void;
-}) {
-  const why = useId();
-  return (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <Input
-        variant="listed"
-        autoFocus={autoFocus}
-        aria-label={label}
-        data-focus={mark}
-        placeholder={placeholder}
-        aria-invalid={trouble !== null || undefined}
-        aria-describedby={trouble === null ? undefined : why}
-        enterKeyHint="done"
-        value={words}
-        onChange={(event) => onWords(event.target.value)}
-        onBlur={onBlur}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          onEnter();
-        }}
-      />
-      {trouble !== null && (
-        <span id={why} role="alert" className="px-2 py-1 text-xs text-destructive">
-          {trouble}
-        </span>
-      )}
-    </span>
   );
 }

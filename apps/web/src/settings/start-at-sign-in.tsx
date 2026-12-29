@@ -2,9 +2,9 @@
 // keeps the switch, and the person can change it there too, so it is read
 // again whenever the window comes to the front.
 
-import { toast } from "@loom/ui/components/sonner";
 import { Switch } from "@loom/ui/components/switch";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { sayFailed } from "../failure.ts";
 import { host } from "../host.ts";
 
 const queryKey = ["host", "startAtSignIn"];
@@ -21,7 +21,7 @@ export function StartAtSignIn() {
   const change = useMutation({
     mutationFn: (on: boolean) => host.startAtSignIn!.set(on),
     onSuccess: (on) => queryClient.setQueryData(queryKey, on),
-    onError: () => toast.error("Couldn't change whether Loom starts when you sign in"),
+    onError: (error) => sayFailed("change whether Loom starts when you sign in", error),
   });
   if (starts === undefined || starts === null) return null;
   return (

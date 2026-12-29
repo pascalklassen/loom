@@ -13,6 +13,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, LoaderCircle, Search } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { showLine } from "../code/line-to-show.ts";
+import { couldnt } from "../failure.ts";
 import { useCheckoutReadable } from "../git/git-query.ts";
 import { Marked } from "../marked.tsx";
 import { orpc } from "../rpc/client.ts";
@@ -122,7 +123,7 @@ function CheckoutSearch({ checkout }: { checkout: CheckoutRef }) {
         {text === "" ? (
           "Finds text in every file, new ones too, but not in those git ignores."
         ) : failed ? (
-          `The files couldn't be searched. ${search.error.message}`
+          couldnt("search the files", search.error)
         ) : answer ? (
           summary(answer)
         ) : (

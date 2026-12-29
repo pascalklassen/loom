@@ -50,7 +50,7 @@ import { NoColumns } from "./no-columns.tsx";
 import { OneColumn } from "./one-column.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
-import { ShowMore, useMost } from "./show-more.tsx";
+import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
 import { useBoardColumns } from "./use-board-columns.ts";
 import { useCardMoves } from "./use-card-moves.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
@@ -384,7 +384,7 @@ export function ViewFrame({
           </Button>
         )}
         {!isBoard && (
-          <ShowMore
+          <ShowMoreRows
             of={view.id}
             hidden={listed.slice(most).map(({ id }) => id)}
             atOnce={atOnce}

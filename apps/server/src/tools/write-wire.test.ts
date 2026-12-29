@@ -179,6 +179,33 @@ test("what Claude adds at the end stays apart from what the person types in the 
   await vi.waitFor(() => expect(window.text).toBe("Flour\nSugar\nYeast\nMilk"));
 });
 
+const addedToEmpty = [
+  ["a list", "- one\n- two", "one\ntwo"],
+  ["a to-do", "- [ ] one", "one"],
+  ["a quote", "> one", "one"],
+  ["code", "```\none\n```", "one"],
+  ["a table", "| one | two |\n| --- | --- |\n| 1 | 2 |", "one\ntwo\n1\n2"],
+  ["a paragraph", "one", "one"],
+] as const;
+test("what the person types in an empty Page is kept, whatever Claude adds there meanwhile", async () => {
+  const projectId = await project("Cellar");
+  const chat = await AgentChat.start(loom, projectId);
+  for (const [title, words, text] of addedToEmpty) {
+    const page = await writtenPage(loom, { projectId }, title);
+    await did(chat, "read", { page: page.id });
+    const [window, other] = [await open(page.id), await open(page.id)];
+    window.putCaret(1);
+    window.line = "cut";
+    window.type("Mi");
+    await did(chat, "edit", { edits: [{ page: page.id, passages: [{ new: words }] }] });
+    await vi.waitFor(() => expect(window.text).toContain(text));
+    window.type("lk");
+    window.line = "good";
+    window.sync.typed();
+    for (const each of [window, other]) await says(each, `${text}\nMilk`);
+  }
+});
+
 test("Edit is refused when the passage was changed since the Session read it, and only then", async () => {
   const projectId = await project("Attic");
   const page = await writtenPage(loom, { projectId }, "Boxes", [
@@ -672,7 +699,8 @@ test("every kind of block goes through Read and back through Create and Edit as 
 
   const added = await make("");
   await did(chat, "edit", { edits: [{ page: added.id, passages: [{ new: shown }] }] });
-  expect(await docOf(added)).toEqual(blocks);
+  // The empty line it had stays below, as someone may be typing there.
+  expect(await docOf(added)).toEqual([...blocks, line("")]);
 
   // A change of some words in each of them changes nothing else.
   const passages = [...every.matchAll(/\S+ words/gi)].map(([old]) => ({

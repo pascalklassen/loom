@@ -7,6 +7,7 @@ import type { FileContent } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { editsFile, tabParams } from "../workbench/panel-kinds.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
@@ -64,9 +65,7 @@ async function saveNow(
         description: "Choose whether to keep yours or take the file on disk.",
       });
     } else {
-      toast.error(`Couldn't save ${path}`, {
-        description: error instanceof Error ? error.message : undefined,
-      });
+      sayFailed(`save ${path}`, error);
     }
     return false;
   }

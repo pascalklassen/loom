@@ -1,7 +1,7 @@
 // Where files dropped on a message in a browser were kept before messages had
 // Attachments (sessions/message-attachments.ts): each in a folder of its own under its
 // own name, for the agent to read by that path. Nothing is added any more, and nothing
-// is removed: a conversation may still name one by its path. As Loom starts, the
+// is removed: a chat may still name one by its path. As Loom starts, the
 // message each came with gets it as an Attachment too, so that it shows there and is
 // in the backups.
 

@@ -8,6 +8,7 @@ import { useRouter } from "@tanstack/react-router";
 import { FileCode2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
+import { ShowMore } from "../shell/show-more.tsx";
 import { openTab } from "../workbench/open-tab.ts";
 import { fileTabOf, panelId } from "../workbench/panel-kinds.ts";
 import { fileName, folderOf, useCheckoutPath } from "./checkout-path.ts";
@@ -95,43 +96,20 @@ export function ChangedInTurn({
       )}
       {files.length > 0 && (
         <ul aria-label="Changed files" className="flex flex-col">
-          {shown.map((file, index) => (
-            <ChangedFileRow
-              key={file.path}
-              file={file}
-              fold={`${id} ${file.path}`}
-              // "Show more" is gone once pressed: the first file it showed takes the focus.
-              autoFocus={all.fresh && index === shownFiles}
-            />
+          {shown.map((file) => (
+            <ChangedFileRow key={file.path} file={file} fold={`${id} ${file.path}`} />
           ))}
         </ul>
       )}
-      {hidden > 0 && (
-        <Button variant="ghost" size="sm" className="self-start" onClick={all.toggle}>
-          Show {hidden} more
-        </Button>
-      )}
+      <ShowMore more={hidden} onShow={all.toggle} />
     </div>
   );
 }
 
-function ChangedFileRow({
-  file,
-  fold,
-  autoFocus,
-}: {
-  file: ChangedFile;
-  fold: string;
-  autoFocus: boolean;
-}) {
+function ChangedFileRow({ file, fold }: { file: ChangedFile; fold: string }) {
   const path = useCheckoutPath(file.path) ?? file.path;
   return (
-    <FileRow
-      path={path}
-      counts={<LineCounts edits={file.edits} />}
-      fold={useFold(fold)}
-      autoFocus={autoFocus}
-    >
+    <FileRow path={path} counts={<LineCounts edits={file.edits} />} fold={useFold(fold)}>
       <EditDiff edits={file.edits} className="w-full" />
       <OpenFile path={file.path} />
     </FileRow>
@@ -144,7 +122,6 @@ export function FileRow({
   counts,
   deleted = false,
   fold,
-  autoFocus = false,
   children,
 }: {
   /** In the checkout. */
@@ -153,7 +130,6 @@ export function FileRow({
   counts: ReactNode;
   deleted?: boolean;
   fold: { open: boolean; fresh: boolean; toggle: () => void };
-  autoFocus?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -170,7 +146,6 @@ export function FileRow({
       }
       end={counts}
       fold={fold}
-      autoFocus={autoFocus}
     >
       {children}
     </FoldRow>

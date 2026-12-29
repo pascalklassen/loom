@@ -22,7 +22,8 @@ import {
   Type,
   type LucideIcon,
 } from "lucide-react";
-import type { Line, Make } from "./blocks.ts";
+import type { EditorState } from "@tiptap/pm/state";
+import { hasLines, kindsIn, type Held, type Line, type Make } from "./blocks.ts";
 
 interface Named {
   id: string;
@@ -202,6 +203,18 @@ const viewKind: LeadingKind = {
 
 /** What "Turn into" offers. */
 export const turnsInto = lineKinds;
+
+/** What blocks are; `now` is missing when they are of several kinds. */
+export interface KindNow {
+  now: LineKind | undefined;
+}
+
+/** The kind these blocks all are, or null when none of them has lines: a table stays one. */
+export function kindOf({ doc }: Pick<EditorState, "doc">, blocks: Held): KindNow | null {
+  const withLines = kindsIn(doc, blocks).filter(({ block }) => hasLines(block));
+  if (withLines.length === 0) return null;
+  return { now: turnsInto.find(({ is }) => withLines.every(({ block, list }) => is(block, list))) };
+}
 
 /** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
 export function kindsFor(words: string): BlockKind[] {

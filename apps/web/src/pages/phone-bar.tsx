@@ -3,8 +3,6 @@
 // in sight. Nothing here takes the focus from the text by itself, or the keyboard
 // would go with every tap.
 
-import { isPdf } from "@loom/contract";
-import { attachmentOf, pictureWidths, type FileAttrs, type PictureWidth } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { Withheld } from "@loom/ui/components/withheld";
 import { isActive } from "@tiptap/core";
@@ -14,51 +12,31 @@ import type { EditorView } from "@tiptap/pm/view";
 import { useEditorState, type Editor } from "@tiptap/react";
 import {
   AtSign,
-  Captions,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Copy,
-  Download,
-  ExternalLink,
   GripVertical,
   Image,
   IndentDecrease,
   IndentIncrease,
   Link,
-  MoveDown,
-  MoveUp,
   Plus,
   Redo2,
-  Ruler,
   Sparkles,
-  Trash2,
   Type,
   Undo2,
   type LucideIcon,
 } from "lucide-react";
-import { use, useEffect, useRef, useState, type ReactNode } from "react";
-import { useAttachment } from "../attachments/attachment-query.ts";
-import { AttachmentServerContext } from "../attachments/attachment-server.ts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Foot } from "../shell/foot.tsx";
 import { pickFiles } from "./adding-files.ts";
 import { AddressField } from "./address-field.tsx";
 import { useAskAbout } from "./ask-claude.tsx";
-import { act, addHere, grip } from "./block-editing.ts";
-import { kindsFor, turnsInto, type LineKind } from "./block-kinds.ts";
-import { tableItems, widthNames } from "./block-menu.tsx";
-import {
-  canMove,
-  duplicate,
-  hasLines,
-  held,
-  kindsIn,
-  MarkedBlocks,
-  moveBy,
-  remove,
-  turnInto,
-} from "./blocks.ts";
+import { kindChoices, useBlockActions, type BlockAction, type Choice } from "./block-actions.ts";
+import { addHere } from "./block-editing.ts";
+import { kindOf, kindsFor } from "./block-kinds.ts";
+import { held, MarkedBlocks } from "./blocks.ts";
 import { useKeyboardPlace } from "./keyboard-place.ts";
 import {
   addressingIn,
@@ -82,7 +60,6 @@ import {
   type Panel,
 } from "./phone-panel.ts";
 import { looks } from "./selection-bar.tsx";
-import { cellIn, changeTable } from "./table-editing.ts";
 
 const panelNames: Record<Panel, string> = {
   add: "Add a block",
@@ -239,22 +216,16 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
               </Row>
             ))}
           {panel === "kind" && (
-            <Kinds
-              state={state}
-              onPick={(kind) => {
-                act(view, (tr, each) => turnInto(tr, each, kind.make));
+            <Choices
+              of={kindChoices(view, kindHere(state)!)}
+              onPick={(choice) => {
+                if (choice.isNow) return;
+                choice.run();
                 writeOn(view);
               }}
             />
           )}
-          {panel === "block" && (
-            <ThisBlock
-              state={state}
-              view={view}
-              step={step}
-              askAbout={askAbout && ((blocks) => leaveFor(() => askAbout(blocks)))}
-            />
-          )}
+          {panel === "block" && <ThisBlock editor={editor} step={step} onLeave={leaveFor} />}
         </PanelBox>
       )}
     </Foot>
@@ -304,13 +275,10 @@ function Tool({
   );
 }
 
-/** The blocks that have lines, and the kind they all are, if they are one. */
-function kindHere(state: EditorState): { any: boolean; now: LineKind | undefined } {
+const kindHere = (state: EditorState) => {
   const blocks = held(state);
-  const withLines = blocks ? kindsIn(state.doc, blocks).filter(({ block }) => hasLines(block)) : [];
-  const now = turnsInto.find(({ is }) => withLines.every(({ block, list }) => is(block, list)));
-  return { any: withLines.length > 0, now };
-}
+  return blocks && kindOf(state, blocks);
+};
 
 /** The kind of the block the words are in, by its sign. A table stays one. */
 function KindButton({
@@ -320,8 +288,9 @@ function KindButton({
   React.ComponentProps<typeof Button>,
   "aria-expanded" | "aria-controls" | "onClick"
 >) {
-  const { any, now } = kindHere(state);
-  if (!any) return null;
+  const kind = kindHere(state);
+  if (!kind) return null;
+  const { now } = kind;
   return (
     <Tool
       name={now ? `Turn into, now ${now.name}` : "Turn into"}
@@ -387,7 +356,6 @@ function PanelBox({
 function Row({
   sign: Sign,
   withheld = null,
-  destructive = false,
   link,
   children,
   ...button
@@ -395,7 +363,6 @@ function Row({
   sign: LucideIcon;
   /** Why it can't be done now. */
   withheld?: string | null;
-  destructive?: boolean;
   /** It leads there instead of doing something here. */
   link?: Pick<React.ComponentProps<"a">, "href" | "target" | "rel" | "download">;
   children: ReactNode;
@@ -421,111 +388,106 @@ function Row({
       {...button}
       onClick={withheld === null ? button.onClick : undefined}
     >
-      {destructive ? <span className="contents text-destructive">{content}</span> : content}
+      {content}
     </Button>
   );
 }
 
-function Kinds({ state, onPick }: { state: EditorState; onPick: (kind: LineKind) => void }) {
-  const { now } = kindHere(state);
-  return turnsInto.map((kind) => (
+/** What one is picked from, with a check at the one it is. */
+function Choices({
+  of,
+  sign,
+  onPick,
+}: {
+  of: Choice[];
+  /** For those without one of their own. */
+  sign?: LucideIcon;
+  onPick: (choice: Choice) => void;
+}) {
+  return of.map((choice) => (
     <Row
-      key={kind.id}
-      sign={kind.sign}
-      aria-pressed={kind === now}
-      onClick={() => {
-        if (kind !== now) onPick(kind);
-      }}
+      key={choice.name}
+      sign={(choice.sign ?? sign)!}
+      aria-pressed={choice.isNow}
+      onClick={() => onPick(choice)}
     >
-      {kind.name}
-      {kind === now && <Check aria-hidden className="ml-auto" />}
+      {choice.name}
+      {choice.isNow && <Check aria-hidden className="ml-auto" />}
     </Row>
   ));
 }
 
-/** What the grip's menu holds. It stays open, but for Delete. */
+/** What the grip's menu holds, and in and out. It stays open, but for Delete. */
 function ThisBlock({
-  state,
-  view,
+  editor,
   step,
-  askAbout,
+  onLeave,
 }: {
-  state: EditorState;
-  view: EditorView;
+  editor: Editor;
   step: (run: () => void) => () => void;
-  askAbout: ReturnType<typeof useAskAbout>;
+  /** The person goes on elsewhere. */
+  onLeave: (go: () => void) => void;
 }) {
-  const [choosing, setChoosing] = useState<"kind" | "width" | null>(null);
-  const choose = (what: typeof choosing) => {
+  const { state, view } = editor;
+  /** By its name, as each step makes the actions anew. */
+  const [picking, setPicking] = useState<string | null>(null);
+  const actions = useBlockActions(editor, "Tap");
+  if (!actions) return null;
+  const { own, turnInto, duplicate, moves, ask, remove } = actions;
+  const pick = (from: string | null) => {
     // The row that was pressed goes, and would take the focus along.
     document.getElementById(panelId)!.focus({ preventScroll: true });
-    setChoosing(what);
+    setPicking(from);
   };
-  const { doc, selection } = state;
-  const blocks = held(state)!;
-  const first = selection.$from.nodeAfter!;
-  const isOne = first.nodeSize === blocks.to - blocks.from;
-  const file = isOne ? attachmentOf(first) : null;
-  const back = (
-    <Row sign={ChevronLeft} onClick={() => choose(null)}>
-      Back
-    </Row>
-  );
-  if (choosing === "width" && file) {
+  const picked = [...own, turnInto].find((action) => action?.name === picking);
+  if (picked && "choices" in picked) {
     return (
       <>
-        {back}
-        <Widths
-          now={first.attrs["shown"] as PictureWidth}
-          onPick={(width) =>
-            step(() => act(view, (tr) => tr.setNodeAttribute(blocks.from, "shown", width)))()
-          }
-        />
+        <Row sign={ChevronLeft} onClick={() => pick(null)}>
+          Back
+        </Row>
+        <Choices of={picked.choices} sign={picked.sign} onPick={({ run }) => step(run)()} />
       </>
     );
   }
-  if (choosing === "kind") {
+  const rowOf = (action: BlockAction) => {
+    const { name, sign } = action;
+    if ("choices" in action) {
+      return (
+        <Row key={name} sign={sign} aria-expanded={false} onClick={() => pick(name)}>
+          {name}
+          <ChevronRight aria-hidden className="ml-auto" />
+        </Row>
+      );
+    }
+    if ("link" in action) {
+      return (
+        <Row key={name} sign={sign} link={action.link}>
+          {name}
+        </Row>
+      );
+    }
+    const { goesTo, run, withheld } = action;
+    const onClick = {
+      chat: () => onLeave(run),
+      caption: () => {
+        closePanel(view);
+        run();
+      },
+      here: step(run),
+    }[goesTo ?? "here"];
     return (
-      <>
-        {back}
-        <Kinds
-          state={state}
-          onPick={(kind) => step(() => act(view, (tr, each) => turnInto(tr, each, kind.make)))()}
-        />
-      </>
+      <Row key={name} sign={sign} withheld={withheld} onClick={onClick}>
+        {name}
+      </Row>
     );
-  }
-  const move = (by: -1 | 1) => ({
-    withheld: canMove(doc, blocks, by) ? null : by < 0 ? "It's at the top." : "It's at the bottom.",
-    onClick: step(() => act(view, (tr, each) => moveBy(tr, each, by))),
-  });
-  const isItem = selection.$from.parent.type.isInGroup("list");
-  const cell = cellIn(state, blocks.from);
+  };
+  const isItem = state.selection.$from.parent.type.isInGroup("list");
   return (
     <>
-      {first.type.name === "table" &&
-        tableItems.map(({ change, name, sign }) => (
-          <Row
-            key={change}
-            sign={sign}
-            withheld={cell === null ? "Tap into a cell first." : null}
-            onClick={step(() => act(view, (tr) => changeTable(tr, blocks.from, cell!, change)))}
-          >
-            {name}
-          </Row>
-        ))}
-      {file && (
-        <AttachmentRows view={view} at={blocks.from} file={file} onWidth={() => choose("width")} />
-      )}
+      {own.map(rowOf)}
       {/* Side by side, whatever stands before them. */}
-      <div className="col-span-2 grid grid-cols-2">
-        <Row sign={MoveUp} {...move(-1)}>
-          Move up
-        </Row>
-        <Row sign={MoveDown} {...move(1)}>
-          Move down
-        </Row>
-      </div>
+      <div className="col-span-2 grid grid-cols-2">{moves.map(rowOf)}</div>
       {isItem && (
         <>
           <Row
@@ -544,92 +506,7 @@ function ThisBlock({
           </Row>
         </>
       )}
-      {kindHere(state).any && (
-        <Row sign={Type} aria-expanded={false} onClick={() => choose("kind")}>
-          Turn into
-          <ChevronRight aria-hidden className="ml-auto" />
-        </Row>
-      )}
-      <Row sign={Copy} onClick={step(() => act(view, duplicate))}>
-        Duplicate
-      </Row>
-      {askAbout && (
-        <Row sign={Sparkles} onClick={() => askAbout(blocks)}>
-          Ask Claude
-        </Row>
-      )}
-      <Row sign={Trash2} destructive onClick={step(() => act(view, remove))}>
-        Delete
-      </Row>
+      {[turnInto, duplicate, ask, remove].map((action) => action && rowOf(action))}
     </>
   );
-}
-
-/** What can be done to a picture or a file by itself. */
-function AttachmentRows({
-  view,
-  at,
-  file: { id, name },
-  onWidth,
-}: {
-  view: EditorView;
-  at: number;
-  file: FileAttrs;
-  onWidth: () => void;
-}) {
-  const server = use(AttachmentServerContext);
-  const isHere = useAttachment(id, name).state === "here";
-  const { type, attrs } = view.state.doc.nodeAt(at)!;
-  return (
-    <>
-      {type.name === "picture" && (
-        <>
-          <Row sign={Ruler} aria-expanded={false} onClick={onWidth}>
-            Width
-            <ChevronRight aria-hidden className="ml-auto" />
-          </Row>
-          <Row
-            sign={Captions}
-            onClick={() => {
-              closePanel(view);
-              grip(view, { at, by: "caption" });
-            }}
-          >
-            {attrs["caption"] ? "Change the caption" : "Add a caption"}
-          </Row>
-        </>
-      )}
-      {isHere && isPdf(name) && (
-        <Row
-          sign={ExternalLink}
-          link={{ href: server.url(id, name), target: "_blank", rel: "noopener" }}
-        >
-          Open
-        </Row>
-      )}
-      <Row
-        sign={Download}
-        withheld={isHere ? null : `Loom doesn't have ${name} yet, or any more.`}
-        link={{ href: server.url(id, name, { save: true }), download: name }}
-      >
-        Download
-      </Row>
-    </>
-  );
-}
-
-function Widths({ now, onPick }: { now: PictureWidth; onPick: (width: PictureWidth) => void }) {
-  return pictureWidths.map((width) => (
-    <Row
-      key={width}
-      sign={Ruler}
-      aria-pressed={width === now}
-      onClick={() => {
-        if (width !== now) onPick(width);
-      }}
-    >
-      {widthNames[width]}
-      {width === now && <Check aria-hidden className="ml-auto" />}
-    </Row>
-  ));
 }

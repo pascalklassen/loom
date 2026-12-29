@@ -442,7 +442,7 @@ export const MenusDoWhatDragsDo = meta.story({
     const split = await groupOf(canvasElement, "ui-and-editor.md");
     await expect(tabsIn(split)).toEqual(["ui-and-editor.md"]);
 
-    await userEvent.click(within(split).getByRole("button", { name: "Group menu" }));
+    await userEvent.click(within(split).getByRole("button", { name: "More for this group" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Join group" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "On the left" }));
     const joined = await groupOf(canvasElement, "ui-and-editor.md");

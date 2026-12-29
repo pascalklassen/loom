@@ -378,6 +378,9 @@ export const ThisBlock = meta.story({
       "Delete",
     ]);
     await expect(heights(within(box).getAllByRole("button"))).toEqual([48]);
+    // Undo brings a deleted block back, so it isn't red.
+    const colour = (name: string) => getComputedStyle(within(box).getByText(name)).color;
+    await expect(colour("Delete")).toBe(colour("Duplicate"));
     await expect(await marked(canvas)).toEqual(["Peas, the early ones"]);
     await isInSight(canvas, () => document.querySelector("[data-marked]"));
   },

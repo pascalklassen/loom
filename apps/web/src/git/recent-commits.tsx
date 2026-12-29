@@ -7,6 +7,7 @@ import type { GitCommit, Workspace } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { GitCommitHorizontal } from "lucide-react";
 import { useId } from "react";
+import { couldnt } from "../failure.ts";
 import { commitAge } from "./commit-age.ts";
 import { useRecentCommits } from "./git-query.ts";
 
@@ -33,7 +34,7 @@ export function RecentCommits({ workspace }: { workspace: Workspace }) {
         </p>
       ) : commits.isError ? (
         <p className="px-4 py-1 text-row text-muted-foreground">
-          The commits couldn't be read. {commits.error.message}
+          {couldnt("read the commits", commits.error)}
         </p>
       ) : (
         <>

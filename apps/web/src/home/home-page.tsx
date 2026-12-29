@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Check, ChevronDown, MessageCircle, Pencil, Search } from "lucide-react";
 import { useState } from "react";
 import { RestoreFromFolder } from "../backups/restore-from-folder.tsx";
@@ -24,8 +24,10 @@ import { NewProjectForm } from "../projects/new-project-form.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { openQuickNote } from "../quick-note/quick-note-store.ts";
+import { projectLink } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
+import { ShowMore } from "../shell/show-more.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useRecent } from "../shell/recent-things.ts";
 import { useThings, type Thing } from "../shell/things.tsx";
@@ -39,6 +41,7 @@ export function HomePage() {
 }
 
 function FirstProject() {
+  const navigate = useNavigate();
   return (
     <Page>
       <NewProjectForm
@@ -48,6 +51,7 @@ function FirstProject() {
             <label htmlFor={nameId}>What is your first Project called?</label>
           </h1>
         )}
+        onMade={({ id }) => void navigate(projectLink(id))}
       />
       <p className="flex flex-wrap items-center text-row text-muted-foreground">
         Used Loom before?
@@ -227,16 +231,7 @@ function LatestChats({ projects }: { projects: Project[] }) {
         label="Latest chats"
         where={placeOf}
       />
-      {!all && chats.length > chatsAtFirst && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5 self-start touch:-ml-3.5"
-          onClick={() => setAll(true)}
-        >
-          Show {chats.length - chatsAtFirst} more
-        </Button>
-      )}
+      <ShowMore inLine more={all ? 0 : chats.length - chatsAtFirst} onShow={() => setAll(true)} />
     </PageSection>
   );
 }

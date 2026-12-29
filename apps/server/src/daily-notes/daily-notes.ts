@@ -13,7 +13,7 @@ import {
 import { stepAtEnd } from "@loom/pages";
 import { docOf } from "@loom/pages/markdown";
 import type { Database } from "../db/database.ts";
-import { LiveStream, tellAfterEach } from "../live-stream.ts";
+import { LiveStream } from "../live-stream.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
 import type { Today } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
@@ -30,7 +30,6 @@ export interface DailyNotesOptions {
 export class DailyNotes {
   readonly stream: LiveStream<Known, Known>;
   readonly #options: DailyNotesOptions;
-  readonly #closing = new AbortController();
   /** As it was told last. */
   #told: Known;
 
@@ -42,13 +41,7 @@ export class DailyNotes {
     pages.onChanged((changed) => {
       if (changed.some(({ edit }) => edit.type !== "steps")) this.#tell();
     });
-    const { signal } = this.#closing;
-    void tellAfterEach(trash.live.stream, signal, () => this.#tell());
-    void tellAfterEach(today.stream, signal, () => this.#tell());
-  }
-
-  close(): void {
-    this.#closing.abort();
+    for (const { stream } of [trash.live, today]) stream.onPublished(() => this.#tell());
   }
 
   /** The Database that keeps them, null before the person picked its Project, and today's note. */

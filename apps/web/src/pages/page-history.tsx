@@ -9,6 +9,7 @@ import { GitPullRequestArrow, MessageCircle } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { dayInWords, timeInWords } from "../day-words.ts";
+import { couldnt } from "../failure.ts";
 import { chatLink, workspaceLink } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { SidePlace } from "../shell/side-place.tsx";
@@ -38,7 +39,7 @@ export function PageHistory({
           choose={(id) => showVersion(router, page, id)}
         />
       ) : error ? (
-        <Note>Couldn't load the history: {error.message}</Note>
+        <Note>{couldnt("load the history", error)}</Note>
       ) : (
         <Note busy>Loading the history…</Note>
       )}

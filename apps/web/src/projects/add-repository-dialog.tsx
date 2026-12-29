@@ -14,6 +14,7 @@ import {
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { whyFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { RepositoryFolder } from "./repository-folder.tsx";
 
@@ -64,7 +65,7 @@ function AddRepositoryForm({ project, onClose }: { project: Project; onClose: ()
           setFolder(next);
           if (add.isError) add.reset();
         }}
-        problem={add.error?.message}
+        problem={add.isError ? whyFailed(add.error) : undefined}
         disabled={add.isPending}
       />
       <DialogFooter>

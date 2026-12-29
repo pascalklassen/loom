@@ -11,13 +11,12 @@ import {
   type PagePlace,
   type PageTarget,
 } from "@loom/contract";
-import { toast } from "@loom/ui/components/sonner";
 import { hashKey, MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { did, rememberChanges } from "../databases/ways-back.ts";
+import { sayFailed } from "../failure.ts";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client, orpc } from "../rpc/client.ts";
-import { whyFailed } from "../rpc/connection.ts";
 import { pageLink } from "../shell/links.ts";
 
 export const pagesQuery = liveQueryOptions<Page[], ListDelta<Page>>({
@@ -77,9 +76,7 @@ export async function makePage(
     return page;
   } catch (error) {
     const what = made.database ? "Database" : made.template ? "Template" : "Page";
-    toast.error(`Couldn't make the ${what}: ${whyFailed(error)}`, {
-      description: left,
-    });
+    sayFailed(`make the ${what}`, error, left ? { after: left } : {});
     return null;
   }
 }
@@ -153,7 +150,7 @@ async function aheadOf<Answer>(
     return await call();
   } catch (error) {
     putBack();
-    toast.error(`Couldn't ${attempt}: ${(error as Error).message}`);
+    sayFailed(attempt, error);
     return null;
   }
 }

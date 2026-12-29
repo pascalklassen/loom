@@ -11,14 +11,14 @@ import {
   type Session,
   type Workspace,
 } from "@loom/contract";
-import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { GitPullRequestArrow } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { workspaceLink } from "../shell/links.ts";
 import { PageRow, PageRows, QuietStatus } from "../shell/page-rows.tsx";
+import { ShowMore } from "../shell/show-more.tsx";
 import { entryOfProject, useTrash } from "../trash/trash-query.ts";
 import { WorkspaceStateTag } from "../workspaces/workspace-state.tsx";
 import { lastMoved } from "../workspaces/workspace-summary.ts";
@@ -32,15 +32,9 @@ export function PageWorkspaces({ page }: { page: Page }) {
   const started = workspacesFrom(useQuery(workspacesQuery).data ?? [], page.id);
   const sessions = useSessions() ?? [];
   const [all, setAll] = useState(false);
-  const section = useRef<HTMLElement>(null);
-  // "Show more" is gone once pressed: the first line it showed takes the focus.
-  useLayoutEffect(() => {
-    if (all) section.current?.querySelectorAll("a")[linesAtFirst]?.focus();
-  }, [all]);
   if (started.length === 0) return null;
-  const more = started.length - linesAtFirst;
   return (
-    <section ref={section} className="flex flex-col gap-1">
+    <section className="flex flex-col gap-1">
       <PageRows label="Workspaces from this Page">
         {(all ? started : started.slice(0, linesAtFirst)).map((workspace) => (
           <WorkspaceLine
@@ -51,16 +45,7 @@ export function PageWorkspaces({ page }: { page: Page }) {
           />
         ))}
       </PageRows>
-      {more > 0 && !all && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5 self-start touch:-ml-3.5"
-          onClick={() => setAll(true)}
-        >
-          Show {more} more
-        </Button>
-      )}
+      <ShowMore inLine more={all ? 0 : started.length - linesAtFirst} onShow={() => setAll(true)} />
     </section>
   );
 }

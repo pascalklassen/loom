@@ -15,6 +15,7 @@ import { Ellipsis } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { backupTitle } from "../backups/backup-words.ts";
 import { TypeSign } from "../databases/property-types.tsx";
+import { couldnt } from "../failure.ts";
 import { useFoundInTrash } from "../palette/found.ts";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
@@ -78,7 +79,7 @@ export function TrashPage({ find }: { find?: string | undefined }) {
         <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg bg-card py-1 pr-1.5 pl-3 text-row">
           <p className="min-w-0 wrap-anywhere">
             {searched.failure
-              ? `Couldn't search for “${find}”: ${searched.failure.message} This is everything.`
+              ? `${couldnt(`search for “${find}”`, searched.failure)} This is everything.`
               : `Only what has “${find}” in it.`}
           </p>
           <Button variant="ghost" size="sm" className="shrink-0" asChild>

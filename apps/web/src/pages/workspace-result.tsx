@@ -10,6 +10,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { FoldArrow } from "../chats/fold-row.tsx";
 import { dayInWords } from "../day-words.ts";
+import { couldnt } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -73,7 +74,7 @@ export function useResult(workspace: Workspace, onFailed: () => void) {
     isWriting: result?.state === "writing",
     words: typed ?? words,
     type: setTyped,
-    error: save.error?.message,
+    trouble: save.isError ? couldnt("save", save.error) : undefined,
     leave: () => {
       const text = typed?.trim();
       if (text === undefined) return;
@@ -87,7 +88,7 @@ export function useResult(workspace: Workspace, onFailed: () => void) {
 
 export function WorkspaceResult({
   workspace,
-  result: { isWriting, words, error, type, leave, discard },
+  result: { isWriting, words, trouble, type, leave, discard },
 }: {
   workspace: Workspace;
   result: ReturnType<typeof useResult>;
@@ -105,7 +106,7 @@ export function WorkspaceResult({
         variant="result"
         rows={1}
         aria-label={`What “${workspace.title}” changed`}
-        aria-invalid={error !== undefined || undefined}
+        aria-invalid={trouble !== undefined || undefined}
         placeholder={commitTitle(workspace)}
         maxLength={maxWorkspaceResult}
         enterKeyHint="done"
@@ -125,9 +126,9 @@ export function WorkspaceResult({
           }
         }}
       />
-      {error !== undefined && (
+      {trouble !== undefined && (
         <p role="alert" className="px-2 text-row wrap-anywhere text-destructive">
-          Couldn't save: {error}
+          {trouble}
         </p>
       )}
     </div>

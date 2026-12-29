@@ -2,7 +2,7 @@ import type { Page as LoomPage, Project, TrashEntry, Workspace } from "@loom/con
 import { useMemo, useState, type ReactNode } from "react";
 import type { UserEventObject } from "storybook/test";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { seeded } from "../../.storybook/app-at.ts";
+import { cornerMore, seeded } from "../../.storybook/app-at.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleDoneChat, sampleStoppedChat, tell } from "../chats/chat-samples.ts";
@@ -493,7 +493,7 @@ export const Creating = meta.story({
   beforeEach: holds(() => ({ state: "creating", worktree: null, sessionId: null })),
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText(/^Making the Worktree from/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Workspace actions" }));
+    await userEvent.click(await cornerMore(canvas));
     await expect(await screen.findByRole("menuitem", { name: /^Close…/ })).toHaveTextContent(
       "Closing waits while the Workspace is busy.",
     );
@@ -544,7 +544,7 @@ export const SetupFailed = meta.story({
     const card = within(await canvas.findByRole("region", { name: "Workspace" }));
     await expect(card.getByRole("alert")).toHaveTextContent("Setup failed with exit code 1.");
     await expect(card.getByLabelText("Setup output")).toHaveTextContent(/ERR_PNPM_FETCH_404/);
-    await expect(card.getByRole("button", { name: "Try again" })).toBeEnabled();
+    await expect(card.getByRole("button", { name: "Run the setup again" })).toBeEnabled();
     await expect(card.getByRole("button", { name: "Start anyway" })).toBeEnabled();
   },
 });

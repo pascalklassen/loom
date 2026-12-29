@@ -3,7 +3,7 @@
 
 import { taskGroupNames, taskGroupOf, taskGroups, type TaskGroup } from "@loom/databases";
 import type { Day } from "@loom/contract";
-import { ShowMore, useMost } from "../databases/show-more.tsx";
+import { ShowMoreRows, useMost } from "../databases/show-more-rows.tsx";
 import { Note } from "../shell/note.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
 import { TaskRows } from "./task-rows.tsx";
@@ -48,7 +48,7 @@ function Group({
   return (
     <PageSection title={name}>
       <TaskRows label={name} tasks={tasks.slice(0, most)} today={today} />
-      <ShowMore
+      <ShowMoreRows
         of={of}
         hidden={tasks.slice(most).map(({ row }) => row.id)}
         atOnce={tasksAtOnce}

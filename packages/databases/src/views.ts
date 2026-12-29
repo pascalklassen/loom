@@ -9,6 +9,7 @@ import {
   type ConditionTest,
   type DatabaseSetup,
   type Day,
+  type Page,
   type Property,
   type PropertyType,
   type RowValues,
@@ -49,6 +50,13 @@ export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
   formula: [],
 };
 
+/** The Page a View in a text stands in; one with its Database has none. */
+export type ThisPage = Pick<Page, "id" | "parentId">;
+
+/** The same for a View that stands in a Page's text, where a link can be to that Page. */
+export const testsInPage = (type: PropertyType): readonly ConditionTest[] =>
+  type === "pages" ? ["this-page", ...testsFor.pages] : testsFor[type];
+
 /** As they stand after a Property's name. */
 export const testWords: Record<ConditionTest, string> = {
   is: "is",
@@ -61,6 +69,7 @@ export const testWords: Record<ConditionTest, string> = {
   unticked: "is not ticked",
   empty: "is empty",
   filled: "is not empty",
+  "this-page": "is this Page",
 };
 
 /** Whether it asks for one of the Property's values, or for a part of a Status. */
@@ -85,9 +94,11 @@ const propertyIn = ({ properties }: Properties, id: string): Property | undefine
 export const isAskable = (property: Property): boolean => testsFor[shownType(property)].length > 0;
 
 /** What the first condition on a Property asks, until the person says otherwise. */
-export function newCondition(property: Property): ViewCondition {
+export function newCondition(property: Property, inPage = false): ViewCondition {
   const [first] = optionsOf(property);
-  const test = testsFor[shownType(property)].find((each) => first || !asksForValue(each))!;
+  const type = shownType(property);
+  const tests = inPage ? testsInPage(type) : testsFor[type];
+  const test = tests.find((each) => first || !asksForValue(each))!;
   return {
     property: property.id,
     test,
@@ -103,8 +114,9 @@ export function conditionTrouble(
   { test, value }: Pick<ViewCondition, "test" | "value">,
 ): string | null {
   if (!property) return noProperty;
-  if (!testsFor[shownType(property)].includes(test))
+  if (!testsInPage(shownType(property)).includes(test)) {
     return `That can't be asked of ${property.name}.`;
+  }
   if (!asksForValue(test)) return null;
   const known = isPart(value)
     ? property.type === "status"
@@ -167,8 +179,11 @@ function holds(
   property: Property,
   { test, value }: ViewCondition,
   held: StoredValue | null,
-  today: Day,
+  { today, page }: Pick<Viewed, "today" | "page">,
 ): boolean {
+  if (test === "this-page") {
+    return page !== undefined && Array.isArray(held) && held.includes(page.id);
+  }
   if (!asksForValue(test)) return fits(held, plainly(test, today));
   const has = isPart(value)
     ? optionOf(property, held)?.part === value
@@ -177,11 +192,7 @@ function holds(
 }
 
 /** Whether a row fits a View's filter. */
-function fitsIn(
-  setup: Properties,
-  view: Pick<View, "filters" | "match">,
-  today: Day,
-): (values: RowValues) => boolean {
+function fitsIn({ setup, view, ...at }: Omit<Viewed, "valuesOf">): (values: RowValues) => boolean {
   const asked = conditionsOf(setup, view).map((condition) => ({
     condition,
     property: propertyIn(setup, condition.property)!,
@@ -189,7 +200,7 @@ function fitsIn(
   if (asked.length === 0) return () => true;
   return (values) => {
     const isTrue = ({ condition, property }: (typeof asked)[number]) =>
-      holds(property, condition, values[property.id] ?? null, today);
+      holds(property, condition, values[property.id] ?? null, at);
     return view.match === "all" ? asked.every(isTrue) : asked.some(isTrue);
   };
 }
@@ -259,14 +270,16 @@ export interface Viewed {
   view: Pick<View, "filters" | "match" | "sorts">;
   valuesOf: (rowId: string) => RowValues;
   today: Day;
+  /** Where it stands, for a View in a Page's text. */
+  page?: ThisPage | undefined;
 }
 
 /** The rows that fit a View, sorted as it says. `rows` come in the order by hand, which those that tie keep. */
 export function rowsOf<Row extends { id: string }>(
   rows: readonly Row[],
-  { setup, view, valuesOf, today }: Viewed,
+  { setup, view, valuesOf, today, page }: Viewed,
 ): Row[] {
-  const fit = fitsIn(setup, view, today);
+  const fit = fitsIn({ setup, view, today, page });
   const sorts = sortsOf(setup, view).map(({ property, down }) => ({
     id: property,
     down,
@@ -315,11 +328,13 @@ export function withStaying<Row extends { id: string }>(
 /**
  * What a new row holds so that it fits where it is made: what a condition names as
  * one exact value. "Before today", "is not" and a filter where any will do name none.
+ * Nor does "this Page" for a Property that links only to rows of a Database this Page isn't in.
  */
 export function valuesOfNew(
   setup: Properties,
   view: Pick<View, "filters" | "match">,
   today: Day,
+  page?: ThisPage,
 ): RowValues {
   const conditions = conditionsOf(setup, view);
   if (view.match === "any" && conditions.length > 1) return {};
@@ -328,6 +343,10 @@ export function valuesOfNew(
     if (propertyIn(setup, id)!.type === "formula") continue;
     if (test === "ticked") values[id] = true;
     if (test === "today") values[id] = today;
+    if (test === "this-page" && page) {
+      const { linksTo } = propertyIn(setup, id)!;
+      if (linksTo === undefined || linksTo === page.parentId) values[id] = [page.id];
+    }
     if (test !== "is" || isPart(value)) continue;
     const isTags = propertyIn(setup, id)!.type === "tags";
     values[id] = isTags ? [...new Set([values[id] ?? []].flat() as string[]), value!] : value!;
@@ -394,7 +413,7 @@ const isKept = <Asked extends object>(all: readonly Asked[], asked: Asked) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
 /**
- * Why a View can't be set to this, or null. What stands in it already may stay,
+ * Why a View that is kept with its Database can't be set to this, or null. What stands in it already may stay,
  * whatever became of its Property since.
  */
 export function viewTrouble(
@@ -410,6 +429,9 @@ export function viewTrouble(
     }
   }
   for (const condition of to.filters ?? []) {
+    if (condition.test === "this-page") {
+      return "Only a View in a Page's text can ask for this Page.";
+    }
     if (isKept(was.filters, condition)) continue;
     const trouble = conditionTrouble(propertyIn(setup, condition.property), condition);
     if (trouble !== null) return trouble;

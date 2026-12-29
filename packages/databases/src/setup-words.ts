@@ -7,10 +7,11 @@ import {
   type Property,
   type SetupEdit,
   type StatusPart,
-  type View,
+  type ViewLayout,
+  type ViewSettings,
 } from "@loom/contract";
 import type { Formulas } from "@loom/formula";
-import { columnsFrom } from "./boards.ts";
+import { columnName, columnsFrom, columnsOf } from "./boards.ts";
 import { lineOf } from "./formulas.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
@@ -221,31 +222,66 @@ export function heldInWords(
     .join(", ");
 }
 
-/** How a View shows which rows, in which order. What is skipped says nothing. */
+export const layoutNames: Record<ViewLayout, string> = { table: "Table", board: "Board" };
+
+/** What a View is, and shows of which rows, in which order. What is skipped says nothing. */
 export function viewInWords(
   setup: DatabaseSetup,
-  view: View,
+  view: ViewSettings,
 ): { layout: string; rows: string; order: string; shown: string } {
-  const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
+  const folded = foldedIn(setup, view);
+  const asked = askedIn(setup, view);
   const sorted = sortsOf(setup, view).map(({ property: id, down }) => {
     const property = named(id, setup.properties)!;
     const way = sortWays(property)[down ? 1 : 0];
     // "A to Z" keeps its capital.
     return `by ${property.name}, ${/^[A-Z] to/.test(way) ? way : way.toLowerCase()}`;
   });
-  const { by } = columnsFrom(setup, view);
-  // The column a card stands in says that value.
-  const shown = shownIn(setup, view).filter(({ id }) => view.layout === "table" || id !== by?.id);
+  const shown = shownIn(setup, view).map(({ name }) => name);
   return {
-    layout:
-      view.layout === "table"
-        ? "Table"
-        : `Board, ${by ? `with columns from ${by.name}` : "without columns"}`,
-    rows:
-      asked.length === 0
-        ? "Every row"
-        : `Where ${asked.join(view.match === "all" ? " and " : " or ")}`,
+    layout: `${kindOfView(setup, view)}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`,
+    rows: asked === null ? "Every row" : `Where ${asked}`,
     order: sorted.length === 0 ? "In the order by hand" : sorted.join(", then ").replace(/^b/, "B"),
-    shown: shown.map(({ name }) => name).join(", ") || "Only the title",
+    shown: shown.join(", ") || "Only the title",
   };
+}
+
+/**
+ * The same in one line, where its Filter and Sort can't be opened:
+ * "Board by State, rows where Size is Small, sorted by Due".
+ */
+export function viewInALine(setup: DatabaseSetup, view: ViewSettings): string {
+  const asked = askedIn(setup, view);
+  const sorted = sortsOf(setup, view).map(
+    ({ property }) => named(property, setup.properties)!.name,
+  );
+  return [
+    kindOfView(setup, view),
+    ...(asked === null ? [] : [`rows where ${asked}`]),
+    ...(sorted.length > 0 ? [`sorted by ${sorted.join(", then ")}`] : []),
+  ].join(", ");
+}
+
+const columnsBy = (setup: DatabaseSetup, view: ViewSettings) =>
+  view.layout === "board" ? columnsFrom(setup, view).by : null;
+
+/** "Table", "Board by State" */
+function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
+  const by = columnsBy(setup, view);
+  return `${layoutNames[view.layout]}${by ? ` by ${by.name}` : ""}`;
+}
+
+/** The names of a board's folded columns, as they stand. */
+function foldedIn(setup: DatabaseSetup, view: ViewSettings): string[] {
+  const by = columnsBy(setup, view);
+  if (!by) return [];
+  return columnsOf([], { by, valuesOf: () => ({}), withNone: true })
+    .filter(({ id }) => view.folded.includes(id))
+    .map((column) => columnName(by, column));
+}
+
+/** "Size is Small and Due is empty", null where it asks nothing. */
+function askedIn(setup: DatabaseSetup, view: ViewSettings): string | null {
+  const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
+  return asked.length === 0 ? null : asked.join(view.match === "all" ? " and " : " or ");
 }

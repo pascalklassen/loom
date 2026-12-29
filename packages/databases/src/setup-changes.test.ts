@@ -9,6 +9,7 @@ import {
   newView,
   setupChanges,
   setupChangesInWords,
+  viewInALine,
   viewInWords,
   withSetupEdit,
 } from "./index.ts";
@@ -273,10 +274,10 @@ test("what a View shows, in words", () => {
   expect(viewInWords(withProperties(size, state), asked)).toMatchObject({
     order: "By State, in its own order",
   });
-  const board: View = { ...table, layout: "board", by: state.id };
-  expect(viewInWords(plain, board)).toMatchObject({
-    layout: "Board, with columns from State",
-    shown: "Price, Size, Spec",
-  });
-  expect(viewInWords(withProperties(size), board).layout).toBe("Board, without columns");
+  const board: View = { ...asked, layout: "board", by: state.id, folded: ["none", "done", id(33)] };
+  expect(viewInWords(plain, board).layout).toBe("Board by State, folded: No State, Done");
+  expect(viewInALine(plain, board)).toBe(
+    "Board by State, rows where State is not any under Done or Size is Large, sorted by Price, then State",
+  );
+  expect(viewInWords(withProperties(size), board).layout).toBe("Board");
 });

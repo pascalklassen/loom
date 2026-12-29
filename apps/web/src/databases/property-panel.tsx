@@ -27,6 +27,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { inView } from "./at-view.ts";
 import { did, type OpenDatabase } from "./database-query.ts";
 import { FormulaField, type Guard } from "./formula-field.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
@@ -103,11 +104,13 @@ export function usePropertyPanel({
   /** What was just made, until it shows, and what its panel stood at. */
   const [made, setMade] = useState<{ id: string; type: PropertyType; at: HTMLElement }>();
   const properties = propertiesOf(database.setup);
-  const isThere = properties.some(({ id }) => id === made?.id);
+  // A View in a Page's text learns of it a moment after its Database.
+  const isShown = !view || !change || view.shown.some((id) => id === made?.id);
+  const isThere = isShown && properties.some(({ id }) => id === made?.id);
   // What was just made may stand past the edge of a wide table.
   useLayoutEffect(() => {
     if (!made || !isThere) return;
-    const name = document.querySelector<HTMLElement>(`[data-property-name="${made.id}"]`);
+    const name = inView(`[data-property-name="${made.id}"]`);
     name?.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (hasSetup(made.type))
       setOpened({ step: { is: "setup", property: made.id, isNew: true }, at: name ?? made.at });

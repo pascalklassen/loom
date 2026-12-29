@@ -138,7 +138,8 @@ export const maxViewName = 100;
 
 /**
  * What a View can ask of a row's value; which of them a type has says
- * `testsFor` (`@loom/databases`). Days are counted from the day it is.
+ * `testsFor` (`@loom/databases`). Days are counted from the day it is. "this-page" is
+ * the Page a View stands in, so only one in a Page's text can ask it.
  */
 export const conditionTests = [
   "is",
@@ -151,6 +152,7 @@ export const conditionTests = [
   "unticked",
   "empty",
   "filled",
+  "this-page",
 ] as const;
 export const conditionTest = z.enum(conditionTests);
 export type ConditionTest = z.infer<typeof conditionTest>;

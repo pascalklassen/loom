@@ -7,9 +7,10 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { use, useState } from "react";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import type { OpenDatabase } from "./database-query.ts";
+import { OnlyToRead } from "./only-to-read.ts";
 import { addProperty } from "./property-changes.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
@@ -32,6 +33,7 @@ export function NoColumns({
     onAdded: (property: Property) => void;
   }) {
   const queryClient = useQueryClient();
+  const onlyToRead = use(OnlyToRead);
   const [adding, setAdding] = useState(false);
   const others = columnProperties(setup);
   const restoring = useRestoring(lost?.id ?? "");
@@ -57,34 +59,36 @@ export function NoColumns({
           ? `This board took its columns from ${lost.name}, which ${lost.deleted ? "was deleted" : "is of another type now"}.`
           : "A board needs a Status or a Choice for its columns."}
       </p>
-      <div className="flex flex-wrap gap-2">
-        {lost?.deleted && (
-          <Button
-            variant="outline"
-            disabled={restoring}
-            onClick={() => void restore(queryClient, lost.id)}
-          >
-            Restore {lost.name}
-          </Button>
-        )}
-        {others.map((property) => (
-          <Button key={property.id} variant="outline" onClick={() => change({ by: property.id })}>
-            Use {property.name}
-          </Button>
-        ))}
-        {others.length === 0 &&
-          (
-            [
-              ["status", "Add a Status"],
-              ["choice", "Add a Choice"],
-            ] as const
-          ).map(([type, label]) => (
-            <Button key={type} variant="outline" disabled={adding} onClick={() => void add(type)}>
-              <Plus />
-              {label}
+      {!onlyToRead && (
+        <div className="flex flex-wrap gap-2">
+          {lost?.deleted && (
+            <Button
+              variant="outline"
+              disabled={restoring}
+              onClick={() => void restore(queryClient, lost.id)}
+            >
+              Restore {lost.name}
+            </Button>
+          )}
+          {others.map((property) => (
+            <Button key={property.id} variant="outline" onClick={() => change({ by: property.id })}>
+              Use {property.name}
             </Button>
           ))}
-      </div>
+          {others.length === 0 &&
+            (
+              [
+                ["status", "Add a Status"],
+                ["choice", "Add a Choice"],
+              ] as const
+            ).map(([type, label]) => (
+              <Button key={type} variant="outline" disabled={adding} onClick={() => void add(type)}>
+                <Plus />
+                {label}
+              </Button>
+            ))}
+        </div>
+      )}
     </div>
   );
 }

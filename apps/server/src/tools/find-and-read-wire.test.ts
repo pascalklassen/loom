@@ -274,6 +274,8 @@ test("Read gives every kind of block as Markdown", async () => {
       styled(" on "),
       linkOf({ kind: "file", projectId, path: "src/beds [old].ts", lines: { from: 4, to: 9 } }),
     ),
+    // What it says of one it sees: views-in-text-wire.test.ts.
+    { type: "view", attrs: { database: nowhere } },
   ];
   // A new kind belongs in here, or an agent may never see it.
   const written = JSON.stringify({ type: "doc", content: blocks });
@@ -337,6 +339,9 @@ See [the seeds](https://example.com/seeds_\\(old\\)).
 [Seed order.pdf](/attachments/${"b".repeat(64)}/Seed%20order.pdf "348000 bytes")
 
 [Dig the beds](/workspaces/${work.id}) and [About the beds](/chats/${talk.id}) on [src/beds \\[old\\].ts:4–9](/projects/${projectId}/files/src/beds%20%5Bold%5D.ts#L4-L9)
+
+\`\`\`view
+database: /pages/${nowhere}
 `,
   );
   const empty = await writtenPage(loom, { projectId, parentId: page.id }, "");

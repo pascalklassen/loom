@@ -3,7 +3,7 @@
 // phone does that from the View's "…".
 
 import { viewLayouts, type View, type ViewLayout } from "@loom/contract";
-import { viewNameTrouble, viewsOf } from "@loom/databases";
+import { layoutNames, viewNameTrouble, viewsOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
@@ -18,7 +18,6 @@ import type { OpenDatabase } from "./database-query.ts";
 import { OtherName } from "./name-field.tsx";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import { addView, changeView, removeView } from "./view-changes.ts";
-import { layoutNames } from "./view-frame.tsx";
 
 const platform = detectPlatform();
 

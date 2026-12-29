@@ -23,6 +23,7 @@ import {
   type Page,
   type PropertyType,
   type StoredValue,
+  type ViewSettings,
 } from "@loom/contract";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { runGit } from "../git/git-runner.ts";
@@ -451,6 +452,11 @@ No row fits this filter.
   expect(text("Jobs.csv").match(/^\w+/gm)).toEqual(["Mow", "Sweep", "Paint"]);
 });
 
+const view = (database: string, setup: Partial<ViewSettings> = {}): Block => ({
+  type: "view",
+  attrs: { database, ...setup },
+});
+
 test("what Formulas give is written out as it is on that day, errors too, and nothing of a Property in the Trash", async () => {
   const projectId = await newProject("Shopping");
   const parts = await newDatabase(projectId, "Parts");
@@ -487,6 +493,10 @@ test("what Formulas give is written out as it is on that day, errors too, and no
     shown: [total],
   });
 
+  await writtenPage(loom, { projectId }, "To buy", [
+    view(databaseId, { filters: [{ property: isDear, test: "ticked" }], shown: [total] }),
+  ]);
+
   const { text } = await read({ kind: "project", id: projectId });
   expect(text("Parts.csv").trim().split(/\r?\n/)).toEqual([
     "Title,Price,Amount,Total,Each,Dear,Ordered",
@@ -494,6 +504,12 @@ test("what Formulas give is written out as it is on that day, errors too, and no
     "Screw,2,4,8,0.5,Yes,2026-12-05",
   ]);
   expect(text("Parts.md")).toContain(`## Dear
+
+| Title | Total |
+| --- | --- |
+| [Screw](Parts/Screw.md) | 8 |
+`);
+  expect(text("To buy.md")).toContain(`[Parts](Parts.md)
 
 | Title | Total |
 | --- | --- |
@@ -508,6 +524,72 @@ test("what Formulas give is written out as it is on that day, errors too, and no
 - **Dear:** No
 - **Ordered:** 1 Dec 2026
 `);
+});
+
+test("a View in a Page is its rows as that Page sees them, also of a Database that stays out", async () => {
+  const projectId = await newProject("Spring");
+  const jobs = await newDatabase(projectId, "Jobs");
+  const ids = await withProperties(jobs, { Hours: "number", Spec: "pages" });
+  const gone = await newDatabase(projectId, "Old jobs");
+  await loom.client.page.remove({ pageId: gone.id });
+  const spring = await writtenPage(loom, { projectId }, "Spring", [
+    lineOf(styled("To do:")),
+    view(jobs.id, {
+      layout: "board",
+      filters: [{ property: ids["Spec"]!, test: "this-page" }],
+      sorts: [{ property: ids["Hours"]!, down: true }],
+      shown: [ids["Hours"]!],
+    }),
+    {
+      type: "bulletList",
+      content: [
+        {
+          type: "listItem",
+          content: [
+            lineOf(styled("None")),
+            view(jobs.id, {
+              filters: [{ property: ids["Hours"]!, test: "empty" }],
+              shown: [],
+            }),
+          ],
+        },
+      ],
+    },
+    view(gone.id),
+    view(nobody),
+  ]);
+  const ofSpring = { [ids["Spec"]!]: [spring.id] };
+  await newRow(jobs, "Sow", { ...ofSpring, [ids["Hours"]!]: 1 });
+  await newRow(jobs, "Rake", { [ids["Hours"]!]: 2 });
+  await newRow(jobs, "Dig", { ...ofSpring, [ids["Hours"]!]: 3 });
+
+  const alone = await read({ kind: "page", id: spring.id });
+  expect(alone.files).toEqual(["Spring.md"]);
+  expect(alone.text("Spring.md")).toBe(`# Spring
+
+To do:
+
+Jobs
+
+| Title | Hours |
+| --- | --- |
+| Dig | 3 |
+| Sow | 1 |
+
+- None
+
+  Jobs
+
+  No row fits this filter.
+
+This View's Database, “Old jobs”, was deleted.
+
+This View's Database was deleted.
+`);
+
+  const whole = await read({ kind: "project", id: projectId });
+  expect(whole.text("Spring.md")).toContain("\n[Jobs](Jobs.md)\n");
+  expect(whole.text("Spring.md")).toContain("| [Dig](Jobs/Dig.md) | 3 |");
 });
 
 test("no cell of a CSV is a formula, and a Database without rows says so", async () => {

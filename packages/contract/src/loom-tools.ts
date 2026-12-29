@@ -16,6 +16,7 @@ import {
   numberLook,
   propertyType,
   statusPart,
+  viewCondition,
   viewLayout,
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
@@ -139,9 +140,11 @@ const changedView = z.object({
     .array(
       z.object({
         property: propertyName,
-        test: conditionTest.describe(
-          "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status. A Formula is asked what the type it gives is asked.",
-        ),
+        test: conditionTest
+          .exclude(["this-page"])
+          .describe(
+            "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status. A Formula is asked what the type it gives is asked.",
+          ),
         value: optionName.optional().describe("The name of one of the Property's values."),
         part: statusPart
           .optional()
@@ -178,6 +181,35 @@ const changedView = z.object({
     .optional()
     .describe("How wide columns are, in pixels, by Property or “Title”; null to fit."),
 });
+
+const pageCondition = changedView.shape.filters.unwrap().element.extend({ test: conditionTest });
+/**
+ * A View in a Page's text as an agent reads and writes it: a line for each of these,
+ * its value as JSON, under the Database's address.
+ */
+export const viewInText = changedView
+  .pick({
+    layout: true,
+    columnsFrom: true,
+    folded: true,
+    match: true,
+    sorts: true,
+    shown: true,
+    widths: true,
+  })
+  .extend({
+    filters: z
+      .array(
+        z.union([
+          pageCondition,
+          /** One that counts for nothing now, by the ids it was kept with. */
+          z.object({ skipped: viewCondition }),
+        ]),
+      )
+      .max(100)
+      .optional(),
+  });
+export type ViewInText = z.infer<typeof viewInText>;
 
 /** What an agent says of a Property it makes. */
 export type GivenProperty = z.infer<typeof newProperty>;

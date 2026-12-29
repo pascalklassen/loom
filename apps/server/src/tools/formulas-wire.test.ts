@@ -168,6 +168,7 @@ test("What a mentioned row's Formula reads beyond that row isn't told", async ()
   expect(projectId).not.toBe(elsewhere);
 });
 
+// To make the rows takes a slow machine longer than a test has; what is timed is the question.
 test("1,000 rows with 5 Formulas are read and asked about quickly", async () => {
   const { chat, databaseId } = await parts("Fleet");
   await did(chat, "change_database", {
@@ -193,4 +194,4 @@ test("1,000 rows with 5 Formulas are read and asked about quickly", async () => 
   console.log(`Found by a Formula among 1,000 rows: ${Math.round(took)} ms`);
   expect(text).toContain("Part 999");
   expect(took).toBeLessThan(3000);
-});
+}, 60_000);

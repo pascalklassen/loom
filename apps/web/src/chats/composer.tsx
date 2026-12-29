@@ -16,7 +16,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useRouter, type AnyRouter } from "@tanstack/react-router";
 import {
   ArrowUp,
   FileDiff,
@@ -52,6 +52,7 @@ import {
 import { chipsOfContent, readIntoComposer } from "./content-chips.ts";
 import { chipsOfFiles, useContextDrop } from "./context-drop.ts";
 import { useProjects } from "../projects/projects-query.ts";
+import type { CodeSearch } from "../search.ts";
 import { chatLink, newChatLink, workspaceLink } from "../shell/links.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
 import { sessionsQuery, useWorkingChat } from "./sessions-query.ts";
@@ -366,12 +367,30 @@ function NoFilesHere({ session }: { session: Session }) {
  * person writes there meanwhile is their next message, and stays theirs.
  */
 function takeToSend(composerKey: string) {
-  const { take, restore, handOn } = useComposerStore.getState();
+  const { take, restore } = useComposerStore.getState();
   const sent = take(composerKey);
-  return {
-    failed: () => restore(composerKey, sent),
-    started: (chat: Session) => handOn(composerKey, chat.id),
+  return { failed: () => restore(composerKey, sent) };
+}
+
+/** The page the person is at, and the chat beside it: another tab in Code is no other place. */
+const placeOf = ({ state: { location } }: AnyRouter) =>
+  `${location.pathname} ${(location.search as CodeSearch).chat ?? ""}`;
+
+/**
+ * As `takeToSend`, for a message that starts a chat. `started` says whether the
+ * person is still where they sent it, to be taken to the chat; what they wrote since
+ * goes along. Gone elsewhere, they aren't pulled back, and it stays where it is.
+ */
+function takeToStart(router: AnyRouter, composerKey: string) {
+  const place = placeOf(router);
+  const started = (chat: Session): boolean => {
+    const { words, chips, handOn, clearComposer } = useComposerStore.getState();
+    const stays = placeOf(router) === place;
+    if (stays) handOn(composerKey, chat.id);
+    else if (!words[composerKey] && !chips[composerKey]?.length) clearComposer(composerKey);
+    return stays;
   };
+  return { ...takeToSend(composerKey), started };
 }
 
 /** The composer under an open chat, with Stop while a turn runs. */
@@ -478,7 +497,7 @@ function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
   };
 }
 
-/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it. */
+/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it, or the person has gone elsewhere. */
 export function NewChatComposer({
   projectId,
   composerKey = newChatComposerKey(projectId),
@@ -498,17 +517,17 @@ export function NewChatComposer({
 }) {
   const { choice, onChange } = useAgentWay(composerKey);
   const project = useProjects()?.find(({ id }) => id === projectId);
-  const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const create = useMutation({
     ...orpc.session.create.mutationOptions(),
-    onMutate: () => takeToSend(composerKey),
+    onMutate: () => takeToStart(router, composerKey),
     onSuccess: (session, _message, composer) => {
-      composer.started(session);
       // The chat's page finds its Session in the list.
       addMade(queryClient, sessionsQuery, session);
+      if (!composer.started(session)) return;
       if (onStarted) onStarted(session);
-      else void navigate(chatLink(session));
+      else void router.navigate(chatLink(session));
     },
     onError: (_error, _message, composer) => {
       composer?.failed();
@@ -562,18 +581,18 @@ export function NewWorkspaceChatComposer({
     permissionMode: workspace?.permissionMode ?? defaultAgentWay.permissionMode,
   });
   const otherWorking = useWorkingChat(workspaceId);
-  const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const start = useMutation({
     ...orpc.workspace.startSession.mutationOptions(),
-    onMutate: () => takeToSend(composerKey),
+    onMutate: () => takeToStart(router, composerKey),
     onSuccess: (session, _message, composer) => {
-      composer.started(session);
       // The chat's page finds its Session in the list.
       addMade(queryClient, sessionsQuery, session);
+      if (!composer.started(session)) return;
       // The Workspace's page shows its current chat, which this one is now.
       if (onStarted) onStarted(session);
-      else void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
+      else void router.navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
     },
     onError: (error, _message, composer) => {
       composer?.failed();

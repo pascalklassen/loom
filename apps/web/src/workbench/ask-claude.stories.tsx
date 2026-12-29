@@ -1,4 +1,5 @@
 import type { Session } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
@@ -522,6 +523,35 @@ export const AProjectsChat = meta.story({
     await expect(
       within(await chatBeside(canvas)).getByRole("heading", { name: startedChat.title }),
     ).toBeVisible();
+  },
+});
+
+/** Gone to another Project's code while a chat starts beside this one's: it doesn't open there. */
+export const LeavingWhileAChatStarts = meta.story({
+  ...appAt("/projects/loom/code?tab=file:src/app.ts&chat=new"),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const answer = Promise.withResolvers<Session>();
+    queryClient.setQueryData(sessionsQuery.queryKey, []);
+    queryClient.setMutationDefaults(orpc.session.create.mutationKey(), {
+      mutationFn: () => answer.promise,
+    });
+    const chat = await chatBeside(canvas);
+    await userEvent.type(
+      await within(chat).findByRole("textbox", { name: "Message" }),
+      "What is this for?{Enter}",
+    );
+    const code = within(canvas.getByRole("list", { name: "Projects" })).getAllByRole("link", {
+      name: "Code",
+    });
+    await userEvent.click(code.at(-1)!);
+    const crumbs = canvas.getByRole("navigation", { name: "Breadcrumb" });
+    await waitFor(() => expect(crumbs).toHaveTextContent("loom-docs/Code"));
+    await expect(await canvas.findByRole("tab", { name: "README.md" })).toBeVisible();
+    answer.resolve(startedChat);
+    await canvas.findByRole("link", { name: startedChat.title });
+    await expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull();
+    await expect(crumbs).toHaveTextContent("loom-docs/Code");
   },
 });
 

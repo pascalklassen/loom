@@ -187,7 +187,7 @@ function hangingStart(loaded: Record<string, unknown>) {
   (loaded.queryClient as QueryClient).setMutationDefaults(orpc.session.create.mutationKey(), {
     mutationFn: () => answer.promise,
   });
-  return () => answer.resolve(chats[1]!);
+  return () => answer.resolve({ ...chats[1]!, createdAt: Date.now() });
 }
 
 /** What the person types while a chat starts is the next message: it goes along to that chat. */
@@ -208,5 +208,28 @@ export const TypedWhileAChatStarts = meta.story({
       }),
     );
     await expect((await page(canvas)).getByRole("textbox", { name: "Message" })).toHaveValue("");
+  },
+});
+
+/** Gone elsewhere while a chat starts, the person stays there; the chat has its row in the tree. */
+export const LeavingWhileAChatStarts = meta.story({
+  ...appAt("/"),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const answer = hangingStart(loaded);
+    change(loaded, (all) => all.filter(({ id }) => id !== chats[1]!.id));
+    const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
+    const message = () => canvas.getByRole("textbox", { name: "Message" });
+    await page(canvas);
+    await userEvent.type(message(), "Look at this{Enter}");
+    await userEvent.type(message(), "Something else");
+    await userEvent.click(nav.getByRole("link", { name: /^Inbox/ }));
+    await canvas.findByRole("heading", { name: "Inbox", level: 1 });
+    answer();
+    await expect(await nav.findByRole("link", { name: chats[1]!.title })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+    // What was typed on Home after it is still there.
+    await userEvent.click(nav.getByRole("link", { name: "Home" }));
+    await page(canvas);
+    await expect(message()).toHaveValue("Something else");
   },
 });

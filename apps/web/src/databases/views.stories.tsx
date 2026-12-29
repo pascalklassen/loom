@@ -628,6 +628,26 @@ export const NewRowThatFits = meta.story({
   },
 });
 
+/** A chat about the Database opens beside the View that shows, and goes again. */
+export const WithAChatBeside = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await pill(canvas, "Still to do"));
+    const ask = canvas.getByRole("button", { name: "Ask Claude" });
+    const isShown = async () =>
+      expect(await pill(canvas, "Still to do")).toHaveAttribute("aria-selected", "true");
+    await waitFor(isShown);
+    await userEvent.click(ask);
+    await expect(await canvas.findByRole("complementary", { name: "Chat" })).toBeVisible();
+    await isShown();
+    await userEvent.click(ask);
+    await waitFor(() => expect(canvas.queryByRole("complementary")).not.toBeInTheDocument());
+    await isShown();
+    await userEvent.click(ask);
+    await expect(await canvas.findByRole("complementary", { name: "Chat" })).toBeVisible();
+  },
+});
+
 /** The bar goes on in a second line, and each row has its "…". */
 export const ViewsOnAPhone = meta.story({
   ...inViews(),

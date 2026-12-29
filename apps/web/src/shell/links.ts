@@ -76,7 +76,7 @@ export function pageLink({ id }: Pick<Page, "id">) {
   return { to: "/pages/$pageId", params: { pageId: id } } as const;
 }
 
-/** The same Page with its history beside it, an old Version in its place, or another View. */
+/** The same Page with its history or a chat beside it, an old Version in its place, or another View. */
 export function pagePlaceLink(page: Pick<Page, "id">, search: PageSearch) {
   return { ...pageLink(page), search } as const;
 }

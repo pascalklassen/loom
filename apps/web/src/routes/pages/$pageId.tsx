@@ -6,8 +6,8 @@ export const Route = createFileRoute("/pages/$pageId")({
   validateSearch: pageSearch,
   component: function PageRoute() {
     const { pageId } = Route.useParams();
-    const { history, view } = Route.useSearch();
+    const { history, chat, view } = Route.useSearch();
     // Each Page starts anew: its editor, its caret, what it waits to send.
-    return <OpenPage key={pageId} pageId={pageId} history={history} view={view} />;
+    return <OpenPage key={pageId} pageId={pageId} history={history} chat={chat} view={view} />;
   },
 });

@@ -1,8 +1,10 @@
 // A list to pick from at the caret, such as the kinds of block for "/" or the Pages for
 // "@". The caret stays in the text, whose keys go through the list; here it is drawn,
-// and clicked.
+// and clicked. `CaretList` floats at the caret, `FootList` stands over a phone's bar.
 
+import { Button } from "@loom/ui/components/button";
 import type { Editor } from "@tiptap/react";
+import { X } from "lucide-react";
 import {
   Fragment,
   useLayoutEffect,
@@ -12,6 +14,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { Foot } from "../shell/foot.tsx";
 import { seenOf } from "./seen-of.ts";
 
 /** Between the caret's line and the list, and at least between the list and the page's edge. */
@@ -29,23 +32,7 @@ export interface CaretOption {
   separated?: boolean;
 }
 
-export function CaretList({
-  editor,
-  frame,
-  from,
-  at,
-  id,
-  label,
-  options: shown,
-  onPoint,
-  onPick,
-  children,
-}: {
-  editor: Editor;
-  /** What it is placed in. */
-  frame: RefObject<HTMLDivElement | null>;
-  /** Where in the text what the person types for it starts. */
-  from: number;
+export interface ListToPick {
   /** The option `Enter` takes. */
   at: number;
   id: string;
@@ -53,13 +40,27 @@ export function CaretList({
   options: readonly CaretOption[];
   onPoint: (at: number) => void;
   onPick: (at: number) => void;
+}
+
+export function CaretList({
+  editor,
+  frame,
+  from,
+  children,
+  ...list
+}: ListToPick & {
+  editor: Editor;
+  /** What it is placed in. */
+  frame: RefObject<HTMLDivElement | null>;
+  /** Where in the text what the person types for it starts. */
+  from: number;
   /** What stands under the options. */
   children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const options = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ box: CSSProperties; options: CSSProperties }>();
-  const listed = shown.map((option) => option.id).join();
+  const listed = list.options.map((option) => option.id).join();
 
   useLayoutEffect(() => {
     if (!frame.current || !box.current || !options.current) return;
@@ -83,16 +84,6 @@ export function CaretList({
     });
   }, [editor, frame, from, listed]);
 
-  useLayoutEffect(() => {
-    const list = options.current;
-    const taken = list?.querySelector<HTMLElement>("[aria-selected=true]");
-    if (!list || !taken) return;
-    // Not `scrollIntoView`, which would scroll the page too, before the list has its place.
-    const { offsetTop, offsetHeight } = taken;
-    const last = offsetTop + offsetHeight - list.clientHeight;
-    list.scrollTop = Math.min(offsetTop, Math.max(last, list.scrollTop));
-  }, [at, listed, place]);
-
   return (
     <div
       ref={box}
@@ -101,34 +92,83 @@ export function CaretList({
       // Keeps the caret, and a phone's keyboard, where they are.
       onMouseDown={(event) => event.preventDefault()}
     >
-      <div
-        ref={options}
-        style={place?.options}
-        id={id}
-        role="listbox"
-        aria-label={label}
-        // It can scroll. Tab never gets here: in the text it takes an option, as Enter does.
-        tabIndex={0}
-        className="relative overflow-y-auto"
-      >
-        {shown.map(({ id: option, content, disabled, separated }, index) => (
-          <Fragment key={option}>
-            {separated && index > 0 && <div aria-hidden className="my-1 h-px bg-border" />}
-            <div
-              id={option}
-              role="option"
-              aria-selected={index === at}
-              aria-disabled={disabled || undefined}
-              className="flex min-h-row cursor-default items-center gap-2 rounded-lg px-2 aria-selected:chosen-row [&>svg]:size-4 [&>svg]:shrink-0"
-              onMouseMove={() => onPoint(index)}
-              onClick={() => onPick(index)}
-            >
-              {content}
-            </div>
-          </Fragment>
-        ))}
-      </div>
+      <Options {...list} ref={options} style={place?.options} />
       {children}
+    </div>
+  );
+}
+
+/** The same list on top of a phone's bar, which has no `Esc`: hence its Close. */
+export function FootList({ onClose, ...list }: ListToPick & { onClose: () => void }) {
+  const options = useRef<HTMLDivElement>(null);
+  return (
+    <Foot>
+      <div
+        className="order-first border-t bg-popover px-1 pb-1 text-row text-popover-foreground"
+        // Keeps the caret, and the keyboard, where they are.
+        onMouseDown={(event) => event.preventDefault()}
+      >
+        <div className="flex min-h-9 items-center pl-2">
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {list.label}
+          </span>
+          <Button variant="ghost" size="icon-sm" tabIndex={-1} aria-label="Close" onClick={onClose}>
+            <X />
+          </Button>
+        </div>
+        <Options {...list} ref={options} style={{ maxHeight: "min(11.5rem, 40svh)" }} />
+      </div>
+    </Foot>
+  );
+}
+
+function Options({
+  at,
+  id,
+  label,
+  options: shown,
+  onPoint,
+  onPick,
+  ref,
+  style,
+}: ListToPick & { ref: RefObject<HTMLDivElement | null>; style: CSSProperties | undefined }) {
+  const listed = shown.map((option) => option.id).join();
+  useLayoutEffect(() => {
+    const list = ref.current;
+    const taken = list?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (!list || !taken) return;
+    // Not `scrollIntoView`, which would scroll the page too, before the list has its place.
+    const { offsetTop, offsetHeight } = taken;
+    const last = offsetTop + offsetHeight - list.clientHeight;
+    list.scrollTop = Math.min(offsetTop, Math.max(last, list.scrollTop));
+  }, [ref, at, listed, style]);
+  return (
+    <div
+      ref={ref}
+      style={style}
+      id={id}
+      role="listbox"
+      aria-label={label}
+      // It can scroll. Tab never gets here: in the text it takes an option, as Enter does.
+      tabIndex={0}
+      className="relative overflow-y-auto"
+    >
+      {shown.map(({ id: option, content, disabled, separated }, index) => (
+        <Fragment key={option}>
+          {separated && index > 0 && <div aria-hidden className="my-1 h-px bg-border" />}
+          <div
+            id={option}
+            role="option"
+            aria-selected={index === at}
+            aria-disabled={disabled || undefined}
+            className="flex min-h-row cursor-default items-center gap-2 rounded-lg px-2 aria-selected:chosen-row [&>svg]:size-4 [&>svg]:shrink-0"
+            onMouseMove={() => onPoint(index)}
+            onClick={() => onPick(index)}
+          >
+            {content}
+          </div>
+        </Fragment>
+      ))}
     </div>
   );
 }

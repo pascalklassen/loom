@@ -7,6 +7,7 @@ import {
   directlyIn,
   insideOf,
   pageIdFrom,
+  pagesUnder,
   projectIdFrom,
   workspaceIdFrom,
   workspaceStateFacts,
@@ -22,6 +23,11 @@ import { asContent } from "./content.ts";
 export interface SightOptions {
   /** The Session whose agent asks; undefined once it is gone. */
   session: () => Session | undefined;
+  /**
+   * The Pages the person picked for one of its messages, by their ids. Nothing else
+   * widens what a Session sees: not what a message, a Page or a file says.
+   */
+  mentioned: () => readonly string[];
   /** Every Page but those in the Trash. */
   pages: () => readonly Page[];
   /** One of them, by its id. */
@@ -38,11 +44,11 @@ interface NamedPlace {
 }
 
 /**
- * Whether a Session sees a Page: those of its Project, its Workspaces' included.
- * One in no Project sees those of all, but only where nothing else is in its reach,
- * whatever else may go wrong.
+ * Whether a Session sees and may change a Page that nobody mentioned to it: those of its
+ * Project, its Workspaces' included. One in no Project has those of all, but only where
+ * nothing else is in its reach, whatever else may go wrong.
  */
-const sees = (session: Session, page: Page): boolean =>
+const isOwnOf = (session: Session, page: Page): boolean =>
   session.projectId === null ? session.toolSet === "pages" : page.projectId === session.projectId;
 
 export class Sight {
@@ -54,9 +60,29 @@ export class Sight {
 
   /** Every Page the Session sees. */
   pages(): Page[] {
+    return this.changeable();
+  }
+
+  /**
+   * Every Page the Session may change: its Project's, its Workspaces' included, or
+   * without one those of all; and each Page the person mentions with what is in it at
+   * this moment, whichever Project that is in. It sees no others so far; one it may only
+   * read, as its Source will be, belongs in `pages` alone.
+   */
+  changeable(): Page[] {
     const session = this.#has.session();
     if (!session) return [];
-    return this.#has.pages().filter((page) => sees(session, page));
+    const all = this.#has.pages();
+    // Across all Projects a Mention only says which Page is meant: it adds none.
+    if (session.projectId === null) return all.filter((page) => isOwnOf(session, page));
+    const picked = new Set(this.#has.mentioned());
+    const mentioned = new Set<string>();
+    for (const { id } of all) {
+      if (!picked.has(id)) continue;
+      mentioned.add(id);
+      for (const inside of pagesUnder(all, id)) mentioned.add(inside.id);
+    }
+    return all.filter((page) => isOwnOf(session, page) || mentioned.has(page.id));
   }
 
   /**
@@ -76,17 +102,26 @@ export class Sight {
 
   /** The Page at an address, if the Session sees it. One it doesn't is refused as one that isn't there. */
   page(address: string): Page {
+    return this.#named(address, () => this.pages());
+  }
+
+  /** One it sees and may change without a Mention: known without the list of them all. */
+  #isOwn(page: Page): boolean {
+    const session = this.#has.session();
+    return session !== undefined && isOwnOf(session, page);
+  }
+
+  #named(address: string, among: () => readonly Page[]): Page {
     const id = pageIdFrom(address);
     if (id === null) {
       throw new ToolRefusal(
         "That isn't a Page's address, which looks like /pages/<id>. Look for the Page with find.",
       );
     }
-    const session = this.#has.session();
     const page = this.#has.pageById(id);
-    if (!page || !session || !sees(session, page)) {
+    if (!page || !(this.#isOwn(page) || among().some((each) => each.id === id))) {
       const why =
-        session?.projectId === null
+        this.#has.session()?.projectId === null
           ? "It may be deleted."
           : "It may be in another Project, or deleted.";
       throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${why}`);
@@ -94,9 +129,24 @@ export class Sight {
     return page;
   }
 
-  /** The same for a Page the Session wants to change. It may change all it sees so far. */
+  /** The same for a Page the Session wants to change, or to put something into. */
   pageToChange(address: string): Page {
-    return this.page(address);
+    return this.#named(address, () => this.changeable());
+  }
+
+  /**
+   * The same for a Page the Session wants to put another beside. That changes what
+   * holds them both, which the right to a mentioned Page doesn't reach.
+   */
+  pageToStandBeside(address: string): Page {
+    const page = this.pageToChange(address);
+    const isWithin = this.#isOwn(page) || this.changeable().some(({ id }) => id === page.parentId);
+    if (!isWithin) {
+      throw new ToolRefusal(
+        "This chat may change that Page and what is in it, but put nothing beside it. Put it inside that Page, or elsewhere.",
+      );
+    }
+    return page;
   }
 
   /**
@@ -122,7 +172,7 @@ export class Sight {
       return insideOf(this.pageToChange(where));
     }
 
-    const named = this.#named(projectId);
+    const named = this.#placesNamed(projectId);
     const id = workspaceIdFrom(where ?? "") ?? projectIdFrom(where ?? "");
     const meant = named.filter((each) =>
       id === null ? each.name.trim().toLowerCase() === word : each.id === id,
@@ -143,7 +193,7 @@ export class Sight {
   }
 
   /** The places that go by a name: a Project's open Workspaces, or without one every Project and all of theirs. */
-  #named(projectId: string | null): NamedPlace[] {
+  #placesNamed(projectId: string | null): NamedPlace[] {
     const projects =
       projectId === null
         ? this.#has.projects().map(({ id, name }): NamedPlace => ({

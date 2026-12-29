@@ -233,8 +233,10 @@ export const SearchInCode = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: /^Line 150/ }));
     await canvas.findByRole("tab", { name: "steps.ts", selected: true }, slow);
     await shownLine(longFile, 150);
-    // Away and back: the tab that is open goes to the line again.
+    // Away and back: the tab that is open goes to the line again. A pressed tab comes to
+    // the front in the next frame, and on a busy machine that is after the next press.
     await userEvent.click(canvas.getByRole("tab", { name: "package.json" }));
+    await canvas.findByRole("tab", { name: "package.json", selected: true }, slow);
     await userEvent.click(canvas.getByRole("button", { name: /^Line 150/ }));
     await canvas.findByRole("tab", { name: "steps.ts", selected: true }, slow);
     await shownLine(longFile, 150);

@@ -24,14 +24,17 @@ import {
   MoveUp,
   Plus,
   Ruler,
+  Sparkles,
   Trash2,
   Type,
+  type LucideIcon,
 } from "lucide-react";
 import { use, type ReactNode } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
+import { useAskAbout } from "./ask-claude.tsx";
 import { act, grip, grippedIn } from "./block-editing.ts";
 import { turnsInto } from "./block-kinds.ts";
 import { canMove, duplicate, hasLines, held, kindsIn, moveBy, remove, turnInto } from "./blocks.ts";
@@ -39,6 +42,7 @@ import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
 
 export function BlockMenuItems({ editor }: { editor: Editor }) {
   const { state, view } = editor;
+  const askAbout = useAskAbout(editor);
   const blocks = held(state, grippedIn(state)?.at);
   if (!blocks) return null;
   const platform = detectPlatform();
@@ -97,6 +101,12 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
         withheld={canMove(state.doc, blocks, 1) ? null : "It's at the bottom."}
         run={() => act(view, (tr, each) => moveBy(tr, each, 1))}
       />
+      {askAbout && (
+        <DropdownMenuItem onSelect={() => askAbout(blocks)}>
+          <Sparkles />
+          Ask Claude
+        </DropdownMenuItem>
+      )}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => act(view, remove)}>
         <Trash2 />
@@ -106,11 +116,11 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
   );
 }
 
-const tableItems: { change: TableChange; name: string; sign: ReactNode }[] = [
-  { change: "add-row", name: "Add a row below", sign: <Plus /> },
-  { change: "add-column", name: "Add a column after", sign: <Plus /> },
-  { change: "remove-row", name: "Remove this row", sign: <Minus /> },
-  { change: "remove-column", name: "Remove this column", sign: <Minus /> },
+export const tableItems: { change: TableChange; name: string; sign: LucideIcon }[] = [
+  { change: "add-row", name: "Add a row below", sign: Plus },
+  { change: "add-column", name: "Add a column after", sign: Plus },
+  { change: "remove-row", name: "Remove this row", sign: Minus },
+  { change: "remove-column", name: "Remove this column", sign: Minus },
 ];
 
 /** They are about the cell the caret is in, which is marked while the menu is open. */
@@ -118,13 +128,13 @@ function TableItems({ editor: { state, view }, table }: { editor: Editor; table:
   const cell = cellIn(state, table);
   return (
     <>
-      {tableItems.map(({ change, name, sign }) => (
+      {tableItems.map(({ change, name, sign: Sign }) => (
         <DropdownMenuItem
           key={change}
           disabled={cell === null}
           onSelect={() => act(view, (tr) => changeTable(tr, table, cell!, change))}
         >
-          {sign}
+          <Sign />
           {cell === null ? <Withheld why="Click into a cell first.">{name}</Withheld> : name}
         </DropdownMenuItem>
       ))}
@@ -133,7 +143,11 @@ function TableItems({ editor: { state, view }, table }: { editor: Editor; table:
   );
 }
 
-const widthNames: Record<PictureWidth, string> = { small: "Small", medium: "Medium", full: "Full" };
+export const widthNames: Record<PictureWidth, string> = {
+  small: "Small",
+  medium: "Medium",
+  full: "Full",
+};
 
 /** What can be done to a picture or a file by itself. */
 function AttachmentItems({

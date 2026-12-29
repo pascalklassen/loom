@@ -11,7 +11,7 @@
 // for one that was fixed.
 
 import { afterEach, expect } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, page } from "vitest/browser";
 import { settled } from "./settled.ts";
 import baseline from "./touch-targets.baseline.json";
 import { onTouchScreen } from "./touch.ts";
@@ -26,6 +26,7 @@ declare module "vitest/browser" {
 }
 
 globalThis.loomSetTouch = (on) => commands.setTouch(on);
+globalThis.loomSetSize = ({ width, height }) => page.viewport(width, height);
 
 const thumb = 44;
 const controls = [

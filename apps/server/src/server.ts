@@ -37,6 +37,7 @@ import { Devices } from "./devices/devices.ts";
 import { Doctor } from "./doctor/doctor.ts";
 import { CheckoutFiles } from "./files/checkout-files.ts";
 import { serveImage } from "./files/image-route.ts";
+import { LinkedFiles } from "./files/linked-files.ts";
 import { Uploads } from "./files/uploads.ts";
 import { openFront } from "./front.ts";
 import { Layouts } from "./layouts/layouts.ts";
@@ -353,6 +354,7 @@ async function startLoom(
         projects: () => projects.list(),
         workspaces: () => workspaces.list(),
         sessions: () => sessions.list(),
+        fileNow: (link) => linkedFiles.now(link),
         pages,
         databases,
         search,
@@ -365,6 +367,8 @@ async function startLoom(
     now,
   });
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });
+  const files = new CheckoutFiles({ projects, workspaces });
+  const linkedFiles = new LinkedFiles({ files, workspaces });
   const sources = new CreateFromSearch({
     projects,
     branchPrefix: prefixFor,
@@ -403,7 +407,6 @@ async function startLoom(
     tidiedOn = day;
     await attachments.tidy();
   };
-  const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
@@ -443,6 +446,7 @@ async function startLoom(
     trash,
     undo,
     files,
+    linkedFiles,
     uploads,
     doctor,
     attachments,
@@ -514,6 +518,7 @@ async function startLoom(
       stopPruning();
       search.stop();
       attachments.stop();
+      linkedFiles.stop();
       notifier.close();
       presence.close();
       ticker.close();

@@ -5,6 +5,8 @@
 import {
   linkAddressOf,
   type Day,
+  type FileNow,
+  type FileNowInput,
   type Project,
   type Session,
   type Workspace,
@@ -32,6 +34,7 @@ export interface LoomToolsOptions {
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
   sessions: () => readonly Session[];
+  fileNow: (link: FileNowInput) => Promise<FileNow>;
   pages: Pages;
   databases: Databases;
   search: Search;
@@ -57,7 +60,7 @@ const instructions = `Loom is the app the person talks to you in. They keep Page
 const linkWords = ({ id, projectId, toolSet }: Session): string => `
 - A link in a Page may also lead to a Workspace or a chat of this Project, [its name](/workspaces/<id>) and [its name](/chats/<id>); this chat is at /chats/${id}. It always shows the name as it is now. Of a chat, and of a Workspace of another Project, you get only the name.${
   toolSet === "everything"
-    ? ` To a file of this Project it is [its path](/projects/${projectId}/files/<path>), with #L40-L52 at the end for lines, and means the file as it is today: read it in your own copy of the code. Of a file of another Project you get only the path.`
+    ? ` To a file of this Project it is [its path](/projects/${projectId}/files/<path>), with #L40-L52 at the end for lines, and means the file as it is today: read it in your own copy of the code. Once it was moved, the words of the link have its path and lines of today, whatever its address says. Of a file of another Project you get only the path.`
     : " Of a file you get only the path."
 }`;
 
@@ -81,6 +84,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       projects: options.projects,
       workspaces: options.workspaces,
       sessions: options.sessions,
+      fileNow: options.fileNow,
     }),
     known: options.known.of(sessionId),
     today: options.today,

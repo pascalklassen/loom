@@ -29,6 +29,9 @@ export const linkedLines = z
   .refine(({ from, to }) => from <= to, { error: "Lines go from the first to the last" });
 export type LinkedLines = z.infer<typeof linkedLines>;
 
+/** As many letters of what lines say are kept with a link: enough to find them by. */
+export const mostWordsOfLines = 10_000;
+
 export type LinkedFile = {
   kind: "file";
   projectId: string;

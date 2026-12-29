@@ -3,11 +3,13 @@
 // (https://github.com/pascalklassen/loom/issues/48, docs/adr/0007-agents-see-one-project.md).
 // A link to a Page is in find-and-read-wire.test.ts and write-wire.test.ts.
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { linkAddressOf, type LinkTarget, type Page, type Workspace } from "@loom/contract";
+import { fileLinksIn, readPage } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { runGit } from "../git/git-runner.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
@@ -35,6 +37,21 @@ async function project(name: string): Promise<string> {
   const path = await makeRepo(name.toLowerCase());
   folders.push(dirname(path));
   return (await loom.client.project.add({ path, name })).id;
+}
+
+/** One whose `pots.txt` says "line 1" to "line 9", and its folder. */
+async function projectWithLines(name: string): Promise<[projectId: string, path: string]> {
+  const path = await makeRepo(name.toLowerCase());
+  folders.push(dirname(path));
+  const lines = Array.from({ length: 9 }, (_, index) => `line ${index + 1}\n`);
+  writeFileSync(join(path, "pots.txt"), lines.join(""));
+  await commitAll(path);
+  return [(await loom.client.project.add({ path, name })).id, path];
+}
+async function commitAll(path: string): Promise<void> {
+  const who = ["-c", "user.name=Loom Test", "-c", "user.email=test@loom.invalid"];
+  await runGit(["add", "-A"], { cwd: path, kind: "write" });
+  await runGit([...who, "commit", "-m", "Work"], { cwd: path, kind: "write" });
 }
 
 const file = (projectId: string, path: string, lines?: [number, number]): LinkTarget => ({
@@ -90,6 +107,60 @@ describe("from a link Claude gets", () => {
         `See [src/wheel.ts:40–52](/projects/${projectId}/files/src/wheel.ts#L40-L52).`,
       );
     }
+  });
+
+  test("of a file in its own Project that has moved the path and the lines of today", async () => {
+    const [projectId, path] = await projectWithLines("Kiln");
+    const link = linkOf(file(projectId, "pots.txt", [2, 3]));
+    link.attrs = { ...link.attrs, words: "line 2\nline 3" };
+    const page = await writtenPage(loom, { projectId }, "Plan", [lineOf(styled("See "), link)]);
+    // A Workspace from before has its own copy as it was.
+    const work = await loom.client.workspace.create({ projectId, name: "Glaze", text: "hello" });
+    const inWorkspace = await AgentChat.inWorkspace(loom, work.id);
+    const inProject = await AgentChat.start(loom, projectId);
+    writeFileSync(join(path, "pots.txt"), `new\n${readFileSync(join(path, "pots.txt"), "utf8")}`);
+    renameSync(join(path, "pots.txt"), join(path, "jars.txt"));
+    await commitAll(path);
+    const address = `/projects/${projectId}/files/pots.txt#L2-L3`;
+    expect(await gets(inProject, page)).toContain(`See [jars.txt:3–4](${address})`);
+    expect(await gets(inWorkspace, page)).toContain(`See [pots.txt:2–3](${address})`);
+    // Its address is still what the link goes by, in a change as well.
+    const edited = await inProject.calls("edit", {
+      edits: [{ page: page.id, passages: [{ old: `[jars.txt:3–4](${address})`, new: `it` }] }],
+    });
+    expect(edited.isError).toBe(false);
+    expect(await gets(inProject, page)).toContain("See it");
+  });
+
+  test("of a file elsewhere that has moved, or in a chat that opens none, the path as it was linked", async () => {
+    const [mine, theirs] = [
+      (await loom.client.project.add({ name: "Yarn" })).id,
+      await projectWithLines("Loomery"),
+    ];
+    const withoutFiles = await AgentChat.start(loom, mine);
+    const path = await makeRepo("yarn");
+    folders.push(dirname(path));
+    writeFileSync(join(path, "wool.txt"), "Wool\n".repeat(9));
+    await commitAll(path);
+    await loom.client.project.addRepository({ id: mine, path });
+    renameSync(join(path, "wool.txt"), join(path, "hidden-mine.txt"));
+    await commitAll(path);
+    renameSync(join(theirs[1], "pots.txt"), join(theirs[1], "hidden-theirs.txt"));
+    await commitAll(theirs[1]);
+    const page = await writtenPage(loom, { projectId: mine }, "Plan", [
+      lineOf(
+        styled("See "),
+        linkOf(file(mine, "wool.txt")),
+        linkOf(file(theirs[0], "pots.txt", [2, 3])),
+      ),
+    ]);
+    const all = await gets(withoutFiles, page);
+    expect(all).toContain("[wool.txt](");
+    expect(all).toContain("[pots.txt:2–3 in Loomery](");
+    expect(all).not.toMatch(/hidden/i);
+    const withFiles = await gets(await AgentChat.start(loom, mine), page);
+    expect(withFiles).toContain("[hidden-mine.txt](");
+    expect(withFiles).toContain("[pots.txt:2–3 in Loomery](");
   });
 
   test("of a file in another Project the path and that Project's name", async () => {
@@ -254,6 +325,48 @@ test("Claude writes a link to a Workspace, a chat and a file of its own Project"
   expect((await chat.calls("read", { page: page.id })).text).toContain(
     `Not that[hello](/chats/${chat.id})[src/pit.ts]`,
   );
+});
+
+/** What the links to files in a Page keep of what their lines said. */
+async function wordsKept(pageId: string): Promise<(string | null)[]> {
+  for await (const { data } of await loom.client.page.subscribe({ pageId })) {
+    if ("doc" in data) return fileLinksIn(readPage(data.doc)).map(({ words }) => words);
+  }
+  throw new Error("The stream ended");
+}
+
+test("a link Claude writes to lines remembers what they say, and it is never told", async () => {
+  const [projectId, path] = await projectWithLines("Orchard");
+  const chat = await AgentChat.start(loom, projectId);
+  const link = (lines: string) => `[it](/projects/${projectId}/files/pots.txt${lines})`;
+  const { pages: made } = await chat.calls("create", {
+    pages: [{ title: "Notes", text: `See ${link("#L4-L5")} and ${link("")}\n\nMore` }],
+  });
+  const pageId = made![0]!.id;
+  expect(await wordsKept(pageId)).toEqual(["line 4\nline 5", null]);
+
+  // They move on, and it writes one more.
+  writeFileSync(join(path, "pots.txt"), `new\n${readFileSync(join(path, "pots.txt"), "utf8")}`);
+  const read = await chat.calls("read", { page: pageId });
+  expect(read.text).toContain(`[pots.txt:5–6](/projects/${projectId}/files/pots.txt#L4-L5)`);
+  const edit = (old: string, words: string) =>
+    chat.calls("edit", { edits: [{ page: pageId, passages: [{ old, new: words }] }] });
+  expect((await edit("More", `More in ${link("#L1")}`)).isError).toBe(false);
+  expect(await wordsKept(pageId)).toEqual(["line 4\nline 5", null, "new"]);
+  // The passage with the first written anew: that link is the one it was.
+  const [first] = /See .*#L4-L5\)/.exec(read.text)!;
+  expect((await edit(first, `Look at ${link("#L4-L5")}`)).isError).toBe(false);
+  expect(await wordsKept(pageId)).toEqual(["line 4\nline 5", null, "new"]);
+  expect((await chat.calls("read", { page: pageId })).text).toContain("Look at [pots.txt:5–6](");
+
+  // It goes with the rest of what the turn did.
+  const input = { edits: [{ page: pageId, passages: [{ new: link("#L3") }] }] };
+  const events = await chat.say(`loom edit ${JSON.stringify(input)}`);
+  expect(await wordsKept(pageId)).toHaveLength(4);
+  const turn = events.find((event) => event.type === "turn-started")!.turn!;
+  const undone = await loom.client.session.undoTurn({ sessionId: chat.id, turn, again: false });
+  expect(undone.pages).toMatchObject([{ left: [] }]);
+  expect(await wordsKept(pageId)).toEqual(["line 4\nline 5", null, "new"]);
 });
 
 /** A refusal as it reads whatever the link was. */

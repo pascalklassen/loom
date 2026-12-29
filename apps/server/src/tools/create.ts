@@ -7,6 +7,7 @@ import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { iconIn } from "./icon.ts";
 import type { KnownPage } from "./known-pages.ts";
+import { rememberLines } from "./lines-said.ts";
 import { knownValues, setupAround, setupGiven, valuesForChat, valuesGiven } from "./row-values.ts";
 import {
   answered,
@@ -23,7 +24,7 @@ export function createTool(tools: SessionTools): AgentTool {
   return loomTool("create", {
     description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. A picture or a file of a Page is a line of its own: copy it as read gave it; “small”, “medium” or “full” in a picture's is how wide it stands. With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
-    run: ({ pages: asked }) => {
+    run: async ({ pages: asked }) => {
       const { all, done } = inOneGo(tools, (pages) => {
         const made = asked
           .map((each, index) => ({ ...each, about: `Page ${index + 1} of these` }))
@@ -86,6 +87,7 @@ export function createTool(tools: SessionTools): AgentTool {
       });
       for (const { page, knows } of done) known.set(page.id, knows);
       wroteOn(done.map(({ page }) => page.id));
+      await rememberLines(tools, new Map(done.map(({ page }) => [page.id, null])));
       return answered(
         "Made. You know what they say, so you can change them right away.",
         done,

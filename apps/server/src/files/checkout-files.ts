@@ -48,7 +48,7 @@ export class CheckoutFiles {
   }
 
   async tree(checkout: CheckoutRef): Promise<FileTree> {
-    const root = this.#root(checkout);
+    const root = this.root(checkout);
     const [listed, deleted] = await Promise.all([
       git(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]),
       git(root, ["ls-files", "--deleted", "-z"]),
@@ -58,8 +58,14 @@ export class CheckoutFiles {
     return { paths: [...paths].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)) };
   }
 
+  /** Whether there is a file at the path. Refuses one that leaves the checkout. */
+  async has(checkout: CheckoutRef, path: string): Promise<boolean> {
+    const file = await insideCheckout(this.root(checkout), path);
+    return file !== null && (await stat(file)).isFile();
+  }
+
   async read(checkout: CheckoutRef, path: string): Promise<FileContent> {
-    const root = this.#root(checkout);
+    const root = this.root(checkout);
     const file = await insideCheckout(root, path);
     if (file === null) return { path, content: null, unshown: "deleted", hash: null };
     const info = await stat(file);
@@ -77,7 +83,7 @@ export class CheckoutFiles {
 
   /** The lines that hold a text, in the files `tree` lists. Aborting `signal` stops the search. */
   async search(input: CodeSearchInput, signal?: AbortSignal): Promise<FoundInCode> {
-    return searchCode(this.#root(input.checkout), input, signal);
+    return searchCode(this.root(input.checkout), input, signal);
   }
 
   /**
@@ -91,7 +97,7 @@ export class CheckoutFiles {
     base: string | null,
   ): Promise<FileSaved> {
     if ("projectId" in checkout) {
-      this.#root(checkout);
+      this.root(checkout);
       throw new WorkspaceError(
         "conflict",
         "A Project's main checkout is read-only. Edit its files in a workspace.",
@@ -136,7 +142,7 @@ export class CheckoutFiles {
         if (!mediaType) {
           throw new WorkspaceError("invalid", `${image.path} isn't an image the agent can take.`);
         }
-        const file = await insideCheckout(this.#root(checkout), image.path);
+        const file = await insideCheckout(this.root(checkout), image.path);
         const info = file === null ? null : await stat(file);
         if (file === null || !info?.isFile()) throw notFound(image.path);
         if (info.size > maxImageBytes) {
@@ -152,14 +158,14 @@ export class CheckoutFiles {
    * followed. NOT_FOUND when nothing is there.
    */
   async imageBytes(checkout: CheckoutRef, path: string): Promise<Buffer> {
-    const file = await insideCheckout(this.#root(checkout), path);
+    const file = await insideCheckout(this.root(checkout), path);
     const info = file === null ? null : await stat(file);
     if (file === null || !info?.isFile()) throw notFound(path);
     return readFile(file);
   }
 
   /** The checkout's folder; a Workspace's only while the lifecycle lets its files be read. */
-  #root(checkout: CheckoutRef): string {
+  root(checkout: CheckoutRef): string {
     if ("workspaceId" in checkout) return this.#workspaces.worktreePath(checkout.workspaceId);
     return this.#projects.withRepository(checkout.projectId).path;
   }

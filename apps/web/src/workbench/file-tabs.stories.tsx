@@ -436,6 +436,36 @@ export const EditingAPreview = meta.story({
   },
 });
 
+/**
+ * Typed here in the moment before this window heard of a draft from another
+ * one: the other's text stays, and a toast says so.
+ */
+export const EditedInAnotherWindow = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
+  beforeEach: withDraftOfApp(sampleHash),
+  play: async ({ canvas, canvasElement }) => {
+    await editorText(canvasElement, "loom, edited");
+    const theirs = 'export const app = "loom, from the other window";\n';
+    // The other window's write, as this one finds it before the browser tells it.
+    localStorage.setItem(
+      "loom.drafts",
+      localStorage
+        .getItem("loom.drafts")!
+        .replace(JSON.stringify(draftText), JSON.stringify(theirs)),
+    );
+    const editor = await editorOf("/src/app.ts");
+    editor.focus();
+    editor.trigger("keyboard", "type", { text: "x" });
+    await expect(
+      await canvas.findByText("src/app.ts was edited in another window"),
+    ).toBeInTheDocument();
+    await editorText(canvasElement, "from the other window");
+    await expect(useDrafts.getState().drafts[draftKey(busy.id, "src/app.ts")]?.content).toBe(
+      theirs,
+    );
+  },
+});
+
 /** The file changed on disk under the draft: the bar offers Keep mine, Take theirs and Compare. */
 export const ChangedOnDisk = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),

@@ -3,7 +3,11 @@
 // hash of the file it started from; saving sends it, and the server refuses
 // when the file on disk is another one now. A Project's main checkout is
 // read-only, so it has no drafts.
+//
+// Every window of the browser shares them: each takes the others' in as they are
+// written, and once more before it writes itself, so it writes over none.
 
+import { toast } from "@loom/ui/components/sonner";
 import { z } from "zod";
 import { workspaceFileKey } from "./file-keys.ts";
 import { create } from "zustand";
@@ -21,7 +25,8 @@ interface DraftsState {
   drafts: Record<string, Draft>;
   /**
    * Records the edited text. A new draft starts from `base`; an existing one
-   * keeps its own, so an edit never hides a change on disk.
+   * keeps its own, so an edit never hides a change on disk. Where another window
+   * edited the file since this one last heard, its text stays, and the person is told.
    */
   edit(key: string, content: string, base: string | null): void;
   /** The draft now starts from another file: the one on disk, which it will overwrite. */
@@ -34,31 +39,64 @@ interface DraftsState {
 const draft = z.object({ content: z.string(), base: z.string().nullable() });
 const stored = z.object({ drafts: z.record(z.string(), draft) });
 
+const storageName = "loom.drafts";
+/** What the storage held as this window last read or wrote it. */
+let lastSeen: string | null = null;
+
+/** Takes in what other windows wrote since. */
+function takeIn(): void {
+  if (localStorage.getItem(storageName) !== lastSeen) void useDrafts.persist.rehydrate();
+}
+
 export const useDrafts = create<DraftsState>()(
   persist(
-    (set) => ({
-      drafts: {},
-      edit: (key, content, base) =>
-        set((state) => ({
-          drafts: { ...state.drafts, [key]: { content, base: state.drafts[key]?.base ?? base } },
-        })),
-      rebase: (key, base) =>
-        set((state) => {
-          const current = state.drafts[key];
-          return current ? { drafts: { ...state.drafts, [key]: { ...current, base } } } : state;
-        }),
-      saved: (key, content, hash) =>
-        set((state) => {
-          const current = state.drafts[key];
-          if (!current) return state;
-          if (current.content === content) return { drafts: without(state.drafts, key) };
-          return { drafts: { ...state.drafts, [key]: { ...current, base: hash } } };
-        }),
-      drop: (key) => set((state) => ({ drafts: without(state.drafts, key) })),
-    }),
+    (set, get) => {
+      const change = (next: (drafts: Record<string, Draft>) => Record<string, Draft>) => {
+        takeIn();
+        set((state) => ({ drafts: next(state.drafts) }));
+      };
+      return {
+        drafts: {},
+        edit: (key, content, base) => {
+          const known = get().drafts[key];
+          takeIn();
+          const now = get().drafts[key];
+          if (now && now.content !== known?.content && now.content !== content) {
+            toast.warning(`${key.slice(key.indexOf("/") + 1)} was edited in another window`, {
+              description: "What you just typed here was left out.",
+            });
+            return;
+          }
+          // One saved or dropped elsewhere meanwhile goes on from the file it started from.
+          change((drafts) => ({
+            ...drafts,
+            [key]: { content, base: (now ?? known)?.base ?? base },
+          }));
+        },
+        rebase: (key, base) =>
+          change((drafts) =>
+            drafts[key] ? { ...drafts, [key]: { ...drafts[key], base } } : drafts,
+          ),
+        saved: (key, content, hash) =>
+          change((drafts) => {
+            const current = drafts[key];
+            if (!current) return drafts;
+            if (current.content === content) return without(drafts, key);
+            return { ...drafts, [key]: { ...current, base: hash } };
+          }),
+        drop: (key) => change((drafts) => without(drafts, key)),
+      };
+    },
     {
-      name: "loom.drafts",
-      storage: createJSONStorage(() => localStorage),
+      name: storageName,
+      storage: createJSONStorage(() => ({
+        getItem: (name) => (lastSeen = localStorage.getItem(name)),
+        setItem: (name, value) => {
+          localStorage.setItem(name, value);
+          lastSeen = value;
+        },
+        removeItem: (name) => localStorage.removeItem(name),
+      })),
       partialize: (state) => ({ drafts: state.drafts }),
       // What another build or a hand left in storage is checked, not trusted.
       merge: (persisted, current) => {
@@ -68,6 +106,10 @@ export const useDrafts = create<DraftsState>()(
     },
   ),
 );
+
+window.addEventListener("storage", ({ key }) => {
+  if (key === storageName) takeIn();
+});
 
 /** A draft's key: its Workspace and its path in the Worktree. */
 export const draftKey = workspaceFileKey;

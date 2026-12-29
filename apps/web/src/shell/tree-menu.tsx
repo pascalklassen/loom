@@ -29,6 +29,8 @@ export interface TreeMenuItem {
   withheld?: string | null;
   /** The shortcut that does the same. */
   keys?: string | null;
+  /** It is what counts now, and has a tick. */
+  picked?: boolean;
   destructive?: boolean;
   /** Starts a new section of the menu: a line sets it apart from what is over it, if anything is. */
   separated?: boolean;
@@ -47,6 +49,8 @@ export interface MenuOfChoices {
   separated?: boolean;
 }
 
+const now = <Check aria-label="Now" className="ml-auto" />;
+
 function Label({ item }: { item: TreeMenuItem }) {
   return (
     <>
@@ -56,6 +60,7 @@ function Label({ item }: { item: TreeMenuItem }) {
           <Kbd>{item.keys}</Kbd>
         </span>
       )}
+      {item.picked && now}
     </>
   );
 }
@@ -133,6 +138,6 @@ export const MenuChoices = ({ choices }: { choices: readonly MenuChoice[] }) =>
   choices.map(({ label, picked, run }) => (
     <DropdownMenuItem key={label} onSelect={run}>
       {label}
-      {picked && <Check aria-label="Now" className="ml-auto" />}
+      {picked && now}
     </DropdownMenuItem>
   ));

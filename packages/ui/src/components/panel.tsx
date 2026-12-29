@@ -130,7 +130,10 @@ function OpenPanel({
               <ArrowLeft />
             </Button>
           )}
-          <span className="min-w-0 flex-1 truncate pl-1">{title}</span>
+          {/* It starts where what is under it does. */}
+          <span className={cn("min-w-0 flex-1 truncate pl-1", kind === "lines" && "pl-2")}>
+            {title}
+          </span>
           <Button variant="ghost" size="icon-sm" aria-label={`Close ${title}`} onClick={leave}>
             <X />
           </Button>

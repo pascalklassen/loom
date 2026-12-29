@@ -456,7 +456,7 @@ export const HeldByItsGrip = meta.story({
 /** A tap where there is nothing to open or change leaves the caret where it was, and marks nothing. */
 export const TappedBesideItsRows = meta.story({
   ...planning(around(aTable)),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, loaded, userEvent }) => {
     await table(canvas);
     await caretAtEnd(canvas, after);
     const [block] = await blocks(canvas);
@@ -469,7 +469,27 @@ export const TappedBesideItsRows = meta.story({
       await userEvent.click(document.elementFromPoint(x, y)!);
     }
     await expect(block!.matches(".ProseMirror-selectednode, [data-marked]")).toBe(false);
-    await expect((await textOf(canvas)).querySelector("[data-marked]")).toBeNull();
+    const text = await textOf(canvas);
+    await expect(text.querySelector("[data-marked]")).toBeNull();
+    // Whoever was writing writes on, also after a press on a row that can be dragged.
+    await expect(text).toHaveFocus();
+    await userEvent.keyboard(" Or April.");
+    await becomes(loaded, before, aView, `${after} Or April.`);
+  },
+});
+
+/** Selected words go across it: all of it is taken, as the line around it says. */
+export const WordsSelectedAcrossIt = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas }) => {
+    await table(canvas);
+    const text = await textOf(canvas);
+    text.focus();
+    const [first, last] = [text.firstElementChild!, text.lastElementChild!];
+    document.getSelection()!.setBaseAndExtent(first.firstChild!, 8, last.firstChild!, 8);
+    const [block] = await blocks(canvas);
+    await waitFor(() => expect(block).toHaveAttribute("data-marked"));
+    await expect(document.getSelection()!.toString()).not.toContain(garden.title);
   },
 });
 
@@ -589,7 +609,7 @@ const day = (at: number) => new Date(2026, 11, at, 9);
 const history = {
   ...planning(around(aTable), {
     more: (queryClient, loaded) => {
-      const old = around(viewOf({ shown: [state.id, jobs.due.id], filters: [isDone] }));
+      const old = around(viewOf({ shown: [state.id, size.id, jobs.due.id], filters: [isDone] }));
       const with2 = docOf(
         viewOf({ shown: [state.id], filters: [isDone] }),
         ...around(aTable).content!,
@@ -615,6 +635,20 @@ async function openVersion(
   await userEvent.click(within(within(beside).getByRole("region", { name })).getByRole("button"));
   return canvas.findByRole("region", { name: "An old Version" });
 }
+
+/** Where there is room it is a table, in which what was picked is there to be read. */
+export const InAnOldVersionThatIsWide = meta.story({
+  ...history,
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    const then = await version.findByRole("table");
+    await expect(within(then).getAllByText("Done")).toHaveLength(2);
+    await expect(within(then).getByText("Given up")).toBeVisible();
+    await expect(within(then).queryByRole("button")).toBeNull();
+  },
+});
 
 /** The View as it was set then, with the rows there are today, and nothing in it to change. */
 export const InAnOldVersion = meta.story({

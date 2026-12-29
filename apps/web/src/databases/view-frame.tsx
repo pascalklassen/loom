@@ -344,7 +344,12 @@ export function ViewFrame({
           </Button>
         )}
         {!isBoard && (
-          <ShowMore of={view.id} hidden={listed.slice(most).map(({ id }) => id)} atOnce={atOnce} />
+          <ShowMore
+            of={view.id}
+            hidden={listed.slice(most).map(({ id }) => id)}
+            atOnce={atOnce}
+            inLine={narrow}
+          />
         )}
       </div>
     </div>

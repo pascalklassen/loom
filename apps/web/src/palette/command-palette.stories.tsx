@@ -7,7 +7,8 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { garden, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { beansGone, everything } from "../../.storybook/trash-data.ts";
-import { sampleLongChat, sampleSessions } from "../chats/chat-samples.ts";
+import { allProjectsChats, sampleLongChat, sampleSessions } from "../chats/chat-samples.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -296,19 +297,77 @@ export const OnlyInTheTrash = meta.story({
     await userEvent.keyboard("greenhouse");
     await expect(await lines(box)).toEqual([
       "New Page “greenhouse”loom-reimagined",
+      "Ask Claude “greenhouse”All Projects",
       "1 in the Trash",
     ]);
   },
 });
 
-/** Nothing of that name: a Page can be made with it, in the Project the person is in. */
+/** Nothing of that name: a Page can be made with it, in the Project the person is in, or Claude asked. */
 export const NothingFound = meta.story({
   ...appAt("/projects/docs"),
   play: async () => {
     const box = await openSearch();
     await userEvent.keyboard("Winter reading");
-    await expect(await lines(box)).toEqual(["New Page “Winter reading”loom-docs"]);
+    await expect(await lines(box)).toEqual([
+      "New Page “Winter reading”loom-docs",
+      "Ask Claude “Winter reading”All Projects",
+    ]);
     await expect(box.getByRole("status")).toHaveTextContent("Nothing found for “Winter reading”.");
+  },
+});
+
+/** Claude is asked from Home's message box, across all Projects; what was being written there stays. */
+export const AskingClaudeInstead = meta.story({
+  ...appAt("/projects/docs"),
+  beforeEach: () => {
+    useComposerStore.setState({ words: { home: "Something else" }, projects: { home: "docs" } });
+    return () => useComposerStore.setState({ words: {}, projects: {}, focusAsked: null });
+  },
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("Winter reading");
+    await lines(box);
+    await userEvent.click(box.getByRole("option", { name: /^Ask Claude/ }));
+    const message = await canvas.findByRole("textbox", { name: "Message" });
+    await expect(message).toHaveValue("Something else\nWinter reading");
+    await waitFor(() => expect(message).toHaveFocus());
+    await expect(canvas.getByRole("button", { name: "Project: All Projects" })).toBeVisible();
+  },
+});
+
+/** The same from Home itself, where the message box shows already. */
+export const AskingClaudeOnHome = meta.story({
+  ...appAt("/"),
+  beforeEach: () => () => useComposerStore.setState({ words: {}, projects: {}, focusAsked: null }),
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("Winter reading");
+    await lines(box);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    const message = await canvas.findByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(message).toHaveFocus());
+    await expect(message).toHaveValue("Winter reading");
+  },
+});
+
+/** A chat across all Projects is found like any other. */
+export const AChatAcrossAllProjects = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: ({ loaded }) => {
+    (loaded.queryClient as QueryClient).setQueryData(sessionsQuery.queryKey, (sessions) => [
+      ...(sessions ?? []),
+      allProjectsChats.west.session,
+    ]);
+  },
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("land west");
+    await expect(await lines(box)).toEqual(["The boats land in the westAll Projects"]);
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+      "All Projects/The boats land in the west",
+    );
   },
 });
 

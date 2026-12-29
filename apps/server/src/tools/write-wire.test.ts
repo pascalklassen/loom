@@ -176,7 +176,7 @@ test("what Claude adds at the end stays apart from what the person types in the 
   window.line = "good";
   window.sync.typed();
   await serverSays(page.id, "Flour\nSugar\nYeast\nMilk");
-  await says(window, "Flour\nSugar\nYeast\nMilk");
+  await vi.waitFor(() => expect(window.text).toBe("Flour\nSugar\nYeast\nMilk"));
 });
 
 test("Edit is refused when the passage was changed since the Session read it, and only then", async () => {

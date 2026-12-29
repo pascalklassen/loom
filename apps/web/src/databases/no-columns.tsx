@@ -49,7 +49,7 @@ export function NoColumns({
     setAdding(false);
     if (!made) return;
     const { property } = made;
-    change({ by: property.id, ...(isItsOwn ? {} : { shown: [...view.shown, property.id] }) });
+    change({ by: property.id, ...(isItsOwn ? {} : { column: { id: property.id, shown: true } }) });
     onAdded(property);
   };
   return (

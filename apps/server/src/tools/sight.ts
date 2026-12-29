@@ -85,12 +85,12 @@ interface NamedPlace {
 }
 
 /**
- * Whether a Session sees a Page: those of its Project, its Workspaces' included.
- * One in no Project sees those of all, but only where nothing else is in its reach,
- * whatever else may go wrong.
+ * Whether a Session sees a Page, a Workspace or a chat: those of its Project, its
+ * Workspaces' included. One in no Project sees those of all, but only where nothing
+ * else is in its reach, whatever else may go wrong.
  */
-const sees = (session: Session, page: Page): boolean =>
-  session.projectId === null ? session.toolSet === "pages" : page.projectId === session.projectId;
+const sees = (session: Session, thing: { projectId: string | null }): boolean =>
+  session.projectId === null ? session.toolSet === "pages" : thing.projectId === session.projectId;
 
 export class Sight {
   readonly #has: SightOptions;
@@ -159,6 +159,7 @@ export class Sight {
     const projects = new Map(this.#has.projects().map((project) => [project.id, project]));
     const pages = this.linked();
     const things = { workspace: this.#has.workspaces(), chat: this.#has.sessions() };
+    const isThere = this.#isThere();
     return (to, words) => {
       if (to.kind === "page") return pages.get(to.id)?.title.trim() ?? null;
       if (to.kind === "file") {
@@ -168,10 +169,7 @@ export class Sight {
         return project ? `${file} in ${project.name}` : file;
       }
       const thing = things[to.kind].find(({ id }) => id === to.id);
-      if (!thing) return null;
-      // A chat across all Projects goes with none of them.
-      const isThere = thing.projectId === null || projects.has(thing.projectId);
-      return isThere ? thing.title : null;
+      return thing && isThere(thing) ? thing.title : null;
     };
   }
 
@@ -186,33 +184,41 @@ export class Sight {
   }
 
   /**
-   * How the Workspaces of its own Project are that these links lead to, a line for
-   * each. Of one elsewhere a link says no more than its name.
+   * How the Workspaces it sees are that these links lead to, a line for each. Of one
+   * it doesn't see a link says no more than its name.
    */
   workspacesBehind(links: readonly LinkTarget[]): string[] {
-    const own = this.#ownWorkspaces();
+    const seen = this.#seenOf(this.#has.workspaces());
     return links.flatMap((to) => {
-      const workspace = to.kind === "workspace" && own.find(({ id }) => id === to.id);
+      const workspace = to.kind === "workspace" && seen.find(({ id }) => id === to.id);
       return workspace ? [inOneLine(workspace)] : [];
     });
   }
 
-  #ownWorkspaces(): Workspace[] {
+  /** Those of these Workspaces or chats that the Session sees. */
+  #seenOf<Thing extends Workspace | Session>(things: readonly Thing[]): Thing[] {
     const session = this.#has.session();
-    return this.#has.workspaces().filter(({ projectId }) => projectId === session?.projectId);
+    const isThere = this.#isThere();
+    return session ? things.filter((thing) => sees(session, thing) && isThere(thing)) : [];
+  }
+
+  /** Whether a Workspace or a chat isn't in the Trash with its Project. A chat across all goes with none. */
+  #isThere(): (thing: Workspace | Session) => boolean {
+    const projects = new Set(this.#has.projects().map(({ id }) => id));
+    return ({ projectId }) => projectId === null || projects.has(projectId);
   }
 
   /**
    * Refuses a link the Session wants to write unless it may know all that the link
-   * then says: a Page it sees, a Workspace or a chat of its own Project, a file of that
-   * if it opens files. What is hidden is refused as what isn't there.
+   * then says: a Page, a Workspace or a chat it sees, a file of its own Project if it
+   * opens files. What is hidden is refused as what isn't there.
    */
   mayLink(to: LinkTarget): void {
     const session = this.#has.session();
     if (to.kind === "page") return void this.page(to.id);
     const address = linkAddressOf(to);
     if (to.kind === "file") {
-      if (session?.toolSet !== "everything") {
+      if (!session?.projectId || session.toolSet !== "everything") {
         throw new ToolRefusal("This chat opens no files, so it can't link to one.");
       }
       if (to.projectId === session.projectId) return;
@@ -221,18 +227,26 @@ export class Sight {
       );
     }
     if (to.kind === "workspace") {
-      const own = this.#ownWorkspaces();
-      if (own.some(({ id }) => id === to.id)) return;
-      const names = own.slice(0, namedAtMost).map(inOneLine);
+      const seen = this.#seenOf(this.#has.workspaces());
+      if (seen.some(({ id }) => id === to.id)) return;
+      const names = seen.slice(0, namedAtMost).map(inOneLine);
+      const newest =
+        session?.projectId === null
+          ? "These are the newest"
+          : "These are the newest of this Project";
       throw new ToolRefusal(
-        `This chat sees no Workspace at ${address}. It may be in another Project, or deleted.${names.length === 0 ? "" : ` These are the newest of this Project:\n${asContent(names.join("\n"))}`}`,
+        `This chat sees no Workspace at ${address}. ${this.#whyNot()}${names.length === 0 ? "" : ` ${newest}:\n${asContent(names.join("\n"))}`}`,
       );
     }
-    const isOwn = ({ id, projectId }: Session) => id === to.id && projectId === session?.projectId;
-    if (this.#has.sessions().some(isOwn)) return;
-    throw new ToolRefusal(
-      `This chat sees no chat at ${address}. It may be in another Project, or deleted.`,
-    );
+    if (this.#seenOf(this.#has.sessions()).some(({ id }) => id === to.id)) return;
+    throw new ToolRefusal(`This chat sees no chat at ${address}. ${this.#whyNot()}`);
+  }
+
+  /** Why the Session may not see what it asked for, the same whether that is hidden or not there. */
+  #whyNot(): string {
+    return this.#has.session()?.projectId === null
+      ? "It may be deleted."
+      : "It may be in another Project, or deleted.";
   }
 
   /** The Page at an address, if the Session sees it. One it doesn't is refused as one that isn't there. */
@@ -246,11 +260,7 @@ export class Sight {
     const session = this.#has.session();
     const page = this.#has.pageById(id);
     if (!page || !session || !sees(session, page)) {
-      const why =
-        session?.projectId === null
-          ? "It may be deleted."
-          : "It may be in another Project, or deleted.";
-      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${why}`);
+      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${this.#whyNot()}`);
     }
     return page;
   }
@@ -328,6 +338,6 @@ export class Sight {
   }
 }
 
-/** A Workspace as its own Project's chats get it. Its Result joins its state here (#86). */
+/** A Workspace as the chats that see it get it. Its Result joins its state here (#86). */
 const inOneLine = (workspace: Workspace): string =>
   `- ${linkTo({ kind: "workspace", id: workspace.id }, workspace.title)}: ${stateInWords(workspace)}`;

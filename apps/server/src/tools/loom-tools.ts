@@ -59,8 +59,14 @@ const instructions = (
 - ${whereToWrite}
 - ${contentRule}`;
 
-/** What else a link in a Page may lead to, for a Session of this Project. */
-const linkWords = ({ id, projectId, toolSet }: Session): string => `
+/** What else a link in a Page may lead to, for this Session. */
+const linkWords = (session: Session): string =>
+  session.projectId === null ? linksAcrossProjects(session) : linksInOneProject(session);
+
+const linksAcrossProjects = ({ id }: Session): string => `
+- A link in a Page may also lead to a Workspace or a chat of any Project, [its name](/workspaces/<id>) and [its name](/chats/<id>); this chat is at /chats/${id}. It always shows the name as it is now. Of a Workspace you get how it is too, of a chat only the name. Of a file you get only the path it was linked with and its Project's name: this chat opens none, and can't link to one.`;
+
+const linksInOneProject = ({ id, projectId, toolSet }: Session): string => `
 - A link in a Page may also lead to a Workspace or a chat of this Project, [its name](/workspaces/<id>) and [its name](/chats/<id>); this chat is at /chats/${id}. It always shows the name as it is now. Of a chat, and of a Workspace of another Project, you get only the name.${
   toolSet === "everything"
     ? ` To a file of this Project it is [its path](/projects/${projectId}/files/<path>), with #L40-L52 at the end for lines, and means the file as it is today: read it in your own copy of the code. Once it was moved, the words of the link have its path and lines of today, whatever its address says. Of a file of another Project you get only the path.`
@@ -112,7 +118,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
   return {
     instructions:
       (session?.projectId === null ? acrossProjects : inOneProject) +
-      (session && session.projectId !== null ? linkWords(session) : "") +
+      (session ? linkWords(session) : "") +
       (session?.workspaceId ? inWorkspace(session.workspaceId) : "") +
       toolSetWords[session?.toolSet ?? "everything"],
     tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool].map((make) =>

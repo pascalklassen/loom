@@ -93,7 +93,7 @@ export function readTool({
       );
       const behind =
         workspaces.length > 0
-          ? `\nThe Workspaces of this Project it links to, and how they are now:\n${asContent(workspaces.join("\n"))}`
+          ? `\nWorkspaces it links to, and how they are now:\n${asContent(workspaces.join("\n"))}`
           : "";
       const more =
         part < parts.length

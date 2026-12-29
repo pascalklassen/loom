@@ -312,8 +312,8 @@ export function restoreValues(
     // A Task always has a status, but a Template may be without one.
     if (value === null && property.type === "status" && !isTemplate(page)) continue;
     const back =
-      value === null ? { value, whole: true } : backIn(db, pageId, was, property, value, today);
-    const taken = isTakenDay(db, parentId, property.id, back.value, pageId);
+      value === null ? { value, whole: true } : backIn(db, page, was, property, value, today);
+    const taken = isTakenDay(db, page, property.id, back.value);
     if (!back.whole || taken) leave(property.name);
     if (taken) continue;
     if (back.whole || back.value !== null) pages.setValue(pageId, property.id, back.value);
@@ -325,7 +325,7 @@ export function restoreValues(
 /** What of a value a Property can hold by now; a link has to lead to a Page that is there. */
 function backIn(
   db: Reader,
-  pageId: string,
+  page: Page,
   was: Property,
   now: Property,
   value: StoredValue,
@@ -333,8 +333,10 @@ function backIn(
 ): { value: StoredValue | null; whole: boolean } {
   if (now.type !== "pages") return broughtBack(kindOf(was), kindOf(now), value, today);
   const links = listIn(value);
-  const linked = listIn(valueOf(db, pageId, now.id));
-  const there = links.filter((id) => linked.includes(id) || linkTrouble(db, now, [id]) === null);
+  const linked = listIn(valueOf(db, page.id, now.id));
+  const there = links.filter(
+    (id) => linked.includes(id) || linkTrouble(db, now, [id], page) === null,
+  );
   const some = now.single ? there.slice(0, 1) : there;
   return { value: some.length > 0 ? some : null, whole: some.length === links.length };
 }

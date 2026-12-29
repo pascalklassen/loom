@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { isTemplate, type DatabaseSetup, type Page, type RowValues } from "@loom/contract";
-import type { PageDoc } from "@loom/pages";
+import { readPage, type PageDoc } from "@loom/pages";
 import type { NewPage } from "./pages.ts";
 
 /** One Page as it is kept, to be copied. */
@@ -54,7 +54,7 @@ export function withIdsOfTheirOwn(all: readonly ToCopy[], id: string = randomUUI
 export const insideCopy = (
   { id, page, doc, copied, setup }: CopiedPage,
   { projectId, workspaceId }: Pick<Page, "projectId" | "workspaceId">,
-): Omit<NewPage, "doc"> & { doc: PageDoc } => ({
+): NewPage => ({
   id,
   projectId,
   workspaceId,
@@ -63,7 +63,7 @@ export const insideCopy = (
   title: page.title,
   icon: page.icon,
   template: isTemplate(page),
-  doc,
+  doc: readPage(doc),
   copied,
   setup: setup ?? undefined,
 });

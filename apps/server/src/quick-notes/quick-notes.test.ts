@@ -121,3 +121,19 @@ test("a Task starts from the Template for every new row, what the note says afte
   pages.saveAsTemplate(database.id, person);
   expect(quickNotes.taskDatabases().databases.map(({ id }) => id)).toEqual([database.id]);
 });
+
+test("a Task is never a Database, whatever every new row starts from, also with a title alone", () => {
+  const setup = newSetup([{ name: "Status", type: "status" }], randomUUID);
+  const database = pages.create({ ...directlyIn(projectId), title: "Tasks", setup }, person);
+  const place = { ...insideOf(database), title: "Parts", template: true };
+  const template = pages.create({ ...place, setup: newSetup([], randomUUID) }, person);
+  const setting = { type: "setup", of: "database", id: database.id } as const;
+  pages.together(person, ({ setUp }) =>
+    setUp(database.id, { ...setting, field: "everyTemplate", to: template.id }),
+  );
+  const task = { databaseId: database.id, due: null };
+  const note = { id: randomUUID(), writtenAt: now(), text: "Pack", files: [], task };
+  expect(quickNotes.write(note, person)).toMatchObject({
+    page: { title: "Pack", database: false },
+  });
+});

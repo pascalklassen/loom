@@ -1,7 +1,7 @@
 // Which Database keeps the daily notes, and which note a day has. That a day has at most
 // one is kept in `Pages`, whatever makes, changes, moves or restores a row: it asks here.
 
-import type { StoredValue } from "@loom/contract";
+import { isTemplate, type Page, type StoredValue } from "@loom/contract";
 import { dayInWords } from "@loom/databases";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
@@ -49,21 +49,23 @@ export function noteOf(
   )?.id;
 }
 
-/** Whether a row in this Database can't have a value, since it is the day of another note. */
+/**
+ * Whether a row can't have a value, since it is the day of another note. A Template can
+ * have any.
+ */
 export function isTakenDay(
   db: Reader,
-  databaseId: string | null,
+  row: Pick<Page, "id" | "parentId" | "template">,
   property: string,
   value: StoredValue | null,
-  pageId: string | null = null,
 ): boolean {
-  if (value === null) return false;
+  if (value === null || isTemplate(row)) return false;
   const kept = dailyDatabase(db);
-  if (kept?.databaseId !== databaseId || kept?.dayProperty !== property) return false;
-  return noteOf(db, value, pageId) !== undefined;
+  if (kept?.databaseId !== row.parentId || kept?.dayProperty !== property) return false;
+  return noteOf(db, value, row.id) !== undefined;
 }
 
-/** Throws when a row in this Database would get the day of another note. */
+/** Throws when a row would get the day of another note. */
 export function refuseTakenDay(...row: Parameters<typeof isTakenDay>): void {
   if (!isTakenDay(...row)) return;
   const day = dayInWords(String(row[3]));

@@ -397,3 +397,26 @@ test("which Database keeps them is still known after a restart", async () => {
   expect(await running(({ client }) => client.dailyNotes.openToday())).toEqual(note);
   rmSync(dataDir, { recursive: true, force: true });
 });
+
+test("a Template can hold any day, as it is the note of none", async () => {
+  const { database, day, today, setDay, dayOf } = await kept();
+  const { client } = loom;
+  const note = await today();
+  const place = { projectId, workspaceId: null, parentId: database.id };
+  const template = await client.page.create({ ...place, title: "Weekday", template: true });
+  await setDay(template, monday);
+  expect(await dayOf(template)).toBe(monday);
+  const values = { [day]: monday };
+  const other = await client.page.create({ ...place, title: "Weekend", template: true, values });
+  expect(await dayOf(other)).toBe(monday);
+  // Back from the Trash it holds it still.
+  await client.page.remove({ pageId: other.id });
+  await client.trash.restore({ id: other.id });
+  expect(await dayOf(other)).toBe(monday);
+
+  // The day is the note's all the same.
+  expect((await today()).id).toBe(note.id);
+  const row = await client.page.create({ ...place, from: template.id });
+  expect(await dayOf(row)).toBeUndefined();
+  await expect(setDay(row, monday)).rejects.toThrow("has a note already");
+});

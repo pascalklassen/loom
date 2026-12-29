@@ -78,7 +78,10 @@ export class DailyNotes {
       const { dayProperty } = dailyDatabase(db)!;
       // What else it says is from the Template for every new row, as in any Database.
       const note = { title: longDay(day), values: { [dayProperty]: day } };
-      const says = startsWith.length > 0 && { doc: docOf(startsWith), addsToTemplate: true };
+      const says = {
+        addsToTemplate: true,
+        ...(startsWith.length > 0 && { doc: docOf(startsWith) }),
+      };
       return pages.create({ ...insideOf(database), ...note, ...says }, by);
     });
   }

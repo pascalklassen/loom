@@ -245,6 +245,15 @@ export const buying = {
   }),
   dear: property(26, "Dear", "formula", { formula: `{property:${total.id}}>30` }),
 };
+/** What reads the day it is: whether a job is late, and what to say of it. */
+export const lateness = {
+  overdue: property(27, "Overdue", "formula", {
+    formula: `AND({property:${jobs.due.id}}<TODAY(),NOT({property:${jobs.done.id}}))`,
+  }),
+  sign: property(28, "Sign", "formula", {
+    formula: `IF(AND({property:${jobs.due.id}}<TODAY(),NOT({property:${jobs.done.id}})),"⚠️ "&DAYS(TODAY(),{property:${jobs.due.id}})&" late","")`,
+  }),
+};
 type Bought = [title: string, price?: number, amount?: number, from?: string];
 const bought: Bought[] = [
   ["Seed potatoes", 4.5, 3, "Nursery"],

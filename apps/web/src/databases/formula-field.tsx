@@ -229,7 +229,7 @@ export function FormulaField({
           waiting={back.waiting}
           cancel={() => {
             setAsked(null);
-            field.current?.focus();
+            if (!touchSized()) field.current?.focus();
           }}
           change={() => void back.go(asked.misfits).then(setAsked)}
         >

@@ -35,7 +35,11 @@ export function FormulaValue({
       aria-haspopup="dialog"
       onClick={(event) => setUp(event.currentTarget)}
     >
-      {failure && <span className="min-w-0 truncate text-muted-foreground">{failure.error}</span>}
+      {failure && (
+        <span className="min-w-0 wrap-anywhere text-muted-foreground in-[td]:truncate">
+          {failure.error}
+        </span>
+      )}
     </ValueButton>
   );
 }

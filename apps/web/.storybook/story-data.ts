@@ -214,6 +214,7 @@ const answers = new Map<string, Answer>(
       ],
       [orpc.database.takeBack.mutationKey(), takeBack],
       [orpc.database.changeType.mutationKey(), changeType],
+      [orpc.database.giveTypeBack.mutationKey(), changeType],
       [orpc.database.removeProperty.mutationKey(), removeProperty],
       [
         orpc.database.addProperty.mutationKey(),

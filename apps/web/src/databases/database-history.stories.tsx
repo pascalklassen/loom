@@ -257,6 +257,40 @@ export const AFormulaThen = meta.story({
   },
 });
 
+/** Restored from there, the Formula is the old one again, and gives what it gave. */
+export const AFormulaRestored = meta.story({
+  ...withHistory(
+    {
+      page: databasePage,
+      address: "?history=1",
+      rows: fiveToBuy,
+      properties: [price, amount, halved],
+    },
+    [
+      { at: at(14, 9), content: said(setupOf([price, amount, total])) },
+      { at: at(15, 9), by: claude, content: said(setupOf([price, amount, halved])) },
+    ],
+    (queryClient) => ({
+      after: ({ setup }) => seedDatabase(queryClient, databasePage.id, setup!, fiveToBuy),
+    }),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const version = await oldVersion(canvas);
+    await within(version).findByRole("table", { name: "Properties then" });
+    await expect(rowsIn(version, "Properties then")[2]).toEqual([
+      "Total",
+      "Formula",
+      "[Price]*[Amount], Euro",
+    ]);
+    await userEvent.click(await restoreIt(version));
+    await body().findByText(/^Restored the Version of .*9:00 AM\.$/);
+    // Beside the history the rows are a list.
+    await expect(await canvas.findByRole("link", { name: /Gravel/ })).toHaveTextContent(
+      "Total €168.00",
+    );
+  },
+});
+
 /** The first Version: nothing was before it, so nothing is marked. */
 export const TheFirstSetup = meta.story({
   ...atSetups("?history=1"),
@@ -483,6 +517,32 @@ export const ARowsVersion = meta.story({
       "Wood: Oak",
     ]);
     await expect(within(version).getByRole("document", { name: "Text" })).toBeVisible();
+  },
+});
+
+/** What a Formula gave then is kept nowhere, so it isn't there. */
+export const ARowsVersionWithoutFormulas = meta.story({
+  ...withHistory(
+    {
+      page: fiveToBuy[4]!.page,
+      address: "?history=1",
+      rows: fiveToBuy,
+      properties: [price, amount, total, dear],
+    },
+    [30, 42].map((paid, index) => ({
+      at: at(14 + index, 9),
+      content: {
+        title: "Gravel",
+        doc: body1,
+        values: { [price.id]: paid, [amount.id]: 4 },
+      },
+      properties: [price, amount, total, dear],
+    })),
+  ),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await within(version).findByText("Amount");
+    await expect(linesOf(version.querySelector("dl")!)).toEqual(["Price: €30.00", "Amount: 4"]);
   },
 });
 

@@ -26,7 +26,11 @@ const setIn = (
   );
 
 /** Puts a Property into the Trash, as the list of it says it. */
-function intoTheTrash(client: QueryClient, databaseId: string, { id, name, type }: Property) {
+export function intoTheTrash(
+  client: QueryClient,
+  databaseId: string,
+  { id, name, type }: Property,
+) {
   const { rows } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
   const entry: TrashEntry = {
     kind: "property",

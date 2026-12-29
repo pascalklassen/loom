@@ -263,7 +263,7 @@ export const WhatItReadsIsGone = meta.story({
     await userEvent.click(gone);
     await says("Price was deleted.");
     await expect(marked()).toBe("[Price]");
-    await expect(button("Restore")).toBeEnabled();
+    await expect(button("Restore Price")).toBeEnabled();
     // Nothing was changed, so nothing keeps the panel open.
     await userEvent.click(button("Close Formula"));
     await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());

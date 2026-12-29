@@ -161,6 +161,66 @@ test("Claude changes, renames and deletes Views, and is told what can't be", asy
   await did(chat, ...call([{ view: "Mine", match: "all" }]));
 });
 
+test("Claude makes boards, folds their columns and reads them back, and it is undone", async () => {
+  const { chat, databaseId, idOf, optionOf, names, view, call, undo } = await yard("Rib");
+  const table = view("Table")!;
+  const { turn, made } = await turnOf(chat, [
+    ...call([
+      { name: "By state", layout: "board", before: "Table", folded: ["done"] },
+      { view: "Table", layout: "board", columnsFrom: "wood", folded: ["Ash", null] },
+    ]),
+  ]);
+  expect(made[0]!.change).toEqual({
+    type: "setup",
+    did: [
+      "Added the View “By state”",
+      "Put the Views in order",
+      "Made “Table” a board",
+      "“Table” takes its columns from Wood",
+      "Changed which columns of “Table” are folded",
+    ],
+  });
+  await vi.waitFor(() => expect(names()).toEqual(["By state", "Table"]));
+  // The Status before a Choice.
+  expect(view("By state")).toMatchObject({
+    layout: "board",
+    by: idOf("State"),
+    folded: [optionOf("State", "Done")],
+  });
+  expect(view("Table")).toMatchObject({
+    by: idOf("Wood"),
+    folded: [optionOf("Wood", "Ash"), "none"],
+  });
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("- By state: a board with columns from State, folded: Done; all rows");
+  expect(text).toContain("- Table: a board with columns from Wood, folded: No Wood, Ash; all rows");
+
+  const no = async (views: Views) => refused(chat, ...call(views));
+  expect(await no([{ view: "Table", columnsFrom: "Due" }])).toContain("from a Status or a Choice");
+  expect(await no([{ view: "Table", folded: ["Teak"] }])).toContain("Wood: Oak, Ash");
+  expect(await no([{ name: "List", folded: [] }])).toContain("`layout` is “board”");
+
+  await undo(turn);
+  await vi.waitFor(() => expect(names()).toEqual(["Table"]));
+  expect(view("Table")).toEqual(table);
+});
+
+test("Claude can't make a board without a Status or a Choice, but adds one in the same call", async () => {
+  const { chat, databaseId } = await yard("Bow");
+  const { pages: made } = await did(chat, "create", {
+    pages: [{ title: "Ropes", database: { properties: [{ name: "Length", type: "number" }] } }],
+  });
+  const database = made![0]!.id;
+  expect(database).not.toBe(databaseId);
+  const views: Views = [{ view: "Table", layout: "board" }];
+  expect(await refused(chat, "change_database", { database, views })).toContain(
+    "A board needs a Status or a Choice",
+  );
+  const add = [{ name: "Use", type: "choice" as const, choices: ["Mooring", "Rigging"] }];
+  const { text } = await did(chat, "change_database", { database, add, views });
+  expect(text).toContain("- Table: a board with columns from Use; all rows");
+});
+
 test("Undo of a turn takes a new View back, and a deleted one comes back as it was", async () => {
   const { chat, names, view, call, undo } = await yard("Mast");
   const table = view("Table")!;

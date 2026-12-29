@@ -10,7 +10,14 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callerAllowed, contract, type Workspace, type WorkspaceSource } from "@loom/contract";
+import {
+  callerAllowed,
+  contract,
+  type GithubSource,
+  type Page,
+  type Workspace,
+  type WorkspaceSource,
+} from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
@@ -46,6 +53,8 @@ const git = async (cwd: string, ...args: string[]) =>
     })
   ).stdout.trim();
 
+const page = (id: string) => (id === secret.id ? secret : undefined);
+
 beforeEach(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "loom-land-"));
   root = join(realpathSync.native(mkdtempSync(join(tmpdir(), "loom-root-"))), "worktrees");
@@ -73,7 +82,7 @@ beforeEach(async () => {
     flushMs: 5,
   });
   const worktrees = new Worktrees({ db: stores.db, projects, root: () => root });
-  workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
+  workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, page });
 });
 afterEach(async () => {
   delete process.env.LOOM_FAKE_GH;
@@ -320,8 +329,40 @@ test("a Workspace made from an issue says it closes it, landed locally or by a p
   );
 });
 
+const secret: Page = {
+  id: "9f000000-0000-4000-8000-000000000001",
+  title: "What only the person knows",
+  icon: null,
+  database: false,
+  projectId: "garden",
+  workspaceId: null,
+  parentId: null,
+  position: 0,
+  linksTo: [],
+  createdAt: 0,
+  updatedAt: 0,
+};
+test("a Workspace started from a Page lands under its own name, and says nothing of the Page", async () => {
+  const source = { kind: "page", pageId: secret.id } as const;
+  const local = await workspaceThatWrote("local.txt", "fixed", source);
+  await workspaces.land(local.id, { route: "local", checkOverride: "No check." });
+  expect(await git(repo, "log", "-1", "--format=%B", "main")).toBe("write local.txt fixed");
+
+  const state = useFakeGh();
+  const viaPr = await workspaceThatWrote("pr.txt", "fixed", source);
+  await workspaces.land(viaPr.id, { route: "pr", checkOverride: "No check." });
+  const [pr] = JSON.parse(readFileSync(state, "utf8")) as { title: string; body: string }[];
+  expect(pr).toMatchObject({
+    title: "write pr.txt fixed",
+    body: "Made with Loom in `write-pr-txt-fixed`.",
+  });
+  expect(await git(origin, "log", "-1", "--format=%B", "main")).toBe("write pr.txt fixed");
+  const everything = `${readFileSync(state, "utf8")}${await git(origin, "log", "--all", "--format=%B%D")}`;
+  expect(everything).not.toMatch(/only the person|9f000000/);
+});
+
 /** PR 7, from `fix-cart` on origin (which adds cart.txt) into main. */
-async function openPullRequest(state: string, fromFork = false): Promise<WorkspaceSource> {
+async function openPullRequest(state: string, fromFork = false): Promise<GithubSource> {
   await git(repo, "switch", "-c", "fix-cart");
   writeFileSync(join(repo, "cart.txt"), "cart\n");
   await git(repo, "add", "cart.txt");

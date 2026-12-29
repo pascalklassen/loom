@@ -21,8 +21,10 @@ import {
   type SettingsPatch,
   type StatusPart,
   type TrashEntry,
+  type ViewLayout,
 } from "@loom/contract";
 import {
+  columnProperties,
   freeName,
   freeViewName,
   insteadOf,
@@ -285,10 +287,16 @@ const answers = new Map<string, Answer>(
       [
         orpc.database.addView.mutationKey(),
         (client, input) => {
-          const { databaseId } = input as { databaseId: string };
+          const { databaseId, layout = "table" } = input as {
+            databaseId: string;
+            layout?: ViewLayout;
+          };
           const { setup } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
+          const isBoard = layout === "board";
           const asked = {
-            name: freeViewName("Table", setup),
+            layout,
+            by: isBoard ? (columnProperties(setup)[0]?.id ?? null) : null,
+            name: freeViewName(isBoard ? "Board" : "Table", setup),
             shown: propertiesOf(setup).map(({ id }) => id),
           };
           const view = newView(asked, viewPositionAtEnd(setup), crypto.randomUUID());

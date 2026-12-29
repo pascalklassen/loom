@@ -9,6 +9,8 @@ import type { TypedAhead } from "./values/from-value-to-value.ts";
 
 export interface Naming {
   title: string;
+  /** On a board: the column it is made in. */
+  column?: string | undefined;
   /** It is on its way to the server. */
   making: boolean;
   keep: (title: string, by: "enter" | "tab" | null) => void;

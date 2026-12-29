@@ -98,7 +98,11 @@ function matching<Thing>(
 export const pagesToLink = (
   pages: readonly Page[],
   words: string,
-  { projectId, except }: { projectId: string | null | undefined; except?: string },
+  {
+    projectId,
+    except,
+    most = mostPages,
+  }: { projectId: string | null | undefined; except?: string; most?: number },
 ): Page[] =>
   matching(
     pages.filter(({ id, title }) => id !== except && title.trim() !== ""),
@@ -111,7 +115,7 @@ export const pagesToLink = (
       weight: page.updatedAt,
     }),
   )
-    .slice(0, mostPages)
+    .slice(0, most)
     .map(({ thing }) => thing);
 
 const byAge = ({ title, projectId, updatedAt }: Workspace | Session): Findable => ({

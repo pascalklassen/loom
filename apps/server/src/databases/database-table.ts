@@ -30,6 +30,7 @@ import {
   listIn,
   nameTrouble,
   optionTrouble,
+  plainView,
   staysAsItIs,
   typeTrouble,
   viewNameTrouble,
@@ -83,14 +84,11 @@ interface ViewRow {
   setup: string;
 }
 
-/** What of a View is JSON; those made before #90 lack what it added. */
+/** What of a View is JSON; those made by an older Loom lack what came since. */
 type ViewSetup = Omit<View, "id" | "position" | "name">;
 const viewFrom = ({ id, position, name, setup }: ViewRow): View => ({
-  match: "all",
-  filters: [],
-  sorts: [],
-  widths: {},
-  ...(JSON.parse(setup) as Partial<ViewSettings> & Pick<View, "layout" | "shown">),
+  ...plainView,
+  ...(JSON.parse(setup) as Partial<ViewSettings> & Pick<View, "shown">),
   id,
   position,
   name,
@@ -118,6 +116,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
       shown: view.shown.filter((id) => there.has(id)),
       filters: view.filters.filter(({ property }) => there.has(property)),
       sorts: view.sorts.filter(({ property }) => there.has(property)),
+      by: view.by !== null && there.has(view.by) ? view.by : null,
     }));
   return { properties, views };
 }
@@ -169,6 +168,15 @@ export function valuesOf(db: Reader, pageId: string): RowValues {
   );
   return Object.fromEntries(rows.map(({ id, value }) => [id, JSON.parse(value) as StoredValue]));
 }
+
+/** Whether two Pages are rows of the same Database. */
+export const areRowsTogether = (db: Reader, one: string, other: string): boolean =>
+  db.get(
+    `SELECT 1 FROM pages JOIN pages AS other ON other.parent_id = pages.parent_id
+     WHERE pages.id = ? AND other.id = ? AND pages.parent_id IN (SELECT page_id FROM databases)`,
+    one,
+    other,
+  ) !== undefined;
 
 /** What all rows of a Database hold, but for those that hold nothing; those in the Trash too. */
 export function valuesOfRows(db: Reader, databaseId: string): ValuesOfRow[] {

@@ -122,14 +122,16 @@ async function back(
   await expect
     .poll(
       async () => {
-        const again = await connect(server).catch(() => null);
-        // A connection the restart cuts off never answers.
-        const soon = new Promise<null>((resolve) => setTimeout(resolve, 1_000, null));
-        const now = again && (await Promise.race([status(again).catch(() => null), soon]));
-        if (now && now.doing !== "restoring" && sign(now)) found = [again, now];
+        const asked = connect(server)
+          .then(async (again): Promise<[Client, BackupStatus]> => [again, await status(again)])
+          .catch(() => null);
+        // A connection the restart cuts off never answers, whether it was open by then or not.
+        const soon = new Promise<null>((resolve) => setTimeout(resolve, 2_000, null));
+        const answer = await Promise.race([asked, soon]);
+        if (answer && answer[1].doing !== "restoring" && sign(answer[1])) found = answer;
         return found !== null;
       },
-      { timeout: 15_000 },
+      { timeout: 30_000 },
     )
     .toBe(true);
   return found!;

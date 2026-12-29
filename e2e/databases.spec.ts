@@ -542,4 +542,22 @@ test("a Formula is worked out for each row, and kept once it works", async ({ wi
   await expect(each("Gravel")).toHaveText("10.5");
   await window.reload();
   await expect(each("Gravel")).toHaveText("10.5");
+
+  // What it reads goes, or gets another type: its name says why, and has the way back.
+  const inMenuOf = async (name: string | RegExp, item: string) => {
+    await main.getByRole("button", { name, exact: true }).click();
+    await window.getByRole("menuitem", { name: item, exact: true }).click();
+  };
+  await inMenuOf("Price", "Delete");
+  await expect(each("Gravel")).toHaveText("#REF!");
+  await inMenuOf("Each Price was deleted.", "Restore Price");
+  await expect(each("Gravel")).toHaveText("10.5");
+  await inMenuOf("Price", "Edit");
+  await window.getByRole("button", { name: "Type: Number" }).click();
+  await window.getByRole("menuitem", { name: "Text" }).click();
+  await window.keyboard.press("Escape");
+  await expect(each("Gravel")).toHaveText("#VALUE!");
+  await inMenuOf("Each Price is a Text now.", "Make Price a Number again");
+  await expect(window.getByText("Changed Price to Number.")).toBeVisible();
+  await expect(each("Gravel")).toHaveText("10.5");
 });

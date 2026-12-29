@@ -88,12 +88,12 @@ export function openQuickNote(): void {
   startAnew();
 }
 
-/** What a box opens with: an empty one is a note, and says nothing of the last one. */
-export function startAnew(): void {
+/** What a box opens with: an empty one is a note, and says nothing of the last one unless it `says` so. */
+export function startAnew({ says = false } = {}): void {
   const { saving, outcome } = useQuickNote.getState();
   useQuickNote.setState({
     ...(hasSomething(writtenNow()) ? {} : { isTask: false, due: null, tried: null }),
-    ...(!saving && outcome?.kind === "saved" ? { outcome: null } : {}),
+    ...(!says && !saving && outcome?.kind === "saved" ? { outcome: null } : {}),
   });
 }
 

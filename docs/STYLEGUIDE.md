@@ -449,7 +449,8 @@ day's note, or become a Task.
   the box. What has to be settled first is asked there too, and settling it saves the note.
 - In the desktop app a shortcut opens it from any program, `Ctrl+Alt+N` at first, in a small
   window of its own (`QuickNoteWindow`, `docs/quick-note-window.md`): the dialog's surface,
-  title and Close, with a field that fills it. Saving closes that one, and so does Esc.
+  title and Close, with a field that fills it. Saving closes that one, and so does Esc, also
+  before the answer is there: the next opening then says what came of it.
 - The shortcut is the first row of Settings' Keyboard, only in the desktop app. A line under
   it says when another program has it.
 

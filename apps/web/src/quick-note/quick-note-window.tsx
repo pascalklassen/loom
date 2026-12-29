@@ -1,6 +1,6 @@
 // The Quick note box in the desktop app's small window, which a shortcut opens from any
 // program (apps/desktop/src/main/quick-note-window.ts). Saving closes it, and Esc closes
-// it and keeps the words. The window is only hidden then, so whatever the next opening
+// it and keeps the words, also while they are being saved. The window is only hidden then, so whatever the next opening
 // shows has to be there before.
 
 import { Button } from "@loom/ui/components/button";
@@ -33,17 +33,20 @@ export function QuickNoteWindow({ gate: Gate = open }: { gate?: Gate }) {
   const [opening, setOpening] = useState(0);
   const isSaved = useQuickNote((state) => state.outcome?.kind === "saved");
 
+  const saving = useQuickNote((state) => state.saving);
+  /** Closed before the answer was there: the next opening says what came of it. */
+  const leftIt = useRef(false);
+
   const close = () => {
-    // It closes by itself once it is saved, and says so here if it can't be.
-    if (useQuickNote.getState().saving) return;
+    leftIt.current = useQuickNote.getState().saving;
     startAnew();
     setOpening((before) => before + 1);
     host.quickNoteWindow.close();
   };
-  const closeOnceSaved = useEffectEvent(close);
-  const saving = useQuickNote((state) => state.saving);
+  const onceSaved = useEffectEvent(() => (leftIt.current ? startAnew({ says: true }) : close()));
   useEffect(() => {
-    if (isSaved && !saving) closeOnceSaved();
+    if (saving) leftIt.current = false;
+    else if (isSaved) onceSaved();
   }, [isSaved, saving]);
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -56,7 +59,7 @@ export function QuickNoteWindow({ gate: Gate = open }: { gate?: Gate }) {
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  useEffect(startAnew, []);
+  useEffect(() => startAnew(), []);
   const page = useRef<HTMLDivElement>(null);
   useSaysItPainted(page);
 

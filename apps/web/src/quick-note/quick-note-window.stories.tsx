@@ -1,6 +1,6 @@
 import type { QuickNoteAnswer } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within, type userEvent as user } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import type { Loaded } from "../../.storybook/page-story.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
@@ -153,20 +153,54 @@ export const TheFirstQuestion = meta.story({
   },
 });
 
-/** It says why and stays, with the words. While it is still being saved, Esc waits for that. */
+/** Its words were sent, and the answer is still to come. */
+async function saving(field: HTMLElement, userEvent: Pick<typeof user, "type">) {
+  const answer = Promise.withResolvers<QuickNoteAnswer>();
+  write.mockReturnValueOnce(answer.promise);
+  await userEvent.type(field, `${note}{Control>}{Enter}{/Control}`);
+  await waitFor(() => expect(useQuickNote.getState().saving).toBe(true));
+  return answer;
+}
+
+/** It says why and stays, with the words. */
 export const NotSaved = meta.story({
   play: async ({ canvas, userEvent }) => {
-    const answer = Promise.withResolvers<QuickNoteAnswer>();
-    write.mockReturnValueOnce(answer.promise);
     const field = canvas.getByRole("textbox", { name: "Note" });
-    await userEvent.type(field, `${note}{Control>}{Enter}{/Control}`);
-    await waitFor(() => expect(useQuickNote.getState().saving).toBe(true));
-    pressEsc();
+    const answer = await saving(field, userEvent);
     answer.reject(new TypeError("Failed to fetch"));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
       "Couldn't save it: Loom can't be reached",
     );
     await expect(field).toHaveValue(note);
     await expect(close).not.toHaveBeenCalled();
+  },
+});
+
+/** Esc needn't wait for the answer. The next opening says that it was saved, once. */
+export const ClosedWhileItIsSaved = meta.story({
+  play: async ({ canvas, userEvent, loaded }) => {
+    const answer = await saving(canvas.getByRole("textbox", { name: "Note" }), userEvent);
+    pressEsc();
+    await expect(close).toHaveBeenCalledOnce();
+    answer.resolve(writeQuickNote(loaded.queryClient as QueryClient, { text: note, task: null }));
+    await expect(await canvas.findByRole("status")).toHaveTextContent("Saved to today");
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await expect(field).toHaveValue("");
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(close).toHaveBeenCalledOnce();
+    // The next one closes it as ever.
+    await userEvent.type(field, "Another{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(2));
+    await expect(canvas.queryByRole("status")).toBeNull();
+  },
+});
+export const ClosedAndNotSaved = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const answer = await saving(canvas.getByRole("textbox", { name: "Note" }), userEvent);
+    await userEvent.click(canvas.getByRole("button", { name: "Close" }));
+    await expect(close).toHaveBeenCalledOnce();
+    answer.reject(new TypeError("Failed to fetch"));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Couldn't save it");
+    await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveValue(note);
   },
 });

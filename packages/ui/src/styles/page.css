@@ -506,6 +506,11 @@
   white-space: nowrap;
 }
 
+/* One that asks first has no address of its own, which would show the hand. */
+.page-text a[data-asks-first] {
+  cursor: pointer;
+}
+
 /* -- the first line of a Page without text */
 .page-text > .is-editor-empty:first-child::before {
   float: left;

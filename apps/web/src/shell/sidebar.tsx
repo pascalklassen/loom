@@ -62,7 +62,12 @@ export function Sidebar() {
             </span>
           )}
         </button>
-        <SidebarLink link={homeLink} step={step.home} icon={<House aria-hidden />}>
+        <SidebarLink
+          link={homeLink}
+          step={step.home}
+          over={step.allProjects}
+          icon={<House aria-hidden />}
+        >
           Home
         </SidebarLink>
         <SidebarLink link={inboxLink} step={step.inbox} icon={<Inbox aria-hidden />}>
@@ -137,17 +142,20 @@ const rowClasses =
 function SidebarLink({
   link,
   step: own,
+  over,
   icon,
   children,
 }: {
   link: NavigateOptions;
   /** Its step in the trail; it is marked for the places under it too. */
   step: string;
+  /** Another step whose places it is marked for: they have no row of their own. */
+  over?: string;
   icon: ReactNode;
   children: ReactNode;
 }) {
   const trail = useTrail();
-  const marked = trail.includes(own);
+  const marked = trail.includes(own) || (over !== undefined && trail.includes(over));
   return (
     <Link
       {...link}

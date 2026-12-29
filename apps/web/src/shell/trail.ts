@@ -5,6 +5,7 @@
 // it does, and names its steps in `stepOf`.
 
 import {
+  allProjects,
   hasRepository,
   pagesAbove,
   pageTitle,
@@ -49,6 +50,8 @@ export const step = {
   settings: "settings",
   /** An address that names no place. */
   nowhere: "nowhere",
+  /** In a Project's place, over a chat that belongs to none. */
+  allProjects: "all-projects",
   project: (id: string) => `project:${id}`,
   projectSettings: (id: string) => `project-settings:${id}`,
   workspace: (id: string) => `workspace:${id}`,
@@ -110,6 +113,7 @@ const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) |
     ...inWorkspace(params),
     step.chat(params.chatId),
   ],
+  "/chats/$chatId": ({ chatId }) => [step.allProjects, step.chat(chatId)],
   // What it is in isn't in its address: `wayTo` adds that.
   "/pages/$pageId": ({ pageId }) => [step.page(pageId)],
   // Addresses from before.
@@ -194,6 +198,8 @@ export function stepOf(
   known: Known,
 ): (Omit<Step, "key"> & { link: NavigateOptions }) | undefined {
   if (key === step.home) return { title: "Home", link: homeLink };
+  // Its chats are on Home.
+  if (key === step.allProjects) return { title: allProjects, link: homeLink };
   if (key === step.inbox) return { title: "Inbox", link: inboxLink };
   if (key === step.trash) return { title: "Trash", link: trashLink };
   if (key === step.settings) return { title: "Settings", link: settingsLink };

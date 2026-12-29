@@ -17,6 +17,9 @@ export const securityHeaders: MiddlewareHandler = async (c, next) => {
   }
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Referrer-Policy", "no-referrer");
+  // Over plain HTTP a browser looks up the host of every link that shows, before any
+  // click, and an agent may have written words into that name.
+  c.header("X-DNS-Prefetch-Control", "off");
 };
 
 const contentTypes: Record<string, string> = {

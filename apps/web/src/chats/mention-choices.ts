@@ -1,5 +1,6 @@
 // What "@" offers in a message box: Pages by their names, this Project's before
-// others', then a few files of the Project or Workspace. No Workspaces or chats:
+// others', then a few files of the Project or Workspace, which a chat across all
+// Projects has none of. No Workspaces or chats:
 // Claude would get little more than their names.
 
 import { matchName, searchWords, type Page } from "@loom/contract";
@@ -16,8 +17,8 @@ const mostFiles = 3;
 export function mentionChoices(
   { pages, paths }: { pages: readonly Page[]; paths: readonly string[] },
   words: string,
-  /** The chat's Project. */
-  projectId: string | undefined,
+  /** The chat's Project: null across all, where no Project's Pages come first. */
+  projectId: string | null | undefined,
 ): MentionChoice[] {
   return [
     ...pagesToLink(pages, words, { projectId }).map(

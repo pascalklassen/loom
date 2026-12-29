@@ -336,7 +336,7 @@ export class Workspaces {
     if (!this.#projects.get(row.project_id)?.setupCommand) {
       throw new WorkspaceError(
         "conflict",
-        "The Project has no setup command. Set one on its page.",
+        "The Project has no setup command. Set one in Project settings.",
       );
     }
     this.#inBackground(id, () => this.#setupThenStart(id));
@@ -638,7 +638,10 @@ export class Workspaces {
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.withRepository(row.project_id);
     if (!project.checkCommand) {
-      throw refused("no-check-command", "The Project has no check command. Set one on its page.");
+      throw refused(
+        "no-check-command",
+        "The Project has no check command. Set one in Project settings.",
+      );
     }
     const runtime = this.#runtime(id);
     if (runtime.checkAbort) throw refused("check-running", "The check is already running.");

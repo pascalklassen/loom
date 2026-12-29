@@ -3,17 +3,21 @@
 // as the person would find it.
 
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { attachmentUrl, type BackupStatus } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { change, picture, send } from "../testing/send-attachment.ts";
@@ -76,6 +80,7 @@ const beside = () => join(dataDir, "backups");
 const original = (id: string) => join(dataDir, "attachments", id);
 const copies = (place: string) => join(place, "loom-attachments");
 const kept = (where: string) => (existsSync(where) ? readdirSync(where).toSorted() : []);
+const noted = () => JSON.parse(readFileSync(join(beside(), "backups.json"), "utf8"));
 const newestIn = (place: string) =>
   readdirSync(place)
     .filter((name) => name.endsWith(".db"))
@@ -128,6 +133,65 @@ test("each place has one copy of each, which goes with the last backup that name
   rmSync(unreadable);
   await next(new Date(2029, 0, 20, 9));
   expect(kept(copies(second))).toEqual([stays.id, "notes.txt"].toSorted());
+});
+
+test("in a folder picked before, they go with the last backup there that names them", async () => {
+  const [server, window] = await start(day(1, 5));
+  const { client } = window;
+  const [first, second] = [folder("first"), folder("second")];
+  const next = async (date: Date) => {
+    await server.setClock(date);
+    await client.settings.update({ appearance: date.getDate() % 2 ? "dark" : "light" });
+    await client.backup.make();
+  };
+  const goes = await add(server, window, "goes");
+  await client.backup.make();
+  await client.backup.pickFolder({ folder: first });
+  await vi.waitFor(() => expect(kept(copies(first))).toEqual([goes.id]));
+  utimesSync(join(copies(first), goes.id), day(1, 5), day(1, 5));
+  writeFileSync(join(copies(first), "notes.txt"), "the person's");
+  await client.page.remove({ pageId: goes.pageId });
+  await client.trash.deleteForGood({ ids: [goes.pageId] });
+  await client.backup.pickFolder({ folder: second });
+
+  // The day has a later backup, so the copy goes on the next. The picture is too new to go with it.
+  await next(day(1, 5, 12));
+  await next(day(1, 6));
+  await vi.waitFor(() => expect(kept(first)).toEqual(["loom-attachments"]));
+  expect(kept(copies(first))).toEqual([goes.id, "notes.txt"].toSorted());
+  // Its disk is away for a day, with the folder it is mounted at still there.
+  renameSync(first, `${first}-away`);
+  mkdirSync(first);
+  await next(day(1, 8));
+  rmdirSync(first);
+  renameSync(`${first}-away`, first);
+  await next(day(1, 9));
+  await vi.waitFor(() => expect(kept(copies(first))).toEqual(["notes.txt"]));
+  await vi.waitFor(() => expect(Object.keys(noted().copied)).toEqual([second]));
+});
+
+test("in a folder picked before, one stays while a backup there names it", async () => {
+  const [server, window] = await start(day(1, 5));
+  const { client } = window;
+  const first = folder("first");
+  const { id } = await add(server, window, "stays");
+  await client.backup.make();
+  await client.backup.pickFolder({ folder: first });
+  await vi.waitFor(() => expect(kept(copies(first))).toEqual([id]));
+  utimesSync(join(copies(first), id), day(1, 5), day(1, 5));
+  // One that another Loom keeps there names it too.
+  const others = join(first, "loom-2026-01-04T08-00-00Z.db");
+  copyFileSync(join(first, newestIn(first)), others);
+  await client.backup.pickFolder({ folder: folder("second") });
+  for (const date of [day(1, 5, 12), day(1, 6), day(1, 9), day(1, 20)]) {
+    await server.setClock(date);
+    await client.settings.update({ appearance: date.getHours() === 12 ? "dark" : "light" });
+    await client.backup.make();
+  }
+  await vi.waitFor(() =>
+    expect(kept(first)).toEqual(["loom-2026-01-04T08-00-00Z.db", "loom-attachments"]),
+  );
+  expect(kept(copies(first))).toEqual([id]);
 });
 
 test("a damaged or missing one is noticed at the daily look and on opening, and comes back", async () => {
@@ -187,6 +251,23 @@ test("a backup without its pictures says so", async () => {
   expect((await status(window)).failure).toBeNull();
 });
 
+/** Connects again to the Loom that comes back from a restore. */
+async function back(server: SpawnedServer): Promise<WsClient> {
+  let connected: WsClient | undefined;
+  await expect
+    .poll(
+      async () => {
+        connected = await connect(server).catch(() => undefined);
+        const soon = new Promise<null>((resolve) => setTimeout(resolve, 1_000, null));
+        const now = connected && (await Promise.race([status(connected).catch(() => null), soon]));
+        return !!now && now.doing === null && now.restoredAt !== null;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  return connected!;
+}
+
 test("a restore brings them back, also on another computer from the person's folder", async () => {
   const [server, window] = await start(day(10, 1));
   const second = folder("second");
@@ -196,34 +277,42 @@ test("a restore brings them back, also on another computer from the person's fol
   const name = newestIn(beside());
   await vi.waitFor(() => expect(newestIn(second)).toBe(name));
 
-  /** Restores, and connects again to the Loom that comes back. */
-  const restore = async (from: SpawnedServer, connected: WsClient, where?: string) => {
-    await connected.client.backup.restore({ name, ...(where ? { folder: where } : {}) });
-    let back: WsClient | undefined;
-    await expect
-      .poll(
-        async () => {
-          back = await connect(from).catch(() => undefined);
-          const soon = new Promise<null>((resolve) => setTimeout(resolve, 1_000, null));
-          const now = back && (await Promise.race([status(back).catch(() => null), soon]));
-          return !!now && now.doing === null && now.restoredAt !== null;
-        },
-        { timeout: 20_000 },
-      )
-      .toBe(true);
-    return back!;
-  };
-
   await window.client.page.remove({ pageId });
   await window.client.trash.deleteForGood({ ids: [pageId] });
   rmSync(join(dataDir, "attachments", id));
-  const again = await restore(server, window);
+  await window.client.backup.restore({ name });
+  const again = await back(server);
   expect(readFileSync(join(dataDir, "attachments", id), "utf8")).toBe("beans");
   expect(await stateOf(again, id)).toBe("here");
 
   const elsewhere = folder("elsewhere");
   const [other, empty] = await start(day(10, 2), elsewhere);
-  const there = await restore(other, empty, second);
+  await empty.client.backup.restore({ name, folder: second });
+  const there = await back(other);
   expect(readFileSync(join(elsewhere, "attachments", id), "utf8")).toBe("beans");
   expect(await stateOf(there, id)).toBe("here");
+});
+
+test("one added while Loom stops for a restore is beside the backup of the present", async () => {
+  // A backup that knows the picture, though no Page has it.
+  const [server, window] = await start(day(1, 5));
+  await send(server, window, "beans");
+  await window.client.backup.make();
+  const name = newestIn(beside());
+
+  // Restored on another computer, later than what no Page has is kept.
+  const elsewhere = folder("elsewhere");
+  const [other, { client, ...rest }] = await start(day(3, 5), elsewhere);
+  const { id: projectId } = await client.project.add({ name: "Kitchen" });
+  const { id: pageId } = await client.page.create({ projectId, workspaceId: null, parentId: null });
+  await client.backup.restore({ name, folder: beside() });
+  const id = await send(other, { client, ...rest }, "beans");
+  await change({ client, ...rest }, pageId, [picture(id, "beans.png")]);
+  await back(other);
+
+  const place = join(elsewhere, "backups");
+  const present = new DatabaseSync(join(place, newestIn(place)), { readOnly: true });
+  undo.push(() => present.close());
+  expect(present.prepare("SELECT doc FROM pages").get()!.doc).toContain(id);
+  expect(kept(copies(place))).toEqual([id]);
 });

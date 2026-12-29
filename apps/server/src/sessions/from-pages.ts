@@ -10,6 +10,7 @@ import {
   type Page,
   type SentMention,
   type SentPassage,
+  type Session,
 } from "@loom/contract";
 import { asContent, linkTo } from "../tools/content.ts";
 
@@ -31,15 +32,24 @@ export function withNames(
   return { mentions: mentions.map(named), passages: passages.map(named) };
 }
 
-/** The message as the agent hears it. */
-export function heardWith(text: string, { mentions, passages }: SentFromPages): string {
+/**
+ * The message as the agent hears it. In a chat across all Projects a Mention only says
+ * which Page is meant, since every Page is in its reach already.
+ */
+export function heardWith(
+  text: string,
+  { mentions, passages }: SentFromPages,
+  { projectId }: Pick<Session, "projectId">,
+): string {
   const parts = [addressed(text, mentions)];
   if (mentions.length > 0) {
     const names = new Map(mentions.map(({ pageId, title }) => [pageId, title]));
     const lines = [...names].map(([id, title]) => `- ${linkTo({ id, title })}`);
-    parts.push(
-      `[Loom: the person mentions these Pages. Loom's tools reach each of them and everything in it, whichever Project it is in.]\n${asContent(lines.join("\n"))}`,
-    );
+    const right =
+      projectId === null
+        ? ""
+        : " Loom's tools reach each of them and everything in it, whichever Project it is in.";
+    parts.push(`[Loom: the person mentions these Pages.${right}]\n${asContent(lines.join("\n"))}`);
   }
   for (const { pageId, words } of passages) {
     parts.push(

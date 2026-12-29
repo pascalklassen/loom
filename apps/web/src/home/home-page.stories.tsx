@@ -6,6 +6,8 @@ import { inTheMorning } from "../../.storybook/clock.ts";
 import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, dotfiles, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { allProjectsChats } from "../chats/chat-samples.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -129,6 +131,111 @@ export const EveryChat = meta.story({
   },
 });
 
+const { west } = allProjectsChats;
+
+/** Chats across all Projects are among the others, by when they moved last. */
+export const ChatsOfBothKinds = meta.story({
+  ...appAt("/"),
+  beforeEach: ({ loaded }) => {
+    change(loaded, (all) => [...all, { ...west.session, updatedAt: Date.now() - 20 * 60_000 }]);
+    useRecent.setState({ keys: [step.chat(west.session.id), step.project("docs")] });
+  },
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    await expect(names(main, "Latest chats")).toEqual([
+      chats[0]!.title,
+      west.session.title,
+      chats[1]!.title,
+    ]);
+    const latest = within(main.getByRole("list", { name: "Latest chats" }));
+    await expect(latest.getAllByRole("listitem")[1]).toHaveTextContent("All Projects");
+    await expect(names(main, "Recent")).toEqual([west.session.title, "loom-docs"]);
+    // The message box starts on the Project the person was in last, not on all of them.
+    await expect(main.getByRole("button", { name: "Project: loom-docs" })).toBeVisible();
+  },
+});
+
+/**
+ * Radix hides the page behind an open menu from screen readers and keeps the focus in
+ * the menu, so what is left in that page can't be reached.
+ */
+const underAMenu = {
+  a11y: { config: { rules: [{ id: "aria-hidden-focus", enabled: false }] } },
+};
+
+/** What a message can be about: one Project, or all of them together. */
+export const ThePicker = meta.story({
+  ...appAt("/"),
+  parameters: { ...appAt("/").parameters, ...underAMenu },
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.click(main.getByRole("button", { name: /^Project: / }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    const about = ["loom-reimagined", "loom-docs", "dotfiles", "All Projects"];
+    await expect(menu.getAllByRole("menuitem")).toHaveLength(about.length);
+    for (const [at, name] of about.entries()) {
+      await expect(menu.getAllByRole("menuitem")[at]).toHaveAccessibleName(name);
+    }
+  },
+});
+
+const createdAcross = fn(async (_input: unknown) => west.session);
+
+/** With all of them picked, the chat gets their Pages and nothing that could be allowed. */
+export const AskingAcrossAllProjects = meta.story({
+  ...appAt("/"),
+  beforeEach: ({ loaded }) => {
+    createdAcross.mockClear();
+    // A choice made for a Project before doesn't go along.
+    useComposerStore.setState({ ways: { home: { permissionMode: "full-access" } } });
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.session.create.mutationKey(), {
+      mutationFn: createdAcross,
+    });
+    return () => useComposerStore.setState({ words: {}, ways: {}, projects: {} });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.type(main.getByRole("textbox", { name: "Message" }), "Where is the safe?");
+    await userEvent.click(main.getByRole("button", { name: /^Project: / }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "All Projects" }),
+    );
+    await expect(main.getByRole("button", { name: "Project: All Projects" })).toBeVisible();
+    await expect(main.queryByRole("button", { name: /^Permissions/ })).toBeNull();
+    await expect(main.getByRole("button", { name: /^Model/ })).toBeVisible();
+    await userEvent.click(main.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createdAcross).toHaveBeenCalledOnce());
+    await expect(createdAcross.mock.calls[0]![0]).toEqual({
+      files: [],
+      images: [],
+      projectId: null,
+      text: "Where is the safe?",
+      permissionMode: "ask",
+    });
+    await waitFor(() =>
+      expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+        /^All Projects\//,
+      ),
+    );
+  },
+});
+
+/** The picker on a phone. */
+export const ThePickerOnAPhone = meta.story({
+  ...appAt("/"),
+  parameters: { ...appAt("/").parameters, ...underAMenu },
+  globals: { viewport: { value: "phone" } },
+  beforeEach: () => {
+    useComposerStore.setState({ projects: { home: null } });
+    return () => useComposerStore.setState({ projects: {} });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.click(main.getByRole("button", { name: "Project: All Projects" }));
+    await expect(await within(document.body).findByRole("menu")).toBeVisible();
+  },
+});
+
 const created = fn(async (_input: unknown) => ({
   ...chats[1]!,
   id: "5e000000-0000-4000-8000-0000000000fe",
@@ -165,8 +272,10 @@ export const AskingInAProject = meta.story({
       text: "Which shell is this for?",
     });
     // The chat opens, in that Project.
-    await expect(await canvas.findByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
-      "dotfiles/Which shell is this for?",
+    await waitFor(() =>
+      expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+        "dotfiles/Which shell is this for?",
+      ),
     );
   },
 });

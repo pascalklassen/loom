@@ -102,7 +102,7 @@ export const DeletingAPageForGood = meta.story({
     const dialog = await askAbout(canvas, "Greenhouse", userEvent.click);
     await expect(
       dialog.getByText(
-        "This also deletes the 5 Pages in it, with all history. Backups keep it for up to 12 months.",
+        "This also deletes the 5 Pages inside it, with all history. Backups keep it for up to 12 months.",
       ),
     ).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();

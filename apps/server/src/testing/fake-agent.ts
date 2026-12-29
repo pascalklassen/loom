@@ -28,16 +28,18 @@ export class AgentChat {
   readonly #id: string;
   /** The Transcript up to here is of earlier turns. */
   #heard = 0;
+  /** What its turn last stopped to ask. */
+  #asked: { seq: number; waitingId: string } | null = null;
 
   private constructor(loom: WsClient, id: string) {
     this.#loom = loom;
     this.#id = id;
   }
 
-  /** A new chat in a Project, its first turn done. */
+  /** A new chat in a Project, or without one across all of them, its first turn done. */
   static async start(
     loom: WsClient,
-    projectId: string,
+    projectId: string | null,
     permissionMode: PermissionMode = "ask",
   ): Promise<AgentChat> {
     const made = await loom.client.session.create({ projectId, permissionMode, text: "hello" });
@@ -72,25 +74,42 @@ export class AgentChat {
    * says "shell …". Answers with how to let it go on to its end.
    */
   async upToAsking(text: string): Promise<() => Promise<TranscriptEvent[]>> {
+    await this.#loom.client.session.send({ sessionId: this.#id, text });
+    return this.#toAsking();
+  }
+
+  /** Lets such a turn go on to the next time it asks. */
+  async onToAsking(): Promise<() => Promise<TranscriptEvent[]>> {
+    await this.#allow();
+    return this.#toAsking(this.#asked!.seq);
+  }
+
+  async #toAsking(after = this.#heard): Promise<() => Promise<TranscriptEvent[]>> {
     const { session } = this.#loom.client;
-    const sessionId = this.#id;
-    await session.send({ sessionId, text });
-    for await (const event of await session.subscribe({ sessionId })) {
+    for await (const event of await session.subscribe({ sessionId: this.#id })) {
       let entries: TranscriptEntry[] = [];
       if (event.type === "snapshot") entries = event.data.entries;
       else if (event.data.type === "entry") entries = [event.data.entry];
-      const asked = entries.find(
-        ({ seq, event: { type } }) => seq > this.#heard && type === "waiting",
-      );
+      const asked = entries.find(({ seq, event: { type } }) => seq > after && type === "waiting");
       if (asked?.event.type !== "waiting") continue;
-      const waitingId = asked.event.waitingPoint.id;
+      this.#asked = { seq: asked.seq, waitingId: asked.event.waitingPoint.id };
       return async () => {
-        const answer = { kind: "option", optionId: "allow" } as const;
-        await session.answer({ sessionId, waitingId, answer, client: "browser" });
+        await this.#allow();
         return this.#turn();
       };
     }
     throw new Error("The chat's stream ended before it asked");
+  }
+
+  async #allow(): Promise<void> {
+    const answer = { kind: "option", optionId: "allow" } as const;
+    const { waitingId } = this.#asked!;
+    await this.#loom.client.session.answer({
+      sessionId: this.#id,
+      waitingId,
+      answer,
+      client: "browser",
+    });
   }
 
   /**

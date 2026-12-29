@@ -40,7 +40,7 @@ export function MentionList({
   editor: Editor;
   /** The message box, which it is placed in. */
   frame: RefObject<HTMLDivElement | null>;
-  projectId: string | undefined;
+  projectId: string | null | undefined;
   /** Whether files are offered besides. */
   opensFiles: boolean;
   mentioning: Mentioning;

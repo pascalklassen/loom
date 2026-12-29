@@ -4,14 +4,17 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { garden, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { beansGone, everything } from "../../.storybook/trash-data.ts";
-import { sampleLongChat, sampleSessions } from "../chats/chat-samples.ts";
+import { allProjectsChats, sampleLongChat, sampleSessions } from "../chats/chat-samples.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import {
+  code,
   docOf,
   line,
   longText,
@@ -295,19 +298,80 @@ export const OnlyInTheTrash = meta.story({
     await userEvent.keyboard("greenhouse");
     await expect(await lines(box)).toEqual([
       "New Page “greenhouse”loom-reimagined",
+      "Ask Claude “greenhouse”All Projects",
       "1 in the Trash",
     ]);
   },
 });
 
-/** Nothing of that name: a Page can be made with it, in the Project the person is in. */
+/** Nothing of that name: a Page can be made with it, in the Project the person is in, or Claude asked. */
 export const NothingFound = meta.story({
   ...appAt("/projects/docs"),
   play: async () => {
     const box = await openSearch();
     await userEvent.keyboard("Winter reading");
-    await expect(await lines(box)).toEqual(["New Page “Winter reading”loom-docs"]);
+    await expect(await lines(box)).toEqual([
+      "New Page “Winter reading”loom-docs",
+      "Ask Claude “Winter reading”All Projects",
+    ]);
     await expect(box.getByRole("status")).toHaveTextContent("Nothing found for “Winter reading”.");
+  },
+});
+
+/** Claude is asked from Home's message box, across all Projects; what was being written there stays. */
+export const AskingClaudeInstead = meta.story({
+  ...appAt("/projects/docs"),
+  beforeEach: () => {
+    useComposerStore.setState({ words: { home: "Something else" }, projects: { home: "docs" } });
+    return () => useComposerStore.setState({ words: {}, projects: {}, focusAsked: null });
+  },
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("Winter reading");
+    await lines(box);
+    await userEvent.click(box.getByRole("option", { name: /^Ask Claude/ }));
+    // The Project's page may still be there, with a message box of its own.
+    const message = () => canvas.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(writtenIn(message())).toBe("Something else\nWinter reading"));
+    await waitFor(() => expect(message()).toHaveFocus());
+    await expect(canvas.getByRole("button", { name: "Project: All Projects" })).toBeVisible();
+  },
+});
+
+/** The same from Home itself, where the message box shows already. */
+export const AskingClaudeOnHome = meta.story({
+  ...appAt("/"),
+  beforeEach: () => () => useComposerStore.setState({ words: {}, projects: {}, focusAsked: null }),
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("Winter reading");
+    await lines(box);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    const message = await canvas.findByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(message).toHaveFocus());
+    await expect(writtenIn(message)).toBe("Winter reading");
+  },
+});
+
+/** A chat across all Projects is found like any other. */
+export const AChatAcrossAllProjects = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: ({ loaded }) => {
+    (loaded.queryClient as QueryClient).setQueryData(sessionsQuery.queryKey, (sessions) => [
+      ...(sessions ?? []),
+      allProjectsChats.west.session,
+    ]);
+  },
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("land west");
+    await expect(await lines(box)).toEqual(["The boats land in the westAll Projects"]);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+        "All Projects/The boats land in the west",
+      ),
+    );
   },
 });
 
@@ -344,7 +408,9 @@ export const Commands = meta.story({
     await lines(box);
     const check = box.getByRole("option", { name: /^Run the check/ });
     await expect(check).toHaveAttribute("aria-disabled", "true");
-    await expect(check).toHaveTextContent("The Project has no check command: set one in Settings.");
+    await expect(check).toHaveTextContent(
+      "The Project has no check command: set one in Project settings.",
+    );
     // Below the Workspace whose name has the words.
     await expect(box.getAllByRole("option")[0]).toHaveTextContent(/^Make the checkout faster/);
   },
@@ -359,7 +425,7 @@ export const CommandsOnAPhone = meta.story({
     await userEvent.keyboard("the che");
     await lines(box);
     for (const reason of [
-      "The Project has no check command: set one in Settings.",
+      "The Project has no check command: set one in Project settings.",
       "Sending the check waits for a failed check.",
     ]) {
       const { scrollWidth, clientWidth } = box.getByText(reason);
@@ -491,6 +557,34 @@ export const InThePageThatIsOpen = meta.story({
     await waitFor(() => expect(inSight(passage)).toBe(true));
     await userEvent.click(passage);
     await expect(marked()).toEqual([]);
+  },
+});
+
+/** What Loom draws beside the text, such as the language of code, is no match; what the code says is. */
+export const NotInLoomsOwnWords = meta.story({
+  ...appAt(`/pages/${weeks.id}`),
+  beforeEach: ({ loaded }) => {
+    const says = "# Python 3 waters the beds";
+    searchOf(loaded).texts.set(textKeys.page(weeks.id), says);
+    (loaded.pageServers as SamplePageServers).put(
+      weeks.id,
+      new SamplePageServer(
+        weeks.title,
+        docOf(code("python", "water(beds)"), ...longText.content!, code(null, says)),
+      ),
+    );
+  },
+  play: async ({ canvas }) => {
+    const passage = await canvas.findByText(/waters the beds/);
+    await expect(inSight(passage)).toBe(false);
+    const box = await openSearch();
+    await userEvent.keyboard("python");
+    await lines(box);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(marked()).toEqual(["Python"]));
+    const [mark] = [...CSS.highlights.get("found")!] as Range[];
+    await expect(passage).toContainElement(mark!.startContainer.parentElement);
+    await waitFor(() => expect(inSight(passage)).toBe(true));
   },
 });
 

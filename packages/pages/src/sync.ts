@@ -39,8 +39,12 @@ export interface PageServer {
     resumeFrom: string | undefined,
     signal: AbortSignal,
   ): AsyncIterable<LiveEvent<PageSnapshot, PageChange>>;
-  write(input: Numbered & { version: number; steps: StepJson[] }): Promise<{ accepted: boolean }>;
-  changesSince(version: number): Promise<PageChange[] | null>;
+  /** `restoredAt` is that of the snapshot the version goes on from. */
+  write(
+    input: Numbered & { version: number; restoredAt: number | null; steps: StepJson[] },
+  ): Promise<{ accepted: boolean }>;
+  /** Without `restoredAt` the caller sees by the text whether the changes fit. */
+  changesSince(version: number, restoredAt?: number | null): Promise<PageChange[] | null>;
   update(input: Numbered & { title: string }): Promise<{ changeId: number }>;
   setIcon(input: Numbered & { icon: string | null }): Promise<unknown>;
   endCopy(input: { client: string }): Promise<{ taken: number }>;
@@ -107,7 +111,7 @@ interface Copy {
   nth: number;
   call: Call | null;
   /** The text as the server has it, as far as is known here. */
-  base: { doc: Node; version: number } | null;
+  base: { doc: Node; version: number; restoredAt: number | null } | null;
 }
 const newCopy = (base: Copy["base"] = null): Copy => ({
   client: globalThis.crypto.randomUUID(),
@@ -137,6 +141,8 @@ export class PageSync {
   #heard = 0;
   /** The title as of its newest change. */
   #title = { changeId: 0, title: "" };
+  /** When the Loom of the last snapshot had gone back to a backup. */
+  #restoredAt: number | null = null;
   /** The title the person typed and the icon they picked, until they are on their way. */
   #typedTitle: string | null = null;
   #pickedIcon: string | null | undefined;
@@ -249,6 +255,9 @@ export class PageSync {
           snapshot: (page) => {
             const doc = page.format === pageFormat ? readable(page) : null;
             if (!doc) return this.#stop("outdated");
+            // The titles heard of until then count no more, nor do their numbers.
+            if (page.restoredAt !== this.#restoredAt) this.#title = { changeId: 0, title: "" };
+            this.#restoredAt = page.restoredAt;
             this.#hearTitle(page);
             this.#heard = page.version;
             if (opened) {
@@ -259,7 +268,7 @@ export class PageSync {
             opened = true;
             resolve(page);
             if (this.#moving) return;
-            this.#copy.base = { doc, version: page.version };
+            this.#copy.base = { doc, version: page.version, restoredAt: page.restoredAt };
             this.#window.opened({ ...page, title: this.#shownTitle() });
           },
           delta: (change) => {
@@ -416,7 +425,8 @@ export class PageSync {
       if (this.#pickedIcon === undefined) this.#window.iconSent(call.icon);
     } else {
       const edit = { version: call.version, steps: call.steps.map(toJson) };
-      const { accepted } = await this.#server.write({ ...name, ...edit });
+      const { restoredAt } = this.#copy.base!;
+      const { accepted } = await this.#server.write({ ...name, ...edit, restoredAt });
       if (accepted) this.#take([{ client: this.client, edit: { type: "steps", ...edit } }]);
       else this.#behind = true;
       if (this.#copy.call === call) this.#copy.call = null;
@@ -425,7 +435,8 @@ export class PageSync {
 
   /** Asks for the changes this copy lacks. */
   async #catchUp(text: PageText): Promise<void> {
-    const changes = await this.#server.changesSince(getVersion(text.state()));
+    const { restoredAt } = this.#copy.base!;
+    const changes = await this.#server.changesSince(getVersion(text.state()), restoredAt);
     // This copy can't be carried on: the Page is taken anew, and what was typed goes along.
     if (changes !== null) return void this.#take(changes);
     const copy = this.#copy;
@@ -449,7 +460,8 @@ export class PageSync {
     const changes = since && since.filter(({ edit }) => !isPast(edit, page.version));
     if (this.#over) return;
     moving.into = { page, taken, changes };
-    this.#copy = newCopy({ doc: readPage(page.doc), version: page.version });
+    const { version, restoredAt } = page;
+    this.#copy = newCopy({ doc: readPage(page.doc), version, restoredAt });
     if (this.#closing) return this.#attachWithoutEditor(page);
     const { title } = leftToSend(moving.unsent, taken);
     this.#window.opened({ ...page, title: this.#typedTitle ?? title ?? this.#title.title });
@@ -548,7 +560,7 @@ export class PageSync {
     if (ours !== -1) tr.setMeta(arrivedMeta, rangesOf(tr, steps.length - ours));
     const copy = this.#copy;
     if (copy.base) {
-      copy.base = { doc: withStepsOf(steps, copy.base.doc), version };
+      copy.base = { ...copy.base, doc: withStepsOf(steps, copy.base.doc), version };
     }
     // It is there, or others came first and it never will be.
     if (copy.call && "steps" in copy.call) copy.call = null;

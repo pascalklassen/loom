@@ -78,9 +78,12 @@ export function takeOff(key: string, chip: ContextChip): void {
 }
 
 /** Takes off what only a repository has, for a chat whose agent opens no files. */
-export function leaveFilesOut(key: string): void {
+export function leaveFilesOut(key: string, acrossProjects: boolean): void {
+  const why = acrossProjects
+    ? "a chat across all Projects opens no files"
+    : "this Project has no repository";
   for (const chip of heldBy(key).filter(isOnDisk)) {
-    sayRefused(`${chipLabel(chip)} is left out: this Project has no repository`);
+    sayRefused(`${chipLabel(chip)} is left out: ${why}`);
     takeOff(key, chip);
   }
 }

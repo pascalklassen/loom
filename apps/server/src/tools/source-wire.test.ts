@@ -3,14 +3,25 @@
 // (docs/adr/0007-agents-see-one-project.md). It changes them only in its own Project.
 // Most of this tries to get more out of it.
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import type { LoomToolName, Page, TranscriptEvent, Workspace } from "@loom/contract";
+import { basename, dirname, join } from "node:path";
+import {
+  attachmentUrl,
+  type LoomToolName,
+  type Page,
+  type TranscriptEvent,
+  type Workspace,
+  type WorkspaceCreateInput,
+} from "@loom/contract";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { did, refused as whyRefused } from "../testing/claude-calls.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
+import { photo } from "../testing/message-attachments.ts";
 import { PageWindow } from "../testing/page-window.ts";
+import { pdfOf } from "../testing/pdf.ts";
+import { change, file, picture, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { line, lineOf, linkTo, styled, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
@@ -35,7 +46,7 @@ afterAll(async () => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
-const start = (page: Page, more: { text?: string; projectId?: string; name?: string } = {}) =>
+const start = (page: Page, more: Partial<WorkspaceCreateInput> = {}) =>
   loom.client.workspace.create({
     projectId: shop,
     text: "hello",
@@ -75,6 +86,10 @@ const changesOf = (id: string): [LoomToolName, Record<string, unknown>][] => [
   ["move", { moves: [{ page: id, in: "project" }] }],
   ["create", { pages: [{ title: "Taken", in: id }] }],
 ];
+
+/** Reads a picture or a file of a Page. */
+const attached = (page: Page, id: string, name: string) =>
+  ["read", { page: page.id, attachment: attachmentUrl(id, name) }] as const;
 
 /** Another Project's Pages: Spec links to Rules, which links to Secrets. Spec has Part in it, and is in Plans. */
 interface Theirs {
@@ -161,6 +176,55 @@ describe("a Source in another Project", () => {
     expect(await chat.calls("edit", { edits: others })).toMatchObject({ isError: true });
   });
 
+  test("is changed once it lies in a Page the person mentions, and only read once it is out", async () => {
+    await chat.say("Look at it", { mentions: [{ pageId: theirs.plans.id }] });
+    await did(chat, "read", { page: theirs.spec.id });
+    const retitled = (title: string) => ({ edits: [{ page: theirs.spec.id, title }] });
+    await did(chat, "edit", retitled("Spec, agreed"));
+    await loom.client.page.move({
+      pageId: theirs.spec.id,
+      to: { in: { projectId: theirs.projectId, workspaceId: null, parentId: null } },
+    });
+    await did(chat, "read", { page: theirs.spec.id });
+    expect(await whyRefused(chat, "edit", retitled("Taken"))).toContain("can only read");
+  });
+
+  test("its pictures and files are read, and those of what it links to, but not changed", async () => {
+    const plan = await send(server, loom, `Marzipan plan ${count}`);
+    const drawn = await send(server, loom, photo);
+    const lease = await send(server, loom, pdfOf([`Lease of the kiosk ${count}`]));
+    const code = await send(server, loom, `The safe opens with 4711 ${count}`);
+    await change(loom, theirs.spec.id, [file(plan, "plan.txt"), picture(drawn, "stall.png")]);
+    await change(loom, theirs.rules.id, [file(lease, "Lease.pdf")]);
+    await change(loom, theirs.secrets.id, [file(code, "code.txt")]);
+    const said = await did(chat, ...attached(theirs.spec, plan, "plan.txt"));
+    expect(said.text).toContain(`Marzipan plan ${count}`);
+    expect((await did(chat, ...attached(theirs.spec, drawn, "stall.png"))).text).toMatch(
+      /\[image\]$/,
+    );
+    const leased = await did(chat, ...attached(theirs.rules, lease, "Lease.pdf"));
+    expect(leased.text).toContain("Lease of the kiosk");
+    for (const page of [theirs.secrets, theirs.spec]) {
+      const text = await whyRefused(chat, ...attached(page, code, "code.txt"));
+      expect(text).not.toContain("4711");
+    }
+
+    // Seen there, they may go into a Page of its own; into the Source or out of it nothing goes.
+    const copied = `[plan.txt](${attachmentUrl(plan, "plan.txt")} "15 bytes")`;
+    await did(chat, "create", { pages: [{ title: "Copied", text: copied }] });
+    const hidden = `[code.txt](${attachmentUrl(code, "code.txt")} "15 bytes")`;
+    await whyRefused(chat, "create", { pages: [{ title: "Copied", text: hidden }] });
+    const before = (await did(chat, "read", { page: theirs.spec.id })).text;
+    const pages = await pagesOf(theirs.projectId);
+    const [planLine = ""] = /^\[plan\.txt\].*$/m.exec(before) ?? [];
+    expect(planLine).not.toBe("");
+    for (const passage of [{ old: planLine, new: "" }, { new: copied }]) {
+      const edits = [{ page: theirs.spec.id, passages: [passage] }];
+      expect(await whyRefused(chat, "edit", { edits })).toContain("can only read");
+    }
+    expect(await pagesOf(theirs.projectId)).toEqual(pages);
+  });
+
   test("what it links to is asked anew at each call", async () => {
     expect(await reads(chat, theirs.other)).toBe(false);
     const window = new PageWindow(loom, theirs.spec.id);
@@ -204,6 +268,49 @@ test("a Database the Source links to comes without its rows", async () => {
   expect((await chat.calls("find", { in: jobs.id })).pages).toEqual([]);
   expect(await chat.calls("read", { page: row.id })).toMatchObject({ isError: true });
   expect(await chat.calls("read", { page: spec.id })).toMatchObject({ isError: true });
+  const add = [{ name: "Taken", type: "text" }];
+  expect(await whyRefused(chat, "change_database", { database: jobs.id, add })).toContain(
+    "can only read",
+  );
+});
+
+test("what a row as the Source links to in a Property is read too, and nothing beside it", async () => {
+  const { projectId, spec, rules, other } = await theirPages("Sheds");
+  const place = { projectId, workspaceId: null, parentId: null };
+  const jobs = await loom.client.page.create({ ...place, title: "Jobs", database: true });
+  const [job, beside] = [
+    await loom.client.page.create({ ...place, parentId: jobs.id, title: "Marzipan stall" }),
+    await loom.client.page.create({ ...place, parentId: jobs.id, title: "Marzipan sign" }),
+  ];
+  const { property } = await loom.client.database.addProperty({
+    databaseId: jobs.id,
+    name: "About",
+    type: "pages",
+  });
+  const chat = await chatOf(await start(job));
+  expect(await reads(chat, spec)).toBe(false);
+  await loom.client.database.setValues({
+    rows: [
+      { page: job.id, values: { [property.id]: [spec.id] } },
+      { page: beside.id, values: { [property.id]: [other.id] } },
+    ],
+  });
+  expect(await reads(chat, job)).toBe(true);
+  expect(await reads(chat, spec)).toBe(true);
+  for (const page of [rules, other, beside, jobs]) expect(await reads(chat, page)).toBe(false);
+  const edits = [{ page: job.id, values: { About: null } }];
+  expect(await whyRefused(chat, "edit", { edits })).toContain("can only read");
+});
+
+test("a chat across all Projects reads and changes a Source as any Page, and is started from none", async () => {
+  const { spec, secrets } = await theirPages("Harbour");
+  await chatOf(await start(spec));
+  const chat = await AgentChat.start(loom, null);
+  for (const page of [spec, secrets]) {
+    await did(chat, "read", { page: page.id });
+    await did(chat, "edit", { edits: [{ page: page.id, title: `${page.title}, seen` }] });
+  }
+  expect(heard(await saidIn(chat))).not.toContain("started from this Page");
 });
 
 test("a Source in the Workspace's own Project is changed as its other Pages are", async () => {
@@ -249,6 +356,70 @@ test("each chat of the Workspace hears first which Page it is about, its title a
   expect(heard(await saidIn(await AgentChat.of(loom, further)))).toContain(spec.id);
 });
 
+test("a first message brings a Mention, words of a Page, a picture and a file beside the Source", async () => {
+  const { spec, rules, part, secrets, other } = await theirPages("Fair");
+  const mine = await theirPages("Market");
+  const text = "Do what this Page describes, as Other says.";
+  const at = { from: 32, to: 37 };
+  const along = {
+    mentions: [{ pageId: mine.other.id, at }],
+    passages: [{ pageId: mine.secrets.id, words: "Only by daylight" }],
+    attachments: [
+      { id: await send(server, loom, photo), name: "stall.png" },
+      { id: await send(server, loom, "Open at 9"), name: "hours.txt" },
+    ],
+  };
+  const chat = await chatOf(await start(spec, { text, name: "Stall", ...along }));
+  const events = await saidIn(chat);
+  expect(events.find(({ type }) => type === "user-message")).toMatchObject({ text, ...along });
+
+  const words = heard(events);
+  expect(words).toContain(`Do what this Page describes, as /pages/${mine.other.id} says.`);
+  expect(words).toContain("Only by daylight");
+  expect(words).toContain("[1 image]");
+  // A file it opens by a path of its own.
+  const copies = readdirSync(join(server.dataDir, "for-agents", chat.id), { recursive: true });
+  expect(copies.map((path) => basename(String(path)))).toContain("hours.txt");
+  expect(words).toContain(`- [Spec](/pages/${spec.id})`);
+  expect(words).toContain("you can only read it");
+
+  // Each gives what it gives alone: the Mention a right to change, the Source one to read.
+  for (const page of [spec, rules, mine.other]) expect(await reads(chat, page)).toBe(true);
+  for (const page of [part, secrets, other, mine.secrets, mine.spec]) {
+    expect(await reads(chat, page)).toBe(false);
+  }
+  await did(chat, "edit", { edits: [{ page: mine.other.id, title: "Other, seen" }] });
+  const edits = [{ page: spec.id, title: "Taken" }];
+  expect(await whyRefused(chat, "edit", { edits })).toContain("can only read");
+});
+
+test("a first message that mentions the Source too says that it may be changed", async () => {
+  const { spec, plans } = await theirPages("Pier");
+  for (const mentioned of [spec, plans]) {
+    const workspace = await start(spec, { mentions: [{ pageId: mentioned.id }] });
+    const chat = await chatOf(workspace);
+    const words = heard(await saidIn(chat));
+    expect(words).toContain("started from this Page");
+    expect(words).not.toContain("only read");
+    await did(chat, "read", { page: spec.id });
+    await did(chat, "edit", { edits: [{ page: spec.id, title: `By ${mentioned.title}` }] });
+    await loom.client.workspace.close({ workspaceId: workspace.id });
+  }
+});
+
+test("a picture alone is a first message as well, and the agent hears of the Source beside it", async () => {
+  const { spec } = await theirPages("Quay");
+  const attachments = [{ id: await send(server, loom, photo), name: "quay.png" }];
+  const { id } = await loom.client.workspace.create({
+    projectId: shop,
+    source: { kind: "page", pageId: spec.id },
+    attachments,
+  });
+  const words = heard(await saidIn(await AgentChat.inWorkspace(loom, id)));
+  expect(words).toContain("[1 image]");
+  expect(words).toContain(`(/pages/${spec.id})`);
+});
+
 test("Read says which Workspaces were started from a Page, of another Project's only the name", async () => {
   const spec = await writtenPage(loom, { projectId: shop }, "Long spec", ["As agreed"]);
   const first = await start(spec, { name: "First try" });
@@ -272,4 +443,8 @@ test("Read says which Workspaces were started from a Page, of another Project's 
   // From where the work is, its own Workspace's state is told.
   const there = await (await chatOf(second)).calls("read", { page: spec.id });
   expect(there.text).toContain("- Second \\] try: open\n- First try, in another Project\n");
+
+  // A chat across all Projects is told how each is doing.
+  const across = await (await AgentChat.start(loom, null)).calls("read", { page: spec.id });
+  expect(across.text).toContain("- Second \\] try: open\n- First try: closed without landing\n");
 });

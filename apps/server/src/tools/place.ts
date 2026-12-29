@@ -36,15 +36,19 @@ export class Places {
   }
 
   /**
-   * Pages by the Project or the Workspace they are in: a Project's own first, then
-   * its Workspaces', the closed ones last.
+   * Pages by the Project or the Workspace they are in, one Project after the other: its
+   * own first, then its Workspaces', the closed ones last.
    */
   byHolder(pages: readonly Page[]): Page[][] {
+    const projects = [...this.#projects.keys()];
+    const project = ({ projectId }: Page) => projects.indexOf(projectId);
     const rank = ({ workspaceId }: Page) => {
       const workspace = this.#workspaces.get(workspaceId ?? "");
       return workspace ? 1 + Number(workspaceStateFacts[workspace.state].ended) : 0;
     };
     const held = Map.groupBy(pages, (page) => pageHolder({ ...page, parentId: null }));
-    return [...held.values()].toSorted(([a], [b]) => rank(a!) - rank(b!));
+    return [...held.values()].toSorted(
+      ([a], [b]) => project(a!) - project(b!) || rank(a!) - rank(b!),
+    );
   }
 }

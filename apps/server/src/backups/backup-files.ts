@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { copyFileAtomic, fillFileAtomic, syncFile, tempPathPrefix } from "../atomic-file.ts";
 import { hashOfFile } from "../file-hash.ts";
+import { integrityProblem } from "./integrity-check.ts";
 
 /** `loom-2026-12-28T08-15-00Z.db`: the time in UTC, without the colons Windows refuses. */
 const backupName = /^loom-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.db$/;
@@ -89,7 +90,7 @@ export async function makeBackupFile(
     await fillFileAtomic(path, async (tempPath) => {
       await copy(tempPath);
       standAlone(tempPath);
-      checkBackupFile(tempPath);
+      await checkBackupFile(tempPath);
       if (unlessLike && (await sameContent(tempPath, unlessLike))) throw same;
       await syncFile(tempPath);
     });
@@ -106,13 +107,10 @@ export async function copyBackupFile(from: string, folder: string): Promise<void
 }
 
 /** Opens a backup and has SQLite check all of it. Throws `DamagedBackupError`. */
-export function checkBackupFile(path: string): void {
+export async function checkBackupFile(path: string): Promise<void> {
+  const problem = await integrityProblem(addressOf(path));
+  if (problem !== null) throw new DamagedBackupError(`The copy is damaged: ${problem}`);
   readBackupFile(path, (db) => {
-    const found = db.prepare("PRAGMA integrity_check").all() as { integrity_check: string }[];
-    if (found[0]?.integrity_check !== "ok") {
-      const what = found.map((row) => row.integrity_check).join("; ");
-      throw new DamagedBackupError(`The copy is damaged: ${what}`);
-    }
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'projects'").get()) {
       throw new DamagedBackupError("The copy holds nothing of Loom's.");
     }
@@ -131,13 +129,15 @@ export async function removeBackupFiles(folder: string, names: Iterable<string>)
   }
 }
 
-/** Read as it lies there: without a lock, which some network drives can't give. */
-function openBackupFile(path: string): DatabaseSync {
+const openBackupFile = (path: string) => new DatabaseSync(addressOf(path), { readOnly: true });
+
+/** Has SQLite read it as it lies there: without a lock, which some network drives can't give. */
+function addressOf(path: string): string | URL {
   const url = pathToFileURL(path);
   // SQLite takes no address with a host in it, as a Windows share's has.
-  if (url.host) return new DatabaseSync(path, { readOnly: true });
+  if (url.host) return path;
   url.searchParams.set("immutable", "1");
-  return new DatabaseSync(url, { readOnly: true });
+  return url;
 }
 
 /** Out of WAL, so the file needs no other beside it and opens where nothing can be written. */

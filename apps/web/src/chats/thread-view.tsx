@@ -14,6 +14,7 @@ import { useShowingSession } from "../presence/showing.ts";
 import { isUnfocused } from "../unfocused.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
+import { ChatOf } from "./all-projects.tsx";
 import { ChatColumn } from "./chat-column.tsx";
 import { CheckoutContext } from "./checkout-path.ts";
 import { ChatComposer } from "./composer.tsx";
@@ -56,19 +57,25 @@ export function ThreadView({
     );
   }
   return (
-    <CheckoutContext value={checkout}>
-      <div ref={setChat} className="flex h-full min-h-0 flex-1 flex-col" onKeyDown={find.onKeyDown}>
-        {header}
-        <FindBar find={find} />
-        <TranscriptList ref={transcript} sessionId={sessionId} />
-        <OpenWaitingPoints ref={cards} sessionId={sessionId} chat={chat} />
-        {workspace && workspaceStateFacts[workspace.state].ended ? (
-          <EndedNote workspace={workspace} />
-        ) : (
-          <ChatComposer sessionId={sessionId} bar={bar} autoFocus={autoFocus} />
-        )}
-      </div>
-    </CheckoutContext>
+    <ChatOf projectId={session.projectId}>
+      <CheckoutContext value={checkout}>
+        <div
+          ref={setChat}
+          className="flex h-full min-h-0 flex-1 flex-col"
+          onKeyDown={find.onKeyDown}
+        >
+          {header}
+          <FindBar find={find} />
+          <TranscriptList ref={transcript} sessionId={sessionId} />
+          <OpenWaitingPoints ref={cards} sessionId={sessionId} chat={chat} />
+          {workspace && workspaceStateFacts[workspace.state].ended ? (
+            <EndedNote workspace={workspace} />
+          ) : (
+            <ChatComposer sessionId={sessionId} bar={bar} autoFocus={autoFocus} />
+          )}
+        </div>
+      </CheckoutContext>
+    </ChatOf>
   );
 }
 

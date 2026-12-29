@@ -2,7 +2,7 @@ import type { BaseBranches, CreateFromResults, CreateFromQuery, Workspace } from
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
-import { pasteInto, wordsOf } from "../../.storybook/message-box.ts";
+import { pasteInto, writtenIn } from "../../.storybook/message-box.ts";
 import { gardenPhoto, sent } from "../attachments/attachment-samples.ts";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
@@ -681,13 +681,28 @@ export const MentioningAPageOnAPhone = MentioningAPage.extend({
   globals: { viewport: { value: "phone" } },
 });
 
-/** The first message takes a Page, a picture and a file at once. Enter starts a line in it. */
+const bedsWords: ContextChip = { kind: "words", pageId: beds.id, words: "Beans by the wall" };
+
+/**
+ * Beside the Page it starts from, the first message takes another, words of a third, a
+ * picture and a file at once. Enter starts a line in it.
+ */
 export const WithEverything = meta.story({
-  beforeEach: withData({}, (queryClient) => {
-    makes.mockClear();
-    queryClient.setQueryData(pagesQuery.queryKey, [beds, glossary]);
-    queryClient.setMutationDefaults(orpc.workspace.create.mutationKey(), { mutationFn: makes });
-  }),
+  beforeEach: withData(
+    {
+      picked: {
+        kind: "page",
+        page: { id: passwordless, title: "Log in without a password", icon: "🔑" },
+      },
+      name: "Log in without a password",
+    },
+    (queryClient) => {
+      makes.mockClear();
+      queryClient.setQueryData(pagesQuery.queryKey, [beds, glossary]);
+      queryClient.setMutationDefaults(orpc.workspace.create.mutationKey(), { mutationFn: makes });
+      useComposerStore.getState().addChips(newWorkspaceComposerKey("loom"), [bedsWords]);
+    },
+  ),
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogIn(canvasElement);
     const message = dialog.getByRole("textbox", { name: "First message" });
@@ -702,7 +717,7 @@ export const WithEverything = meta.story({
     await userEvent.keyboard("{Enter}Like this:");
     pasteInto(message, [await gardenPhoto("login.svg"), new File(["1,2"], "console.csv")]);
     const chips = await dialog.findByRole("list", { name: "Context" });
-    await waitFor(() => expect(within(chips).getAllByRole("listitem")).toHaveLength(2));
+    await waitFor(() => expect(within(chips).getAllByRole("listitem")).toHaveLength(3));
   },
 });
 
@@ -717,10 +732,12 @@ export const CreatingWithEverything = WithEverything.extend({
     await expect(makes.mock.calls[0]![0]).toMatchObject({
       text: "Use the words of Glossary \nLike this:",
       mentions: [{ pageId: glossary.id, at: { from: 17, to: 25 } }],
+      passages: [{ pageId: beds.id, words: "Beans by the wall" }],
       attachments: [{ name: "login.svg" }, { name: "console.csv" }],
+      source: { kind: "page", pageId: passwordless },
     });
     await waitFor(() => expect(dialog.queryByRole("list", { name: "Context" })).toBeNull());
-    await expect(wordsOf(dialog.getByRole("textbox", { name: "First message" }))).toBe("");
+    await expect(writtenIn(dialog.getByRole("textbox", { name: "First message" }))).toBe("");
   },
 });
 

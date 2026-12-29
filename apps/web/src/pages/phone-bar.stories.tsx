@@ -138,6 +138,36 @@ export const TheBar = meta.story({
   },
 });
 
+/**
+ * A tap puts the caret in the text, and the bar takes its room before the editor has read
+ * where: the line that was tapped is in sight all the same.
+ */
+export const TheBarBeforeTheCaretIsRead = TheBar.extend({
+  play: async ({ canvas }) => {
+    const main = await canvas.findByRole("main");
+    const tapped = await lineOf(canvas, "The row nearest");
+    const tap = new AbortController();
+    window.addEventListener("selectionchange", (event) => event.stopImmediatePropagation(), {
+      capture: true,
+      signal: tap.signal,
+    });
+    // The editor puts its own caret back 20 ms after it got the focus, had it read none by then.
+    const { setTimeout } = window;
+    window.setTimeout = ((run: () => void, ms = 0) =>
+      setTimeout(run, ms + 1000)) as typeof window.setTimeout;
+    caretIn(tapped, "The row nearest".length);
+    window.setTimeout = setTimeout;
+    const height = main.clientHeight;
+    await waitFor(() => expect(main.clientHeight).toBeLessThan(height));
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    tap.abort();
+    document.dispatchEvent(new Event("selectionchange"));
+    await isInSight(canvas, caret);
+    await expect(tapped.contains(caret().startContainer)).toBe(true);
+  },
+});
+
 /** With words selected: their kind, their looks and a link. Nothing covers the words. */
 export const SelectedText = meta.story({
   ...withKeyboard(),
@@ -523,11 +553,15 @@ export const InTheKeyboardsPlace = meta.story({
     await userEvent.click(await tool(canvas, "Add a block"));
     await resize(aboveTheKeyboard);
     await isInSight(canvas, () => row);
+    await waitFor(() => expect(top()).toBe(430 - 48));
     // A window that got lower for another reason leaves the panel its room.
     await userEvent.click(await tool(canvas, "This block"));
     await waitFor(() => expect(height("This block")).toBeGreaterThan(200), { timeout: 3000 });
     await isInSight(canvas, () => document.querySelector("[data-marked]"));
     await resize(whole);
+    await waitFor(() => expect(height("This block")).toBe(272));
+    // How far all this has scrolled goes by its pace, which a picture can't show.
+    row.scrollIntoView({ block: "center" });
   },
 });
 
@@ -570,6 +604,8 @@ export const APageLinked = meta.story({
       await within(await textOf(canvas)).findByRole("link", { name: "Reading list" }),
     ).toBeVisible();
     await expect(await textOf(canvas)).toHaveFocus();
+    // The list may have scrolled it by a few pixels, which goes by its pace.
+    canvas.getByRole("main").scrollTop = 0;
   },
 });
 

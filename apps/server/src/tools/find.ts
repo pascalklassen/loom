@@ -2,7 +2,9 @@
 // they stand in the tree.
 
 import {
+  counted,
   pagesByHolder,
+  pagesFromTheTop,
   pagesUnder,
   pageTitle,
   resultsAtOnce,
@@ -14,7 +16,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { Search } from "../search/search.ts";
 import { asContent, linkTo } from "./content.ts";
 import type { Places } from "./place.ts";
-import { knownValues, rowOf, rowsWhere, valuesInLine } from "./row-values.ts";
+import { knownValues, linksSeen, rowOf, rowsWhere, valuesInLine } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 /** How many lines a list of Pages has at once. */
@@ -43,11 +45,12 @@ export function findTool({
       const valuesOf = ({ id }: Page) => held.get(id) ?? {};
       let pages = parent ? pagesUnder(seen, parent.id) : seen;
       if (setup && where) {
-        const fits = rowsWhere(setup, where, today());
+        const fits = rowsWhere(setup, where, { today: today(), sight });
         pages = rowsIn(seen, parent).filter((row) => fits(valuesOf(row)));
       }
+      const linkOf = linksSeen(sight);
       const about = (page: Page) => {
-        const values = setup && valuesInLine(setup, valuesOf(page));
+        const values = setup && valuesInLine(setup, valuesOf(page), linkOf);
         return values ? ` (${values})` : "";
       };
       const looked: LookedThrough = { seen, pages, parent, after, about };
@@ -91,8 +94,6 @@ interface Looked {
   found: number;
 }
 
-const count = (pages: number) => (pages === 1 ? "1 Page" : `${pages} Pages`);
-
 function matched(
   {
     seen,
@@ -133,22 +134,23 @@ function matched(
  */
 function listed({ pages, parent, after, about }: LookedThrough, places: Places): Looked {
   const held = pagesByHolder(pages);
-  const ids = new Set(pages.map(({ id }) => id));
+  const depths = new Map<Page, number>();
+  let databaseAt = Infinity;
+  for (const { page, depth } of pagesFromTheTop(pages)) {
+    if (depth > databaseAt) continue;
+    databaseAt = page.database ? depth : Infinity;
+    depths.set(page, depth);
+  }
   const lines: { page: Page; line: string }[] = [];
-  const add = (page: Page, depth: number) => {
-    const inside = held.get(page.id) ?? [];
-    const rows = page.database
-      ? `: a Database, ${inside.length === 1 ? "1 row" : `${inside.length} rows`}`
-      : "";
-    lines.push({ page, line: `${"  ".repeat(depth)}- ${linkTo(page)}${rows}${about(page)}` });
-    if (!page.database) for (const each of inside) add(each, depth + 1);
-  };
-  const tops = pages
-    .filter(({ parentId }) => parentId === null || !ids.has(parentId))
-    .toSorted((a, b) => a.position - b.position);
-  for (const together of places.byHolder(tops)) {
+  for (const together of places.byHolder([...depths.keys()])) {
     const first = lines.length;
-    for (const page of together) add(page, 0);
+    for (const page of together) {
+      const rows = page.database
+        ? `: a Database, ${counted(held.get(page.id)?.length ?? 0, "row")}`
+        : "";
+      const line = `${"  ".repeat(depths.get(page)!)}- ${linkTo(page)}${rows}${about(page)}`;
+      lines.push({ page, line });
+    }
     if (!parent) lines[first]!.line = `${places.holder(together[0]!)}:\n${lines[first]!.line}`;
   }
   if (lines.length === 0) {
@@ -180,7 +182,7 @@ function answer(
   { pages, found, next }: { pages: readonly Page[]; found: number; next: number },
 ): Looked {
   const left = found - next;
-  const text = [`${count(found)}, ${order}.`];
+  const text = [`${counted(found, "Page")}, ${order}.`];
   if (lines.length > 0) text.push(asContent(lines.join("\n")));
   if (left > 0) text.push(`${left} more: call find again with after: ${next}.`);
   return { text: text.join("\n"), shown: pages, found };

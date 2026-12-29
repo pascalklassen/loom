@@ -2,7 +2,7 @@
 // parts of words, whatever their capitals and accents, every word in any order,
 // and a slip in a name forgiven. The one place that says so: Search asks it on the
 // server and marks what it found with it in a window, and so do Find in an open
-// Page or chat, and Claude's Find.
+// Page or chat, Claude's Find, "Move to…" and the emoji's search.
 
 /** Where a match is in a text: the characters from `start` up to `end`. */
 export interface Mark {
@@ -51,6 +51,12 @@ export function searchWords(typed: string): string[] {
 export function isLongEnough(word: string): boolean {
   // Counted as the index counts: by characters, not by halves of an emoji.
   return [...word].length >= lettersForText;
+}
+
+/** Whether a text, or a few names a line each, holds every word; without words, any does. */
+export function holdsEvery(text: string, words: readonly string[]): boolean {
+  const folded = fold(text);
+  return words.every((word) => folded.includes(word));
 }
 
 /** A folded text, and which character of the original each of its own comes from. */

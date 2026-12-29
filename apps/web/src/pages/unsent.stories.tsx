@@ -288,13 +288,18 @@ const noRoom = {
   ],
 };
 
+/** All of it arrives at once: with no room to keep it the Page takes no more after a second. */
+const inOneGo = async (words: string): Promise<void> => {
+  document.execCommand("insertText", false, words);
+};
+
 /** The device has no room: Loom takes no more until it is reached again, and says so. */
 export const NoRoomToKeepIt = meta.story({
   ...noRoom,
-  play: async ({ canvas, loaded, userEvent }) => {
+  play: async ({ canvas, loaded }) => {
     const text = await textOf(canvas);
     drop(loaded);
-    await typeAtTheEnd(canvas, userEvent.keyboard);
+    await typeAtTheEnd(canvas, inOneGo);
     await expect(await canvas.findByText(/no room left to keep what you type/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Copy what wasn't sent" })).toBeVisible();
     await waitFor(() => expect(text).toHaveAttribute("contenteditable", "false"));
@@ -305,10 +310,10 @@ export const NoRoomToKeepIt = meta.story({
 
 /** Once it is sent, there is nothing to keep, and typing goes on. */
 export const NoRoomUntilItIsSent = NoRoomToKeepIt.extend({
-  play: async ({ canvas, loaded, userEvent }) => {
+  play: async ({ canvas, loaded }) => {
     const text = await textOf(canvas);
     const server = drop(loaded);
-    await typeAtTheEnd(canvas, userEvent.keyboard);
+    await typeAtTheEnd(canvas, inOneGo);
     await waitFor(() => expect(text).toHaveAttribute("contenteditable", "false"));
     server.reachable = true;
     useConnection.setState({ open: true });
@@ -365,10 +370,10 @@ export const NoRoomToKeepItOnAPhone = meta.story({
   beforeEach: [othersAreSent, ...noRoom.beforeEach, onALongerPage],
   parameters: { ...written.parameters, viewport: keyboardUp },
   globals: phone,
-  play: async ({ canvas, loaded, userEvent }) => {
+  play: async ({ canvas, loaded }) => {
     const text = await textOf(canvas);
     drop(loaded);
-    await noteWhileTyping(canvas, userEvent.keyboard, /no room left to keep what you type/);
+    await noteWhileTyping(canvas, inOneGo, /no room left to keep what you type/);
     await waitFor(() => expect(text).toHaveAttribute("contenteditable", "false"));
   },
 });

@@ -62,7 +62,7 @@ import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
 import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
-import { loomTools } from "./tools/loom-tools.ts";
+import { loomTools, sightOf } from "./tools/loom-tools.ts";
 import { Trash } from "./trash/trash.ts";
 import { TurnUndo } from "./undo/turn-undo.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
@@ -351,7 +351,7 @@ async function startLoom(
     storedPublicOrigins: () => settings.read().publicOrigins,
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
-  const offLimits = () => ownFiles(options.dataDir, backups.folder);
+  const offLimits = () => ownFiles(options.dataDir, backups.folders);
   const agent = createAgentAdapter(options.agent ?? "claude", offLimits);
   const uploads = new Uploads(options.dataDir);
   const messages = new MessageAttachments(
@@ -359,6 +359,16 @@ async function startLoom(
     join(absolute(options.dataDir), agentCopiesDir),
   );
   const known = new KnownPages();
+  /** What decides which Pages a Session sees, for its tools and for what its agent hears. */
+  const sees = () => ({
+    session: (id: string) => sessions.get(id),
+    mentionedIn: (id: string) => sessions.mentionedIn(id),
+    sourcePage: (id: string) => workspaces.sourcePage(id),
+    projects: () => projects.list(),
+    workspaces: () => workspaces.list(),
+    pages,
+    holding: (id: string) => pagesHolding(stores.db, id),
+  });
   const sessions = new Sessions({
     db: stores.db,
     projects,
@@ -367,19 +377,13 @@ async function startLoom(
     emptyFolder: join(absolute(options.dataDir), "no-files"),
     tools: (sessionId) =>
       loomTools(sessionId, {
-        session: (id) => sessions.get(id),
-        mentionedIn: (id) => sessions.mentionedIn(id),
-        sourcePage: (id) => workspaces.sourcePage(id),
-        projects: () => projects.list(),
-        workspaces: () => workspaces.list(),
-        pages,
+        ...sees(),
         databases,
         search,
         trash,
         known,
         texts,
         attachments,
-        holding: (id) => pagesHolding(stores.db, id),
         worktree: (id) => workspaces.worktreePath(id),
         sent: (id) => sessions.attachmentsOf(id),
         copyOf: (id, attachment) => messages.copies.pathOf(id, attachment),
@@ -391,9 +395,11 @@ async function startLoom(
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
     pages: () => pages.list(),
-    startedFrom: ({ workspaceId, projectId }) => {
-      const id = workspaceId === undefined ? null : workspaces.sourcePage(workspaceId);
-      return id === null ? null : aboutSource(pages.find(id), projectId);
+    startedFrom: ({ id, workspaceId }) => {
+      if (workspaceId === undefined || workspaces.sourcePage(workspaceId) === null) return null;
+      const sight = sightOf(id, sees());
+      const source = sight.source();
+      return aboutSource(source, source !== undefined && sight.mayChange(source));
     },
     now,
   });
@@ -423,6 +429,7 @@ async function startLoom(
     hasProject: (id) => !!projects.get(id),
     workspace: (id) => workspaces.get(id),
     now,
+    restoredAt: backups.status().restoredAt,
   });
   const databases = new Databases({ db: stores.db, pages });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
@@ -576,9 +583,10 @@ async function startLoom(
 /**
  * What no agent may open, so that it sees only its own Project's Pages
  * (docs/adr/0007-agents-see-one-project.md): the database, a damaged one that
- * is kept, the Attachments, the owner's credential, and the backups in both places.
+ * is kept, the Attachments, the owner's credential, and the backups in every folder that
+ * got copies.
  */
-function ownFiles(dataDir: string, secondCopy: string | null): OffLimits[] {
+function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
   return [
     {
       folder: absolute(dataDir),
@@ -590,8 +598,9 @@ function ownFiles(dataDir: string, secondCopy: string | null): OffLimits[] {
         `${backupsDir}/**`,
       ],
     },
-    ...(secondCopy
-      ? [{ folder: secondCopy, files: [...backupFilePatterns, `${sharedAttachmentsDir}/**`] }]
-      : []),
+    ...copies.map((folder) => ({
+      folder,
+      files: [...backupFilePatterns, `${sharedAttachmentsDir}/**`],
+    })),
   ];
 }

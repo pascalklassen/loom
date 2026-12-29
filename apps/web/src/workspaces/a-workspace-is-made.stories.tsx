@@ -2,7 +2,7 @@ import type { Session, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
-import { wordsOf } from "../../.storybook/message-box.ts";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -109,13 +109,13 @@ export const TypedWhileItIsMade = meta.story({
     const server = hangingCreate(loaded);
     const dialog = await newWorkspace(canvas);
     await userEvent.type(message(dialog), "Fit a phone{Control>}{Enter}{/Control}");
-    await expect(wordsOf(message(dialog))).toBe("");
+    await expect(writtenIn(message(dialog))).toBe("");
     await userEvent.keyboard("And a tablet");
     server.makes();
     await isClosed();
     await expect(await itsPage(canvas)).toBeVisible();
     server.startsClaude();
-    await expect(wordsOf(await canvas.findByRole("textbox", { name: "Message" }))).toBe(
+    await expect(writtenIn(await canvas.findByRole("textbox", { name: "Message" }))).toBe(
       "And a tablet",
     );
     await expect(canvas.getByRole("log", { name: "Transcript" })).toHaveTextContent(
@@ -139,7 +139,7 @@ export const TypedWhileOneToWorkInIsMade = meta.story({
     await isClosed();
     await itsPage(canvas);
     server.isReady();
-    await expect(wordsOf(await canvas.findByRole("textbox", { name: "Message" }))).toBe(
+    await expect(writtenIn(await canvas.findByRole("textbox", { name: "Message" }))).toBe(
       "And a tablet",
     );
   },
@@ -158,7 +158,7 @@ export const ClosedWhileItIsMade = meta.story({
     const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
     await expect(await nav.findByRole("link", { name: sampleWorkspace.title })).toBeVisible();
     await expect(canvas.getByRole("heading", { name: "loom-reimagined", level: 1 })).toBeVisible();
-    await expect(wordsOf(message(await newWorkspace(canvas)))).toBe("Fix the login");
+    await expect(writtenIn(message(await newWorkspace(canvas)))).toBe("Fix the login");
   },
 });
 
@@ -176,7 +176,7 @@ export const RefusedAfterItWasClosed = meta.story({
     const said = await screen.findByText("Couldn't create the Workspace");
     await waitFor(() => expect(said).toBeVisible());
     const again = await newWorkspace(canvas);
-    await expect(wordsOf(message(again))).toBe("Fit a phone\n\nAnd a tablet");
+    await expect(writtenIn(message(again))).toBe("Fit a phone\n\nAnd a tablet");
     await expect(again.getByRole("textbox", { name: "Name" })).toHaveValue("Phones");
   },
 });

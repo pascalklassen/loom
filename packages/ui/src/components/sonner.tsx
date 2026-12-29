@@ -28,8 +28,10 @@ function Toaster(props: ToasterProps) {
   return (
     <Sonner
       theme={side}
-      // Sonner brings a font and a shadow of its own.
-      className="toaster group font-sans!"
+      // Sonner brings a font and a shadow of its own. Its Undo is pressed over an open
+      // panel too, which takes the pointer from all else. Over a sheet it stands at the
+      // top (styles/globals.css).
+      className="toaster group pointer-events-auto font-sans!"
       toastOptions={{
         classNames: {
           toast: "shadow-float!",

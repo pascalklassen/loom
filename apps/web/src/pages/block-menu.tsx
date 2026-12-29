@@ -108,7 +108,7 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
-      <DropdownMenuItem variant="destructive" onSelect={() => act(view, remove)}>
+      <DropdownMenuItem onSelect={() => act(view, remove)}>
         <Trash2 />
         Delete
       </DropdownMenuItem>

@@ -3,9 +3,12 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { inTheMorning } from "../../.storybook/clock.ts";
-import { wordsOf } from "../../.storybook/message-box.ts";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, dotfiles, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { sampleId } from "../attachments/attachment-samples.ts";
+import { allProjectsChats } from "../chats/chat-samples.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -129,6 +132,141 @@ export const EveryChat = meta.story({
   },
 });
 
+const { west } = allProjectsChats;
+
+/** Chats across all Projects are among the others, by when they moved last. */
+export const ChatsOfBothKinds = meta.story({
+  ...appAt("/"),
+  beforeEach: ({ loaded }) => {
+    change(loaded, (all) => [...all, { ...west.session, updatedAt: Date.now() - 20 * 60_000 }]);
+    useRecent.setState({ keys: [step.chat(west.session.id), step.project("docs")] });
+  },
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    await expect(names(main, "Latest chats")).toEqual([
+      chats[0]!.title,
+      west.session.title,
+      chats[1]!.title,
+    ]);
+    const latest = within(main.getByRole("list", { name: "Latest chats" }));
+    await expect(latest.getAllByRole("listitem")[1]).toHaveTextContent("All Projects");
+    await expect(names(main, "Recent")).toEqual([west.session.title, "loom-docs"]);
+    // The message box starts on the Project the person was in last, not on all of them.
+    await expect(main.getByRole("button", { name: "Project: loom-docs" })).toBeVisible();
+  },
+});
+
+/**
+ * Radix hides the page behind an open menu from screen readers and keeps the focus in
+ * the menu, so what is left in that page can't be reached.
+ */
+const underAMenu = {
+  a11y: { config: { rules: [{ id: "aria-hidden-focus", enabled: false }] } },
+};
+
+/** What a message can be about: one Project, or all of them together. */
+export const ThePicker = meta.story({
+  ...appAt("/"),
+  parameters: { ...appAt("/").parameters, ...underAMenu },
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.click(main.getByRole("button", { name: /^Project: / }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    const about = ["loom-reimagined", "loom-docs", "dotfiles", "All Projects"];
+    await expect(menu.getAllByRole("menuitem")).toHaveLength(about.length);
+    for (const [at, name] of about.entries()) {
+      await expect(menu.getAllByRole("menuitem")[at]).toHaveAccessibleName(name);
+    }
+  },
+});
+
+const createdAcross = fn(async (_input: unknown) => west.session);
+
+/** With all of them picked, the chat gets their Pages and nothing that could be allowed. */
+export const AskingAcrossAllProjects = meta.story({
+  ...appAt("/"),
+  beforeEach: ({ loaded }) => {
+    createdAcross.mockClear();
+    // A choice made for a Project before doesn't go along.
+    useComposerStore.setState({ ways: { home: { permissionMode: "full-access" } } });
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.session.create.mutationKey(), {
+      mutationFn: createdAcross,
+    });
+    return () => useComposerStore.setState({ words: {}, ways: {}, projects: {} });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.type(main.getByRole("textbox", { name: "Message" }), "Where is the safe?");
+    await userEvent.click(main.getByRole("button", { name: /^Project: / }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "All Projects" }),
+    );
+    await expect(main.getByRole("button", { name: "Project: All Projects" })).toBeVisible();
+    await expect(main.queryByRole("button", { name: /^Permissions/ })).toBeNull();
+    await expect(main.getByRole("button", { name: /^Model/ })).toBeVisible();
+    await userEvent.click(main.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createdAcross).toHaveBeenCalledOnce());
+    await expect(createdAcross.mock.calls[0]![0]).toEqual({
+      attachments: [],
+      images: [],
+      projectId: null,
+      text: "Where is the safe?",
+      permissionMode: "ask",
+    });
+    await waitFor(() =>
+      expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+        /^All Projects\//,
+      ),
+    );
+  },
+});
+
+/** Across all Projects a repository's file is left out, which is said; the person's own goes along. */
+export const LeavingARepositorysFileOut = meta.story({
+  ...appAt("/"),
+  beforeEach: () => {
+    const own = { kind: "attachment", id: sampleId(8), name: "tides.pdf", size: 348_000 } as const;
+    useComposerStore.setState({
+      chips: { home: [{ kind: "file", path: "src/boat.ts" }, own] },
+      projects: { home: "loom" },
+    });
+    return () => useComposerStore.setState({ chips: {}, projects: {} });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    const chips = () =>
+      within(main.getByRole("list", { name: "Context" }))
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent);
+    await expect(chips()).toEqual(["boat.ts", "tides.pdf"]);
+    await userEvent.click(main.getByRole("button", { name: /^Project: / }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "All Projects" }),
+    );
+    await waitFor(() => expect(chips()).toEqual(["tides.pdf"]));
+    const why = await within(document.body).findByText(
+      "boat.ts is left out: a chat across all Projects opens no files",
+    );
+    await waitFor(() => expect(why).toBeVisible());
+  },
+});
+
+/** The picker on a phone. */
+export const ThePickerOnAPhone = meta.story({
+  ...appAt("/"),
+  parameters: { ...appAt("/").parameters, ...underAMenu },
+  globals: { viewport: { value: "phone" } },
+  beforeEach: () => {
+    useComposerStore.setState({ projects: { home: null } });
+    return () => useComposerStore.setState({ projects: {} });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.click(main.getByRole("button", { name: "Project: All Projects" }));
+    await expect(await within(document.body).findByRole("menu")).toBeVisible();
+  },
+});
+
 const created = fn(async (_input: unknown) => ({
   ...chats[1]!,
   id: "5e000000-0000-4000-8000-0000000000fe",
@@ -165,8 +303,10 @@ export const AskingInAProject = meta.story({
       text: "Which shell is this for?",
     });
     // The chat opens, in that Project.
-    await expect(await canvas.findByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
-      "dotfiles/Which shell is this for?",
+    await waitFor(() =>
+      expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+        "dotfiles/Which shell is this for?",
+      ),
     );
   },
 });
@@ -204,18 +344,20 @@ export const TypedWhileAChatStarts = meta.story({
     // The caret goes along, so the person types on.
     await waitFor(() => expect(main.getByRole("textbox", { name: "Message" })).toHaveFocus());
     await userEvent.keyboard("at ");
-    await expect(wordsOf(main.getByRole("textbox", { name: "Message" }))).toBe("And at that");
+    await expect(writtenIn(main.getByRole("textbox", { name: "Message" }))).toBe("And at that");
     // Nothing of it is left on Home.
     await userEvent.click(
       within(canvas.getByRole("navigation", { name: "Sidebar" })).getByRole("link", {
         name: "Home",
       }),
     );
-    await expect(wordsOf((await page(canvas)).getByRole("textbox", { name: "Message" }))).toBe("");
+    await expect(writtenIn((await page(canvas)).getByRole("textbox", { name: "Message" }))).toBe(
+      "",
+    );
     // Back, for the picture.
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
     await main.findByRole("heading", { name: chats[1]!.title, level: 1 });
-    await expect(wordsOf(await main.findByRole("textbox", { name: "Message" }))).toBe(
+    await expect(writtenIn(await main.findByRole("textbox", { name: "Message" }))).toBe(
       "And at that",
     );
   },
@@ -240,6 +382,6 @@ export const LeavingWhileAChatStarts = meta.story({
     // What was typed on Home after it is still there.
     await userEvent.click(nav.getByRole("link", { name: "Home" }));
     await page(canvas);
-    await expect(wordsOf(message())).toBe("Something else");
+    await expect(writtenIn(message())).toBe("Something else");
   },
 });

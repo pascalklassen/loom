@@ -4,6 +4,7 @@
 // thing is one more case here.
 
 import {
+  allProjects,
   pagesAbove,
   pageTitle,
   workspaceSession,
@@ -28,7 +29,8 @@ export interface Thing {
   link: NavigateOptions;
   /** How it is doing, in one mark with a name; nothing while that is nothing special. */
   mark?: ReactNode;
-  projectId: string;
+  /** Null for a chat across all Projects. */
+  projectId: string | null;
   /** The names of what it is in, the outermost first. */
   within: string[];
   /** Its Workspace is closed, or it is one that is. */
@@ -70,17 +72,21 @@ export function thingOf(key: string, known: Known): Thing | undefined {
     }
     case "chat": {
       const chat = known.sessions.find((each) => each.id === id)!;
+      const own = {
+        key,
+        ...found,
+        icon: <MessageCircle />,
+        mark:
+          chat.state === "needs-you" || chat.state === "working" ? (
+            <StatusMark status={chat.state} />
+          ) : null,
+      };
+      if (chat.projectId === null) return { ...own, projectId: null, within: [allProjects] };
       const holder = project(chat.projectId);
       const between = workspace(chat.workspaceId);
       return (
         holder && {
-          key,
-          ...found,
-          icon: <MessageCircle />,
-          mark:
-            chat.state === "needs-you" || chat.state === "working" ? (
-              <StatusMark status={chat.state} />
-            ) : null,
+          ...own,
           projectId: holder.id,
           within: [holder.name, ...(between ? [between.title] : [])],
           closed: hasEnded(between),

@@ -100,7 +100,8 @@ function serverOver(connection: () => WsClient, pageId: string, line: () => Line
   return {
     follow,
     write: (input) => through(() => pages().write({ pageId, ...input })),
-    changesSince: (version) => through(() => pages().changesSince({ pageId, version })),
+    changesSince: (version, restoredAt) =>
+      through(() => pages().changesSince({ pageId, version, restoredAt })),
     update: (input) => through(() => pages().update({ pageId, ...input })),
     setIcon: (input) => through(() => pages().setIcon({ pageId, ...input })),
     endCopy: (input) => through(() => pages().endCopy({ pageId, ...input })),

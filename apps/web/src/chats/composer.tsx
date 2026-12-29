@@ -9,7 +9,6 @@ import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
-import { touchSized } from "@loom/ui/lib/touch";
 import {
   hasRepository,
   midTurn,
@@ -35,7 +34,7 @@ import {
   TextSelect,
   X,
 } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useSending } from "../attachments/sending.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -77,7 +76,7 @@ import { useProjects } from "../projects/projects-query.ts";
 import type { CodeSearch } from "../search.ts";
 import { chatLink, newChatLink, workspaceLink, type Checkout } from "../shell/links.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
-import { MessageField, type CaretPlace, type MessageCaret } from "./message-field.tsx";
+import { MessageField } from "./message-field.tsx";
 import { sessionsQuery, useWorkingChat } from "./sessions-query.ts";
 import { useChatSession } from "./transcript-store.ts";
 
@@ -118,8 +117,11 @@ function ComposerBox({
   onSend: (message: ComposerMessage) => void;
   /** Takes the focus when it appears: the person asked to write here. */
   autoFocus?: boolean;
-  /** Where the chat works: its Pages and files come first when one is mentioned. */
-  checkout: Checkout | undefined;
+  /**
+   * Where the chat works: its Pages and files come first when one is mentioned. Null for
+   * one across all Projects, undefined until that is known.
+   */
+  checkout: Checkout | null | undefined;
   /**
    * Whether its agent opens files. One that doesn't gets the person's own, and
    * nothing of a repository.
@@ -137,6 +139,7 @@ function ComposerBox({
   const waitsId = useId();
   const message = contextMessage(chips, text, mentions);
   // Picked for a chat that opens files, before this one was.
+  const acrossProjects = checkout === null;
   const toLeaveOut = !opensFiles && chips.some(isOnDisk);
   const sendable =
     saysSomething(message) &&
@@ -151,14 +154,12 @@ function ComposerBox({
   };
   const waitsForFiles = onceThere.waitsFor !== null;
   const spinner = useAfter(sending || waitsForFiles, spinnerAfterMs);
-  const field = useRef<MessageCaret>(null);
-  useCaretKept(ownKey, field);
   const drop = useContextDrop(composerKey, opensFiles);
   const addFiles = useAddFiles(composerKey, opensFiles);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (toLeaveOut) leaveFilesOut(composerKey);
-  }, [toLeaveOut, composerKey]);
+    if (toLeaveOut) leaveFilesOut(composerKey, acrossProjects);
+  }, [toLeaveOut, composerKey, acrossProjects]);
 
   // Context from a menu goes to the chat's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
@@ -196,7 +197,7 @@ function ComposerBox({
             className="px-3 pt-3"
           />
           <MessageField
-            caret={field}
+            ownKey={ownKey}
             composerKey={composerKey}
             placeholder={placeholder}
             autoFocus={autoFocus}
@@ -244,50 +245,10 @@ function ComposerBox({
   );
 }
 
-/** The message box that just went with the caret in it, by what it wrote under, and where that was. */
-let left: { key: string; at: CaretPlace } | null = null;
-const forget = () => {
-  left = null;
-};
-
-/**
- * Keeps the caret where it is as a chat goes from one page to another under the
- * person: the box that goes and the one in its place change in one step. The box of
- * a chat that has just started may take a moment longer, and gets the caret unless
- * the person has put it elsewhere; on a touch screen that would bring the keyboard up
- * again, so there it is the same step or none.
- */
-function useCaretKept(ownKey: string, caret: RefObject<MessageCaret | null>): void {
-  const { showBox, hideBox } = useComposerStore.getState();
-  useLayoutEffect(() => {
-    const field = caret.current!;
-    showBox(ownKey);
-    if (left?.key === ownKey) {
-      field.put(left.at);
-      forget();
-    }
-    return () => {
-      const key = hideBox(ownKey);
-      const hasStarted = key !== ownKey;
-      const at = field.place();
-      if (!at) return;
-      // An empty one may have the focus without the keyboard: it took it as it appeared.
-      if (hasStarted && touchSized() && !useComposerStore.getState().words[key]) return;
-      left = { key, at };
-      if (!hasStarted || touchSized()) queueMicrotask(forget);
-      else {
-        for (const elsewhere of ["focusin", "pointerdown"]) {
-          window.addEventListener(elsewhere, forget, { capture: true, once: true });
-        }
-      }
-    };
-  }, [ownKey, caret, showBox, hideBox]);
-}
-
 const noChips: ContextChip[] = [];
 const noMentions: readonly PlacedMention[] = [];
 
-/** Says what a Mention does where the chat couldn't see the Page without it. */
+/** Says what a Mention does where the chat couldn't see the Page without it: never across all Projects. */
 export function OpensOthers({
   mentions = [],
   projectId,
@@ -500,7 +461,7 @@ function NoFilesHere({ session }: { session: Session }) {
     <p className="flex flex-wrap items-center gap-x-1.5 px-3 text-2xs text-muted-foreground">
       This chat is older than {project.name}'s repository and can't open its files.
       <Button variant="link" size="xs" className="-ml-1.5" asChild>
-        <Link {...newChatLink(session)}>Start a new chat</Link>
+        <Link {...newChatLink({ projectId: project.id })}>Start a new chat</Link>
       </Button>
     </p>
   );
@@ -631,7 +592,10 @@ export function ChatComposer({
           : {})}
         autoFocus={autoFocus}
         checkout={
-          session && { projectId: session.projectId, workspaceId: session.workspaceId ?? null }
+          session &&
+          (session.projectId === null
+            ? null
+            : { projectId: session.projectId, workspaceId: session.workspaceId ?? null })
         }
         opensFiles={opensFiles}
         onSend={(message) => send.mutate({ sessionId, ...message })}
@@ -651,16 +615,20 @@ function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
   };
 }
 
-/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it, or the person has gone elsewhere. */
+/**
+ * Starts a Chat in a Project, or across all of them, then opens it, unless `onStarted`
+ * shows it, or the person has gone elsewhere.
+ */
 export function NewChatComposer({
   projectId,
-  composerKey = newChatComposerKey(projectId),
+  composerKey = newChatComposerKey(projectId ?? ""),
   placeholder = "What should Claude work on?",
   autoFocus,
   children,
   onStarted,
 }: {
-  projectId: string;
+  /** Null for a chat across all Projects, which has nothing but their Pages. */
+  projectId: string | null;
   /** What keeps its words; each Project has its own unless this says otherwise. */
   composerKey?: string;
   placeholder?: string;
@@ -695,19 +663,20 @@ export function NewChatComposer({
       placeholder={placeholder}
       sending={create.isPending}
       autoFocus={autoFocus}
-      checkout={{ projectId }}
-      opensFiles={!project || hasRepository(project)}
+      checkout={projectId === null ? null : { projectId }}
+      opensFiles={projectId !== null && (!project || hasRepository(project))}
       onSend={(message) =>
         create.mutate({
           projectId,
           ...message,
-          permissionMode: choice.permissionMode,
+          permissionMode:
+            projectId === null ? defaultAgentWay.permissionMode : choice.permissionMode,
           ...(choice.model ? { model: choice.model } : {}),
         })
       }
     >
       {children}
-      <AgentChoice choice={choice} onChange={onChange} />
+      <AgentChoice choice={choice} permissions={projectId !== null} onChange={onChange} />
     </ComposerBox>
   );
 }
@@ -746,8 +715,8 @@ export function NewWorkspaceChatComposer({
       if (!composer.started(session)) return;
       // The Workspace's page shows its current chat, which this one is now.
       if (onStarted) onStarted(session);
-      else {
-        const link = workspaceLink({ projectId: session.projectId, id: workspaceId });
+      else if (workspace) {
+        const link = workspaceLink(workspace);
         void openStarted(router, composerKey, () => router.navigate(link));
       }
     },

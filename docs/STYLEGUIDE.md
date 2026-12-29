@@ -307,13 +307,17 @@ message box, in `text-chat` (15 px at 1.6).
   second. A message sent too early says "Sends once Loom has survey.pdf." and then
   goes by itself, unless the person writes on.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
-  icon before it and opens it in Loom. A picture of another website is a link to it,
-  as in a Page.
+  icon before it and opens it in Loom.
+- A chat across all Projects says "All Projects" where others name their Project, and
+  the sidebar marks Home for it. A link in it that leads out of Loom shows its
+  whole address and asks before it opens (`chats/all-projects.tsx`).
+- A picture from another website is never loaded: its words are a link to it, "[A map]".
 - A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
   Page, then three files and "Show N more". An edit that failed or was cut off
   keeps its line.
 - A changed Page's row says where it was put and what became of it: "New",
-  "Moved", "Deleted". The place shortens from its start (`FolderPath`). The row
+  "Moved", "Deleted". Across all Projects every row names its Project, whole.
+  The way on to the place shortens from its start (`FolderPath`). The row
   folds open (`PageChanges`) to the place in full, to the Page's passages in a
   message's size, marked as an old Version marks them, and to "Open Page".
 - Several rows of one Database are one line under its name, "50 rows", which folds
@@ -400,6 +404,8 @@ headings and no filters.
 - What was found comes first, commands below it after a hairline. A command that
   can't run now stays in the list and says why, below its name where both don't
   fit on one line.
+- Nothing found offers a new Page of that name, then "Ask Claude", which puts the
+  words in Home's message box with All Projects picked.
 - What the Trash holds is one quiet last line, "2 more in the Trash", which opens
   the Trash with only those and the way to the rest.
 - A match in the text opens the page there, one in a PDF at the PDF's line. It is
@@ -529,9 +535,30 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
   opens a `Panel`. Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
+- A Choice, Tags, a Status and Pages open a `Panel` with a field over a list
+  (`PickList`), which starts at what is picked. A Choice and a Status close with it;
+  Tags and Pages stay open, and Backspace in the empty field takes the last off.
+  A name that isn't there can be made in the list, but a status only in its Property's
+  `Panel`, to which the last line leads. In Pages, "New Page" is last and the linked
+  ones stand on top, in ink, where Shift+Tab reaches them from the field.
+- A Web address shows without `https://` and opens on a click. The pencil beside it
+  changes it; an empty one is typed in place.
+- Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A
+  Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
 - A Property has one small `Panel` wherever its name shows: a name, then a type.
   It keeps each change at once and has no Save. Each type has a sign (`TypeSign`),
-  before its name and before a Property's. On a phone the `Panel` is a sheet at the bottom edge.
+  before its name and before a Property's. On a phone the `Panel` is a sheet at the
+  bottom edge, and toasts come at the top while it is open.
+  A type with something to set up goes on to that once it is made.
+- What a Choice, Tags or a Status can be is a list of names in that `Panel`, typed in
+  place, in one group for each part of a Status. A name moves by dragging, by
+  `Alt+↑` and `Alt+↓`, or from its "…"; to another part by dragging or "…". Under a
+  thumb nothing drags, and no field opens the keyboard by itself. A name
+  used twice stays in its field with the reason under it. Delete doesn't ask: a
+  toast says what became of the rows and holds Undo. The last of a part can't go, and
+  its "…" says why.
+- A limit that doesn't fit isn't set, and the reason right under it says how many rows
+  are in the way.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

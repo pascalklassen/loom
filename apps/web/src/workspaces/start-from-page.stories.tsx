@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { ORPCError } from "@orpc/client";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
-import { wordsOf } from "../../.storybook/message-box.ts";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import {
   garden,
@@ -168,7 +168,7 @@ export const EverythingFilledIn = meta.story({
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
       "Make the landing page faster",
     );
-    await expect(wordsOf(dialog.getByRole("textbox", { name: "First message" }))).toBe(
+    await expect(writtenIn(dialog.getByRole("textbox", { name: "First message" }))).toBe(
       "Do what this Page describes.",
     );
     await expect(
@@ -209,7 +209,7 @@ export const ThePageLeftOut = meta.story({
       dialog.getByRole("button", { name: "Remove Make the landing page faster" }),
     );
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("");
-    await expect(wordsOf(dialog.getByRole("textbox", { name: "First message" }))).toBe("");
+    await expect(writtenIn(dialog.getByRole("textbox", { name: "First message" }))).toBe("");
     // It is one of the Pages to pick, as any other.
     await expect(
       await dialog.findByRole("option", { name: "Make the landing page faster" }),

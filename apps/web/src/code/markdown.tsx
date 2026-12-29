@@ -3,12 +3,14 @@
 // document (a markdown tab) set lists, quotes and tables alike; a message's
 // headings are small, all of one kind.
 
-import { attachmentIdFrom, pageIdFrom } from "@loom/contract";
+import { pageIdFrom } from "@loom/contract";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { cn } from "@loom/ui/lib/class-names";
-import { Children, isValidElement, type ReactNode } from "react";
+import { Children, createContext, isValidElement, use, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MessageLink } from "../chats/all-projects.tsx";
+import { isLoomsPicture, outsideAddress, wordsForPicture } from "../outside-address.ts";
 import { PageLink } from "../pages/page-link.tsx";
 import { CodeBlock } from "./code-block.tsx";
 
@@ -77,11 +79,26 @@ const shared = {
   ),
 } satisfies Components;
 
-const isLooms = (address: string): boolean =>
-  address.startsWith("/") || address.startsWith(`${window.location.origin}/`);
-
 /** The Page a link leads to, if it leads to one of this Loom's. */
-const linkedPage = (href = ""): string | null => (isLooms(href) ? pageIdFrom(href) : null);
+function linkedPage(href = ""): string | null {
+  const { origin } = window.location;
+  return href.startsWith("/") || href.startsWith(`${origin}/`) ? pageIdFrom(href) : null;
+}
+
+/** Whether what is drawn stands in a link: a link can't hold another. */
+const InLink = createContext(false);
+
+/** To load a picture from elsewhere is to send its address there: its words stand for it, and lead to it. */
+function PictureFromElsewhere({ src, alt }: { src: string | undefined; alt: string | undefined }) {
+  const inLink = use(InLink);
+  const address = outsideAddress(src);
+  const words = wordsForPicture(alt);
+  // A file of a repository has no address here.
+  if (inLink || !address || !/^https?:/i.test(address)) {
+    return <span className="text-muted-foreground in-[a]:text-inherit">{words}</span>;
+  }
+  return <MessageLink href={address}>{words}</MessageLink>;
+}
 
 // However deep a message starts, its headings come right under the chat's title.
 const messageHeading: Components["h2"] = ({ children }) => (
@@ -93,19 +110,22 @@ const messageComponents: Components = {
   // Claude names a Page by a link to it.
   a: (link) => {
     const pageId = linkedPage(link.href);
-    if (pageId === null) return shared.a(link);
-    return <PageLink id={pageId}>{link.children}</PageLink>;
+    return (
+      <InLink value>
+        {pageId === null ? (
+          <MessageLink href={link.href}>{link.children}</MessageLink>
+        ) : (
+          <PageLink id={pageId}>{link.children}</PageLink>
+        )}
+      </InLink>
+    );
   },
-  // Only Loom's own can show (the CSP allows no other). A website's is a link, as it is
-  // in a Page; a file of a repository has no address here.
-  img: ({ src, alt }) => {
-    const address = typeof src === "string" ? src : "";
-    if (isLooms(address) && attachmentIdFrom(address)) {
-      return <img src={address} alt={alt} className="max-w-full" />;
-    }
-    if (/^https?:/i.test(address)) return shared.a({ href: address, children: alt || address });
-    return <span className="text-muted-foreground">[{alt || address || "image"}]</span>;
-  },
+  img: ({ src, alt }) =>
+    isLoomsPicture(src) ? (
+      <img src={src} alt={alt ?? ""} className="max-w-full" />
+    ) : (
+      <PictureFromElsewhere src={src} alt={alt} />
+    ),
   h1: messageHeading,
   h2: messageHeading,
   h3: messageHeading,

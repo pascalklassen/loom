@@ -3,6 +3,7 @@
 // the procedure gave it. No command holds domain logic.
 
 import {
+  allProjects,
   midTurn,
   type Health,
   type Project,
@@ -46,7 +47,7 @@ export async function status({ origin, server, client }: Connection, out: Output
       table(
         busy.map((session) => [
           stateLabel(session.state),
-          session.projectId,
+          session.projectId ?? allProjects,
           session.title,
           session.id,
         ]),
@@ -108,7 +109,7 @@ export async function sessions({ client }: Connection, out: Output): Promise<voi
       ["STATE", "PROJECT", "TITLE", "ID"],
       ...list.map((session) => [
         stateLabel(session.state),
-        session.projectId,
+        session.projectId ?? allProjects,
         shorten(session.title),
         session.id,
       ]),
@@ -125,7 +126,9 @@ export async function transcript(
   const snapshot = await snapshotOf<SessionSnapshot>(client.session.subscribe({ sessionId }));
   if (out.json) return print(out, snapshot);
   const { session, entries } = snapshot;
-  out.write(`${session.title} (${session.projectId}, ${stateLabel(session.state)})\n\n`);
+  out.write(
+    `${session.title} (${session.projectId ?? allProjects}, ${stateLabel(session.state)})\n\n`,
+  );
   for (const entry of entries) {
     const line = transcriptLine(entry, session.agent);
     if (line !== null) out.write(`${line}\n`);

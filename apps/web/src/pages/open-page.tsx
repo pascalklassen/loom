@@ -4,7 +4,7 @@
 // about it. A Database has its rows in the text's place, and a row its Properties under
 // the title; then come the Workspaces started from it.
 
-import { pageTitle, type Page, type PageSnapshot } from "@loom/contract";
+import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
 import type { PageSync, StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -242,7 +242,6 @@ function InAClosedWorkspace({ page }: { page: Page }) {
   const project = useProjects()?.find(({ id }) => id === page.projectId);
   const workspace = useClosedWorkspaceOf(page);
   if (!workspace || !project) return null;
-  const directly = { projectId: project.id, workspaceId: null, parentId: null };
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-card p-3">
       <p className="min-w-0 flex-1 basis-56 text-row wrap-anywhere">
@@ -251,7 +250,7 @@ function InAClosedWorkspace({ page }: { page: Page }) {
       <Button
         variant="outline"
         className="max-w-full"
-        onClick={() => void movePageTo(queryClient, page.id, { in: directly })}
+        onClick={() => void movePageTo(queryClient, page.id, { in: directlyIn(project.id) })}
       >
         <span className="truncate">Move to {project.name}</span>
       </Button>

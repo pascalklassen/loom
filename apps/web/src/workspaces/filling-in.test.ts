@@ -68,6 +68,23 @@ test("what the person wrote in either Project is kept", () => {
   expect(messageIn("docs")).toBe("Only the north side.\n\nMind the links.");
 });
 
+test("a Page mentioned in the first message goes along where it stands, and so do its chips", () => {
+  const { setWords, addChips } = useComposerStore.getState();
+  const [there, here] = ["loom", "garden"].map(newWorkspaceComposerKey) as [string, string];
+  const mentioned = { pageId: "9a000000-0000-4000-8000-000000000002", at: { from: 5, to: 9 } };
+  const words = { kind: "words", pageId: mentioned.pageId, words: "Peas first" } as const;
+  fillInPick("garden", page);
+  setWords(here, "Read Beds", [mentioned]);
+  addChips(here, [words]);
+  setWords(there, "As Beds says", [{ ...mentioned, at: { from: 3, to: 7 } }]);
+  takePageAlong("garden", "loom");
+  expect(messageIn("loom")).toBe("Read Beds\n\nAs Beds says");
+  const { mentions, chips } = useComposerStore.getState();
+  expect(mentions[there]).toEqual([mentioned, { ...mentioned, at: { from: 14, to: 18 } }]);
+  expect(chips[there]).toEqual([words]);
+  expect(chips[here] ?? []).toEqual([]);
+});
+
 test("a message the person emptied stays empty", () => {
   fillInPick("garden", page);
   write("garden", "");

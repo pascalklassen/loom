@@ -274,7 +274,8 @@ export function createRouter({
         sessions.follow(input.sessionId, lastEventId, signal),
       ),
       create: base.session.create.handler(async ({ input }) => {
-        const brought = await broughtBy(input, { projectId: input.projectId });
+        const { projectId } = input;
+        const brought = await broughtBy(input, projectId === null ? null : { projectId });
         return sessions.create({ ...input, attachments: brought });
       }),
       send: base.session.send.handler(async ({ input }) => {
@@ -316,7 +317,7 @@ export function createRouter({
         pages.write(input, personOf(context, input)),
       ),
       changesSince: base.page.changesSince.handler(({ input }) =>
-        pages.changesSince(input.pageId, input.version),
+        pages.changesSince(input.pageId, input.version, input.restoredAt),
       ),
       update: base.page.update.handler(({ input, context }) =>
         pages.retitle(input.pageId, input.title, personOf(context, input)),
@@ -352,6 +353,15 @@ export function createRouter({
       ),
       changeProperty: base.database.changeProperty.handler(({ input, context }) =>
         databases.changeProperty(input, personOf(context)),
+      ),
+      addOption: base.database.addOption.handler(({ input, context }) =>
+        databases.addOption(input, personOf(context)),
+      ),
+      changeOption: base.database.changeOption.handler(({ input, context }) =>
+        databases.changeOption(input, personOf(context)),
+      ),
+      removeOption: base.database.removeOption.handler(({ input, context }) =>
+        databases.removeOption(input, personOf(context)),
       ),
       setValues: base.database.setValues.handler(({ input, context }) =>
         databases.setValues(input.rows, personOf(context)),
@@ -500,6 +510,6 @@ export function createRouter({
 
 /** Whose files a Session's agent works with; null for one that opens none, whatever its Project has by now. */
 function checkoutOf({ toolSet, workspaceId, projectId }: Session): CheckoutRef | null {
-  if (toolSet !== "everything") return null;
+  if (toolSet !== "everything" || projectId === null) return null;
   return workspaceId ? { workspaceId } : { projectId };
 }

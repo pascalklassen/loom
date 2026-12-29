@@ -1,7 +1,8 @@
 // A Version in words: who made it, when, and why.
 
 import type { PageAuthor, PageVersion, Session } from "@loom/contract";
-import { capitalized, dayInWords, timeInWords } from "../day-words.ts";
+import { dayInWords, timeInWords } from "../day-words.ts";
+import { capitalized } from "../words.ts";
 
 const authors: Record<PageAuthor["kind"], string> = {
   person: "You",

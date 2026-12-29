@@ -10,6 +10,7 @@ import {
   type Page,
   type SentMention,
   type SentPassage,
+  type Session,
 } from "@loom/contract";
 import { asContent, linkTo } from "../tools/content.ts";
 
@@ -31,15 +32,24 @@ export function withNames(
   return { mentions: mentions.map(named), passages: passages.map(named) };
 }
 
-/** The message as the agent hears it. */
-export function heardWith(text: string, { mentions, passages }: SentFromPages): string {
+/**
+ * The message as the agent hears it. In a chat across all Projects a Mention only says
+ * which Page is meant, since every Page is in its reach already.
+ */
+export function heardWith(
+  text: string,
+  { mentions, passages }: SentFromPages,
+  { projectId }: Pick<Session, "projectId">,
+): string {
   const parts = [addressed(text, mentions)];
   if (mentions.length > 0) {
     const names = new Map(mentions.map(({ pageId, title }) => [pageId, title]));
     const lines = [...names].map(([id, title]) => `- ${linkTo({ id, title })}`);
-    parts.push(
-      `[Loom: the person mentions these Pages. Loom's tools reach each of them and everything in it, whichever Project it is in.]\n${asContent(lines.join("\n"))}`,
-    );
+    const right =
+      projectId === null
+        ? ""
+        : " Loom's tools reach each of them and everything in it, whichever Project it is in.";
+    parts.push(`[Loom: the person mentions these Pages.${right}]\n${asContent(lines.join("\n"))}`);
   }
   for (const { pageId, words } of passages) {
     parts.push(
@@ -63,13 +73,13 @@ function addressed(text: string, mentions: readonly SentMention[]): string {
 
 /**
  * What the agent hears of the Page its Workspace was started from; none when that was
- * deleted. It is no Mention: one in another Project it only reads.
+ * deleted. It is no Mention: one in another Project it only reads, unless the person
+ * mentions it as well (`Sight` says whether it may change it).
  */
-export function aboutSource(page: Page | undefined, projectId: string): string {
+export function aboutSource(page: Page | undefined, mayChange: boolean): string {
   if (!page) return "[Loom: the Page this Workspace was started from is deleted now.]";
-  const right =
-    page.projectId === projectId
-      ? "Leave its text alone unless the person asks you to change it."
-      : "It is in another Project, so you can only read it.";
+  const right = mayChange
+    ? "Leave its text alone unless the person asks you to change it."
+    : "It is in another Project, so you can only read it.";
   return `[Loom: this Workspace was started from this Page, and the person may just say “this Page”. Read it with Loom's tools, and the Pages it links to, before you begin. ${right} The person's Pages are private and a repository may not be: no branch, commit or PR says that the work came from a Page, links to it or quotes it.]\n${asContent(`- ${linkTo(page)}`)}`;
 }

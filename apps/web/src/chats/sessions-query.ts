@@ -4,6 +4,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
+  allProjects,
   applyListDelta,
   midTurn,
   workspaceSession,
@@ -38,17 +39,19 @@ export function waitingNewestFirst(sessions: readonly Session[]): Session[] {
     .toSorted((a, b) => b.updatedAt - a.updatedAt);
 }
 
-/** What a chat is in, in words: "loom › Make it fit a phone". */
+/** What a chat is in, in words: "loom › Make it fit a phone", or "All Projects". */
 export function usePlaceOfChat(): (chat: Session) => string {
   const projects = useProjects() ?? [];
   const workspaces = useQuery(workspacesQuery).data ?? [];
-  return ({ projectId, workspaceId }) =>
-    [
+  return ({ projectId, workspaceId }) => {
+    if (projectId === null) return allProjects;
+    return [
       projects.find(({ id }) => id === projectId)?.name,
       workspaces.find(({ id }) => id === workspaceId)?.title,
     ]
       .filter(Boolean)
       .join(" › ");
+  };
 }
 
 /** A Project's own Chats, newest first; workspace Sessions are listed under their workspace. */

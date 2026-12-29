@@ -6,9 +6,9 @@ import { Link } from "@tanstack/react-router";
 import { allTasksLink } from "../shell/links.ts";
 import { PageSection } from "../shell/page.tsx";
 import { TaskRows } from "./task-rows.tsx";
-import { useTasks } from "./use-tasks.ts";
+import { useTasks, type ShownTask } from "./use-tasks.ts";
 
-const tasksShown = 5;
+const openShown = 5;
 
 export function DueOnHome() {
   const known = useTasks();
@@ -18,10 +18,22 @@ export function DueOnHome() {
   if (due.length === 0) return null;
   return (
     <PageSection title="Today">
-      <TaskRows label="Today" tasks={due.slice(0, tasksShown)} today={today} />
+      <TaskRows label="Today" tasks={firstOpen(due)} today={today} />
       <Button variant="ghost" size="sm" className="-ml-2.5 self-start touch:-ml-3.5" asChild>
         <Link {...allTasksLink}>All tasks</Link>
       </Button>
     </PageSection>
   );
+}
+
+/** The first that are still to do, with those between them that were done meanwhile. */
+function firstOpen(due: readonly ShownTask[]): ShownTask[] {
+  const shown: ShownTask[] = [];
+  let left = openShown;
+  for (const task of due) {
+    if (left === 0) break;
+    shown.push(task);
+    if (!task.done) left -= 1;
+  }
+  return shown;
 }

@@ -673,8 +673,9 @@ name, a link to it, in the place of the Views.
   go under the title. Late isn't red: the group says it.
 - A Task that is done, by whomever, stays where it was, struck through, until the person
   leaves the page. One whose place changes stays while the person is at it, as in a View.
-- Home has the first five that are due or late under "Today", then "All tasks". One done
-  there keeps its place among the five.
+- Home has the first five open ones that are due or late under "Today", then "All tasks".
+  One that is done meanwhile keeps its place and doesn't count towards the five, so that
+  it never hides what is still late.
 
 ## Keyboard
 

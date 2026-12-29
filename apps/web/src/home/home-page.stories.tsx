@@ -14,7 +14,7 @@ import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { useRecent } from "../shell/recent-things.ts";
 import { step } from "../shell/trail.ts";
-import { seedTasks, sevenDue } from "../tasks/task-samples.ts";
+import { seedTasks, sevenDue, tellTasks } from "../tasks/task-samples.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 
 // Home in the frame, where Loom opens.
@@ -119,7 +119,7 @@ export const SevenDue = meta.story({
   },
 });
 
-/** One that is done keeps its place, and no other comes up in it, until the person leaves. */
+/** One that is done keeps its place until the person leaves, and the next one comes up after the others. */
 export const DoneOnHome = meta.story({
   ...due,
   play: async ({ canvas, userEvent }) => {
@@ -132,7 +132,25 @@ export const DoneOnHome = meta.story({
         "line-through",
       ),
     );
+    await expect(names(main, "Today")).toEqual([...firstFive, "Mend the fence"]);
+  },
+});
+
+/** Those that another window or Claude did don't stand in the way of what is still late. */
+export const DoneElsewhere = meta.story({
+  ...due,
+  play: async ({ canvas, loaded }) => {
+    const main = await page(canvas);
     await expect(names(main, "Today")).toEqual(firstFive);
+    tellTasks(
+      loaded.queryClient as QueryClient,
+      sevenDue
+        .filter(({ page: { title } }) => title !== "Mend the fence" && title !== "Turn the compost")
+        .map((task) => ({ ...task, status: "Done" })),
+    );
+    await waitFor(() =>
+      expect(names(main, "Today")).toEqual([...firstFive, "Mend the fence", "Turn the compost"]),
+    );
   },
 });
 

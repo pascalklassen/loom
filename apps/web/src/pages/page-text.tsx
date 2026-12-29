@@ -6,6 +6,7 @@ import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { use, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
@@ -14,9 +15,11 @@ import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
 import { addBelow } from "./blocks.ts";
 import { editorExtensions } from "./editor-extensions.ts";
+import { FileCard } from "./file-card.tsx";
 import { LinkCard } from "./link-card.tsx";
 import { linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
+import { PageOfTextContext } from "./linked.ts";
 import { pagesAround } from "./linked-pages.ts";
 import { SelectionBar } from "./selection-bar.tsx";
 
@@ -44,7 +47,8 @@ export function PageText({
 }) {
   const queryClient = useQueryClient();
   const attachments = use(AttachmentServerContext);
-  const [around] = useState(() => pagesAround(queryClient, pageId));
+  const router = useRouter();
+  const [around] = useState(() => pagesAround(queryClient, router, pageId));
   const [extensions] = useState(() =>
     editorExtensions(page.version, sync.client, { around, attachments }),
   );
@@ -96,7 +100,10 @@ export function PageText({
   return (
     // As wide as the column with the room beside it, where the grip is.
     <div ref={frame} className="relative sm:-mx-14 sm:px-14">
-      <EditorContent editor={editor} />
+      <PageOfTextContext value={pageId}>
+        <EditorContent editor={editor} />
+      </PageOfTextContext>
+      <FileCard editor={editor} frame={frame} />
       {!readOnly && (
         <>
           <AddList editor={editor} frame={frame} />

@@ -2,8 +2,18 @@ import type { Page, TrashEntry } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Node } from "@tiptap/pm/model";
-import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, waitFor, within } from "storybook/test";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import {
+  caretAfter,
+  copied,
+  list,
+  listIsGone,
+  offered,
+  paste,
+  select,
+  wroteToClipboard,
+} from "../../.storybook/link-story.ts";
 import {
   serverOf,
   textOf,
@@ -118,65 +128,8 @@ function written(loaded: Loaded): string[] {
 const becomes = (loaded: Loaded, ...lines: string[]) =>
   waitFor(() => expect(written(loaded)).toEqual(lines));
 
-/** Selects these words, wherever they are in the text. */
-async function select(canvas: Canvas, words: string): Promise<void> {
-  const text = await textOf(canvas);
-  await waitFor(() => expect(text.textContent).toContain(words));
-  const letters = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
-  while (letters.nextNode()) {
-    const node = letters.currentNode as Text;
-    const at = node.data.indexOf(words);
-    if (at === -1) continue;
-    text.focus();
-    document.getSelection()!.setBaseAndExtent(node, at, node, at + words.length);
-    return;
-  }
-  throw new Error(`“${words}” isn't in one piece`);
-}
-/** Puts the caret at the end of these words. */
-async function caretAfter(canvas: Canvas, words: string): Promise<void> {
-  await select(canvas, words);
-  document.getSelection()!.collapseToEnd();
-}
 const bar = (canvas: Canvas) => canvas.findByRole("toolbar", { name: "Selected text" });
 const card = (canvas: Canvas) => canvas.findByRole("group", { name: "Link" });
-const list = () => screen.findByRole("listbox", { name: "Link a Page" });
-const listIsGone = () => waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-const offered = async () =>
-  within(await list())
-    .getAllByRole("option")
-    .map((option) => option.innerText.replaceAll(/\s+/g, " ").trim());
-
-async function paste(canvas: Canvas, data: Record<string, string>): Promise<void> {
-  const clipboardData = new DataTransfer();
-  for (const [type, each] of Object.entries(data)) clipboardData.setData(type, each);
-  (await textOf(canvas)).dispatchEvent(
-    new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
-  );
-}
-async function copied(canvas: Canvas): Promise<DataTransfer> {
-  const clipboardData = new DataTransfer();
-  (await textOf(canvas)).dispatchEvent(
-    new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true }),
-  );
-  return clipboardData;
-}
-/** What Loom writes to the clipboard while the story does this. */
-async function wroteToClipboard(during: () => Promise<void>): Promise<string> {
-  const write = fn(async (_text: string) => {});
-  const { clipboard } = navigator;
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText: write },
-  });
-  try {
-    await during();
-    await waitFor(() => expect(write).toHaveBeenCalledOnce());
-    return write.mock.calls[0]![0];
-  } finally {
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
-  }
-}
 
 // ---------------------------------------------------------------- the bar over selected words
 

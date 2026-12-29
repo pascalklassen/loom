@@ -1,53 +1,32 @@
-// What the text of a Page needs to know of the other Pages: what a link to one
-// shows, and which ones "@" offers.
+// What the text of a Page needs to know of what is around it: what a link shows, and
+// what "@" offers. What a link leads to is in linked.ts.
 
 import {
   fold,
   insideOf,
   matchName,
-  pageTitle,
   searchWords,
   workspaceStateFacts,
+  type FileTree,
+  type LinkTarget,
   type Page,
-  type TrashEntry,
+  type Session,
   type Workspace,
 } from "@loom/contract";
+import type { NameOf } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
+import type { AnyRouter } from "@tanstack/react-router";
+import { checkoutOf, fileTreeKey } from "../files/files-query.ts";
 import { pageLink } from "../shell/links.ts";
-import { trashQuery, useTrash } from "../trash/trash-query.ts";
-import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { makePage, pagesQuery, usePages } from "./pages-query.ts";
-
-/** What a link leads to: a Page, one in the Trash, or one that was deleted for good. */
-export interface LinkedPage {
-  page: Page | undefined;
-  deleted: boolean;
-}
-
-export function linkedPageOf(
-  id: string,
-  pages: readonly Page[] | undefined,
-  trash: readonly TrashEntry[] | undefined,
-): LinkedPage {
-  const page = pages?.find((each) => each.id === id);
-  if (page) return { page, deleted: false };
-  const removed = trash?.flatMap((entry) => entry.pages).find((each) => each.id === id);
-  // Until both lists are there, nothing says that it is gone.
-  return { page: removed, deleted: pages !== undefined && trash !== undefined };
-}
-
-/** What a link shows; the name of one deleted for good is gone with it. */
-export const linkName = ({ page }: LinkedPage): string => (page ? pageTitle(page) : "Deleted Page");
-
-/** What links show now, for words that are drawn without the editor. */
-export function useLinkNames(): (id: string) => string {
-  const pages = usePages();
-  const trash = useTrash();
-  return (id) => {
-    const linked = linkedPageOf(id, pages, trash);
-    return linked.page || linked.deleted ? linkName(linked) : "…";
-  };
-}
+import {
+  addressOfLinked,
+  checkoutOfPage,
+  linkableNow,
+  linkedOf,
+  nameOfLinked,
+  type Linkable,
+} from "./linked.ts";
+import { makePage } from "./pages-query.ts";
 
 /** A Page's address for other programs: this window's, which leads to the same Loom. */
 export const pageAddress = (page: Pick<Page, "id">): string =>
@@ -57,53 +36,151 @@ export const pageAddress = (page: Pick<Page, "id">): string =>
 
 export type LinkChoice =
   | { kind: "page"; id: string; page: Page }
+  | { kind: "workspace"; id: string; workspace: Workspace }
+  | { kind: "chat"; id: string; chat: Session }
+  /** A file of the Page's own Project; `id` is one a list's option can have. */
+  | { kind: "file"; id: string; projectId: string; path: string }
   /** Makes a Page with this title inside the one that is written in; `withheld` says why it can't. */
   | { kind: "new"; id: "new"; title: string; withheld: string | null };
 
 /** More of them are found by typing on. */
 const mostPages = 6;
+/** Workspaces, chats and files after them, all together. */
+const mostOthers = 3;
+
+/** What one of the things that "@" may offer is found by. */
+interface Findable {
+  name: string;
+  /** Words may be in here too, as long as one is in the name: a file's folder. */
+  within: string | null;
+  projectId: string;
+  /** Among those that match alike, more of it comes first. */
+  weight: number;
+}
 
 /**
- * The Pages with these words in their name, those of the same Project first and
- * among them the newest; a slip is forgiven after all that are right. Pages
- * without a name can't be told apart, so they aren't there.
+ * The things with these words in their name, the best first: those of this Project,
+ * then those that start with the words. A slip is forgiven after all that are right.
  */
-export function pagesToLink(
-  pages: readonly Page[],
+function matching<Thing>(
+  things: readonly Thing[],
   words: string,
-  { projectId, except }: { projectId: string | undefined; except?: string },
-): Page[] {
+  projectId: string | undefined,
+  findableBy: (thing: Thing) => Findable,
+): { thing: Thing; slipped: boolean }[] {
   const typed = searchWords(words);
-  const order = (page: Page): number[] | null => {
-    const match =
-      typed.length === 0 ? "name" : matchName({ name: page.title, project: null }, typed);
-    if (match === null) return null;
-    const starts = fold(page.title).trim().startsWith(fold(words).trim());
-    return [
-      Number(match === "typo"),
-      Number(page.projectId !== projectId),
-      Number(!starts),
-      -page.updatedAt,
-    ];
-  };
-  return pages
-    .flatMap((page) => {
-      const by = page.id === except || page.title.trim() === "" ? null : order(page);
-      return by ? [{ page, by }] : [];
+  const start = fold(words).trim();
+  return things
+    .flatMap((thing) => {
+      const { name, within, projectId: own, weight } = findableBy(thing);
+      const match = typed.length === 0 ? "name" : matchName({ name, project: within }, typed);
+      if (match === null) return [];
+      const slipped = match === "typo";
+      const starts = fold(name).trim().startsWith(start);
+      return [
+        {
+          thing,
+          slipped,
+          by: [Number(slipped), Number(own !== projectId), Number(!starts), -weight],
+        },
+      ];
     })
     .toSorted((a, b) => {
       const differs = a.by.findIndex((each, index) => each !== b.by[index]);
       return differs === -1 ? 0 : a.by[differs]! - b.by[differs]!;
-    })
-    .slice(0, mostPages)
-    .map(({ page }) => page);
+    });
 }
 
+/** Pages by their name, the newest first. Those without one can't be told apart, so they aren't there. */
+const pagesToLink = (
+  pages: readonly Page[],
+  words: string,
+  { projectId, except }: { projectId: string | undefined; except: string },
+): Page[] =>
+  matching(
+    pages.filter(({ id, title }) => id !== except && title.trim() !== ""),
+    words,
+    projectId,
+    (page) => ({
+      name: page.title,
+      within: null,
+      projectId: page.projectId,
+      weight: page.updatedAt,
+    }),
+  )
+    .slice(0, mostPages)
+    .map(({ thing }) => thing);
+
+const byAge = ({ title, projectId, updatedAt }: Workspace | Session): Findable => ({
+  name: title,
+  within: null,
+  projectId,
+  weight: updatedAt,
+});
+
+/**
+ * Workspaces, chats and files by their name, a few of them: the best of each kind
+ * before the second best of any, and all that are right before one with a slip.
+ */
+function othersToLink(
+  { workspaces = [], sessions = [], projects = [] }: Linkable,
+  files: readonly string[],
+  words: string,
+  projectId: string | undefined,
+): LinkChoice[] {
+  if (searchWords(words).length === 0) return [];
+  /** Not in the Trash. */
+  const isThere = (thing: { projectId: string }) =>
+    projects.some(({ id }) => id === thing.projectId);
+  // A Workspace is its current chat: one of the two is enough, by the Workspace's name.
+  const current = new Set(workspaces.map(({ sessionId }) => sessionId));
+  // A path is typed as a whole; else some of the words may name its folders.
+  const byPath = (path: string): Findable => {
+    const slash = path.lastIndexOf("/");
+    return {
+      name: words.includes("/") ? path : path.slice(slash + 1),
+      within: words.includes("/") ? null : path.slice(0, Math.max(slash, 0)),
+      projectId: projectId!,
+      weight: -path.length,
+    };
+  };
+  const kinds: { choice: LinkChoice; slipped: boolean }[][] = [
+    matching(workspaces.filter(isThere), words, projectId, byAge).map(
+      ({ thing, slipped }) =>
+        ({ slipped, choice: { kind: "workspace", id: thing.id, workspace: thing } }) as const,
+    ),
+    matching(
+      sessions.filter((chat) => isThere(chat) && !current.has(chat.id)),
+      words,
+      projectId,
+      byAge,
+    ).map(
+      ({ thing, slipped }) =>
+        ({ slipped, choice: { kind: "chat", id: thing.id, chat: thing } }) as const,
+    ),
+    matching(projectId === undefined ? [] : files, words, projectId, byPath)
+      .slice(0, mostOthers)
+      .map(({ thing: path, slipped }) => {
+        const id = `file-${encodeURIComponent(path)}`;
+        return { slipped, choice: { kind: "file", id, projectId: projectId!, path } } as const;
+      }),
+  ];
+  const inTurn = kinds
+    .flatMap((kind) => kind.map((each, at) => ({ ...each, at })))
+    .toSorted((a, b) => Number(a.slipped) - Number(b.slipped) || a.at - b.at)
+    .slice(0, mostOthers);
+  const taken = new Set(inTurn.map(({ choice }) => choice));
+  return kinds.flat().flatMap(({ choice }) => (taken.has(choice) ? [choice] : []));
+}
+
+/** What "@" offers in this Page for these words. `files` are those of its Project. */
 export function linkChoices(
-  { pages, workspaces }: { pages: readonly Page[]; workspaces: readonly Workspace[] },
+  linkable: Linkable,
+  files: readonly string[],
   pageId: string,
   words: string,
 ): LinkChoice[] {
+  const { pages = [], workspaces = [] } = linkable;
   const here = pages.find(({ id }) => id === pageId);
   const workspace = workspaces.find(({ id }) => id === here?.workspaceId);
   const closed = workspace !== undefined && workspaceStateFacts[workspace.state].ended;
@@ -111,6 +188,7 @@ export function linkChoices(
     ...pagesToLink(pages, words, { projectId: here?.projectId, except: pageId }).map(
       (page) => ({ kind: "page", id: page.id, page }) as const,
     ),
+    ...othersToLink(linkable, files, words, here?.projectId),
     {
       kind: "new",
       id: "new",
@@ -120,47 +198,57 @@ export function linkChoices(
   ];
 }
 
+/** Where a choice leads that is there already. */
+export function targetOf(choice: Exclude<LinkChoice, { kind: "new" }>): LinkTarget {
+  if (choice.kind !== "file") return { kind: choice.kind, id: choice.id };
+  const { projectId, path } = choice;
+  return { kind: "file", projectId, path, lines: null };
+}
+
 // ---------------------------------------------------------------- for the editor
 
-/** The other Pages as the editor's own code asks for them, as they are at that moment. */
+/** What is around a Page as the editor's own code asks for it, as it is at that moment. */
 export interface PagesAround {
-  nameOf: (id: string) => string;
+  nameOf: NameOf;
+  /** Its address for other programs, of a file that of the copy this Page is about. */
+  addressOf: (to: LinkTarget) => string;
   /** Whether Loom has it, in the Trash too. */
-  isPage: (id: string) => boolean;
+  has: (to: LinkTarget) => boolean;
   choices: (words: string) => LinkChoice[];
   /** Makes a Page inside this one; null when that failed, which the person was told. */
   make: (title: string) => Promise<Page | null>;
 }
 
-/** What is known of the Pages a text links to; all that one that is only read needs. */
-export function pagesLinked(queryClient: QueryClient): Pick<PagesAround, "nameOf" | "isPage"> {
-  const linked = (id: string) =>
-    linkedPageOf(
-      id,
-      queryClient.getQueryData(pagesQuery.queryKey) ?? [],
-      queryClient.getQueryData(trashQuery.queryKey),
-    );
+/** What is known of what a text links to; all that one that is only read needs. */
+export function pagesLinked(
+  queryClient: QueryClient,
+  router: AnyRouter,
+  pageId: string | null,
+): Pick<PagesAround, "nameOf" | "addressOf" | "has"> {
+  const linked = (to: LinkTarget) => linkedOf(to, linkableNow(queryClient), pageId);
   return {
-    nameOf: (id) => linkName(linked(id)),
-    isPage: (id) => linked(id).page !== undefined,
+    nameOf: (to) => nameOfLinked(to, linkableNow(queryClient), pageId),
+    addressOf: (to) => addressOfLinked(router, to, linked(to)),
+    has: (to) => linked(to).isThere,
   };
 }
 
-export function pagesAround(queryClient: QueryClient, pageId: string): PagesAround {
-  const pages = () => queryClient.getQueryData(pagesQuery.queryKey) ?? [];
+export function pagesAround(
+  queryClient: QueryClient,
+  router: AnyRouter,
+  pageId: string,
+): PagesAround {
   return {
-    ...pagesLinked(queryClient),
-    choices: (words) =>
-      linkChoices(
-        {
-          pages: pages(),
-          workspaces: queryClient.getQueryData(workspacesQuery.queryKey) ?? [],
-        },
-        pageId,
-        words,
-      ),
+    ...pagesLinked(queryClient, router, pageId),
+    choices: (words) => {
+      const linkable = linkableNow(queryClient);
+      const place = checkoutOfPage(pageId, linkable);
+      const checkout = place && checkoutOf(place);
+      const files = checkout && queryClient.getQueryData<FileTree>(fileTreeKey(checkout));
+      return linkChoices(linkable, files?.paths ?? [], pageId, words);
+    },
     make: async (title) => {
-      const here = pages().find(({ id }) => id === pageId);
+      const here = linkableNow(queryClient).pages?.find(({ id }) => id === pageId);
       const left = "What you typed is still there.";
       return here ? makePage(queryClient, insideOf(here), title, left) : null;
     },

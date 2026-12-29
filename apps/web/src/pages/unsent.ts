@@ -186,8 +186,8 @@ function sendOnceFree(
 function undeliverable(entry: string): Undelivered | null {
   const unsent = read(entry);
   if (!unsent) return null;
-  // A link to a Page counts too, whatever that is called.
-  if (wordsToCopy(unsent, () => "Page") === "") {
+  // A link counts too, whatever it is called.
+  if (wordsToCopy(unsent, () => "Link") === "") {
     remove(entry);
     return null;
   }

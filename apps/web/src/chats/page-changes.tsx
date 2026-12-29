@@ -16,6 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
 import { PageIcon } from "../pages/page-icon.tsx";
+import { PageOfTextContext } from "../pages/linked.ts";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
@@ -102,9 +103,11 @@ export function PageChanges({
 }) {
   return (
     <div className="flex w-full flex-col items-start gap-2 px-2">
-      {changes.map((change, at) => (
-        <PageChange key={at} change={change} title={title} />
-      ))}
+      <PageOfTextContext value={id}>
+        {changes.map((change, at) => (
+          <PageChange key={at} change={change} title={title} />
+        ))}
+      </PageOfTextContext>
       <div className="-ml-2 flex flex-wrap items-center">
         <Button variant="ghost" size="xs" asChild>
           <Link {...pageLink({ id })}>Open Page</Link>

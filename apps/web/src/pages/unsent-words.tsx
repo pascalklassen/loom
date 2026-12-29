@@ -6,7 +6,7 @@ import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { copyText } from "../shell/copy-text.ts";
 import { PageSection } from "../shell/page.tsx";
-import { useLinkNames } from "./linked-pages.ts";
+import { useLinkNames } from "./linked.ts";
 import { removeUndelivered } from "./unsent.ts";
 import { useUnsent } from "./unsent-store.ts";
 

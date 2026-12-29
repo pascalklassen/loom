@@ -2,7 +2,7 @@
 // (`pageBlocks` in @loom/pages): how it draws some of them, and what helps the
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
-import { pageBlocks, pageCollab } from "@loom/pages";
+import { linkAttributes, linkBlocks, linkTargetOf, pageBlocks, pageCollab } from "@loom/pages";
 import {
   Extension,
   type AnyExtension,
@@ -25,7 +25,7 @@ import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { LinkEditing } from "./link-editing.ts";
-import { pageAddress, type PagesAround } from "./linked-pages.ts";
+import type { PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
 import { StillUnderPointer } from "./still-under-pointer.ts";
 import { PictureView } from "./picture-view.tsx";
@@ -79,9 +79,13 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
 };
 
-/** What a link to a Page is drawn as, and what it says where only words count. */
+const linkNames = new Set(linkBlocks.map(({ name }) => name));
+
+type AroundLinks = Pick<PagesAround, "nameOf" | "addressOf">;
+
+/** What a link to something in Loom is drawn as, and what it says where only words count. */
 const namedLink =
-  (nameOf: PagesAround["nameOf"]) =>
+  ({ nameOf, addressOf }: AroundLinks) =>
   (link: AnyExtension): AnyExtension =>
     (link as Node).extend({
       addNodeView: () =>
@@ -91,20 +95,19 @@ const namedLink =
           stopEvent: ({ event }) => event instanceof KeyboardEvent,
         }),
       extendNodeSchema: ({ name }) =>
-        name === link.name
-          ? { leafText: (node: PageNode) => nameOf(node.attrs["id"] as string) }
-          : {},
-      // Copied, it leads to the Page from other programs too.
+        name === link.name ? { leafText: (node: PageNode) => nameOf(linkTargetOf(node)!) } : {},
+      // Copied, it leads there from other programs too.
       renderHTML: ({ node }) => {
-        const id = node.attrs["id"] as string;
-        return ["a", { "data-page": id, href: pageAddress({ id }) }, nameOf(id)];
+        const to = linkTargetOf(node)!;
+        const held = linkAttributes(to, node.attrs["words"] as string | null | undefined);
+        return ["a", { ...held, href: addressOf(to) }, nameOf(to)];
       },
     });
 
 /** The kinds of block as the editor draws them, and nothing that helps to write. */
-export const drawnBlocks = ({ nameOf }: Pick<PagesAround, "nameOf">): Extensions => [
+export const drawnBlocks = (around: AroundLinks): Extensions => [
   ...pageBlocks.map((block) =>
-    block.name === "pageLink" ? namedLink(nameOf)(block) : (drawn[block.name]?.(block) ?? block),
+    linkNames.has(block.name) ? namedLink(around)(block) : (drawn[block.name]?.(block) ?? block),
   ),
   CodeColours,
 ];

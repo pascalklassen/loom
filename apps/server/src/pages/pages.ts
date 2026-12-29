@@ -15,16 +15,17 @@ import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
+  deletedName,
   movePage,
   pagesAbove,
   pagesByHolder,
   pagesIn,
-  pageTitle,
   pagesUnder,
   placeOfTarget,
   positionOnTop,
   workspaceStateFacts,
   type LeftAlone,
+  type LinkTarget,
   type MoveTarget,
   type OpenedVersion,
   type Page,
@@ -53,6 +54,7 @@ import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import { pageInTrash, putInTrash, takeFromTrash, type Deletion } from "../trash/trash-table.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
+import { linkNameIn } from "./link-names.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy } from "./page-history.ts";
 import { othersWrote, pageTakenBack } from "./page-undo.ts";
@@ -278,8 +280,8 @@ export class Pages {
     change: (pageId: string, edit: Edit) => void,
   ): Map<string, LeftAlone[]> {
     const left = new Map<string, LeftAlone[]>();
-    const titles = new Map(this.#all().map((page) => [page.id, pageTitle(page)]));
-    const nameOf = (id: string) => titles.get(id) ?? "Deleted Page";
+    const nameOf = (to: LinkTarget) =>
+      linkNameIn(this.#db, to) ?? (to.kind === "file" ? "" : deletedName[to.kind]);
     let moves: [pageId: string, move: Edit][] = [];
     for (const [pageId, ours] of turns) {
       const from = this.#firstChange(pageId, ours);

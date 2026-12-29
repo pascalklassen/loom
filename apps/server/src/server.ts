@@ -349,6 +349,7 @@ async function startLoom(
         session: (id) => sessions.get(id),
         projects: () => projects.list(),
         workspaces: () => workspaces.list(),
+        sessions: () => sessions.list(),
         pages,
         search,
         trash,

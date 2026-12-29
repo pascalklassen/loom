@@ -1,8 +1,9 @@
-// Links while writing: the list of Pages that "@" opens, where the address of a link
+// Links while writing: the list that "@" opens, where the address of a link
 // to a website is typed, and what a click, a paste and the keys do to one. What is
 // drawn for it is in link-list.tsx, selection-bar.tsx and link-card.tsx.
 
-import { pageAddressed, typedAddress, type TextRange } from "@loom/pages";
+import type { LinkTarget } from "@loom/contract";
+import { linkNode, loomAddressed, typedAddress, type TextRange } from "@loom/pages";
 import { Extension, getMarkRange } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import {
@@ -17,9 +18,9 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { editorKeys, keepsChordsAttribute } from "../keyboard/chords.ts";
 import { lookKeys } from "../keyboard/text-keys.ts";
 import { signTyped } from "./block-editing.ts";
-import type { LinkChoice, PagesAround } from "./linked-pages.ts";
+import { targetOf, type LinkChoice, type PagesAround } from "./linked-pages.ts";
 
-/** The list of Pages is open. */
+/** The list of what there is to link to is open. */
 export interface Linking {
   /** Where the "@" is, and where the caret. */
   from: number;
@@ -51,7 +52,7 @@ export const addressingIn = (state: EditorState): Addressing | null =>
 
 const set = (tr: Transaction, now: Partial<Links>): Transaction => tr.setMeta(key, now);
 
-export const linkListId = "link-a-page";
+export const linkListId = "link-to";
 export const linkOptionId = ({ id }: LinkChoice): string => `link-${id}`;
 
 // ---------------------------------------------------------------- "@"
@@ -101,24 +102,24 @@ export function pointAtLink(view: EditorView, at: number): void {
   }
 }
 
-/** Puts a link to a Page in the place of what was typed for it, with a space to go on after. */
-function putLink(tr: Transaction, { from, to }: TextRange, pageId: string): Transaction {
-  const { nodes } = tr.doc.type.schema;
+/** Puts a link in the place of what was typed for it, with a space to go on after. */
+function putLink(tr: Transaction, { from, to }: TextRange, target: LinkTarget): Transaction {
   const { $head } = tr.selection;
   const goesOn = $head.pos === to && !/^\s/.test($head.nodeAfter?.text ?? "");
-  tr.replaceWith(from, to, nodes["pageLink"]!.create({ id: pageId }));
+  tr.replaceWith(from, to, linkNode(tr.doc.type.schema, target));
   if (goesOn) tr.insertText(" ", from + 1);
   return tr;
 }
 
-/** Links the chosen Page, or a new one, which is made while the person writes on. */
+/** Links what is chosen, or a new Page, which is made while the person writes on. */
 export function pickLink(view: EditorView, choice: LinkChoice, around: PagesAround): void {
   const linking = linkingIn(view.state);
   if (!linking || (choice.kind === "new" && choice.withheld !== null)) return;
   const { from, to } = linking;
   const { tr } = view.state;
-  if (choice.kind === "page") {
-    view.dispatch(set(closeHistory(putLink(tr, linking, choice.id)), { linking: null }));
+  if (choice.kind !== "new") {
+    const link = putLink(tr, linking, targetOf(choice));
+    view.dispatch(set(closeHistory(link), { linking: null }));
     view.dispatch(view.state.tr.scrollIntoView());
     return;
   }
@@ -134,7 +135,9 @@ export function pickLink(view: EditorView, choice: LinkChoice, around: PagesArou
     const done = set(state.tr, { making: all.filter((each) => each !== made) });
     // What the person changed there meanwhile stays as it is.
     const stands = made && state.doc.textBetween(made.from, made.to) === words;
-    view.dispatch(page && stands ? closeHistory(putLink(done, made, page.id)) : done);
+    view.dispatch(
+      page && stands ? closeHistory(putLink(done, made, { kind: "page", id: page.id })) : done,
+    );
   });
 }
 
@@ -218,8 +221,8 @@ export function setAddressing(view: EditorView, addressing: Addressing | null): 
 
 /**
  * Links words to an address as the person wrote it, or takes their link away with
- * null. The address of a Page puts a link to that Page in their place, since that
- * always shows the Page's own name. False when no link may lead there.
+ * null. The address of something in Loom puts a link to that in their place, which
+ * always shows its own name. False when no link may lead there.
  */
 export function linkWords(
   view: EditorView,
@@ -231,12 +234,12 @@ export function linkWords(
   const link = schema.marks["link"]!;
   const href = typed === null ? null : typedAddress(typed);
   if (typed !== null && href === null) return false;
-  const pageId = pageAddressed(href);
-  if (pageId !== null && around.isPage(pageId)) {
-    tr.replaceWith(from, to, schema.nodes["pageLink"]!.create({ id: pageId }));
+  const target = loomAddressed(href);
+  if (target !== null && around.has(target)) {
+    tr.replaceWith(from, to, linkNode(schema, target));
   } else if (href === null) tr.removeMark(from, to, link);
   else {
-    // The words alone: a link to a Page among them goes on leading there.
+    // The words alone: a link of Loom's own among them goes on leading there.
     tr.doc.nodesBetween(from, to, (node, pos) => {
       if (!node.isText) return;
       tr.addMark(Math.max(from, pos), Math.min(to, pos + node.nodeSize), link.create({ href }));

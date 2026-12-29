@@ -1,12 +1,13 @@
 // Claude's Read: what one Page says, a long one in parts.
 
-import { pageAddressOf, pageTitle } from "@loom/contract";
+import { linkAddressOf, pageAddressOf, pageTitle } from "@loom/contract";
+import { linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
-import { asContent, titleIn, titleLine } from "./content.ts";
+import { asContent, titleIn } from "./content.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 /**
@@ -29,13 +30,7 @@ export function readTool({
     run: ({ page: address, part = 1 }) => {
       const page = sight.page(address);
       const doc = textOf(pages, page.id);
-      const linked = sight.linked();
-      const parts = inParts(
-        pageMarkdown(doc, (id) => {
-          const to = linked.get(id);
-          return to ? titleLine(to) : "Deleted Page";
-        }),
-      );
+      const parts = inParts(pageMarkdown(doc, sight.linkWords()));
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(
@@ -56,10 +51,17 @@ export function readTool({
           : []),
       ];
       const title = `# ${titleIn(page)}\nIn ${places().of(page, seen)}`;
+      const workspaces = sight.workspacesBehind(
+        linksIn(doc).filter((to) => text.includes(`](${linkAddressOf(to)})`)),
+      );
+      const behind =
+        workspaces.length > 0
+          ? `\nThe Workspaces of this Project it links to, and how they are now:\n${asContent(workspaces.join("\n"))}`
+          : "";
       const more =
         part < parts.length ? `\nThe text goes on: call read again with part: ${part + 1}.` : "";
       return {
-        text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${more}`,
+        text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${behind}${more}`,
         pages: [{ id: page.id, title: pageTitle(page) }],
       };
     },

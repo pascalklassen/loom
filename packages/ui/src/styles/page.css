@@ -455,9 +455,9 @@
 }
 
 /*
- * -- a link to a Page (page-link-view.tsx): its icon and its name, in ink as the
- * text is, with a quiet line under the name. One to a deleted Page is faded, and
- * says so.
+ * -- a link to a Page, a Workspace, a chat or a file (page-link-view.tsx): its sign and
+ * its name, in ink as the text is, with a quiet line under the name. One to something
+ * deleted is faded, and says so; with nothing left to open it has no line.
  */
 .page-text .page-link a {
   color: var(--strong);
@@ -489,6 +489,12 @@
 .page-text .page-link[data-deleted] a {
   color: var(--muted-foreground);
   font-weight: inherit;
+}
+.page-text .page-link a:not([href]) {
+  cursor: inherit;
+}
+.page-text .page-link a:not([href]) > :last-child {
+  text-decoration: none;
 }
 .page-text .page-link small {
   margin-inline-start: 0.375rem;

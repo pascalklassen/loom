@@ -7,7 +7,7 @@
 import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
 import type { LeftAlone, PageEdit } from "@loom/contract";
-import { takenBack, type WrittenRun } from "@loom/pages";
+import { takenBack, type NameOf, type WrittenRun } from "@loom/pages";
 import type { Edit } from "./pages.ts";
 
 /** A Page from one of its changes on. */
@@ -24,11 +24,8 @@ export interface PageTakenBack {
   left: LeftAlone[];
 }
 
-/** `nameOf` says what a link to a Page shows, to name what is left. */
-export function pageTakenBack(
-  { text, changes }: PageSince,
-  nameOf: (pageId: string) => string,
-): PageTakenBack {
+/** `nameOf` says what a link shows, to name what is left. */
+export function pageTakenBack({ text, changes }: PageSince, nameOf: NameOf): PageTakenBack {
   const did: PageTakenBack = { edits: [], move: null, left: [] };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {

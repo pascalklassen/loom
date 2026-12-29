@@ -29,7 +29,7 @@ import { restoreAndSay, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { entryTitle } from "../trash/trash-words.ts";
 import { useAfter } from "../use-after.ts";
-import { canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
+import { blockAt, canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
 import { linkedPageOf, linkName } from "./linked-pages.ts";
 import { PageIcon } from "./page-icon.tsx";
 import { useClosedWorkspaceOf } from "./page-menu.tsx";
@@ -37,6 +37,12 @@ import { usePages } from "./pages-query.ts";
 import { TextOf } from "./text-of.ts";
 
 const platform = detectPlatform();
+
+/** What is held where a View stands at `at`: itself, or the whole item of a list it is in. */
+function heldAt(doc: Node, at: number): Held {
+  const from = blockAt(doc, at)!;
+  return { from, to: from + doc.nodeAt(from)!.nodeSize };
+}
 
 /** Marks the block's first line, which the grip stands beside. */
 const firstLine = { "data-first-line": "" };
@@ -63,7 +69,7 @@ export function ViewBlockView({ editor, node, getPos, decorations }: ReactNodeVi
         const at = getPos();
         if (at === undefined) return;
         const { state, dispatch } = editor.view;
-        dispatch(state.tr.setSelection(new MarkedBlocks(state.doc, at)));
+        dispatch(state.tr.setSelection(new MarkedBlocks(state.doc, heldAt(state.doc, at).from)));
         editor.view.focus();
       }}
     >
@@ -165,7 +171,7 @@ function Shown({
     editor,
     selector: ({ editor: { isEditable, state } }) => {
       const at = getPos();
-      const blocks = at === undefined ? null : { from: at, to: at + 1 };
+      const blocks = at === undefined ? null : heldAt(state.doc, at);
       return {
         editable: isEditable,
         nth: at === undefined ? 0 : viewsBefore(state.doc, at, page.id),
@@ -201,10 +207,11 @@ function Shown({
     const at = getPos();
     if (at === undefined) return;
     const { state } = editor.view;
+    const moved = heldAt(state.doc, at);
     // Where it will be is where a mark on it goes, which nobody sees.
-    const tried = state.tr.setSelection(new MarkedBlocks(state.doc, at));
-    moveBy(tried, { from: at, to: at + 1 }, by);
-    act((tr, blocks) => moveBy(tr, blocks, by));
+    const tried = state.tr.setSelection(new MarkedBlocks(state.doc, moved.from));
+    moveBy(tried, moved, by);
+    act((tr) => moveBy(tr, moved, by));
     // It is drawn anew there, and what was pressed is gone.
     requestAnimationFrame(() => {
       const drawn = editor.view.nodeDOM(tried.selection.from) as HTMLElement | null;

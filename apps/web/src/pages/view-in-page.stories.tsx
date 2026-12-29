@@ -488,6 +488,32 @@ export const RowDraggedInAPage = meta.story({
   },
 });
 
+const inAnItem = {
+  type: "bulletList",
+  content: [
+    { type: "listItem", content: [line("Beds"), viewOf({ shown: threeColumns })] },
+    { type: "listItem", content: [line("Paths")] },
+  ],
+};
+
+/** In a list its item is what is held and moved, as by the grip; only the View is taken out. */
+export const InAList = meta.story({
+  ...planning(around(inAnItem)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(await more(canvas));
+    await userEvent.click(await item(/Move down/));
+    await becomes(loaded, before, "- Paths", "- Beds", "  ---", after);
+    await waitFor(async () => expect(await more(canvas)).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    const [listed] = (await blocks(canvas)).map((each) => each.closest<HTMLElement>("li")!);
+    await isHeld(listed!);
+    await userEvent.click(await more(canvas));
+    await userEvent.click(await item("Remove from this Page"));
+    await becomes(loaded, before, "- Paths", "- Beds", after);
+  },
+});
+
 /** Copied, it is another View of the same Database, set up as this one is. */
 export const CopiedAndPasted = meta.story({
   ...planning(around(viewOf({ shown: threeColumns, filters: [isDone] }))),

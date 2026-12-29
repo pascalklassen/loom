@@ -33,6 +33,9 @@ export interface ShownTask {
   done: boolean;
 }
 
+/** What the list counts as where Views are told apart (`viewMark`). */
+export const tasksView = "open Tasks";
+
 /** Undefined until all of it is known. */
 export function useTasks(): { tasks: ShownTask[]; today: Day } | undefined {
   const today = useToday();
@@ -53,7 +56,7 @@ export function useTasks(): { tasks: ShownTask[]; today: Day } | undefined {
     return tasksInOrder(shown);
   }, [known, open, places]);
   const rows = useMemo(() => inOrder.map(({ row }) => row), [inOrder]);
-  const { rows: listed } = useStayingRow(rows, rows, "open Tasks");
+  const { rows: listed } = useStayingRow(rows, rows, tasksView);
   if (!known || !today) return undefined;
   const byRow = new Map(inOrder.map((task) => [task.row.id, task]));
   return { tasks: listed.map(({ id }) => byRow.get(id)!), today };

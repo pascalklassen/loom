@@ -4,6 +4,7 @@
 import { pageTitle, type Day } from "@loom/contract";
 import { dayInWords } from "@loom/databases";
 import { Link } from "@tanstack/react-router";
+import { viewMark } from "../databases/at-view.ts";
 import { titleMark } from "../databases/new-row.tsx";
 import { rowMark } from "../databases/use-staying-row.ts";
 import { valuesTogether } from "../databases/values/from-value-to-value.ts";
@@ -12,7 +13,7 @@ import { Emoji } from "../pages/page-icon.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { pageLink } from "../shell/links.ts";
 import { PageRows } from "../shell/page-rows.tsx";
-import type { ShownTask } from "./use-tasks.ts";
+import { tasksView, type ShownTask } from "./use-tasks.ts";
 
 export function TaskRows({
   label,
@@ -24,7 +25,7 @@ export function TaskRows({
   today: Day;
 }) {
   return (
-    <div {...valuesTogether}>
+    <div {...viewMark(tasksView)} {...valuesTogether}>
       <PageRows label={label}>
         {tasks.map((task) => (
           <TaskRow key={task.row.id} task={task} today={today} />

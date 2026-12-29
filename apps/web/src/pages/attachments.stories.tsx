@@ -1,6 +1,6 @@
 import { maxAttachmentBytes } from "@loom/contract";
 import type { PageDoc, PictureAttrs } from "@loom/pages";
-import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
+import { expect, fireEvent, screen, spyOn, waitFor, within } from "storybook/test";
 import {
   caretIn,
   serverOf,
@@ -19,7 +19,8 @@ import {
   sampleId,
   type SampleAttachmentServer,
 } from "../attachments/attachment-samples.ts";
-import { useSending } from "../attachments/sending.ts";
+import { keepFile, keptFiles } from "../attachments/kept-files.ts";
+import { sendKeptFiles, useSending } from "../attachments/sending.ts";
 import { showPassage } from "../palette/passage-to-show.ts";
 import { useConnection } from "../rpc/connection.ts";
 import { docOf, heading, line, longText, pageIds, samplePage } from "./page-samples.ts";
@@ -296,7 +297,7 @@ export const SentInAMoment = meta.story({
     const bar = await canvas.findByRole("progressbar", { hidden: true });
     await expect(canvas.getByText("61.0 MB")).toBeVisible();
     await expect(bar).not.toBeVisible();
-    useSending.setState({ files: {} });
+    useSending.setState({ files: {}, notKept: {} });
     await waitFor(() => expect(canvas.queryByRole("progressbar", { hidden: true })).toBeNull());
     await expect(canvas.getByText("61.0 MB")).toBeVisible();
   },
@@ -807,3 +808,124 @@ export const SentOnceThereIsAConnection = meta.story({
     await expect(await canvas.findByRole("link", { name: /seeds\.csv/ })).toBeVisible();
   },
 });
+
+/** The names of what this device keeps of a story's files. */
+const keptNames = async (...names: string[]) =>
+  (await keptFiles()).map(({ name }) => name).filter((name) => names.includes(name));
+
+/** What a Page is given without a connection is kept on this device until it is there. */
+export const KeptUntilItIsSent = meta.story({
+  ...pageWith(bare, (server) => {
+    server.isGone = true;
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = attachmentsOf(loaded);
+    useConnection.setState({ open: false });
+    await pickFor("file", [small("kept.csv")], canvas, userEvent);
+    await expect(await canvas.findByText("Not sent yet")).toBeVisible();
+    await waitFor(async () => expect(await keptNames("kept.csv")).toEqual(["kept.csv"]));
+    server.isGone = false;
+    useConnection.setState({ open: true });
+    await waitFor(() => expect(server.arrived.size).toBe(1));
+    await waitFor(async () => expect(await keptNames("kept.csv")).toEqual([]));
+  },
+});
+
+/**
+ * What a window that is gone had left here, whose server is still out of reach. Each
+ * story has its own two, from `number` on, as the one before may still be sending.
+ */
+const leftHere = (number: number) => ({
+  ...pageWith(
+    docOf(
+      line("From the garden, before Loom was closed:"),
+      picture(number, "gate.jpg", { shown: "medium" }),
+      file(number + 1, "seeds.csv", 1000),
+    ),
+    (server) => {
+      server.isGone = true;
+      useConnection.setState({ open: false });
+      for (const each of [number, number + 1]) server.stands.set(sampleId(each), "unsent");
+    },
+  ),
+  loaders: [
+    async () => {
+      const gate = await phonePhoto("gate.jpg", 800);
+      await keepFile({ id: sampleId(number), name: "gate.jpg", file: gate });
+      await keepFile({ id: sampleId(number + 1), name: "seeds.csv", file: small("seeds.csv") });
+      return {};
+    },
+  ],
+});
+
+/** After a reload it is there again from this device, marked, until it is sent. */
+export const NotSentAfterAReload = meta.story({
+  ...leftHere(21),
+  play: async ({ canvas, loaded }) => {
+    const stop = sendKeptFiles(attachmentsOf(loaded));
+    await waitFor(() => expect(canvas.getAllByText("Not sent yet")).toHaveLength(2));
+    await pictures(canvas, 1);
+    stop();
+  },
+});
+
+/** On a phone. */
+export const NotSentAfterAReloadOnAPhone = meta.story({
+  ...NotSentAfterAReload.input,
+  ...leftHere(23),
+  globals: phone,
+});
+
+/** It goes on by itself then, once: another window that is sending one is waited for. */
+export const SentAfterAReload = meta.story({
+  ...leftHere(25),
+  play: async ({ loaded }) => {
+    const server = attachmentsOf(loaded);
+    server.isGone = false;
+    useConnection.setState({ open: true });
+    const { promise: other, resolve: otherIsDone } = Promise.withResolvers<void>();
+    void navigator.locks.request(`loom.attachment.${sampleId(25)}`, () => other);
+    const stop = sendKeptFiles(server);
+    await waitFor(() => expect([...server.arrived.keys()]).toEqual([sampleId(26)]));
+    // The other window has sent it by now, so there is nothing more to send.
+    server.begin = async () => ({ have: 0, here: true });
+    otherIsDone();
+    await waitFor(async () => expect(await keptNames("gate.jpg", "seeds.csv")).toEqual([]));
+    await expect(server.arrived.size).toBe(1);
+    stop();
+  },
+});
+
+/** This device has no room to keep it: Loom says to stay open until it is sent. */
+export const NoRoomToKeepAFile = meta.story({
+  ...pageWith(bare, (server) => {
+    server.isGone = true;
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const full = spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("There is no room", "QuotaExceededError");
+    });
+    try {
+      useConnection.setState({ open: false });
+      await pickFor("file", [small("gate-film.mp4")], canvas, userEvent);
+      await expect(await canvas.findByRole("alert")).toHaveTextContent(
+        "This device has no room left to keep gate-film.mp4 until it's sent. Leave Loom open until it is reached again.",
+      );
+      await expect(await canvas.findByText("Not sent yet")).toBeVisible();
+    } finally {
+      full.mockRestore();
+    }
+  },
+});
+
+/** Once it is sent there is nothing more to say. */
+export const NoRoomUntilAFileIsSent = NoRoomToKeepAFile.extend({
+  play: async ({ canvas, loaded }) => {
+    attachmentsOf(loaded).isGone = false;
+    useConnection.setState({ open: true });
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+  },
+});
+
+/** On a phone. */
+export const NoRoomToKeepAFileOnAPhone = NoRoomToKeepAFile.extend({ globals: phone });

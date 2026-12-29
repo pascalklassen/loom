@@ -132,12 +132,11 @@ function replaceLink(tr: Transaction, place: Fetching, picture: FetchedPicture):
   const $from = doc.resolve(place.from);
   const line = $from.parent;
   const start = $from.start();
-  const spaces = (words: string, at: RegExp) => at.exec(words)![0].length;
   const before = line.textBetween(0, place.from - start, undefined, "·");
   const after = line.textBetween(place.to - start, line.content.size, undefined, "·");
   // The space beside it was between it and the words.
-  const from = place.from - spaces(before, /\s*$/);
-  const to = place.to + spaces(after, /^\s*/);
+  const from = place.from - (before.length - before.trimEnd().length);
+  const to = place.to + (after.length - after.trimStart().length);
   const [hasBefore, hasAfter] = [from > start, to < $from.end()];
   const inList = $from.node(-1).type.name !== "doc";
   if (!hasBefore && !hasAfter && !inList) {

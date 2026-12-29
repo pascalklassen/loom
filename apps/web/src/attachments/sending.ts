@@ -1,11 +1,13 @@
 // The Attachments this device is still sending. They stand in their Page at once, by
 // the hash of their content, and are sent a part at a time while the person goes on,
-// also on another Page. What the connection cuts off goes on from where it was. They
-// are kept in memory, so closing Loom ends it.
+// also on another Page. What the connection cuts off goes on from where it was. Those in
+// a Page are kept on this device until they are there (kept-files.ts), so that closing
+// Loom doesn't end it either: any window of it goes on.
 
 import { create } from "zustand";
 import { useConnection } from "../rpc/connection.ts";
 import type { AttachmentServer } from "./attachment-server.ts";
+import { keepFile, keptFiles, letGoOf, type KeptFile } from "./kept-files.ts";
 
 export interface Sending {
   /** Shows it from this device, while it isn't on the server. */
@@ -17,9 +19,11 @@ export interface Sending {
   waits: boolean;
 }
 
-export const useSending = create<{ files: Readonly<Record<string, Sending>> }>()(() => ({
-  files: {},
-}));
+export const useSending = create<{
+  files: Readonly<Record<string, Sending>>;
+  /** The names of those that this device has no room to keep, by id. */
+  notKept: Readonly<Record<string, string>>;
+}>()(() => ({ files: {}, notKept: {} }));
 
 const partBytes = 1024 * 1024;
 const [firstWaitMs, longestWaitMs] = [1000, 30_000];
@@ -27,14 +31,69 @@ const [firstWaitMs, longestWaitMs] = [1000, 30_000];
 const lanes: Promise<void>[] = [Promise.resolve(), Promise.resolve()];
 let nextLane = 0;
 
-/** Sends one, until it is there. */
-export function sendAttachment(server: AttachmentServer, id: string, file: Blob): void {
+/** Holds a file's lock, once no other window does, for as long as `work` takes: one of them sends it. */
+const withLock = (id: string, work: () => Promise<void>) =>
+  void navigator.locks.request(`loom.attachment.${id}`, work);
+/** Tells the other windows of a file that is kept, so that one goes on when this is closed. */
+const windows = new BroadcastChannel("loom.files-to-send");
+
+/** Sends one, until it is there. With `keepAs`, its name, this device keeps it until then. */
+export function sendAttachment(
+  server: AttachmentServer,
+  id: string,
+  file: Blob,
+  { keepAs }: { keepAs?: string } = {},
+): void {
+  const isKept = keepAs === undefined ? null : keep({ id, name: keepAs, file });
+  start(server, id, file, isKept);
+}
+
+async function keep(kept: KeptFile): Promise<void> {
+  const { id, name } = kept;
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
+  if (await keepFile(kept)) windows.postMessage(id);
+  else if (useSending.getState().files[id]) {
+    useSending.setState(({ notKept }) => ({ notKept: { ...notKept, [id]: name } }));
+  }
+}
+
+function start(
+  server: AttachmentServer,
+  id: string,
+  file: Blob,
+  isKept: Promise<void> | null,
+): void {
   if (useSending.getState().files[id]) return;
   const sending = { url: URL.createObjectURL(file), file, sent: 0, waits: false };
   useSending.setState(({ files }) => ({ files: { ...files, [id]: sending } }));
-  const lane = nextLane;
-  nextLane = (nextLane + 1) % lanes.length;
-  lanes[lane] = lanes[lane]!.then(() => untilThere(server, id));
+  withLock(id, async () => {
+    const lane = nextLane;
+    nextLane = (nextLane + 1) % lanes.length;
+    // Another window may have sent it meanwhile. The server says so then.
+    await (lanes[lane] = lanes[lane]!.then(() => untilThere(server, id)));
+    if (!isKept) return;
+    await isKept;
+    if (!useSending.getState().files[id]) await letGoOf(id);
+  });
+}
+
+/**
+ * Goes on with what this device keeps: of windows that are gone, now, and of others as
+ * soon as they add something.
+ */
+export function sendKeptFiles(server: AttachmentServer): () => void {
+  const goOn = async () => {
+    for (const { id, file } of await keptFiles()) start(server, id, file, Promise.resolve());
+  };
+  void goOn();
+  const hear = () => void goOn();
+  windows.addEventListener("message", hear);
+  return () => windows.removeEventListener("message", hear);
+}
+
+/** No longer sends one that nothing holds any more, such as a file taken off a message. */
+export function stopSending(id: string): void {
+  done(id);
 }
 
 /** Changes how it stands with one. False when nobody waits for it any more. */
@@ -72,7 +131,8 @@ async function untilThere(server: AttachmentServer, id: string): Promise<void> {
 
 function done(id: string): void {
   const { [id]: sent, ...files } = useSending.getState().files;
-  useSending.setState({ files });
+  const { [id]: _name, ...notKept } = useSending.getState().notKept;
+  useSending.setState({ files, notKept });
   // What shows it goes on showing it until the server's own is loaded.
   if (sent) setTimeout(() => URL.revokeObjectURL(sent.url), 60_000);
 }

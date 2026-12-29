@@ -77,7 +77,7 @@ export default definePreview({
     },
     // Nor with what another still sends.
     () => {
-      useSending.setState({ files: {} });
+      useSending.setState({ files: {}, notKept: {} });
     },
     // Nor without its connection.
     () => {

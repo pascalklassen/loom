@@ -27,7 +27,7 @@ export interface AttachmentServer {
   url: (id: string, name: string, options?: { save?: boolean }) => string;
 }
 
-const loomAttachments: AttachmentServer = {
+export const loomAttachments: AttachmentServer = {
   states: (ids) => client.attachment.states({ ids }),
   begin: (id, size) => client.attachment.begin({ id, size }),
   async send(id, size, at, part) {

@@ -72,15 +72,20 @@ function hangingCreate(loaded: Record<string, unknown>, workspace = made) {
     all!.filter(({ workspaceId }) => workspaceId !== workspace.id),
   );
   says(workspace);
+  const becomes = (next: Workspace) => {
+    queryClient.setQueryData(workspacesQuery.queryKey, [next]);
+    says(next);
+  };
   return {
     makes: () => answer.resolve(workspace),
     refuses: () => answer.reject(new Error("The disk is full")),
     /** The Worktree is there, and Claude starts on the first message. */
     startsClaude: () => {
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (all) => [...all!, workingChat]);
-      queryClient.setQueryData(workspacesQuery.queryKey, [sampleWorkspace]);
-      says(sampleWorkspace);
+      becomes(sampleWorkspace);
     },
+    /** The Worktree is there, for the person to work in. */
+    isReady: () => becomes({ ...sampleWorkspace, sessionId: null }),
   };
 }
 
@@ -122,11 +127,7 @@ export const TypedWhileItIsMade = meta.story({
 export const TypedWhileOneToWorkInIsMade = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     const { firstMessageWaits: _none, ...workspace } = made;
-    const server = hangingCreate(loaded, {
-      ...workspace,
-      state: "open",
-      worktree: sampleWorkspace.worktree,
-    });
+    const server = hangingCreate(loaded, workspace);
     const dialog = await newWorkspace(canvas);
     await userEvent.type(
       dialog.getByRole("textbox", { name: "Name" }),
@@ -136,6 +137,7 @@ export const TypedWhileOneToWorkInIsMade = meta.story({
     server.makes();
     await isClosed();
     await itsPage(canvas);
+    server.isReady();
     await expect(await canvas.findByRole("textbox", { name: "Message" })).toHaveValue(
       "And a tablet",
     );

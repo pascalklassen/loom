@@ -11,6 +11,7 @@ import {
   type DatabaseDelta,
   type DatabaseSetup,
   type DatabaseSnapshot,
+  type LeftAlone,
   type Day,
   type Page,
   type Property,
@@ -228,22 +229,22 @@ async function takeBackMaking(
 ): Promise<void> {
   const back = await takeBack(queryClient, changes);
   if (back === null) return;
-  if (back) showAs(queryClient, pageId, false);
+  if (back.length === 0) showAs(queryClient, pageId, false);
   else toast("It stays a Database", { description: "It has Properties by now." });
 }
 
 /**
- * Takes back what an act changed, for the "Undo" of its line. False when some of it
- * was changed again since and stays; null when it failed, which it says.
+ * Takes back what an act changed, for the "Undo" of its line. Answers with what of it
+ * stays, as it was changed again since; null when it failed, which it says.
  */
 export async function takeBack(
   queryClient: QueryClient,
   changes: number[],
-): Promise<boolean | null> {
+): Promise<LeftAlone[] | null> {
   const taking = new MutationObserver(queryClient, orpc.database.takeBack.mutationOptions(atOnce));
   try {
     const { left } = await taking.mutate({ changes });
-    return left.length === 0;
+    return left.flatMap((each) => each.left);
   } catch (error) {
     toast.error("Couldn't undo it", { description: whyFailed(error) });
     return null;
@@ -253,7 +254,14 @@ export async function takeBack(
 /** Says what an act did, with its Undo. */
 export function did(queryClient: QueryClient, words: string, changes: number[]): void {
   const undo = async () => {
-    if ((await takeBack(queryClient, changes)) === false) {
+    const left = (await takeBack(queryClient, changes)) ?? [];
+    const renamed = left.find((each) => each.what === "renamed");
+    if (renamed) {
+      toast(`${renamed.name} is back as ${renamed.now}`, {
+        description: "Another one has its name by now.",
+      });
+    }
+    if (left.some((each) => each.what !== "renamed")) {
       toast("Not all of it is undone", { description: "Some of it was changed again since." });
     }
   };

@@ -1088,7 +1088,10 @@ export const SettingUpADatabase = meta.story({
 });
 
 const settingUp = rowsBy.settingUp.session;
-/** Undone: rows that were filled in since are named with the Database, a few of them. */
+/**
+ * Undone: rows that were filled in since are named with the Database, a few of them, and
+ * so is a value that is back under another name.
+ */
 export const UndoneInADatabase = meta.story({
   args: { chatId: settingUp.id },
   beforeEach: [
@@ -1099,6 +1102,7 @@ export const UndoneInADatabase = meta.story({
           const left: UndonePage["left"] = tenRows
             .slice(0, 5)
             .map(({ page }) => ({ what: "held", property: "Size", row: page.title }));
+          left.push({ what: "renamed", name: "Small", now: "Small 2", property: "Size" });
           const { id, title } = databasePage;
           const pages = [{ id, title, undone: !again, left }];
           tell(settingUp, { type: "turn-undone", turn, pages });
@@ -1113,7 +1117,8 @@ export const UndoneInADatabase = meta.story({
     await waitFor(() =>
       expect(within(summary).getByRole("status")).toHaveTextContent(
         "Jobs in the garden: Size of Prune the apple trees, Size of Mend the fence, " +
-          "Size of Order seed potatoes and Size of 2 more rows",
+          "Size of Order seed potatoes, Size of 2 more rows and " +
+          "the name Small in Size (it is back as Small 2)",
       ),
     );
   },

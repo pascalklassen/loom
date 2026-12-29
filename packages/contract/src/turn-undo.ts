@@ -28,6 +28,16 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("limit"), property: z.string() }),
   /** One of the values a Property can have, by its name and the Property's: it is used, or was changed. */
   z.object({ what: z.literal("option"), property: z.string(), option: z.string() }),
+  /**
+   * The name of a value, Property or View that is back: another one has it by now, so
+   * it is called `now`. Of a value also its Property's name.
+   */
+  z.object({
+    what: z.literal("renamed"),
+    name: z.string(),
+    now: z.string(),
+    property: z.string().optional(),
+  }),
   /** A View, or one of its settings, by its name. */
   z.object({ what: z.literal("view"), view: z.string() }),
   /** That the Page is a Database: it has Properties by now. */

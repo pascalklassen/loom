@@ -549,6 +549,30 @@ export const DeletingUndone = meta.story({
   },
 });
 
+/** Its name went to another one meanwhile: the line says what it is called now. */
+export const UndoneUnderAnotherName = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const { id: page } = databasePage;
+    const left = [{ what: "renamed", name: "Small", now: "Small 2", property: "Size" }];
+    queryClient.setMutationDefaults(orpc.database.takeBack.mutationKey(), {
+      mutationFn: async ({ changes }: { changes: number[] }) => ({
+        changes,
+        left: [{ page, left }],
+      }),
+    });
+    const panel = await editColumn(canvas, userEvent, "Size");
+    await userEvent.click(panel.getByRole("button", { name: "More for Small" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
+    await body().findByText("Small is deleted, also from 2 rows.");
+    await userEvent.click(body().getByRole("button", { name: "Undo", hidden: true }));
+    const said = await body().findByText("Small is back as Small 2");
+    await waitFor(() => expect(said).toBeVisible());
+    await expect(body().getByText("Another one has its name by now.")).toBeVisible();
+  },
+});
+
 /** A value of Tags goes from its rows, which keep the others. */
 export const TagDeleted = meta.story({
   ...gardenTasks(),

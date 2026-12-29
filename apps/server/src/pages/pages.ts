@@ -370,7 +370,8 @@ export class Pages {
           if (!setup) throw new PageError("not-found", `There's no Database ${databaseId}`);
           return setup;
         },
-        takeBack: (ours) => this.#takeBack(ours, (pageId, edit) => change(pageId, edit, by)),
+        takeBack: (ours) =>
+          this.#takeBack(ours, (pageId, edit) => change(pageId, edit, by).change.edit),
         changes,
       }),
     );
@@ -477,8 +478,15 @@ export class Pages {
     });
   }
 
-  #takeBack(ours: Ours, change: (pageId: string, edit: Edit) => void): Map<string, LeftAlone[]> {
+  #takeBack(ours: Ours, make: (pageId: string, edit: Edit) => PageEdit): Map<string, LeftAlone[]> {
     const left = new Map<string, LeftAlone[]>();
+    /** What of a Database is back, and the name it got. */
+    const isBack: CameBack[] = [];
+    const change = (pageId: string, edit: Edit) => {
+      const kept = make(pageId, edit);
+      if (!comesBack(edit) || !comesBack(kept)) return;
+      isBack.push({ databaseId: pageId, edit, name: kept.to.name });
+    };
     const edits: Back[] = [];
     const moves: Back[] = [];
     const pages = [...this.#oursByPage(ours)];
@@ -517,21 +525,17 @@ export class Pages {
     const stayed: Back[] = [];
     for (const each of [inTurn, moves]) stayed.push(...this.#takenOneByOne(each, change));
     for (const [pageId, edit, about] of stayed) left.get(pageId)!.push(leftOf(edit, about));
-    const back = edits
-      .filter((each) => !stayed.includes(each))
-      .flatMap(([databaseId, edit]) =>
-        edit.type === "setup" && edit.of === "option" && edit.field === "there" && edit.to
-          ? [{ databaseId, property: edit.in, option: edit.id }]
-          : [],
-      );
-    for (const some of Map.groupBy(back, ({ property }) => property).values()) {
+    this.#nameAgain(isBack, left, change);
+    const options = isBack.flatMap(({ databaseId, edit }) =>
+      edit.of === "option" ? [{ databaseId, property: edit.in, option: edit.id }] : [],
+    );
+    for (const some of Map.groupBy(options, ({ property }) => property).values()) {
       const { databaseId, property } = some[0]!;
       const { from } = pages.find(([pageId]) => pageId === databaseId)![1];
-      const options = some.map(({ option }) => option);
       const filledIn = this.#giveBack(
         databaseId,
-          { property, options, from },
-          inAnyOf(ours),
+        { property, options: some.map(({ option }) => option), from },
+        inAnyOf(ours),
         change,
       );
       for (const row of filledIn.filter((id) => !left.has(id))) {
@@ -545,6 +549,33 @@ export class Pages {
     // What a row gets back may be gone since.
     for (const pageId of left.keys()) this.#settle(pageId, change);
     return new Map([...left].map(([pageId, each]) => [pageId, eachOnce(each)]));
+  }
+
+  /**
+   * What came back under another name, as its own was taken, gets its own if that is
+   * free by now. Otherwise that is named.
+   */
+  #nameAgain(
+    isBack: readonly CameBack[],
+    left: ReadonlyMap<string, LeftAlone[]>,
+    change: (pageId: string, edit: Edit) => void,
+  ): void {
+    for (const { databaseId, edit, name: now } of isBack) {
+      const { name } = edit.to;
+      const { views = [], properties = [] } = setupOf(this.#db, databaseId) ?? {};
+      const property = edit.of === "option" && properties.find(({ id }) => id === edit.in);
+      const all = edit.of === "view" ? views : property ? (property.options ?? []) : properties;
+      // It may have gone on to a third name with what else is taken back.
+      if (name === now || all.find(({ id }) => id === edit.id)?.name !== now) continue;
+      try {
+        const { to: _it, ...setting } = edit;
+        change(databaseId, { ...setting, field: "name", to: name });
+      } catch (error) {
+        if (!(error instanceof PageError)) throw error;
+        const of = property ? { property: property.name } : {};
+        left.get(databaseId)!.push({ what: "renamed", name, now, ...of });
+      }
+    }
   }
 
   /**
@@ -1360,6 +1391,16 @@ const besides = (values: RowValues, setup: DatabaseSetup | undefined) => ({
 /** Whether the lists of Pages show something else after it. */
 const showsInLists = ({ type, ...edit }: PageEdit): boolean =>
   type === "setup" ? "of" in edit && edit.of === "database" : type !== "steps" && type !== "value";
+
+type ComesBack = Extract<SetupChange, { field: "there"; of: "property" | "option" | "view" }>;
+/** Something that an Undo brought back into a Database, and what it is called there. */
+interface CameBack {
+  databaseId: string;
+  edit: ComesBack & { to: { name: string } };
+  name: string;
+}
+const comesBack = (edit: Edit | PageEdit): edit is CameBack["edit"] =>
+  edit.type === "setup" && edit.field === "there" && edit.of !== "database" && edit.to !== null;
 
 /** Whether a change is one of those to take back, in whichever Page. */
 function inAnyOf(ours: Ours): (change: KeptChange) => boolean {

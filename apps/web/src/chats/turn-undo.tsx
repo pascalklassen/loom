@@ -137,7 +137,10 @@ export function LeftAsItIs({ undone = [] }: { undone: readonly UndonePage[] | un
 /** The parts of a Page that go by a Property's name. */
 type OfProperty = Extract<LeftAlone, { property: string }>;
 
-const parts: Record<Exclude<LeftAlone["what"], "text" | "view" | OfProperty["what"]>, string> = {
+const parts: Record<
+  Exclude<LeftAlone["what"], "text" | "view" | "renamed" | OfProperty["what"]>,
+  string
+> = {
   title: "its title",
   icon: "its icon",
   place: "where it is",
@@ -171,6 +174,25 @@ function rowsInWords(left: readonly LeftAlone[]): string[] {
   });
 }
 
+/** One part of a Page or a Database; none for a passage and a row, of which there may be many. */
+function partInWords(left: LeftAlone): string[] {
+  switch (left.what) {
+    case "text":
+    case "held":
+      return [];
+    case "option":
+      return [`${left.option} in ${left.property}`];
+    case "renamed": {
+      const where = left.property ? ` in ${left.property}` : "";
+      return [`the name ${left.name}${where} (it is back as ${left.now})`];
+    }
+    case "view":
+      return [left.view ? `the View “${left.view}”` : "a View that is gone"];
+    default:
+      return ["property" in left ? ofProperty[left.what](left.property) : parts[left.what]];
+  }
+}
+
 /** "“Tell the harbour master”, its title and where it is" */
 function leftInWords(left: readonly LeftAlone[]): string {
   const passages = left.flatMap((each) => (each.what === "text" ? [each.words] : []));
@@ -180,17 +202,7 @@ function leftInWords(left: readonly LeftAlone[]): string {
     ...said,
     ...(more > 0 ? [`${more} more ${more === 1 ? "passage" : "passages"}`] : []),
     ...rowsInWords(left),
-    ...left.flatMap((each) =>
-      each.what === "text"
-        ? []
-        : each.what === "option"
-          ? [`${each.option} in ${each.property}`]
-          : each.what === "held"
-            ? []
-            : each.what === "view"
-              ? [each.view ? `the View “${each.view}”` : "a View that is gone"]
-              : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
-    ),
+    ...left.flatMap(partInWords),
   ];
   return listed.format(all);
 }

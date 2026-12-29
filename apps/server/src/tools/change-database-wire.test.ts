@@ -643,6 +643,55 @@ test("Redo of a new value alone gives it to the rows again that its Undo took it
   await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Wood: "Teak" }));
 });
 
+test("Undo says so when something comes back by another name, as its own is taken meanwhile", async () => {
+  const { chat, database, rows, values, holds, window, property, call } = await yard("Tiller", [
+    { title: "Skiff", values: { Wood: "Oak" } },
+  ]);
+  await did(chat, ...call({ views: [{ name: "All boats" }] }));
+  const { turn } = await turnOf(chat, [
+    ...call({
+      change: [{ property: "Wood", choices: [{ choice: "Oak", delete: true }] }],
+      views: [{ view: "All boats", delete: true }],
+    }),
+  ]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Ash"]));
+  await loom.client.database.addOption({
+    databaseId: database.id,
+    propertyId: property("Wood").id,
+    name: "Oak",
+  });
+  await loom.client.database.addView({ databaseId: database.id, name: "All boats" });
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([
+    { what: "renamed", name: "Oak", now: "Oak 2", property: "Wood" },
+    { what: "renamed", name: "All boats", now: "All boats 2" },
+  ]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak 2", "Ash", "Oak"]));
+  expect(window.setup!.views.map(({ name }) => name)).toContain("All boats 2");
+  expect(holds(rows[0]!)).toMatchObject({ Wood: "Oak 2" });
+});
+
+test("a value whose name the turn itself gave to another comes back by its own", async () => {
+  const { chat, values, call } = await yard("Cleat");
+  const { turn } = await turnOf(chat, [
+    ...call({
+      change: [
+        {
+          property: "Wood",
+          choices: [
+            { choice: "Oak", delete: true },
+            { choice: "Ash", name: "Oak" },
+          ],
+        },
+      ],
+    }),
+  ]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak"]));
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak", "Ash"]));
+});
+
 test("Undo puts names back that were handed on from one Property to another", async () => {
   const { chat, window, call } = await yard("Gaff");
   const before = window.names;

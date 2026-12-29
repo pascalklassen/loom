@@ -4,6 +4,7 @@
 // Database is followed here: its setup and values, one delta for each act.
 
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type {
   databaseContract,
   DatabaseDelta,
@@ -14,21 +15,27 @@ import type {
   RowValues,
   StatusPart,
   StoredValue,
+  View,
 } from "@loom/contract";
 import {
   asLine,
   freeName,
+  freeViewName,
   hasOptions,
   insteadOf,
   listIn,
   nameTrouble,
   newProperty,
   newSetup,
+  newView,
   optionNamed,
   optionOf,
   placed,
   positionAtEnd,
+  propertiesOf,
   typeNames,
+  viewPlaced,
+  viewPositionAtEnd,
 } from "@loom/databases";
 import type { z } from "zod";
 import type { Database } from "../db/database.ts";
@@ -38,11 +45,13 @@ import type { ChangedBy, PageChanged, Pages, TogetherPages } from "../pages/page
 import {
   noSuchOption,
   noSuchProperty,
+  noSuchView,
   pagesWithValue,
   setupOf,
   valueOf,
   valuesOf,
   valuesOfRows,
+  type SetupChange,
 } from "./database-table.ts";
 
 type Asked<Call extends keyof typeof databaseContract> = z.infer<
@@ -207,6 +216,31 @@ export class Databases {
     });
   }
 
+  /** Adds a View after the others, a table of everything there is. */
+  addView({ databaseId, name }: Asked<"addView">, by: ChangedBy): Did & { view: View } {
+    return this.#pages.together(by, (pages) => {
+      const setup = pages.setup(databaseId);
+      const view = addViewTo(pages, databaseId, {
+        name: asLine(name ?? "") || freeViewName("Table", setup),
+      });
+      return { changes: pages.changes(), view };
+    });
+  }
+
+  changeView({ databaseId, viewId, ...asked }: Asked<"changeView">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      changeViewOf(pages, databaseId, viewId, asked);
+      return { changes: pages.changes() };
+    });
+  }
+
+  removeView({ databaseId, viewId }: Asked<"removeView">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      removeViewOf(pages, databaseId, viewId);
+      return { changes: pages.changes() };
+    });
+  }
+
   /** Has rows hold these values, all or none; null empties one. */
   setValues(
     rows: readonly { page: string; values: Record<string, StoredValue | null> }[],
@@ -355,4 +389,51 @@ export function removeOptionOf(
 ): void {
   const setting = { type: "setup", of: "option", in: propertyId, id, field: "there" } as const;
   pages.setUp(databaseId, { ...setting, to: null });
+}
+
+/** Puts a new View after the others. Unless it is told which, it shows every Property. */
+export function addViewTo(
+  pages: TogetherPages,
+  databaseId: string,
+  { shown, ...asked }: Omit<Parameters<typeof newView>[0], "shown"> & { shown?: string[] },
+): View {
+  const setup = pages.setup(databaseId);
+  const all = shown ?? propertiesOf(setup).map(({ id }) => id);
+  const view = newView({ ...asked, shown: all }, viewPositionAtEnd(setup), randomUUID());
+  const { id } = view;
+  const edit = pages.setUp(databaseId, {
+    type: "setup",
+    of: "view",
+    id,
+    field: "there",
+    to: view,
+  });
+  return edit.to as View;
+}
+
+/** Changes what is given of a View, where that is something else than it has. */
+export function changeViewOf(
+  pages: TogetherPages,
+  databaseId: string,
+  id: string,
+  { name = "", before, ...settings }: Omit<Asked<"changeView">, "databaseId" | "viewId">,
+): void {
+  const setup = pages.setup(databaseId);
+  const view = setup.views.find((each) => each.id === id);
+  if (!view) throw noSuchView();
+  const setting = { type: "setup", of: "view", id } as const;
+  const to = asLine(name);
+  if (to !== "" && to !== view.name) pages.setUp(databaseId, { ...setting, field: "name", to });
+  for (const [field, value] of Object.entries(settings)) {
+    if (value === undefined || isDeepStrictEqual(value, view[field as keyof View])) continue;
+    pages.setUp(databaseId, { ...setting, field, to: value } as SetupChange);
+  }
+  if (before === undefined) return;
+  for (const [each, position] of viewPlaced(setup, id, before)) {
+    pages.setUp(databaseId, { ...setting, id: each, field: "position", to: position });
+  }
+}
+
+export function removeViewOf(pages: TogetherPages, databaseId: string, id: string): void {
+  pages.setUp(databaseId, { type: "setup", of: "view", id, field: "there", to: null });
 }

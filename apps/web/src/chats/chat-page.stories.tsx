@@ -1087,6 +1087,43 @@ export const SettingUpADatabase = meta.story({
   },
 });
 
+const settingUp = rowsBy.settingUp.session;
+/**
+ * Undone: rows that were filled in since are named with the Database, a few of them, and
+ * so is a value that is back under another name.
+ */
+export const UndoneInADatabase = meta.story({
+  args: { chatId: settingUp.id },
+  beforeEach: [
+    ...withRows(tenRows).beforeEach,
+    seeded((queryClient) =>
+      queryClient.setMutationDefaults(orpc.session.undoTurn.mutationKey(), {
+        mutationFn: async ({ turn, again }: UndoAsked) => {
+          const left: UndonePage["left"] = tenRows
+            .slice(0, 5)
+            .map(({ page }) => ({ what: "held", property: "Size", row: page.title }));
+          left.push({ what: "renamed", name: "Small", now: "Small 2", property: "Size" });
+          const { id, title } = databasePage;
+          const pages = [{ id, title, undone: !again, left }];
+          tell(settingUp, { type: "turn-undone", turn, pages });
+          return { pages };
+        },
+      }),
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: "Undo Page changes" }));
+    await waitFor(() =>
+      expect(within(summary).getByRole("status")).toHaveTextContent(
+        "Jobs in the garden: Size of Prune the apple trees, Size of Mend the fence, " +
+          "Size of Order seed potatoes, Size of 2 more rows and " +
+          "the name Small in Size (it is back as Small 2)",
+      ),
+    );
+  },
+});
+
 /** The same, when a rule of the person's own has Claude ask first. */
 export const AskedToSetUpADatabase = meta.story({
   ...withRows(tenRows),
@@ -1101,6 +1138,41 @@ export const AskedToSetUpADatabase = meta.story({
       "Size: add A week",
       "After: link to Pages only from Jobs in the garden",
       "After: link to one Page at most",
+    ]) {
+      await expect(within(card).getByText(line)).toBeVisible();
+    }
+  },
+});
+
+/** Views Claude made and changed, by name, with one Undo. */
+export const DatabaseGivenViewsByClaude = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.makingViews.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: /^Jobs in the garden/ }));
+    const did = within(summary).getByRole("list", { name: "Setup of Jobs in the garden" });
+    await expect(did).toHaveTextContent("Added the View “This week”");
+    await expect(did).toHaveTextContent("Renamed the View “Table” to “All jobs”");
+    await expect(
+      within(summary).getByRole("button", { name: "Undo in Jobs in the garden" }),
+    ).toBeVisible();
+  },
+});
+
+/** Before it does, all that is asked of them, in words. */
+export const AskedToMakeViews = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToMakeViews.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    for (const line of [
+      "Add the View “This week”",
+      "Put “This week” last",
+      "“This week”: rows where Due is in the next 7 days and State is not any under Done",
+      "“This week”: sorted by Due, then Hours, the other way round",
+      "“This week”: shows Title, Due, Who",
+      "Rename the View “Table” to “All jobs”",
     ]) {
       await expect(within(card).getByText(line)).toBeVisible();
     }

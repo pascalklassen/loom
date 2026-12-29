@@ -1,9 +1,10 @@
-import type { Property } from "@loom/contract";
+import type { Option, Property } from "@loom/contract";
 import { optionsOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, fn, waitFor, within, type userEvent as user } from "storybook/test";
 import {
   body,
+  editColumn,
   gardenJobs,
   known,
   nameIn,
@@ -60,12 +61,6 @@ async function filling(canvas: Canvas, userEvent: UserEvent, label: string) {
   const panel = await body().findByRole("dialog", { name: label });
   await waitFor(() => expect(panel).toBeVisible());
   return within(panel);
-}
-/** Opens the panel of a Property at its column's name. */
-async function settingUp(canvas: Canvas, userEvent: UserEvent, name: string) {
-  await table(canvas);
-  await userEvent.click(await nameIn(canvas, name));
-  return within(await body().findByRole("dialog", { name: "Property" }));
 }
 const lines = (panel: Canvas) =>
   panel.getAllByRole("option").map((each: HTMLElement) => each.textContent);
@@ -215,6 +210,40 @@ export const FillingInTags = meta.story({
   },
 });
 
+/** A new Tag and what is picked before it is there both stay, whichever is answered first. */
+export const TagPickedWhileOneIsMade = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const answer = Promise.withResolvers<{ changes: number[]; option: Option }>();
+    queryClient.setMutationDefaults(orpc.database.addOption.mutationKey(), {
+      mutationFn: () => answer.promise,
+    });
+    const kept = fn();
+    queryClient.setMutationDefaults(orpc.database.setValues.mutationKey(), {
+      // Nothing of it is answered before the Tag is.
+      mutationFn: (asked: { rows: unknown[] }) => {
+        kept(asked.rows);
+        return answer.promise.then(() => ({ changes: [9] }));
+      },
+    });
+    const panel = await filling(canvas, userEvent, "Needs of Order seed potatoes");
+    await waitFor(() => expect(panel.getByRole("combobox")).toHaveFocus());
+    await userEvent.keyboard("Twine{Enter}");
+    await userEvent.keyboard("van{Enter}");
+    const twine = { id: crypto.randomUUID(), position: 9, name: "Twine", deleted: false };
+    answer.resolve({ changes: [8], option: twine });
+    const both = [optionIn(picked.needs, "Van").id, twine.id];
+    await waitFor(() =>
+      expect(kept).toHaveBeenLastCalledWith([
+        { page: potatoes!.page.id, values: { [picked.needs.id]: both } },
+      ]),
+    );
+    await expect(await panel.findByRole("option", { name: "Twine (picked)" })).toBeVisible();
+    await expect(lines(panel)).toContain("Van (picked)");
+  },
+});
+
 /** A Status: always one of them, and none is made here, since it needs a part. */
 export const FillingInAStatus = meta.story({
   ...gardenTasks(),
@@ -356,7 +385,7 @@ export const NotAWebAddress = meta.story({
 export const PanelOfAChoice = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "Size");
+    const panel = await editColumn(canvas, userEvent, "Size");
     await userEvent.click(panel.getByRole("textbox", { name: "New value" }));
     await userEvent.keyboard("A week{Enter}");
     await expect(await panel.findByRole("textbox", { name: "Name of A week" })).toBeVisible();
@@ -379,7 +408,7 @@ export const PanelOfAChoice = meta.story({
 export const PanelOfAStatus = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     const inPart = (name: string) =>
       within(panel.getByRole("list", { name }))
         .getAllByRole("textbox")
@@ -394,7 +423,7 @@ export const PanelOfAStatus = meta.story({
 export const PutInOrder = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     await userEvent.click(panel.getByRole("textbox", { name: "Name of Not started" }));
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
     await waitFor(() =>
@@ -422,7 +451,7 @@ export const PutInOrder = meta.story({
 
 /** Drags "Waiting for parts" over "Under way", which is in another part, and holds it there. */
 async function dragOver(canvas: Canvas, userEvent: UserEvent) {
-  const panel = await settingUp(canvas, userEvent, "State");
+  const panel = await editColumn(canvas, userEvent, "State");
   const itemOf = (name: string) => panel.getByRole("textbox", { name }).closest("li")!;
   const grip = itemOf("Name of Waiting for parts").querySelector("[draggable=true]")!;
   const onto = itemOf("Name of Under way");
@@ -488,7 +517,7 @@ export const DraggedToAnotherPart = meta.story({
 export const NameUsedTwice = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     const field = panel.getByRole("textbox", { name: "Name of Waiting for parts" });
     await userEvent.clear(field);
     await userEvent.type(field, "given up");
@@ -510,7 +539,7 @@ export const NameUsedTwice = meta.story({
 export const LastOfItsPart = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     await userEvent.click(panel.getByRole("button", { name: "More for Under way" }));
     const remove = await body().findByRole("menuitem", { name: /^Delete/ });
     await waitFor(() => expect(remove).toBeVisible());
@@ -523,7 +552,7 @@ export const LastOfItsPart = meta.story({
 export const StatusDeleted = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
+    const panel = await editColumn(canvas, userEvent, "State");
     await userEvent.click(panel.getByRole("button", { name: "More for Given up" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     const said = await body().findByText("Given up is deleted. Its Task moved to Done.");
@@ -544,7 +573,7 @@ export const DeletingUndone = meta.story({
     (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.takeBack.mutationKey(), {
       mutationFn: takenBack,
     });
-    const panel = await settingUp(canvas, userEvent, "Size");
+    const panel = await editColumn(canvas, userEvent, "Size");
     await userEvent.click(panel.getByRole("button", { name: "More for Small" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     await body().findByText("Small is deleted, also from 2 rows.");
@@ -554,11 +583,35 @@ export const DeletingUndone = meta.story({
   },
 });
 
+/** Its name went to another one meanwhile: the line says what it is called now. */
+export const UndoneUnderAnotherName = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const { id: page } = databasePage;
+    const left = [{ what: "renamed", name: "Small", now: "Small 2", property: "Size" }];
+    queryClient.setMutationDefaults(orpc.database.takeBack.mutationKey(), {
+      mutationFn: async ({ changes }: { changes: number[] }) => ({
+        changes,
+        left: [{ page, left }],
+      }),
+    });
+    const panel = await editColumn(canvas, userEvent, "Size");
+    await userEvent.click(panel.getByRole("button", { name: "More for Small" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
+    await body().findByText("Small is deleted, also from 2 rows.");
+    await userEvent.click(body().getByRole("button", { name: "Undo", hidden: true }));
+    const said = await body().findByText("Small is back as Small 2");
+    await waitFor(() => expect(said).toBeVisible());
+    await expect(body().getByText("Another one has its name by now.")).toBeVisible();
+  },
+});
+
 /** A value of Tags goes from its rows, which keep the others. */
 export const TagDeleted = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "Needs");
+    const panel = await editColumn(canvas, userEvent, "Needs");
     await userEvent.click(panel.getByRole("button", { name: "More for Dry weather" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     const said = await body().findByText("Dry weather is deleted, also from 2 rows.");
@@ -605,7 +658,7 @@ export const SecondStatus = meta.story({
 export const PanelOfPages = meta.story({
   ...gardenTasks({ rows: tenRows }),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "Plans");
+    const panel = await editColumn(canvas, userEvent, "Plans");
     await userEvent.click(panel.getByRole("button", { name: "Links to: Any Page" }));
     await userEvent.click(
       await body().findByRole("menuitem", { name: "loom-reimagined / People" }),
@@ -622,7 +675,7 @@ export const PanelOfPages = meta.story({
 export const LimitThatDoesNotFit = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "Plans");
+    const panel = await editColumn(canvas, userEvent, "Plans");
     await userEvent.click(panel.getByRole("checkbox", { name: "Only one Page" }));
     await expect(
       await panel.findByText("Couldn't limit it to one Page: 1 row links to several."),

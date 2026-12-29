@@ -85,7 +85,7 @@ function valueGiven(
       const linked = pageIdFrom(String(address));
       return linked !== null && has.includes(linked) ? linked : sight.page(String(address)).id;
     });
-    const links = fittingValue(property, ids);
+    const links = fittingValue(property, ids, held[id] ?? null);
     if (links !== undefined) return links;
     throw new ToolRefusal(`This Property links to one Page at most:\n${asContent(name)}`);
   }

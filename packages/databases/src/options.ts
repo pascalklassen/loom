@@ -2,7 +2,6 @@
 // names, and what a row holds once one of them is gone.
 
 import {
-  between,
   maxOptionName,
   type DatabaseSetup,
   type Option,
@@ -13,6 +12,7 @@ import {
   statusParts,
 } from "@loom/contract";
 import { sameName } from "./names.ts";
+import { placedAmong } from "./order.ts";
 
 type WithOptions = Pick<Property, "type" | "options">;
 
@@ -86,20 +86,7 @@ export function placed(
 ): Map<string, number> {
   const option = optionOf(property, id);
   if (!option || before === id) return new Map();
-  const others = beside(property, option);
-  const found = before === null ? -1 : others.findIndex((each) => each.id === before);
-  const at = found === -1 ? others.length : found;
-  const [above, under] = [others[at - 1], others[at]];
-  if ((!above || inOrder(above, option) < 0) && (!under || inOrder(option, under) < 0)) {
-    return new Map();
-  }
-  const position = between(above?.position, under?.position);
-  if (position !== undefined) return new Map([[id, position]]);
-  // No number is left between the two.
-  const all = others.toSpliced(at, 0, option);
-  return new Map(
-    all.flatMap((each, index) => (each.position === index ? [] : [[each.id, index] as const])),
-  );
+  return placedAmong(beside(property, option), option, before, inOrder);
 }
 
 /** Which status Tasks get in place of one that goes: the first one left in its part. */
@@ -128,6 +115,21 @@ export function settled(property: WithOptions, value: StoredValue | null): Store
     default:
       return value;
   }
+}
+
+/**
+ * What a row holds of a value that was settled, by all it held since someone gave it
+ * one, the oldest first. So a value that is back is held again, and a Task whose own
+ * status is still gone keeps the first one it got instead that is there.
+ */
+export function settledSince(
+  property: WithOptions,
+  held: readonly (StoredValue | null)[],
+): StoredValue | null {
+  const left = held.map((value) =>
+    property.type === "status" && !optionOf(property, value) ? null : settled(property, value),
+  );
+  return left.find((value) => value !== null) ?? settled(property, held.at(-1) ?? null);
 }
 
 /** A value as it is shown: Tags in the person's order, and nothing that was deleted. */

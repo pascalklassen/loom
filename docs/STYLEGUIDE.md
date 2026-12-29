@@ -113,7 +113,8 @@ The body is 14 px. A Theme can set its size; every step follows in proportion.
 | `rounded-full` | the Send button, dots, switches, counts |
 | `shadow-card` | a card on a page |
 | `shadow-float` | what floats: dialogs, menus, the palette, toasts, a dragged tab |
-| `shadow-mark-below` | the ink line under New Workspace's tab that shows |
+| `shadow-mark-below` | the ink line under New Workspace's tab that shows, and under the row a dragged one goes after |
+| `shadow-mark-above` | the same line over the row a dragged one goes before |
 | `h-row` | a row in a side area (30 px) |
 | `min-h-list-row` | a row in a list on a page (38 px) |
 
@@ -270,7 +271,7 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   one the person is at is ink with the page's colour on it. "Find in Page" is in
   the page's "…" too (`CornerMenu`), since a phone has no `Ctrl+F`; there a chat
   over the page has a "…" of its own (`MoreMenu`).
-- Tabs, groups and drags are for Code alone. A tab is a soft pill, filled while
+- Tabs that close, groups and their drags are for Code alone. A tab is a soft pill, filled while
   it shows; there is no line under or over it. Code lies on the page's own
   background, with its status line below.
 - Code's right sidebar starts under the top bar, so the way in the bar keeps
@@ -506,7 +507,24 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 
 - Under 560 px of its own width, wherever it stands, a table is a list: each row its
   title and up to three of its values, and a press opens the row (`useNarrow`). It
-  has no "+" after a last column, so "Add a Property" stands beside New.
+  has no names of columns, so "Properties" in the View's "…" leads to their setup.
+- The Views are pills over the rows (`Button`'s `pill`), with "+" after the last. The
+  first one opens first; which one shows is in the address, and Back doesn't go through
+  them. Filter, Sort, "…" and New stand at the right, and wrap under the pills where it
+  is narrow. A pill, a column's name and a row are dragged, or moved with `Alt` and an
+  arrow, or from their menu.
+- Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
+  what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
+  A line whose Property or value was deleted says so as a sentence and is skipped.
+- "Properties" lists all of them, those the View shows first, each with arrows and a
+  switch. A press goes on to one's setup in the same `Panel`, and back.
+- A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
+  width, "Hide in this View". Its right edge drags it wider. Without a width a column
+  fits what is in it, and the titles take the room that is left.
+- A row that doesn't fit its View any more, or would be sorted elsewhere, stays while the
+  person is at it, and goes once they press or focus something else on the page.
+- Where a filter leaves nothing it says "No row fits this filter.", and never "No rows
+  yet."
 - A row is a hairline and `h-list-row`. Its title is the way to its page. The titles
   stay in sight at the left, "+" and a row's "…" at the right, the names of the
   Properties at the top; what scrolls goes on under them, and a line sets the titles

@@ -19,6 +19,8 @@ const panelVariants = cva("overflow-y-auto overscroll-contain text-row", {
     kind: {
       // A Property's name, type and setup.
       setup: "gap-2.5 p-3",
+      // A View's filter or sorting (apps/web/src/databases): a few lines to pick in.
+      lines: "gap-2 p-3",
       // One value: no head but on a phone, as what it is about stands beside it.
       value: "gap-1.5 p-2",
     },
@@ -26,6 +28,7 @@ const panelVariants = cva("overflow-y-auto overscroll-contain text-row", {
   },
   compoundVariants: [
     { kind: "setup", wide: true, className: "w-76" },
+    { kind: "lines", wide: true, className: "w-100" },
     { kind: "value", wide: true, className: "w-75" },
     // As a sheet it has a head, which stands as it does in every other.
     { kind: "value", wide: false, className: "p-3" },
@@ -40,7 +43,7 @@ interface PanelProps {
   title: string;
   /** What it is, for a screen reader, where the head alone doesn't say. */
   label?: string;
-  kind?: "setup" | "value";
+  kind?: "setup" | "lines" | "value";
   /** Where it stands at its anchor. It turns round where it doesn't fit. */
   side?: "bottom" | "right";
   /** The way back to the step before, which Esc takes too. */
@@ -120,7 +123,7 @@ function OpenPanel({
   };
   const inside = (
     <>
-      {(kind === "setup" || sheet) && (
+      {(kind !== "value" || sheet) && (
         <div className="sticky -top-3 z-10 -mx-1 -mt-1.5 -mb-1 flex min-h-7 shrink-0 items-center gap-1 bg-popover text-xs text-muted-foreground">
           {back && (
             <Button variant="ghost" size="icon-sm" aria-label={back.label} onClick={back.go}>

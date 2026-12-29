@@ -1,7 +1,8 @@
 // A Database, live from the server: how it is set up and what its rows hold, with
 // what this window just changed shown before the server has answered. Which Pages
 // are its rows, their titles and their order are in the list of Pages
-// (`rowsIn`). What the person changes about its Properties is in property-changes.ts.
+// (`rowsIn`). What the person changes about its Properties is in property-changes.ts,
+// about its Views in view-changes.ts.
 // Nothing here knows what day it is but by `useToday`.
 
 import {
@@ -10,6 +11,7 @@ import {
   type DatabaseDelta,
   type DatabaseSetup,
   type DatabaseSnapshot,
+  type LeftAlone,
   type Day,
   type Page,
   type Property,
@@ -86,6 +88,23 @@ export function useDatabase(databaseId: string): OpenDatabase | undefined {
     const values = new Map(rows.map(({ page, values: held }) => [page, held]));
     return { setup, valuesOf: (rowId) => values.get(rowId) ?? {} };
   }, [data, changes, databaseId]);
+}
+
+/**
+ * What a row holds for a Property as this window shows it right now, with what was
+ * picked and isn't answered yet: for a value that waited for something to be made.
+ */
+export function valueNow(
+  queryClient: QueryClient,
+  { id, parentId }: Page,
+  property: Property,
+): StoredValue | undefined {
+  const known = queryClient.getQueryData(databaseQuery(parentId!).queryKey);
+  const shown = useAhead
+    .getState()
+    .changes.filter(({ databaseId }) => databaseId === parentId)
+    .reduce((now, { apply }) => now && apply(now), known);
+  return shown?.rows.find(({ page }) => page === id)?.values[property.id];
 }
 
 /** An empty one isn't there. */
@@ -182,15 +201,20 @@ export async function setValue(
 }
 const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 
-/** Makes a row of this title, on top of the others. Null when that failed, which it says. */
+/** Makes a row of this title that holds `values`, on top of the others. Null when that failed, which it says. */
 export async function makeRow(
   queryClient: QueryClient,
   database: Page,
   title: string,
+  values: RowValues,
 ): Promise<Page | null> {
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
   try {
-    const row = await making.mutate({ ...insideOf(database), title });
+    const row = await making.mutate({ ...insideOf(database), title, values });
+    // The server's own word of what it holds may have come first.
+    change(queryClient, database.id, (known) =>
+      known.rows.some(({ page }) => page === row.id) ? known : withRow(known, row.id, values),
+    );
     addMade(queryClient, pagesQuery, row);
     return row;
   } catch (error) {
@@ -222,26 +246,43 @@ async function takeBackMaking(
 ): Promise<void> {
   const back = await takeBack(queryClient, changes);
   if (back === null) return;
-  if (back) showAs(queryClient, pageId, false);
+  if (back.length === 0) showAs(queryClient, pageId, false);
   else toast("It stays a Database", { description: "It has Properties by now." });
 }
 
 /**
- * Takes back what an act changed, for the "Undo" of its line. False when some of it
- * was changed again since and stays; null when it failed, which it says.
+ * Takes back what an act changed, for the "Undo" of its line. Answers with what of it
+ * stays, as it was changed again since; null when it failed, which it says.
  */
 export async function takeBack(
   queryClient: QueryClient,
   changes: number[],
-): Promise<boolean | null> {
+): Promise<LeftAlone[] | null> {
   const taking = new MutationObserver(queryClient, orpc.database.takeBack.mutationOptions(atOnce));
   try {
     const { left } = await taking.mutate({ changes });
-    return left.length === 0;
+    return left.flatMap((each) => each.left);
   } catch (error) {
     toast.error("Couldn't undo it", { description: whyFailed(error) });
     return null;
   }
+}
+
+/** Says what an act did, with its Undo. */
+export function did(queryClient: QueryClient, words: string, changes: number[]): void {
+  const undo = async () => {
+    const left = (await takeBack(queryClient, changes)) ?? [];
+    const renamed = left.find((each) => each.what === "renamed");
+    if (renamed) {
+      toast(`${renamed.name} is back as ${renamed.now}`, {
+        description: "Another one has its name by now.",
+      });
+    }
+    if (left.some((each) => each.what !== "renamed")) {
+      toast("Not all of it is undone", { description: "Some of it was changed again since." });
+    }
+  };
+  toast(words, { action: { label: "Undo", onClick: () => void undo() } });
 }
 
 const showAs = (queryClient: QueryClient, pageId: string, database: boolean) =>

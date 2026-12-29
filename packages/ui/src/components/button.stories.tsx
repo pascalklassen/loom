@@ -59,6 +59,27 @@ export const Toggle = meta.story({
   },
 });
 
+/** The Views over a Database's rows: the one that shows is filled. */
+export const Pill = meta.story({
+  args: { variant: "pill", size: "pill", role: "tab" },
+  render: (args) => (
+    <div role="tablist" aria-label="Views" className="flex gap-0.5">
+      {["All jobs", "Still to do"].map((label) => (
+        <Button key={label} {...args} aria-selected={label === "All jobs"}>
+          {label}
+        </Button>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const shown = canvas.getByRole("tab", { name: "All jobs", selected: true });
+    const other = canvas.getByRole("tab", { name: "Still to do", selected: false });
+    await expect(getComputedStyle(shown).backgroundColor).not.toBe(
+      getComputedStyle(other).backgroundColor,
+    );
+  },
+});
+
 /** A few choices side by side, the picked one on the chosen fill, as Settings' Appearance. */
 export const Choice = meta.story({
   args: { variant: "choice", size: "sm" },

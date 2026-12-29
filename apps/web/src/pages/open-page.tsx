@@ -1,7 +1,8 @@
 // A Page, open: its title and its text, both typed where they stand and kept
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
-// what changes elsewhere shows as it happens. Its history opens beside it. A Database
-// has its rows in the text's place, and a row its Properties under the title.
+// what changes elsewhere shows as it happens. Its history opens beside it, or a chat
+// about it. A Database has its rows in the text's place, and a row its Properties under
+// the title.
 
 import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
 import type { PageSync, StoppedBecause, Unsent } from "@loom/pages";
@@ -10,6 +11,8 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useBackups } from "../backups/backups-query.ts";
+import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
+import { SideChat } from "../chats/side-chat.tsx";
 import { DatabaseRows } from "../databases/database-rows.tsx";
 import { MakeItADatabase } from "../databases/make-it-a-database.tsx";
 import { RowProperties, usePropertiesKnown } from "../databases/row-properties.tsx";
@@ -26,6 +29,7 @@ import { InTheTrash } from "../trash/in-the-trash.tsx";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { ClaudeIsEditing } from "./claude-is-editing.tsx";
 import { OldVersion } from "./old-version.tsx";
+import { AskClaude, usePageChat } from "./page-chat.ts";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageHistory } from "./page-history.tsx";
@@ -41,7 +45,7 @@ import { useUnsent } from "./unsent-store.ts";
 import { UnsentWords } from "./unsent-words.tsx";
 import { WithSide } from "./with-side.tsx";
 
-export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
+export function OpenPage({ pageId, history, chat }: { pageId: string } & PageSearch) {
   const projects = useProjects();
   const pages = usePages();
   const trash = useTrash();
@@ -57,7 +61,7 @@ export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <GonePage pageId={pageId} />;
   }
-  return <WithHistory page={page} history={history} />;
+  return <WithWhatIsBeside page={page} history={history} chat={chat} />;
 }
 
 /** A Page that isn't in Loom any more. What was typed in it and not sent still knows its name. */
@@ -86,27 +90,42 @@ function whyGone(unsent: Unsent, restoredAt: number | null): string {
   return "Loom has gone back to a backup since, and no longer has this Page.";
 }
 
-/** The Page, and once its history is open that beside it, or an old Version over it. */
-function WithHistory({ page, history }: { page: Page } & PageSearch) {
+/** The Page, and beside it its history or a chat, once one is open, or an old Version over it. */
+function WithWhatIsBeside({ page, history, chat }: { page: Page } & PageSearch) {
   const wide = useWideScreen();
+  const asking = usePageChat(page);
+  const chatShows = chat !== undefined && history === undefined;
   const version = typeof history === "number" ? history : undefined;
   return (
     <WithSide
       over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
       // On a phone the list is a step of its own, before the Version.
       side={
-        history !== undefined && (wide || !version) && <PageHistory page={page} chosen={version} />
+        history === undefined
+          ? chatShows && (
+              <SideChat
+                checkout={asking.checkout}
+                chat={chat}
+                startNew={asking.askInNew}
+                started={asking.show}
+                close={asking.close}
+              />
+            )
+          : (wide || !version) && <PageHistory page={page} chosen={version} />
       }
     >
       <TopBarEnd>
         <ClaudeIsEditing pageId={page.id} />
+        <AskClaudeToggle shown={chatShows} ask={() => asking.ask()} close={asking.close} />
       </TopBarEnd>
       <TopBarEnd corner>
         <PageMenu page={page} historyShows={history !== undefined} />
       </TopBarEnd>
       <FindInPage pageId={page.id}>
-        {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
-        <Writing key={String(page.database)} page={page} />
+        <AskClaude value={asking.ask}>
+          {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
+          <Writing key={String(page.database)} page={page} />
+        </AskClaude>
       </FindInPage>
     </WithSide>
   );

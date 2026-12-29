@@ -36,6 +36,7 @@ import { ariaShortcut, formatChord, type Chord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { kindKeys, lookKeys } from "../keyboard/text-keys.ts";
 import { AddressField } from "./address-field.tsx";
+import { AskAboutWords } from "./ask-claude.tsx";
 import { act } from "./block-editing.ts";
 import { turnsInto } from "./block-kinds.ts";
 import { hasLines, held, kindsIn, turnInto } from "./blocks.ts";
@@ -47,7 +48,7 @@ import { seenOf } from "./seen-of.ts";
 const apart = 6;
 
 /** The marks in @loom/pages, whose keys come with them. */
-const looks: { mark: keyof typeof lookKeys; name: string; sign: LucideIcon }[] = [
+export const looks: { mark: keyof typeof lookKeys; name: string; sign: LucideIcon }[] = [
   { mark: "bold", name: "Bold", sign: Bold },
   { mark: "italic", name: "Italic", sign: Italic },
   { mark: "strike", name: "Strikethrough", sign: Strikethrough },
@@ -160,6 +161,7 @@ export function SelectionBar({
           >
             <Link />
           </LookButton>
+          <AskAboutWords editor={editor} />
         </>
       )}
     </div>

@@ -2,6 +2,7 @@ import type { Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -73,7 +74,7 @@ export const WhileThePersonWrites = meta.story({
       await expect(status).toHaveTextContent(workingChat.title);
       await expect(await transcript(canvas)).toHaveTextContent(/Three routes render a/);
       await userEvent.keyboard("the ");
-      await expect(await message(canvas)).toHaveValue("And the phone");
+      await expect(writtenIn(await message(canvas))).toBe("And the phone");
       await expect(await message(canvas)).toHaveFocus();
     });
     await step("The new chat is a press away, on the Workspace's page", async () => {
@@ -89,7 +90,7 @@ export const WhileThePersonWrites = meta.story({
     // Back, for the picture.
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
     await canvas.findByRole("status", { name: "Another chat is working" });
-    await expect(await message(canvas)).toHaveValue("And the phone");
+    await expect(writtenIn(await message(canvas))).toBe("And the phone");
   },
 });
 
@@ -117,7 +118,7 @@ export const WhileThePersonWritesTheFirstMessage = meta.story({
     await canvas.findByRole("status", { name: "Another chat is working" });
     await expect(await canvas.findByRole("heading", { name: "New chat", level: 1 })).toBeVisible();
     await userEvent.keyboard(" routes");
-    await expect(await message(canvas)).toHaveValue("Count the routes");
+    await expect(writtenIn(await message(canvas))).toBe("Count the routes");
   },
 });
 
@@ -172,7 +173,7 @@ export const TheFirstChatFromHere = meta.story({
     ).toBeVisible();
     await waitFor(async () => expect(await message(canvas)).toHaveFocus());
     await userEvent.keyboard("the ");
-    await expect(await message(canvas)).toHaveValue("And the pages");
+    await expect(writtenIn(await message(canvas))).toBe("And the pages");
   },
 });
 
@@ -196,7 +197,7 @@ export const WithADialogOpen = meta.story({
     await step("Closed, the chat the person writes in goes on as its own page", async () => {
       await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
       await canvas.findByRole("status", { name: "Another chat is working" });
-      await expect(await message(canvas)).toHaveValue("And the phone");
+      await expect(writtenIn(await message(canvas))).toBe("And the phone");
     });
   },
 });

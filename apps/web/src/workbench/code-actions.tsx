@@ -5,8 +5,8 @@
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
 import { useDraft } from "../files/drafts.ts";
 import { saveDraft } from "../files/save-file.ts";
 import { TopBarEnd } from "../shell/top-bar.tsx";
@@ -28,6 +28,7 @@ export function CodeActions({
   /** What the layout adds after them: a wide one the sidebar's toggle, a phone the file's menu. */
   children?: ReactNode;
 }) {
+  const router = useRouter();
   const params = tab ? tabParams(tab) : undefined;
   const path = params && editsFile(params.kind) ? params.path : undefined;
   return (
@@ -44,41 +45,14 @@ export function CodeActions({
         {place.workspaceId && path && (
           <SaveButton key={path} workspaceId={place.workspaceId} path={path} />
         )}
-        <AskClaude shown={chatShown} />
+        <AskClaudeToggle
+          shown={chatShown}
+          ask={() => askClaude(router)}
+          close={() => closeChat(router)}
+        />
       </TopBarEnd>
       <TopBarEnd corner>{children}</TopBarEnd>
     </>
-  );
-}
-
-/**
- * Opens the checkout's chat beside the code, about the open file or its selected
- * lines, and closes it. A short bar has room for its icon only.
- */
-function AskClaude({ shown }: { shown: boolean }) {
-  const router = useRouter();
-  const button = useRef<HTMLButtonElement>(null);
-  // The chat that closes takes the focus with it: it comes back to where it opened.
-  const showed = useRef(shown);
-  useEffect(() => {
-    if (showed.current && !shown && document.activeElement === document.body) {
-      button.current?.focus();
-    }
-    showed.current = shown;
-  }, [shown]);
-  return (
-    <Button
-      ref={button}
-      variant="choice"
-      size="sm"
-      aria-label="Ask Claude"
-      title="Ask Claude"
-      aria-pressed={shown}
-      onClick={() => (shown ? closeChat(router) : askClaude(router))}
-    >
-      <Sparkles />
-      <span className="hidden @2xl/bar:inline">Ask Claude</span>
-    </Button>
   );
 }
 

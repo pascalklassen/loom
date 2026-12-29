@@ -71,7 +71,7 @@ const mostPages = 6;
 export function pagesToLink(
   pages: readonly Page[],
   words: string,
-  { projectId, except }: { projectId: string | undefined; except?: string },
+  { projectId, except }: { projectId: string | null | undefined; except?: string },
 ): Page[] {
   const typed = searchWords(words);
   const order = (page: Page): number[] | null => {

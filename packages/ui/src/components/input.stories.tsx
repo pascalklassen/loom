@@ -62,3 +62,8 @@ export const Branch = meta.story({
     await expect(getComputedStyle(input).fontFamily).toMatch(/mono/i);
   },
 });
+
+/** A row's value, typed where it stands: it lies on the row. */
+export const InPlace = meta.story({
+  args: { variant: "inPlace", "aria-label": "Length of Harbour wall", defaultValue: "1,200" },
+});

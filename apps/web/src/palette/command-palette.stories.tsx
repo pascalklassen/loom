@@ -345,7 +345,9 @@ export const Commands = meta.story({
     await lines(box);
     const check = box.getByRole("option", { name: /^Run the check/ });
     await expect(check).toHaveAttribute("aria-disabled", "true");
-    await expect(check).toHaveTextContent("The Project has no check command: set one in Settings.");
+    await expect(check).toHaveTextContent(
+      "The Project has no check command: set one in Project settings.",
+    );
     // Below the Workspace whose name has the words.
     await expect(box.getAllByRole("option")[0]).toHaveTextContent(/^Make the checkout faster/);
   },
@@ -360,7 +362,7 @@ export const CommandsOnAPhone = meta.story({
     await userEvent.keyboard("the che");
     await lines(box);
     for (const reason of [
-      "The Project has no check command: set one in Settings.",
+      "The Project has no check command: set one in Project settings.",
       "Sending the check waits for a failed check.",
     ]) {
       const { scrollWidth, clientWidth } = box.getByText(reason);

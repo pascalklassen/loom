@@ -14,7 +14,9 @@ import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
+import { inParts, partLength } from "../text-parts.ts";
 import { asContent, titleIn, titleLine } from "./content.ts";
+import { readAttachment } from "./read-attachment.ts";
 import {
   knownValues,
   linksSeen,
@@ -28,30 +30,31 @@ import {
 import type { SessionTools } from "./session-tools.ts";
 import { viewsForAgent } from "./view-words.ts";
 
-/**
- * The most characters of a Page in one answer. Claude Code puts an answer of more
- * than 25,000 tokens into a file of its own, outside Loom, and a character is at
- * most about one token.
- */
-const partLength = 20_000;
-
-export function readTool({
-  sight,
-  pages,
-  databases,
-  places,
-  known,
-}: Pick<SessionTools, "sight" | "pages" | "databases" | "places" | "known">): AgentTool {
+export function readTool(
+  tools: Pick<
+    SessionTools,
+    "sight" | "pages" | "databases" | "places" | "known" | "attachments" | "texts" | "message"
+  >,
+): AgentTool {
+  const { sight, pages, databases, places, known } = tools;
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. What is long comes in parts; the answer says how many there are.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
-    run: ({ page: address, part = 1 }) => {
+    run: ({ page: address, attachment, part = 1 }) => {
+      if (address === undefined) {
+        if (attachment === undefined) {
+          throw new ToolRefusal("Name the Page to read, by its address: /pages/<id>.");
+        }
+        return readAttachment(tools, { of: tools.message, attachment, part });
+      }
       const page = sight.page(address);
       const seen = sight.pages();
       const setup = databases.setup(page.id);
       const around = setupAround(databases, page);
       const doc = textOf(pages, page.id);
+      if (attachment !== undefined)
+        return readAttachment(tools, { of: { page, doc }, attachment, part });
       const linked = sight.linked();
       const nameOf = (id: string) => {
         const to = linked.get(id);
@@ -153,23 +156,3 @@ function tableInParts(
   }
   return { parts: parts.map(({ text }) => text), shown: parts.map((part) => part.rows) };
 }
-
-/** Cuts a long text where a block ends, or a line, or a word, whichever the part still has. */
-function inParts(text: string): string[] {
-  const parts: string[] = [];
-  let rest = text;
-  while (rest.length > partLength) {
-    const cut =
-      ["\n\n", "\n", " "]
-        .map((end) => rest.lastIndexOf(end, partLength))
-        // Not so early that a part is hardly one.
-        .find((at) => at > partLength / 2) ?? wholeCharacters(rest, partLength);
-    parts.push(rest.slice(0, cut));
-    rest = rest.slice(cut).replace(/^(?:\n+| )/, "");
-  }
-  return [...parts, rest];
-}
-
-/** The same place in a text, or the one before it where that would halve an emoji. */
-const wholeCharacters = (text: string, at: number): number =>
-  /[\uD800-\uDBFF]/.test(text[at - 1]!) ? at - 1 : at;

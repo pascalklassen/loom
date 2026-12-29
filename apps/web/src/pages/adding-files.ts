@@ -74,7 +74,7 @@ async function addInTurn(view: EditorView, files: readonly File[], key: number):
         toast.error(`${names} wasn't added, because the Page was closed.`);
         return;
       }
-      sendAttachment(server, attrs.id, ready);
+      sendAttachment(server, attrs.id, ready, { keepAs: attrs.name });
       const { tr } = view.state;
       const at = insert(tr, waiting, view.state.schema.nodes[type]!.create(attrs));
       view.dispatch(closeHistory(tr.setMeta(pluginKey, { key, at, above: false, names: left })));

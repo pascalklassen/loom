@@ -76,7 +76,7 @@ export const host = {
       : undefined,
   /**
    * Where a file dropped from the computer lies on it (the desktop window);
-   * null in a browser, which uploads the file's bytes instead.
+   * null in a browser. Only what can be no Attachment is named by it.
    */
   pathForFile(file: File): string | null {
     return loomHost?.pathForFile?.(file) || null;

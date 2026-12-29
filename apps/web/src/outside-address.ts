@@ -1,5 +1,7 @@
 // Addresses that lead out of Loom.
 
+import { attachmentIdFrom } from "@loom/contract";
+
 /** Holds the address of a link that asks before it opens (chats/all-projects.tsx). */
 export const asksFirst = "data-asks-first";
 
@@ -13,5 +15,9 @@ export function outsideAddress(address: string | undefined): string | null {
   return url.origin === origin ? null : url.href;
 }
 
-/** What stands for a picture from elsewhere, which isn't loaded. */
+/** Whether a message shows a picture: one that Loom has, never one from elsewhere. */
+export const isLoomsPicture = (address: string | undefined): boolean =>
+  outsideAddress(address) === null && attachmentIdFrom(address ?? "") !== null;
+
+/** What stands for a picture that isn't loaded. */
 export const wordsForPicture = (alt: string | undefined): string => `[${alt || "image"}]`;

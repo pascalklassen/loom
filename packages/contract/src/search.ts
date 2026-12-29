@@ -3,6 +3,7 @@
 // Files and commands aren't the server's to find: a window adds them.
 
 import { z } from "zod";
+import { attachmentId } from "./attachment.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 
@@ -30,6 +31,8 @@ export const searchResult = z.object({
   by: z.enum(["name", "typo", "text"]),
   /** For a match in the text, the words around it. */
   passage: z.string().nullable(),
+  /** The PDF of the Page that the passage is in; absent when the Page itself says it. */
+  file: z.object({ id: attachmentId, name: z.string() }).optional(),
   /** Its Workspace is closed. */
   closed: z.boolean(),
 });

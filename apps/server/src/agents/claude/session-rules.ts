@@ -94,14 +94,14 @@ export class SessionRules {
     this.#mode = undefined;
   }
 
-  /** These rules as settings hold them, with `offLimits` closed and `loomTools` allowed. */
+  /** These rules as settings hold them, with `offLimits` closed and what `allowed` names allowed. */
   permissions(
     toolSet: ToolSet,
     offLimits: readonly OffLimits[],
-    loomTools: readonly string[],
+    allowed: readonly string[],
   ): NonNullable<Settings["permissions"]> {
     const deny = [...deniedIn(toolSet), ...denyRules(offLimits)];
-    const allow = [...loomTools, ...this.#allowed];
+    const allow = [...allowed, ...this.#allowed];
     return {
       ...(allow.length > 0 ? { allow } : {}),
       ...(deny.length > 0 ? { deny } : {}),
@@ -112,7 +112,7 @@ export class SessionRules {
   /**
    * The options that start Claude Code with these rules, in a Session whose
    * own mode is `mode` and whose tools are `toolSet`, `offLimits` closed to it and
-   * `loomTools` allowed. They go in `settings`, not `allowedTools`: that joins
+   * the rules in `allowed` added. They go in `settings`, not `allowedTools`: that joins
    * its rules with commas, so a rule for `echo "),Bash"` would allow every
    * command.
    */
@@ -120,12 +120,12 @@ export class SessionRules {
     mode: PermissionMode | undefined,
     toolSet: ToolSet,
     offLimits: readonly OffLimits[],
-    loomTools: readonly string[],
+    allowed: readonly string[],
   ): Pick<Options, "permissionMode" | "settings"> {
     // An allowed mode widens asking. It never replaces a mode that asks less.
     const permissionMode = mode === undefined || mode === "default" ? (this.#mode ?? mode) : mode;
     const settings: Settings = settingsOf(toolSet);
-    const permissions = this.permissions(toolSet, offLimits, loomTools);
+    const permissions = this.permissions(toolSet, offLimits, allowed);
     if (Object.keys(permissions).length > 0) settings.permissions = permissions;
     return {
       ...(permissionMode ? { permissionMode } : {}),
@@ -142,15 +142,22 @@ export class SessionRules {
  * keeps the rule from matching.
  */
 function denyRules(offLimits: readonly OffLimits[]): string[] {
-  return offLimits.flatMap(({ folder, files }) => {
-    const path = posixPath(folder).replace(/[\\*?[\]]/g, "?");
-    return files.flatMap((file) => {
-      // `//` starts an absolute path. Read alone would leave NotebookEdit out.
-      const ruleContent = `/${path}/${file}`;
+  return offLimits.flatMap(({ folder, files }) =>
+    files.flatMap((file) => {
+      const ruleContent = inFolder(folder, file);
+      // Read alone would leave NotebookEdit out.
       return ["Read", "Edit"].map((toolName) => ruleText({ toolName, ruleContent }));
-    });
-  });
+    }),
+  );
 }
+
+/** `//` starts an absolute path. */
+const inFolder = (folder: string, files: string): string =>
+  `/${posixPath(folder).replace(/[\\*?[\]]/g, "?")}/${files}`;
+
+/** Lets Claude Code read what is in a folder without asking. */
+export const readRule = (folder: string): string =>
+  ruleText({ toolName: "Read", ruleContent: inFolder(folder, "**") });
 
 /** `C:\\Users\\Kim` as Claude Code matches it: `/c/Users/Kim`. */
 function posixPath(path: string): string {

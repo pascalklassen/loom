@@ -29,6 +29,8 @@ export class SampleSearchServer implements SearchServer {
   readonly #queryClient: QueryClient;
   /** What Pages and chats say, by `textKeys`. */
   readonly texts = new Map<string, string>();
+  /** The PDFs in Pages, and what they say, by the Page's `textKeys`. */
+  readonly pdfs = new Map<string, { id: string; name: string; text: string }>();
   /** Thrown at the next search. */
   refusal: Error | null = null;
 
@@ -59,10 +61,12 @@ export class SampleSearchServer implements SearchServer {
     );
     return {
       results: found.slice(after, after + resultsAtOnce).map(({ thing, by }) => {
+        const { kind, id, closed, textKey = "" } = thing;
+        const pdf = this.pdfs.get(textKey);
         const passage =
-          by === "text" ? passageIn([this.texts.get(thing.textKey ?? "") ?? ""], words) : null;
-        const { kind, id, closed } = thing;
-        return { kind, id, closed, by, passage: passage && excerptOf(passage) };
+          by === "text" ? passageIn([this.texts.get(textKey) ?? "", pdf?.text ?? ""], words) : null;
+        const file = passage?.text === 1 && pdf ? { file: { id: pdf.id, name: pdf.name } } : {};
+        return { kind, id, closed, by, passage: passage && excerptOf(passage), ...file };
       }),
       more: found.length > after + resultsAtOnce,
       inTrash: entriesFound(list(trashQuery), has, words, this.#index),
@@ -70,11 +74,12 @@ export class SampleSearchServer implements SearchServer {
   };
 
   readonly #index: FindableTexts = {
-    having: (word) => this.#holding([...this.texts.keys()], word),
+    having: (word) => this.#holding([...this.texts.keys(), ...this.pdfs.keys()], word),
     havingAmong: (keys, word) => this.#holding(keys, word),
   };
 
   #holding(keys: readonly string[], word: string): Set<string> {
-    return new Set(keys.filter((key) => fold(this.texts.get(key) ?? "").includes(word)));
+    const says = (key: string) => [this.texts.get(key), this.pdfs.get(key)?.text].join("\n");
+    return new Set(keys.filter((key) => fold(says(key)).includes(word)));
   }
 }

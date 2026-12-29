@@ -1,9 +1,10 @@
-import type { Project, PromptFile, Session } from "@loom/contract";
+import type { MessageAttachment, Project, Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { garden, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import type { SampleAttachmentServer } from "../attachments/attachment-samples.ts";
 import { gardenChats } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -16,7 +17,9 @@ import { projectsQuery } from "./projects-query.ts";
 // and the web, and no code to work on.
 
 const { sowing, website, search } = gardenChats;
-const started = fn(async (_input: { text: string; files?: PromptFile[] }) => sowing.session);
+const started = fn(
+  async (_input: { text: string; attachments?: MessageAttachment[] }) => sowing.session,
+);
 
 /** Garden with its chats; the repository it was given since, for the story that has one. */
 const withChats = (repository: Partial<Project> = {}) =>
@@ -97,14 +100,16 @@ export const ItsPageWithChatsOnAPhone = meta.story({
   },
 });
 
-/** A chat of it is a chat like any other, with the files that went with a message named. */
+/** A chat of it is a chat like any other, with the files that went with a message. */
 export const OneOfItsChats = meta.story({
   ...appAt(`/projects/garden/chats/${sowing.session.id}`),
   beforeEach: withChats(),
   play: async ({ canvas }) => {
     const main = await mainOf(canvas);
     const transcript = within(await main.findByRole("log", { name: "Transcript" }));
-    await expect(await transcript.findByText("Files: seeds.csv, bed-rules.pdf")).toBeVisible();
+    const files = within(await transcript.findByRole("list", { name: "Files" }));
+    await expect(files.getByRole("link", { name: /^seeds\.csv/ })).toBeVisible();
+    await expect(files.getByRole("link", { name: /^bed-rules\.pdf/ })).toBeVisible();
     await expect(main.getByRole("form", { name: "Send a message" })).toBeVisible();
     await expect(main.queryByText(/can't open its files/)).toBeNull();
   },
@@ -149,7 +154,7 @@ export const BeforeASearch = meta.story({
   },
 });
 
-/** Files dropped on the message box. One that Claude can't take is left out, and says why. */
+/** Files dropped on the message box, of any kind. What isn't added says why, such as the 21st. */
 export const FilesForANewChat = meta.story({
   ...appAt("/projects/garden/chats/new"),
   beforeEach: withChats(),
@@ -164,8 +169,12 @@ export const FilesForANewChat = meta.story({
       new File(["%PDF-1.7\n"], "bed-rules.pdf", { type: "application/pdf" }),
       new File([new Uint8Array([80, 75, 3, 4, 0, 0])], "plan.docx"),
     );
-    await waitFor(() => expect(chipsIn(form)).toEqual(["seeds.csv", "bed-rules.pdf"]));
-    const refusal = await body().findByText(/^Claude can't read plan\.docx/);
+    const added = ["seeds.csv", "bed-rules.pdf", "plan.docx"];
+    await waitFor(() => expect(chipsIn(form)).toEqual(added));
+    const pages = Array.from({ length: 18 }, (_, at) => new File([`Page ${at}`], `${at + 4}.txt`));
+    dropFiles(message, ...pages);
+    await waitFor(() => expect(chipsIn(form)).toHaveLength(20));
+    const refusal = await body().findByText("21.txt wasn't added: a message takes 20 files.");
     await waitFor(() => expect(refusal).toBeVisible());
     // It leaves the message box free, Send included.
     const box = form.getBoundingClientRect();
@@ -176,11 +185,11 @@ export const FilesForANewChat = meta.story({
 /** What the chat that opens starts with, so that it shows the message that was sent. */
 const asked = "What can I sow in March, from what I have left?";
 
-/** A file goes with what is in it, since the chat can't open one. */
+/** A file goes with the message once Loom has it. */
 export const SendingFiles = meta.story({
   ...appAt("/projects/garden/chats/new"),
   beforeEach: withChats(),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, loaded, userEvent }) => {
     const main = await mainOf(canvas);
     const form = await main.findByRole("form", { name: "Start a Chat" });
     const message = within(form).getByRole("textbox", { name: "Message" });
@@ -195,11 +204,11 @@ export const SendingFiles = meta.story({
     await expect(started.mock.calls[0]![0]).toMatchObject({
       projectId: "garden",
       text: asked,
-      files: [
-        { kind: "text", name: "seeds.csv", text: "kale,12" },
-        { kind: "pdf", name: "bed-rules.pdf" },
-      ],
+      attachments: [{ name: "seeds.csv" }, { name: "bed-rules.pdf" }],
     });
+    const [{ attachments = [] }] = started.mock.calls[0]!;
+    const { arrived } = loaded.attachments as SampleAttachmentServer;
+    await expect(await arrived.get(attachments[0]!.id)?.text()).toBe("kale,12");
     const transcript = within(await main.findByRole("log", { name: "Transcript" }));
     await expect(await transcript.findByText(asked)).toBeVisible();
   },

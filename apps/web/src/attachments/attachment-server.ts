@@ -7,6 +7,7 @@ import {
   attachmentUrl,
   type AttachmentArrival,
   type AttachmentState,
+  type FetchedPicture,
 } from "@loom/contract";
 import { createContext } from "react";
 import { client } from "../rpc/client.ts";
@@ -17,11 +18,16 @@ export interface AttachmentServer {
   begin: (id: string, size: number) => Promise<AttachmentArrival>;
   /** Sends the bytes from `at` on. The answer says from where to go on. */
   send: (id: string, size: number, at: number, part: Blob) => Promise<AttachmentArrival>;
+  /**
+   * Has the server fetch its own copy of a picture on a website, or null when it can't.
+   * Only for what the person pastes from elsewhere, never for what comes from Loom.
+   */
+  fetchPicture: (address: string) => Promise<FetchedPicture | null>;
   /** Where one is shown from, or saved from. */
   url: (id: string, name: string, options?: { save?: boolean }) => string;
 }
 
-const loomAttachments: AttachmentServer = {
+export const loomAttachments: AttachmentServer = {
   states: (ids) => client.attachment.states({ ids }),
   begin: (id, size) => client.attachment.begin({ id, size }),
   async send(id, size, at, part) {
@@ -33,6 +39,7 @@ const loomAttachments: AttachmentServer = {
     if (!response.ok && response.status !== 409) throw new Error(await response.text());
     return attachmentArrival.parse(await response.json());
   },
+  fetchPicture: async (address) => (await client.attachment.fetchPicture({ address })).picture,
   url: attachmentUrl,
 };
 

@@ -38,7 +38,7 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
       </>
     );
   return (
-    <NodeViewWrapper data-name={name} data-state={state}>
+    <NodeViewWrapper data-name={name} data-attachment={id} data-state={state}>
       {state === "here" ? (
         <a
           className="file-line"
@@ -71,7 +71,7 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
 }
 
 /** Whether this has gone on for more than a second, as long as `SendingLine` waits (page.css). */
-function useTakesLong(goesOn: boolean): boolean {
+export function useTakesLong(goesOn: boolean): boolean {
   const [isLong, setIsLong] = useState(false);
   useEffect(() => {
     if (!goesOn) return;

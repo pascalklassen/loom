@@ -2,10 +2,15 @@ import type { BaseBranches, CreateFromResults, CreateFromQuery, Workspace } from
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
+import { pasteInto, writtenIn } from "../../.storybook/message-box.ts";
+import { gardenPhoto, sent } from "../attachments/attachment-samples.ts";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
 import preview from "../../.storybook/preview";
 import { sampleProjects } from "../../.storybook/story-data.ts";
+import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { samplePage } from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { NewWorkspaceDialog } from "./new-workspace-dialog.tsx";
@@ -252,8 +257,8 @@ export const PickingAnIssue = meta.story({
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
       "Login fails on Safari",
     );
-    await expect(dialog.getByRole("textbox", { name: "First message" })).toHaveValue(
-      `#12 Login fails on Safari\n${url("issues", 12)}`,
+    await expect(dialog.getByRole("textbox", { name: "First message" })).toHaveTextContent(
+      `#12 Login fails on Safari${url("issues", 12)}`,
     );
     await expect(dialog.getByText("pascalklassen/login-fails-on-safari")).toHaveClass("font-mono");
     await expect(dialog.getByRole("button", { name: /Create/ })).toBeEnabled();
@@ -451,17 +456,18 @@ export const RemovingThePick = meta.story({
     await userEvent.type(name, "Safari login");
     await userEvent.click(dialog.getByRole("button", { name: "Remove #12 Login fails on Safari" }));
     await expect(name).toHaveValue("Safari login");
-    await expect(message).toHaveValue("");
+    await expect(message).toHaveTextContent(/^$/);
 
     await userEvent.type(search, "login");
     await userEvent.click(await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }));
-    await userEvent.type(message, "{End}{Enter}It fails on iOS too.");
+    await waitFor(() => expect(message).toHaveFocus());
+    await userEvent.keyboard("{Enter}It fails on iOS too.");
     await userEvent.click(search);
     await userEvent.keyboard("{Backspace}");
     await expect(
       dialog.queryByRole("button", { name: "Remove #12 Login fails on Safari" }),
     ).not.toBeInTheDocument();
-    await expect(message).toHaveValue(
+    await expect(useComposerStore.getState().words[newWorkspaceComposerKey("loom")]).toBe(
       `#12 Login fails on Safari\n${url("issues", 12)}\nIt fails on iOS too.`,
     );
   },
@@ -490,9 +496,8 @@ export const HowTheAgentWorks = meta.story({
 export const AnAttachedFile = meta.story({
   beforeEach: withData({ name: "Fix login" }, () => {
     const chip: ContextChip = {
-      kind: "attached",
-      name: "safari-console.log",
-      path: "D:\\logs\\safari-console.log",
+      kind: "attachment",
+      ...sent(61, "safari-console.log"),
     };
     useComposerStore.getState().addChips(newWorkspaceComposerKey("loom"), [chip]);
     useComposerStore
@@ -508,6 +513,84 @@ export const AnAttachedFile = meta.story({
     await expect(chip.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       message.getBoundingClientRect().top,
     );
+  },
+});
+
+const glossary = samplePage("9e000000-0000-4000-8000-0000000000d1", "Glossary", 5, {
+  projectId: "docs",
+  icon: "📖",
+});
+const beds = samplePage("9e000000-0000-4000-8000-0000000000d2", "Beds for next year", 9);
+const makes = fn(async (_input: unknown): Promise<Workspace> => speedUpLogin);
+
+/** "@" lists the Pages and the files of the Main checkout. Esc shuts the list, not the dialog. */
+export const MentioningAPage = meta.story({
+  beforeEach: withData({}, (queryClient) => {
+    queryClient.setQueryData(pagesQuery.queryKey, [beds, glossary]);
+    seedCheckoutFiles(queryClient, { projectId: "loom" });
+  }),
+  play: async ({ canvasElement, userEvent, args }) => {
+    const element = await dialogElement(canvasElement);
+    const dialog = within(element);
+    const message = dialog.getByRole("textbox", { name: "First message" });
+    await userEvent.type(message, "Read @glos");
+    await dialog.findByRole("option", { name: /Glossary/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(dialog.queryByRole("option", { name: /Glossary/ })).toBeNull());
+    await expect(args.onClose).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}@");
+    const list = await dialog.findByRole("listbox", { name: "Mention a Page or attach a file" });
+    await expect(within(list).getByRole("option", { name: /Beds for next year/ })).toBeVisible();
+    // Whole within the dialog, which would cut it off.
+    const [shown, around] = [list.getBoundingClientRect(), element.getBoundingClientRect()];
+    await expect(shown.top).toBeGreaterThanOrEqual(around.top);
+    await expect(shown.bottom).toBeLessThanOrEqual(around.bottom);
+  },
+});
+
+/** On a phone. */
+export const MentioningAPageOnAPhone = MentioningAPage.extend({
+  globals: { viewport: { value: "phone" } },
+});
+
+/** The first message takes a Page, a picture and a file at once. Enter starts a line in it. */
+export const WithEverything = meta.story({
+  beforeEach: withData({}, (queryClient) => {
+    makes.mockClear();
+    queryClient.setQueryData(pagesQuery.queryKey, [beds, glossary]);
+    queryClient.setMutationDefaults(orpc.workspace.create.mutationKey(), { mutationFn: makes });
+  }),
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement);
+    const message = dialog.getByRole("textbox", { name: "First message" });
+    await userEvent.type(message, "Use the words of @glos");
+    await dialog.findByRole("option", { name: /Glossary/ });
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await dialog.findByText("Claude can read and change this Page and everything in it"),
+    ).toBeVisible();
+    await userEvent.keyboard("{Enter}Like this:");
+    pasteInto(message, [await gardenPhoto("login.svg"), new File(["1,2"], "console.csv")]);
+    const chips = await dialog.findByRole("list", { name: "Context" });
+    await waitFor(() => expect(within(chips).getAllByRole("listitem")).toHaveLength(2));
+  },
+});
+
+/** Ctrl+Enter creates, from within the message too. With "Create more" on, the box is empty for the next. */
+export const CreatingWithEverything = WithEverything.extend({
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement);
+    await userEvent.click(dialog.getByRole("switch", { name: "Create more" }));
+    await WithEverything.input.play!({ canvasElement, userEvent } as never);
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(makes).toHaveBeenCalledOnce());
+    await expect(makes.mock.calls[0]![0]).toMatchObject({
+      text: "Use the words of Glossary \nLike this:",
+      mentions: [{ pageId: glossary.id, at: { from: 17, to: 25 } }],
+      attachments: [{ name: "login.svg" }, { name: "console.csv" }],
+    });
+    await waitFor(() => expect(dialog.queryByRole("list", { name: "Context" })).toBeNull());
+    await expect(writtenIn(dialog.getByRole("textbox", { name: "First message" }))).toBe("");
   },
 });
 

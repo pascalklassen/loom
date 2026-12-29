@@ -109,7 +109,7 @@ export const TypedWhileItIsMade = meta.story({
     const server = hangingCreate(loaded);
     const dialog = await newWorkspace(canvas);
     await userEvent.type(message(dialog), "Fit a phone{Control>}{Enter}{/Control}");
-    await expect(message(dialog)).toHaveValue("");
+    await expect(writtenIn(message(dialog))).toBe("");
     await userEvent.keyboard("And a tablet");
     server.makes();
     await isClosed();
@@ -158,7 +158,7 @@ export const ClosedWhileItIsMade = meta.story({
     const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
     await expect(await nav.findByRole("link", { name: sampleWorkspace.title })).toBeVisible();
     await expect(canvas.getByRole("heading", { name: "loom-reimagined", level: 1 })).toBeVisible();
-    await expect(message(await newWorkspace(canvas))).toHaveValue("Fix the login");
+    await expect(writtenIn(message(await newWorkspace(canvas)))).toBe("Fix the login");
   },
 });
 
@@ -176,7 +176,7 @@ export const RefusedAfterItWasClosed = meta.story({
     const said = await screen.findByText("Couldn't create the Workspace");
     await waitFor(() => expect(said).toBeVisible());
     const again = await newWorkspace(canvas);
-    await expect(message(again)).toHaveValue("Fit a phone\n\nAnd a tablet");
+    await expect(writtenIn(message(again))).toBe("Fit a phone\n\nAnd a tablet");
     await expect(again.getByRole("textbox", { name: "Name" })).toHaveValue("Phones");
   },
 });

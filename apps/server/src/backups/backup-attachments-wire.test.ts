@@ -20,6 +20,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { attachmentUrl, type BackupStatus } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { AgentChat } from "../testing/fake-agent.ts";
+import { Device, PageWindow } from "../testing/page-window.ts";
 import { change, picture, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
@@ -315,4 +317,67 @@ test("one added while Loom stops for a restore is beside the backup of the prese
   undo.push(() => present.close());
   expect(present.prepare("SELECT doc FROM pages").get()!.doc).toContain(id);
   expect(kept(copies(place))).toEqual([id]);
+});
+
+test("a restore brings back what a chat's messages came with, one across all Projects too", async () => {
+  const [server, window] = await start(day(10, 1));
+  const { client } = window;
+  const { id: kitchen } = await client.project.add({ name: "Kitchen" });
+  const sent: { chat: string; id: string }[] = [];
+  for (const projectId of [kitchen, null]) {
+    const id = await send(server, window, `for ${projectId}`);
+    const attachments = [{ id, name: "note.txt" }];
+    const { id: chat } = await client.session.create({ projectId, text: "Keep", attachments });
+    // What is read of a chat is written down by then, its turn's end too.
+    for (let read = 0; read < 2; read += 1) await AgentChat.of(window, { id: chat });
+    sent.push({ chat, id });
+  }
+  const second = folder("second");
+  await client.backup.make();
+  await client.backup.pickFolder({ folder: second });
+  const ids = sent.map(({ id }) => id).toSorted();
+  await vi.waitFor(() => expect(kept(copies(second))).toEqual(ids));
+
+  const elsewhere = folder("elsewhere");
+  const [other, empty] = await start(day(10, 2), elsewhere);
+  await empty.client.backup.restore({ name: newestIn(second), folder: second });
+  const there = await back(other);
+  for (const { chat, id } of sent) {
+    expect(await stateOf(there, id)).toBe("here");
+    // The agent that goes on with it still gets it.
+    const attachment = attachmentUrl(id, "note.txt");
+    const read = await (await AgentChat.of(there, { id: chat })).calls("read", { attachment });
+    expect(read.text).toContain("for ");
+    expect(read.isError).toBe(false);
+  }
+});
+
+test("a picture that a window hadn't put into its Page yet goes into the restored one, and shows", async () => {
+  const [server, window] = await start(day(10, 1));
+  const { pageId } = await add(server, window, "beans");
+  await window.client.backup.make();
+  const name = newestIn(beside());
+  // The file itself had arrived; the Page's change hadn't.
+  const id = await send(server, window, "peas");
+  const device = new Device();
+  const open = new PageWindow(await connect(server), pageId, device);
+  undo.push(() => open.sync.close());
+  await vi.waitFor(() => expect(open.isOpen).toBe(true));
+  open.line = "cut";
+  open.insert(picture(id, "peas.png"));
+  open.reload();
+
+  await window.client.backup.restore({ name });
+  const again = await back(server);
+  device.sendGone(again, pageId);
+  await vi.waitFor(() => expect([...device.kept]).toEqual([]));
+  const shows = new PageWindow(again, pageId);
+  undo.push(() => shows.sync.close());
+  await vi.waitFor(() => expect(shows.isOpen).toBe(true));
+  const names = shows.state.doc.children.flatMap(({ attrs }) => attrs["name"] ?? []);
+  expect(names).toEqual(["beans.png", "peas.png"]);
+  expect(await stateOf(again, id)).toBe("here");
+  // It is in the next backup of that Loom.
+  await again.client.backup.make();
+  expect(kept(copies(beside()))).toContain(id);
 });

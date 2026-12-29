@@ -166,7 +166,9 @@ export const NothingInAnAnswerLeadsOut = meta.story({
     await transcript.findByText("the tide tables");
     await userEvent.click(transcript.getByRole("button", { name: /Landing/ }));
     await transcript.findByRole("region", { name: "What changed in Landing" });
-    await transcript.findByText("[A chart of the tides]");
+    // Its words lead to it, and ask first as a link does.
+    const chart = await transcript.findByRole("link", { name: "[A chart of the tides]" });
+    await expect(chart).toHaveAttribute("title", expect.stringContaining("example.com/chart.png"));
     // One that is a link looks like one.
     const picture = transcript.getByText("[A map]");
     await expect(getComputedStyle(picture).color).toBe(

@@ -10,10 +10,13 @@ import {
   type ToolPage,
 } from "@loom/contract";
 import { z } from "zod";
+import type { AgentImage } from "./agent.ts";
 
 /** What a tool tells the agent. */
 export interface ToolAnswer {
   text: string;
+  /** Pictures for the agent to look at, after the text. */
+  images?: AgentImage[];
   /** The Pages it is about, for the chat's line of it. The agent isn't given these. */
   pages?: ToolPage[];
   /** How many a search found in all, for that line too. */

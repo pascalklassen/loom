@@ -129,6 +129,7 @@ export {
   testsInPage,
   testWords,
   valuesOfNew,
+  valuesOverTemplate,
   viewFault,
   viewNamed,
   viewNameTrouble,
@@ -139,6 +140,7 @@ export {
   withColumn,
   withStaying,
   type Staying,
+  type GivenValues,
   type ThisPage,
   type ViewFault,
 } from "./views.ts";

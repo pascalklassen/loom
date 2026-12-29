@@ -13,7 +13,6 @@ export class Told {
   readonly pages: TogetherPages;
   readonly #titleOf: (pageId: string) => string;
   #edits: SetupEdit[] = [];
-  #elsewhere = 0;
 
   constructor(pages: TogetherPages, databaseId: string, titleOf: (pageId: string) => string) {
     this.databaseId = databaseId;
@@ -23,10 +22,7 @@ export class Told {
       setUp: (id, change) => {
         const edit = pages.setUp(id, change);
         // A Formula of another Database that follows is that one's.
-        if (id !== databaseId) {
-          this.#elsewhere += 1;
-          return edit;
-        }
+        if (id !== databaseId) return edit;
         this.#edits.push(edit);
         if (edit.of === "view") this.changed.add(edit.id);
         return edit;
@@ -44,12 +40,10 @@ export class Told {
 
   /** Does one thing, which may take several changes. */
   run(work: () => void): void {
-    const before = this.pages.changes().length;
+    const before = this.pages.rowsChanged();
     this.#edits = [];
-    this.#elsewhere = 0;
     work();
-    const others = this.#edits.length + this.#elsewhere;
-    const rows = this.pages.changes().length - before - others;
+    const rows = this.pages.rowsChanged() - before;
     const isNew = this.#edits.some(({ of, field }) => of === "property" && field === "there");
     // What a Property became is said before what is kept of it.
     const inTurn = this.#edits.toSorted(

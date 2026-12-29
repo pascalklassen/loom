@@ -159,6 +159,8 @@ export class PageSync {
   #kept = false;
   #keepTimer: ReturnType<typeof setTimeout> | undefined;
   #merged: Merged = { count: 0, first: undefined, last: undefined, steps: [] };
+  /** Who waits for all to be sent. */
+  #waiting: ((sent: boolean) => void)[] = [];
 
   /** With `unsent`, it sends that, which another copy had left, and is over. */
   constructor(
@@ -246,6 +248,22 @@ export class PageSync {
     this.#kept = true;
   }
 
+  /**
+   * Sends what there is right now. True once the server has all of it, false as soon as it
+   * can't be sent.
+   */
+  sent(): Promise<boolean> {
+    if (this.#over || !this.#hasUnsent()) return Promise.resolve(!this.#hasUnsent());
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    this.#waiting.push(resolve);
+    void this.#send();
+    return promise;
+  }
+
+  #tellWhoWaits(sent: boolean): void {
+    for (const tell of this.#waiting.splice(0)) tell(sent);
+  }
+
   /** The window goes. What it hasn't sent yet still is. */
   close(): void {
     if (this.#over) return;
@@ -328,6 +346,7 @@ export class PageSync {
     clearTimeout(this.#keepTimer);
     this.#following.abort();
     this.#keeper?.leave();
+    this.#tellWhoWaits(!this.#hasUnsent());
   }
 
   #stop(why: StoppedBecause): void {
@@ -371,9 +390,11 @@ export class PageSync {
     try {
       await this.#sendAll();
       this.#failures = 0;
+      if (!this.#hasUnsent()) this.#tellWhoWaits(true);
       if (this.#pending()) again = this.#closing ? 0 : sendEveryMs;
       else if (this.#closing && this.#held === 0) this.#end();
     } catch (error) {
+      this.#tellWhoWaits(false);
       const refused = refusalOf(error);
       if (refused) this.#stop(refused);
       // No need to wait any longer: it can't be sent now.

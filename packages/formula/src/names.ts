@@ -92,7 +92,12 @@ export class Names {
     }
     const title = add(loosely.has(plainName("Title")) ? "Page title" : "Title", { is: "title" });
 
-    const seen = this.#linksTo.get(database)?.filter((way) => way.database.unseen === undefined);
+    const seen = this.#linksTo
+      .get(database)
+      ?.filter(
+        ({ database: { unseen, within } }) =>
+          unseen === undefined && (within === undefined || within === home?.within),
+      );
     const linked = Map.groupBy(
       (home?.unseen === undefined && seen) || [],
       ({ database: from, property }) => {

@@ -10,8 +10,8 @@ import {
   type Day,
   type Page,
 } from "@loom/contract";
-import { stepAtEnd, stepsBetween } from "@loom/pages";
-import { withAtEnd } from "@loom/pages/passages";
+import { stepAtEnd } from "@loom/pages";
+import { docOf } from "@loom/pages/markdown";
 import type { Database } from "../db/database.ts";
 import { LiveStream, tellAfterEach } from "../live-stream.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
@@ -74,8 +74,11 @@ export class DailyNotes {
     });
   }
 
-  /** The note of a day, made if there is none; null without a Database for it that is there. */
-  noteFor(day: Day, by: ChangedBy): Page | null {
+  /**
+   * The note of a day, made if there is none, with these blocks after what a Template for
+   * every new row says; null without a Database for it that is there.
+   */
+  noteFor(day: Day, by: ChangedBy, startsWith: readonly Node[] = []): Page | null {
     const { db, pages } = this.#options;
     return db.write(() => {
       const database = this.#database();
@@ -83,7 +86,8 @@ export class DailyNotes {
       const there = noteOf(db, day);
       if (there !== undefined) return pages.find(there)!;
       const { dayProperty } = dailyDatabase(db)!;
-      return pages.create({ ...insideOf(database), ...newNote(day, dayProperty) }, by);
+      const says = startsWith.length > 0 && { doc: docOf(startsWith), addsToTemplate: true };
+      return pages.create({ ...insideOf(database), ...newNote(day, dayProperty), ...says }, by);
     });
   }
 
@@ -96,13 +100,11 @@ export class DailyNotes {
   addTo(day: Day, blocks: readonly Node[], by: ChangedBy): Page | null {
     const { db, pages } = this.#options;
     return db.write(() => {
-      const isThere = noteOf(db, day) !== undefined;
+      if (noteOf(db, day) === undefined) return this.noteFor(day, by, blocks);
       const note = this.noteFor(day, by);
       if (!note) return null;
-      const now = pages.read(note.id);
-      // Nobody is in one that is made here, so its empty line goes.
-      const steps = isThere ? [stepAtEnd(now, blocks)] : stepsBetween(now, withAtEnd(now, blocks));
-      pages.together(by, (together) => together.write(note.id, steps));
+      const step = stepAtEnd(pages.read(note.id), blocks);
+      pages.together(by, (together) => together.write(note.id, [step]));
       return pages.find(note.id)!;
     });
   }

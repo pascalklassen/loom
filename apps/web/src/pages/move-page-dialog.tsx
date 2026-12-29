@@ -6,8 +6,11 @@ import {
   fold,
   holdsEvery,
   insideOf,
+  isTemplate,
+  movePage,
   pageHolder,
   pagesByHolder,
+  pagesInReachOf,
   pagesUnder,
   pageTitle,
   searchWords,
@@ -142,7 +145,8 @@ interface PlaceToGo {
 
 /**
  * Every Project, open Workspace and Page, as the tree has them, the Page's own
- * Project first. Not the Page itself, nor what is in it.
+ * Project first. Not the Page itself, nor what is in it, nor what is in a Template it
+ * isn't in.
  */
 function placesFor(
   page: Page,
@@ -151,7 +155,7 @@ function placesFor(
 ): PlaceToGo[] {
   const { pages, workspaces, projects } = known;
   const moving = new Set([page.id, ...pagesUnder(pages, page.id).map(({ id }) => id)]);
-  const held = pagesByHolder(pages.filter(({ id }) => !moving.has(id)));
+  const held = pagesByHolder(pagesInReachOf(page, pages).filter(({ id }) => !moving.has(id)));
   const placeAt = (key: string, way: string[], place: PagePlace): PlaceToGo[] => {
     const thing = thingOf(key, known);
     return thing ? [{ ...thing, key, way, place }] : [];
@@ -166,7 +170,7 @@ function placesFor(
         ...(each.database ? [] : pagesAt(inside, [...way, key])),
       ];
     });
-  return projects
+  const all = projects
     .toSorted((a, b) => Number(b.id === page.projectId) - Number(a.id === page.projectId))
     .flatMap(({ id: projectId }) => {
       const key = step.project(projectId);
@@ -185,4 +189,7 @@ function placesFor(
         ...pagesAt(directly, [key]),
       ];
     });
+  // Not every place takes one.
+  if (!isTemplate(page)) return all;
+  return all.filter(({ place }) => typeof movePage(pages, page.id, { in: place }) !== "string");
 }

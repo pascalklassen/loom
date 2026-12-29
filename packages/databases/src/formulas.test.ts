@@ -88,11 +88,14 @@ const rows: Record<string, RowValues> = {
   punt: { price: 9, amount: 0, paid: true, wood: "Ash", plans: ["hull", "elsewhere"] },
   canoe: { amount: 2, waits: ["punt"] },
 };
+/** A Template holds values as a row does, but no Formula of a row counts it. */
+const mould: RowValues = { price: 100, waits: ["punt"] };
 const drawings: Record<string, RowValues> = {
   hull: { pages: 3, stage: "Built", boat: ["raft"] },
   sail: { pages: 5, stage: "Draft", boat: ["raft", "canoe"] },
 };
 const pages = [
+  { id: "mould", title: "New boat", parentId: home, template: "mould" },
   ...Object.keys(rows).map((id) => ({ id, title: `The ${id}`, parentId: home })),
   { id: "hull", title: "Hull plan", parentId: "drawings" },
   { id: "sail", title: "Sail plan", parentId: "drawings" },
@@ -108,7 +111,7 @@ function look(
     name: "Boats",
     setup: { properties, views: [] },
     others: [plans],
-    valuesOf: (id, databaseId) => (databaseId === home ? rows : drawings)[id] ?? {},
+    valuesOf: (id, databaseId) => (databaseId === home ? { ...rows, mould } : drawings)[id] ?? {},
     pages: () => pages,
     today,
     ...more,
@@ -186,6 +189,59 @@ describe("over a row", () => {
     expect(failureOf("raft", "total")).toMatchObject(failure);
     expect(valuesOf("raft")["total"]).toBeUndefined();
     expect(shownType(setup.properties.at(-1)!)).toBe("formula");
+  });
+});
+
+describe("What is in a Template", () => {
+  // The same two Databases once more, in a Template, whose Boats link to the ones outside.
+  const outside = { id: "yards", name: "Yards", properties: [property("beds", "number")] };
+  const inside = {
+    id: "inside",
+    name: "Boats",
+    template: "kit",
+    properties: [property("yard", "pages", { linksTo: "yards" }), property("cost", "number")],
+  };
+  const beside = {
+    id: "beside",
+    name: "Crews",
+    template: "kit",
+    properties: [property("sails", "pages", { linksTo: "inside" })],
+  };
+  const held: Record<string, RowValues> = {
+    dock: { beds: 4 },
+    kayak: { yard: ["dock"], cost: 5 },
+    crew: { sails: ["kayak"] },
+  };
+  const all = [outside, inside, beside];
+  const line = (at: (typeof all)[number], words: string) =>
+    formulasAmong(all).read(words, { database: at.id });
+  const works = (at: (typeof all)[number], row: string, stored: string) => {
+    const it = property("it", "formula", { formula: stored });
+    const setup = { properties: [...at.properties, it] };
+    return workedOut({
+      ...at,
+      setup,
+      others: all.filter((each) => each !== at),
+      valuesOf: (id) => held[id] ?? {},
+      pages: () => [
+        { id: "dock", title: "Dock", parentId: "yards" },
+        { id: "kayak", title: "Kayak", parentId: "inside", template: "kit" },
+        { id: "crew", title: "Crew", parentId: "beside", template: "kit" },
+      ],
+      today,
+    }).valuesOf(row)["it"];
+  };
+
+  test("is no name for what is outside, nor counted there", () => {
+    expect(line(outside, "COUNTA([Boats])").problem?.message).toMatch(/no Property called Boats/);
+    // By a line from before it was moved into one.
+    expect(works(outside, "dock", "COUNTA({linked:yard})")).toBe(0);
+  });
+
+  test("reckons with what is outside, and in the same Template", () => {
+    const beds = line(inside, "SUM([Yard].[Beds])+COUNTA([Crews])").formula!.stored;
+    expect(works(inside, "kayak", beds)).toBe(5);
+    expect(works(beside, "crew", line(beside, "SUM([Sails].[Cost])").formula!.stored)).toBe(5);
   });
 });
 

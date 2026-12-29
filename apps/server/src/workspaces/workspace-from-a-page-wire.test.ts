@@ -117,6 +117,17 @@ test("of several windows that start one from the same Page at once, one does", a
   for (const each of windows) each.close();
 });
 
+test("a Template and a Page in one start nothing, but a Page made from it does", async () => {
+  const place = { projectId, workspaceId: null, parentId: null };
+  const { client } = loom;
+  const template = await client.page.create({ ...place, title: "Release", template: true });
+  const steps = await client.page.create({ ...place, parentId: template.id, title: "Steps" });
+  await expect(start(template)).rejects.toThrow("“Release” is a Template.");
+  await expect(start(steps)).rejects.toThrow("“Steps” is in a Template.");
+  const page = await client.page.create({ ...place, title: "Release 2", from: template.id });
+  expect(await start(page)).toMatchObject({ title: "Release 2" });
+});
+
 test("a Database, and a Page that is deleted or never was, start nothing", async () => {
   const place = { projectId, workspaceId: null, parentId: null };
   const jobs = await loom.client.page.create({ ...place, title: "Jobs", database: true });

@@ -1,7 +1,7 @@
 // The very end of a Page, after its text: the Pages inside it and those that link to
 // it, each folded shut. Nothing while there are none.
 
-import { counted, insideOf, pagesIn, pageTitle, type Page } from "@loom/contract";
+import { counted, insideOf, outsideTemplates, pagesIn, pageTitle, type Page } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { pageLink } from "../shell/links.ts";
@@ -12,7 +12,7 @@ export function PageEnd({ page }: { page: Page }) {
   const pages = usePages() ?? [];
   // A Database's are its rows, over this.
   const inside = page.database ? [] : pagesIn(pages, insideOf(page));
-  const linking = pages
+  const linking = outsideTemplates(pages)
     .filter(({ id, linksTo }) => id !== page.id && linksTo.includes(page.id))
     .toSorted((a, b) => pageTitle(a).localeCompare(pageTitle(b)));
   if (inside.length === 0 && linking.length === 0) return null;

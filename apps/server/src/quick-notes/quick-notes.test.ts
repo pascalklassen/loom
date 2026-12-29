@@ -5,8 +5,10 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { directlyIn } from "@loom/contract";
+import { directlyIn, insideOf } from "@loom/contract";
 import { newSetup } from "@loom/databases";
+import { linesAsBlocks } from "@loom/pages";
+import { docOf } from "@loom/pages/markdown";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Clock } from "../clock.ts";
 import { DailyNotes } from "../daily-notes/daily-notes.ts";
@@ -89,4 +91,35 @@ test("a Task's day goes into the Date that is marked as the due date, and into n
     [setup.properties[0]!.id]: setup.properties[0]!.options![0]!.id,
     [due]: "2026-12-29",
   });
+});
+
+test("a Task starts from the Template for every new row, what the note says after its text", () => {
+  const setup = newSetup([{ name: "Status", type: "status" }], randomUUID);
+  const database = pages.create({ ...directlyIn(projectId), title: "Tasks", setup }, person);
+  const template = pages.create(
+    { ...insideOf(database), title: "Errand", doc: docOf(linesAsBlocks("Who:")), template: true },
+    person,
+  );
+  pages.together(person, ({ setUp }) =>
+    setUp(database.id, {
+      type: "setup",
+      of: "database",
+      id: database.id,
+      field: "everyTemplate",
+      to: template.id,
+    }),
+  );
+  const saysOf = (text: string) => {
+    const task = { databaseId: database.id, due: null };
+    const note = { id: randomUUID(), writtenAt: now(), text, files: [], task };
+    const answer = quickNotes.write(note, person);
+    const { page } = answer as Extract<typeof answer, { outcome: "written" }>;
+    return [page!.title, ...pages.read(page!.id).children.map((block) => block.textContent)];
+  };
+  expect(saysOf("Hand over the keys\nBy noon")).toEqual(["Hand over the keys", "Who:", "By noon"]);
+  expect(saysOf("Pack")).toEqual(["Pack", "Who:"]);
+
+  // What the Database is saved as is a Template too, and takes no Tasks.
+  pages.saveAsTemplate(database.id, person);
+  expect(quickNotes.taskDatabases().databases.map(({ id }) => id)).toEqual([database.id]);
 });

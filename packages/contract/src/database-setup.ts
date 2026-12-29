@@ -224,6 +224,11 @@ export const databaseSetup = z.object({
   /** At least one. */
   views: z.array(view),
   /**
+   * The Template every new row starts from, by its Page's id. It may be in the Trash or
+   * elsewhere by now, and counts for nothing then (`everyTemplateOf`).
+   */
+  everyTemplate: z.uuid().optional(),
+  /**
    * The Date that says when its Tasks are due, by the mark the person put on it. It may
    * be in the Trash or of another type by now: `dueDateOf` (`@loom/databases`) says
    * whether it counts.
@@ -262,6 +267,7 @@ const viewSetting = <Field extends keyof ViewSettings>(field: Field) =>
 export const setupEdit = z.discriminatedUnion("of", [
   z.discriminatedUnion("field", [
     setting("database", "there", databaseSetup.nullable()),
+    setting("database", "everyTemplate", z.uuid().nullable()),
     setting("database", "dueDate", propertyId.nullable()),
   ]),
   z.discriminatedUnion("field", [

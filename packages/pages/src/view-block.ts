@@ -4,8 +4,8 @@
 // an old Version has the View as it was set then. Which rows there are and what
 // all of it is called, whoever draws it or writes it out asks the Database.
 //
-// `withOtherIds` is the one place that says which of its attributes hold ids, for whoever
-// copies a View together with its Database (Templates, #94).
+// Each id in it is written as ids are everywhere, so a copy of it together with its
+// Database gets the copy's (apps/server/src/pages/copy-page.ts).
 
 import { pageId, viewSettings, type ViewSettings } from "@loom/contract";
 import { Node as Block } from "@tiptap/core";
@@ -108,29 +108,6 @@ export function viewsIn(doc: Node): ViewAttrs[] {
     return !node.isTextblock;
   });
   return found;
-}
-
-/**
- * The same View with every id in it replaced: the Database's, and those of its
- * Properties and of their values. `idOf` gives back what it doesn't know as it is.
- */
-export function withOtherIds(view: ViewAttrs, idOf: (id: string) => string): ViewAttrs {
-  const { database, by, folded, filters, sorts, shown, widths } = view;
-  return {
-    ...view,
-    database: idOf(database),
-    by: by && idOf(by),
-    // `noValueColumn`, "title" and a part of a Status are no ids, and so stay.
-    folded: folded.map(idOf),
-    filters: filters.map((each) => ({
-      ...each,
-      property: idOf(each.property),
-      ...(each.value === undefined ? {} : { value: idOf(each.value) }),
-    })),
-    sorts: sorts.map((each) => ({ ...each, property: idOf(each.property) })),
-    shown: shown.map(idOf),
-    widths: Object.fromEntries(Object.entries(widths).map(([id, width]) => [idOf(id), width])),
-  };
 }
 
 const isSame = (one: unknown, other: unknown): boolean =>

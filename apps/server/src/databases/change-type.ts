@@ -58,9 +58,13 @@ export function giveKind(
     rows.flatMap(({ page, value }) =>
       value === null || (given && !given.has(page)) ? [] : [value],
     );
-  const values = valuesOf(rowsHolding(db, databaseId, id));
-  // Also what rows in the Trash and those moved elsewhere held, which may come back.
-  const all = [...values, ...valuesOf(rowsAway(db, databaseId, id))];
+  const { rows = [], templates = [] } = Object.groupBy(
+    rowsHolding(db, databaseId, id),
+    ({ isTemplate }) => (isTemplate ? "templates" : "rows"),
+  );
+  const values = valuesOf(rows);
+  // Also what Templates hold, and rows in the Trash and those moved elsewhere, which may come back.
+  const all = [...values, ...valuesOf([...templates, ...rowsAway(db, databaseId, id)])];
   const kind = to(all, property);
   const { misfits, examples } = fitOf(property, kind, values, today);
   if (misfits > emptying) {

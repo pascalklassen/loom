@@ -2,6 +2,7 @@
 // of them (docs/adr/0005-pages-have-one-place.md). The server and a window work
 // it out the same way, so a window shows a move before the server has answered.
 
+import type { DatabaseSetup } from "./database-setup.ts";
 import type { Page, PagePlace, PageSpot, PageTarget } from "./page.ts";
 
 /** What holds a place's Pages, by its id: a Page, a Workspace, or the Project. */
@@ -51,14 +52,62 @@ export function pagesFromTheTop(pages: readonly Page[]): { page: Page; depth: nu
     .flatMap((page) => withInside(page, 0));
 }
 
-/** The rows of a Database, in the order they were put in by hand. */
+/** Whether a Page is a Template itself, and not just in one. */
+export const isTemplate = ({ id, template }: Pick<Page, "id" | "template">): boolean =>
+  template === id;
+
+/**
+ * The Pages that are no Template and in none. Whatever lists Pages, counts them or
+ * reckons with them asks here, but for what is about Templates.
+ */
+export const outsideTemplates = <Each extends Pick<Page, "template">>(
+  pages: readonly Each[],
+): Each[] => pages.filter(({ template }) => template === undefined);
+
+/**
+ * The Pages one can link to or show the rows of: those in no Template, and those in the
+ * same one, as what is made from it gets its own of them.
+ */
+export const pagesInReachOf = (
+  { template: own }: Pick<Page, "template">,
+  pages: readonly Page[],
+): Page[] => pages.filter(({ template }) => template === undefined || template === own);
+
+/** The Templates of a Database, or of a Project, in their order. */
+export function templatesOf(
+  pages: readonly Page[],
+  of: { databaseId: string } | { projectId: string },
+): Page[] {
+  return pages
+    .filter(isTemplate)
+    .filter(({ parentId, projectId }) =>
+      "databaseId" in of
+        ? parentId === of.databaseId
+        : parentId === null && projectId === of.projectId,
+    )
+    .toSorted((a, b) => a.position - b.position);
+}
+
+/** The Template every new row of a Database starts from, if it has one that is there. */
+export const everyTemplateOf = (
+  pages: readonly Page[],
+  databaseId: string,
+  { everyTemplate }: Pick<DatabaseSetup, "everyTemplate">,
+): Page | undefined => templatesOf(pages, { databaseId }).find(({ id }) => id === everyTemplate);
+
+/** The rows of a Database, in the order they were put in by hand; its Templates are none. */
 export function rowsIn(pages: readonly Page[], database: Pick<Page, "id">): Page[] {
+  return rowsAndTemplatesIn(pages, database).filter((page) => !isTemplate(page));
+}
+
+/** All that holds values for a Database's Properties: its rows, and its Templates among them. */
+export function rowsAndTemplatesIn(pages: readonly Page[], database: Pick<Page, "id">): Page[] {
   return pages
     .filter(({ parentId }) => parentId === database.id)
     .toSorted((a, b) => a.position - b.position);
 }
 
-/** The Database a Page is a row of; undefined for any other Page. */
+/** The Database whose Properties a Page has, as its row or its Template; undefined for any other Page. */
 export function databaseOf(
   pages: readonly Page[],
   { parentId }: Pick<Page, "parentId">,
@@ -127,13 +176,14 @@ export function positionOnTop(like: readonly Pick<Page, "position">[]): number {
 /**
  * What a move changes: the Page as it is then, first, everything in it, and
  * those beside it that had to make room. `not-found` when the Page or where it
- * goes isn't there, `inside-itself` when it would end up in itself.
+ * goes isn't there, `inside-itself` when it would end up in itself, `template` when it
+ * is one and would be neither a Database's nor a Project's.
  */
 export function movePage(
   pages: readonly Page[],
   pageId: string,
   to: MoveTarget,
-): Page[] | "not-found" | "inside-itself" {
+): Page[] | "not-found" | "inside-itself" | "template" {
   const page = pages.find(({ id }) => id === pageId);
   const place = placeOfTarget(pages, to);
   if (!page || !place) return "not-found";
@@ -142,22 +192,40 @@ export function movePage(
     [page, ...under].some(({ id }) => id === place.parentId || ("beside" in to && id === to.beside))
   )
     return "inside-itself";
+  const holder = pages.find(({ id }) => id === place.parentId);
+  if (isTemplate(page) && !(holder ? holder.database : place.workspaceId === null)) {
+    return "template";
+  }
 
   const like = pagesIn(pages, place).filter(({ id }) => id !== pageId);
   const at = indexIn(like, to);
   const [before, after] = [like[at - 1]?.position, like[at]?.position];
   const { projectId, workspaceId } = place;
+  /** The Template each is in then, by its id. Of those inside, whatever holds one comes before it. */
+  const templates = new Map([[page.id, isTemplate(page) ? page.id : holder?.template]]);
+  for (const each of under) {
+    templates.set(each.id, isTemplate(each) ? each.id : templates.get(each.parentId!));
+  }
+  const inTemplate = ({ template: _was, ...rest }: Page): Page => {
+    const template = templates.get(rest.id);
+    return template === undefined ? rest : { ...rest, template };
+  };
   const carried = under
-    .filter((each) => each.projectId !== projectId || each.workspaceId !== workspaceId)
-    .map((each) => ({ ...each, projectId, workspaceId }));
+    .filter(
+      (each) =>
+        each.projectId !== projectId ||
+        each.workspaceId !== workspaceId ||
+        each.template !== templates.get(each.id),
+    )
+    .map((each) => ({ ...inTemplate(each), projectId, workspaceId }));
   const position = "at" in to && after !== to.at.position ? to.at.position : between(before, after);
-  if (position !== undefined) return [{ ...page, ...place, position }, ...carried];
+  if (position !== undefined) return [{ ...inTemplate(page), ...place, position }, ...carried];
   // No number is left between the two: all of them are counted anew.
   const counted = like.map((each, index) => ({
     ...each,
     position: index < at ? index : index + 1,
   }));
-  return [{ ...page, ...place, position: at }, ...carried, ...counted];
+  return [{ ...inTemplate(page), ...place, position: at }, ...carried, ...counted];
 }
 
 /** How many of a place's Pages, in their order, stand before the one that comes. */

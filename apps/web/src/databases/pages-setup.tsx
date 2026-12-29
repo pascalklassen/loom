@@ -1,7 +1,7 @@
 // What a Pages Property may link to, in its panel: any Page, or the rows of one
 // Database, and one of them or several. A limit is taken once every link fits.
 
-import { pageTitle, rowsIn, type Page, type Property } from "@loom/contract";
+import { pagesInReachOf, pageTitle, rowsIn, type Page, type Property } from "@loom/contract";
 import { limitTrouble, listIn } from "@loom/databases";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,7 +31,8 @@ export function PagesSetup({
   const [trouble, setTrouble] = useState<{ of: "linksTo" | "single"; why: string } | null>(null);
   const { linksTo, single = false } = property;
   const projectName = ({ projectId }: Page) => projects.find(({ id }) => id === projectId)?.name;
-  const databases = pages
+  const here = pages.find(({ id }) => id === databaseId);
+  const databases = pagesInReachOf({ template: here?.template }, pages)
     .filter((page) => page.database)
     .map((page) => ({ page, project: projectName(page) ?? "" }))
     .toSorted(

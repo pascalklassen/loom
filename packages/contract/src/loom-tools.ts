@@ -279,6 +279,18 @@ export const loomToolInputs = {
           values: values
             .optional()
             .describe(`For a row, a Page in a Database: its values, by Property. ${howValues}`),
+          from: pageAddress("The Template it starts from")
+            .nullable()
+            .optional()
+            .describe(
+              "The Template it starts from, by its address: it gets a copy of the Template's text, icon and values and of the Pages in it. What you give of these takes their place. Left out, a row starts from the one its Database has for every new row, if there is one; null for none.",
+            ),
+          template: z
+            .literal(true)
+            .optional()
+            .describe(
+              "Makes it a Template: for the rows of the Database it is `in`, or else for the Project's Pages. Only directly in a Database or a Project. Make one only when the person asks for a Template.",
+            ),
           in: insideOf
             .optional()
             .describe(
@@ -418,6 +430,12 @@ export const loomToolInputs = {
       .describe(
         "Views to make, change, move or delete, after the Properties, one after the other.",
       ),
+    newRowsFrom: pageAddress("One of the Database's Templates")
+      .nullable()
+      .optional()
+      .describe(
+        "The Template every new row starts from, by its address; null for none. Rows that are there stay as they are.",
+      ),
   }),
 };
 
@@ -458,6 +476,10 @@ export const toolPageChange = z.discriminatedUnion("type", [
     properties: z.array(z.object({ name: z.string(), type: propertyType })).optional(),
     /** For a row: the values it was made with. */
     values: z.array(valueInWords).optional(),
+    /** Whether it is a Template. */
+    template: z.literal(true).optional(),
+    /** What the Template is called that it was made from. */
+    from: z.string().optional(),
   }),
   z.object({
     type: z.literal("edited"),
@@ -488,7 +510,7 @@ export type ToolPageChange = z.infer<typeof toolPageChange>;
 export const toolPage = z.object({
   id: z.uuid(),
   title: z.string(),
-  /** The Database it was a row of. */
+  /** The Database it was a row of; a Template of that is none. */
   rowOf: z.object({ id: z.uuid(), title: z.string() }).optional(),
   change: toolPageChange.optional(),
 });

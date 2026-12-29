@@ -46,6 +46,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   }),
   /** A View, or one of its settings, by its name. */
   z.object({ what: z.literal("view"), view: z.string() }),
+  /** Which Date of a Database's is the due date. */
+  z.object({ what: z.literal("due-date") }),
   /** That the Page is a Database: it has Properties by now. */
   z.object({ what: z.literal("database") }),
   /** The Page itself, which would have gone into the Trash: someone wrote in it. */

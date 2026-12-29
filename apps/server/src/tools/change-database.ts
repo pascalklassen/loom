@@ -31,6 +31,7 @@ import {
   changeSettings,
   removeOptionOf,
   removePropertyOf,
+  setDueDateOf,
   showIn,
 } from "../databases/databases.ts";
 import { changeView } from "./change-views.ts";
@@ -38,6 +39,7 @@ import { asContent } from "./content.ts";
 import { formulaGiven, howFormulas } from "./formula-lines.ts";
 import {
   databaseSeen,
+  dueDateNamed,
   noSuchOption,
   propertiesForAgent,
   propertyGiven,
@@ -54,15 +56,15 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
-    run: ({ database: address, add = [], change = [], views = [] }) => {
+    run: ({ database: address, add = [], change = [], dueDate, views = [] }) => {
       const page = part("The Database", () => sight.pageToChange(address));
       const before = databases.valuesOfRows(page.id);
       const did = part(named(page), () => {
         if (!page.database) throw new ToolRefusal("This Page is no Database.");
-        if (add.length === 0 && change.length === 0 && views.length === 0) {
-          throw new ToolRefusal("Say what to change: `add`, `change` or `views`.");
+        if (add.length + change.length + views.length === 0 && dueDate === undefined) {
+          throw new ToolRefusal("Say what to change: `add`, `change`, `dueDate` or `views`.");
         }
         const knows = known.get(page.id)?.setup;
         if (!knows) throw new ToolRefusal("Read this Database first.");
@@ -92,6 +94,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
               showIn(told.pages, page.id, view.id, added);
             });
           }
+          if (dueDate !== undefined) markDue(told, dueDate, knows);
           for (const asked of views) changeView(told, asked, knows, databases);
           return told.did;
         });
@@ -137,6 +140,19 @@ function rowsFollow(
     known.set(rowId, { ...row, values });
   }
   known.set(database.id, { ...had, setup });
+}
+
+/** Has the Date of this name say when the Tasks are due, or none. */
+function markDue(told: Told, name: string | null, knows: DatabaseSetup): void {
+  const { pages, databaseId } = told;
+  const setup = pages.setup(databaseId);
+  if (setup.dueDate !== knows.dueDate) {
+    throw new ToolRefusal(
+      "Another Date is the due date since you read this. Read the Database again.",
+    );
+  }
+  const to = name === null ? null : dueDateNamed(propertiesOf(setup), name).id;
+  told.run(() => setDueDateOf(pages, databaseId, to));
 }
 
 function changeProperty(

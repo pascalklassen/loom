@@ -697,3 +697,60 @@ test("a View in a Page is set up from two windows, and each takes back its own",
   await expect(here.text.getByRole("link", { name: "Mend the fence" })).toBeVisible();
   await expect(here.text.getByRole("button", { name: /^Sort/ })).toContainText("1");
 });
+
+test("what is due shows on Home and in All tasks until it is done", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await startChat(
+    window,
+    "Garden",
+    `loom create ${JSON.stringify({
+      pages: [
+        {
+          title: "Jobs",
+          database: {
+            properties: [
+              { name: "State", type: "status" },
+              { name: "Until", type: "date" },
+            ],
+          },
+        },
+      ],
+    })}`,
+  );
+  await treeRow(nav, "Jobs").click();
+  const main = window.getByRole("main");
+  for (const title of ["Mend the fence", "Lay the path"]) {
+    await main.getByRole("button", { name: "New row" }).click();
+    await window.keyboard.type(title);
+    await window.keyboard.press("Enter");
+    await expect(main.getByRole("link", { name: title })).toBeFocused();
+  }
+  await main.getByRole("button", { name: "Until of Mend the fence" }).click();
+  await window.keyboard.type("yesterday");
+  await window.keyboard.press("Enter");
+
+  // Nothing is due before the person says which Date it is that says so.
+  await nav.getByRole("link", { name: "All tasks" }).click();
+  const group = (name: string) => main.getByRole("list", { name }).getByRole("link");
+  await expect(group("No date")).toHaveText(["Lay the path", "Mend the fence"]);
+  await window.goBack();
+  await main.getByRole("button", { name: "Until", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Due date" }).click();
+  await expect(main.getByRole("button", { name: "Due date Until" })).toBeVisible();
+  await nav.getByRole("link", { name: "Home" }).click();
+  await expect(group("Today")).toHaveText(["Mend the fence"]);
+  await main.getByRole("link", { name: "All tasks" }).click();
+  await expect(group("Overdue")).toHaveText(["Mend the fence"]);
+  await expect(group("No date")).toHaveText(["Lay the path"]);
+
+  await main.getByRole("button", { name: "State of Mend the fence" }).click();
+  await window.getByRole("option", { name: "Done" }).click();
+  await expect(main.getByRole("button", { name: "State of Mend the fence" })).toHaveText("Done");
+  await expect(group("Overdue")).toHaveText(["Mend the fence"]);
+  await window.reload();
+  await expect(group("No date")).toHaveText(["Lay the path"]);
+  await expect(group("Overdue")).toHaveCount(0);
+});

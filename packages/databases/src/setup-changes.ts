@@ -49,7 +49,17 @@ export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[
       return was ? viewChanges(was, now) : there("view", now.id, null, now);
     }),
     ...from.views.flatMap((was) => (hasViews.has(was.id) ? [] : there("view", was.id, was, null))),
+    ...dueDateChange(from, to),
   ];
+}
+
+/** The mark goes along with its Date without a word. Whose it is, a setup doesn't know. */
+function dueDateChange(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
+  const [before, now] = [from.dueDate ?? null, to.dueDate ?? null];
+  const isThere = to.properties.some(({ id }) => id === (now ?? before));
+  return now === before || !isThere
+    ? []
+    : [setting({ of: "database", field: "dueDate", to: now, before })];
 }
 
 const there = (of: "property" | "view", id: string, before: unknown, to: unknown): SetupEdit[] => [
@@ -104,8 +114,12 @@ const viewChanges = (was: View, now: View): SetupEdit[] =>
 
 /** A setup after one change; null while the Page is no Database. */
 export function withSetupEdit(setup: DatabaseSetup | null, edit: SetupEdit): DatabaseSetup | null {
-  if (edit.of === "database") return edit.to;
+  if (edit.of === "database" && edit.field === "there") return edit.to;
   if (!setup) return null;
+  if (edit.of === "database") {
+    const { dueDate: _was, ...others } = setup;
+    return edit.to === null ? others : { ...others, dueDate: edit.to };
+  }
   if (edit.of === "view") return { ...setup, views: changed(setup.views, edit) };
   if (edit.of === "property") return { ...setup, properties: changed(setup.properties, edit) };
   const properties = setup.properties.map((property) => {

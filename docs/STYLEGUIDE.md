@@ -232,8 +232,8 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
-- The sidebar holds, from the top: "Loom" and New, Search, Home, the Inbox with
-  its count, Favourites, Projects, and the Trash and Settings at the bottom.
+- The sidebar holds, from the top: "Loom" and New, Search, Home, All tasks, the
+  Inbox with its count, Favourites, Projects, and the Trash and Settings at the bottom.
   Favourites and Projects scroll; a hairline over the Trash says that more is
   below. Favourites
   isn't there while nothing is one.
@@ -611,7 +611,9 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - "Properties" lists all of them, those the View shows first, each with arrows and a
   switch. A press goes on to one's setup in the same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
-  width, "Hide in this View" and, last, "Delete". Its right edge drags it wider. Without a width a column
+  width, "Hide in this View", for a Date "Due date" once rows are Tasks, and, last,
+  "Delete". The marked one has a sign of its own (`DueSign`). The View's "…" has the
+  same, as a list has no columns. Its right edge drags it wider. Without a width a column
   fits what is in it, and the titles take the room that is left.
 - A row that doesn't fit its View any more, or would be sorted elsewhere, stays while the
   person is at it, and goes once they press or focus something else on the page.
@@ -706,6 +708,22 @@ name, a link to it, in the place of the Views.
 - Where its Database was deleted a line on the soft fill says so by name and holds Restore.
 - An old Version has its rows of today with nothing to change, and says in words what it
   asks for. One that a change took away, and one in a chat, is its name and those words.
+
+## All tasks
+
+`apps/web/src/tasks`: the open Tasks of every Database, by when they are due.
+
+- Five groups, each a `PageSection` that is there while it holds something: Overdue,
+  Today, Next 7 days, Later, No date. There is nothing to filter, sort or arrange, and
+  the sidebar's row has no number.
+- A row (`TaskRows`) is the title, the Project, the day and the Status. All of it opens
+  the Task but the Status, which is changed there. On a phone the Project and the day
+  go under the title. Late isn't red: the group says it.
+- A Task that is done, by whomever, stays where it was, struck through, until the person
+  leaves the page. One whose place changes stays while the person is at it, as in a View.
+- Home has the first five open ones that are due or late under "Today", then "All tasks".
+  One that is done meanwhile keeps its place and doesn't count towards the five, so that
+  it never hides what is still late.
 
 ## Keyboard
 

@@ -16,6 +16,7 @@ import {
 } from "@loom/contract";
 import {
   broughtBack,
+  dueDateOf,
   freeName,
   freeViewName,
   kindAgain,
@@ -30,7 +31,13 @@ import {
 import { PageError } from "../pages/page-error.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { giveKind } from "./change-type.ts";
-import { changeSettings, changeViewOf, removePropertyOf, removeViewOf } from "./databases.ts";
+import {
+  changeSettings,
+  changeViewOf,
+  removePropertyOf,
+  removeViewOf,
+  setDueDateOf,
+} from "./databases.ts";
 import {
   givesIn,
   linkTrouble,
@@ -120,7 +127,19 @@ export function restoreSetup(
         pages.setUp(databaseId, { type: "setup", of: "property", id, field: "name", to }),
     },
   );
-  return { asks, left: [...left, ...restoreViews(db, pages, databaseId, then.views)] };
+  left.push(
+    ...restoreViews(db, pages, databaseId, then.views),
+    ...bringDueDate(pages, databaseId, then),
+  );
+  return { asks, left };
+}
+
+/** The Date that said when its Tasks are due, or none; a mark that didn't count then isn't brought back. */
+function bringDueDate(pages: TogetherPages, databaseId: string, then: DatabaseSetup): LeftAlone[] {
+  const due = dueDateOf(then)?.id ?? null;
+  if (due === (dueDateOf(pages.setup(databaseId))?.id ?? null)) return [];
+  const bring = () => setDueDateOf(pages, databaseId, due);
+  return leftAfter([{ bring, left: { what: "due-date" } }]);
 }
 
 /** Has a Property there again that is in the Trash, or was taken back. */

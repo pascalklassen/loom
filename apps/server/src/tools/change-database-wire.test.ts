@@ -712,6 +712,61 @@ test("Undo puts names back that were handed on from one Property to another", as
   await vi.waitFor(() => expect(window.names).toEqual(before));
 });
 
+test("Claude marks the Date that says when Tasks are due, reads which it is, and Undo", async () => {
+  const { chat, database, window, property, call } = await yard("Due");
+  const dates = [
+    { name: "Due", type: "date" as const },
+    { name: "Bought", type: "date" as const },
+  ];
+  const { turn, made } = await turnOf(chat, [...call({ add: dates, dueDate: "due" })]);
+  expect(made[0]!.change).toEqual({
+    type: "setup",
+    did: ["Added Due", "Added Bought", "Made Due the due date"],
+  });
+  await vi.waitFor(() => expect(window.setup!.dueDate).toBe(property("Due").id));
+  expect((await did(chat, "read", { page: database.id })).text).toContain(
+    "Due (Date; the due date), Bought (Date)",
+  );
+
+  const none = await did(chat, ...call({ dueDate: null }));
+  expect(none.pages![0]!.change).toMatchObject({ did: ["Due is no longer the due date"] });
+  expect((await did(chat, ...call({ dueDate: null }))).text).toContain("It was so already.");
+  expect(await refused(chat, ...call({ dueDate: "Wood" }))).toContain(
+    "Only a Date can be the due date, and this Property is a Choice",
+  );
+  expect(await refused(chat, ...call({ dueDate: "Until" }))).toContain("no such Property");
+
+  // The person marks one meanwhile, which Claude hasn't seen.
+  await loom.client.database.setDueDate({
+    databaseId: database.id,
+    propertyId: property("Bought").id,
+  });
+  expect(await refused(chat, ...call({ dueDate: "Due" }))).toContain("Read the Database again");
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toContainEqual({ what: "due-date" });
+  await vi.waitFor(() => expect(window.names).not.toContain("Due"));
+  // The one the person marked went with the turn that made it.
+  expect(window.setup!.dueDate).toBeUndefined();
+});
+
+test("Claude makes a Database that has a due date", async () => {
+  const { chat } = await yard("Yard");
+  const properties = [
+    { name: "State", type: "status" as const },
+    { name: "Until", type: "date" as const },
+  ];
+  const { pages: made } = await did(chat, "create", {
+    pages: [{ title: "Jobs", database: { properties, dueDate: "Until" } }],
+  });
+  const window = await DatabaseWindow.open(loom, made![0]!.id);
+  expect(window.setup!.dueDate).toBe(window.setup!.properties[1]!.id);
+  expect(
+    await refused(chat, "create", {
+      pages: [{ title: "Jobs", database: { properties, dueDate: "State" } }],
+    }),
+  ).toContain("Only a Date can be the due date");
+});
+
 /** What is in the Trash of these, by the names it is under. */
 async function trashedOf({ id }: { id: string }) {
   for await (const { type, data } of await loom.client.trash.list()) {

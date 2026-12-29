@@ -6,6 +6,7 @@ import type { NavigateOptions } from "@tanstack/react-router";
 import { hasRepository, type Project } from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
 import {
+  allTasksLink,
   codeLink,
   homeLink,
   inboxLink,
@@ -38,6 +39,14 @@ const none = () => [];
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   "/": () => [
     { id: "home", title: "Home", keywords: ["start", "recent", "waiting"], link: homeLink },
+  ],
+  "/tasks": () => [
+    {
+      id: "all-tasks",
+      title: "All tasks",
+      keywords: ["due", "overdue", "to do", "open", "status"],
+      link: allTasksLink,
+    },
   ],
   "/inbox": () => [
     {

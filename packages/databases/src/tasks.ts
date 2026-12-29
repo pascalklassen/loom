@@ -1,0 +1,66 @@
+// The Tasks of every Database that aren't done: when each is due, and in which order
+// they stand. What day it is, is the caller's to say.
+
+import type {
+  DatabaseSetup,
+  Day,
+  OpenTasks,
+  OpenTasksDelta,
+  Property,
+  StatusPart,
+} from "@loom/contract";
+import { addDays } from "./days.ts";
+
+/** The Date that says when a Database's Tasks are due: the marked one, while it is there and a Date. */
+export const dueDateOf = ({
+  properties,
+  dueDate,
+}: Pick<DatabaseSetup, "properties" | "dueDate">): Property | undefined =>
+  properties.find(({ id, type, deleted }) => id === dueDate && type === "date" && !deleted);
+
+/** The groups they stand in, in this order. */
+export const taskGroups = ["overdue", "today", "next-7-days", "later", "none"] as const;
+export type TaskGroup = (typeof taskGroups)[number];
+
+export const taskGroupNames: Record<TaskGroup, string> = {
+  overdue: "Overdue",
+  today: "Today",
+  "next-7-days": "Next 7 days",
+  later: "Later",
+  none: "No date",
+};
+
+export function taskGroupOf(due: Day | null, today: Day): TaskGroup {
+  if (due === null) return "none";
+  if (due < today) return "overdue";
+  if (due === today) return "today";
+  return due <= addDays(today, 7) ? "next-7-days" : "later";
+}
+
+interface InOrder {
+  due: Day | null;
+  /** What its status counts as. */
+  part: StatusPart;
+  /** Where its Database stands among the others, and where it stands in there. */
+  place: readonly [number, number];
+}
+
+/** By date, those without one last; then what is begun; then in the person's own order. */
+export const tasksInOrder = <Task extends InOrder>(tasks: readonly Task[]): Task[] =>
+  tasks.toSorted(
+    (a, b) =>
+      compared(a.due ?? "~", b.due ?? "~") ||
+      Number(b.part === "doing") - Number(a.part === "doing") ||
+      a.place[0] - b.place[0] ||
+      a.place[1] - b.place[1],
+  );
+const compared = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The list after one of its deltas. */
+export function withTasksChanged({ statuses, tasks }: OpenTasks, delta: OpenTasksDelta): OpenTasks {
+  const other = new Set([...delta.gone, ...delta.tasks.map(({ page }) => page)]);
+  return {
+    statuses: delta.statuses ?? statuses,
+    tasks: [...tasks.filter(({ page }) => !other.has(page)), ...delta.tasks],
+  };
+}

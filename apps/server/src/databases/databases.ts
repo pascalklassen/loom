@@ -230,6 +230,14 @@ export class Databases {
     });
   }
 
+  /** Has this Date say when the Tasks are due, or with null none. */
+  setDueDate({ databaseId, propertyId: to }: Asked<"setDueDate">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      setDueDateOf(pages, databaseId, to);
+      return { changes: pages.changes() };
+    });
+  }
+
   /** Adds a value to those a Property can have, or finds the one of that name, and gives it to a row. */
   addOption(
     { databaseId, propertyId, name, part, row }: Asked<"addOption">,
@@ -455,6 +463,12 @@ export function showIn(
   const shown = pages.setup(databaseId).views.find((each) => each.id === view)?.shown ?? [];
   const to = [...shown, id];
   pages.setUp(databaseId, { type: "setup", of: "view", id: view, field: "shown", to });
+}
+
+/** Marks one of its Dates as the due date, or with null none, where that isn't so already. */
+export function setDueDateOf(pages: TogetherPages, databaseId: string, to: string | null): void {
+  if ((pages.setup(databaseId).dueDate ?? null) === to) return;
+  pages.setUp(databaseId, { type: "setup", of: "database", id: databaseId, field: "dueDate", to });
 }
 
 /** The value of this name, which is added after the others when there is none. */

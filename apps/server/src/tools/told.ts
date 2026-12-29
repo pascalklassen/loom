@@ -58,6 +58,13 @@ export class Told {
             : undefined;
         return setupInWords(edit, { view, property: from, titleOf: this.#titleOf });
       }
+      if (edit.of === "database") {
+        const due = edit.field === "dueDate" ? (edit.to ?? edit.before) : null;
+        return setupInWords(edit, {
+          property: due ? this.property(due).name : undefined,
+          titleOf: this.#titleOf,
+        });
+      }
       const property = this.property(edit.of === "option" ? edit.in : edit.id);
       const words = setupInWords(edit, {
         property: property.name,

@@ -99,14 +99,22 @@ export function pagesToLink(
     .map(({ page }) => page);
 }
 
+/** Why a new Page can't go into this one now, or null. */
+export function whyNoNewPage(
+  workspaces: readonly Workspace[],
+  inside: Pick<Page, "workspaceId"> | undefined,
+): string | null {
+  const workspace = workspaces.find(({ id }) => id === inside?.workspaceId);
+  const closed = workspace !== undefined && workspaceStateFacts[workspace.state].ended;
+  return closed ? "Its Workspace is closed." : null;
+}
+
 export function linkChoices(
   { pages, workspaces }: { pages: readonly Page[]; workspaces: readonly Workspace[] },
   pageId: string,
   words: string,
 ): LinkChoice[] {
   const here = pages.find(({ id }) => id === pageId);
-  const workspace = workspaces.find(({ id }) => id === here?.workspaceId);
-  const closed = workspace !== undefined && workspaceStateFacts[workspace.state].ended;
   return [
     ...pagesToLink(pages, words, { projectId: here?.projectId, except: pageId }).map(
       (page) => ({ kind: "page", id: page.id, page }) as const,
@@ -115,7 +123,7 @@ export function linkChoices(
       kind: "new",
       id: "new",
       title: words.trim(),
-      withheld: closed ? "Its Workspace is closed." : null,
+      withheld: whyNoNewPage(workspaces, here),
     },
   ];
 }

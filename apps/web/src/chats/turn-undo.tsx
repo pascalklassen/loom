@@ -147,10 +147,11 @@ const parts: Record<Exclude<LeftAlone["what"], "text" | OfProperty["what"]>, str
   trash: "the whole Page, which is in the Trash",
 };
 
-const ofProperty: Record<OfProperty["what"], (name: string) => string> = {
+const ofProperty: Record<Exclude<OfProperty["what"], "option">, (name: string) => string> = {
   value: (name) => name,
   name: (name) => `the name of ${name}`,
   property: (name) => `the Property ${name}`,
+  limit: (name) => `what ${name} links to`,
 };
 
 const listed = new Intl.ListFormat("en-GB");
@@ -166,7 +167,9 @@ function leftInWords(left: readonly LeftAlone[]): string {
     ...left.flatMap((each) =>
       each.what === "text"
         ? []
-        : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
+        : each.what === "option"
+          ? [`${each.option} in ${each.property}`]
+          : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
     ),
   ];
   return listed.format(all);

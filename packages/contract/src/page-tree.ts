@@ -168,7 +168,7 @@ function indexIn(like: readonly Page[], to: MoveTarget): number {
 }
 
 /** A number between two that may be missing; undefined when none is left. */
-function between(before: number | undefined, after: number | undefined): number | undefined {
+export function between(before: number | undefined, after: number | undefined): number | undefined {
   if (before === undefined) return after === undefined ? 0 : after - 1;
   if (after === undefined) return before + 1;
   const middle = (before + after) / 2;

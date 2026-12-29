@@ -1,7 +1,7 @@
 // The window stays on the server's origin. Pure, so the rules are testable
 // without Electron.
 
-import { webAddress } from "@loom/pages/web-address";
+import { webAddress } from "@loom/contract";
 
 /** Whether the window may navigate to `url`: only within `origin`. */
 export function mayNavigate(url: string, origin: string): boolean {

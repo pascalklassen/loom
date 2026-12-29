@@ -19,7 +19,7 @@ export function DateValue({ property, value, today, label, spot, empty, keep }: 
     <>
       <ValueButton
         label={label}
-        words={valueInWords(property, value, today)}
+        words={valueInWords(property, value, { today })}
         spot={spot}
         empty={empty}
         aria-haspopup="dialog"

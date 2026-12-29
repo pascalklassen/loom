@@ -2,18 +2,35 @@
 // rows hold. Only `Pages` writes here, in the transaction that keeps the change
 // itself, its history and Search's index (src/pages/pages.ts).
 
-import type {
-  DatabaseSetup,
-  Property,
-  RowValues,
-  SetupEdit,
-  StoredValue,
-  ValuesOfRow,
-  View,
+import {
+  maxOptions,
+  pageTitle,
+  type DatabaseSetup,
+  type Option,
+  type Property,
+  type RowValues,
+  type SetupEdit,
+  type StoredValue,
+  type ValuesOfRow,
+  type View,
 } from "@loom/contract";
-import { freeName, nameTrouble, propertiesOf, valueInWords, valueToEdit } from "@loom/databases";
+import {
+  freeName,
+  freeOptionName,
+  hasOptions,
+  isLastOfPart,
+  limitTrouble,
+  listIn,
+  nameTrouble,
+  optionTrouble,
+  propertiesOf,
+  typeTrouble,
+  valueInWords,
+  valueToEdit,
+} from "@loom/databases";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
+import { pageInTrash } from "../trash/trash-table.ts";
 
 type Reader = Pick<WriteTransaction, "all" | "get">;
 
@@ -124,33 +141,85 @@ export function valueOf(db: Reader, pageId: string, propertyId: string): StoredV
   return row ? (JSON.parse(row.value) as StoredValue) : null;
 }
 
-/** The Pages that hold something for a Property. */
-export function pagesWithValue(db: Reader, propertyId: string): string[] {
+/** The Pages that hold something for a Property, or this one of its options. */
+export function pagesWithValue(db: Reader, propertyId: string, optionId = ""): string[] {
   return db
     .all<{ page_id: string }>(
-      "SELECT page_id FROM property_values WHERE property_id = ?",
+      "SELECT page_id FROM property_values WHERE property_id = ? AND instr(value, ?) > 0",
       propertyId,
+      optionId,
     )
     .map(({ page_id }) => page_id);
 }
 
+/** What each row of a Database holds for one of its Properties, but for those in the Trash. */
+export function rowsHolding(
+  db: Reader,
+  databaseId: string,
+  propertyId: string,
+): { page: string; value: StoredValue | null }[] {
+  return db
+    .all<{ page: string; value: string | null }>(
+      `SELECT pages.id AS page, value FROM pages
+       LEFT JOIN property_values ON page_id = pages.id AND property_id = ?
+       WHERE pages.parent_id = ? AND NOT ${pageInTrash} ORDER BY pages.position`,
+      propertyId,
+      databaseId,
+    )
+    .map(({ page, value }) => ({
+      page,
+      value: value === null ? null : (JSON.parse(value) as StoredValue),
+    }));
+}
+
+/** The Pages a row links to by its Properties, each once. */
+export function pagesHeld(db: Reader, pageId: string): string[] {
+  const lists = db.all<{ value: string }>(
+    `SELECT value FROM ${held} WHERE property_values.page_id = ? AND type = 'pages'`,
+    pageId,
+  );
+  return [...new Set(lists.flatMap(({ value }) => listIn(JSON.parse(value) as StoredValue)))];
+}
+
+/** Whether Pages can be linked to by a Property: they are there, and in the Database it is limited to. */
+export function linkTrouble(
+  db: Reader,
+  { linksTo }: Pick<Property, "linksTo">,
+  pageIds: readonly string[],
+): PageError | null {
+  for (const id of pageIds) {
+    const page = db.get<{ parent_id: string | null }>(
+      `SELECT parent_id FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
+      id,
+    );
+    if (!page) return new PageError("not-found", "One of these Pages isn't there any more.");
+    if (linksTo !== undefined && page.parent_id !== linksTo) {
+      return new PageError("invalid", "This Property links only to the rows of one Database.");
+    }
+  }
+  return null;
+}
+
 /**
  * What a row holds as Search finds it, a line for each value: as it is shown,
- * days whole. A tick isn't found. `typed` adds what the person may type for it
+ * days whole. A tick isn't found, and a link by its Page's title, which is looked
+ * up as Search runs (`SearchIndex.#linkingBy`). `typed` adds what the person may type for it
  * instead: "1200" for "1,200".
  */
 export function valuesToFind(db: Reader, pageId: string, { typed }: { typed: boolean }): string[] {
   return db
-    .all<{ value: string; type: Property["type"] }>(
-      `SELECT value, type FROM ${held} WHERE property_values.page_id = ?
+    .all<{ value: string; type: Property["type"]; setup: string }>(
+      `SELECT value, type, properties.setup FROM ${held} WHERE property_values.page_id = ?
        ORDER BY properties.position, properties.id`,
       pageId,
     )
-    .flatMap(({ value: json, type }) => {
+    .flatMap(({ value: json, type, setup }) => {
       const value = JSON.parse(json) as StoredValue;
-      if (type === "checkbox") return [];
-      const shown = valueInWords({ type }, value);
-      const plain = valueToEdit({ type }, value);
+      if (type === "checkbox" || type === "pages") return [];
+      const property = { ...(JSON.parse(setup) as Pick<Property, "options">), type };
+      const shown = valueInWords(property, value);
+      const plain = valueToEdit(property, value);
+      if (shown === "") return [];
       return typed && plain !== shown ? [shown, plain] : [shown];
     });
 }
@@ -197,18 +266,132 @@ export function changeSetup(tx: WriteTransaction, pageId: string, change: SetupC
     tx.run("UPDATE views SET setup = ? WHERE id = ?", JSON.stringify(kept), change.id);
     return { ...change, before: shown };
   }
+  if (change.of === "option") return changeOption(tx, setup, change);
   const before = setup.properties.find(({ id }) => id === change.id) ?? null;
   if (change.field === "there") {
     const to = change.to && { ...change.to, name: freeName(change.to.name, setup.properties) };
-    if (to) putProperty(tx, pageId, to);
-    else tx.run("UPDATE properties SET taken_back = 1 WHERE id = ?", change.id);
+    if (to) {
+      const trouble = typeTrouble(to.type, setup.properties);
+      if (trouble !== null) throw new PageError("conflict", oneStatus);
+      putProperty(tx, pageId, to);
+    } else tx.run("UPDATE properties SET taken_back = 1 WHERE id = ?", change.id);
     return { ...change, to, before };
   }
   if (!before) throw noSuchProperty();
-  const trouble = nameTrouble(change.to, setup.properties, change.id);
+  if (change.field === "name") {
+    const trouble = nameTrouble(change.to, setup.properties, change.id);
+    if (trouble !== null) throw new PageError("conflict", trouble);
+    tx.run("UPDATE properties SET name = ? WHERE id = ?", change.to, change.id);
+    return { ...change, before: before.name };
+  }
+  if (before.type !== "pages") {
+    throw new PageError("invalid", "Only a Property for Pages can be limited.");
+  }
+  if (change.field === "linksTo") {
+    const linksTo = change.to ?? undefined;
+    if (linksTo) refuseLimit(tx, pageId, before, { linksTo });
+    writeSetup(tx, { ...before, linksTo });
+    return { ...change, before: before.linksTo ?? null };
+  }
+  if (change.to) refuseLimit(tx, pageId, before, { single: true });
+  writeSetup(tx, { ...before, single: change.to || undefined });
+  return { ...change, before: before.single ?? false };
+}
+
+const oneStatus = "A Database has only one Status, and this one has it already.";
+
+/** Throws when a link that is there doesn't fit a limit. */
+function refuseLimit(
+  tx: Reader,
+  databaseId: string,
+  property: Property,
+  limit: Pick<Property, "linksTo" | "single">,
+): void {
+  const to = limit.linksTo;
+  const home =
+    to &&
+    tx.get<{ title: string }>(
+      `SELECT title FROM pages WHERE id = ? AND ${pageIsDatabase} AND NOT ${pageInTrash}`,
+      to,
+    );
+  if (to && !home) throw new PageError("not-found", "There's no such Database to link to.");
+  const lists = rowsHolding(tx, databaseId, property.id).map(({ value }) => listIn(value));
+  const title = home ? pageTitle(home) : "";
+  const trouble = limitTrouble(limit, lists, { title, homeOf: homeIn(tx) });
   if (trouble !== null) throw new PageError("conflict", trouble);
-  tx.run("UPDATE properties SET name = ? WHERE id = ?", change.to, change.id);
-  return { ...change, before: before.name };
+}
+
+/** Throws when a value that comes back has a link that its Property is limited against by now. */
+export function refuseLinks(db: Reader, propertyId: string, value: StoredValue | null): void {
+  const property = propertyOf(db, propertyId)?.property;
+  if (property?.type !== "pages") return;
+  const trouble = limitTrouble(property, [listIn(value)], { title: "", homeOf: homeIn(db) });
+  if (trouble !== null) throw new PageError("conflict", "This Property is limited to other Pages.");
+}
+
+/** What a Page is directly in; undefined for one that isn't there. */
+const homeIn = (db: Reader) => (pageId: string) =>
+  db.get<{ home: string | null }>(
+    `SELECT parent_id AS home FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
+    pageId,
+  )?.home;
+
+/** The same for one of the values a Choice, Tags or a Status has. */
+function changeOption(
+  tx: WriteTransaction,
+  setup: DatabaseSetup,
+  change: Extract<SetupChange, { of: "option" }>,
+): SetupEdit {
+  const property = setup.properties.find(({ id }) => id === change.in);
+  if (!property || !hasOptions(property.type)) throw noSuchProperty();
+  const { options = [] } = property;
+  const known = options.find(({ id }) => id === change.id);
+  const before = known && !known.deleted ? known : null;
+  const put = (option: Option) =>
+    writeSetup(tx, {
+      ...property,
+      options: known
+        ? options.map((each) => (each.id === option.id ? option : each))
+        : [...options, option],
+    });
+  if (change.field === "there" && change.to) {
+    if ((property.type === "status") !== (change.to.part !== undefined)) {
+      throw new PageError("invalid", "A status needs a part, and no other value has one.");
+    }
+    if (!known && options.length >= maxOptions) {
+      throw new PageError("conflict", `A Property has at most ${maxOptions} values.`);
+    }
+    const to = { ...change.to, name: freeOptionName(change.to.name, property), deleted: false };
+    put(to);
+    return { ...change, to, before };
+  }
+  if (!before) throw noSuchOption();
+  const leaves =
+    (change.field === "there" && !change.to) ||
+    (change.field === "part" && change.to !== before.part);
+  if (leaves && isLastOfPart(property, before)) {
+    throw new PageError("conflict", "Each part of a Status keeps at least one.");
+  }
+  switch (change.field) {
+    case "there":
+      put({ ...before, deleted: true });
+      return { ...change, before };
+    case "name": {
+      const trouble = change.to.trim()
+        ? optionTrouble(change.to, property, before.id)
+        : "It needs a name.";
+      if (trouble !== null) throw new PageError("conflict", trouble);
+      put({ ...before, name: change.to });
+      return { ...change, before: before.name };
+    }
+    case "part":
+      if (before.part === undefined) throw new PageError("invalid", "Only a status has a part.");
+      put({ ...before, part: change.to });
+      return { ...change, before: before.part };
+    case "position":
+      put({ ...before, position: change.to });
+      return { ...change, before: before.position };
+  }
 }
 
 /** Makes a Page a Database that is set up like this. */
@@ -227,8 +410,15 @@ export function putSetup(tx: WriteTransaction, pageId: string, setup: DatabaseSe
   }
 }
 
+/** What of a Property is JSON. */
+const restOf = ({ id: _id, position: _p, name: _n, type: _t, deleted: _d, ...rest }: Property) =>
+  JSON.stringify(rest);
+
+const writeSetup = (tx: WriteTransaction, property: Property): void =>
+  void tx.run("UPDATE properties SET setup = ? WHERE id = ?", restOf(property), property.id);
+
 function putProperty(tx: WriteTransaction, databaseId: string, property: Property): void {
-  const { id, position, name, type, deleted: _, ...rest } = property;
+  const { id, position, name, type } = property;
   tx.run(
     `INSERT INTO properties (id, database_id, position, name, type, setup) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET taken_back = 0, name = excluded.name`,
@@ -237,7 +427,7 @@ function putProperty(tx: WriteTransaction, databaseId: string, property: Propert
     position,
     name,
     type,
-    JSON.stringify(rest),
+    restOf(property),
   );
 }
 
@@ -264,3 +454,5 @@ export function putValue(
 const notADatabase = () => new PageError("not-found", "This Page is no Database.");
 export const noSuchProperty = () =>
   new PageError("not-found", "There's no such Property in this Database any more.");
+export const noSuchOption = () =>
+  new PageError("not-found", "This Property has no such value any more.");

@@ -307,3 +307,12 @@
 .monaco-diff-editor:not(.side-by-side) .editor.original .margin-view-zones .gutter-delete {
   background-color: var(--added-line);
 }
+
+/*
+ * Toasts (components/sonner.tsx) come at the bottom, which a sheet has on a phone
+ * (components/panel.tsx): over one they come at the top, and hide nothing of it.
+ */
+body:has([data-sheet]) [data-sonner-toaster] {
+  top: calc(var(--front-toast-height) + 1rem);
+  bottom: auto;
+}

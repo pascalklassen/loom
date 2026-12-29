@@ -4,7 +4,13 @@
 // What a tool does is the server's (apps/server/src/tools).
 
 import { z } from "zod";
-import { maxPropertyName, maxTextValue, propertyType } from "./database-setup.ts";
+import {
+  maxOptionName,
+  maxPropertyName,
+  maxTextValue,
+  propertyType,
+  statusPart,
+} from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 
 /** Loom's MCP server, as an agent knows it. */
@@ -33,10 +39,42 @@ const insideOf = z
 
 const propertyName = z.string().max(maxPropertyName);
 /** A value as an agent gives it, read by its Property's type. */
-const givenValue = z.union([z.string().max(maxTextValue), z.number(), z.boolean()]);
+const givenValue = z.union([
+  z.string().max(maxTextValue),
+  z.number(),
+  z.boolean(),
+  z.array(z.string().max(500)).max(100),
+]);
 const howValues =
-  "A Date is a day such as 2026-12-28, a Checkbox true or false, a Number a number; null for empty.";
+  "A Date is a day such as 2026-12-28, a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; null for empty.";
 const values = z.record(propertyName, givenValue.nullable());
+
+const optionName = z.string().max(maxOptionName);
+const optionNames = z.array(optionName).max(200);
+const onlyFrom = pageAddress("For Pages: links lead only to the rows of this Database");
+const single = z.boolean().describe("For Pages: a row links to one Page at most.");
+const newProperty = z.object({
+  name: propertyName,
+  type: propertyType.describe(
+    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages.",
+  ),
+  choices: optionNames
+    .optional()
+    .describe(
+      "For a Choice or Tags: the values a row can have, in order. More can be added later.",
+    ),
+  statuses: z
+    .object({ todo: optionNames, doing: optionNames, done: optionNames })
+    .partial()
+    .optional()
+    .describe(
+      "For a Status: its values, by what they count as: to do, in progress or done. A part left out has one, “To do”, “In progress” or “Done”.",
+    ),
+  linksTo: onlyFrom.optional(),
+  single: single.optional(),
+});
+/** What an agent says of a Property it makes. */
+export type GivenProperty = z.infer<typeof newProperty>;
 
 export const loomToolInputs = {
   find: z.object({
@@ -77,7 +115,7 @@ export const loomToolInputs = {
           database: z
             .object({
               properties: z
-                .array(z.object({ name: propertyName, type: propertyType }))
+                .array(newProperty)
                 .max(50)
                 .describe("Its Properties, in order. A row's title is there anyway."),
             })
@@ -144,6 +182,55 @@ export const loomToolInputs = {
   delete: z.object({
     pages: z.array(pageAddress("A Page to delete")).min(1).max(pagesAtOnce),
   }),
+  change_database: z.object({
+    database: pageAddress("The Database to change"),
+    add: z
+      .array(newProperty)
+      .max(50)
+      .optional()
+      .describe(
+        "New Properties, after the others. They are empty in every row; a Status starts with its first value under to do.",
+      ),
+    change: z
+      .array(
+        z.object({
+          property: propertyName.describe("The Property to change, by its name now."),
+          name: propertyName.optional().describe("Its new name."),
+          linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
+          single: single.optional(),
+          choices: z
+            .array(
+              z.object({
+                choice: optionName
+                  .optional()
+                  .describe("The value to change, by its name now. Leave it out for a new one."),
+                name: optionName.optional().describe("Its new name, or what a new one is called."),
+                part: statusPart
+                  .optional()
+                  .describe("Of a Status: whether it counts as to do, in progress or done."),
+                before: optionName
+                  .nullable()
+                  .optional()
+                  .describe("Put it right before this one; null for last."),
+                delete: z
+                  .literal(true)
+                  .optional()
+                  .describe(
+                    "Takes it off every row. Tasks with this status get the first one left in its part, which keeps at least one.",
+                  ),
+              }),
+            )
+            .max(200)
+            .optional()
+            .describe(
+              "What to do to the values of a Choice, Tags or a Status, one after the other.",
+            ),
+        }),
+      )
+      .max(50)
+      .optional()
+      .describe("What to change in Properties that are there."),
+  }),
 };
 
 export type LoomToolName = keyof typeof loomToolInputs;
@@ -196,6 +283,8 @@ export const toolPageChange = z.discriminatedUnion("type", [
     passages: z.array(z.object({ before: z.array(blocks), after: z.array(blocks) })),
     format: z.int().positive(),
   }),
+  /** A Database's Properties and their values, a line in words for each thing done. */
+  z.object({ type: z.literal("setup"), did: z.array(z.string()) }),
   z.object({ type: z.literal("moved"), ...changed(z.string()).shape }),
   /** With everything inside it: `along` Pages. */
   z.object({ type: z.literal("deleted"), along: z.int().nonnegative() }),

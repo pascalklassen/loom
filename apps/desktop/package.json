@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@loom/contract": "workspace:*",
-    "@loom/pages": "workspace:*",
     "@loom/server": "workspace:*",
     "electron-updater": "^6.8.11"
   },

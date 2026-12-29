@@ -17,6 +17,10 @@ const inputVariants = cva(
         // The first Project's name (apps/web/src/projects/new-project-form.tsx),
         // the one thing an empty Loom asks.
         large: "h-11 px-3.5 md:text-base",
+        // One of a list of names, changed where it stands: the values of a Choice or a
+        // Status in its panel (apps/web/src/databases/property-options.tsx). Its edge
+        // shows once a pointer or the caret is on it.
+        listed: "border-transparent px-2 hover:border-input",
         // A row's value or title, typed where it stands in a table, a list or on the
         // row's page (apps/web/src/databases): it lies on the row it covers.
         inPlace: "h-7.5 bg-popover px-2 shadow-float",

@@ -6,8 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./markdown": "./src/markdown.ts",
-    "./passages": "./src/passages.ts",
-    "./web-address": "./src/web-address.ts"
+    "./passages": "./src/passages.ts"
   },
   "dependencies": {
     "@loom/contract": "workspace:*",

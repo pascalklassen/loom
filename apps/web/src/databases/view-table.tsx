@@ -172,6 +172,7 @@ export function ViewTable({
                         property={property}
                         value={values[property.id]}
                         today={today}
+                        setUp={(at) => panels.open(property, at)}
                       />
                     </td>
                   ))}

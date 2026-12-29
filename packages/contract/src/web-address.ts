@@ -1,6 +1,6 @@
-// Which addresses a link in a Page may lead to, and which are a Page's own.
+// Which addresses a link in a Page or a row may lead to, and which are a Page's own.
 
-import { pageId } from "@loom/contract";
+import { pageId } from "./page.ts";
 
 /**
  * What a click may open: a website, a mail or a call. Never a script, a file or a place

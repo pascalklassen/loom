@@ -29,6 +29,8 @@ export function useStayingRow(
   placed: (id: string, before: string | null) => void;
   /** The person moved this one, in a sorted View too, and is at it now. */
   stay: (id: string, to?: BesidePage) => void;
+  /** What was done to it was refused, so it goes back to its place. */
+  letGo: (id: string) => void;
   /** The row they are at. */
   staying: string | undefined;
 } {
@@ -71,6 +73,7 @@ export function useStayingRow(
       const at = to && others.indexOf(to.beside) + (to.edge === "after" ? 1 : 0);
       setStaying({ viewId, id, among: at === undefined ? ids : others.toSpliced(at, 0, id) });
     },
+    letGo: (id) => setStaying((now) => (now?.id === id ? null : now)),
     staying: staying?.id,
   };
 }

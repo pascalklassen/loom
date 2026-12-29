@@ -84,84 +84,85 @@ export function ViewBoard({
         const over = moves.isOver(id) ? "bg-chosen" : "bg-sidebar";
         if (column.isFolded) {
           return (
-            <button
-              key={id}
-              type="button"
-              {...columnMark(id)}
-              {...moves.target(column)}
-              aria-expanded={false}
-              title={`Unfold ${name}`}
-              onClick={() => fold(id, false)}
-              // Its text runs down, and so "px" is over and under it.
-              className={cn(
-                "flex min-h-36 w-9 shrink-0 items-center gap-2 rounded-xl px-3 font-medium text-muted-foreground outline-none [writing-mode:vertical-rl] hover:text-strong focus-visible:ring-2 focus-visible:ring-ring touch:w-11",
-                over,
-              )}
-            >
-              <span className="max-h-64 truncate">{name}</span>
-              <Count of={rows} />
-            </button>
+            <div key={id} {...moves.target(column)} className="shrink-0 self-stretch">
+              <button
+                type="button"
+                {...columnMark(id)}
+                aria-expanded={false}
+                title={`Unfold ${name}`}
+                onClick={() => fold(id, false)}
+                // Its text runs down, and so "px" is over and under it.
+                className={cn(
+                  "flex min-h-36 w-9 items-center gap-2 rounded-xl px-3 font-medium text-muted-foreground outline-none [writing-mode:vertical-rl] hover:text-strong focus-visible:ring-2 focus-visible:ring-ring touch:w-11",
+                  over,
+                )}
+              >
+                <span className="max-h-64 truncate">{name}</span>
+                <Count of={rows} />
+              </button>
+            </div>
           );
         }
         const newCard = isNewIn(naming, column);
         return (
-          <section
+          // It takes a card down to where the longest column ends.
+          <div
             key={id}
-            aria-label={name}
             {...moves.target(column)}
-            className={cn("group/column max-w-80 min-w-52 flex-1 rounded-xl p-2", over)}
+            className="max-w-80 min-w-52 flex-1 self-stretch touch:min-w-72"
           >
-            <div className="flex min-h-7 items-center gap-1.5 pl-1">
-              {option ? (
-                <OptionTag option={option} />
-              ) : (
-                <span className="truncate px-1 text-xs font-medium">{name}</span>
-              )}
-              <Count of={rows} />
-              <span className="ml-auto flex opacity-0 group-focus-within/column:opacity-100 group-hover/column:opacity-100 touch:opacity-100">
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  {...columnMark(id)}
-                  aria-expanded
-                  aria-label={`Fold ${name}`}
-                  title={`Fold ${name}`}
-                  onClick={() => fold(id, true)}
-                >
-                  <FoldHorizontal />
-                </Button>
-                {startIn && (
+            <section aria-label={name} className={cn("group/column rounded-xl p-2", over)}>
+              <div className="flex min-h-7 items-center gap-1.5 pl-1">
+                {option ? (
+                  <OptionTag option={option} />
+                ) : (
+                  <span className="truncate px-1 text-xs font-medium">{name}</span>
+                )}
+                <Count of={rows} />
+                <span className="ml-auto flex opacity-0 group-focus-within/column:opacity-100 group-hover/column:opacity-100 touch:opacity-100">
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`New in ${name}`}
-                    title={`New in ${name}`}
-                    onClick={(event) => startIn(id, event.currentTarget)}
+                    {...columnMark(id)}
+                    aria-label={`Fold ${name}`}
+                    title={`Fold ${name}`}
+                    onClick={() => fold(id, true)}
                   >
-                    <Plus />
+                    <FoldHorizontal />
                   </Button>
+                  {startIn && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`New in ${name}`}
+                      title={`New in ${name}`}
+                      onClick={(event) => startIn(id, event.currentTarget)}
+                    >
+                      <Plus />
+                    </Button>
+                  )}
+                </span>
+              </div>
+              <ul aria-label={name} className="mt-1 flex min-h-10 flex-col">
+                {newCard && (
+                  <li className="py-1">
+                    <div className="flex min-h-11 items-center rounded-lg bg-popover px-1 shadow-card">
+                      <NewRowTitle naming={newCard} />
+                    </div>
+                  </li>
                 )}
-              </span>
-            </div>
-            <ul aria-label={name} className="mt-1 flex min-h-10 flex-col">
-              {newCard && (
-                <li className="py-1">
-                  <div className="flex min-h-11 items-center rounded-lg bg-popover px-1 shadow-card">
-                    <NewRowTitle naming={newCard} />
-                  </div>
-                </li>
-              )}
-              {shown.map((row) => (
-                <Card key={row.id} row={row} facts={factsOf(row.id)} moves={moves} />
-              ))}
-            </ul>
-            <ShowMore
-              of={cardsOf(view.id, id)}
-              hidden={hidden}
-              atOnce={cardsAtOnce}
-              label={`in ${name}`}
-            />
-          </section>
+                {shown.map((row) => (
+                  <Card key={row.id} row={row} facts={factsOf(row.id)} moves={moves} />
+                ))}
+              </ul>
+              <ShowMore
+                of={cardsOf(view.id, id)}
+                hidden={hidden}
+                atOnce={cardsAtOnce}
+                label={`in ${name}`}
+              />
+            </section>
+          </div>
         );
       })}
     </div>

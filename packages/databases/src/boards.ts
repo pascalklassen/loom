@@ -49,7 +49,11 @@ export interface BoardColumn<Row> {
   rows: Row[];
 }
 
-/** A column for each value, in the person's order, after one for the rows without any where there are some. */
+/**
+ * A column for each value, in the person's order, after one for the rows without any where
+ * there are some. A Task without a status is one whose values aren't known yet, as it was
+ * just made elsewhere: it stands where it starts.
+ */
 export function columnsOf<Row extends { id: string }>(
   rows: readonly Row[],
   {
@@ -70,7 +74,10 @@ export function columnsOf<Row extends { id: string }>(
     rows: [],
   }));
   const byId = new Map(columns.map((column) => [column.id, column]));
-  for (const row of rows) (byId.get(String(valuesOf(row.id)[by.id])) ?? none).rows.push(row);
+  for (const row of rows) {
+    const value = settled(by, valuesOf(row.id)[by.id] ?? null);
+    (byId.get(String(value)) ?? none).rows.push(row);
+  }
   return none.rows.length > 0 || withNone ? [none, ...columns] : columns;
 }
 

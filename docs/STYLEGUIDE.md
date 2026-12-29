@@ -306,9 +306,10 @@ message box, in `text-chat` (15 px at 1.6).
   One that is gone says so, as in a Page.
 - On the message box each is a chip, with how far it is once that takes over a
   second. A message sent too early says "Sends once Loom has survey.pdf." and then
-  goes by itself, unless the person writes on.
+  goes by itself, unless the person writes on. One that Loom or this device refuses has
+  a line under the chips, as in a Page: "survey.pdf: Not sent", with "Try again".
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
-  icon before it and opens it in Loom.
+  icon before it and opens it in Loom; one to a website opens beside Loom.
 - A chat across all Projects says "All Projects" where others name their Project, and
   the sidebar marks Home for it. A link in it that leads out of Loom shows its
   whole address and asks before it opens (`chats/all-projects.tsx`).
@@ -460,7 +461,8 @@ no Save button and nothing that says "saved".
   browser, anything else is saved.
 - Both stand in the text as soon as they are added. A line shows how far one is
   sent once that takes over a second, and what waits for a connection says "Not
-  sent yet". One that is gone names itself: "kitchen.jpg is missing. No backup
+  sent yet". What Loom or this device refuses has a line under it, "Not sent", with
+  "Try again". One that is gone names itself: "kitchen.jpg is missing. No backup
   has it."
 - When marked, they get a line in ink around them instead of the fill. "…" in
   their corner opens their menu under touch and from the keyboard.
@@ -498,8 +500,9 @@ no Save button and nothing that says "saved".
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload, below
   what wasn't sent, with its Copy.
-- The page of one that was deleted for good has its old name as long as this device
-  holds words that didn't get into it.
+- The page of one that isn't there any more has its old name as long as this device
+  holds what didn't get into it: words to copy, and by name what has none ("The picture
+  beans.jpg"). It says whether the Page was deleted, or Loom went back to a backup since.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
   Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
   the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
@@ -528,19 +531,21 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped.
-- A board has a column for each value of a Status or a Choice, 13 to 20rem wide, on the
+- A board has a column for each value of a Status or a Choice, 13 to 20rem wide (from
+  18rem on a touch screen, so that its name has room beside the two buttons), on the
   sidebar's tone, with its cards lifted off it. Its head is the value's tag, the count, and
   under the pointer Fold and "+". Rows without a value stand in "No Size", first, only
   while there are any. A card is a title and the values the View shows, in words; all of it
   opens the row. Ten show, then "Show 10 more" in that column.
 - A folded column is its name and count on end. It takes cards all the same, and stays
   folded in the View, on every device.
-- A dragged card fills the column that would take it, and a line shows its place among the
-  cards there; in a sorted View there is no line, as its place follows. `Alt` and an arrow
+- A dragged card fills the column that would take it, which it does down to where the
+  longest one ends, and a line shows its place among the cards there; in a sorted View there is no line, as its place follows. `Alt` and an arrow
   does the same, up, down and to the next column, and so does the card's "…". One that
   goes where it isn't seen gives the focus to that column.
 - Under 560 px a board shows one column as a list, and the others are pills with their
-  counts over it. A press on a card's status moves it.
+  counts over it, with a line around the one that would take a dragged card. A press on a
+  card's status moves it.
 - A board without columns says why, and offers each Property that could make some, or
   "Add a Status" and "Add a Choice". It never picks another one by itself.
 - "Properties" lists all of them, those the View shows first, each with arrows and a
@@ -560,6 +565,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
   opens a `Panel`. Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
+  A field nobody typed in keeps nothing: what someone else wrote meanwhile stays.
 - A Choice, Tags, a Status and Pages open a `Panel` with a field over a list
   (`PickList`), which starts at what is picked. A Choice and a Status close with it;
   Tags and Pages stay open, and Backspace in the empty field takes the last off.

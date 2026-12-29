@@ -4,6 +4,7 @@
 import type { Property, PropertyType } from "@loom/contract";
 import { columnProperties } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { use, useState } from "react";
@@ -18,6 +19,7 @@ export function NoColumns({
   view,
   change,
   lost,
+  narrow,
   restore,
   onAdded,
 }: ViewHandle &
@@ -25,6 +27,8 @@ export function NoColumns({
     databaseId: string;
     /** What its columns came from: deleted, or of another type now. */
     lost: Property | null;
+    /** Where a board shows one column, nothing stands further in than its edge. */
+    narrow: boolean;
     /**
      * Takes a deleted Property out of the Trash. #89 brings that: given here, by
      * view-frame.tsx, it is offered first. The View still names the Property, so its
@@ -53,7 +57,7 @@ export function NoColumns({
     onAdded(made);
   };
   return (
-    <div className="flex flex-col items-start gap-3 px-2 py-4 text-row">
+    <div className={cn("flex flex-col items-start gap-3 py-4 text-row", !narrow && "px-2")}>
       <p className="text-muted-foreground">
         {lost
           ? `This board took its columns from ${lost.name}, which ${lost.deleted ? "was deleted" : "is of another type now"}.`

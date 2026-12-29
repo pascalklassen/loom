@@ -64,7 +64,7 @@ export function PageText({
   const [around] = useState(() => pagesAround(queryClient, pageId));
   const [databases] = useState(() => databasesAround(queryClient, pageId));
   const [extensions] = useState(() =>
-    editorExtensions(page.version, sync.client, { around, databases, attachments }),
+    editorExtensions(page.version, sync.client, { pageId, around, databases, attachments }),
   );
   const atFoot = useWritingAtFoot();
   const editor = useEditor({

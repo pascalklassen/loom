@@ -1,4 +1,5 @@
 import type { Property, View } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import {
   body,
@@ -12,7 +13,10 @@ import {
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
+import { orpc } from "../rpc/client.ts";
+import { databaseQuery, withDelta } from "./database-query.ts";
 import {
+  databasePage,
   jobs,
   optionIn,
   picked,
@@ -166,6 +170,22 @@ export const CardDroppedInItsColumn = meta.story({
   },
 });
 
+/** A short column takes a card also beside a longer one's end, where it is only empty. */
+export const DroppedUnderAShortColumn = meta.story({
+  ...onBoard(),
+  play: async ({ canvas }) => {
+    const { left, width } = (await column(canvas, "Done")).getBoundingClientRect();
+    const { bottom } = (await column(canvas, "Not started")).getBoundingClientRect();
+    const under = document.elementFromPoint(left + width / 2, bottom - 4)!;
+    const drag = dragging(cardOf(canvas, "Mend the fence"), under, {
+      y: bottom - 4 - under.getBoundingClientRect().top,
+    });
+    await drag.over();
+    drag.drop();
+    await waitFor(() => expect(cardsIn(canvas, "Done").at(-1)).toBe("Mend the fence"));
+  },
+});
+
 /** Where the View is sorted a card goes from column to column, and its place follows. */
 export const DragInASortedView = meta.story({
   ...onBoard({ ...byState, sorts: [byDue] }),
@@ -198,6 +218,48 @@ export const DroppedOnAFoldedColumn = meta.story({
     await canvas.findByRole("button", { name: "Done 3 rows" });
     await expect(viewNow(loaded).folded).toEqual([idOf(state, "Done")]);
     await waitFor(() => expect(valueOf(loaded, fence, state)).toBe(idOf(state, "Done")));
+  },
+});
+
+/** A drop that is refused goes back whole: the card's value and its place. */
+export const DropRefused = meta.story({
+  ...onBoard(),
+  play: async ({ canvas, loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    queryClient.setMutationDefaults(orpc.database.setValues.mutationKey(), {
+      mutationFn: async () => Promise.reject(new Error("There's no such row any more.")),
+    });
+    const notStarted = await column(canvas, "Not started");
+    const before = cardsIn(canvas, "Not started");
+    const card = cardOf(canvas, "Plan the beds");
+    const drag = dragging(card, cardOf(canvas, "Prune the apple trees"), { y: 3 });
+    await drag.over();
+    drag.drop();
+    const trouble = await body().findByText("Couldn't change State of “Plan the beds”");
+    await waitFor(() => expect(trouble).toBeVisible());
+    await waitFor(() => expect(cardsIn(canvas, "Not started")).toEqual(before));
+    await expect(notStarted).not.toHaveClass("bg-chosen");
+  },
+});
+
+/** Another window moves the card that is dragged here: this board lets go of it. */
+export const MovedElsewhereWhileDragged = meta.story({
+  ...onBoard(),
+  play: async ({ canvas, loaded }) => {
+    const done = await column(canvas, "Done");
+    const drag = dragging(cardOf(canvas, "Mend the fence"), done, { y: 50 });
+    await drag.over();
+    await waitFor(() => expect(done).toHaveClass("bg-chosen"));
+    const values = { ...fence.values, [state.id]: idOf(state, "Waiting for parts") };
+    (loaded.queryClient as QueryClient).setQueryData(
+      databaseQuery(databasePage.id).queryKey,
+      (now) => now && withDelta(now, { rows: [{ page: fence.page.id, values }] }),
+    );
+    await waitFor(() => expect(cardsIn(canvas, "Waiting for parts")).toContain("Mend the fence"));
+    // What was dragged is gone from there, and so its drag ends without a word.
+    document.body.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    await waitFor(() => expect(done).not.toHaveClass("bg-chosen"));
+    await expect(cardOf(canvas, "Mend the fence")).not.toHaveClass("opacity-50");
   },
 });
 
@@ -249,7 +311,7 @@ export const MenuOfACard = meta.story({
     await column(canvas, "Not started");
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
     await expect(await item(/^Move up/)).toHaveTextContent("It is the first one.");
-    (await item("Change State")).focus();
+    (await item(/^Change State/)).focus();
     await userEvent.keyboard("{ArrowRight}");
     await waitFor(async () => expect(await item("Waiting for parts")).toBeVisible());
     await expect(await item(/^Under way/)).toContainElement(await body().findByLabelText("Now"));
@@ -262,7 +324,7 @@ export const CardMovedFromItsMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     await column(canvas, "Not started");
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
-    (await item("Change State")).focus();
+    (await item(/^Change State/)).focus();
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.click(await item("Done"));
     await waitFor(() => expect(cardsIn(canvas, "Done")).toContain("Mend the fence"));
@@ -285,7 +347,7 @@ export const CardsWithoutAValue = meta.story({
     ]);
     // Out of its value again, by the menu.
     await userEvent.click(canvas.getByRole("button", { name: "More for Turn the compost" }));
-    (await item("Change Size")).focus();
+    (await item(/^Change Size/)).focus();
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.click(await item("No Size"));
     await waitFor(() => expect(cardsIn(canvas, "No Size")).toHaveLength(5));
@@ -546,6 +608,58 @@ export const NewOnAPhone = meta.story({
       expect(cardsIn(canvas, "Under way")).toEqual(["Oil the gate", "Mend the fence"]),
     );
     await expect(canvas.getByRole("button", { name: "Under way 2" })).toBeVisible();
+  },
+});
+
+const lyingDown = onBoard({ ...byState, folded: [idOf(state, "Given up")] });
+/** On a touch screen with room for columns, Fold and "+" are in sight and leave each name whole. */
+export const OnATablet = meta.story({
+  ...lyingDown,
+  parameters: {
+    ...lyingDown.parameters,
+    viewport: {
+      options: { tablet: { name: "Tablet", styles: { width: "1024px", height: "768px" } } },
+    },
+  },
+  globals: { viewport: { value: "tablet" } },
+  play: async ({ canvas }) => {
+    for (const name of ["Not started", "Waiting for parts", "Under way", "Done"]) {
+      const tag = within(await column(canvas, name)).getByText(name);
+      await expect(tag.scrollWidth).toBeLessThanOrEqual(tag.clientWidth);
+    }
+  },
+});
+
+/** Where one column shows, a dragged card goes onto another's pill, which has a line around it. */
+export const DragOntoAPill = meta.story({
+  ...atRest,
+  parameters: {
+    ...atRest.parameters,
+    viewport: {
+      options: { small: { name: "Small", styles: { width: "780px", height: "800px" } } },
+    },
+    a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
+  },
+  globals: { viewport: { value: "small" } },
+  play: async ({ canvas }) => {
+    const done = await canvas.findByRole("button", { name: "Done 2" });
+    const drag = dragging(cardOf(canvas, "Lay the new path"), done, {});
+    await drag.over();
+    await waitFor(() => expect(done).toHaveAttribute("data-over"));
+    await expect(getComputedStyle(done).boxShadow).toContain("inset");
+  },
+});
+
+/** Folding is for where all columns show: New here leaves one folded for the wide ones. */
+export const NewInAFoldedColumnOnAPhone = meta.story({
+  ...onBoard({ ...byState, folded: [idOf(state, "Under way")] }),
+  globals: phone,
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Under way 1" }));
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.keyboard("Oil the gate{Enter}");
+    await canvas.findByRole("button", { name: "Under way 2" });
+    await expect(viewNow(loaded).folded).toEqual([idOf(state, "Under way")]);
   },
 });
 

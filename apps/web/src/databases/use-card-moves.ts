@@ -7,7 +7,9 @@ import { noValueColumn, type BesidePage, type Property } from "@loom/contract";
 import { valueInColumn } from "@loom/databases";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
-import { use, useState, type DragEvent, type KeyboardEvent } from "react";
+import { use, useEffect, useState, type DragEvent, type KeyboardEvent } from "react";
+import { formatChord } from "../keyboard/chords.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
 import { movePageTo } from "../pages/pages-query.ts";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import { inView } from "./at-view.ts";
@@ -16,6 +18,8 @@ import { OnlyToRead } from "./only-to-read.ts";
 import type { ShownColumn } from "./use-board-columns.ts";
 import { stepped, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
 import type { RowOrder } from "./use-row-order.ts";
+
+const platform = detectPlatform();
 
 /** Marks what stands for a column where its cards don't show: it is given the focus then. */
 export const columnMark = (column: string) => ({ "data-board-column": column });
@@ -46,17 +50,32 @@ export function useCardMoves({
   columns,
   isSorted,
   stay,
+  letGo,
 }: {
   /** Null where the View has no columns, and so no cards to move. */
   by: Property | null;
   columns: readonly ShownColumn[];
   /** Whether the View sorts its rows: then cards go from column to column alone. */
   isSorted: boolean;
+  /** The card stays there in sight, until the person is at something else. */
   stay: (id: string, to?: BesidePage) => void;
+  letGo: (id: string) => void;
 }): CardMoves {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
   const [drag, setDrag] = useState<{ id: string; aim?: Aim | undefined } | null>(null);
+  // A card that goes elsewhere in another window while it is dragged here is drawn anew, and
+  // then its drag ends without a word. No pointer moves during a drag, so the next that does
+  // tells.
+  const isDragging = drag !== null;
+  useEffect(() => {
+    if (!isDragging) return;
+    const over = new AbortController();
+    for (const next of ["pointermove", "pointerdown"]) {
+      document.addEventListener(next, () => setDrag(null), { capture: true, signal: over.signal });
+    }
+    return () => over.abort();
+  }, [isDragging]);
   const focusAfter = useFocusAfter(
     columns.flatMap(({ id, rows }) => [id, ...rows.map((row) => row.id)]),
   );
@@ -76,21 +95,22 @@ export function useCardMoves({
       return inView(`[data-board-column="${column}"]`);
     });
   };
-  const put = (id: string, { column, to }: Aim) => {
+  const put = async (id: string, { column, to }: Aim) => {
     const from = columnOf(id);
     const row = from?.rows.find((each) => each.id === id);
     if (!from || !row) return;
     stay(id, to);
-    if (column === from.id) {
-      if (to) void movePageTo(queryClient, id, to);
-      return;
-    }
-    if (by) void setValue(queryClient, row, by, valueInColumn(column), to);
+    const isInOrder = column === from.id;
+    if (isInOrder ? !to : !by) return;
+    const isDone = isInOrder
+      ? await movePageTo(queryClient, id, to!)
+      : await setValue(queryClient, row, by!, valueInColumn(column), to);
+    if (!isDone) letGo(id);
   };
   const go = (id: string, column: string) => {
     if (column === columnOf(id)?.id) return;
     goes(id, column);
-    put(id, { column });
+    void put(id, { column });
   };
 
   /** Where a drop would go here and now; undefined where it would do nothing. */
@@ -144,7 +164,7 @@ export function useCardMoves({
         ? (activeElement as HTMLElement)
         : card?.querySelector<HTMLElement>("[data-row-more]"),
     );
-    put(id, { column: column.id, to: { beside, edge: way === 1 ? "after" : "before" } });
+    void put(id, { column: column.id, to: { beside, edge: way === 1 ? "after" : "before" } });
   };
   const aside = (id: string, way: 1 | -1) => {
     // A folded one takes a card from the menu or by a drag, where it is seen to do so.
@@ -190,7 +210,7 @@ export function useCardMoves({
         const now = drag && aimAt(drag, column, event);
         if (!now) return;
         event.preventDefault();
-        put(drag.id, now);
+        void put(drag.id, now);
         setDrag(null);
       },
     }),
@@ -206,6 +226,7 @@ export function useCardMoves({
     },
     into: (id) => ({
       label: `Change ${by?.name}`,
+      keys: [formatChord("Alt+ArrowLeft", platform), formatChord("Alt+ArrowRight", platform)],
       choices: [
         ...columns.map(({ id: column, name }) => ({ column, name })),
         // It shows only once there is a card in it.

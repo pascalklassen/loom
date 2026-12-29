@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -201,6 +210,69 @@ describe("Loom's own files, which no agent may open", () => {
     expect(await refused(`shell cat ${copy}`)).toBe(true);
     expect(await refused(`write ${join(root, "loom.db")} x`)).toBe(true);
     expect(await refused(`write ${join(root, "picked", "other.db")} x`)).toBe(false);
+  });
+});
+
+describe("what a chat without files was told, which Claude Code keeps too", () => {
+  let root: string;
+  let sessions: AgentSession[];
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "loom-kept-"));
+    sessions = [];
+  });
+  afterEach(async () => {
+    await Promise.all(sessions.map((session) => session.close()));
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test.each([
+    ["in a folder of its own", "Loom (x86) [1]"],
+    ["in one whose name was too long", "l".repeat(220)],
+  ])("is closed to every other Session, %s", async (_where, data) => {
+    const emptyFolder = join(root, data, "no-files");
+    const repository = join(root, "repo");
+    for (const folder of [emptyFolder, repository]) mkdirSync(folder, { recursive: true });
+    // Where the person moved it, by a link.
+    const config = join(root, "config");
+    const moved = join(root, "dotfiles");
+    mkdirSync(moved);
+    symlinkSync(moved, config, "junction");
+    const adapter = claudeAdapter({
+      executable: fakeClaude,
+      tree: systemProcessTree(),
+      graceMs: 500,
+      env: { CLAUDE_CONFIG_DIR: config },
+      emptyFolder,
+    });
+    const say = async (toolSet: ToolSet, message: string) => {
+      const log = new EventLog();
+      const cwd = toolSet === "everything" ? repository : emptyFolder;
+      const spec = { cwd, permissionMode: "full-access", toolSet } as const;
+      const session = await adapter.start(spec, log.emit);
+      sessions.push(session);
+      await session.send(message);
+      await log.until("turn-ended", () => true);
+      return log.events.find((event) => event.type === "tool-result");
+    };
+    /** Whether a Session with every tool is refused the conversation that says this. */
+    const refused = async (words: string, folder: string) => {
+      const projects = join(folder, "projects");
+      const files = readdirSync(projects, { recursive: true, encoding: "utf8" });
+      const file = files.find(
+        (each) =>
+          each.endsWith(".jsonl") && readFileSync(join(projects, each), "utf8").includes(words),
+      );
+      return (await say("everything", `shell cat ${join(projects, file!)}`))!.isError;
+    };
+
+    await say("pages", "The plan for the harbour");
+    await say("pages-and-web", "The diary of the winter");
+    await say("everything", "The code of the crane");
+    for (const folder of [config, moved]) {
+      expect(await refused("harbour", folder)).toBe(true);
+      expect(await refused("winter", folder)).toBe(true);
+      expect(await refused("crane", folder)).toBe(false);
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 import { maxAttachmentBytes } from "@loom/contract";
 import type { PageDoc, PictureAttrs } from "@loom/pages";
+import type { AnyRouter } from "@tanstack/react-router";
 import { expect, fireEvent, screen, spyOn, waitFor, within } from "storybook/test";
 import {
   caretIn,
@@ -24,7 +25,16 @@ import { keepFile, keptFiles } from "../attachments/kept-files.ts";
 import { sendKeptFiles, useSending } from "../attachments/sending.ts";
 import { showPassage } from "../palette/passage-to-show.ts";
 import { useConnection } from "../rpc/connection.ts";
-import { docOf, heading, line, longText, pageIds, samplePage } from "./page-samples.ts";
+import {
+  docOf,
+  heading,
+  line,
+  longText,
+  pageIds,
+  samplePage,
+  type SamplePageServers,
+} from "./page-samples.ts";
+import { startSendingKept } from "./unsent.ts";
 import { step } from "../shell/trail.ts";
 
 // Pictures and files in a Page: how each looks in every state, how one gets there, and
@@ -174,6 +184,55 @@ export const EscLeavesTheCaption = meta.story({
   },
 });
 
+/** Opens the caption's field and types over what is there, without a pause after it. */
+async function typeACaption(canvas: Canvas, user: User, words: string) {
+  await pictures(canvas, 1);
+  await user.click(canvas.getByRole("button", { name: beans, description: /caption/ }));
+  const field = await canvas.findByRole("textbox", { name: "Caption" });
+  await waitFor(() => expect(field).toHaveFocus());
+  await fireEvent.change(field, { target: { value: words } });
+}
+
+/** Back, by its keys, right after the last letter of a caption: the Page has all of it. */
+export const LeftWhileWritingACaption = meta.story({
+  ...pageWith(captioned),
+  play: async ({ canvas, loaded, userEvent, ...context }) => {
+    const { tanstackRouter } = context as unknown as { tanstackRouter: AnyRouter };
+    await typeACaption(canvas, userEvent, "Runner beans, in July");
+    await tanstackRouter.navigate({ to: "/settings" });
+    await expect(await canvas.findByRole("heading", { level: 1 })).toHaveTextContent("Settings");
+    await becomes(
+      loaded,
+      "Along the fence:",
+      "picture beans.jpg 1600×1200 medium: Runner beans, in July",
+      "They were done by August.",
+    );
+  },
+});
+
+/** A reload right after the last letter of a caption, without a connection: this device keeps all of it. */
+export const ReloadedWhileWritingACaption = meta.story({
+  ...pageWith(captioned),
+  beforeEach: [
+    pageWith(captioned).beforeEach,
+    ({ loaded }: { loaded: Loaded }) =>
+      startSendingKept((loaded.pageServers as SamplePageServers).of, () => {}),
+    // What it leaves unsent is sent as it ends.
+    ({ loaded }: { loaded: Loaded }) =>
+      () => {
+        serverOf(loaded, page.id).reachable = true;
+      },
+  ],
+  play: async ({ canvas, loaded, userEvent }) => {
+    await pictures(canvas, 1);
+    serverOf(loaded, page.id).reachable = false;
+    await typeACaption(canvas, userEvent, "Runner beans, before a reload");
+    window.dispatchEvent(new Event("pagehide"));
+    // At once, as the window is gone by then.
+    await expect(Object.values(localStorage).join()).toContain("Runner beans, before a reload");
+  },
+});
+
 async function showLarge(canvas: Canvas, user: User) {
   await pictures(canvas, 1);
   await user.click(canvas.getByRole("button", { name: beans, description: "Show large" }));
@@ -313,8 +372,8 @@ const notSent = docOf(
 );
 /** The first two wait on this device; the last one is on another, which says so by itself. */
 function wait(server: SampleAttachmentServer) {
-  halfSent(7, 0.6, true);
-  halfSent(8, 0.3, true);
+  halfSent(7, 0.6, { waits: true });
+  halfSent(8, 0.3, { waits: true });
   server.stands.set(sampleId(9), "unsent");
 }
 const saysNotSent = async (canvas: Canvas) => {
@@ -333,6 +392,39 @@ export const NotSentOnAPhone = meta.story({
   ...pageWith(notSent, wait),
   globals: phone,
   play: ({ canvas }) => saysNotSent(canvas),
+});
+
+const failed = docOf(
+  line("From the walk this morning:"),
+  picture(7, "gate.jpg", { shown: "medium" }),
+  file(8, "Walk.mp4", 64_000_000),
+  picture(9, "hinge.jpg", { shown: "small" }),
+  file(10, "Everything we measured and wrote down in March.ods", 12_800_000),
+);
+function fail() {
+  halfSent(7, 0.6, { trouble: "refused" });
+  halfSent(8, 0.3, { trouble: "refused" });
+  halfSent(9, 0, { trouble: "unreadable" });
+  halfSent(10, 0, { trouble: "unreadable" });
+}
+const saysFailed = async (canvas: Canvas) => {
+  await pictures(canvas, 2);
+  await expect(canvas.getAllByText("Not sent")).toHaveLength(2);
+  await expect(canvas.getAllByText("Not sent: the file changed or is gone")).toHaveLength(2);
+  await expect(canvas.getAllByRole("button", { name: /^Try again/ })).toHaveLength(4);
+};
+
+/** Loom couldn't take them, or they changed on this device meanwhile: they say so, and can be tried again. */
+export const NotSentByItself = meta.story({
+  ...pageWith(failed, fail),
+  play: ({ canvas }) => saysFailed(canvas),
+});
+
+/** On a phone. */
+export const NotSentByItselfOnAPhone = meta.story({
+  ...pageWith(failed, fail),
+  globals: phone,
+  play: ({ canvas }) => saysFailed(canvas),
 });
 
 const gone = docOf(
@@ -979,6 +1071,52 @@ export const SentOnceThereIsAConnection = meta.story({
   },
 });
 
+/** Loom's disk is full: the file says that it wasn't sent, and "Try again" sends it once there is room. */
+export const TriedAgain = meta.story({
+  ...pageWith(bare, (server) => {
+    server.isFull = true;
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = attachmentsOf(loaded);
+    await pickFor("file", [small("full.csv", "a full disk")], canvas, userEvent);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Try again to send full.csv" }),
+    );
+    await expect(await canvas.findByText("Not sent")).toBeVisible();
+    server.isFull = false;
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Try again to send full.csv" }),
+    );
+    await waitFor(() => expect(server.arrived.size).toBe(1));
+    await expect(await canvas.findByRole("link", { name: /full\.csv/ })).toBeVisible();
+  },
+});
+
+/** Taken out of the Page before it was sent, a file isn't sent. Undo brings it back, and sends it. */
+export const RemovedBeforeItWasSent = meta.story({
+  ...pageWith(bare, (server) => {
+    server.isGone = true;
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = attachmentsOf(loaded);
+    useConnection.setState({ open: false });
+    await pickFor("file", [small("removed.csv", "taken out again")], canvas, userEvent);
+    await expect(await canvas.findByText("Not sent yet")).toBeVisible();
+    const menu = await openMenu(canvas, userEvent, "removed.csv", "grip");
+    await userEvent.click(menu.getByRole("menuitem", { name: "Delete" }));
+    await waitFor(() => expect(canvas.queryByText("removed.csv")).toBeNull());
+    server.isGone = false;
+    useConnection.setState({ open: true });
+    // One in each lane, so what was in it before has had its turn.
+    const others = [small("one.csv", "first"), small("two.csv", "second")];
+    await pickFor("file", others, canvas, userEvent);
+    await waitFor(() => expect(server.arrived.size).toBe(2));
+    await userEvent.keyboard("{Control>}zzzzz{/Control}");
+    await expect(await canvas.findByText("removed.csv")).toBeVisible();
+    await waitFor(() => expect(server.arrived.size).toBe(3));
+  },
+});
+
 /** Only two are sent at a time. Those that wait their turn behind them say the same. */
 export const SeveralNotSent = meta.story({
   ...pageWith(bare, (server) => {
@@ -1033,6 +1171,46 @@ export const KeptUntilItIsSent = meta.story({
   },
 });
 
+/** Out of the Page again, a file isn't kept any more, so nothing sends it later. Undo keeps it again. */
+export const KeptWhileThePageShowsIt = meta.story({
+  ...pageWith(bare, (server) => {
+    server.isGone = true;
+  }),
+  play: async ({ canvas, userEvent }) => {
+    useConnection.setState({ open: false });
+    await pickFor("file", [small("mistake.csv", "by mistake")], canvas, userEvent);
+    await waitFor(async () => expect(await keptNames("mistake.csv")).toEqual(["mistake.csv"]));
+    const menu = await openMenu(canvas, userEvent, "mistake.csv", "grip");
+    await userEvent.click(menu.getByRole("menuitem", { name: "Delete" }));
+    await waitFor(async () => expect(await keptNames("mistake.csv")).toEqual([]));
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect(await canvas.findByText("Not sent yet")).toBeVisible();
+    await waitFor(async () => expect(await keptNames("mistake.csv")).toEqual(["mistake.csv"]));
+  },
+});
+
+const noLongerThere = () => Promise.reject(new DOMException("It changed", "NotReadableError"));
+
+/** A file that was changed or deleted since is sent from what this device kept of it. */
+export const SentFromWhatIsKept = meta.story({
+  ...pageWith(bare, (server) => {
+    server.isGone = true;
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = attachmentsOf(loaded);
+    useConnection.setState({ open: false });
+    await pickFor("file", [small("moved.csv", "moved since")], canvas, userEvent);
+    await waitFor(async () => expect(await keptNames("moved.csv")).toEqual(["moved.csv"]));
+    const [sending] = Object.values(useSending.getState().files);
+    Object.assign(sending!.file, { slice: () => ({ arrayBuffer: noLongerThere }) });
+    server.isGone = false;
+    useConnection.setState({ open: true });
+    await waitFor(() => expect(server.arrived.size).toBe(1));
+    await expect([...server.arrived.values()][0]!.size).toBe("moved since".length);
+    await waitFor(async () => expect(await keptNames("moved.csv")).toEqual([]));
+  },
+});
+
 /** What a window that is gone had left here, whose server is still out of reach. */
 const leftHere = {
   ...pageWith(
@@ -1049,12 +1227,10 @@ const leftHere = {
   ),
   loaders: [
     async () => {
-      await keepFile({
-        id: sampleId(21),
-        name: "gate.jpg",
-        file: await gardenPhoto("gate.jpg"),
-      });
-      await keepFile({ id: sampleId(22), name: "seeds.csv", file: small("seeds.csv") });
+      const photo = await gardenPhoto("gate.jpg");
+      await keepFile({ id: sampleId(21), name: "gate.jpg", file: photo }, page.id);
+      const seeds = { id: sampleId(22), name: "seeds.csv", file: small("seeds.csv") };
+      await keepFile(seeds, page.id);
       return {};
     },
   ],

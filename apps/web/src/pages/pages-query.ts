@@ -83,17 +83,17 @@ export async function newPage(
   await router.navigate(pageLink(page));
 }
 
-/** Moves a Page with all in it, and shows that before the server has answered. */
+/** Moves a Page with all in it, and shows that before the server has answered. False when it stays. */
 export async function movePageTo(
   queryClient: QueryClient,
   pageId: string,
   to: PageTarget,
-): Promise<void> {
+): Promise<boolean> {
   const moved = movePage(pagesNow(queryClient), pageId, to);
   // The tree and "Move to…" offer no such place; the Page may have gone since.
-  if (typeof moved === "string") return;
+  if (typeof moved === "string") return false;
   const moving = new MutationObserver(queryClient, orpc.page.move.mutationOptions());
-  await aheadOf(queryClient, moved, () => moving.mutate({ pageId, to }), "move the Page");
+  return aheadOf(queryClient, moved, () => moving.mutate({ pageId, to }), "move the Page");
 }
 
 /** Shows a Page with this icon, before the server's own word of it. */
@@ -115,13 +115,15 @@ async function aheadOf(
   changed: readonly Page[],
   call: () => Promise<unknown>,
   attempt: string,
-): Promise<void> {
+): Promise<boolean> {
   const putBack = showAhead(queryClient, changed);
   try {
     await call();
+    return true;
   } catch (error) {
     putBack();
     toast.error(`Couldn't ${attempt}: ${(error as Error).message}`);
+    return false;
   }
 }
 

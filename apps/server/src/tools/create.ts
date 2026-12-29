@@ -140,8 +140,9 @@ export function createTool(tools: SessionTools): AgentTool {
               ...(own ? { from: loomTemplates[own].name } : {}),
             };
             const worked = own && databases.workedOut(page.id, { sees: sight.seeing() });
+            const isUnused = own === "daily-notes" && !tools.pages.keepsDailyNotes(page.id);
             const about = worked
-              ? `, from Loom's own Template “${loomTemplates[own].name}”. ${propertiesForAgent(worked, seen)}`
+              ? `, from Loom's own Template “${loomTemplates[own].name}”. ${isUnused ? "“Today” doesn't put its notes in this one. " : ""}${propertiesForAgent(worked, seen)}`
               : from
                 ? `, from the Template ${linkToPage(from)}`
                 : "";

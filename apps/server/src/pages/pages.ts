@@ -1289,6 +1289,11 @@ export class Pages {
     return kept === undefined || this.find(kept.databaseId) === undefined;
   }
 
+  /** Whether "Today" makes its notes in this Database. */
+  keepsDailyNotes(pageId: string): boolean {
+    return dailyDatabase(this.#db)?.databaseId === pageId;
+  }
+
   /** A Page's text and title, then every change to it. */
   follow(pageId: string, resumeFrom: string | undefined, signal?: AbortSignal) {
     this.#row(pageId);

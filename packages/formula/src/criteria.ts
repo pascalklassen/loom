@@ -10,6 +10,7 @@ import {
   dayFrom,
   Failed,
   folded,
+  passedOn,
   type Comparison,
   type KindName,
   type One,
@@ -40,7 +41,7 @@ export function criterion(who: string, list: Part, wanted: Part, names: Names): 
   if (sign === "=" || sign === "<>") tieTexts(list, value, names);
   return (work, page) => {
     const other = value.run(work, page) as One;
-    return other instanceof Failed ? other : testing(work, sign, of, other);
+    return other instanceof Failed ? passedOn(other) : testing(work, sign, of, other);
   };
 }
 

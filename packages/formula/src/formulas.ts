@@ -9,7 +9,14 @@ import { completions, type Suggestions } from "./suggest.ts";
 import { asWanted } from "./tied.ts";
 import { inBrackets, inQuotes, meaningKept, tokensOf, valueKept, type Token } from "./tokens.ts";
 import { maxLength, treeOf } from "./tree.ts";
-import { dayAsText, Failed, type ErrorCode, type KindName, type Value } from "./values.ts";
+import {
+  dayAsText,
+  Failed,
+  SeveralPages,
+  type ErrorCode,
+  type KindName,
+  type Value,
+} from "./values.ts";
 import { Work, type Source } from "./work.ts";
 import { Wrong, type Problem } from "./wrong.ts";
 
@@ -417,11 +424,13 @@ export function workOut(source: Source): (formula: Formula, page: string) => Giv
 }
 
 function shownValue(value: Value, kind: KindName): Given {
-  if (Array.isArray(value) || (kind === "pages" && typeof value === "string")) {
+  if (Array.isArray(value) || (kind === "pages" && value !== null)) {
     const pages = new Set<string>();
     for (const page of Array.isArray(value) ? value : [value]) {
-      if (page instanceof Failed) return { error: page.code, why: page.why };
-      if (page !== null) pages.add(page as string);
+      if (page instanceof SeveralPages && page.pages)
+        for (const each of page.pages) pages.add(each);
+      else if (page instanceof Failed) return { error: page.code, why: page.why };
+      else if (page !== null) pages.add(page as string);
     }
     return { value: pages.size === 0 ? null : [...pages] };
   }

@@ -72,7 +72,7 @@ export function wayTo(wanted: readonly PartKind["of"][], part: Part): string {
     return ` ${kind.many === undefined ? "Its title is" : "Their titles are"} ${names}.[Title].`;
   }
   if (wanted.includes("date") && node.is === "text") {
-    const day = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(node.token.text);
+    const day = /^([1-9]\d{3})-(\d{1,2})-(\d{1,2})$/.exec(node.token.text);
     if (day)
       return ` A date is written DATE(${Number(day[1])},${Number(day[2])},${Number(day[3])}).`;
   }

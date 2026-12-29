@@ -16,8 +16,8 @@ import type { TogetherPages } from "../pages/pages.ts";
 import {
   everyDatabase,
   noSuchProperty,
+  rowsAway,
   rowsHolding,
-  valuesKeptFor,
   type Reader,
 } from "./database-table.ts";
 
@@ -26,8 +26,8 @@ export interface KindToGive {
   propertyId: string;
   /** What it is to be, by all that its rows hold and by what it is now. */
   to: (held: readonly StoredValue[], property: Property) => PropertyKind;
-  /** Rows that get a value of their own afterwards, whatever becomes of the one they hold. */
-  comesBack?: ReadonlySet<string>;
+  /** The only rows whose values count, when the others get back what they held before. */
+  given?: ReadonlySet<string>;
   /** How many of its values may be empty then. */
   emptying: number;
   today: Day;
@@ -49,17 +49,23 @@ export const asType =
 export function giveKind(
   db: Reader,
   pages: TogetherPages,
-  { databaseId, propertyId: id, to, comesBack, emptying, today }: KindToGive,
+  { databaseId, propertyId: id, to, given, emptying, today }: KindToGive,
 ): KindGiven {
   const { properties, views } = pages.setup(databaseId);
   const property = properties.find((each) => each.id === id && !each.deleted);
   if (!property) throw noSuchProperty();
-  const values = rowsHolding(db, databaseId, id).flatMap(({ page, isTemplate, value }) =>
-    value === null || isTemplate || comesBack?.has(page) ? [] : [value],
+  const valuesOf = (rows: readonly { page: string; value: StoredValue | null }[]) =>
+    rows.flatMap(({ page, value }) =>
+      value === null || (given && !given.has(page)) ? [] : [value],
+    );
+  const { rows = [], templates = [] } = Object.groupBy(
+    rowsHolding(db, databaseId, id),
+    ({ isTemplate }) => (isTemplate ? "templates" : "rows"),
   );
+  const values = valuesOf(rows);
   // Also what Templates hold, and rows in the Trash and those moved elsewhere, which may come back.
-  const all = valuesKeptFor(db, id);
-  const kind = to([...values, ...all], property);
+  const all = [...values, ...valuesOf([...templates, ...rowsAway(db, databaseId, id)])];
+  const kind = to(all, property);
   const { misfits, examples } = fitOf(property, kind, values, today);
   if (misfits > emptying) {
     return { asks: { values: values.length, misfits, examples }, kept: null };

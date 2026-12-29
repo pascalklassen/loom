@@ -1,35 +1,17 @@
 // What a Property was before it got another type, from the single changes kept of its
 // Database, and the way back there: for a Formula that stopped working with that type.
 
-import type {
-  Day,
-  PageEdit,
-  PropertyKind,
-  PropertyType,
-  StoredValue,
-  TypeBefore,
-} from "@loom/contract";
-import {
-  converted,
-  kindAgain,
-  kindOf,
-  kindTrouble,
-  sameValue,
-  settled,
-  typeToGiveBack,
-  type KindBefore,
-} from "@loom/databases";
+import type { Day, PropertyKind, PropertyType, TypeBefore } from "@loom/contract";
+import { kindAgain, kindOf, kindTrouble, typeToGiveBack, type KindBefore } from "@loom/databases";
 import { namedIn } from "@loom/formula";
 import { PageError } from "../pages/page-error.ts";
 import type { TogetherPages } from "../pages/pages.ts";
-import { pageInTrash } from "../trash/trash-table.ts";
 import { giveKind, type KindGiven } from "./change-type.ts";
 import { everyDatabase, noSuchProperty, oneStatus, type Reader } from "./database-table.ts";
 
-/** Another type that a Property got, by the id of that change. */
+/** What a Property was before it got another type, by the id of that change. */
 interface TypeChange extends KindBefore {
   id: number;
-  to: PropertyKind;
 }
 
 /**
@@ -52,8 +34,8 @@ function typeChanges(
       JSON.stringify(properties),
     )
     .map(({ id, edit }) => {
-      const change = JSON.parse(edit) as { id: string; before: PropertyKind; to: PropertyKind };
-      return { id, property: change.id, kind: change.before, to: change.to };
+      const change = JSON.parse(edit) as { id: string; before: PropertyKind };
+      return { id, property: change.id, kind: change.before };
     });
 }
 
@@ -82,7 +64,8 @@ export function typeBefore(db: Reader, formulaId: string): TypeBefore | null {
 
 /**
  * Gives a Property back the type it had, as it was set up then. A row where nobody gave it
- * another value since holds what it held, also what didn't fit the types in between.
+ * another value since holds what it held, wherever it is, also what didn't fit the types in
+ * between.
  */
 export function giveTypeBack(
   db: Reader,
@@ -100,56 +83,19 @@ export function giveTypeBack(
   const property = properties.find((each) => each.id === id && !each.deleted);
   if (!property) throw noSuchProperty();
   if (property.type === type) return { asks: null, kept: null };
-  const all = typeChanges(db, [databaseId], [id]);
-  const at = all.findIndex(({ kind }) => kind.type === type);
-  const before = all[at];
+  const before = typeChanges(db, [databaseId], [id]).find(({ kind }) => kind.type === type);
   if (!before) {
     throw new PageError("conflict", `Loom doesn't know any more how ${property.name} was set up.`);
   }
   if (kindTrouble(property, type, properties) !== null) throw new PageError("conflict", oneStatus);
-  const held = heldBefore(db, databaseId, id, { since: all.slice(0, at + 1), today });
   const given = giveKind(db, pages, {
     databaseId,
     propertyId: id,
     to: () => kindAgain(before.kind, kindOf(property)),
-    comesBack: new Set(held.keys()),
+    given: pages.givenSince(id, before.id),
     emptying,
     today,
   });
-  if (!given.asks) for (const [page, value] of held) pages.setValue(page, id, value);
+  if (!given.asks) pages.giveBackOfType(id, before.id);
   return given;
-}
-
-/**
- * What each row held for a Property before `since`, its changes of type, the newest first:
- * of those rows whose value only followed from these.
- */
-function heldBefore(
-  db: Reader,
-  databaseId: string,
-  propertyId: string,
-  { since, today }: { since: readonly TypeChange[]; today: Day },
-): Map<string, StoredValue | null> {
-  const follows = ({ before, value }: Extract<PageEdit, { type: "value" }>) =>
-    since.some(({ kind, to }) =>
-      sameValue(value, settled(to, converted(kind, to, before, today) ?? null)),
-    );
-  const held = new Map<string, StoredValue | null>();
-  const given = new Set<string>();
-  const changes = db.all<{ page: string; edit: string }>(
-    `SELECT page_id AS page, edit FROM page_changes
-     WHERE id > ? AND edit ->> 'type' = 'value' AND edit ->> 'property' = ?
-       AND page_id IN (SELECT id FROM pages WHERE parent_id = ? AND NOT ${pageInTrash})
-     ORDER BY id`,
-    since.at(-1)!.id,
-    propertyId,
-    databaseId,
-  );
-  for (const { page, edit: json } of changes) {
-    const edit = JSON.parse(json) as Extract<PageEdit, { type: "value" }>;
-    if (!follows(edit)) given.add(page);
-    if (!held.has(page)) held.set(page, edit.before);
-  }
-  for (const page of given) held.delete(page);
-  return held;
 }

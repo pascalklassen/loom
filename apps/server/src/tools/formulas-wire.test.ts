@@ -133,6 +133,52 @@ test("Claude changes a line and sorts a View by it, and Undo takes both back", a
   await vi.waitFor(() => expect(setup()).toEqual(before));
 });
 
+test("What a View may be set to is the same for Claude as for the person, in words of its own", async () => {
+  const { chat, databaseId, window } = await parts("Boom");
+  const view = async (to: object) =>
+    refused(chat, "change_database", { database: databaseId, views: [{ view: "Table", ...to }] });
+  const { id: viewId } = window.setup!.views[0]!;
+  const idOf = (name: string) => window.setup!.properties.find((each) => each.name === name)!.id;
+  const person = (to: object) => loom.client.database.changeView({ databaseId, viewId, ...to });
+  const each = { property: idOf("Each"), down: false };
+  const late = { property: idOf("Each"), test: "filled" };
+  await person({ sorts: [each], filters: [late] });
+
+  await loom.client.database.removeProperty({ databaseId, propertyId: idOf("Amount") });
+  await vi.waitFor(() =>
+    expect(window.setup!.properties.find(({ name }) => name === "Amount")!.deleted).toBe(true),
+  );
+  await did(chat, "read", { page: databaseId });
+
+  const dear = { property: idOf("Dear") };
+  await expect(person({ sorts: [{ ...dear, down: false }] })).rejects.toThrow(
+    "Rows can't be sorted by Dear, which doesn't work now.",
+  );
+  await expect(person({ filters: [{ ...dear, test: "ticked" }] })).rejects.toThrow(
+    "Dear doesn't work now, so nothing can be asked of it.",
+  );
+  expect(await view({ sorts: [{ property: "Dear" }] })).toContain("a Formula that doesn't work");
+  expect(await view({ filters: [{ property: "Dear", test: "ticked" }] })).toContain(
+    "A Formula that doesn't work can't be asked.",
+  );
+  // What it goes by already may stay, beside something new.
+  await did(chat, "change_database", {
+    database: databaseId,
+    views: [
+      {
+        view: "Table",
+        sorts: [{ property: "Each" }, { property: "Price" }],
+        filters: [
+          { property: "Each", test: "filled" },
+          { property: "Price", test: "filled" },
+        ],
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(window.setup!.views[0]!.sorts).toHaveLength(2));
+  expect(window.setup!.views[0]!.filters[0]).toEqual(late);
+});
+
 const day = (date: number, hour: number) => new Date(2026, 11, date, hour, 30);
 
 test("What reads today's date moves on at midnight, where Claude reads and finds by it", async () => {

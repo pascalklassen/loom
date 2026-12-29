@@ -13,10 +13,12 @@ import {
   type StoredValue,
   type ValuesOfRow,
   type View,
+  type ViewSettings,
 } from "@loom/contract";
 import {
   freeName,
   freeOptionName,
+  freeViewName,
   hasOptions,
   isLastOfPart,
   limitTrouble,
@@ -25,6 +27,8 @@ import {
   optionTrouble,
   propertiesOf,
   typeTrouble,
+  viewNameTrouble,
+  viewTrouble,
   valueInWords,
   valueToEdit,
 } from "@loom/databases";
@@ -63,8 +67,14 @@ interface ViewRow {
   setup: string;
 }
 
+/** What of a View is JSON; those made before #90 lack what it added. */
+type ViewSetup = Omit<View, "id" | "position" | "name">;
 const viewFrom = ({ id, position, name, setup }: ViewRow): View => ({
-  ...(JSON.parse(setup) as Pick<View, "layout" | "shown">),
+  match: "all",
+  filters: [],
+  sorts: [],
+  widths: {},
+  ...(JSON.parse(setup) as Partial<ViewSettings> & Pick<View, "layout" | "shown">),
   id,
   position,
   name,
@@ -86,7 +96,12 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
     .all<ViewRow>("SELECT * FROM views WHERE database_id = ? ORDER BY position, id", databaseId)
     .map(viewFrom)
     // One that was taken back keeps its place for the Redo.
-    .map((view) => ({ ...view, shown: view.shown.filter((id) => there.has(id)) }));
+    .map((view) => ({
+      ...view,
+      shown: view.shown.filter((id) => there.has(id)),
+      filters: view.filters.filter(({ property }) => there.has(property)),
+      sorts: view.sorts.filter(({ property }) => there.has(property)),
+    }));
   return { properties, views };
 }
 
@@ -254,18 +269,7 @@ export function changeSetup(tx: WriteTransaction, pageId: string, change: SetupC
     return { ...change, before: setup };
   }
   if (!setup) throw notADatabase();
-  if (change.of === "view") {
-    const row = tx.get<ViewRow>(
-      "SELECT * FROM views WHERE id = ? AND database_id = ?",
-      change.id,
-      pageId,
-    );
-    if (!row) throw new PageError("not-found", "There's no such View in this Database.");
-    const { layout, shown } = viewFrom(row);
-    const kept = { layout, shown: change.to } satisfies Pick<View, "layout" | "shown">;
-    tx.run("UPDATE views SET setup = ? WHERE id = ?", JSON.stringify(kept), change.id);
-    return { ...change, before: shown };
-  }
+  if (change.of === "view") return changeView(tx, pageId, setup, change);
   if (change.of === "option") return changeOption(tx, setup, change);
   const before = setup.properties.find(({ id }) => id === change.id) ?? null;
   if (change.field === "there") {
@@ -325,6 +329,46 @@ function refuseLimit(
       )?.home,
   });
   if (trouble !== null) throw new PageError("conflict", trouble);
+}
+
+/** The same for one of the Database's Views. */
+function changeView(
+  tx: WriteTransaction,
+  databaseId: string,
+  setup: DatabaseSetup,
+  change: Extract<SetupChange, { of: "view" }>,
+): SetupEdit {
+  const row = tx.get<ViewRow>(
+    "SELECT * FROM views WHERE id = ? AND database_id = ?",
+    change.id,
+    databaseId,
+  );
+  if (change.field === "there") {
+    const before = row ? viewFrom(row) : null;
+    if (change.to) {
+      const to = { ...change.to, name: freeViewName(change.to.name, setup) };
+      putView(tx, databaseId, to);
+      return { ...change, to, before };
+    }
+    if (!row) throw noSuchView();
+    if (setup.views.length === 1) {
+      throw new PageError("conflict", "A Database keeps at least one View.");
+    }
+    tx.run("DELETE FROM views WHERE id = ?", change.id);
+    return { ...change, before };
+  }
+  if (!row) throw noSuchView();
+  // As it is kept, with what names a Property that was taken back.
+  const view = viewFrom(row);
+  const trouble =
+    change.field === "name"
+      ? change.to.trim()
+        ? viewNameTrouble(change.to, setup, change.id)
+        : "It needs a name."
+      : viewTrouble(setup, view, { [change.field]: change.to });
+  if (trouble !== null) throw new PageError("conflict", trouble);
+  putView(tx, databaseId, { ...view, [change.field]: change.to });
+  return { ...change, before: view[change.field] } as SetupEdit;
 }
 
 /** The same for one of the values a Choice, Tags or a Status has. */
@@ -389,16 +433,22 @@ function changeOption(
 export function putSetup(tx: WriteTransaction, pageId: string, setup: DatabaseSetup): void {
   tx.run("INSERT INTO databases (page_id, setup) VALUES (?, '{}')", pageId);
   for (const property of setup.properties) putProperty(tx, pageId, property);
-  for (const { id, position, name, ...rest } of setup.views) {
-    tx.run(
-      "INSERT INTO views (id, database_id, position, name, setup) VALUES (?, ?, ?, ?, ?)",
-      id,
-      pageId,
-      position,
-      name,
-      JSON.stringify(rest),
-    );
-  }
+  for (const view of setup.views) putView(tx, pageId, view);
+}
+
+/** Keeps a View as it is now, a new one too. */
+function putView(tx: WriteTransaction, databaseId: string, view: View): void {
+  const { id, position, name, ...rest } = view;
+  tx.run(
+    `INSERT INTO views (id, database_id, position, name, setup) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE
+     SET position = excluded.position, name = excluded.name, setup = excluded.setup`,
+    id,
+    databaseId,
+    position,
+    name,
+    JSON.stringify(rest satisfies ViewSetup),
+  );
 }
 
 /** What of a Property is JSON. */
@@ -445,5 +495,7 @@ export function putValue(
 const notADatabase = () => new PageError("not-found", "This Page is no Database.");
 export const noSuchProperty = () =>
   new PageError("not-found", "There's no such Property in this Database any more.");
+export const noSuchView = () =>
+  new PageError("not-found", "There's no such View in this Database any more.");
 export const noSuchOption = () =>
   new PageError("not-found", "This Property has no such value any more.");

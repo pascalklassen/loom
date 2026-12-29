@@ -82,8 +82,14 @@ const buttonVariants = cva(
           "size-15 text-page-icon text-muted-foreground [&_svg]:stroke-1 [&_svg:not([class*='size-'])]:size-11",
       },
     },
-    // Its words are a caption, like those of the lines beside it, whatever its size.
-    compoundVariants: [{ variant: "fold", className: "text-2xs touch:text-2xs" }],
+    compoundVariants: [
+      // Its words are a caption, like those of the lines beside it, whatever its size. On a
+      // phone they stand close under the line's title, and the rest of a thumb's height below.
+      {
+        variant: "fold",
+        className: "text-2xs touch:text-2xs max-sm:touch:items-start max-sm:touch:pt-1",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

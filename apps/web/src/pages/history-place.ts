@@ -3,7 +3,7 @@
 
 import type { Page } from "@loom/contract";
 import type { AnyRouter } from "@tanstack/react-router";
-import { pageHistoryLink, pageLink } from "../shell/links.ts";
+import { pagePlaceLink } from "../shell/links.ts";
 import type { PageSearch } from "../search.ts";
 
 declare module "@tanstack/react-router" {
@@ -13,11 +13,17 @@ declare module "@tanstack/react-router" {
   }
 }
 
+/** The Page as it stands, with this of its history. */
+const withHistory = (router: AnyRouter, page: Page, history: PageSearch["history"]) => {
+  const { view }: PageSearch = router.state.location.search;
+  return pagePlaceLink(page, { ...(history ? { history } : {}), ...(view ? { view } : {}) });
+};
+
 const stepsOf = (router: AnyRouter): number | undefined => router.state.location.state.historySteps;
 
 /** Opens the list beside the Page. */
 export function openHistory(router: AnyRouter, page: Page): void {
-  void router.navigate({ ...pageHistoryLink(page, "all"), state: { historySteps: 1 } });
+  void router.navigate({ ...withHistory(router, page, "all"), state: { historySteps: 1 } });
 }
 
 /** Shows a Version in the Page's place: a step Back can undo, unless one shows already. */
@@ -26,7 +32,7 @@ export function showVersion(router: AnyRouter, page: Page, versionId: number): v
   const replace = typeof history === "number";
   const steps = stepsOf(router);
   void router.navigate({
-    ...pageHistoryLink(page, versionId),
+    ...withHistory(router, page, versionId),
     replace,
     state: replace ? true : steps === undefined ? {} : { historySteps: steps + 1 },
   });
@@ -35,12 +41,12 @@ export function showVersion(router: AnyRouter, page: Page, versionId: number): v
 /** Leaves a Version for the list, with the Page as it is now. */
 export function backToList(router: AnyRouter, page: Page): void {
   if (stepsOf(router) === 2) router.history.back();
-  else void router.navigate({ ...pageHistoryLink(page, "all"), replace: true });
+  else void router.navigate({ ...withHistory(router, page, "all"), replace: true });
 }
 
 /** Leaves the history, wherever in it the person is. */
 export function closeHistory(router: AnyRouter, page: Page): void {
   const steps = stepsOf(router);
   if (steps) router.history.go(-steps);
-  else void router.navigate({ ...pageLink(page), replace: true });
+  else void router.navigate({ ...withHistory(router, page, undefined), replace: true });
 }

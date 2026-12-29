@@ -3,7 +3,7 @@
 
 import type { Page, Property } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { within } from "storybook/test";
+import { expect, waitFor, within, type UserEventObject } from "storybook/test";
 import { databaseQuery } from "../src/databases/database-query.ts";
 import {
   databasePage,
@@ -12,6 +12,7 @@ import {
   setupOf,
   tenRows,
   type SampleRow,
+  type SampleView,
 } from "../src/databases/database-samples.ts";
 import { samplePage } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
@@ -32,6 +33,7 @@ export function gardenJobs({
   workspaceId = null,
   linked = false,
   others = [],
+  views,
 }: {
   rows?: SampleRow[];
   properties?: readonly Property[];
@@ -44,6 +46,8 @@ export function gardenJobs({
   linked?: boolean;
   /** Pages there are besides. */
   others?: readonly Page[];
+  /** Its Views, when it has more than the one table that shows everything. */
+  views?: readonly SampleView[];
 } = {}) {
   return {
     ...appAt(`/pages/${at.id}`),
@@ -58,7 +62,7 @@ export function gardenJobs({
           workspaceId,
         })),
       ]);
-      if (known) seedDatabase(queryClient, databasePage.id, setupOf(properties), rows);
+      if (known) seedDatabase(queryClient, databasePage.id, setupOf(properties, views), rows);
       return undo;
     },
   };
@@ -76,3 +80,44 @@ export const value = (canvas: Canvas, label: string) =>
   canvas.findByRole("button", { name: new RegExp(`^${label}: `) });
 export const rowTitles = (canvas: Canvas) =>
   canvas.getAllByRole("rowheader").map((each: HTMLElement) => each.textContent);
+/** Opens the panel of a column's Property, by "Edit" in the menu of its name. */
+export async function editColumn(
+  canvas: Canvas,
+  userEvent: Pick<UserEventObject, "click">,
+  name: string,
+): Promise<Canvas> {
+  await userEvent.click(await nameIn(canvas, name));
+  await userEvent.click(await body().findByRole("menuitem", { name: "Edit" }));
+  return within(await body().findByRole("dialog", { name: "Property" }));
+}
+/** Drags an element over another, to `x` and `y` within that one; "drop" lets it go there. */
+export function dragging(
+  from: Element,
+  onto: Element,
+  { x = 4, y = 4 }: { x?: number; y?: number },
+) {
+  const dataTransfer = new DataTransfer();
+  const { left, top } = onto.getBoundingClientRect();
+  const say = (type: string, at: Element) =>
+    at.dispatchEvent(
+      new DragEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer,
+        clientX: left + x,
+        clientY: top + y,
+      }),
+    );
+  return {
+    over: async () => {
+      say("dragstart", from);
+      // What is dragged shows before anything can be under it.
+      await waitFor(() => expect(from.closest(".opacity-50")).toBeInTheDocument());
+      say("dragover", onto);
+    },
+    drop: () => {
+      say("drop", onto);
+      say("dragend", from);
+    },
+  };
+}

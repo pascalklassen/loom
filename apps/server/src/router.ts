@@ -354,6 +354,15 @@ export function createRouter({
       removeOption: base.database.removeOption.handler(({ input, context }) =>
         databases.removeOption(input, personOf(context)),
       ),
+      addView: base.database.addView.handler(({ input, context }) =>
+        databases.addView(input, personOf(context)),
+      ),
+      changeView: base.database.changeView.handler(({ input, context }) =>
+        databases.changeView(input, personOf(context)),
+      ),
+      removeView: base.database.removeView.handler(({ input, context }) =>
+        databases.removeView(input, personOf(context)),
+      ),
       setValues: base.database.setValues.handler(({ input, context }) =>
         databases.setValues(input.rows, personOf(context)),
       ),

@@ -33,6 +33,8 @@ export interface AboutPage {
   nameOf: (propertyId: string) => string;
   /** What one of a Property's options is called now, by both their ids. */
   optionNameOf: (propertyId: string, optionId: string) => string;
+  /** What a View of this Database is called now; "" for one that is gone. */
+  viewNameOf: (viewId: string) => string;
   /** The ids of the Properties it has as a Database. */
   properties: () => string[];
   /** Whether anyone else gave a row its value for this Property, or this one of its options. */
@@ -50,6 +52,8 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   }
   /** The Properties that go again: what they are called goes with them. */
   const goes = new Set<string>();
+  /** The Views that go again or stay whole, so nothing in them is taken back by itself. */
+  const wholeViews = new Set<string>();
   const values = [...valuesIn(changes)];
   const isList = ([key]: (typeof values)[number]) => key.endsWith(":shown");
   for (const [, all] of values.filter((each) => !isList(each))) {
@@ -89,13 +93,37 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     goes.delete(id);
     stays.add(id);
   }
+  // One that came and went in the turns has nothing to go back to.
+  for (const { edit, ours } of changes) {
+    if (!ours || edit.type !== "setup" || edit.of !== "view" || !takesAway(edit)) continue;
+    if (did.edits.some((each) => each.type === "setup" && each.id === edit.id && isThere(each))) {
+      continue;
+    }
+    did.edits = did.edits.filter((each) => !(each.type === "setup" && each.id === edit.id));
+    if (about.viewNameOf(edit.id) === "") wholeViews.add(edit.id);
+  }
+  // A View goes whole, unless anyone else changed it: then all of it stays as it is.
+  for (const edit of did.edits) {
+    if (edit.type !== "setup" || edit.of !== "view" || !takesAway(edit)) continue;
+    const isChanged = changes.some(
+      (each) => !each.ours && each.edit.type === "setup" && each.edit.id === edit.id,
+    );
+    did.edits = did.edits.filter(
+      (each) => !(each.type === "setup" && each.id === edit.id) || (each === edit && !isChanged),
+    );
+    did.left = did.left.filter(
+      (each) => each.what !== "view" || each.view !== about.viewNameOf(edit.id),
+    );
+    if (isChanged) did.left.push(leftOf(edit, about));
+    wholeViews.add(edit.id);
+  }
   // What goes with its Property needs no edit of its own.
   did.edits = did.edits.filter(
     (edit) => !(edit.type === "setup" && edit.of === "option" && goes.has(edit.in)),
   );
   for (const [, all] of values.filter(isList)) {
     const back = shownBack(all, stays);
-    if (back) did.edits.push(back);
+    if (back?.type === "setup" && !wholeViews.has(back.id)) did.edits.push(back);
   }
   const plainAgain = did.edits.find(
     (edit) => edit.type === "setup" && edit.of === "database" && takesAway(edit),
@@ -112,7 +140,8 @@ export const eachOnce = (left: readonly LeftAlone[]): LeftAlone[] => [
   ...new Map(left.map((each) => [JSON.stringify(each), each])).values(),
 ];
 
-const takesAway = (edit: Edit) =>
+const isThere = (edit: Edit | PageEdit) => edit.type === "setup" && edit.field === "there";
+const takesAway = (edit: Edit | PageEdit) =>
   edit.type === "setup" && edit.field === "there" && edit.to === null;
 
 /** Whether anyone else changed what the Page says: it isn't the turns' alone any more. */
@@ -224,7 +253,7 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
 /** How something is named that stays as it is. */
 export function leftOf(
   back: Edit,
-  { nameOf, optionNameOf }: Pick<AboutPage, "nameOf" | "optionNameOf">,
+  { nameOf, optionNameOf, viewNameOf }: Pick<AboutPage, "nameOf" | "optionNameOf" | "viewNameOf">,
 ): LeftAlone {
   switch (back.type) {
     case "steps":
@@ -241,6 +270,7 @@ export function leftOf(
         const option = optionNameOf(back.in, back.id);
         return { what: "option", property: nameOf(back.in), option };
       }
+      if (back.of === "view") return { what: "view", view: viewNameOf(back.id) };
       if (back.of !== "property") return { what: "database" };
       return { what: leftOfProperty[back.field], property: nameOf(back.id) };
   }

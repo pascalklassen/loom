@@ -12,7 +12,9 @@ export type SetupTold = SetupEdit extends infer Edit
 
 export interface SetupNames {
   /** What the Property is called that it is about, or whose value it is about. */
-  property: string;
+  property?: string | undefined;
+  /** What the View is called that it is about. */
+  view?: string | undefined;
   /** What that value is called. */
   option?: string | undefined;
   /** What a Page is called, by its id. */
@@ -22,13 +24,32 @@ export interface SetupNames {
 /** "Renamed Price to Cost" */
 export function setupInWords(
   edit: SetupTold,
-  { property, option = "", titleOf }: SetupNames,
+  { property = "", option = "", view = "", titleOf }: SetupNames,
 ): string {
   switch (edit.of) {
     case "database":
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
     case "view":
-      return "Changed which Properties show";
+      switch (edit.field) {
+        case "there":
+          return edit.to
+            ? `Added the View “${edit.to.name}”`
+            : `Deleted the View “${edit.before?.name ?? view}”`;
+        case "name":
+          return `Renamed the View “${edit.before}” to “${edit.to}”`;
+        case "position":
+          return "Put the Views in order";
+        case "match":
+        case "filters":
+          return `Changed the filter of “${view}”`;
+        case "sorts":
+          return `Changed the sorting of “${view}”`;
+        case "shown":
+          return `Changed which Properties “${view}” shows`;
+        case "widths":
+          return `Changed how wide the columns of “${view}” are`;
+      }
+    // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
       switch (edit.field) {
         case "there":

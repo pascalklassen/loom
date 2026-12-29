@@ -1,0 +1,59 @@
+// A row's "…" in a View: what there is to do with its Page, and its place among the
+// others where that is given by hand.
+
+import { pageTitle, type Page } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import { Ellipsis } from "lucide-react";
+import { formatChord } from "../keyboard/chords.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
+import { askWhereTo } from "../pages/move-page-store.ts";
+import { pageLink } from "../shell/links.ts";
+import { TreeDropdownItems } from "../shell/tree-menu.tsx";
+import { deletePage } from "../trash/deleting.ts";
+import type { RowOrder } from "./use-row-order.ts";
+
+const platform = detectPlatform();
+
+export function RowMenu({ row, order }: { row: Page; order: RowOrder }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  return (
+    <DropdownMenu modal={false}>
+      <span className="flex justify-end opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-[state=open]:opacity-100 touch:opacity-100">
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-row-more=""
+            aria-label={`More for ${pageTitle(row)}`}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+      </span>
+      <TreeDropdownItems
+        items={[
+          { label: "Open", run: () => void router.navigate(pageLink(row)) },
+          {
+            label: "Move up",
+            separated: true,
+            keys: formatChord("Alt+ArrowUp", platform),
+            withheld: order.withheld(row.id, -1),
+            run: () => order.step(row.id, -1),
+          },
+          {
+            label: "Move down",
+            keys: formatChord("Alt+ArrowDown", platform),
+            withheld: order.withheld(row.id, 1),
+            run: () => order.step(row.id, 1),
+          },
+          { label: "Move to…", run: () => askWhereTo(row.id) },
+          { label: "Delete", run: () => void deletePage(queryClient, row), separated: true },
+        ]}
+      />
+    </DropdownMenu>
+  );
+}

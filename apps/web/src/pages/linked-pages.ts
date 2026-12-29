@@ -17,7 +17,6 @@ import type { NameOf } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { checkoutOf, fileTreeKey } from "../files/files-query.ts";
-import { pageLink } from "../shell/links.ts";
 import {
   addressOfLinked,
   checkoutOfPage,
@@ -27,10 +26,6 @@ import {
   type Linkable,
 } from "./linked.ts";
 import { makePage } from "./pages-query.ts";
-
-/** A Page's address for other programs: this window's, which leads to the same Loom. */
-export const pageAddress = (page: Pick<Page, "id">): string =>
-  new URL(pageLink(page).to.replace("$pageId", page.id), window.location.href).href;
 
 // ---------------------------------------------------------------- what "@" lists
 

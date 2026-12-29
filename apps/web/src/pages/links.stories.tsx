@@ -2,7 +2,7 @@ import type { Page, TrashEntry } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Node } from "@tiptap/pm/model";
-import { expect, screen, spyOn, waitFor, within } from "storybook/test";
+import { expect, fireEvent, screen, spyOn, waitFor, within } from "storybook/test";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import {
   caretAfter,
@@ -646,6 +646,28 @@ export const CopyingAPagesLink = meta.story({
         within(canvas.getAllByRole("banner")[0]!).getByRole("button", { name: /^More for/ }),
       );
       await userEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
+      await waitFor(() => expect(screen.getByText("Link copied")).toBeVisible());
+    });
+    await expect(wrote).toBe(`${window.location.origin}/pages/${page.id}`);
+  },
+});
+
+/** The same on its row in the sidebar, once, as on any other row. */
+export const CopyingALinkFromAPagesRow = meta.story({
+  ...writing(linking),
+  parameters: {
+    ...writing(linking).parameters,
+    // Radix hides the page behind an open menu from screen readers and keeps the focus in the menu.
+    a11y: { config: { rules: [{ id: "aria-hidden-focus", enabled: false }] } },
+  },
+  play: async ({ canvas, userEvent }) => {
+    const nav = within(await canvas.findByRole("navigation", { name: "Sidebar" }));
+    const row = await nav.findByRole("link", { name: page.title });
+    const { left, bottom } = row.getBoundingClientRect();
+    const wrote = await wroteToClipboard(async () => {
+      fireEvent.contextMenu(row, { clientX: left + 24, clientY: bottom - 8 });
+      await expect(await screen.findAllByRole("menuitem", { name: "Copy link" })).toHaveLength(1);
+      await userEvent.click(screen.getByRole("menuitem", { name: "Copy link" }));
       await waitFor(() => expect(screen.getByText("Link copied")).toBeVisible());
     });
     await expect(wrote).toBe(`${window.location.origin}/pages/${page.id}`);

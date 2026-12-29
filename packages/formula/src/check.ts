@@ -358,6 +358,8 @@ function wayOf(
       deletedOr(database);
       const found = names.find(database, token.name);
       if (!found) {
+        const { unread } = names.databases.get(database)!;
+        if (unread !== undefined) throw new Wrong(unread, token);
         const { message, deleted } = names.whyNot(database, token.name);
         throw new Wrong(message, token, { deleted });
       }

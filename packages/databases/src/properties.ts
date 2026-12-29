@@ -23,6 +23,7 @@ export const typeNames: Record<PropertyType, string> = {
   tags: "Tags",
   status: "Status",
   pages: "Pages",
+  formula: "Formula",
 };
 
 /** What a Property is called that keeps the values of one that became another type: "Length (Text)". */

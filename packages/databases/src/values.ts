@@ -13,10 +13,15 @@ import {
 import { dayFrom } from "@loom/formula";
 import { asLine } from "./conditions.ts";
 import { dayInWords, readDay } from "./days.ts";
+import type { Gives } from "./formulas.ts";
 import { hasOptions, heldValue, optionNamed, optionOf } from "./options.ts";
 
 /** What of a Property its values go by; `options` for one that has them. */
-type OfType = Pick<Property, "type" | "options" | "single" | "look" | "decimals">;
+type OfType = Pick<Property, "type" | "options" | "single" | "look" | "decimals"> & Gives;
+
+/** The type a Property's values are shown, asked for and sorted by: a Formula's by what it gives. */
+export const shownType = ({ type, gives }: Pick<Property, "type"> & Gives): PropertyType =>
+  type === "formula" ? (gives ?? type) : type;
 
 /** The value, null for none; or why the words can't be read, in a sentence to show beside them. */
 export type ReadValue = { value: StoredValue | null } | { trouble: string };
@@ -54,6 +59,7 @@ const readers: Record<
   },
   // No two Pages need to have different titles: whoever asks finds out which is meant.
   pages: () => undefined,
+  formula: () => undefined,
 };
 
 const trouble: Record<PropertyType, string> = {
@@ -66,6 +72,7 @@ const trouble: Record<PropertyType, string> = {
   tags: "There is no such value.",
   status: "There is no such status.",
   pages: "This isn't a Page.",
+  formula: "Loom works this out itself.",
 };
 
 /** The address as it is kept, or undefined for one that nothing may open. */
@@ -126,6 +133,8 @@ export function fittingValue(
       const ids = eachOnce(value);
       return !ids || (property.single && ids.length > 1) ? undefined : listOrNull(ids);
     }
+    case "formula":
+      return undefined;
   }
 }
 
@@ -143,16 +152,20 @@ export interface Around {
   whole?: boolean | undefined;
 }
 
-/** A value as it is shown. Empty is "", a ticked Checkbox "Yes". */
+/**
+ * A value as it is shown. Empty is "", and a ticked Checkbox "Yes". One that isn't ticked
+ * is as good as empty, but a Formula says "No": it can be empty too.
+ */
 export function valueInWords(
   property: OfType,
   value: StoredValue | null,
   { today, titleOf, whole }: Around = {},
 ): string {
-  if (value === null || value === false) return "";
+  if (value === null) return "";
+  if (value === false) return property.type === "formula" ? "No" : "";
   if (value === true) return "Yes";
   if (typeof value === "number") return numberInWords(value, property, whole);
-  switch (property.type) {
+  switch (shownType(property)) {
     case "date":
       return dayInWords(String(value), today);
     case "web":

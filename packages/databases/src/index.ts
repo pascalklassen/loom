@@ -11,11 +11,24 @@ export {
   kindAgain,
   kindTrouble,
   refitted,
+  staysAsItIs,
   type Fit,
 } from "./another-type.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { sameName } from "./names.ts";
 export { addDays, dayInWords, readDay } from "./days.ts";
+export {
+  formulasAmong,
+  formulasPutRight,
+  lineOf,
+  withGives,
+  workedOut,
+  type Failure,
+  type Gives,
+  type NamedDatabase,
+  type ToWorkOut,
+  type WorkedOut,
+} from "./formulas.ts";
 export {
   freeName,
   kindOf,
@@ -61,6 +74,7 @@ export {
   listIn,
   lookNames,
   readValue,
+  shownType,
   valueInWords,
   valueToEdit,
   type Around,
@@ -73,6 +87,7 @@ export {
   conditionTrouble,
   conditionValueInWords,
   freeViewName,
+  isAskable,
   isSortable,
   newCondition,
   newView,

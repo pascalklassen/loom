@@ -9,6 +9,8 @@ import {
   type StatusPart,
   type View,
 } from "@loom/contract";
+import type { Formulas } from "@loom/formula";
+import { lineOf } from "./formulas.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
 import { setupChanges } from "./setup-changes.ts";
@@ -76,6 +78,8 @@ export function setupInWords(
         case "look":
         case "decimals":
           return `Changed how ${property} looks`;
+        case "formula":
+          return `Changed the Formula of ${property}`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":
@@ -170,8 +174,15 @@ const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).join()
 
 // -- a setup as it is
 
-/** What a Property holds, as far as it was set up: its values, a limit, a look. "" for any other. */
-export function heldInWords(property: Property, titleOf: (pageId: string) => string): string {
+/**
+ * What a Property holds, as far as it was set up: its values, a limit, a look, a Formula's
+ * line by the names of `formulas`. "" for any other.
+ */
+export function heldInWords(
+  property: Property,
+  titleOf: (pageId: string) => string,
+  formulas: Formulas,
+): string {
   const { type, linksTo, single, look, decimals } = property;
   if (hasOptions(type)) {
     const options = optionsOf(property);
@@ -188,7 +199,13 @@ export function heldInWords(property: Property, titleOf: (pageId: string) => str
   }
   const digits =
     decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;
-  return [look && lookNames[look], decimals !== undefined && digits].filter(Boolean).join(", ");
+  return [
+    type === "formula" && lineOf(formulas, property.id),
+    look && lookNames[look],
+    decimals !== undefined && digits,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** What a View shows of which rows, in which order. What is skipped says nothing. */

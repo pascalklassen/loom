@@ -34,13 +34,18 @@ export function kindTrouble(
   properties: readonly Property[],
 ): string | null {
   if (property.type === to) return null;
-  // What a link leads to is no word, and no word says which Page it means.
-  if (property.type === "pages" || to === "pages") return "Only for a new Property";
+  if (staysAsItIs(property.type) || staysAsItIs(to)) return "Only for a new Property";
   return typeTrouble(
     to,
     properties.filter(({ id }) => id !== property.id),
   );
 }
+
+/**
+ * What no Property becomes, nor stops being. What a link leads to is no word, and no word
+ * says which Page it means; what a Formula gives was never kept.
+ */
+export const staysAsItIs = (type: PropertyType): boolean => type === "pages" || type === "formula";
 
 /** A value in words, whole, so that nothing is lost on the way to another type. */
 const wordsOf = (kind: PropertyKind, value: StoredValue): string =>
@@ -135,6 +140,7 @@ export function converted(
     case "date":
       return from.type === "number" ? undefined : read(to, words, today);
     case "pages":
+    case "formula":
       return undefined;
     default:
       return read(to, words, today);

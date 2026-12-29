@@ -7,6 +7,7 @@
 import { z } from "zod";
 import {
   databaseSetup,
+  formulaLine,
   maxOptionName,
   maxPropertyName,
   maxViewName,
@@ -95,7 +96,8 @@ export const databaseContract = defineContract({
   /**
    * Adds a Property after the others: called after its type without a name. It
    * shows in `view`, last, and in no View without one. A Status comes with a
-   * value for each part, and every row has the first one from then on.
+   * value for each part, and every row has the first one from then on. A Formula
+   * needs its line, and only one that works is taken.
    */
   addProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -103,6 +105,7 @@ export const databaseContract = defineContract({
         databaseId: pageId,
         name: propertyName.optional(),
         type: propertyType,
+        formula: formulaLine.optional(),
         view: viewId.optional(),
       }),
     )
@@ -110,7 +113,9 @@ export const databaseContract = defineContract({
   /**
    * Changes what is given. `linksTo` and `single` are for Pages, and are refused
    * while a row has a link that doesn't fit; null lets it link to any Page again.
-   * `look` and `decimals` are a Number's; null for a plain one, or all decimals.
+   * `look` and `decimals` are a Number's or a Formula's; null for a plain one, or all
+   * decimals. `formula` is a Formula's line as it is kept, with ids for names: one that
+   * doesn't work is refused.
    */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -122,6 +127,7 @@ export const databaseContract = defineContract({
         single: z.boolean().optional(),
         look: property.shape.look.unwrap().nullable().optional(),
         decimals: property.shape.decimals.unwrap().nullable().optional(),
+        formula: formulaLine.optional(),
       }),
     )
     .output(did),

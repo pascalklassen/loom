@@ -4,6 +4,7 @@
 import type { DatabaseSetup, Option, Property, SetupEdit, View } from "@loom/contract";
 import { expect, test } from "vitest";
 import {
+  formulasAmong,
   heldInWords,
   newView,
   setupChanges,
@@ -216,7 +217,7 @@ test.each<[Property, string]>([
   [{ ...spec, linksTo: id(99) }, "Pages from Tasks"],
   [{ ...spec, single: true }, "Only one Page"],
 ])("what a Property holds, in words", (each, words) => {
-  expect(heldInWords(each, titleOf)).toBe(words);
+  expect(heldInWords(each, titleOf, formulasAmong([]))).toBe(words);
 });
 
 test("what a View shows, in words", () => {

@@ -122,7 +122,8 @@ export function NewWorkspaceDialog({
           // It shuts the list that "@" opened first.
           if (document.querySelector("[data-slot=mention-list]")) event.preventDefault();
         }}
-        className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-3xl max-md:h-svh max-md:max-h-svh max-md:max-w-none"
+        // On a phone it is as high as the screen: what is left over goes between the panes and the footer.
+        className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-3xl max-md:h-svh max-md:max-h-svh max-md:max-w-none max-md:grid-rows-[auto_1fr_auto]"
       >
         {projectId && (
           <NewWorkspaceForm
@@ -203,7 +204,11 @@ function NewWorkspaceForm({
   const canCreate = isPlace && !holder && title !== "" && !branchTaken && draft.branchName !== "";
   // From a Page everything is there already, so Enter creates it.
   const [isFilledIn] = useState(canCreate && picked?.kind === "page");
+  // On a phone the results would push all of it out of sight, down to the first message.
+  const [isFolded, setFolded] = useState(isFilledIn);
   const prefix = bases?.prefix ?? null;
+  // Which prefix it gets is known with the Project.
+  const isBranchKnown = isPlace && title !== "";
 
   const open = (workspace: Pick<Workspace, "id" | "projectId">) =>
     void navigate({
@@ -299,6 +304,7 @@ function NewWorkspaceForm({
       picked: null,
       ...(picked && draft.name === pickedName(picked) ? { name: "" } : {}),
     });
+    setFolded(false);
     if (picked && words === pickedMessage(picked)) setWords(composerKey, "");
   };
 
@@ -333,7 +339,7 @@ function NewWorkspaceForm({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 max-md:content-start md:grid-cols-2">
         {isPlace ? (
           <CreateFrom
             projectId={projectId}
@@ -357,6 +363,8 @@ function NewWorkspaceForm({
             onNext={goToMessage}
             inputRef={searchRef}
             autoFocus={!isFilledIn}
+            foldedOnPhone={isFolded}
+            onUnfold={() => setFolded(false)}
           />
         ) : (
           <PickAProject
@@ -434,8 +442,8 @@ function NewWorkspaceForm({
           <Fields
             draft={draft}
             update={update}
-            branch={title ? freeBranchName(prefix, title, taken) : null}
-            wanted={title ? branchNameFor(prefix, title) : null}
+            branch={isBranchKnown ? freeBranchName(prefix, title, taken) : null}
+            wanted={isBranchKnown ? branchNameFor(prefix, title) : null}
             branchTaken={branchTaken}
           />
 
@@ -625,9 +633,9 @@ function Fields({
 }: {
   draft: NewWorkspaceDraft;
   update: (patch: Partial<NewWorkspaceDraft>) => void;
-  /** The branch Loom will make, `-2` and all; null without a title. */
+  /** The branch Loom will make, `-2` and all; null without a title or a Project to make it in. */
   branch: string | null;
-  /** The branch Loom would make were its name free; null without a title. */
+  /** The branch Loom would make were its name free; null when `branch` is. */
   wanted: string | null;
   branchTaken: boolean;
 }) {

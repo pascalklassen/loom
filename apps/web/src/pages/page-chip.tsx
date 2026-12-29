@@ -19,12 +19,12 @@ export function PageChip({ id }: { id: string }) {
       {...pageLink({ id })}
       title={linkName(linked)}
       data-deleted={deleted || undefined}
-      className="relative flex h-6 max-w-60 min-w-24 items-center gap-1.5 rounded-md bg-chip px-2 text-2xs text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:h-7 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-2 [&>svg]:size-3.5 [&>svg]:shrink-0"
+      className="relative flex h-6 max-w-60 min-w-24 items-center gap-1.5 rounded-md bg-chip px-2 text-2xs text-foreground data-deleted:text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:h-7 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-2 [&>svg]:size-3.5 [&>svg]:shrink-0"
     >
       <span className="sr-only">Started from</span>
       <PageIcon icon={page?.icon ?? null} database={page?.database ?? false} />
       <span className="truncate">{linkName(linked)}</span>
-      {page && deleted && <span className="shrink-0 text-muted-foreground">deleted</span>}
+      {page && deleted && <span className="shrink-0">deleted</span>}
     </Link>
   );
 }

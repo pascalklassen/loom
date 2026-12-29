@@ -353,7 +353,8 @@ message box, in `text-chat` (15 px at 1.6).
   step of their own to take back.
 - New Workspace has the same box for its first message. There `Enter` starts a line and
   `Ctrl+Enter` creates. Opened from a Page it is all filled in and Create has the focus,
-  so `Enter` alone starts it.
+  so `Enter` alone starts it. On a phone the results then stay shut until the person goes
+  to them, so the first message is in view.
 - Where a mentioned Page is another Project's, a quiet line under the words says
   "Claude can read and change this Page and everything in it".
 - A sent message shows its Pages in the sentence, and under it in quiet lines
@@ -374,7 +375,7 @@ message box, in `text-chat` (15 px at 1.6).
 status on top. Its further chats are pages of their own, without the bar.
 
 - Started from a Page, it has that beside its title as a chip (`PageChip`), which opens
-  it and says when it was deleted. On a phone the chip has a line of its own.
+  it, and is in secondary text with "deleted" after it once that is. On a phone the chip has a line of its own.
 - What it changed so far is a bar on its message box (`ChangeBar`), in the
   sidebar's tone: the files with their counts, the Check, and Land. It opens
   upwards, to the files or to what the Check printed. A Check that failed opens

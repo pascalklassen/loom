@@ -438,8 +438,8 @@ no Save button and nothing that says "saved".
 - What is pasted keeps its shape and takes the Page's look. A Page never shows
   what lies on another website: a picture in what is pasted is a link to it
   (`pasted-html.ts`).
-- A Page without a text offers "Make it a Database" under its first line, until
-  something is written.
+- A Page without a text offers "Ask Claude to write it" and "Make it a Database" beside
+  each other under its first line, until something is written.
 - A menu gives the caret back where it was.
 - On a phone, and wherever the main pointer is a finger, one bar does what "+", the
   grip and the bar over selected words do (`phone-bar.tsx`): 48 px high, on top of the

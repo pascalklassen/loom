@@ -358,6 +358,41 @@ describe("Create and Edit", () => {
     expect(await blocksOf(page)).toEqual([line("Before"), wall, line("After")]);
   });
 
+  test("Undo of a turn takes back what it placed, and Redo has it again", async () => {
+    const page = await writtenPage(loom, { projectId }, "Undone", ["Before", "After"]);
+    const placing = "![Wall](shots/quay%20wall.png)\n![](plan.pdf)";
+    const calls = [
+      ["read", { page: page.id }],
+      ["edit", { edits: [{ page: page.id, passages: [{ new: placing }] }] }],
+      ["create", { pages: [{ title: "Of the turn", text: placing }] }],
+    ] as const;
+    const events = await chat.say(
+      calls.map(([tool, input]) => `loom ${tool} ${JSON.stringify(input)}`).join("\n"),
+    );
+    const { turn } = events.find((event) => event.type === "turn-started")!;
+    const [, , made] = events.flatMap((event) =>
+      event.type === "tool-result" ? (event.pages ?? []) : [],
+    );
+    const names = async () => (await blocksOf(page)).map(({ type, attrs }) => attrs?.name ?? type);
+    const placed = ["paragraph", "paragraph", "quay wall.png", "plan.pdf"];
+    expect(await names()).toEqual(placed);
+    // The person writes on after it.
+    await change(loom, page.id, [line("Mine")]);
+
+    const take = (again: boolean) =>
+      loom.client.session.undoTurn({ sessionId: chat.id, turn: turn!, again });
+    const { pages: undone } = await take(false);
+    expect(undone).toMatchObject([
+      { id: page.id, undone: true, left: [] },
+      { id: made!.id, undone: true, left: [] },
+    ]);
+    expect(await blocksOf(page)).toEqual([line("Mine"), line("Before"), line("After")]);
+    await take(true);
+    expect(await names()).toEqual(["paragraph", ...placed]);
+    expect((await blocksOf(made!)).map(({ type }) => type)).toEqual(["picture", "file"]);
+    expect(await kept(photo, "quay wall.png")).toBe(true);
+  });
+
   test("take nothing from the web, and nothing outside the Worktree", async () => {
     const outside = mkdtempSync(join(tmpdir(), "loom-outside-"));
     folders.push(outside);

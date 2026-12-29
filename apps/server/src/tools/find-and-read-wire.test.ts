@@ -65,7 +65,7 @@ test("Claude finds a Page by its words, and reads it", async () => {
   );
 
   const nothing = await chat.calls("find", { words: "marzipan" });
-  expect(nothing).toMatchObject({ isError: false, pages: [] });
+  expect(nothing).toMatchObject({ isError: false, pages: [], found: 0 });
 });
 
 test("Find matches and orders as Search does, but knows no chats and nothing in the Trash", async () => {
@@ -107,9 +107,11 @@ test("Find comes in parts of twenty, and says how to go on", async () => {
   const chat = await AgentChat.start(loom, projectId);
   const first = await chat.calls("find", { words: "lantern" });
   expect(first.pages).toHaveLength(20);
+  expect(first.found).toBe(23);
   expect(first.text).toContain("3 more: call find again with after: 20.");
   const rest = await chat.calls("find", { words: "lantern", after: 20 });
   expect(rest.pages).toHaveLength(3);
+  expect(rest.found).toBe(23);
   expect(rest.text).not.toContain("more:");
   const all = [...first.pages!, ...rest.pages!].map(({ title }) => title);
   expect(new Set(all).size).toBe(23);

@@ -53,9 +53,9 @@ export class KnownPages {
     };
   }
 
-  /** The Session has to read this Page again before it changes it. */
-  forget(sessionId: string, pageId: string): void {
-    this.#kept.delete(key(sessionId, pageId));
+  /** Every Session has to read this Page again before it changes it. */
+  forget(pageId: string): void {
+    this.#kept.deleteAll(key("", pageId));
   }
 }
 
@@ -77,8 +77,9 @@ class Latest<T> {
     }
   }
 
-  delete(at: string): void {
-    this.#kept.delete(at);
+  /** Drops all whose place ends so. */
+  deleteAll(end: string): void {
+    for (const at of this.#kept.keys()) if (at.endsWith(end)) this.#kept.delete(at);
   }
 }
 

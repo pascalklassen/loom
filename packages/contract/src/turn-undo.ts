@@ -1,0 +1,39 @@
+// Undo of what a Session's turn changed in Pages: for all of them, or for one.
+// It takes back only what the agent did. What someone changed since stays, and
+// is named for as long as the Undo stands
+// (docs/adr/0008-pages-live-in-looms-database.md).
+
+import { z } from "zod";
+
+/** Something of a turn's that an Undo or a Redo left as it is, because it was changed since. */
+export const leftAlone = z.discriminatedUnion("what", [
+  /** A passage, by what it says now; empty when the text can't be compared any more. */
+  z.object({ what: z.literal("text"), words: z.string() }),
+  z.object({ what: z.literal("title") }),
+  z.object({ what: z.literal("icon") }),
+  /** Where the Page is; also when the place it would go back to is gone. */
+  z.object({ what: z.literal("place") }),
+  /** The Page itself, which would have gone into the Trash: someone wrote in it. */
+  z.object({ what: z.literal("page") }),
+  /** The same for one that nobody wrote in, but that holds a Page which stays. */
+  z.object({ what: z.literal("holds") }),
+  /** All of the Page: it was deleted since, so nothing in it is changed. */
+  z.object({ what: z.literal("trash") }),
+]);
+export type LeftAlone = z.infer<typeof leftAlone>;
+
+/** Where the Undo of one Page of a turn stands. */
+export const undonePage = z.object({
+  /** The Page's. */
+  id: z.uuid(),
+  /** Its title as it was then. */
+  title: z.string(),
+  /** False once it was done again. */
+  undone: z.boolean(),
+  /** What the last Undo or Redo left alone. */
+  left: z.array(leftAlone),
+});
+export type UndonePage = z.infer<typeof undonePage>;
+
+/** Loom's name for a turn (`turn-started`). */
+export const turnId = z.uuid();

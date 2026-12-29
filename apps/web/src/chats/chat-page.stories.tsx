@@ -1,4 +1,5 @@
-import type { Page, Session } from "@loom/contract";
+import type { Page, Session, TrashEntry, UndonePage } from "@loom/contract";
+import { Toaster } from "@loom/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
@@ -8,6 +9,7 @@ import { loadHighlighter } from "../code/highlighter.ts";
 import { pageIds, samplePage } from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
+import { trashQuery } from "../trash/trash-query.ts";
 import { loomPathType, loomSelectionType, loomTabType } from "../workbench/drops.ts";
 import {
   olderChat,
@@ -17,8 +19,12 @@ import {
 } from "../workspaces/workspace-samples.ts";
 import { ChatPage, NewChat, NewChatPage } from "./chat-page.tsx";
 import {
+  boats,
   chatsChangingPages,
   chatsInStates,
+  landing,
+  oldQuay,
+  ropes,
   sampleSessions,
   sampleWaitingChat,
   tell,
@@ -618,17 +624,31 @@ export const ALongMessage = meta.story({
   },
 });
 
+const ropesPage = samplePage(ropes.id, ropes.title, 90);
+const boatsPage = samplePage(boats.id, boats.title, 5);
+const inTheTrash = (page: Page, by: TrashEntry["by"]): TrashEntry => ({
+  kind: "page",
+  id: page.id,
+  at: 0,
+  by,
+  pages: [page],
+});
+
 /** The Pages the chats below name, as the person has them. */
-const withPages = {
-  beforeEach: [
-    seeded((queryClient) =>
-      queryClient.setQueryData<Page[]>(pagesQuery.queryKey, [
-        samplePage(pageIds.plan, "Landing", 5, { icon: "⚓" }),
-        samplePage(pageIds.long, "The quay wall", 60),
-      ]),
-    ),
-  ],
-};
+function seedPages(queryClient: QueryClient, ropesAreBack = false) {
+  queryClient.setQueryData<Page[]>(pagesQuery.queryKey, [
+    samplePage(pageIds.plan, "Landing", 5, { icon: "⚓" }),
+    samplePage(pageIds.long, "The quay wall", 60),
+    boatsPage,
+    samplePage(oldQuay.id, oldQuay.title, 70),
+    ...(ropesAreBack ? [ropesPage] : []),
+  ]);
+  queryClient.setQueryData<TrashEntry[]>(
+    trashQuery.queryKey,
+    ropesAreBack ? [] : [inTheTrash(ropesPage, { kind: "session", sessionId: idle.id })],
+  );
+}
+const withPages = { beforeEach: [seeded((queryClient) => seedPages(queryClient))] };
 
 /** Claude looks something up in the Pages: a quiet line for each use, which names the Page. */
 export const ReadingPages = meta.story({
@@ -725,6 +745,36 @@ export const ASearchThatFoundNothing = meta.story({
   },
 });
 
+/** Claude gets the first twenty of many: the line says how many there are, and the list that it isn't all. */
+export const ASearchThatFoundMany = meta.story({
+  ...withPages,
+  args: { chatId: states.foundMany.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Searched Pages for “boats” 34 found" }),
+    );
+    const found = within(canvas.getByRole("list", { name: "Found Pages" }));
+    await expect(found.getAllByRole("listitem")).toHaveLength(20);
+    await expect(canvas.getByText("Claude was given these 20 of the 34.")).toBeVisible();
+  },
+});
+
+/** Without words Claude looks through all its Pages, or through those inside one. */
+export const LookingThroughThePages = meta.story({
+  ...withPages,
+  args: { chatId: states.listedPages.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Looked through the Pages 3 found" }),
+    );
+    const found = within(canvas.getByRole("list", { name: "Found Pages" }));
+    await expect(found.getAllByRole("link")).toHaveLength(3);
+    await expect(
+      canvas.getByRole("button", { name: "Looked through the Pages in Landing 1 found" }),
+    ).toBeVisible();
+  },
+});
+
 /** A Page Claude may not see, or that isn't there: the line says it failed, and why behind it. */
 export const APageClaudeCouldNotRead = meta.story({
   ...withPages,
@@ -761,6 +811,7 @@ export const ChangingPages = meta.story({
     const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
     const made = await transcript.findByRole("button", { name: "Made Boats this week" });
     await userEvent.click(made);
+    await expect(made).toHaveAttribute("aria-expanded", "true");
     const text = transcript.getByRole("region", { name: "What Boats this week said" });
     await expect(await within(text).findByText("Tuesday")).toBeVisible();
     await expect(transcript.getByRole("link", { name: "Open Page" })).toHaveAttribute(
@@ -773,9 +824,36 @@ export const ChangingPages = meta.story({
     await expect(both.getAllByRole("listitem")).toHaveLength(2);
     // Refused, since the person had changed the same words; then on its way again.
     await expect(transcript.getByRole("button", { name: "Couldn't edit Landing" })).toBeVisible();
-    await expect(transcript.getByRole("link", { name: "Landing" }).closest("p")).toHaveTextContent(
-      /^EditingLanding$/,
+    // Folded or not, a line's name leads to the Page.
+    const [refused, underWay] = transcript.getAllByRole("link", { name: "Landing" });
+    await expect(refused).toHaveAttribute("href", `/pages/${landing.id}`);
+    await expect(underWay!.closest("p")).toHaveTextContent(/^EditingLanding$/);
+    await expect(transcript.getByRole("link", { name: boats.title })).toHaveAttribute(
+      "href",
+      `/pages/${boats.id}`,
     );
+  },
+});
+
+/** While its turn goes on, an edit and a deletion that are done have a line each. */
+export const AnEditedAndADeletedPage = meta.story({
+  ...withPages,
+  args: { chatId: wrote.changed.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const edited = await canvas.findByRole("button", { name: "Edited Landing" });
+    const deleted = canvas.getByRole("button", { name: "Deleted Ropes and fenders" });
+    // The name is a link over the button that folds the line open.
+    const name = canvas.getByRole("link", { name: "Landing" });
+    const { x, y, width, height } = name.getBoundingClientRect();
+    await expect(document.elementFromPoint(x + width / 2, y + height / 2)).toBe(name);
+    await expect(document.elementFromPoint(x - 20, y + height / 2)).toBe(edited);
+    await userEvent.click(edited);
+    const changed = canvas.getByRole("region", { name: "What changed in Landing" });
+    await expect(await within(changed).findByText("Paint the bollards")).toBeVisible();
+    await userEvent.click(deleted);
+    await expect(
+      canvas.getByText("Went into the Trash, with the 2 Pages inside it."),
+    ).toBeVisible();
   },
 });
 
@@ -785,7 +863,9 @@ export const ChangedPagesAndFiles = meta.story({
   args: { chatId: wrote.pagesAndFiles.session.id },
   play: async ({ canvas }) => {
     const summary = await canvas.findByRole("group", { name: summaryName });
-    await expect(summary).toHaveTextContent(/^4 changed Pages2 changed files\+10−1/);
+    await expect(summary).toHaveTextContent(
+      /^4 changed Pages2 changed files\+10−1Undo Page changes/,
+    );
     const [pages, files] = within(summary).getAllByRole("list");
     await expect(pages).toHaveAccessibleName("Changed Pages");
     await expect(
@@ -865,12 +945,192 @@ export const ANewAMovedAndADeletedPage = meta.story({
     await expect(await within(said).findByText(/^The Anna comes in/)).toBeVisible();
     await expect(said).toHaveTextContent("It goes on in the Page.");
     await expect(wordsThat(said, "ins")).toEqual([]);
+    await expect(summary.getByText(/^In/)).toHaveTextContent(/^In loom-reimagined › Landing$/);
     await expect(summary.getByText(/^From/)).toHaveTextContent(
       "From loom-reimagined › Landing to loom-reimagined › Landing › Old plans",
     );
     await expect(
       summary.getByText("Went into the Trash, with the 2 Pages inside it."),
     ).toBeVisible();
+  },
+});
+
+/** The words of each Page's row in a turn's summary. */
+const pageRows = (summary: HTMLElement) =>
+  within(within(summary).getByRole("list", { name: "Changed Pages" }))
+    .getAllByRole("button", { expanded: false })
+    .map((row) => row.innerText.replaceAll(/\s+/g, " ").trim());
+
+type UndoAsked = Parameters<typeof client.session.undoTurn>[0];
+
+/** The Undo of the four Pages in this chat, answered as the server answers it. */
+const withUndo = (session: Session, ropesAreBack = false) => ({
+  args: { chatId: session.id },
+  beforeEach: [
+    seeded((queryClient) => {
+      seedPages(queryClient, ropesAreBack);
+      queryClient.setMutationDefaults(orpc.session.undoTurn.mutationKey(), {
+        mutationFn: async ({ turn, pageIds: only, again }: UndoAsked) => {
+          const pages = [landing, boats, oldQuay, ropes]
+            .filter(({ id }) => only?.includes(id) ?? true)
+            .map((page): UndonePage => ({ ...page, undone: !again, left: [] }));
+          if (pages.length === 4) {
+            // The new Page goes into the Trash, and the deleted one comes out of it.
+            const [out, gone] = again ? [boatsPage, ropesPage] : [ropesPage, boatsPage];
+            queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (all = []) => [
+              ...all.filter(({ id }) => id !== gone.id),
+              out,
+            ]);
+            queryClient.setQueryData(trashQuery.queryKey, [inTheTrash(gone, { kind: "person" })]);
+          }
+          tell(session, { type: "turn-undone", turn, pages });
+          return { pages };
+        },
+      });
+    }),
+  ],
+});
+
+/** What a turn changed in Pages can be undone: all of it at the head, and each Page where it is folded open. */
+export const ATurnToUndo = meta.story({
+  ...withUndo(wrote.pages.session),
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(within(summary).getByRole("button", { name: "Undo Page changes" })).toBeVisible();
+    await userEvent.click(within(summary).getByRole("button", { name: /Landing$/ }));
+    await expect(within(summary).getByRole("button", { name: "Undo in Landing" })).toBeVisible();
+  },
+});
+
+/** Undone: the new Page is in the Trash, the deleted one is back, and the button does it all again. */
+export const AnUndoneTurn = meta.story({
+  ...withUndo(wrote.pages.session),
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    const before = pageRows(summary);
+    const button = within(summary).getByRole("button", { name: "Undo Page changes" });
+    const undone = [
+      "⚓ Landing Undone",
+      "Boats this week In the Trash",
+      "The quay in 2019 Undone",
+      "Ropes and fenders Undone",
+    ];
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toHaveAccessibleName("Redo Page changes"));
+    await expect(button).toHaveFocus();
+    await expect(pageRows(summary)).toEqual(undone);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(button).toHaveAccessibleName("Undo Page changes"));
+    await expect(pageRows(summary)).toEqual(before);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(pageRows(summary)).toEqual(undone));
+    await expect(within(summary).getByRole("status")).toBeEmptyDOMElement();
+  },
+});
+
+/** What was changed since stays as it is, and the summary names it for as long as the Undo stands. */
+export const ATurnUndoneInPart = meta.story({
+  ...withUndo(wrote.undoneInPart.session, true),
+  play: async ({ canvas }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(pageRows(summary)).toEqual([
+      "⚓ Landing Undone in part",
+      "Boats this week Left as it is",
+      "The quay in 2019 Undone",
+      "Ropes and fenders Undone",
+    ]);
+    const left = within(summary).getByRole("status", { name: "Left as it is" });
+    await expect(
+      within(left)
+        .getAllByRole("listitem")
+        .map((page) => page.textContent),
+    ).toEqual([
+      "Landing: “Boats land at the west side, three hours before high water.” and its title",
+      "Boats this week: the whole Page",
+    ]);
+    await expect(within(summary).getByRole("button", { name: "Redo Page changes" })).toBeVisible();
+  },
+});
+
+/** One Page undone where it is folded open: the others stay changed, and the head's Undo is for them. */
+export const APageUndoneAlone = meta.story({
+  ...withUndo(wrote.pages.session),
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    const row = within(summary).getByRole("button", { name: /Landing$/ });
+    await userEvent.click(row);
+    await userEvent.click(within(summary).getByRole("button", { name: "Undo in Landing" }));
+    await expect(
+      await within(summary).findByRole("button", { name: "Redo in Landing" }),
+    ).toHaveFocus();
+    await expect(row).toHaveAccessibleName("Landing Undone");
+    await expect(pageRows(summary)).toEqual([
+      "Boats this week loom-reimagined › Landing New",
+      "The quay in 2019 loom-reimagined › Landing › Old plans Moved",
+      "Ropes and fenders Deleted",
+    ]);
+    await expect(within(summary).getByRole("button", { name: "Undo Page changes" })).toBeVisible();
+  },
+});
+
+/** After 30 days the single changes are gone, and Undo with them. */
+export const ATurnTooOldToUndo = meta.story({
+  ...withUndo(wrote.monthAgo.session),
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(summary).toHaveTextContent(/^4 changed PagesUndo ended after 30 days/);
+    await userEvent.click(within(summary).getByRole("button", { name: /Landing$/ }));
+    await expect(within(summary).getByRole("link", { name: "Open Page" })).toBeVisible();
+    await expect(within(summary).queryByRole("button", { name: /^Undo/ })).toBeNull();
+  },
+});
+
+/** A Page that left the Trash for good has nothing to undo; the others still have. */
+export const AChangedPageDeletedForGood = meta.story({
+  args: { chatId: wrote.pages.session.id },
+  beforeEach: [
+    seeded((queryClient) => {
+      seedPages(queryClient);
+      queryClient.setQueryData(trashQuery.queryKey, []);
+    }),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    const ropesRow = within(summary).getByRole("button", { name: /^Ropes and fenders/ });
+    await expect(ropesRow).toHaveAccessibleName("Ropes and fenders Deleted for good");
+    await userEvent.click(ropesRow);
+    await expect(within(summary).queryByRole("button", { name: /^Undo in/ })).toBeNull();
+    await expect(within(summary).getByRole("button", { name: "Undo Page changes" })).toBeVisible();
+  },
+});
+
+/** An Undo the server refuses: nothing changed, and it says why. */
+export const AnUndoThatFails = meta.story({
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  args: { chatId: wrote.pages.session.id },
+  beforeEach: [
+    seeded((queryClient) => {
+      seedPages(queryClient);
+      queryClient.setMutationDefaults(orpc.session.undoTurn.mutationKey(), {
+        mutationFn: () => Promise.reject(new Error("Claude is still at work in this turn.")),
+      });
+    }),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    const button = within(summary).getByRole("button", { name: "Undo Page changes" });
+    await userEvent.click(button);
+    const toast = await screen.findByText("Couldn't undo the changes");
+    await waitFor(() => expect(toast).toBeVisible());
+    await expect(screen.getByText("Claude is still at work in this turn.")).toBeVisible();
+    await expect(button).toHaveAccessibleName("Undo Page changes");
   },
 });
 
@@ -939,13 +1199,22 @@ export const APermissionOnAPhone = meta.story({
   },
 });
 
-/** The lines of Loom's own tools on a phone: a long title is cut, and a link is large enough to tap. */
+/**
+ * The lines of Loom's own tools on a phone: a long title is cut, and a link is large
+ * enough to tap. The words searched for stand whole once their line is folded open.
+ */
 export const ReadingPagesOnAPhone = meta.story({
   ...onAPhone,
   ...withPages,
   args: { chatId: states.readingPages.session.id },
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole("link", { name: "The quay wall" })).toBeVisible();
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const reading = await canvas.findByRole("link", { name: "The quay wall" });
+    await expect(reading).toBeVisible();
+    const words = canvas.getByText("“boats quay”");
+    const isCut = () => words.scrollWidth > words.clientWidth;
+    await expect(isCut()).toBe(true);
+    await userEvent.click(canvas.getByRole("button", { name: /^Searched Pages for/ }));
+    await expect(isCut()).toBe(false);
     await fitsThePhone(canvasElement);
   },
 });
@@ -984,6 +1253,39 @@ export const ChangedPagesOnAPhone = meta.story({
     await userEvent.click(summary.getByRole("button", { name: /Landing$/ }));
     await expect(await summary.findByText("Paint the bollards")).toBeVisible();
     await expect(summary.getByText("Moved")).toBeVisible();
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** Where a Page was put, on a phone: beside its name the end of the way, folded open all of it. */
+export const WhereAPageWasPutOnAPhone = meta.story({
+  ...onAPhone,
+  ...withPages,
+  args: { chatId: wrote.pagesAndFiles.session.id },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const summary = within(await canvas.findByRole("group", { name: summaryName }));
+    const row = summary.getByRole("button", { name: /Moved$/ });
+    const place = within(row).getByText("loom-reimagined › Landing › Old plans");
+    const [way, shown] = [place, place.parentElement!].map((each) => each.getBoundingClientRect());
+    await expect(way!.left).toBeLessThan(shown!.left);
+    await expect(way!.right).toBeLessThanOrEqual(shown!.right + 1);
+    for (const each of [summary.getByRole("button", { name: /New$/ }), row]) {
+      await userEvent.click(each);
+    }
+    await expect(summary.getByText(/^In/)).toHaveTextContent(/^In loom-reimagined › Landing$/);
+    await expect(summary.getByText(/^From/)).toHaveTextContent(/Landing › Old plans$/);
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** An Undo that left something as it is, on a phone. */
+export const ATurnUndoneInPartOnAPhone = meta.story({
+  ...onAPhone,
+  ...withUndo(wrote.undoneInPart.session, true),
+  play: async ({ canvas, canvasElement }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(within(summary).getByText("Undone in part")).toBeVisible();
+    await expect(within(summary).getByRole("button", { name: "Redo Page changes" })).toBeVisible();
     await fitsThePhone(canvasElement);
   },
 });

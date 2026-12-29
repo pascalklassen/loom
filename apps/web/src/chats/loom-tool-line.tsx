@@ -156,29 +156,38 @@ export function LoomToolSubject({
   tool,
   input,
   before,
+  made,
   linked = false,
 }: {
   tool: LoomToolName;
   input: Record<string, unknown>;
   /** What the Page was called then. */
   before?: string | undefined;
-  /** The Page's name leads to it. Not inside a button. */
+  /** The Page a call made, which it couldn't name yet. */
+  made?: string | undefined;
+  /** The Page's name leads to it. */
   linked?: boolean;
 }) {
   const { words, pages, file, part } = askedFor(tool, input);
   const [page] = pages;
-  const title = usePageTitle(page?.id ?? null, before ?? page?.title) ?? "a Page";
+  const id = page?.id ?? made ?? null;
+  const title = usePageTitle(id, before ?? page?.title) ?? "a Page";
   const name = "min-w-0 truncate text-foreground";
+  const sought = words === null ? file : `“${words}”`;
   return (
     <>
-      {words !== null && <span className={name}>“{words}”</span>}
-      {file !== undefined && <span className={name}>{file}</span>}
+      {sought !== undefined && (
+        // Cut only where folding the line open shows them whole.
+        <span className="min-w-0 wrap-anywhere text-foreground in-data-folded:truncate">
+          {sought}
+        </span>
+      )}
       {(tool === "find" || file !== undefined) && page && <span className="shrink-0">in</span>}
       {pages.length > 1 ? (
         <span className={name}>{pages.length} Pages</span>
-      ) : linked && page?.id ? (
+      ) : linked && id ? (
         <Link
-          {...pageLink({ id: page.id })}
+          {...pageLink({ id })}
           className={`${name} rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:py-3`}
         >
           {title}
@@ -195,6 +204,8 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
   const own = wordsFor[tool](askedFor(tool, row.input));
   const { isError = false, output = "", pages = [] } = row.result ?? {};
   const found = tool === "find" && row.result && !isError ? pages : undefined;
+  // An older answer doesn't say how many there are.
+  const inAll = row.result?.found ?? pages.length;
   const changed = pages.flatMap(({ id, title, change }) =>
     change ? [{ id, title, changes: [change] }] : [],
   );
@@ -211,11 +222,12 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
             tool={tool}
             input={row.input}
             before={tool === "find" ? undefined : pages[0]?.title}
-            linked={!folds}
+            made={tool === "create" ? pages[0]?.id : undefined}
+            linked
           />
           {found && (
             <span className="shrink-0 text-2xs">
-              {found.length === 0 ? "nothing found" : `${found.length} found`}
+              {inAll === 0 ? "nothing found" : `${inAll} found`}
             </span>
           )}
         </>
@@ -226,7 +238,7 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
       ) : changed.length > 0 ? (
         <Changed pages={changed} fold={row.id} />
       ) : (
-        <FoundPages pages={found ?? []} />
+        <FoundPages pages={found ?? []} inAll={inAll} />
       )}
     </LineFrame>
   );
@@ -243,22 +255,29 @@ function Changed({ pages, fold }: { pages: readonly ChangedPage[]; fold: string 
   );
 }
 
-/** The Pages a search found, each the way to it. */
-function FoundPages({ pages }: { pages: readonly ToolPage[] }) {
+/** The Pages a search found, each the way to it; of many, those Claude was given. */
+function FoundPages({ pages, inAll }: { pages: readonly ToolPage[]; inAll: number }) {
   const known = usePages();
   return (
-    <ul aria-label="Found Pages" className="flex w-full flex-col pl-6">
-      {pages.map(({ id, title }) => (
-        <li key={id}>
-          <Link
-            {...pageLink({ id })}
-            className="flex min-h-7 max-w-full items-center gap-2 rounded-lg px-1.5 text-row text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
-          >
-            <PageIcon icon={known?.find((page) => page.id === id)?.icon ?? null} />
-            <span className="truncate">{title}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul aria-label="Found Pages" className="flex w-full flex-col pl-6">
+        {pages.map(({ id, title }) => (
+          <li key={id}>
+            <Link
+              {...pageLink({ id })}
+              className="flex min-h-7 max-w-full items-center gap-2 rounded-lg px-1.5 text-row text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+            >
+              <PageIcon icon={known?.find((page) => page.id === id)?.icon ?? null} />
+              <span className="truncate">{title}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {pages.length < inAll && (
+        <p className="pl-7.5 text-row text-muted-foreground">
+          Claude was given these {pages.length} of the {inAll}.
+        </p>
+      )}
+    </>
   );
 }

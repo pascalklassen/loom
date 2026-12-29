@@ -297,17 +297,17 @@ class FakeSession implements AgentSession {
       isError,
       text,
       images = [],
-      pages,
+      ...about
     } = tool
       ? await callTool(tool, input)
-      : { isError: true, text: `No such tool available: ${id}`, images: [], pages: undefined };
+      : { isError: true, text: `No such tool available: ${id}` };
     this.#emit({
       type: "tool-result",
       toolCallId,
       isError,
       // A picture as the Claude adapter notes one.
       output: [text, ...images.map(() => "[image]")].join("\n"),
-      ...(pages ? { pages } : {}),
+      ...about,
     });
   }
 

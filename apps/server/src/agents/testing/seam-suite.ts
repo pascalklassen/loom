@@ -48,7 +48,7 @@ export function sampleTools(whose: string): AgentTools {
           if (words === "refused") throw new ToolRefusal("Not that word.");
           if (words === "broken") throw new Error("A secret of the server's");
           const images = words === "photo" ? [aPicture] : [];
-          return { text: `${whose} looked for ${words}`, images, pages: [foundPage] };
+          return { text: `${whose} looked for ${words}`, images, pages: [foundPage], found: 21 };
         },
       }),
     ],
@@ -421,6 +421,7 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
             isError: false,
             output: "One looked for quay",
             pages: [foundPage],
+            found: 21,
           },
         ]);
       },

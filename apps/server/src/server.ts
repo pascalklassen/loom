@@ -58,6 +58,7 @@ import { Ticker } from "./ticker.ts";
 import { KnownPages } from "./tools/known-pages.ts";
 import { loomTools } from "./tools/loom-tools.ts";
 import { Trash } from "./trash/trash.ts";
+import { TurnUndo } from "./undo/turn-undo.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
@@ -387,6 +388,7 @@ async function startLoom(
     now,
   });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
+  const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
     db: stores.db,
     projects: () => projects.list(),
@@ -439,6 +441,7 @@ async function startLoom(
     pages,
     search,
     trash,
+    undo,
     files,
     uploads,
     doctor,

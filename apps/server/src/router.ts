@@ -26,6 +26,7 @@ import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
 import type { Trash } from "./trash/trash.ts";
+import type { TurnUndo } from "./undo/turn-undo.ts";
 
 /** Who is calling. Set from the credential, never from params. */
 export interface Caller {
@@ -53,6 +54,7 @@ export interface RouterDeps {
   pages: Pages;
   search: Search;
   trash: Trash;
+  undo: TurnUndo;
   files: CheckoutFiles;
   uploads: Uploads;
   doctor: Doctor;
@@ -129,6 +131,7 @@ export function createRouter({
   pages,
   search,
   trash,
+  undo,
   files,
   uploads,
   doctor,
@@ -255,6 +258,9 @@ export function createRouter({
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
       ),
       resume: base.session.resume.handler(({ input }) => sessions.resume(input.sessionId)),
+      undoTurn: base.session.undoTurn.handler(({ input, context }) => ({
+        pages: undo.take(input, personOf(context)),
+      })),
       stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
     },
     layout: {

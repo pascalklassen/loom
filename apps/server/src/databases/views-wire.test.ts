@@ -97,6 +97,44 @@ test("a View keeps its filter, sorting, columns and widths, in one act", async (
   );
 });
 
+test("two devices that each change another column both count", async () => {
+  const { page, window, ids, change, view } = await books(
+    ["Author", "text"],
+    ["Read", "checkbox"],
+    ["Due", "date"],
+    ["Copies", "number"],
+  );
+  const [first] = window.setup!.views as [View];
+  await change(first, { shown: Object.values(ids) });
+  const phone = await connectClient(server);
+  // Neither has heard of what the other one does.
+  const both = (mine: object, theirs: object) =>
+    Promise.all([
+      change(first, { column: mine }),
+      phone.client.database.changeView({
+        databaseId: page.id,
+        viewId: first.id,
+        column: theirs as { id: string },
+      }),
+    ]);
+  await both({ id: ids["Author"], width: 176 }, { id: "title", width: 304 });
+  await both({ id: ids["Author"], width: null }, { id: ids["Due"], width: 80 });
+  await vi.waitFor(() => expect(view(first.id)!.widths).toEqual({ title: 304, [ids["Due"]!]: 80 }));
+  await both({ id: ids["Author"], shown: false }, { id: ids["Read"], shown: false });
+  await vi.waitFor(() => expect(view(first.id)!.shown).toEqual([ids["Due"], ids["Copies"]]));
+  await both({ id: ids["Author"], shown: true }, { id: ids["Copies"], before: ids["Due"] });
+  await vi.waitFor(() =>
+    expect(view(first.id)!.shown).toEqual([ids["Copies"], ids["Due"], ids["Author"]]),
+  );
+  // One that was hidden meanwhile isn't shown again for having been moved, nor in front of nothing.
+  await change(first, { column: { id: ids["Read"], before: ids["Copies"] } });
+  await change(first, { column: { id: ids["Copies"], before: ids["Read"] } });
+  await vi.waitFor(() =>
+    expect(view(first.id)!.shown).toEqual([ids["Due"], ids["Author"], ids["Copies"]]),
+  );
+  phone.close();
+});
+
 test("a filter or a sorting that can't be is refused, whoever asks for it", async () => {
   const { window, ids, change } = await books(["Due", "date"], ["Plans", "pages"]);
   const [view] = window.setup!.views as [View];

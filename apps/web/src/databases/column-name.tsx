@@ -2,13 +2,7 @@
 // its Property's panel, sorting, its place and width. Its name drags it, its edge
 // makes it wider. The width belongs to the View; without one it fits what is in it.
 
-import {
-  narrowestColumn,
-  titleColumn,
-  widestColumn,
-  type Property,
-  type View,
-} from "@loom/contract";
+import { narrowestColumn, titleColumn, widestColumn, type Property } from "@loom/contract";
 import { isSortable, sortWays } from "@loom/databases";
 import {
   DropdownMenu,
@@ -45,16 +39,11 @@ export const columnMark = (column: string) => ({ "data-column": column });
 export const widthStyle = (width: number | undefined) =>
   width === undefined ? {} : { width, minWidth: width, maxWidth: width };
 
-const withWidth = (view: View, column: string, width: number | undefined) => {
-  const { [column]: _was, ...others } = view.widths;
-  return { widths: width === undefined ? others : { ...others, [column]: width } };
-};
-
 const widthChoices = ({ view, change }: ViewHandle, column: string): MenuChoice[] =>
   [["To fit", undefined] as const, ...Object.entries(widths)].map(([label, width]) => ({
     label,
     picked: view.widths[column] === width,
-    run: () => change(withWidth(view, column, width)),
+    run: () => change({ column: { id: column, width: width ?? null } }),
   }));
 
 const nameClass =
@@ -192,7 +181,7 @@ export function ColumnName({
       label: "Hide in this View",
       run: () => {
         focusBeside();
-        change({ shown: view.shown.filter((each) => each !== id) });
+        change({ column: { id, shown: false } });
       },
     },
     {

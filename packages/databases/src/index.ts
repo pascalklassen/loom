@@ -89,6 +89,7 @@ export {
   viewPositionAtEnd,
   viewsOf,
   viewTrouble,
+  withColumn,
   withStaying,
   type Staying,
 } from "./views.ts";

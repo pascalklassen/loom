@@ -8,6 +8,7 @@ import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, type NavigateOptions } from "@tanstack/react-router";
 import {
+  CalendarDays,
   ChevronsDownUp,
   ChevronsUpDown,
   FolderPlus,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
+import { useDailyNotes, useTodaysLink } from "../daily-notes/daily-notes-query.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { useSettings } from "../settings/settings-query.ts";
@@ -33,6 +35,8 @@ import { Tree, type TreeNode } from "./tree.tsx";
 
 export function Sidebar() {
   const nodes = useTreeNodes();
+  const todaysId = useDailyNotes()?.todaysId;
+  const todays = todaysId ? step.page(todaysId) : step.today;
   const trail = useTrail();
   const tree = useRef<HTMLDivElement>(null);
   const treeEnd = useRef<HTMLSpanElement>(null);
@@ -71,6 +75,14 @@ export function Sidebar() {
         >
           Home
         </SidebarLink>
+        <SidebarLink
+          link={useTodaysLink()}
+          step={todays}
+          over={step.today}
+          icon={<CalendarDays aria-hidden />}
+        >
+          Today
+        </SidebarLink>
         <SidebarLink link={allTasksLink} step={step.allTasks} icon={<ListTodo aria-hidden />}>
           All tasks
         </SidebarLink>
@@ -105,7 +117,12 @@ export function Sidebar() {
         ) : nodes.projects.length === 0 ? (
           <p className="px-2 text-row text-muted-foreground">No Projects yet.</p>
         ) : (
-          <Tree label="Projects" nodes={nodes.projects} trail={trail} />
+          // Today's note is marked once, at Today.
+          <Tree
+            label="Projects"
+            nodes={nodes.projects}
+            trail={trail.includes(todays) ? nowhere : trail}
+          />
         )}
         <span ref={treeEnd} aria-hidden className="block h-px" />
       </div>
@@ -137,6 +154,8 @@ function useOutOfView(end: RefObject<Element | null>, view: RefObject<Element | 
   }, [end, view]);
   return out;
 }
+
+const nowhere: readonly string[] = [];
 
 const groupTitle = "text-2xs font-medium text-muted-foreground";
 

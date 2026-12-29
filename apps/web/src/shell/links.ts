@@ -13,6 +13,8 @@ export interface Checkout {
 
 /** Where Loom opens. */
 export const homeLink = { to: "/" } as const;
+/** Today's note: it makes that, or asks first where to. */
+export const todayLink = { to: "/today" } as const;
 /** The open Tasks of every Database. */
 export const allTasksLink = { to: "/tasks" } as const;
 export const inboxLink = { to: "/inbox" } as const;

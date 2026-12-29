@@ -232,7 +232,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
-- The sidebar holds, from the top: "Loom" and New, Search, Home, All tasks, the
+- The sidebar holds, from the top: "Loom" and New, Search, Home, Today, All tasks, the
   Inbox with its count, Favourites, Projects, and the Trash and Settings at the bottom.
   Favourites and Projects scroll; a hairline over the Trash says that more is
   below. Favourites
@@ -269,6 +269,11 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   an icon, the name, how it is doing and its age, the whole row a link. A
   section with nothing in it isn't shown, but for a Project's Pages, where the
   way to a first one is. Cards are for Home's recent things.
+- Today opens today's note, made on the way, and is its row in the sidebar: the tree
+  marks nothing meanwhile. Until a Project was picked for the daily notes it is a page
+  that asks which. With their Database in the Trash it is that Database's page there,
+  with "Pick another Project" beside Restore. Home's "Today" section leads to the same
+  note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
 - `Ctrl+F` finds words in the open Page or chat (`FindBar`,
@@ -312,8 +317,10 @@ message box, in `text-chat` (15 px at 1.6).
   One that is gone says so, as in a Page.
 - On the message box each is a chip, with how far it is once that takes over a
   second. A message sent too early says "Sends once Loom has survey.pdf." and then
-  goes by itself, unless the person writes on. One that Loom or this device refuses has
-  a line under the chips, as in a Page: "survey.pdf: Not sent", with "Try again".
+  goes by itself, unless the person writes on, also from another page or after a
+  reload. With its files there and something else in its way, such as another chat at
+  work in the Worktree, it says "Sends as soon as it can." One that Loom or this device
+  refuses has a line under the chips, as in a Page: "survey.pdf: Not sent", with "Try again".
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
   icon before it and opens it in Loom; one to a website opens beside Loom.
 - A chat across all Projects says "All Projects" where others name their Project, and
@@ -424,6 +431,34 @@ headings and no filters.
   marked with the `found` highlight (`markPassage`), which goes at the first
   click or key. It takes no hue, as nothing that is only chosen does.
 - On a phone it fills the screen, and Cancel stands beside the box.
+
+## A Quick note
+
+`apps/web/src/quick-note`: a few words, links, photos or files that go to the end of the
+day's note, or become a Task.
+
+- `QuickNoteBox` is the box alone and knows nothing of what it stands in. In Loom that is
+  a dialog (`QuickNoteDialog`), from the pencil at the end of Home's top bar and from
+  Search. Its top stays where it is as it grows, and on a phone it stands at the top
+  edge, over the keyboard. A tap anywhere in the box writes in it.
+- It has the message box's look: files at the top, the words, and a bar with the clip,
+  "Note" and "Task" (`choice`), and Save at its end. `Enter` starts a line and
+  `Ctrl+Enter` saves. A Task has a second bar: its Database, "Moving › Tasks", and its
+  due date, "No date" until one is picked in the panel a Date has. What a Database
+  doesn't have isn't there, nor "Task" without a Database that takes one.
+- Saved, the box is empty and stays, and a quiet line under it says "Saved to today" or
+  "Saved to Tasks", with Open, until the next words.
+- What isn't saved stays in it, also when it is closed or Loom is, and why is said under
+  the box. What has to be settled first is asked there too, and settling it saves the note.
+  Without a Project the question asks what the first one is called, and that one keeps them.
+- In the desktop app a shortcut opens it from any program, `Ctrl+Alt+N` at first, in a small
+  window of its own (`QuickNoteWindow`, `docs/quick-note-window.md`): the dialog's surface,
+  title and Close, with a field that fills it. Saving closes that one, and so does Esc, also
+  before the answer is there: the next opening then says what came of it. It is narrow and
+  yet no phone (`data-small-window` on its page): what is typed has a computer's size
+  (`computer:`), and the due date's panel stands at its button.
+- The shortcut is the first row of Settings' Keyboard, only in the desktop app. A line under
+  it says when another program has it.
 
 ## A Page
 
@@ -705,7 +740,8 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.
 - New stands at the right over the rows. The new one starts on top, with the caret in
-  its title, and Esc leaves nothing behind.
+  its title, and Esc leaves nothing behind. In the daily notes' Database New opens
+  today's note instead, and a day that has a note is refused with the reason under it.
 - 50 rows show, then "Show 50 more". Back from a row returns to the same place.
 - Rows aren't in the tree nor in a Project's list of Pages.
 
@@ -738,7 +774,8 @@ name, a link to it, in the place of the Views.
   go under the title. Late isn't red: the group says it.
 - A Task that is done, by whomever, stays where it was, struck through, until the person
   leaves the page. One whose place changes stays while the person is at it, as in a View.
-- Home has the first five open ones that are due or late under "Today", then "All tasks".
+- Home has the first five open ones that are due or late under "Today", below the day's
+  note where a Project keeps them, then "All tasks".
   One that is done meanwhile keeps its place and doesn't count towards the five, so that
   it never hides what is still late.
 

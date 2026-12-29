@@ -10,6 +10,7 @@ import { sampleId } from "../attachments/attachment-samples.ts";
 import { allProjectsChats } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { earlier, seedDailyNotes, today } from "../daily-notes/daily-notes-samples.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { useRecent } from "../shell/recent-things.ts";
@@ -82,6 +83,42 @@ export const WithEverything = meta.story({
   },
 });
 
+/** The day's note stands over what the person had open, once a Project keeps them. */
+export const WithTodaysNote = meta.story({
+  ...appAt("/"),
+  beforeEach: seeded((queryClient) => seedDailyNotes(queryClient, [today, ...earlier])),
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    await expect(sections(main)).toEqual(["Waiting for you", "Today", "Recent", "Latest chats"]);
+    await expect(main.getByText("Tuesday, 15 December 2026")).toBeVisible();
+    const link = main.getByRole("link", { name: "Today's note" });
+    await expect(link).toHaveAttribute("href", `/pages/${today.page.id}`);
+  },
+});
+
+export const OpeningTodaysNote = meta.story({
+  ...WithTodaysNote.input,
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.click(main.getByRole("link", { name: "Today's note" }));
+    await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+      "Tuesday, 15 December 2026",
+    );
+  },
+});
+
+/** The same on a phone, before there is one: a press makes it. */
+export const WithTodaysNoteOnAPhone = meta.story({
+  ...appAt("/"),
+  globals: { viewport: { value: "phone" } },
+  beforeEach: seeded((queryClient) => seedDailyNotes(queryClient)),
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    const link = main.getByRole("link", { name: "Today's note" });
+    await expect(link).toHaveAttribute("href", "/today");
+  },
+});
+
 /** Nobody waits: the section isn't there. */
 export const NothingWaiting = meta.story({
   ...appAt("/"),
@@ -116,6 +153,18 @@ export const SevenDue = meta.story({
     await expect(await canvas.findByRole("heading", { name: "All tasks", level: 1 })).toBeVisible();
     await userEvent.click(canvas.getByRole("link", { name: "Home" }));
     await page(canvas);
+  },
+});
+
+/** The day's note and what is due share the one section, the note first. */
+export const NoteAndTasks = meta.story({
+  ...due,
+  beforeEach: [due.beforeEach, seeded((queryClient) => seedDailyNotes(queryClient, [today]))],
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    await expect(sections(main)).toEqual(["Waiting for you", "Today", "Recent", "Latest chats"]);
+    await expect(names(main, "Today's note")).toEqual(["Today's note"]);
+    await expect(names(main, "Today")).toEqual(firstFive);
   },
 });
 

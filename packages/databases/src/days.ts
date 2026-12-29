@@ -30,10 +30,20 @@ export function dayInWords(day: Day, today?: Day): string {
   if (at === now) return "Today";
   if (at === now + 1) return "Tomorrow";
   if (at === now - 1) return "Yesterday";
-  // The first of January 1970 was a Thursday.
-  if (at > now && at < now + 7) return weekdays[(((at + 3) % 7) + 7) % 7]!;
+  if (at > now && at < now + 7) return weekdayAt(at);
   return year === dayOf(now).year ? short : `${short} ${year}`;
 }
+
+/** The whole of it with its weekday, as the name of what is for that day: "Monday, 28 December 2026". */
+export function longDay(day: Day): string {
+  const at = dayFrom(day);
+  if (at === null) return day;
+  const { year, month, day: ofMonth } = dayOf(at);
+  return `${weekdayAt(at)}, ${ofMonth} ${months[month - 1]!.name} ${year}`;
+}
+
+/** The first of January 1970 was a Thursday. */
+const weekdayAt = (at: number): string => weekdays[(((at + 3) % 7) + 7) % 7]!;
 
 const written = [
   /** 2027-01-05 */

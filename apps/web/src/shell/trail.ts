@@ -35,6 +35,7 @@ import {
   projectLink,
   projectSettingsLink,
   settingsLink,
+  todayLink,
   trashLink,
   workspaceLink,
   type Checkout,
@@ -46,6 +47,8 @@ import {
  */
 export const step = {
   home: "home",
+  /** Today's note while there is none yet. */
+  today: "today",
   allTasks: "all-tasks",
   inbox: "inbox",
   trash: "trash",
@@ -82,6 +85,7 @@ const inWorkspace = ({ projectId, workspaceId }: Params) => [
 /** Each address's trail, the outermost first; null for one that only leads elsewhere. */
 const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) | null } = {
   "/": () => [step.home],
+  "/today": () => [step.today],
   "/tasks": () => [step.allTasks],
   "/inbox": () => [step.inbox],
   "/trash": () => [step.trash],
@@ -215,6 +219,7 @@ export function stepOf(
   if (key === step.home) return { title: "Home", link: homeLink };
   // Its chats are on Home.
   if (key === step.allProjects) return { title: allProjects, link: homeLink };
+  if (key === step.today) return { title: "Today", link: todayLink };
   if (key === step.allTasks) return { title: "All tasks", link: allTasksLink };
   if (key === step.inbox) return { title: "Inbox", link: inboxLink };
   if (key === step.trash) return { title: "Trash", link: trashLink };

@@ -6,7 +6,8 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
-import type { LeftAlone, PageEdit } from "@loom/contract";
+import type { LeftAlone, PageEdit, Property, View, ViewCondition, ViewSort } from "@loom/contract";
+import { namedIn, valuesNamedIn } from "@loom/formula";
 import { takenBack, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
@@ -15,7 +16,7 @@ import type { Edit } from "./pages.ts";
 export interface PageSince {
   /** What the text said before it; null when that isn't kept any more. */
   text: Node | null;
-  changes: { edit: PageEdit; steps: readonly Step[]; ours: boolean }[];
+  changes: { id: number; edit: PageEdit; steps: readonly Step[]; ours: boolean }[];
 }
 
 export interface PageTakenBack {
@@ -23,6 +24,8 @@ export interface PageTakenBack {
   /** Where it goes back to: last, once the other Pages are where they belong. */
   move: Extract<Edit, { type: "moved" }> | null;
   left: LeftAlone[];
+  /** The change that each setting goes back to before, by its id: what the rows held then is theirs again. */
+  from: Map<string, number>;
 }
 
 /** What else has to be known to take back what was done to a Page, and to name what is left. */
@@ -35,14 +38,16 @@ export interface AboutPage {
   optionNameOf: (propertyId: string, optionId: string) => string;
   /** What a View of this Database is called now; "" for one that is gone. */
   viewNameOf: (viewId: string) => string;
-  /** The ids of the Properties it has as a Database. */
-  properties: () => string[];
+  /** The Views it has as a Database. */
+  views: () => readonly View[];
+  /** The Properties it has as a Database, those in the Trash too. */
+  properties: () => readonly Property[];
   /** Whether anyone else gave a row its value for this Property, or this one of its options. */
   othersFilledIn: (propertyId: string, optionId?: string) => boolean;
 }
 
 export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): PageTakenBack {
-  const did: PageTakenBack = { edits: [], move: null, left: [] };
+  const did: PageTakenBack = { edits: [], move: null, left: [], from: new Map() };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {
       const { steps, left } = takenBack(text, runsOf(text, changes), about.linkName);
@@ -64,12 +69,18 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     });
   const isList = ([key]: (typeof values)[number]) => key.endsWith(":shown");
   for (const [, all] of values.filter((each) => !isList(each))) {
-    const back = valueBack(all);
-    if (back === null) continue;
-    if (back === "left") did.left.push(leftOf(all[0]!.back, about));
+    const undone = valueBack(all);
+    if (undone === null) continue;
+    if (undone === "left") {
+      did.left.push(leftOf(all[0]!.back, about));
+      continue;
+    }
+    const { back, filter } = undone;
+    if (filter) did.edits.push(...filterBack(back, filter, all.at(-1)!.is));
     else if (back.type === "moved") did.move = back;
     else {
       did.edits.push(back);
+      if (back.type === "setup") did.from.set(keyOf(back), undone.id);
       if (back.type === "setup" && back.of === "property" && takesAway(back)) goes.add(back.id);
     }
   }
@@ -95,23 +106,6 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
       edit.field === "there" ||
       edit.field === "name",
   );
-  // The same for one of a Property's options, but for those that go with their Property.
-  for (const edit of did.edits) {
-    if (edit.type !== "setup" || edit.of !== "option" || !takesAway(edit)) continue;
-    if (!othersSetUp(edit.id) && !about.othersFilledIn(edit.in, edit.id)) continue;
-    did.edits = did.edits.filter((each) => !(each.type === "setup" && each.id === edit.id));
-    did.left.push(leftOf(edit, about));
-  }
-  for (const id of goes) {
-    if (!othersSetUp(id) && !about.othersFilledIn(id)) continue;
-    did.edits = did.edits.filter((edit) => !(edit.type === "setup" && edit.id === id));
-    did.left = did.left.filter(
-      (each) => each.what !== "name" || each.property !== about.nameOf(id),
-    );
-    did.left.push({ what: "property", property: about.nameOf(id) });
-    goes.delete(id);
-    stays.add(id);
-  }
   // One that came and went in the turns has nothing to go back to.
   for (const { edit, ours } of changes) {
     if (!ours || edit.type !== "setup" || edit.of !== "view" || !takesAway(edit)) continue;
@@ -134,22 +128,112 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     if (isChanged) did.left.push(leftOf(edit, about));
     wholeViews.add(edit.id);
   }
+  const asked = askedOnceBack(about.views(), did.edits);
+  /** What the Formulas read that don't go. */
+  const read = () => readOnceBack(about.properties(), did.edits, goes);
+  // One that stays may be a Formula, and then what it reads stays too.
+  const kept: string[] = [];
+  for (let more = [...goes]; more.length > 0; kept.push(...more)) {
+    const named = [...asked, ...read()];
+    more = [...goes].filter(
+      (id) =>
+        named.some(({ property }) => property === id) ||
+        othersSetUp(id) ||
+        about.othersFilledIn(id),
+    );
+    for (const id of more) goes.delete(id);
+  }
+  asked.push(...read());
+  // The same for one of a Property's options, but for those that go with their Property.
+  for (const edit of did.edits) {
+    if (edit.type !== "setup" || edit.of !== "option" || !takesAway(edit)) continue;
+    const isAsked = asked.some((each) => "value" in each && each.value === edit.id);
+    if (!isAsked && !othersSetUp(edit.id) && !about.othersFilledIn(edit.in, edit.id)) continue;
+    did.edits = did.edits.filter((each) => !(each.type === "setup" && each.id === edit.id));
+    did.left.push(leftOf(edit, about));
+  }
+  for (const id of kept) {
+    // It stays with the options it was given: they are a board's columns, for one.
+    did.edits = did.edits.filter(
+      (edit) =>
+        edit.type !== "setup" ||
+        (edit.id !== id && !(edit.of === "option" && edit.in === id && takesAway(edit))),
+    );
+    did.left = did.left.filter(
+      (each) => each.what !== "name" || each.property !== about.nameOf(id),
+    );
+    did.left.push({ what: "property", property: about.nameOf(id) });
+    stays.add(id);
+  }
   // What goes with its Property needs no edit of its own.
   did.edits = did.edits.filter(
     (edit) => !(edit.type === "setup" && edit.of === "option" && goes.has(edit.in)),
   );
   for (const [, all] of values.filter(isList)) {
-    const back = shownBack(all, stays);
-    if (back?.type === "setup" && !wholeViews.has(back.id)) did.edits.push(back);
+    const of = all[0]!.back as Extract<SetupChange, { of: "view" }>;
+    if (wholeViews.has(of.id)) continue;
+    const { now, orderStays } = shownBack(all, stays);
+    if (now) did.edits.push({ ...of, field: "shown", to: now });
+    if (orderStays) did.left.push(leftOf(of, about));
   }
   const plainAgain = did.edits.find(
     (edit) => edit.type === "setup" && edit.of === "database" && takesAway(edit),
   );
-  if (plainAgain && about.properties().some((id) => !goes.has(id))) {
+  if (plainAgain && about.properties().some(({ id }) => !goes.has(id))) {
     did.edits = did.edits.filter((edit) => edit !== plainAgain);
     did.left.push({ what: "database" });
   }
   return did;
+}
+
+/** A Property that a View or a Formula needs, or one of its options. */
+type Asked = ViewCondition | Pick<ViewSort, "property"> | { property: string; value: string };
+
+/**
+ * What the Views ask for once these are made, a board for its columns too: what of it
+ * isn't the turns' own, or is of a View that stays whole. A Property or a value that goes
+ * would take it along unseen.
+ */
+function askedOnceBack(views: readonly View[], edits: readonly Edit[]): Asked[] {
+  const setTo = edits.filter((edit) => edit.type === "setup").filter(({ of }) => of === "view");
+  const back = setTo.flatMap(({ field, to }) => (field === "there" && to ? [to as View] : []));
+  return [...views, ...back].flatMap((view) => {
+    const own = setTo.filter(({ id }) => id === view.id);
+    if (own.some(takesAway)) return [];
+    const { filters, sorts, layout, by } = Object.assign(
+      { ...view },
+      ...own.filter(({ field }) => field !== "there").map(({ field, to }) => ({ [field]: to })),
+    ) as View;
+    const columns = layout === "board" && by !== null ? [{ property: by }] : [];
+    return [...filters, ...sorts, ...columns];
+  });
+}
+
+/** The same for the lines of the Formulas, but for those of Properties that go and those in the Trash. */
+function readOnceBack(
+  properties: readonly Property[],
+  edits: readonly Edit[],
+  goes: ReadonlySet<string>,
+): Asked[] {
+  const lines = new Map(
+    properties.flatMap(({ id, formula, deleted }) =>
+      formula === undefined || deleted ? [] : [[id, formula]],
+    ),
+  );
+  for (const edit of edits) {
+    if (edit.type !== "setup" || edit.of !== "property") continue;
+    if (edit.field === "formula") lines.set(edit.id, edit.to);
+    if (edit.field === "there" && edit.to?.formula) lines.set(edit.id, edit.to.formula);
+    if (edit.field === "deleted" && !edit.to) {
+      const back = properties.find(({ id }) => id === edit.id);
+      if (back?.formula) lines.set(edit.id, back.formula);
+    }
+  }
+  return [...lines].flatMap(([id, line]) =>
+    goes.has(id)
+      ? []
+      : [...namedIn(line).map((property) => ({ property })), ...valuesNamedIn(line)],
+  );
 }
 
 /**
@@ -172,7 +256,7 @@ function withoutThoseOfLaterTypes(changes: PageSince["changes"], edits: readonly
   });
 }
 const ofItsType: ReadonlySet<string> = new Set(["linksTo", "single", "look", "decimals"]);
-const keyOf = ({ of, id, field }: SetupChange) => `${of}:${id}:${field}`;
+export const keyOf = ({ of, id, field }: SetupChange) => `${of}:${id}:${field}`;
 
 /** Each thing once, whatever of it stays. */
 export const eachOnce = (left: readonly LeftAlone[]): LeftAlone[] => [
@@ -220,13 +304,18 @@ function runsOf(text: Node, changes: PageSince["changes"]): WrittenRun[] {
 
 /** One change of something a Page has beside its text. */
 interface ValueChange {
+  id: number;
   ours: boolean;
   /** The value before it and after it, to be compared. */
   was: string;
   is: string;
   /** What gives the Page the value from before it again. */
   back: Exclude<Edit, { type: "steps" }>;
+  /** Of a View's filter: all of it from before, which `was` holds too. */
+  filter?: Filter;
 }
+
+type Filter = Partial<Pick<View, "match" | "filters">>;
 
 /**
  * Which part of a Page a change was to: "text", or one of the values it has
@@ -245,12 +334,18 @@ export function partOf(edit: PageEdit): string {
     case "value":
       return `value:${edit.property}`;
     case "setup":
-      return keyOf(edit);
+      return isOfFilter(edit) ? `view:${edit.id}:filter` : keyOf(edit);
   }
 }
 
+/** A View's conditions, and whether all or any of them have to be true: neither says anything alone. */
+const isOfFilter = (
+  edit: SetupChange,
+): edit is Extract<SetupChange, { field: "match" | "filters" }> =>
+  edit.field === "match" || edit.field === "filters";
+
 /** What a change did to one of the values a Page has beside its text; null for the text. */
-function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
+function valueIn(edit: PageEdit): Omit<ValueChange, "id" | "ours"> | null {
   switch (edit.type) {
     case "title":
       return {
@@ -338,20 +433,48 @@ const leftOfProperty = {
   formula: "formula",
 } as const;
 
+/** The edits that give a View its filter from before, of the parts that are another by now. */
+function filterBack(of: ValueChange["back"], filter: Filter, now: string): Edit[] {
+  const { match, filters } = JSON.parse(now) as Filter;
+  const { id } = of as Extract<SetupChange, { of: "view" }>;
+  const view = { type: "setup", of: "view", id } as const;
+  const edits: Edit[] = [];
+  if (filter.filters && JSON.stringify(filter.filters) !== JSON.stringify(filters)) {
+    edits.push({ ...view, field: "filters", to: filter.filters });
+  }
+  if (filter.match && filter.match !== match) {
+    edits.push({ ...view, field: "match", to: filter.match });
+  }
+  return edits;
+}
+
 function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {
   const values = new Map<string, ValueChange[]>();
-  for (const { edit, ours } of changes) {
+  /** The filter of each View as it was at first: what of it never changed is left out. */
+  const filters = new Map<string, Filter>();
+  for (const { edit } of changes) {
+    if (edit.type !== "setup" || !isOfFilter(edit)) continue;
+    filters.set(edit.id, { [edit.field]: edit.before, ...filters.get(edit.id) });
+  }
+  for (const { id, edit, ours } of changes) {
     const value = valueIn(edit);
     // What only followed from someone else's change to the Database is nobody's word.
     if (!value || (!ours && isSettled(edit))) continue;
     const key = partOf(edit);
-    values.set(key, [...(values.get(key) ?? []), { ...value, ours }]);
+    let change: ValueChange = { ...value, id, ours };
+    if (edit.type === "setup" && isOfFilter(edit)) {
+      const filter = filters.get(edit.id)!;
+      const to = { ...filter, [edit.field]: edit.to };
+      filters.set(edit.id, to);
+      change = { ...change, filter, was: JSON.stringify(filter), is: JSON.stringify(to) };
+    }
+    values.set(key, [...(values.get(key) ?? []), change]);
   }
   return values;
 }
 
 /** What puts a value back, "left" when someone gave it another one since, null when there's nothing to do. */
-function valueBack(all: readonly ValueChange[]): ValueChange["back"] | "left" | null {
+function valueBack(all: readonly ValueChange[]): ValueChange | "left" | null {
   /** What the turns did to it in one go: from the first to the last of theirs. */
   let first: ValueChange | null = null;
   let last: ValueChange | null = null;
@@ -368,35 +491,55 @@ function valueBack(all: readonly ValueChange[]): ValueChange["back"] | "left" | 
   if (now !== last && now.is !== last.is) return "left";
   // What only followed goes back as no more than that, unless the turns gave a value themselves.
   const theirs = all.slice(all.indexOf(first)).filter(({ ours }) => ours);
-  return first.back.type === "value" && theirs.some(({ back }) => !("settled" in back))
-    ? { type: "value", property: first.back.property, value: first.back.value }
-    : first.back;
+  if (first.back.type !== "value" || theirs.every(({ back }) => "settled" in back)) return first;
+  const { type, property, value } = first.back;
+  return { ...first, back: { type, property, value } };
 }
 
 /**
  * What a View shows is a list, and its parts are taken back one by one: what the
  * turns put in goes, what they took out comes back where it was, and what others
- * did to the rest stays. So do those that aren't taken back themselves.
+ * did to the rest stays. So do those that aren't taken back themselves. The order
+ * of the others goes back too, unless someone else put them in another one since.
  */
 function shownBack(
   all: readonly ValueChange[],
   stays: ReadonlySet<string>,
-): ValueChange["back"] | null {
-  let now = listIn(all.at(-1)!.is);
-  for (const change of all.filter(({ ours }) => ours).toReversed()) {
+): { now: string[] | null; orderStays: boolean } {
+  const ours = all.filter((change) => change.ours);
+  const last = listIn(all.at(-1)!.is);
+  let now = last;
+  let isMoved = false;
+  for (const change of ours.toReversed()) {
     const [was, is] = [listIn(change.was), listIn(change.is)];
-    now =
-      now.join() === is.join() && !is.some((id) => stays.has(id))
-        ? was
-        : now.filter((id) => was.includes(id) || !is.includes(id) || stays.has(id));
+    now = now.filter((id) => was.includes(id) || !is.includes(id) || stays.has(id));
+    if (!inSameOrder(was, is)) {
+      if (inSameOrder(now, is)) now = inOrderOf(was, now, is);
+      else isMoved = true;
+    }
     for (const id of was) {
       if (now.includes(id) || is.includes(id)) continue;
       const before = was.slice(0, was.indexOf(id)).findLast((each) => now.includes(each));
       now = now.toSpliced(before === undefined ? 0 : now.indexOf(before) + 1, 0, id);
     }
   }
-  if (now.join() === listIn(all.at(-1)!.is).join()) return null;
-  return { ...all[0]!.back, to: now } as SetupChange;
+  const first = listIn(ours[0]?.was ?? "[]");
+  const isAnother = !inSameOrder(first, listIn(ours.at(-1)?.is ?? "[]"));
+  return {
+    now: now.join() === last.join() ? null : now,
+    orderStays: isMoved && isAnother && !inSameOrder(now, first),
+  };
+}
+
+/** Whether what is in both comes in the same order in each. */
+const inSameOrder = (a: readonly string[], b: readonly string[]): boolean =>
+  a.filter((id) => b.includes(id)).join() === b.filter((id) => a.includes(id)).join();
+
+/** The list with those that are in all three as they come in `was`; the rest keep their places. */
+function inOrderOf(was: readonly string[], list: readonly string[], is: readonly string[]) {
+  const isInAll = (id: string) => was.includes(id) && list.includes(id) && is.includes(id);
+  const next = was.filter(isInAll).values();
+  return list.map((id) => (isInAll(id) ? next.next().value! : id));
 }
 
 const listIn = (json: string) => JSON.parse(json) as string[];

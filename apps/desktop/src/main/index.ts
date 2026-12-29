@@ -4,9 +4,20 @@
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, session, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  nativeTheme,
+  powerMonitor,
+  session,
+  shell,
+} from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
-import { mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
+import { appIcon, keepInLoom, loadWithRetry, pagePreferences } from "./loom-page.ts";
+import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
+import { quickNoteWindow } from "./quick-note-window.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { onSessionEnd } from "./session-end.ts";
 import { installShellUi } from "./shell-ui.ts";
@@ -36,6 +47,8 @@ app.setPath(
  * it rendering at full speed.
  */
 const offScreen = process.env.LOOM_E2E_HIDDEN === "1";
+/** Shown or not, the end-to-end tests count windows: the Quick note one is made when it is asked for. */
+const inTests = process.env.LOOM_E2E_HIDDEN !== undefined;
 if (offScreen) {
   app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
   app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
@@ -97,7 +110,29 @@ async function run(): Promise<void> {
     app.quit();
     return;
   }
-  installHostCapabilities(() => appOrigin, startAtSignIn(devOrigin !== undefined));
+
+  const quickNote = quickNoteWindow({
+    origin: () => appOrigin,
+    offScreen,
+    quitting: () => quitting,
+  });
+  const kept = keepQuickNoteShortcut(globalShortcut, {
+    file: join(app.getPath("userData"), "quick-note-shortcut"),
+    onPress: () => quickNote.open(),
+    platform: process.platform,
+    env: process.env,
+  });
+  // One that was taken may be free by the time Settings asks for it.
+  const quickNoteShortcut = withWindowReady(kept, () => {
+    if (!inTests && !quitting) quickNote.prepare();
+  });
+  installHostCapabilities(() => appOrigin, {
+    startAtSignIn: startAtSignIn(devOrigin !== undefined),
+    quickNote,
+    quickNoteShortcut,
+  });
+  /** Once Loom's own window has loaded, or stays away: it goes first. */
+  const prepareQuickNote = () => void quickNoteShortcut.read();
 
   const openWindow = () => {
     const opened = createWindow(() => appOrigin);
@@ -108,7 +143,7 @@ async function run(): Promise<void> {
       event.preventDefault();
       void closeToTray(opened);
     });
-    loadWithRetry(opened, appOrigin).catch((error: unknown) => {
+    loadWithRetry(opened, appOrigin).then(prepareQuickNote, (error: unknown) => {
       if (!opened.isDestroyed()) throw error;
     });
   };
@@ -150,7 +185,8 @@ async function run(): Promise<void> {
   });
 
   app.on("window-all-closed", () => app.quit());
-  if (!inTray && !window) openWindow();
+  if (inTray) prepareQuickNote();
+  else if (!window) openWindow();
 }
 
 /** Hides the window and leaves Loom in the tray; quits where the system has none. */
@@ -208,56 +244,13 @@ function createWindow(origin: () => string): BrowserWindow {
     ...(process.platform === "linux" ? { icon: appIcon() } : {}),
     ...(offScreen ? { x: -20_000, y: -20_000, show: false, skipTaskbar: true } : {}),
     webPreferences: {
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
+      ...pagePreferences(),
       ...(offScreen ? { backgroundThrottling: false } : {}),
     },
   });
   // Shown, so it paints at full speed, but without taking the focus.
   if (offScreen) window.showInactive();
 
-  // The window stays on the server's origin.
-  window.webContents.on("will-navigate", (event, url) => {
-    if (!mayNavigate(url, origin())) event.preventDefault();
-  });
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (opensInLoom(url, origin())) {
-      // Without the preload, and `plugins` is what shows a PDF.
-      const webPreferences = { contextIsolation: true, sandbox: true, plugins: true };
-      return { action: "allow", overrideBrowserWindowOptions: { webPreferences } };
-    }
-    const address = opensExternally(url, origin());
-    // It rejects where no program is there for it, and the system has said so by then.
-    if (address !== null) shell.openExternal(address).catch(console.error);
-    return { action: "deny" };
-  });
-  window.webContents.on("did-create-window", ({ webContents }) => {
-    webContents.on("will-navigate", (event, url) => {
-      if (!opensInLoom(url, origin())) event.preventDefault();
-    });
-    webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  });
+  keepInLoom(window, origin);
   return window;
-}
-
-/** The app's icon, from the web build's: installed beside it, else in the checkout. */
-function appIcon(): string {
-  return app.isPackaged
-    ? join(process.resourcesPath, "web", "icons", "icon-512.png")
-    : join(import.meta.dirname, "..", "..", "..", "web", "public", "icons", "icon-512.png");
-}
-
-/** In dev, Vite may still be starting; keep trying until the page loads. */
-async function loadWithRetry(window: BrowserWindow, url: string): Promise<void> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await window.loadURL(url);
-      return;
-    } catch (error) {
-      if (attempt >= 40 || window.isDestroyed()) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  }
 }

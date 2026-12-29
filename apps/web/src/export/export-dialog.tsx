@@ -23,7 +23,15 @@ import { pagesInside } from "../trash/trash-words.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { exportQuery } from "./export-query.ts";
 import { began, heardOf, useExport, type FollowedExport } from "./export-store.ts";
-import { howFar, howMuch, pagesIn, whatIsMissing, whatItIs, zipName } from "./export-words.ts";
+import {
+  howFar,
+  howMuch,
+  pagesIn,
+  whatIsMissing,
+  whatIsUnread,
+  whatItIs,
+  zipName,
+} from "./export-words.ts";
 
 const close = () => useExport.setState({ open: false });
 
@@ -64,7 +72,10 @@ function sayItEnded(status: ExportStatus, what: string): void {
           <span className="block wrap-anywhere">
             {status.folder ?? `${zipName(status)}, among your downloads`}
           </span>
-          {status.missing > 0 && whatIsMissing(status.missing)}
+          {status.missing > 0 && <span className="block">{whatIsMissing(status.missing)}</span>}
+          {status.unread.length > 0 && (
+            <span className="block wrap-anywhere">{whatIsUnread(status.unread)}</span>
+          )}
         </>
       ),
     });
@@ -171,7 +182,11 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
         <li>A file for each Page, with links from one to another</li>
         <li>Pictures and files, in a folder of their own</li>
         <li>A table and a CSV for each Database</li>
-        {of.kind !== "page" && <li>No chats, no code, and nothing from the Trash</li>}
+        {of.kind !== "page" && (
+          <li>
+            No chats, no code, no notes on what Workspaces changed, and nothing from the Trash
+          </li>
+        )}
       </ul>
       {!toFolder && (
         <p className="text-muted-foreground">Your browser saves it all as one zip file.</p>
@@ -260,7 +275,11 @@ function Running({ status, what }: { status: ExportStatus; what: string }) {
 }
 
 function Done({ status, what }: { status: ExportStatus; what: string }) {
-  const { folder, missing } = status;
+  const { folder, missing, unread } = status;
+  const lacks = [
+    ...(missing > 0 ? [whatIsMissing(missing)] : []),
+    ...(unread.length > 0 ? [whatIsUnread(unread)] : []),
+  ];
   return (
     <>
       <DialogHeader>
@@ -270,7 +289,9 @@ function Done({ status, what }: { status: ExportStatus; what: string }) {
           {folder === null ? `${zipName(status)}, among your downloads` : <Path>{folder}</Path>}
         </DialogDescription>
       </DialogHeader>
-      {missing > 0 && <p>{whatIsMissing(missing)} The Pages say so in their place.</p>}
+      {lacks.length > 0 && (
+        <p className="wrap-anywhere">{lacks.join(" ")} The Pages say so in their place.</p>
+      )}
       <DialogFooter>
         <Button autoFocus onClick={close}>
           Done

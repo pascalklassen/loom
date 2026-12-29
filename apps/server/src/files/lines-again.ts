@@ -1,88 +1,75 @@
 // Where lines of a file are now, found by what they said when they were linked.
 
-import { mostWordsOfLines, type LinkedLines } from "@loom/contract";
-
-/** So many comparisons of two lines at most, or a huge file would hold up everything else. */
-const mostComparisons = 20_000_000;
+import type { LinkedLines, LinesSaid } from "@loom/contract";
+import { around, linesOf, placesOf } from "@loom/pages";
 
 export interface LinesAgain {
   lines: LinkedLines;
-  /** They aren't there any more as they were: these are the lines near the old place. */
+  /**
+   * They aren't there any more as they were, or nothing tells which of several they are:
+   * these are the lines near the old place.
+   */
   rewritten: boolean;
 }
-
-const linesOf = (text: string): string[] => text.split(/\r\n|\r|\n/);
 
 /** Enough of a word that a line with it is hardly there by chance: not a bracket alone. */
 const isTelling = (line: string): boolean => /[\p{L}\p{N}].*[\p{L}\p{N}].*[\p{L}\p{N}]/u.test(line);
 
 /**
- * Finds the lines that said `words`, the nearest to where they were. How far in they
- * stand doesn't count, unless some stand exactly as they did.
+ * Finds the lines that said this. How far in they stand doesn't count, unless some stand
+ * exactly as they did. Where others say the same it takes the lines around them, and
+ * without those nobody can tell: the nearest to the old place may be any of them.
  */
-export function linesAgain(text: string, old: LinkedLines, words: string | null): LinesAgain {
+export function linesAgain(text: string, old: LinkedLines, said: LinesSaid | null): LinesAgain {
   const now = linesOf(text);
-  // What ends a file ends its last line.
-  if (now.length > 1 && now.at(-1) === "") now.pop();
   const count = old.to - old.from + 1;
   const from = (start: number): LinkedLines => {
     const first = Math.min(Math.max(start, 1), now.length);
     return { from: first, to: Math.min(first + count - 1, now.length) };
   };
-  const said = words === null ? [] : linesOf(words);
-  // The last one may be cut in the middle, of an emoji too: then its start is all there is.
-  const isCut = words !== null && words.length >= mostWordsOfLines;
-  if (isCut) said.push(said.pop()!.replace(/\uFFFD$/, ""));
+  const { words, above, below } =
+    typeof said === "string" || said === null ? { words: said, above: [], below: [] } : said;
   // Without words, or with none that say anything, there are only the numbers.
-  if (!said.some((line) => line.trim() !== "")) {
+  if (words === null || words.trim() === "") {
     return { lines: from(old.from), rewritten: old.to > now.length };
   }
 
-  const reach = Math.ceil(mostComparisons / said.length);
-  /** How many lines come before those looked through. */
-  const skipped = Math.max(0, old.from - reach);
-  const around = now.slice(skipped, old.from + reach);
-  const nearest = (starts: number[]): number | undefined =>
-    starts.toSorted((a, b) => Math.abs(a - old.from) - Math.abs(b - old.from))[0];
-  const trimmed = around.map((line) => line.trim());
-  const saidTrimmed = said.map((line) => line.trim());
-  for (const [lines, wanted] of [
-    [around, said],
-    [trimmed, saidTrimmed],
-  ] as const) {
-    const starts = lines.flatMap((_, at) =>
-      wanted.every((line, index) =>
-        isCut && index === wanted.length - 1
-          ? lines[at + index]?.startsWith(line)
-          : lines[at + index] === line,
-      )
-        ? [skipped + at + 1]
-        : [],
-    );
-    const start = nearest(starts);
-    if (start !== undefined) return { lines: from(start), rewritten: false };
+  const stands = (lines: readonly string[], start: number) =>
+    lines.every((line, index) => now[start - 1 + index]?.trim() === line);
+  const hadOthers = typeof said !== "string";
+  // Those that nothing told from others can't be told from them now.
+  if (!hadOthers || above.length + below.length > 0) {
+    for (const anyIndent of [false, true]) {
+      const [start, another] = placesOf(now, words, old.from, { anyIndent }).filter(
+        (place) => stands(above, place - above.length) && stands(below, place + count),
+      );
+      if (another !== undefined) break;
+      if (start !== undefined) return { lines: from(start), rewritten: false };
+    }
   }
 
-  // Where most of them are left is where the rest was.
+  // Where most of them are left, and of those around them, is where the rest was.
+  const saidLines = words.split("\n").map((line) => line.trim());
   const places = new Map<string, number[]>();
-  saidTrimmed.forEach((line, index) => {
-    if (isTelling(line)) places.set(line, [...(places.get(line) ?? []), index]);
-  });
+  const keep = (lines: readonly string[], first: number) =>
+    lines.forEach((line, index) => {
+      if (isTelling(line)) places.set(line, [...(places.get(line) ?? []), first + index]);
+    });
+  keep(above, -above.length);
+  keep(saidLines, 0);
+  keep(below, count);
   const left = new Map<number, number>();
-  trimmed.forEach((line, at) => {
-    for (const index of places.get(line) ?? []) {
-      const start = skipped + at - index + 1;
+  const looked = around(now, old.from, saidLines.length);
+  looked.lines.forEach((line, at) => {
+    for (const index of places.get(line.trim()) ?? []) {
+      const start = looked.skipped + at - index + 1;
       left.set(start, (left.get(start) ?? 0) + 1);
     }
   });
   // As arguments of one call they could be too many.
   const most = [...left.values()].reduce((one, other) => Math.max(one, other), 0);
-  const starts = [...left].flatMap(([start, lines]) => (lines === most ? [start] : []));
-  return { lines: from(nearest(starts) ?? old.from), rewritten: true };
+  const [nearest] = [...left]
+    .flatMap(([start, lines]) => (lines === most ? [start] : []))
+    .toSorted((a, b) => Math.abs(a - old.from) - Math.abs(b - old.from));
+  return { lines: from(nearest ?? old.from), rewritten: true };
 }
-
-/** What these lines of a text say. */
-export const wordsAt = (text: string, { from, to }: LinkedLines): string =>
-  linesOf(text)
-    .slice(from - 1, to)
-    .join("\n");

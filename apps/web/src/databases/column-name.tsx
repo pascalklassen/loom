@@ -8,7 +8,6 @@ import {
   widestColumn,
   type Property,
   type PropertyFit,
-  type View,
 } from "@loom/contract";
 import { isSortable, shownType, sortWays } from "@loom/databases";
 import {
@@ -56,16 +55,11 @@ export const columnMark = (column: string) => ({ "data-column": column });
 export const widthStyle = (width: number | undefined) =>
   width === undefined ? {} : { width, minWidth: width, maxWidth: width };
 
-const withWidth = (view: View, column: string, width: number | undefined) => {
-  const { [column]: _was, ...others } = view.widths;
-  return { widths: width === undefined ? others : { ...others, [column]: width } };
-};
-
 const widthChoices = ({ view, change }: ViewHandle, column: string): MenuChoice[] =>
   [["To fit", undefined] as const, ...Object.entries(widths)].map(([label, width]) => ({
     label,
     picked: view.widths[column] === width,
-    run: () => change(withWidth(view, column, width)),
+    run: () => change({ column: { id: column, width: width ?? null } }),
   }));
 
 const nameClass =
@@ -219,7 +213,7 @@ export function ColumnName({
       label: "Hide in this View",
       run: () => {
         focusBeside();
-        change({ shown: view.shown.filter((each) => each !== id) });
+        change({ column: { id, shown: false } });
       },
     },
     {

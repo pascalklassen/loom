@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 import { gitCommit } from "./git.ts";
-import { linkedFile, linkedLines, mostWordsOfLines } from "./link.ts";
+import { linesSaid, linkedFile, linkedLines } from "./link.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { imageTypeOf } from "./prompt-image.ts";
@@ -72,7 +72,7 @@ export const fileNowInput = z.object({
   path: linkedFile,
   lines: linkedLines.nullable(),
   /** What the lines said when they were linked; null where nobody noted it. */
-  words: z.string().max(mostWordsOfLines).nullable(),
+  words: linesSaid.nullable(),
 });
 export type FileNowInput = z.infer<typeof fileNowInput>;
 
@@ -84,11 +84,14 @@ export const fileNow = z.discriminatedUnion("state", [
     checkout: checkoutRef,
     /** Its path today. */
     path: linkedFile,
-    /** The numbers its lines have today, or near where they were if they are `rewritten`. */
+    /**
+     * The numbers its lines have today, or near where they were if they are `rewritten`:
+     * then they say something else now, or nothing tells them from others.
+     */
     lines: linkedLines.nullable(),
     rewritten: z.boolean(),
     /** What these lines say, where the link had no words for them. */
-    words: z.string().nullable(),
+    words: linesSaid.nullable(),
   }),
   z.object({
     state: z.literal("deleted"),

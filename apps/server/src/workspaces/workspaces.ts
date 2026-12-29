@@ -190,6 +190,8 @@ interface WorkspaceRow {
   source: string | null;
   /** The Result's words. */
   result: string | null;
+  /** 1 when they are the person's own. */
+  result_by_person: number;
   /** JSON: how to put its Task back (`Moved`), while closing it without landing would. */
   moved_task: string | null;
 }
@@ -731,11 +733,12 @@ export class Workspaces {
 
   /**
    * Has Claude write what a landed workspace changed. Nobody waits for it and nothing
-   * fails with it: until its words are kept there simply are none.
+   * fails with it: until its words are kept there simply are none. One that landed before,
+   * but couldn't close, may have the person's by now, and they stay.
    */
   #writeResult(id: string, commit: LandedCommit, model: string | null): void {
     const agent = this.#agent;
-    if (!agent) return;
+    if (!agent || this.#requireRow(id).result_by_person) return;
     const abort = new AbortController();
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(draftTimeoutMs)]);
     const isLast = () => this.#writing.get(id) === writing;
@@ -749,7 +752,7 @@ export class Workspaces {
         .then((text) => {
           if (!isLast()) return;
           this.#writing.delete(id);
-          this.#keepResult(id, text);
+          this.#keepResult(id, text, { byPerson: false });
         })
         .catch((error: unknown) => console.error(`[workspaces] workspace ${id}:`, error)),
     };
@@ -762,13 +765,21 @@ export class Workspaces {
       throw new WorkspaceError("conflict", "The Workspace hasn't landed, so it has no Result.");
     }
     this.#stopWriting(id);
-    this.#keepResult(id, text || null);
+    // Emptied, there is nothing of theirs to keep: another landing may bring a new one.
+    this.#keepResult(id, text || null, { byPerson: text !== "" });
     return this.#require(id);
   }
 
   /** Its age stays: nothing happened in the workspace. */
-  #keepResult(id: string, text: string | null): void {
-    this.#db.write((tx) => tx.run("UPDATE workspaces SET result = ? WHERE id = ?", text, id));
+  #keepResult(id: string, text: string | null, { byPerson }: { byPerson: boolean }): void {
+    this.#db.write((tx) =>
+      tx.run(
+        "UPDATE workspaces SET result = ?, result_by_person = ? WHERE id = ?",
+        text,
+        byPerson ? 1 : 0,
+        id,
+      ),
+    );
     this.#publish(id);
   }
 

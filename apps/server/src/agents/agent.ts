@@ -42,7 +42,10 @@ export interface StartSpec {
    * person first, but for a rule of the person's own.
    */
   tools?: AgentTools;
-  /** A folder outside `cwd` that it may read without asking: what the person sent with their messages. */
+  /**
+   * A folder outside `cwd` that it may read without asking: what the person sent with
+   * their messages. It stays open where all folders beside it are `OffLimits`.
+   */
   readable?: string;
 }
 

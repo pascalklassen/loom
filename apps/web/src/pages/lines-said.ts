@@ -3,7 +3,7 @@
 // along; for an address alone they are asked for here. A link that stands in the text
 // already is never touched: its lines may say something else by now.
 
-import type { LinkedFile } from "@loom/contract";
+import type { LinesSaid, LinkedFile } from "@loom/contract";
 import { arrivedRanges, linkTargetOf, wordsOfLines } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
@@ -42,7 +42,7 @@ function broughtBy(tr: Transaction): Asked[] {
 }
 
 export function linesSaid(
-  wordsOf: (to: LinkedFile) => Promise<string | null>,
+  wordsOf: (to: LinkedFile) => Promise<LinesSaid | null>,
 ): Plugin<readonly Asked[]> {
   const ask = async (view: EditorView, asked: Asked) => {
     const words = await wordsOf(asked.to).catch(() => null);
@@ -52,7 +52,7 @@ export function linesSaid(
     if (!now || !unsaidAt(view.state.doc, now.at)) return;
     view.dispatch(
       view.state.tr
-        .setNodeAttribute(now.at, "words", wordsOfLines(words))
+        .setNodeAttribute(now.at, "words", typeof words === "string" ? wordsOfLines(words) : words)
         .setMeta("addToHistory", false),
     );
   };

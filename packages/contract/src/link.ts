@@ -31,6 +31,21 @@ export type LinkedLines = z.infer<typeof linkedLines>;
 
 /** As many letters of what lines say are kept with a link: enough to find them by. */
 export const mostWordsOfLines = 10_000;
+/** And so many lines above and below them, where others say the same. */
+export const mostLinesAround = 50;
+
+const wordsSaid = z.string().max(mostWordsOfLines);
+const linesAround = z.array(wordsSaid).max(mostLinesAround);
+/**
+ * What lines said when they were linked. Where others in the file said the same, with the
+ * lines right above and below, without how far in they stand, that told them apart: none
+ * at all, if nothing near them did.
+ */
+export const linesSaid = z.union([
+  wordsSaid,
+  z.strictObject({ words: wordsSaid, above: linesAround, below: linesAround }),
+]);
+export type LinesSaid = z.infer<typeof linesSaid>;
 
 export type LinkedFile = {
   kind: "file";

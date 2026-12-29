@@ -14,6 +14,7 @@ import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AttachmentServerContext } from "../src/attachments/attachment-server.ts";
 import { SampleAttachmentServer } from "../src/attachments/attachment-samples.ts";
+import { quickNoteKey, useComposerStore } from "../src/chats/composer-store.ts";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
 import { useCodeSearches } from "../src/files/code-search-store.ts";
@@ -29,6 +30,7 @@ import { usePaletteStore } from "../src/palette/palette-store.ts";
 import { SampleSearchServer } from "../src/palette/search-samples.ts";
 import { SearchServerContext } from "../src/palette/search-server.ts";
 import { useRemoveProject } from "../src/projects/remove-project-store.ts";
+import { useQuickNote } from "../src/quick-note/quick-note-store.ts";
 import { useNew } from "../src/shell/new-store.ts";
 import { useRecent } from "../src/shell/recent-things.ts";
 import { useSidebar } from "../src/shell/sidebar-store.ts";
@@ -79,6 +81,11 @@ export default definePreview({
     // Nor with words another couldn't send.
     () => {
       useUnsent.setState({ trouble: null, undelivered: {} });
+    },
+    // Nor with its quick note, which is kept there too.
+    () => {
+      useComposerStore.getState().take(quickNoteKey);
+      useQuickNote.setState(useQuickNote.getInitialState());
     },
     // Nor under its toasts, which a new page would show again.
     () => {

@@ -28,6 +28,7 @@ import {
   setupChanges,
   viewTrouble,
 } from "@loom/databases";
+import { isTakenDay } from "../daily-notes/daily-table.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { giveKind } from "./change-type.ts";
@@ -312,7 +313,9 @@ export function restoreValues(
     if (value === null && property.type === "status") continue;
     const back =
       value === null ? { value, whole: true } : backIn(db, pageId, was, property, value, today);
-    if (!back.whole) leave(property.name);
+    const taken = isTakenDay(db, parentId, property.id, back.value, pageId);
+    if (!back.whole || taken) leave(property.name);
+    if (taken) continue;
     if (back.whole || back.value !== null) pages.setValue(pageId, property.id, back.value);
   }
   for (const id of left) leave(byId(then, id)?.name ?? "");

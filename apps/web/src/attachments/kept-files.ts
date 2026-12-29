@@ -8,6 +8,7 @@ export interface KeptFile {
   /** For what is said about it. */
   name: string;
   file: Blob;
+  /** "messages" stands for a message that waits for it. */
   pageIds: string[];
 }
 

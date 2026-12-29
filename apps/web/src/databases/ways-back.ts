@@ -193,11 +193,14 @@ async function takenBack(
 }
 
 /**
- * Takes back what an act changed. False when some of it was changed again since and
- * stays; null when it failed, which it says.
+ * Takes back what an act changed. Answers with what of it stays, as it was changed
+ * again since; null when it failed, which it says.
  */
-export const takeBack = (queryClient: QueryClient, changes: number[]): Promise<boolean | null> =>
+export const takeBack = (
+  queryClient: QueryClient,
+  changes: number[],
+): Promise<LeftAlone[] | null> =>
   takenBack(queryClient, changes).then(
-    (back) => back && back.left.length === 0,
+    (back) => back && back.left,
     () => null,
   );

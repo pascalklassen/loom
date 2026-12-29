@@ -13,7 +13,6 @@ import {
   type RowValues,
 } from "@loom/contract";
 import {
-  layoutNames,
   columnOfNew,
   columnProperties,
   columnsFrom,
@@ -25,6 +24,7 @@ import {
   sortsOf,
   valuesOfNew,
   valuesOfNewIn,
+  layoutNames,
   type ThisPage,
 } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
@@ -32,8 +32,10 @@ import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-
 import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { Ellipsis, Plus } from "lucide-react";
 import { use, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { openToday, useDailyNotes } from "../daily-notes/daily-notes-query.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { tellsWhereOneIs, viewMark } from "./at-view.ts";
@@ -126,6 +128,8 @@ export function ViewFrame({
   const thisPage = inPage?.page;
   const atOnce = inPage ? rowsAtOnceInPage : rowsAtOnce;
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
   const { ref, narrow } = useNarrow();
   const pages = usePages();
   const { setup, valuesOf, waits } = database;
@@ -283,6 +287,8 @@ export function ViewFrame({
           aria-label="New row"
           {...newRowButton}
           onClick={({ currentTarget }) => {
+            // A day has at most one note.
+            if (keepsDailyNotes) return void openToday(router);
             if (!by) return start(currentTarget);
             const column = narrow ? columns.picked?.id : undefined;
             startIn(column ?? columnOfNew(by, newValues()), currentTarget);
@@ -341,7 +347,7 @@ export function ViewFrame({
             moves={moves}
             view={view}
             change={change}
-            startIn={mayAdd ? startIn : null}
+            startIn={mayAdd && !keepsDailyNotes ? startIn : null}
           />
         ) : narrow ? (
           <ViewList {...shown} />

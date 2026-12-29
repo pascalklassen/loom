@@ -13,9 +13,10 @@ import {
   type CheckoutRef,
   type FileNow,
   type FileNowInput,
+  type LinesSaid,
   type LinkedLines,
 } from "@loom/contract";
-import { wordsOfLines } from "@loom/pages";
+import { saidByLines } from "@loom/pages";
 import {
   followed,
   goneUncommitted,
@@ -27,7 +28,7 @@ import {
 } from "../git/moved-files.ts";
 import type { Workspaces } from "../workspaces/workspaces.ts";
 import type { CheckoutFiles } from "./checkout-files.ts";
-import { linesAgain, wordsAt } from "./lines-again.ts";
+import { linesAgain } from "./lines-again.ts";
 
 /** Git looks for so many files of a repository at a time. */
 const searchesAtOnce = 2;
@@ -284,13 +285,12 @@ export class LinkedFiles {
   async #linesIn(
     { checkout, path }: { checkout: CheckoutRef; path: string },
     lines: LinkedLines | null,
-    words: string | null,
+    words: LinesSaid | null,
   ): Promise<Pick<Extract<FileNow, { state: "there" }>, "lines" | "rewritten" | "words">> {
     const content = lines && (await this.#files.read(checkout, path)).content;
     if (!lines || content === null) return { lines, rewritten: false, words: null };
     const again = linesAgain(content, lines, words);
-    const said =
-      words === null && !again.rewritten ? wordsOfLines(wordsAt(content, again.lines)) : null;
+    const said = words === null && !again.rewritten ? saidByLines(content, again.lines) : null;
     return { ...again, words: said };
   }
 

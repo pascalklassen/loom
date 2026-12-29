@@ -2,6 +2,7 @@
 // (`pageBlocks` in @loom/pages): how it draws some of them, and what helps the
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
+import type { LinesSaid } from "@loom/contract";
 import {
   linkAttributes,
   linkBlocks,
@@ -10,6 +11,7 @@ import {
   pageCollab,
   viewAsHtml,
   viewIn,
+  type PageSync,
 } from "@loom/pages";
 import {
   Extension,
@@ -102,7 +104,7 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
 const linkNames = new Set(linkBlocks.map(({ name }) => name));
 
 /** What the lines said that a link leads to, where it keeps that. */
-const wordsIn = (node: PageNode) => node.attrs["words"] as string | null | undefined;
+const wordsIn = (node: PageNode) => node.attrs["words"] as LinesSaid | null | undefined;
 
 type AroundLinks = Pick<PagesAround, "nameOf" | "addressOf">;
 
@@ -170,11 +172,13 @@ export function editorExtensions(
     around,
     databases,
     attachments,
+    sync,
   }: {
     pageId: string;
     around: PagesAround;
     databases: DatabasesAround;
     attachments: AttachmentServer;
+    sync: PageSync;
   },
 ): Extensions {
   return [
@@ -187,7 +191,7 @@ export function editorExtensions(
     PhonePanel,
     Clipboard.configure({ around }),
     addingFiles(attachments, pageId),
-    fetchingPictures(attachments),
+    fetchingPictures(attachments, sync),
     CodeEditing,
     TableEditing,
     StillUnderPointer,

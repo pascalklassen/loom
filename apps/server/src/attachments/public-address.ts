@@ -71,10 +71,20 @@ export function isPublicAddress(
   );
 }
 
-/** An address of this computer's by itself, and its network. */
+/**
+ * The most a home or an office gets of the internet's IPv6 (RIPE-690 has providers give
+ * out a /56 or a /48). It makes networks of it, such as one for guests, of which this
+ * computer sees only the one it is in.
+ */
+const homeLength = 48;
+
+/** An address of this computer's by itself, its network, and those of the same home. */
 function around({ address, cidr }: OwnAddress): string[] {
   const [bare = ""] = address.split("%");
-  return [`${bare}/${isIP(bare) === 4 ? 32 : 128}`, ...(cidr ? [cidr.replace(/%[^/]*/, "")] : [])];
+  const network = cidr ? [cidr.replace(/%[^/]*/, "")] : [];
+  if (isIP(bare) === 4) return [`${bare}/32`, ...network];
+  const home = public6.check(bare, "ipv6") ? [`${bare}/${homeLength}`] : [];
+  return [`${bare}/128`, ...network, ...home];
 }
 
 function listOf(family: "ipv4" | "ipv6", networks: readonly string[]): BlockList {

@@ -40,6 +40,7 @@ import {
   withGives,
   type NamedDatabase,
 } from "@loom/databases";
+import { refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
 import {
@@ -198,6 +199,10 @@ export function propertyOf(
   );
 }
 
+/** What a View is called; "" for one that is gone. */
+export const viewNamed = (db: Reader, viewId: string): string =>
+  db.get<{ name: string }>("SELECT name FROM views WHERE id = ?", viewId)?.name ?? "";
+
 /** What Pages hold for the Properties of the Database they are in now, but for those in the Trash. */
 const held = `property_values
   JOIN pages ON pages.id = property_values.page_id
@@ -312,6 +317,21 @@ export function rowsHolding(
       value: value === null ? null : (JSON.parse(value) as StoredValue),
     }));
 }
+
+/** The same of the Pages that hold something for it unseen: rows in the Trash, and those moved elsewhere. */
+export const rowsAway = (
+  db: Reader,
+  databaseId: string,
+  propertyId: string,
+): { page: string; value: StoredValue }[] =>
+  db
+    .all<{ page: string; value: string }>(
+      `SELECT page_id AS page, value FROM property_values JOIN pages ON pages.id = page_id
+       WHERE property_id = ? AND (parent_id IS NOT ? OR ${pageInTrash}) ORDER BY position`,
+      propertyId,
+      databaseId,
+    )
+    .map(({ page, value }) => ({ page, value: JSON.parse(value) as StoredValue }));
 
 /** The Pages a row links to by its Properties, each once. */
 export function pagesHeld(db: Reader, pageId: string): string[] {
@@ -430,6 +450,11 @@ function changeProperty(
   const { properties } = setup;
   const before = properties.find(({ id }) => id === change.id) ?? null;
   const entry = { kind: "property", id: change.id } as const;
+  const goes =
+    (change.field === "deleted" && change.to) ||
+    (change.field === "there" && !change.to) ||
+    (change.field === "type" && change.to.type !== "date");
+  if (goes) refuseNotesDay(tx, change.id);
   const refuseSecondStatus = (type: Property["type"]) => {
     if (typeTrouble(type, properties) !== null) throw new PageError("conflict", oneStatus);
   };

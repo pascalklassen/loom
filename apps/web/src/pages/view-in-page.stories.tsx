@@ -559,6 +559,28 @@ export const ANewProperty = meta.story({
   },
 });
 
+const named = (id: string) => properties.find((each) => each.id === id)!.name;
+/** Its columns are its own: one is hidden, another made wide and moved, and the Database's View stays. */
+export const ColumnsChanged = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await table(canvas);
+    const [first, hidden, last] = threeColumns;
+    const column = (id: string) => canvas.findByRole("button", { name: named(id) });
+    await userEvent.click(await column(hidden!));
+    await userEvent.click(await item("Hide in this View"));
+    await waitFor(() => expect(viewsNow(loaded)[0]!.shown).toEqual([first, last]));
+    await waitFor(async () => expect(await column(last!)).toHaveFocus());
+    await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    await waitFor(() => expect(viewsNow(loaded)[0]!.shown).toEqual([last, first]));
+    await userEvent.click(await column(first!));
+    (await item("Width")).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.click(await item("Wide"));
+    await waitFor(() => expect(viewsNow(loaded)[0]!.widths).toEqual({ [first!]: 304 }));
+  },
+});
+
 const inAnItem = {
   type: "bulletList",
   content: [

@@ -381,6 +381,14 @@ class Reading {
 
 // ---------------------------------------------------------------- working out
 
+/** The values of a Choice, a Status or Tags that a stored line names, by their ids. */
+export const valuesNamedIn = (stored: string): { property: string; value: string }[] =>
+  tokensOf(stored, true).flatMap((token) => {
+    if (token.is !== "text" || !token.value) return [];
+    const { property, value } = token.value;
+    return { property, value };
+  });
+
 /**
  * What a Formula gives for a Page. A Date is written "2026-12-28", Pages are a
  * list of ids, and empty is null, whatever the kind.

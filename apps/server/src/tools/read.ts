@@ -1,6 +1,7 @@
 // Claude's Read: what one Page says, a long one in parts.
 
 import {
+  commitTitle,
   counted,
   pageAddressOf,
   pageTitle,
@@ -146,8 +147,13 @@ const stateWords: Record<WorkspaceState, string> = {
   closed: "closed without landing",
   failed: "couldn't be made",
 };
-const howItIsDoing = ({ state, landing }: Workspace): string =>
-  landing ? `landed on ${dayAt(landing.at)}` : stateWords[state];
+function howItIsDoing({ title, state, landing, result }: Workspace): string {
+  if (!landing) return stateWords[state];
+  const day = `landed on ${dayAt(landing.at)}`;
+  return result?.state === "written"
+    ? `${day}. ${result.text.replaceAll(/\s+/g, " ")}`
+    : `${day} as “${titleLine({ title: commitTitle({ title, landing }) })}”`;
+}
 
 function textOf(pages: Pages, id: string): Node {
   try {

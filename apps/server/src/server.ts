@@ -570,7 +570,7 @@ async function startLoom(
       ticker.close();
       today.close();
       themes.close();
-      await sessions.close();
+      await Promise.all([sessions.close(), workspaces.stopWriting()]);
       if (stopWork) await workspaces.stopCommands();
       await workspaces.stopWatching();
       await front.close();

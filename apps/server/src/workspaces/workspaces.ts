@@ -66,6 +66,7 @@ import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./l
 import { checkoutRelative } from "../files/checkout-path.ts";
 import { GitStatusFeed } from "./git-status-feed.ts";
 import { pullRequestBranches } from "./create-from-search.ts";
+import { writeResult, type LandedCommit } from "./result.ts";
 import { WorkspaceError, refused } from "./workspace-error.ts";
 import { changedFiles, fileDiff, forkPoint } from "./workspace-changes.ts";
 import {
@@ -147,14 +148,17 @@ export interface WorkspacesOptions {
   worktrees: Worktrees;
   /** Watches a Worktree's files while its workspace has subscribers. */
   watch?: WatchCheckout;
-  /** Makes the one-shot model call a commit message is drafted with; drafting refuses without it. */
+  /**
+   * Makes the one-shot model calls a commit message is drafted with, and a Result
+   * written. Without it drafting refuses, and there is no Result.
+   */
   agent?: Pick<AgentAdapter, "complete">;
   /** A Page that isn't in the Trash, for one to start from. Default: none. */
   page?: (id: string) => Page | undefined;
   now?: () => number;
 }
 
-/** How long drafting a commit message may take. */
+/** How long drafting a commit message, or writing a Result, may take. */
 const draftTimeoutMs = 120_000;
 
 /** How many commits `recentCommits` answers when the caller doesn't say. */
@@ -181,6 +185,8 @@ interface WorkspaceRow {
   landing: string | null;
   /** JSON in the contract's `workspaceSource` shape. */
   source: string | null;
+  /** The Result's words. */
+  result: string | null;
 }
 
 const attachmentsOf = (row: WorkspaceRow): SentAttachment[] =>
@@ -213,6 +219,13 @@ interface Runtime {
   gitStatus: GitStatusFeed;
 }
 
+/** One Result under way: it counts only as long as it is the one in `#writing`. */
+interface Writing {
+  abort: AbortController;
+  /** Settles once the call has ended, whatever came of it. */
+  ended: Promise<void>;
+}
+
 export class Workspaces {
   readonly live: LiveList<Workspace>;
   readonly #db: Database;
@@ -224,6 +237,8 @@ export class Workspaces {
   readonly #page: (id: string) => Page | undefined;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
+  /** The landed workspaces Claude is writing a Result for. */
+  readonly #writing = new Map<string, Writing>();
 
   constructor(options: WorkspacesOptions) {
     this.#db = options.db;
@@ -677,6 +692,7 @@ export class Workspaces {
       landing = {
         route: input.route,
         commit: landed.commit,
+        title: spec.title,
         prUrl: landed.prUrl,
         checkOverride: input.checkOverride ?? null,
         at: this.#now(),
@@ -687,6 +703,11 @@ export class Workspaces {
       if (error instanceof LandingError) throw new WorkspaceError("conflict", error.message);
       throw error;
     }
+    // Only a Page shows it (docs/adr/0002-new-workspace-from-a-source.md).
+    if (source?.kind === "page") {
+      const commit = { repoPath: project.path, hash: landing.commit, title: landing.title! };
+      this.#writeResult(id, commit, row.model);
+    }
     this.#set(id, { landing: JSON.stringify(landing) });
     try {
       return await this.close(id, { landedTip: tip });
@@ -694,6 +715,62 @@ export class Workspaces {
       // Landed; the removal's error is on the workspace, and Close retries it.
       return this.#require(id);
     }
+  }
+
+  /**
+   * Has Claude write what a landed workspace changed. Nobody waits for it and nothing
+   * fails with it: until its words are kept there simply are none.
+   */
+  #writeResult(id: string, commit: LandedCommit, model: string | null): void {
+    const agent = this.#agent;
+    if (!agent) return;
+    const abort = new AbortController();
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(draftTimeoutMs)]);
+    const isLast = () => this.#writing.get(id) === writing;
+    const writing: Writing = {
+      abort,
+      ended: writeResult(agent, commit, { model, signal })
+        .catch((error: unknown) => {
+          if (isLast()) console.error(`[workspaces] the Result of workspace ${id}:`, error);
+          return null;
+        })
+        .then((text) => {
+          if (!isLast()) return;
+          this.#writing.delete(id);
+          this.#keepResult(id, text);
+        })
+        .catch((error: unknown) => console.error(`[workspaces] workspace ${id}:`, error)),
+    };
+    this.#writing.set(id, writing);
+  }
+
+  /** Has the person's words stand for what a landed workspace changed; empty ones for none. */
+  setResult(id: string, text: string): Workspace {
+    if (!this.#requireRow(id).landing) {
+      throw new WorkspaceError("conflict", "The Workspace hasn't landed, so it has no Result.");
+    }
+    this.#stopWriting(id);
+    this.#keepResult(id, text || null);
+    return this.#require(id);
+  }
+
+  /** Its age stays: nothing happened in the workspace. */
+  #keepResult(id: string, text: string | null): void {
+    this.#db.write((tx) => tx.run("UPDATE workspaces SET result = ? WHERE id = ?", text, id));
+    this.#publish(id);
+  }
+
+  /** Whatever comes of a Result under way isn't kept any more. */
+  #stopWriting(id: string): Promise<void> | undefined {
+    const writing = this.#writing.get(id);
+    this.#writing.delete(id);
+    writing?.abort.abort();
+    return writing?.ended;
+  }
+
+  /** Ends every Result under way, for the server's shutdown: those lines show the commit's title. */
+  async stopWriting(): Promise<void> {
+    await Promise.all([...this.#writing.keys()].map((id) => this.#stopWriting(id)));
   }
 
   /** Refuses unless the latest check passed on exactly the files in the Worktree now. */
@@ -1150,14 +1227,13 @@ export class Workspaces {
   async stopIn(projectId: string): Promise<void> {
     const busy = this.cannotStop(projectId);
     if (busy) throw new WorkspaceError("conflict", `${busy} Try again once that is done.`);
-    const runtimes = this.list()
-      .filter((workspace) => workspace.projectId === projectId)
-      .flatMap(({ id }) => this.#runtimes.get(id) ?? []);
+    const workspaces = this.list().filter((workspace) => workspace.projectId === projectId);
     await Promise.all(
-      runtimes.map(async (runtime) => {
-        runtime.setupAbort?.abort();
-        runtime.checkAbort?.abort();
-        await Promise.all([runtime.step, runtime.check]);
+      workspaces.map(async ({ id }) => {
+        const runtime = this.#runtimes.get(id);
+        runtime?.setupAbort?.abort();
+        runtime?.checkAbort?.abort();
+        await Promise.all([runtime?.step, runtime?.check, this.#stopWriting(id)]);
       }),
     );
     await this.#sessions.releaseIn(projectId);
@@ -1199,6 +1275,11 @@ export class Workspaces {
     await Promise.all([...this.#runtimes.values()].map((runtime) => runtime.unwatched));
   }
 
+  #resultOf({ id, result }: WorkspaceRow): Pick<Workspace, "result"> {
+    if (this.#writing.has(id)) return { result: { state: "writing" } };
+    return result === null ? {} : { result: { state: "written", text: result } };
+  }
+
   #toWorkspace(row: WorkspaceRow): Workspace {
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     const setup = row.worktree_id ? this.#worktrees.lastRun(row.worktree_id, "setup") : undefined;
@@ -1225,6 +1306,7 @@ export class Workspaces {
       setup: setup && setup.state !== "running" ? contractRun(setup) : null,
       check: check ? contractRun(check) : null,
       landing: row.landing ? (JSON.parse(row.landing) as WorkspaceLanding) : null,
+      ...this.#resultOf(row),
       lastError: row.last_error,
       createdAt: row.created_at,
       updatedAt: row.updated_at,

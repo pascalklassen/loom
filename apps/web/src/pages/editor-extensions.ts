@@ -2,7 +2,7 @@
 // (`pageBlocks` in @loom/pages): how it draws some of them, and what helps the
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
-import { pageBlocks, pageCollab } from "@loom/pages";
+import { pageBlocks, pageCollab, type PageSync } from "@loom/pages";
 import {
   Extension,
   type AnyExtension,
@@ -115,7 +115,11 @@ export const drawnBlocks = ({ nameOf }: Pick<PagesAround, "nameOf">): Extensions
 export function editorExtensions(
   version: number,
   client: string,
-  { around, attachments }: { around: PagesAround; attachments: AttachmentServer },
+  {
+    around,
+    attachments,
+    sync,
+  }: { around: PagesAround; attachments: AttachmentServer; sync: PageSync },
 ): Extensions {
   return [
     ...drawnBlocks(around),
@@ -127,7 +131,7 @@ export function editorExtensions(
     PhonePanel,
     Clipboard.configure({ around }),
     addingFiles(attachments),
-    fetchingPictures(attachments),
+    fetchingPictures(attachments, sync),
     CodeEditing,
     TableEditing,
     StillUnderPointer,

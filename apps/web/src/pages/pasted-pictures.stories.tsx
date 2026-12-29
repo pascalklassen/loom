@@ -6,6 +6,7 @@ import {
   paste,
   serverOf,
   textOf,
+  titleOf,
   writingOn,
   type Canvas,
   type Loaded,
@@ -204,6 +205,47 @@ export const RemovedInTheMeantime = meta.story({
       arrives();
       await userEvent.keyboard("Peas");
       await becomes(loaded, "Peas");
+    });
+  },
+});
+
+/** The person goes on to another Page meanwhile: the pictures come into this one all the same. */
+export const LeftInTheMeantime = meta.story({
+  ...writingOn(page),
+  play: async ({ canvas, loaded, userEvent, step }) => {
+    // More than are asked for at a time.
+    const names = ["beans", "peas", "kale", "leek", "dill", "mint"];
+    const arrivals = names.map((name, index) => {
+      const { promise, resolve } = Promise.withResolvers<FetchedPicture | null>();
+      attachmentsOf(loaded).websites.set(`${site}/${name}.jpg`, promise);
+      return () => resolve(got(index + 1, `${name}.jpg`));
+    });
+    const goTo = async (name: string) => {
+      await userEvent.click(await canvas.findByRole("link", { name }));
+      await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(name));
+    };
+    await click(canvas, userEvent);
+    const pictures = names.map((name) => `<img src="${site}/${name}.jpg" alt="Some ${name}">`);
+    await paste(canvas, { "text/html": `<p>In rows:</p><p>${pictures.join(" ")}</p>` });
+    await waitFor(async () => expect(await boxes(canvas)).toHaveLength(names.length));
+
+    await step("On another Page, with a word written into this one elsewhere", async () => {
+      await goTo("Reading list");
+      serverOf(loaded, page.id).typeElsewhere("Four ", 1);
+      for (const arrives of arrivals) arrives();
+      await becomes(
+        loaded,
+        "Four In rows:",
+        ...names.map((name) => `picture ${name}.jpg 640×480: Some ${name}`),
+        // The line the caret went on in.
+        "",
+      );
+    });
+    await step("They are there on the way back", async () => {
+      await goTo(page.title);
+      const text = within(await textOf(canvas));
+      await expect(await text.findAllByRole("img")).toHaveLength(names.length);
+      await expect(await boxes(canvas)).toHaveLength(0);
     });
   },
 });

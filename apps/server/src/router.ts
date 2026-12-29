@@ -33,6 +33,7 @@ import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Restoring } from "./pages/restoring.ts";
 import type { Projects } from "./projects/projects.ts";
+import type { QuickNotes } from "./quick-notes/quick-notes.ts";
 import type { Search } from "./search/search.ts";
 import type { MessageAttachments } from "./sessions/message-attachments.ts";
 import type { Sessions } from "./sessions/sessions.ts";
@@ -73,6 +74,7 @@ export interface RouterDeps {
   restoring: Restoring;
   databases: Databases;
   dailyNotes: DailyNotes;
+  quickNotes: QuickNotes;
   search: Search;
   trash: Trash;
   undo: TurnUndo;
@@ -159,6 +161,7 @@ export function createRouter({
   restoring,
   databases,
   dailyNotes,
+  quickNotes,
   search,
   trash,
   undo,
@@ -401,6 +404,12 @@ export function createRouter({
       openToday: base.dailyNotes.openToday.handler(({ context }) =>
         dailyNotes.openToday(personOf(context)),
       ),
+    },
+    quickNote: {
+      write: base.quickNote.write.handler(({ input, context }) =>
+        quickNotes.write(input, personOf(context)),
+      ),
+      taskDatabases: base.quickNote.taskDatabases.handler(() => quickNotes.taskDatabases()),
     },
     trash: {
       list: base.trash.list.handler(({ lastEventId, signal }) =>

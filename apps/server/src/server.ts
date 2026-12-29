@@ -52,6 +52,7 @@ import { acceptableEndpoint, sendPush } from "./notifications/web-push.ts";
 import { Pages } from "./pages/pages.ts";
 import { Restoring } from "./pages/restoring.ts";
 import { Projects } from "./projects/projects.ts";
+import { QuickNotes } from "./quick-notes/quick-notes.ts";
 import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
 import { pagesHolding } from "./search/search-index.ts";
@@ -418,6 +419,7 @@ async function startLoom(
   const restoring = new Restoring({ db: stores.db, pages, today: () => today.day });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
+  const quickNotes = new QuickNotes({ db: stores.db, pages, projects, dailyNotes, now });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
     db: stores.db,
@@ -473,6 +475,7 @@ async function startLoom(
     restoring,
     databases,
     dailyNotes,
+    quickNotes,
     search,
     trash,
     undo,

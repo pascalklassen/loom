@@ -362,7 +362,7 @@ message box, in `text-chat` (15 px at 1.6).
   are round (`size="send"`) and share one place; Stop moves beside Send once
   there are words to send.
 - `@` in it lists Pages, then at most three files under a hairline
-  (`mention-list.tsx`): in `CaretList`'s look, at the caret, and on a phone on top
+  (`mention-list.tsx`): a `CaretList`, at the caret, and on a phone on top
   of the message box and as wide. On Home a phone has no room over the box: with less
   than three rows there the list stands under it. A Page stands in the sentence as a
   link to one does in a text, its icon always on the line its name starts on; a file

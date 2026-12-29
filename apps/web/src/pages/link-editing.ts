@@ -18,17 +18,12 @@ import {
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { editorKeys, keepsChordsAttribute } from "../keyboard/chords.ts";
 import { lookKeys } from "../keyboard/text-keys.ts";
-import { signTyped } from "./block-editing.ts";
+import { caretIn, listHeld, signTyped, typedSince, type CaretTyping } from "./caret-typing.ts";
 import { sentenceSign, targetOf, type LinkChoice, type PagesAround } from "./linked-pages.ts";
 
 /** The list of what there is to link to is open. */
-export interface Linking {
-  /** Where the "@" is, and where the caret. */
-  from: number;
-  to: number;
-  /** What it is narrowed to. */
-  words: string;
-  /** The one `Enter` takes; -1 while it takes none, and ends the line. */
+export interface Linking extends CaretTyping {
+  /** -1 while `Enter` takes none, and ends the line. */
   at: number;
   /** How many letters a button put in for it, the "@" and maybe a space before; none when it was typed. */
   put: number;
@@ -81,16 +76,16 @@ const firstAt = (words: string, choices: readonly LinkChoice[]): number =>
 
 function nextLinking(tr: Transaction, before: Linking | null, around: PagesAround): Linking | null {
   if (!tr.docChanged && !tr.selectionSet) return before;
-  const { selection, doc } = tr;
-  const { $from } = selection;
-  if (!(selection instanceof TextSelection) || !selection.empty || isCode(tr)) return null;
-  const to = $from.pos;
+  const caret = caretIn(tr);
+  if (caret === null || isCode(tr)) return null;
   if (!before) {
-    return signTyped(tr, to, "@") ? { from: to - 1, to, words: "", at: 0, put: 0 } : null;
+    return signTyped(tr, caret, "@")
+      ? { from: caret - 1, to: caret, words: "", at: 0, put: 0 }
+      : null;
   }
-  const from = tr.mapping.map(before.from, -1);
-  if (from < $from.start() || from > to) return null;
-  const typed = doc.textBetween(from, to, "\n", "\ufffc");
+  const since = typedSince(tr, before);
+  if (!since) return null;
+  const { from, to, typed } = since;
   const words = typed.slice(1);
   if (!typed.startsWith("@") || /^\s|[\n\ufffc]|[.!?]\s/.test(words)) return null;
   if (words.length > longest) return null;
@@ -124,9 +119,9 @@ export function askForPage(view: EditorView): void {
   view.dispatch(set(closeHistory(tr), { linking }).scrollIntoView());
 }
 
-export function closeLinkList(view: EditorView): void {
-  if (linkingIn(view.state)) view.dispatch(set(view.state.tr, { linking: null }));
-}
+export const { close: closeLinkList, pointAt: pointAtLink } = listHeld(linkingIn, (tr, linking) =>
+  set(tr, { linking }),
+);
 
 /** Closes the list on the person's word. What a button put in for it goes, and what was typed stays. */
 export function leaveLinkList(view: EditorView): void {
@@ -137,14 +132,6 @@ export function leaveLinkList(view: EditorView): void {
   // The space before the "@" keeps the words apart from what stands there.
   if (put > 0) tr.delete(words ? from : from + 1 - put, from + 1);
   view.dispatch(set(tr, { linking: null }));
-}
-
-/** Marks the list's entry `at` as the one `Enter` takes. */
-export function pointAtLink(view: EditorView, at: number): void {
-  const linking = linkingIn(view.state);
-  if (linking && linking.at !== at) {
-    view.dispatch(set(view.state.tr, { linking: { ...linking, at } }));
-  }
 }
 
 /** Puts a link in the place of what was typed for it, with a space to go on after. */

@@ -120,7 +120,7 @@ export function NewWorkspaceDialog({
       <DialogContent
         onEscapeKeyDown={(event) => {
           // It shuts the list that "@" opened first.
-          if (document.querySelector("[data-slot=mention-list]")) event.preventDefault();
+          if (document.querySelector("[data-slot=caret-list]")) event.preventDefault();
         }}
         // On a phone it is as high as the screen: what is left over goes between the panes and the footer.
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-3xl max-md:h-svh max-md:max-h-svh max-md:max-w-none max-md:grid-rows-[auto_1fr_auto]"

@@ -6,6 +6,7 @@
 import type { Node } from "@tiptap/pm/model";
 import { expect, test } from "vitest";
 import { pageSchema } from "./format.ts";
+import { docOf, pageMarkdown, readMarkdown } from "./markdown.ts";
 import { takenBack } from "./taken-back.ts";
 
 const { nodes } = pageSchema;
@@ -184,4 +185,52 @@ test("a block the person moved elsewhere is left there, and named", () => {
   expect(
     undo(["One", "Two"], ["C", "One", "Two", "New words"], ["P", "New words", "One", "Two"]),
   ).toEqual({ says: ["New words", "One", "Two"], left: ["New words"] });
+});
+
+const written = (text: string) => docOf(readMarkdown(text));
+
+/** The same, with each text as Markdown. */
+const undone = (start: string, claude: string, others?: string) => {
+  const runs = [{ ours: true, after: written(claude) }];
+  if (others !== undefined) runs.push({ ours: false, after: written(others) });
+  const { steps, left } = takenBack(written(start), runs);
+  let doc = runs.at(-1)!.after;
+  for (const step of steps) doc = step.apply(doc).doc!;
+  doc.check();
+  return { says: pageMarkdown(doc).trim(), left };
+};
+
+test("tables, callouts, code and links go back as well, and what others wrote in them stays", () => {
+  const table = "| Boat | Day |\n| --- | --- |\n| Anna | Monday |\n| Bertha | Friday |";
+  const kinds = {
+    table: ["Boats", `Boats\n\n${table}`],
+    row: [table, `${table}\n| Clara | Sunday |`],
+    cell: [table, table.replace("Monday", "Tuesday")],
+    column: [
+      table,
+      "| Boat | Day | At |\n| --- | --- | --- |\n| Anna | Monday | 9 |\n| Bertha | Friday | 7 |",
+    ],
+    callout: ["Mind the tide", "> 💡 Mind the tide"],
+    icon: ["> 💡 Mind the tide", "> 🌊 Mind the tide, twice"],
+    code: ["```ts\nland();\n```", '```ts\nland({ side: "west" });\n```'],
+    link: ["See the tides", "See the [tides](https://example.com/tides)"],
+  } as const;
+  for (const [kind, [start, claude]] of Object.entries(kinds)) {
+    const after = `${claude}\n\nMine`;
+    expect({ kind, ...undone(start, claude) }).toEqual({ kind, says: start, left: [] });
+    expect({ kind, ...undone(start, claude, after) }).toEqual({
+      kind,
+      says: `${start}\n\nMine`,
+      left: [],
+    });
+  }
+  // Someone's words in a cell beside Claude's.
+  const [, claude] = kinds.cell;
+  expect(undone(table, claude, claude.replace("Friday", "Saturday"))).toEqual({
+    says: table.replace("Friday", "Saturday"),
+    left: [],
+  });
+  // And in Claude's own cell.
+  const theirs = claude.replace("Tuesday", "Wednesday");
+  expect(undone(table, claude, theirs)).toEqual({ says: theirs, left: ["Wednesday"] });
 });

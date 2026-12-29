@@ -181,7 +181,13 @@ function withData(
 
 const meta = preview.meta({
   component: NewWorkspaceDialog,
-  args: { projectId: "loom", onProjectChange: fn(), onClose: fn(), onAddProject: fn() },
+  args: {
+    projectId: "loom",
+    onProjectChange: fn(),
+    onClose: fn(),
+    onAddProject: fn(),
+    onAddRepository: fn(),
+  },
 });
 
 /** Radix portals the dialog into <body>, outside the story's canvas. */
@@ -470,6 +476,124 @@ export const RemovingThePick = meta.story({
     await expect(useComposerStore.getState().words[newWorkspaceComposerKey("loom")]).toBe(
       `#12 Login fails on Safari\n${url("issues", 12)}\nIt fails on iOS too.`,
     );
+  },
+});
+
+const passwordless = "9a000000-0000-4000-8000-000000000011";
+const coldStart = "9a000000-0000-4000-8000-000000000012";
+/** What a Workspace can start from, and a Database, which it can't. */
+const somePages = (queryClient: QueryClient) =>
+  queryClient.setQueryData(pagesQuery.queryKey, [
+    samplePage(passwordless, "Log in without a password", 5, { icon: "🔑" }),
+    samplePage(coldStart, "Speed up login on a cold start", 10),
+    samplePage("9a000000-0000-4000-8000-000000000013", "Tasks", 1, { database: true }),
+    samplePage("9a000000-0000-4000-8000-000000000014", "Write about login", 2, {
+      projectId: "docs",
+    }),
+    samplePage("9a000000-0000-4000-8000-000000000015", "What people asked for", 60),
+    samplePage("9a000000-0000-4000-8000-000000000016", "Fonts to try", 90),
+  ]);
+/** The second Page's Workspace is open. */
+const withPages = (draft: Partial<NewWorkspaceDraft> = {}) =>
+  withData(draft, (queryClient) => {
+    somePages(queryClient);
+    queryClient.setQueryData(workspacesQuery.queryKey, [
+      {
+        ...speedUpLogin,
+        source: { kind: "page", pageId: coldStart },
+      },
+    ]);
+  });
+
+/** Pages are beside issues, PRs and branches, this Project's first; no Database, for that is a list. */
+export const PagesToo = meta.story({
+  beforeEach: withPages(),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    const pages = within(await dialog.findByRole("group", { name: "Pages" }));
+    await expect(pages.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "🔑Log in without a password",
+      "Speed up login on a cold startOpen Speed up login",
+      "What people asked for",
+    ]);
+    await expect(dialog.getByRole("group", { name: "Issues and PRs" })).toBeVisible();
+  },
+});
+
+/** Their own tab has them all, another Project's with its name; one with an open Workspace opens that. */
+export const SearchingPages = meta.story({
+  beforeEach: withPages({ tab: "pages" }),
+  play: async ({ canvasElement, userEvent, args }) => {
+    const dialog = await dialogIn(canvasElement);
+    await expect(await dialog.findAllByRole("option")).toHaveLength(5);
+    await userEvent.type(dialog.getByRole("textbox", { name: "Create from" }), "login");
+    // A slip is forgiven, after what is right.
+    await waitFor(() =>
+      expect(dialog.getAllByRole("option").at(-1)).toHaveTextContent("Log in without a password"),
+    );
+    await expect(dialog.getAllByRole("option")).toHaveLength(3);
+    await expect(dialog.getByRole("option", { name: /Write about login/ })).toHaveTextContent(
+      "loom-docs",
+    );
+    await userEvent.click(dialog.getByRole("option", { name: /Open Speed up login$/ }));
+    await expect(args.onClose).toHaveBeenCalled();
+  },
+});
+
+export const NoPageMatches = meta.story({
+  beforeEach: withPages({ tab: "pages", query: "invoices" }),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    await expect(await dialog.findByText("No Page matches.")).toBeVisible();
+  },
+});
+
+/** A Page gives the name and a first message; an issue picked in its place, its own. */
+export const PickingAPage = meta.story({
+  beforeEach: withPages(),
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement);
+    const message = dialog.getByRole("textbox", { name: "First message" });
+    await userEvent.click(await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }));
+    await expect(message).toHaveTextContent("#12 Login fails on Safari");
+    await userEvent.click(dialog.getByRole("option", { name: /Log in without a password/ }));
+    await expect(
+      dialog.getByRole("button", { name: "Remove Log in without a password" }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(
+      "Log in without a password",
+    );
+    // It doesn't name the Page, for it would then be mentioned.
+    await expect(message).toHaveTextContent(/^Do what this Page describes\.$/);
+    await expect(message).toHaveFocus();
+    await expect(dialog.getByText("pascalklassen/log-in-without-a-password")).toBeVisible();
+  },
+});
+
+/** The Page picked has a Workspace open by now: it says so, and leads there. */
+export const APageWithAnOpenWorkspace = meta.story({
+  beforeEach: withData(
+    {
+      picked: {
+        kind: "page",
+        page: { id: passwordless, title: "Log in without a password", icon: "🔑" },
+      },
+      name: "Log in without a password",
+    },
+    (queryClient) => {
+      somePages(queryClient);
+      queryClient.setQueryData(workspacesQuery.queryKey, [
+        { ...speedUpLogin, source: { kind: "page", pageId: passwordless } },
+      ]);
+    },
+  ),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    await expect(dialog.getByRole("alert")).toHaveTextContent(
+      "“Log in without a password” already has an open Workspace.",
+    );
+    await expect(dialog.getByRole("button", { name: /^Create/ })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Open Workspace" })).toBeVisible();
   },
 });
 

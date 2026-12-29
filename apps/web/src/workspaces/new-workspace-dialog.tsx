@@ -3,6 +3,8 @@
 // be: its Project, what was picked, its name, its branch, an optional first
 // message with how its agent works, and whether setup runs. Without a first
 // message no agent starts, and the Workspace opens for the person to work in.
+// Opened from a Page all of it is filled in, and Enter creates it. In a Project
+// without a repository the left pane asks for the Project first.
 // Ctrl+Enter creates from anywhere in it; what is filled in stays per Project
 // until a Create. As in a chat's message box, what comes after that is the next
 // one's, and a Create that fails gives back what it took.
@@ -11,8 +13,13 @@ import {
   branchNameFor,
   freeBranchName,
   hasRepository,
+  openWorkspaceFrom,
+  pageTitle,
   workspaceTitle,
+  type Page,
+  type Project,
   type Workspace,
+  type WorkspaceSource,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Checkbox } from "@loom/ui/components/checkbox";
@@ -42,6 +49,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   ChevronDown,
   CircleDot,
+  FolderGit2,
   FolderPlus,
   GitBranch,
   GitPullRequest,
@@ -65,12 +73,15 @@ import { MessageField } from "../chats/message-field.tsx";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
 import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
+import { PageIcon } from "../pages/page-icon.tsx";
+import { usePages } from "../pages/pages-query.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { CreateFrom, useBaseBranches } from "./create-from.tsx";
+import { fillInPick, takePageAlong } from "./filling-in.ts";
 import {
   bringsItsBranch,
   isPullRequest,
@@ -82,6 +93,7 @@ import {
   type NewWorkspaceDraft,
   type Picked,
 } from "./new-workspace-store.ts";
+import { refusalOf } from "./workspace-refusal.ts";
 import { workspacesQuery } from "./workspaces-query.ts";
 
 const noChips: ContextChip[] = [];
@@ -92,13 +104,16 @@ export function NewWorkspaceDialog({
   onProjectChange,
   onClose,
   onAddProject,
+  onAddRepository,
 }: {
-  /** The Project it opens in; null while it is closed. */
+  /** The Project it opens in, which may have no repository; null while it is closed. */
   projectId: string | null;
   onProjectChange: (projectId: string) => void;
   onClose: () => void;
   /** Opens New Project. */
   onAddProject: () => void;
+  /** Opens "Add a repository…" for this Project. */
+  onAddRepository: (projectId: string) => void;
 }) {
   return (
     <Dialog open={projectId !== null} onOpenChange={(open) => open || onClose()}>
@@ -116,6 +131,7 @@ export function NewWorkspaceDialog({
             onProjectChange={onProjectChange}
             onClose={onClose}
             onAddProject={onAddProject}
+            onAddRepository={onAddRepository}
           />
         )}
       </DialogContent>
@@ -128,11 +144,13 @@ function NewWorkspaceForm({
   onProjectChange,
   onClose,
   onAddProject,
+  onAddRepository,
 }: {
   projectId: string;
   onProjectChange: (projectId: string) => void;
   onClose: () => void;
   onAddProject: () => void;
+  onAddRepository: (projectId: string) => void;
 }) {
   const draft = useNewWorkspaceDraft(projectId);
   const updateDraft = useNewWorkspaceStore((state) => state.update);
@@ -146,6 +164,9 @@ function NewWorkspaceForm({
 
   const projects = useProjects() ?? [];
   const project = projects.find((each) => each.id === projectId);
+  // A Workspace is a change in a repository: without one there is nothing to make it in.
+  const withRepository = projects.filter(hasRepository);
+  const isPlace = project === undefined || hasRepository(project);
   const workspaces = useQuery(workspacesQuery).data ?? [];
   const workspaceTitles = useMemo(
     () => new Map(workspaces.map((workspace) => [workspace.id, workspace.title])),
@@ -155,7 +176,7 @@ function NewWorkspaceForm({
     () => new Map(projects.map((each) => [each.id, each.name])),
     [projects],
   );
-  const bases = useBaseBranches(projectId);
+  const bases = useBaseBranches(projectId, { enabled: isPlace });
   const taken = useMemo(() => new Set(bases?.branches.map((branch) => branch.name) ?? []), [bases]);
 
   const [more, setMore] = useState(false);
@@ -171,11 +192,17 @@ function NewWorkspaceForm({
   const title = workspaceTitle({
     name: draft.name,
     ...(picked?.kind === "source" ? { source: picked.source } : {}),
+    ...(picked?.kind === "page" ? { source: { title: pageTitle(picked.page) } } : {}),
     ...(picked?.kind === "branch" ? { branch: picked.name } : {}),
     text: words,
   });
+  // Only one is open for a Page at a time, whoever started it, also while this is filled in.
+  const holder =
+    picked?.kind === "page" ? openWorkspaceFrom(workspaces, picked.page.id) : undefined;
   const branchTaken = draft.branchName !== null && taken.has(draft.branchName);
-  const canCreate = title !== "" && !branchTaken && draft.branchName !== "";
+  const canCreate = isPlace && !holder && title !== "" && !branchTaken && draft.branchName !== "";
+  // From a Page everything is there already, so Enter creates it.
+  const [isFilledIn] = useState(canCreate && picked?.kind === "page");
   const prefix = bases?.prefix ?? null;
 
   const open = (workspace: Pick<Workspace, "id" | "projectId">) =>
@@ -183,6 +210,14 @@ function NewWorkspaceForm({
       to: "/projects/$projectId/workspaces/$workspaceId",
       params: { projectId: workspace.projectId, workspaceId: workspace.id },
     });
+
+  /** Another window was faster: what it made is in the list by now, or soon. */
+  const openHolder = (source: WorkspaceSource | undefined) => {
+    if (source?.kind !== "page") return;
+    const known = queryClient.getQueryData(workspacesQuery.queryKey) ?? [];
+    const other = openWorkspaceFrom(known, source.pageId);
+    if (other) open(other);
+  };
 
   const create = useMutation({
     ...orpc.workspace.create.mutationOptions(),
@@ -209,7 +244,7 @@ function NewWorkspaceForm({
       onClose();
       open(workspace);
     },
-    onError: (error, _input, took) => {
+    onError: (error, input, took) => {
       if (took) {
         useNewWorkspaceStore.getState().restore(projectId, took.filledIn);
         useComposerStore.getState().restore(composerKey, took.sent);
@@ -217,6 +252,9 @@ function NewWorkspaceForm({
       if (formRef.current) return;
       toast.error("Couldn't create the Workspace", {
         description: `${asSentence(error.message)} What you filled in is still in New Workspace.`,
+        ...(refusalOf(error) === "page-has-workspace" && {
+          action: { label: "Open Workspace", onClick: () => openHolder(input.source) },
+        }),
       });
     },
   });
@@ -232,6 +270,9 @@ function NewWorkspaceForm({
       ...(message.mentions ? { mentions: message.mentions } : {}),
       ...(message.passages ? { passages: message.passages } : {}),
       ...(picked?.kind === "source" ? { source: picked.source } : {}),
+      ...(picked?.kind === "page"
+        ? { source: { kind: "page" as const, pageId: picked.page.id } }
+        : {}),
       ...(picked?.kind === "branch" ? { branch: picked.name } : {}),
       ...(draft.baseBranch && !isPullRequest(picked) ? { baseBranch: draft.baseBranch } : {}),
       // A new branch is made only without a branch or a PR picked.
@@ -249,9 +290,7 @@ function NewWorkspaceForm({
   const spinner = useAfter(create.isPending || waitsForFiles, spinnerAfterMs);
 
   const pick = (next: Picked) => {
-    update({ picked: next, query: "", name: pickedName(next), branchName: null });
-    const written = pickedMessage(next);
-    if (written && !words.trim()) setWords(composerKey, written);
+    fillInPick(projectId, next);
     goToMessage();
   };
   // A name or a first message the person typed after picking stays; what the pick wrote goes with it.
@@ -261,6 +300,11 @@ function NewWorkspaceForm({
       ...(picked && draft.name === pickedName(picked) ? { name: "" } : {}),
     });
     if (picked && words === pickedMessage(picked)) setWords(composerKey, "");
+  };
+
+  const changeProject = (other: string) => {
+    if (other !== projectId) takePageAlong(projectId, other);
+    onProjectChange(other);
   };
 
   const platform = detectPlatform();
@@ -284,33 +328,44 @@ function NewWorkspaceForm({
       <DialogHeader>
         <DialogTitle>New Workspace</DialogTitle>
         <DialogDescription className="sr-only">
-          Its own Worktree and branch, made from a name, an issue, a PR or a branch. A first message
-          is optional.
+          Its own Worktree and branch, made from a name, a Page, an issue, a PR or a branch. A first
+          message is optional.
         </DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <CreateFrom
-          projectId={projectId}
-          draft={draft}
-          update={update}
-          onPick={pick}
-          onUnpick={unpick}
-          onOpenWorkspace={(workspaceId) => {
-            const workspace = workspaces.find((each) => each.id === workspaceId);
-            if (!workspace) return;
-            onClose();
-            open(workspace);
-          }}
-          workspaceTitles={workspaceTitles}
-          onSwitchProject={(other) => {
-            updateDraft(other, { query: draft.query, tab: draft.tab });
-            onProjectChange(other);
-          }}
-          projectNames={projectNames}
-          onNext={goToMessage}
-          inputRef={searchRef}
-        />
+        {isPlace ? (
+          <CreateFrom
+            projectId={projectId}
+            draft={draft}
+            update={update}
+            onPick={pick}
+            onUnpick={unpick}
+            onOpenWorkspace={(workspaceId) => {
+              const workspace = workspaces.find((each) => each.id === workspaceId);
+              if (!workspace) return;
+              onClose();
+              open(workspace);
+            }}
+            workspaces={workspaces}
+            workspaceTitles={workspaceTitles}
+            onSwitchProject={(other) => {
+              updateDraft(other, { query: draft.query, tab: draft.tab });
+              onProjectChange(other);
+            }}
+            projectNames={projectNames}
+            onNext={goToMessage}
+            inputRef={searchRef}
+            autoFocus={!isFilledIn}
+          />
+        ) : (
+          <PickAProject
+            without={project}
+            projects={withRepository}
+            onPick={changeProject}
+            onAddRepository={() => onAddRepository(projectId)}
+          />
+        )}
 
         <div className="flex min-w-0 flex-col gap-3 md:border-l md:pl-4">
           <div className="flex items-center gap-1">
@@ -319,17 +374,18 @@ function NewWorkspaceForm({
                 <Button
                   variant="outline"
                   className="min-w-0 flex-1 justify-start"
-                  aria-label={`Project: ${project?.name ?? ""}`}
+                  aria-label={isPlace ? `Project: ${project?.name ?? ""}` : "Pick a Project"}
                 >
-                  {project && <ProjectMark project={project} />}
-                  <span className="flex-1 truncate text-left">{project?.name}</span>
+                  {isPlace && project && <ProjectMark project={project} />}
+                  <span className="flex-1 truncate text-left">
+                    {isPlace ? project?.name : "Pick a Project"}
+                  </span>
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                {/* A Workspace is a change in a repository. */}
-                {projects.filter(hasRepository).map((each) => (
-                  <DropdownMenuItem key={each.id} onSelect={() => onProjectChange(each.id)}>
+                {withRepository.map((each) => (
+                  <DropdownMenuItem key={each.id} onSelect={() => changeProject(each.id)}>
                     <ProjectMark project={each} />
                     {each.name}
                   </DropdownMenuItem>
@@ -354,6 +410,26 @@ function NewWorkspaceForm({
           </div>
 
           <PickedRow picked={picked} onClear={unpick} />
+
+          {picked?.kind === "page" && holder && (
+            <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <p className="min-w-0 flex-1 basis-48 wrap-anywhere">
+                “{pageTitle(picked.page)}” already has an open Workspace.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  unpick();
+                  onClose();
+                  open(holder);
+                }}
+              >
+                Open Workspace
+              </Button>
+            </div>
+          )}
 
           <Fields
             draft={draft}
@@ -406,13 +482,15 @@ function NewWorkspaceForm({
         <Switch checked={more} onCheckedChange={setMore}>
           <span className="text-muted-foreground">Create more</span>
         </Switch>
-        {create.isError && (
+        {/* With a Workspace open from the Page, that is said beside it. */}
+        {create.isError && !holder && (
           <p role="alert" className="min-w-0 flex-1 text-destructive">
             Couldn't create the Workspace: <CodeSpans text={asSentence(create.error.message)} />
           </p>
         )}
         <Button
           type="submit"
+          autoFocus={isFilledIn}
           disabled={!canCreate || create.isPending || waitsForFiles}
           aria-keyshortcuts={ariaShortcut("Mod+Enter", platform)}
         >
@@ -439,19 +517,72 @@ function asSentence(text: string): string {
   return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-/** What the Workspace is made from: an issue, a PR or a branch, removable. */
+/**
+ * In the left pane while the Project has no repository, as one whose Page starts a
+ * change somewhere else: which Project that is, before anything can be made.
+ */
+function PickAProject({
+  without,
+  projects,
+  onPick,
+  onAddRepository,
+}: {
+  without: Project;
+  projects: readonly Project[];
+  onPick: (projectId: string) => void;
+  onAddRepository: () => void;
+}) {
+  const note = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <p id={note} className="text-muted-foreground wrap-anywhere">
+        “{without.name}” has no repository.{" "}
+        {projects.length > 0 ? "Pick the Project to change." : "No other Project has one yet."}
+      </p>
+      {projects.length > 0 ? (
+        <ul aria-labelledby={note} className="flex flex-col">
+          {projects.map((each, index) => (
+            <li key={each.id}>
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full justify-start"
+                autoFocus={index === 0}
+                onClick={() => onPick(each.id)}
+              >
+                <ProjectMark project={each} />
+                <span className="truncate">{each.name}</span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          className="self-start"
+          autoFocus
+          onClick={onAddRepository}
+        >
+          <FolderGit2 />
+          Add a repository…
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** What the Workspace is made from: a Page, an issue, a PR or a branch, removable. */
 function PickedRow({ picked, onClear }: { picked: Picked | null; onClear: () => void }) {
+  const pages = usePages();
   if (!picked) return null;
-  const Icon =
-    picked.kind === "branch" ? GitBranch : isPullRequest(picked) ? GitPullRequest : CircleDot;
-  const label =
-    picked.kind === "branch" ? picked.name : `#${picked.source.number} ${picked.source.title}`;
+  const { icon, label } = lookOf(picked, pages);
   return (
     <div className="flex flex-col gap-1">
       <span className="text-muted-foreground">From</span>
       {/* A chip, on the fill the composer's context chips have too. */}
-      <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md bg-chip pl-2 text-foreground">
-        <Icon aria-hidden className="size-3.5 shrink-0" />
+      <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md bg-chip pl-2 text-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
+        {icon}
         <span className={cn("truncate", picked.kind === "branch" && "font-mono")}>{label}</span>
         <Button
           type="button"
@@ -465,6 +596,23 @@ function PickedRow({ picked, onClear }: { picked: Picked | null; onClear: () => 
       </span>
     </div>
   );
+}
+
+function lookOf(picked: Picked, pages: readonly Page[] | undefined) {
+  switch (picked.kind) {
+    case "branch":
+      return { icon: <GitBranch aria-hidden />, label: picked.name };
+    case "page": {
+      // As it is called now, wherever it was renamed.
+      const page = pages?.find(({ id }) => id === picked.page.id) ?? picked.page;
+      return { icon: <PageIcon icon={page.icon} />, label: pageTitle(page) };
+    }
+    case "source":
+      return {
+        icon: isPullRequest(picked) ? <GitPullRequest aria-hidden /> : <CircleDot aria-hidden />,
+        label: `#${picked.source.number} ${picked.source.title}`,
+      };
+  }
 }
 
 /** The Workspace's name, and the branch it will have, which the person may name exactly. */

@@ -640,7 +640,7 @@ test("rows and Pages start from Templates, which are in no list of Pages", async
   };
 
   // One of the Project, which an empty Page offers then.
-  await nav.getByRole("button", { name: "More for Garden" }).click();
+  await window.getByRole("button", { name: "More for Garden" }).click();
   await window.getByRole("menuitem", { name: "New Template" }).click();
   await expect(main.getByText(/^Template for Garden\./)).toBeVisible();
   await expect(title).toBeFocused();

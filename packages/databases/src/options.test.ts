@@ -159,6 +159,23 @@ describe("what a Property can hold", () => {
     [{ ...links, single: true }, [a], [a]],
     [{ ...links, single: true }, [a, b], undefined],
   ])("%o holds %j as %j", (of, value, kept) => expect(fittingValue(of, value)).toEqual(kept));
+
+  test.each<[string[], string[], string[] | undefined]>([
+    [
+      [a, b, c],
+      [a, c],
+      [a, c],
+    ],
+    [
+      [a, b, c],
+      [a, b, c],
+      [a, b, c],
+    ],
+    [[a, b], [a, c], undefined],
+    [[a], [a, b], undefined],
+  ])("one that takes a single link by now holds %j, and then %j as %j", (held, value, kept) =>
+    expect(fittingValue({ ...links, single: true }, value, held)).toEqual(kept),
+  );
 });
 
 test.each<[Property, StoredValue | null, StoredValue | null]>([

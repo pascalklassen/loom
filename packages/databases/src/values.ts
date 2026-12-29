@@ -87,11 +87,13 @@ function readNumber(text: string): number | undefined {
 /**
  * What of a value a Property of this type can hold, as Loom keeps it: null when
  * it is empty, as an unticked Checkbox and a text of spaces are, and undefined
- * when it doesn't fit.
+ * when it doesn't fit. Of the links a row holds already some may stay, though its
+ * Property takes only one by now: a row in the Trash doesn't keep it from that limit.
  */
 export function fittingValue(
   property: OfType,
   value: StoredValue | null,
+  held: StoredValue | null = null,
 ): StoredValue | null | undefined {
   if (value === null) return null;
   switch (property.type) {
@@ -117,7 +119,8 @@ export function fittingValue(
     }
     case "pages": {
       const ids = eachOnce(value);
-      return !ids || (property.single && ids.length > 1) ? undefined : listOrNull(ids);
+      const isLess = ids?.every((id) => listIn(held).includes(id));
+      return !ids || (property.single && ids.length > 1 && !isLess) ? undefined : listOrNull(ids);
     }
   }
 }

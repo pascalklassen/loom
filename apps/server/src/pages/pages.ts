@@ -386,7 +386,7 @@ export class Pages {
   ): StoredValue | null {
     const found = propertyOf(this.#db, propertyId);
     if (!found || found.takenBack || found.databaseId !== databaseId) throw noSuchProperty();
-    const fitting = fittingValue(found.property, value);
+    const fitting = fittingValue(found.property, value, before);
     if (fitting === undefined) throw this.#misfit(found.property, value);
     if (found.property.type === "pages") {
       const links = listIn(fitting).filter((id) => !listIn(before).includes(id));

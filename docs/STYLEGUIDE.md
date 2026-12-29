@@ -312,9 +312,10 @@ message box, in `text-chat` (15 px at 1.6).
   One that is gone says so, as in a Page.
 - On the message box each is a chip, with how far it is once that takes over a
   second. A message sent too early says "Sends once Loom has survey.pdf." and then
-  goes by itself, unless the person writes on.
+  goes by itself, unless the person writes on. One that Loom or this device refuses has
+  a line under the chips, as in a Page: "survey.pdf: Not sent", with "Try again".
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
-  icon before it and opens it in Loom.
+  icon before it and opens it in Loom; one to a website opens beside Loom.
 - A chat across all Projects says "All Projects" where others name their Project, and
   the sidebar marks Home for it. A link in it that leads out of Loom shows its
   whole address and asks before it opens (`chats/all-projects.tsx`).
@@ -466,7 +467,8 @@ no Save button and nothing that says "saved".
   browser, anything else is saved.
 - Both stand in the text as soon as they are added. A line shows how far one is
   sent once that takes over a second, and what waits for a connection says "Not
-  sent yet". One that is gone names itself: "kitchen.jpg is missing. No backup
+  sent yet". What Loom or this device refuses has a line under it, "Not sent", with
+  "Try again". One that is gone names itself: "kitchen.jpg is missing. No backup
   has it."
 - When marked, they get a line in ink around them instead of the fill. "…" in
   their corner opens their menu under touch and from the keyboard.
@@ -504,8 +506,9 @@ no Save button and nothing that says "saved".
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload, below
   what wasn't sent, with its Copy.
-- The page of one that was deleted for good has its old name as long as this device
-  holds words that didn't get into it.
+- The page of one that isn't there any more has its old name as long as this device
+  holds what didn't get into it: words to copy, and by name what has none ("The picture
+  beans.jpg"). It says whether the Page was deleted, or Loom went back to a backup since.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
   Version. One of Claude's names its chat, a link to it; "Claude and you" is a turn
   the person typed in too. One opens over the Page, which stays as it was under it, with a bar on
@@ -562,6 +565,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
   opens a `Panel`. Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
+  A field nobody typed in keeps nothing: what someone else wrote meanwhile stays.
 - A Choice, Tags, a Status and Pages open a `Panel` with a field over a list
   (`PickList`), which starts at what is picked. A Choice and a Status close with it;
   Tags and Pages stay open, and Backspace in the empty field takes the last off.

@@ -56,6 +56,26 @@ export const greenhouseGone: TrashEntry = {
   ],
 };
 
+const seeds = samplePage(id(14), "Seeds", 70, { ...inGarden, database: true });
+const seed = (last: number, title: string) =>
+  samplePage(id(last), title, 70 + last, { ...inGarden, parentId: seeds.id });
+/** A Database with two rows. */
+export const seedsGone: TrashEntry = {
+  kind: "page",
+  id: seeds.id,
+  at: on(14, 12, 0),
+  by: person,
+  pages: [seeds, seed(15, "Carrots"), seed(16, "Leeks")],
+};
+/** One more of its rows, deleted before it. */
+export const peasGone: TrashEntry = {
+  kind: "page",
+  id: id(17),
+  at: on(13, 12, 0),
+  by: person,
+  pages: [seed(17, "Peas")],
+};
+
 export const kitchen: Project = {
   ...garden,
   id: "kitchen",

@@ -7,7 +7,10 @@ import { z } from "zod";
 
 /** Something of a turn's that an Undo or a Redo left as it is, because it was changed since. */
 export const leftAlone = z.discriminatedUnion("what", [
-  /** A passage, by what it says now; empty when the text can't be compared any more. */
+  /**
+   * A passage, by what it says now; empty for the whole text, when that can't be
+   * compared any more, or the Page is a Database by now and has none.
+   */
   z.object({ what: z.literal("text"), words: z.string() }),
   z.object({ what: z.literal("title") }),
   z.object({ what: z.literal("icon") }),
@@ -15,6 +18,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("place") }),
   /** A row's value, by its Property's name. */
   z.object({ what: z.literal("value"), property: z.string() }),
+  /** What a row held before a value was deleted, by its Property's name and its title: it was filled in since. */
+  z.object({ what: z.literal("held"), property: z.string(), row: z.string() }),
   /** A Property's name, by what it is called now. */
   z.object({ what: z.literal("name"), property: z.string() }),
   /** A Property, which would have gone or come back: someone filled it in or renamed it, or it is gone for good. */
@@ -29,6 +34,16 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("limit"), property: z.string() }),
   /** One of the values a Property can have, by its name and the Property's: it is used, or was changed. */
   z.object({ what: z.literal("option"), property: z.string(), option: z.string() }),
+  /**
+   * The name of a value, Property or View that is back: another one has it by now, so
+   * it is called `now`. Of a value also its Property's name.
+   */
+  z.object({
+    what: z.literal("renamed"),
+    name: z.string(),
+    now: z.string(),
+    property: z.string().optional(),
+  }),
   /** A View, or one of its settings, by its name. */
   z.object({ what: z.literal("view"), view: z.string() }),
   /** That the Page is a Database: it has Properties by now. */

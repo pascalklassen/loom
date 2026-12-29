@@ -2,6 +2,7 @@
 // Ctrl+Z, for its Redo, and for the "Undo" of a line that says what was done. It holds
 // what this window did since it opened. What was changed again since stays as it is.
 
+import type { LeftAlone } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
@@ -98,7 +99,13 @@ const backFrom =
   async () => {
     const taken = await takenBack(queryClient, changes);
     if (!taken) return null;
-    if (!taken.whole) {
+    const renamed = taken.left.find((each) => each.what === "renamed");
+    if (renamed) {
+      toast(`${renamed.name} is back as ${renamed.now}`, {
+        description: "Another one has its name by now.",
+      });
+    }
+    if (taken.left.some((each) => each.what !== "renamed")) {
       toast("Not all of it is undone", { description: "Some of it was changed again since." });
     }
     return taken.changes.length > 0 ? backFrom(queryClient, taken.changes) : null;
@@ -169,7 +176,7 @@ export function did(
 async function takenBack(
   queryClient: QueryClient,
   changes: readonly number[],
-): Promise<{ changes: number[]; whole: boolean } | null> {
+): Promise<{ changes: number[]; left: LeftAlone[] } | null> {
   // Without a connection a call fails now, and doesn't wait for one without a word.
   const taking = new MutationObserver(
     queryClient,
@@ -177,7 +184,7 @@ async function takenBack(
   );
   try {
     const back = await taking.mutate({ changes: [...changes] });
-    return { changes: back.changes, whole: back.left.length === 0 };
+    return { changes: back.changes, left: back.left.flatMap((each) => each.left) };
   } catch (error) {
     toast.error("Couldn't undo it", { description: whyFailed(error) });
     if (isCutOff(error)) throw error;
@@ -191,6 +198,6 @@ async function takenBack(
  */
 export const takeBack = (queryClient: QueryClient, changes: number[]): Promise<boolean | null> =>
   takenBack(queryClient, changes).then(
-    (back) => back && back.whole,
+    (back) => back && back.left.length === 0,
     () => null,
   );

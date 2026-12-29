@@ -161,6 +161,8 @@ test.each<[PropertyType, StoredValue, string, string]>([
   ["text", "Le Guin", "Le Guin", "Le Guin"],
   ["number", 1200.5, "1,200.5", "1200.5"],
   ["number", 0.123456, "0.123456", "0.123456"],
+  ["number", 0.00001, "0.00001", "0.00001"],
+  ["number", 1234567890123456, "1,234,567,890,123,456", "1234567890123456"],
   ["number", 1e21, "1,000,000,000,000,000,000,000", "1e+21"],
   ["checkbox", true, "Yes", "Yes"],
   ["date", "2026-12-29", "Tomorrow", "29 Dec 2026"],

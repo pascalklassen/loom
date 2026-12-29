@@ -41,6 +41,7 @@ import {
   typeNames,
   viewPlaced,
   viewPositionAtEnd,
+  withColumn,
 } from "@loom/databases";
 import type { z } from "zod";
 import { refuseNotesDay } from "../daily-notes/daily-table.ts";
@@ -504,7 +505,13 @@ export function changeViewOf(
   pages: TogetherPages,
   databaseId: string,
   id: string,
-  { name = "", before, shown, ...others }: Omit<Asked<"changeView">, "databaseId" | "viewId">,
+  {
+    name = "",
+    before,
+    shown,
+    column,
+    ...others
+  }: Omit<Asked<"changeView">, "databaseId" | "viewId">,
 ): void {
   const setup = pages.setup(databaseId);
   const view = setup.views.find((each) => each.id === id);
@@ -512,7 +519,11 @@ export function changeViewOf(
   const setting = { type: "setup", of: "view", id } as const;
   const to = asLine(name);
   if (to !== "" && to !== view.name) pages.setUp(databaseId, { ...setting, field: "name", to });
-  const settings = shown ? { ...others, shown: withDeleted(setup, view.shown, shown) } : others;
+  const settings = {
+    ...others,
+    ...(shown ? { shown: withDeleted(setup, view.shown, shown) } : {}),
+    ...(column ? withColumn(view, column) : {}),
+  };
   for (const [field, value] of Object.entries(settings)) {
     if (value === undefined || isDeepStrictEqual(value, view[field as keyof View])) continue;
     pages.setUp(databaseId, { ...setting, field, to: value } as SetupChange);

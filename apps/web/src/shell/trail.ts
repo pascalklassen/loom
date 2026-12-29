@@ -117,6 +117,7 @@ const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) |
     ...inWorkspace(params),
     step.chat(params.chatId),
   ],
+  // One of a Project can be asked for here too: `useTrail` leads down to that then.
   "/chats/$chatId": ({ chatId }) => [step.allProjects, step.chat(chatId)],
   // What it is in isn't in its address: `wayTo` adds that.
   "/pages/$pageId": ({ pageId }) => [step.page(pageId)],
@@ -138,14 +139,23 @@ function trailOf(matches: readonly Pick<AnyRouteMatch, "routeId" | "fullPath" | 
   return trails[path as keyof typeof trails]?.(last.params as Params) ?? [];
 }
 
+/** The steps down to what a Page or a chat is in. */
+const wayInto = ({ projectId, workspaceId }: Checkout): string[] => [
+  step.project(projectId),
+  ...(workspaceId ? [step.workspace(workspaceId)] : []),
+];
+
 /** The steps down to a Page: what it is in, each Page above it, then the Page itself. */
 function wayTo(page: Page, pages: readonly Page[]): string[] {
-  const { projectId, workspaceId } = page;
-  return [
-    step.project(projectId),
-    ...(workspaceId ? [step.workspace(workspaceId)] : []),
-    ...[...pagesAbove(pages, page), page].map(({ id }) => step.page(id)),
-  ];
+  return [...wayInto(page), ...[...pagesAbove(pages, page), page].map(({ id }) => step.page(id))];
+}
+
+/** The steps down to a Project's chat that is asked for as one across all Projects. */
+function wayToChat(address: string, sessions: readonly Session[]): string[] | undefined {
+  const [first, chat] = address.split(" ");
+  if (first !== step.allProjects) return undefined;
+  const { projectId, workspaceId } = sessions.find(({ id }) => step.chat(id) === chat) ?? {};
+  return projectId ? [...wayInto({ projectId, workspaceId }), chat!] : undefined;
 }
 
 /** The steps down to an address of something in the Trash: the Trash, then the Page or the Project. */
@@ -168,11 +178,13 @@ export function useTrail(): readonly string[] {
   const pages = useQuery(pagesQuery).data ?? [];
   const projects = useQuery(projectsQuery).data ?? [];
   const trash = useQuery(trashQuery).data ?? [];
+  const sessions = useQuery(sessionsQuery).data ?? [];
   const page = pages.find(({ id }) => step.page(id) === joined);
   const here = projects.some(({ id }) => joined.split(" ")[0] === step.project(id));
-  const way = page
-    ? wayTo(page, pages).join(" ")
-    : ((here ? undefined : wayInTrash(joined, trash)?.join(" ")) ?? joined);
+  const elsewhere = page
+    ? wayTo(page, pages)
+    : (wayToChat(joined, sessions) ?? (here ? undefined : wayInTrash(joined, trash)));
+  const way = elsewhere?.join(" ") ?? joined;
   return useMemo(() => (way ? way.split(" ") : []), [way]);
 }
 

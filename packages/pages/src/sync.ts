@@ -153,6 +153,8 @@ export class PageSync {
   #failures = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #closing = false;
+  /** What is still on its way into the text (`hold`). */
+  #held = 0;
   /** Whether the device keeps something of this copy. */
   #kept = false;
   #keepTimer: ReturnType<typeof setTimeout> | undefined;
@@ -187,6 +189,32 @@ export class PageSync {
     if (this.#over) return;
     if (getVersion(text.state()) < this.#heard) this.#behind = true;
     if (this.#pending()) this.#schedule(0);
+  }
+
+  /** The text as it is now, also once the window is closed: for what comes into it late (`hold`). */
+  get text(): PageText | null {
+    const text = this.#moving?.from?.text ?? this.#text;
+    if (!text || this.#over) return null;
+    return {
+      state: () => text.state(),
+      dispatch: (tr) => {
+        text.dispatch(tr);
+        // An editor says so itself.
+        if (this.#closing) this.#changed();
+      },
+    };
+  }
+
+  /**
+   * Something is on its way into the text, such as a picture that is being fetched: a
+   * window that closes leaves this copy there until what this returns is called.
+   */
+  hold(): () => void {
+    this.#held += 1;
+    return () => {
+      this.#held -= 1;
+      if (this.#closing && !this.#sending) this.#endOnceSent();
+    };
   }
 
   /** The person changed the text. */
@@ -226,8 +254,12 @@ export class PageSync {
     if (this.#moving?.into) this.#attachWithoutEditor(this.#moving.into.page);
     else if (this.#text) this.#text = withoutEditor(this.#text.state());
     if (this.#moving?.from) this.#moving.from.text = withoutEditor(this.#moving.from.text.state());
+    this.#endOnceSent();
+  }
+
+  #endOnceSent(): void {
     if (this.#pending()) void this.#send();
-    else this.#end();
+    else if (this.#held === 0) this.#end();
   }
 
   #changed(): void {
@@ -340,7 +372,7 @@ export class PageSync {
       await this.#sendAll();
       this.#failures = 0;
       if (this.#pending()) again = this.#closing ? 0 : sendEveryMs;
-      else if (this.#closing) this.#end();
+      else if (this.#closing && this.#held === 0) this.#end();
     } catch (error) {
       const refused = refusalOf(error);
       if (refused) this.#stop(refused);
@@ -495,7 +527,9 @@ export class PageSync {
 
   /** What a copy has that the server hasn't said it has. */
   #unsent({ client, call, base }: Copy, text: PageText | null): Unsent {
-    const unsent: Unsent = { format: pageFormat, client, called: this.#shownTitle() };
+    const restoredAt = base ? base.restoredAt : this.#restoredAt;
+    const called = this.#shownTitle();
+    const unsent: Unsent = { format: pageFormat, client, called, restoredAt };
     const title = this.#typedTitle ?? (call && "title" in call ? call.title : null);
     if (title !== null) unsent.title = title;
     const icon =

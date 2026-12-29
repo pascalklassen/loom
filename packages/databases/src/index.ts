@@ -44,6 +44,7 @@ export {
   placed,
   positionAtEnd,
   settled,
+  settledSince,
   startOf,
   statusOf,
 } from "./options.ts";
@@ -89,6 +90,7 @@ export {
   viewPositionAtEnd,
   viewsOf,
   viewTrouble,
+  withColumn,
   withStaying,
   type Staying,
 } from "./views.ts";

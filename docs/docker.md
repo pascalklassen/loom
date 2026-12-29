@@ -45,6 +45,14 @@ the internet.
    docker compose -f docker/compose.yaml exec loom loom link
    ```
 
+## Your home network
+
+Loom fetches the pictures of what you paste from websites, but never from your
+own network. In a container it can't tell your network's public IPv6 addresses
+from anyone else's. If devices at home have such addresses and answer without a
+sign-in, block them for the container in the host's firewall. Why:
+`docs/adr/0007-agents-see-one-project.md`.
+
 ## Projects
 
 Loom works on repositories inside the container, under `/projects`. Clone one

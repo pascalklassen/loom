@@ -352,8 +352,9 @@ async function startLoom(
     storedPublicOrigins: () => settings.read().publicOrigins,
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
+  const emptyFolder = join(absolute(options.dataDir), "no-files");
   const offLimits = () => ownFiles(options.dataDir, backups.folders);
-  const agent = createAgentAdapter(options.agent ?? "claude", offLimits);
+  const agent = createAgentAdapter(options.agent ?? "claude", { offLimits, emptyFolder });
   const uploads = new Uploads(options.dataDir);
   const messages = new MessageAttachments(
     attachments,
@@ -365,7 +366,7 @@ async function startLoom(
     projects,
     adapter: agent,
     messages,
-    emptyFolder: join(absolute(options.dataDir), "no-files"),
+    emptyFolder,
     tools: (sessionId) =>
       loomTools(sessionId, {
         session: (id) => sessions.get(id),
@@ -570,8 +571,8 @@ async function startLoom(
 /**
  * What no agent may open, so that it sees only its own Project's Pages
  * (docs/adr/0007-agents-see-one-project.md): the database, a damaged one that
- * is kept, the Attachments, the owner's credential, and the backups in every folder that
- * got copies.
+ * is kept, the Attachments, the owner's credential, the backups in every folder that
+ * got copies, and what goes with the messages of any chat but its own.
  */
 function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
   return [
@@ -583,6 +584,7 @@ function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
         serverFileName,
         `${attachmentsDir}/**`,
         `${backupsDir}/**`,
+        `${agentCopiesDir}/**`,
       ],
     },
     ...copies.map((folder) => ({

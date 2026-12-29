@@ -19,6 +19,7 @@ import {
   lockedPdf,
   pdfOf,
   scannedPdf,
+  spacesPdf,
   swellingPdf,
 } from "../testing/pdf.ts";
 import { change, file, idOf, picture, send } from "../testing/send-attachment.ts";
@@ -704,6 +705,56 @@ test("a PDF that eats memory or never ends stops nothing, and isn't tried again"
     const { text } = await chat.calls("read", { page: page.id, attachment: address(name) });
     expect(text).toContain("too large or too intricate");
   }
+  expect(performance.now() - asked).toBeLessThan(5000);
+  await at.stop();
+}, 60_000);
+
+test("a small PDF that says sixty thousand spaces holds nothing up", async () => {
+  const at = await own(newDataDir());
+  const projectId = await project("Empty words", at.loom);
+  const spaces = spacesPdf(60_000);
+  expect(spaces.length).toBeLessThan(2000);
+  const { page, address } = await pageWith(projectId, "Void", { "spaces.pdf": spaces }, at);
+  const chat = await AgentChat.start(at.loom, projectId);
+  const reading = chat.calls("read", { page: page.id, attachment: address("spaces.pdf") });
+  let slowest = 0;
+  for (;;) {
+    const asked = performance.now();
+    await searched(at.loom, "quince");
+    slowest = Math.max(slowest, performance.now() - asked);
+    const pause = new Promise<null>((resolve) => setTimeout(resolve, 50, null));
+    if (await Promise.race([reading, pause])) break;
+  }
+  expect((await reading).text).toContain("The text of a PDF.");
+  expect(slowest).toBeLessThan(1000);
+  await at.stop();
+}, 60_000);
+
+test("a PDF that Loom ended over twice isn't tried a third time", async () => {
+  const dataDir = newDataDir();
+  let at = await own(dataDir);
+  const projectId = await project("Last words", at.loom);
+  const { page, address } = await pageWith(projectId, "Curse", { "endless.pdf": endlessPdf() }, at);
+  const db = new DatabaseSync(join(dataDir, "loom.db"), { readOnly: true });
+  const hasBegun = () =>
+    vi.waitFor(() => expect(db.prepare("SELECT 1 FROM attachment_texts").all()).toHaveLength(1));
+  // A Loom that is stopped in the middle says nothing about the PDF.
+  for (const how of ["stopped", "stopped", "killed", "stopped", "killed"]) {
+    await hasBegun();
+    if (how === "killed") at.server.child.kill("SIGKILL");
+    await at.stop();
+    const over = db.prepare("SELECT 1 FROM attachment_texts WHERE outcome = 'too-much'").all();
+    expect(over).toEqual([]);
+    at = await own(dataDir);
+  }
+  db.close();
+  const chat = await AgentChat.start(at.loom, projectId);
+  const asked = performance.now();
+  const { text } = await chat.calls("read", {
+    page: page.id,
+    attachment: address("endless.pdf"),
+  });
+  expect(text).toContain("too large or too intricate");
   expect(performance.now() - asked).toBeLessThan(5000);
   await at.stop();
 }, 60_000);

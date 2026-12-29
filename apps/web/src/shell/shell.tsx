@@ -8,6 +8,7 @@ import { Toaster } from "@loom/ui/components/sonner";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
+import { WaitingMessages } from "../chats/waiting-messages.tsx";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
 import { KeepingTrouble } from "../pages/keeping-trouble.tsx";
 import { MovePageDialog } from "../pages/move-page-dialog.tsx";
@@ -81,6 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <RemoveProjectDialog />
       <Toaster />
       <NewWorkspaceReady />
+      <WaitingMessages />
     </div>
   );
 }

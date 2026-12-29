@@ -49,7 +49,7 @@ import {
   Pencil,
   X,
 } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AgentChoice } from "../chats/agent-choice.tsx";
 import { AttachFiles, ChipList, OpensOthers } from "../chats/composer.tsx";
 import {
@@ -221,8 +221,7 @@ function NewWorkspaceForm({
     },
   });
 
-  const onceThere = useOnceThere(composerKey, () => {
-    if (!canCreate || create.isPending) return;
+  const send = () =>
     create.mutate({
       projectId,
       ...(draft.name.trim() ? { name: draft.name.trim() } : {}),
@@ -240,9 +239,12 @@ function NewWorkspaceForm({
       permissionMode: draft.permissionMode,
       ...(draft.model ? { model: draft.model } : {}),
     });
-  });
+  const canSend = canCreate && !create.isPending;
+  // It goes only from here, with all that is filled in: closed, it waits no longer.
+  const onceThere = useOnceThere(composerKey, { to: null, canSend, send });
+  useEffect(() => () => void useComposerStore.getState().notLater(composerKey), [composerKey]);
   const submit = () => {
-    if (canCreate && !create.isPending) onceThere.send();
+    if (canSend) onceThere.send();
   };
   const addFiles = useAddFiles(composerKey, true);
   const waitsForFiles = onceThere.waitsFor !== null;

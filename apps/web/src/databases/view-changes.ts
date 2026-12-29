@@ -1,8 +1,8 @@
 // What the person changes about a Database's Views: they come, get another name or
 // place, ask for other rows and go. Each shows at once and is kept at once.
 
-import type { DatabaseSnapshot, View, ViewPatch } from "@loom/contract";
-import { viewPlaced } from "@loom/databases";
+import type { DatabaseSnapshot, View, ViewColumn, ViewPatch } from "@loom/contract";
+import { viewPlaced, withColumn } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
@@ -11,12 +11,18 @@ import { aheadOf, atOnce, change, did } from "./database-query.ts";
 import { rememberChanges } from "./ways-back.ts";
 
 /**
+ * What changes in a View, by one press. Of its columns that is one, whatever another
+ * device does with the others at the same time.
+ */
+export type ViewChange = Omit<ViewPatch, "shown" | "widths"> & { column?: ViewColumn };
+
+/**
  * A View and the way to change what it asks and shows, wherever it is kept: with its
  * Database, or in a Page's text.
  */
 export interface ViewHandle {
   view: View;
-  change: (patch: ViewPatch) => void;
+  change: (what: ViewChange) => void;
 }
 
 const withViews = (
@@ -53,13 +59,13 @@ export async function changeView(
   queryClient: QueryClient,
   databaseId: string,
   view: View,
-  to: ViewPatch & { name?: string; before?: string | null },
+  to: ViewChange & { name?: string; before?: string | null },
 ): Promise<void> {
   const changing = new MutationObserver(
     queryClient,
     orpc.database.changeView.mutationOptions(atOnce),
   );
-  const { before, ...others } = to;
+  const { before, column, ...others } = to;
   await aheadOf(
     queryClient,
     {
@@ -71,6 +77,7 @@ export async function changeView(
           views.map((each) => ({
             ...each,
             ...(each.id === view.id ? others : {}),
+            ...(each.id === view.id && column ? withColumn(each, column) : {}),
             position: positions.get(each.id) ?? each.position,
           })),
         );

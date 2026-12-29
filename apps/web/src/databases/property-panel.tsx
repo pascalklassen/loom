@@ -218,7 +218,7 @@ function NewProperty({
     });
     setMaking(false);
     if (!made) return;
-    if (view && !isItsOwn) change?.({ shown: [...view.shown, made.id] });
+    if (view && !isItsOwn) change?.({ column: { id: made.id, shown: true } });
     onMade(made);
   };
   const choices = () => [...types.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")];

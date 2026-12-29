@@ -15,6 +15,7 @@ import {
   type StatusPart,
   type StoredValue,
   type View,
+  type ViewColumn,
   type ViewCondition,
   type ViewSettings,
   type ViewSort,
@@ -330,6 +331,25 @@ export const newView = (
   position: number,
   id: string,
 ): View => ({ id, position, layout: "table", ...plain, ...asked });
+
+/** What a View shows and how wide, with one column changed and the others as they are. */
+export function withColumn(
+  { shown, widths }: Pick<View, "shown" | "widths">,
+  { id, shown: isToShow, before, width }: ViewColumn,
+): Pick<View, "shown" | "widths"> {
+  const isShown = shown.includes(id);
+  const others = shown.filter((each) => each !== id);
+  let columns = shown;
+  if (isToShow === false) columns = others;
+  else if (isShown ? before !== undefined : isToShow) {
+    // Another device may have hidden the one it is to stand before.
+    const at = before == null ? -1 : others.indexOf(before);
+    columns = others.toSpliced(at === -1 ? others.length : at, 0, id);
+  }
+  if (width === undefined) return { shown: columns, widths };
+  const { [id]: _was, ...otherWidths } = widths;
+  return { shown: columns, widths: width === null ? otherWidths : { ...widths, [id]: width } };
+}
 
 /** The one that has this name. */
 export const viewNamed = (name: string, { views }: Views): View | undefined =>

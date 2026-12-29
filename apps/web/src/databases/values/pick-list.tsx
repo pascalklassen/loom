@@ -39,15 +39,16 @@ export function PickList({
 }) {
   const [words, setWords] = useState("");
   const lines = linesFor(words.trim());
-  // It starts at what is picked now, so that Enter alone changes nothing.
-  const [at, setAt] = useState(() => lines.find(({ picked }) => picked)?.id ?? "");
+  // Until the person moves it stands at what is picked now, so that Enter alone changes nothing.
+  const [moved, setMoved] = useState<string | null>(null);
+  const at = moved ?? lines.find(({ picked }) => picked)?.id ?? "";
   return (
     <Command
       shouldFilter={false}
       loop
       label={label}
       value={at}
-      onValueChange={setAt}
+      onValueChange={setMoved}
       // In a sheet its field stands under the sheet's head.
       className="-m-1 h-auto w-auto max-md:-mx-2"
     >

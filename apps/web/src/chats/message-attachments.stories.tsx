@@ -3,30 +3,40 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
+import { nothingOnItsWay } from "../../.storybook/nothing-on-its-way.ts";
 import { pasteInto } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import {
+  halfSent,
   phonePhoto,
   sampleId,
   type SampleAttachmentServer,
 } from "../attachments/attachment-samples.ts";
+import { keepFile, keptFiles } from "../attachments/kept-files.ts";
 import { useSending } from "../attachments/sending.ts";
 import { orpc } from "../rpc/client.ts";
 import { useConnection } from "../rpc/connection.ts";
 import { chatsWithFiles, sampleSessions } from "./chat-samples.ts";
 import { useComposerStore } from "./composer-store.ts";
+import { keepWaitingMessages } from "./kept-messages.ts";
 import { sessionsQuery } from "./sessions-query.ts";
+import {
+  olderChat,
+  sampleWorkspace,
+  seedSampleWorkspace,
+  workingChat,
+} from "../workspaces/workspace-samples.ts";
 
 // The pictures and files of a message: how they stand in the chat, and how they get
 // into a message that is being written.
 
-type Said = { text: string; attachments?: { id: string; name: string }[] };
+type Said = { sessionId: string; text: string; attachments?: { id: string; name: string }[] };
 const said = fn(async (_message: Said) => ({}));
 const idle = sampleSessions[1]!;
 
 function resetComposers() {
-  useComposerStore.setState({ words: {}, chips: {}, adding: {}, waiting: [] });
+  useComposerStore.setState(useComposerStore.getInitialState());
 }
 
 const meta = preview.meta({
@@ -165,6 +175,19 @@ export const FromBeforeLoomKeptThem = meta.story({
 
 // ---------------------------------------------------------------- while it is written
 
+type Clicks = { click: (on: Element) => Promise<void> };
+const goHome = async (canvas: Canvas, userEvent: Clicks) => {
+  const sidebar = within(canvas.getByRole("navigation", { name: "Sidebar" }));
+  await userEvent.click(sidebar.getByRole("link", { name: "Home" }));
+  await expect(await canvas.findByRole("form", { name: "Start a Chat" })).toBeVisible();
+};
+const openFromHome = async (canvas: Canvas, userEvent: Clicks, name: string) => {
+  await goHome(canvas, userEvent);
+  await userEvent.click(canvas.getByRole("button", { name: /^Show \d+ more$/ }));
+  const latest = canvas.getByRole("list", { name: "Latest chats" });
+  await userEvent.click(within(latest).getByRole("link", { name }));
+  await expect(await canvas.findByRole("heading", { name, level: 1 })).toBeVisible();
+};
 const formIn = (canvas: Canvas) => canvas.findByRole("form", { name: "Send a message" });
 const chipsOn = (form: HTMLElement) =>
   within(within(form).getByRole("list", { name: "Context" }))
@@ -240,7 +263,9 @@ export const WaitingForAFile = meta.story({
     });
     const file = new Blob(["x".repeat(1000)]);
     useSending.setState({
-      files: { [sampleId(72)]: { url: "about:blank", file, sent: 420, waits: false } },
+      files: {
+        [sampleId(72)]: { url: "about:blank", file, sent: 420, waits: false, trouble: null },
+      },
     });
   },
   play: async ({ canvas, userEvent }) => sendsOnceThere(canvas, userEvent),
@@ -271,6 +296,180 @@ export const ChangedWhileItWaits = WaitingForAFile.extend({
       attachments: [{ id: sampleId(71), name: "wall.jpg" }],
     });
     await expect(useSending.getState().files).toEqual({});
+  },
+});
+
+const waitsForTheSurvey = "Sends once Loom has Survey 2026.pdf.";
+const surveyArrives = () => useSending.setState({ files: {} });
+
+/** The person goes to another chat before the file is there: the message goes from the first all the same. */
+export const GoneElsewhereWhileItWaits = WaitingForAFile.extend({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(within(await formIn(canvas)).getByRole("button", { name: "Send" }));
+    await expect(await canvas.findByText(waitsForTheSurvey)).toBeVisible();
+    await openFromHome(canvas, userEvent, "Tidy the README");
+    await expect(said).not.toHaveBeenCalled();
+    surveyArrives();
+    await waitFor(() => expect(said).toHaveBeenCalledOnce());
+    await expect(said.mock.calls[0]![0]).toMatchObject({
+      sessionId: idle.id,
+      text: "What does the survey say about the wall?",
+      attachments: [{ name: "wall.jpg" }, { name: "Survey 2026.pdf" }],
+    });
+    // The person stays where they went, and it is gone from the first chat's box.
+    await expect(canvas.getByRole("heading", { name: "Tidy the README", level: 1 })).toBeVisible();
+    await openFromHome(canvas, userEvent, idle.title);
+    const form = await formIn(canvas);
+    await expect(within(form).queryByRole("list", { name: "Context" })).toBeNull();
+    await expect(within(form).getByRole("textbox", { name: "Message" })).toHaveTextContent("");
+  },
+});
+
+/** Whoever comes back before the file is there finds the message waiting still. */
+export const BackWhileItWaits = WaitingForAFile.extend({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(within(await formIn(canvas)).getByRole("button", { name: "Send" }));
+    await goHome(canvas, userEvent);
+    await expect(canvas.queryByText(waitsForTheSurvey)).toBeNull();
+    await openFromHome(canvas, userEvent, idle.title);
+    await expect(await canvas.findByText(waitsForTheSurvey)).toBeVisible();
+    await userEvent.type(
+      within(await formIn(canvas)).getByRole("textbox", { name: "Message" }),
+      " Wait",
+    );
+    await expect(canvas.queryByText(waitsForTheSurvey)).toBeNull();
+    surveyArrives();
+    await goHome(canvas, userEvent);
+    await expect(said).not.toHaveBeenCalled();
+  },
+});
+
+const keptNames = async () => (await keptFiles()).map(({ name }) => name);
+
+/** Loom is closed before the file is there: the message waits on this device, and goes once Loom is open again. */
+export const SentAfterAReload = meta.story({
+  ...at({ session: idle }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = serverIn(loaded);
+    server.isGone = true;
+    const stop = keepWaitingMessages(server);
+    const message = within(await formIn(canvas)).getByRole("textbox", { name: "Message" });
+    pasteInto(message, [new File(["kale,12"], "seeds of 74.csv")]);
+    await waitFor(async () => expect(chipsOn(await formIn(canvas))).toHaveLength(1));
+    await expect(await keptNames()).toEqual([]);
+    await userEvent.type(message, "What fits here?{Enter}");
+    await expect(await canvas.findByText("Sends once Loom has seeds of 74.csv.")).toBeVisible();
+    await waitFor(async () => expect(await keptNames()).toEqual(["seeds of 74.csv"]));
+
+    // The window goes, and with it all that only it knew. The device has the rest.
+    stop();
+    const files = await keptFiles();
+    useComposerStore.setState({ words: {}, chips: {}, sendsLater: {} });
+    await nothingOnItsWay();
+    for (const { pageIds, ...each } of files) await keepFile(each, pageIds[0]!);
+    await waitFor(() => expect(canvas.queryByText(/^Sends once/)).toBeNull());
+
+    const stopAgain = keepWaitingMessages(server);
+    await expect(await canvas.findByText("Sends once Loom has seeds of 74.csv.")).toBeVisible();
+    await expect(message).toHaveTextContent("What fits here?");
+    await expect(said).not.toHaveBeenCalled();
+    server.isGone = false;
+    useConnection.setState({ open: false });
+    useConnection.setState({ open: true });
+    await waitFor(() => expect(said).toHaveBeenCalledOnce());
+    await expect(said.mock.calls[0]![0]).toMatchObject({
+      sessionId: idle.id,
+      text: "What fits here?",
+      attachments: [{ name: "seeds of 74.csv" }],
+    });
+    await waitFor(async () => expect(await keptNames()).toEqual([]));
+    stopAgain();
+
+    // Nothing is left that a next start would send once more.
+    const stopLast = keepWaitingMessages(server);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(said).toHaveBeenCalledOnce();
+    stopLast();
+  },
+});
+
+/** Another chat works in the Worktree as the file arrives: the message goes once that is done. */
+export const HeldUpAsTheFileArrives = meta.story({
+  ...appAt(`/projects/loom/workspaces/${sampleWorkspace.id}`),
+  beforeEach: ({ loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const undo = seedSampleWorkspace(queryClient, { sessionId: olderChat.id });
+    queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, [olderChat]);
+    useComposerStore.setState({
+      words: { [olderChat.id]: "Does the new name fit?" },
+      chips: {
+        [olderChat.id]: [
+          { kind: "attachment", id: sampleId(72), name: "Survey 2026.pdf", size: 1000 },
+        ],
+      },
+    });
+    halfSent(72, 0.42);
+    return undo;
+  },
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(within(await formIn(canvas)).getByRole("button", { name: "Send" }));
+    await expect(await canvas.findByText(waitsForTheSurvey)).toBeVisible();
+    const works = (state: Session["state"]) =>
+      (loaded.queryClient as QueryClient).setQueryData<Session[]>(sessionsQuery.queryKey, [
+        olderChat,
+        { ...workingChat, state },
+      ]);
+    works("working");
+    await expect(
+      await canvas.findByRole("status", { name: "Another chat is working" }),
+    ).toBeVisible();
+    surveyArrives();
+    await expect(await canvas.findByText("Sends as soon as it can.")).toBeVisible();
+    await expect(said).not.toHaveBeenCalled();
+    works("idle");
+    await waitFor(() => expect(said).toHaveBeenCalledOnce());
+    await expect(said.mock.calls[0]![0]).toMatchObject({ sessionId: olderChat.id });
+    await expect(canvas.queryByText("Sends as soon as it can.")).toBeNull();
+  },
+});
+
+/** A file Loom can't take holds the message back and says so. "Try again" sends it, and the message goes. */
+export const FileNotSent = meta.story({
+  ...at({ session: idle }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = serverIn(loaded);
+    server.isFull = true;
+    const form = within(await formIn(canvas));
+    const message = form.getByRole("textbox", { name: "Message" });
+    await userEvent.type(message, "What does the survey say?");
+    pasteInto(message, [new File(["the survey"], "Survey 2026.pdf")]);
+    const again = await form.findByRole("button", { name: "Try again to send Survey 2026.pdf" });
+    await expect(form.getByText("Survey 2026.pdf: Not sent")).toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: "Send" }));
+    await expect(await form.findByText("Sends once Loom has Survey 2026.pdf.")).toBeVisible();
+    await expect(again).toBeVisible();
+    await expect(said).not.toHaveBeenCalled();
+  },
+});
+
+/** On a phone. */
+export const FileNotSentOnAPhone = FileNotSent.extend({
+  globals: phone,
+  play: async (context) => {
+    await FileNotSent.input.play!(context as never);
+    await fitsThePhone(context.canvasElement);
+  },
+});
+
+/** Tried again once there is room, it arrives, and the message goes. */
+export const FileSentAfterAll = FileNotSent.extend({
+  play: async (context) => {
+    await FileNotSent.input.play!(context as never);
+    const { canvas, loaded, userEvent } = context;
+    serverIn(loaded).isFull = false;
+    const form = within(await formIn(canvas));
+    await userEvent.click(form.getByRole("button", { name: "Try again to send Survey 2026.pdf" }));
+    await waitFor(() => expect(said).toHaveBeenCalledOnce());
   },
 });
 

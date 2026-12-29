@@ -56,8 +56,9 @@ import {
 import { checkClaudeVersion } from "./claude-cli.ts";
 import { resultEdits } from "./claude-edits.ts";
 import { claudeSpawner } from "./claude-spawn.ts";
+import { conversationsIn } from "./kept-conversations.ts";
 import { allowed, loomServer, resultPages } from "./loom-server.ts";
-import { allowsOnlyTheCommand, readRule, SessionRules } from "./session-rules.ts";
+import { allowsOnlyTheCommand, leavingOpen, readRule, SessionRules } from "./session-rules.ts";
 import { toolSetHooks, toolSetOptions } from "./tool-sets.ts";
 import { websiteHook, websiteRule } from "./websites.ts";
 
@@ -76,9 +77,22 @@ export interface ClaudeAdapterOptions {
   graceMs?: number;
   /** Added to the CLI's cleaned environment. */
   env?: Record<string, string>;
-  /** What is closed to every Session; asked again with each message. */
+  /** What is closed to every Session, but for what is `readable` to it; asked again with each message. */
   offLimits?: () => readonly OffLimits[];
+  /**
+   * Where Sessions run that open no files. What Claude Code keeps of them is off limits
+   * too: they have read Pages that others may not see.
+   */
+  emptyFolder?: string;
 }
+
+/** What no Session may open, asked for anew each time. */
+const closedTo =
+  ({ offLimits = () => [], emptyFolder, env }: ClaudeAdapterOptions) =>
+  (): readonly OffLimits[] => [
+    ...offLimits(),
+    ...(emptyFolder === undefined ? [] : conversationsIn(emptyFolder, env)),
+  ];
 
 export function claudeAdapter(options: ClaudeAdapterOptions): AgentAdapter {
   let versionChecked: Promise<string> | undefined;
@@ -298,7 +312,8 @@ class ClaudeSession implements AgentSession {
       nativeId,
     };
     this.#rules = rules;
-    this.#offLimits = options.offLimits ?? (() => []);
+    const closed = closedTo(options);
+    this.#offLimits = () => leavingOpen(closed(), spec.readable);
     const offLimits = this.#offLimits();
     this.#closedOff = JSON.stringify(offLimits);
     this.#toolSet = spec.toolSet;

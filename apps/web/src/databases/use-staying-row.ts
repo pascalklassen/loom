@@ -3,9 +3,10 @@
 // anywhere else on the page. Menus, panels and toasts are over the page, and count as
 // where they were opened.
 
-import type { Page } from "@loom/contract";
+import type { BesidePage, Page } from "@loom/contract";
 import { withStaying, type Staying } from "@loom/databases";
 import { useEffect, useEffectEvent, useState } from "react";
+import { isInView } from "./at-view.ts";
 import { inFrontOf } from "./use-drag-order.tsx";
 
 /** Marks a row, whatever it is drawn as. */
@@ -26,6 +27,12 @@ export function useStayingRow(
   stayOnTop: (id: string) => void;
   /** The order was changed by hand. */
   placed: (id: string, before: string | null) => void;
+  /** The person moved this one, in a sorted View too, and is at it now. */
+  stay: (id: string, to?: BesidePage) => void;
+  /** What was done to it was refused, so it goes back to its place. */
+  letGo: (id: string) => void;
+  /** The row they are at. */
+  staying: string | undefined;
 } {
   const [kept, setStaying] = useState<(Staying & { viewId: string }) | null>(null);
   const staying = kept?.viewId === viewId ? kept : null;
@@ -36,9 +43,10 @@ export function useStayingRow(
   const cameTo = useEffectEvent((target: EventTarget | null) => {
     if (!(target instanceof Element) || target === document.body) return;
     if (target === document.documentElement || target.closest(overThePage)) return;
-    const id = target.closest<HTMLElement>("[data-row]")?.dataset["row"];
+    const drawn = target.closest<HTMLElement>("[data-row]");
+    // The same row in another View isn't this one's.
+    const id = drawn && isInView(drawn, viewId) ? drawn.dataset["row"] : undefined;
     if (id === staying?.id) return;
-    // A row of another View isn't this one's.
     setStaying(id && ids.includes(id) ? { viewId, id, among: ids } : null);
   });
   useEffect(() => {
@@ -48,7 +56,8 @@ export function useStayingRow(
     let pressing = false;
     document.addEventListener("pointerdown", () => (pressing = true), on);
     document.addEventListener("click", ({ target }) => cameTo(target), on);
-    for (const end of ["pointerup", "pointercancel", "dragend"]) {
+    // What was dropped may be drawn anew elsewhere, and then its drag ends without a word.
+    for (const end of ["pointerup", "pointercancel", "dragend", "drop"]) {
       document.addEventListener(end, () => (pressing = false), on);
     }
     document.addEventListener("focusin", ({ target }) => !pressing && cameTo(target), on);
@@ -59,5 +68,12 @@ export function useStayingRow(
     stayOnTop: (id) => setStaying({ viewId, id, among: [id, ...ids] }),
     placed: (id, before) =>
       setStaying((now) => now && { ...now, among: inFrontOf(ids, id, before) }),
+    stay: (id, to) => {
+      const others = ids.filter((each) => each !== id);
+      const at = to && others.indexOf(to.beside) + (to.edge === "after" ? 1 : 0);
+      setStaying({ viewId, id, among: at === undefined ? ids : others.toSpliced(at, 0, id) });
+    },
+    letGo: (id) => setStaying((now) => (now?.id === id ? null : now)),
+    staying: staying?.id,
   };
 }

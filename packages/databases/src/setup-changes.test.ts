@@ -8,6 +8,7 @@ import {
   newView,
   setupChanges,
   setupChangesInWords,
+  viewInALine,
   viewInWords,
   withSetupEdit,
 } from "./index.ts";
@@ -221,6 +222,7 @@ test.each<[Property, string]>([
 
 test("what a View shows, in words", () => {
   expect(viewInWords(plain, table)).toEqual({
+    layout: "Table",
     rows: "Every row",
     order: "In the order by hand",
     shown: "Price, Size, State, Spec",
@@ -239,10 +241,17 @@ test("what a View shows, in words", () => {
     shown: [],
   };
   expect(viewInWords(plain, asked)).toEqual({
+    layout: "Table",
     rows: "Where State is not any under Done or Size is Large",
     order: "By Price, largest first, then by State, in its own order",
     shown: "Only the title",
   });
+  const board: View = { ...asked, layout: "board", by: state.id, folded: ["none", "done", id(33)] };
+  expect(viewInWords(plain, board).layout).toBe("Board by State, folded: No State, Done");
+  expect(viewInALine(plain, board)).toBe(
+    "Board by State, rows where State is not any under Done or Size is Large, sorted by Price, then State",
+  );
+  expect(viewInWords(withProperties(size), board).layout).toBe("Board");
   // What named something that is gone counted for nothing then either.
   expect(viewInWords(withProperties(size, state), asked)).toMatchObject({
     order: "By State, in its own order",

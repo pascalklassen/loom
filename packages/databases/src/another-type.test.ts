@@ -8,6 +8,7 @@ import {
   anotherType,
   converted,
   fitOf,
+  heldNow,
   kindTrouble,
   optionsOf,
   refitted,
@@ -226,3 +227,15 @@ test.each<[string, Property, StoredValue | null, StoredValue | null]>([
 ])("a row that was away held %s", (_, now, value, holds) =>
   expect(refitted(now, value, today)).toEqual(holds),
 );
+
+test.each<[string, Property, (StoredValue | null)[], StoredValue | null]>([
+  ["a text that another type had left out", property("text"), ["about 300", null], "about 300"],
+  ["a text that is still left out", property("number"), ["about 300", null], null],
+  ["what it became, over what it was", property("text"), ["1 Jan", "1 Jan 2027"], "1 Jan 2027"],
+  ["a value that is back, over none", shelf, ["o1", null], "o1"],
+  ["a deleted value of what is a Text now", { ...shelf, type: "text" }, ["o3", null], null],
+  ["a name of what is a Choice now", shelf, ["to read"], "o1"],
+  ["nothing, where only a Task's first status was", shelf, [null, "o1", null], null],
+  ["a status that is back", state, ["s2", "s1"], "s2"],
+  ["nothing, for a Task", state, [null], "s1"],
+])("a row holds %s", (_, now, held, holds) => expect(heldNow(now, held, today)).toEqual(holds));

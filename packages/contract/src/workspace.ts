@@ -18,6 +18,7 @@ import {
 } from "./message-attachment.ts";
 import { promptImages } from "./prompt-image.ts";
 import { session, sessionId } from "./session.ts";
+import { maxWorkspaceName } from "./title.ts";
 
 export const workspaceId = z.uuid();
 
@@ -57,12 +58,23 @@ export const commandRun = z.object({
 export type CommandRun = z.infer<typeof commandRun>;
 
 /** The GitHub issue or PR a Workspace was made from. */
-export const workspaceSource = z.object({
+export const githubSource = z.object({
   kind: z.enum(["issue", "pr"]),
   number: z.int().positive(),
   title: z.string().min(1).max(1000),
   url: z.url(),
 });
+export type GithubSource = z.infer<typeof githubSource>;
+
+/**
+ * The Page a Workspace was started from. Only its id: what it is called, and whether it
+ * is still there, the list of Pages and the Trash say.
+ */
+export const pageSource = z.object({ kind: z.literal("page"), pageId: z.uuid() });
+export type PageSource = z.infer<typeof pageSource>;
+
+/** What a Workspace was made from. */
+export const workspaceSource = z.discriminatedUnion("kind", [githubSource, pageSource]);
 export type WorkspaceSource = z.infer<typeof workspaceSource>;
 
 export const workspaceWorktree = z.object({
@@ -108,7 +120,7 @@ export const workspace = z.object({
   projectId,
   title: z.string(),
   state: workspaceState,
-  /** The issue or PR it was made from, if any. */
+  /** The Page, issue or PR it was made from, if any. */
   source: workspaceSource.nullable(),
   /** Null until the Worktree is reserved. */
   worktree: workspaceWorktree.nullable(),
@@ -135,6 +147,13 @@ export const workspace = z.object({
   updatedAt: z.int().nonnegative(),
 });
 export type Workspace = z.infer<typeof workspace>;
+
+/** The Workspaces started from a Page, the newest first. */
+export function workspacesFrom(workspaces: readonly Workspace[], pageId: string): Workspace[] {
+  return workspaces
+    .filter(({ source }) => source?.kind === "page" && source.pageId === pageId)
+    .toSorted((a, b) => b.createdAt - a.createdAt);
+}
 
 /** Which of a workspace's commands printed some output. */
 export const workspaceCommand = z.enum(["setup", "check"]);
@@ -182,10 +201,10 @@ export const workspaceCreateInput = z
   .object({
     projectId,
     /**
-     * Its title as typed. Without one, the title is the Source's, the
+     * Its title as typed. Without one, the title is the Source's (a Page's as it is now), the
      * existing branch's, or the first message's first line.
      */
-    name: z.string().trim().min(1).max(200).optional(),
+    name: z.string().trim().min(1).max(maxWorkspaceName).optional(),
     /** The first message, sent once setup is done. Without one, no Session starts. */
     text: z.string().trim().min(1).max(100_000).optional(),
     /** Images of the Project's checkout that go with the first message. */
@@ -194,7 +213,11 @@ export const workspaceCreateInput = z
     attachments: messageAttachments.optional(),
     /** The Pages the person mentions in it, as in `session.create`. */
     ...fromPages,
-    /** The issue or PR it is made from. A PR's Workspace works on the PR's own branch. */
+    /**
+     * The Page, issue or PR it is made from. A PR's Workspace works on the PR's own
+     * branch. CONFLICT, with the code `page-has-workspace`, while the Page has an open
+     * Workspace already.
+     */
     source: workspaceSource.optional(),
     /** The branch it starts from and lands on; the Project's when absent. A PR's is the PR's base. */
     baseBranch: z.string().trim().min(1).max(250).optional(),
@@ -233,7 +256,7 @@ export const createFromQuery = z.object({
 });
 export type CreateFromQuery = z.infer<typeof createFromQuery>;
 
-export const sourceItem = workspaceSource.extend({
+export const sourceItem = githubSource.extend({
   /** A PR's head branch, which its Workspace works on; null for an issue. */
   headBranch: z.string().nullable(),
   /** A PR from another repository: a Workspace can't be made from it yet. */

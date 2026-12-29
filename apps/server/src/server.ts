@@ -57,13 +57,14 @@ import { claimServerFile } from "./server-file.ts";
 import { pagesHolding } from "./search/search-index.ts";
 import { Search } from "./search/search.ts";
 import { MessageAttachments } from "./sessions/message-attachments.ts";
+import { aboutSource } from "./sessions/from-pages.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
 import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
-import { loomTools } from "./tools/loom-tools.ts";
+import { loomTools, sightOf } from "./tools/loom-tools.ts";
 import { Trash } from "./trash/trash.ts";
 import { TurnUndo } from "./undo/turn-undo.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
@@ -361,6 +362,16 @@ async function startLoom(
     join(absolute(options.dataDir), agentCopiesDir),
   );
   const known = new KnownPages();
+  /** What decides which Pages a Session sees, for its tools and for what its agent hears. */
+  const sees = () => ({
+    session: (id: string) => sessions.get(id),
+    mentionedIn: (id: string) => sessions.mentionedIn(id),
+    sourcePage: (id: string) => workspaces.sourcePage(id),
+    projects: () => projects.list(),
+    workspaces: () => workspaces.list(),
+    pages,
+    holding: (id: string) => pagesHolding(stores.db, id),
+  });
   const sessions = new Sessions({
     db: stores.db,
     projects,
@@ -369,18 +380,13 @@ async function startLoom(
     emptyFolder,
     tools: (sessionId) =>
       loomTools(sessionId, {
-        session: (id) => sessions.get(id),
-        mentionedIn: (id) => sessions.mentionedIn(id),
-        projects: () => projects.list(),
-        workspaces: () => workspaces.list(),
-        pages,
+        ...sees(),
         databases,
         search,
         trash,
         known,
         texts,
         attachments,
-        holding: (id) => pagesHolding(stores.db, id),
         worktree: (id) => workspaces.worktreePath(id),
         sent: (id) => sessions.attachmentsOf(id),
         copyOf: (id, attachment) => messages.copies.pathOf(id, attachment),
@@ -392,9 +398,23 @@ async function startLoom(
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
     pages: () => pages.list(),
+    startedFrom: ({ id, workspaceId }) => {
+      if (workspaceId === undefined || workspaces.sourcePage(workspaceId) === null) return null;
+      const sight = sightOf(id, sees());
+      const source = sight.source();
+      return aboutSource(source, source !== undefined && sight.mayChange(source));
+    },
     now,
   });
-  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });
+  const workspaces = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    agent,
+    page: (id) => pages.find(id),
+    now,
+  });
   const sources = new CreateFromSearch({
     projects,
     branchPrefix: prefixFor,

@@ -7,14 +7,16 @@ import type { Day, Page, Property, PropertyType, StoredValue } from "@loom/contr
 import { pageTitle } from "@loom/contract";
 import { sameValue } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ComponentType } from "react";
+import { use, type ComponentType } from "react";
 import { setValue } from "../database-query.ts";
+import { OnlyToRead } from "../only-to-read.ts";
 import { DateValue } from "./date-value.tsx";
 import { valueSpot } from "./from-value-to-value.ts";
 import { PagesValue } from "./pages-value.tsx";
 import { PickedValue } from "./picked-value.tsx";
 import { TickedValue } from "./ticked-value.tsx";
 import { TypedValue } from "./typed-value.tsx";
+import { WordsOfValue } from "./words-of-value.tsx";
 
 export interface ValueProps {
   row: Page;
@@ -51,6 +53,7 @@ export function RowValue({
   today,
   empty,
   setUp,
+  onKept,
 }: {
   row: Page;
   property: Property;
@@ -58,10 +61,13 @@ export function RowValue({
   today: Day;
   empty?: string;
   setUp: ValueProps["setUp"];
+  /** It was changed. */
+  onKept?: (value: StoredValue | null) => void;
 }) {
   const queryClient = useQueryClient();
   const Way = ways[property.type];
   const now = value ?? null;
+  if (use(OnlyToRead)) return <WordsOfValue property={property} value={now} today={today} />;
   return (
     <Way
       row={row}
@@ -72,7 +78,9 @@ export function RowValue({
       spot={valueSpot(row.id, property.id)}
       empty={empty}
       keep={(next) => {
-        if (!sameValue(next, now)) void setValue(queryClient, row, property, next);
+        if (sameValue(next, now)) return;
+        void setValue(queryClient, row, property, next);
+        onKept?.(next);
       }}
       setUp={setUp}
     />

@@ -5,10 +5,13 @@
 import { maxPageTitle, pageTitle, type Property } from "@loom/contract";
 import { Input } from "@loom/ui/components/input";
 import { useRef, useState } from "react";
+import { inView } from "./at-view.ts";
 import type { TypedAhead } from "./values/from-value-to-value.ts";
 
 export interface Naming {
   title: string;
+  /** On a board: the column it is made in. */
+  column?: string | undefined;
   /** It is on its way to the server. */
   making: boolean;
   keep: (title: string, by: "enter" | "tab" | null) => void;
@@ -19,8 +22,7 @@ export interface Naming {
 
 /** Marks a row's title, the way to its page. */
 export const titleMark = (rowId: string) => ({ "data-row-title": rowId });
-export const titleOf = (rowId: string) =>
-  document.querySelector<HTMLElement>(`[data-row-title="${rowId}"]`);
+export const titleOf = (rowId: string) => inView(`[data-row-title="${rowId}"]`);
 
 export function NewRowTitle({ naming }: { naming: Naming }) {
   // Enter keeps it, and so would the field as it goes.

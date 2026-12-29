@@ -1,10 +1,32 @@
-// A View of a Database: those of its rows that fit it, in its order, as a table where
-// there is room and as a list where there isn't, 50 at first. Over them are Filter,
+// A View of a Database: those of its rows that fit it, in its order, as a table or a
+// board where there is room, and as a list where there isn't. Over them are Filter,
 // Sort, "…" and New. It takes the View and the way to change it, and never asks where
 // that is kept, so that one in a Page's text can plug in too.
 
-import { rowsIn, type Day, type Page, type Property, type RowValues } from "@loom/contract";
-import { conditionsOf, propertiesOf, rowsOf, shownIn, sortsOf, valuesOfNew } from "@loom/databases";
+import {
+  noValueColumn,
+  rowsIn,
+  viewLayouts,
+  type Day,
+  type Page,
+  type Property,
+  type RowValues,
+} from "@loom/contract";
+import {
+  columnOfNew,
+  columnProperties,
+  columnsFrom,
+  conditionsOf,
+  optionsOf,
+  propertiesOf,
+  rowsOf,
+  shownIn,
+  sortsOf,
+  valuesOfNew,
+  valuesOfNewIn,
+  layoutNames,
+  type ThisPage,
+} from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { toast } from "@loom/ui/components/sonner";
@@ -12,14 +34,20 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis, Plus } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { use, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { openToday, useDailyNotes } from "../daily-notes/daily-notes-query.ts";
 import { usePages } from "../pages/pages-query.ts";
-import { TreeDropdownItems } from "../shell/tree-menu.tsx";
+import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
+import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
+import { NoColumns } from "./no-columns.tsx";
+import { OneColumn } from "./one-column.tsx";
+import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
-import { useShownRows } from "./shown-rows.ts";
+import { ShowMore, useMost } from "./show-more.tsx";
+import { useBoardColumns } from "./use-board-columns.ts";
+import { useCardMoves } from "./use-card-moves.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
 import { useStayingRow } from "./use-staying-row.ts";
@@ -29,18 +57,30 @@ import {
   valuesTogether,
   type TypedAhead,
 } from "./values/from-value-to-value.ts";
+import { ViewBoard } from "./view-board.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewList } from "./view-list.tsx";
 import { FilterButton, SortButton } from "./view-panels.tsx";
 import type { ViewTabs } from "./view-pills.tsx";
 import { ViewTable } from "./view-table.tsx";
 
-/** How many rows show at first, and how many more each time. */
+/** How many rows show at first, and how many more each time: in a Page the text goes on under them. */
 const rowsAtOnce = 50;
+const rowsAtOnceInPage = 10;
 
 /** Marks New, where the caret goes on to from a Database's title. */
 const newRowButton = { "data-new-row": "" };
 export const toNewRow = () => document.querySelector<HTMLElement>("[data-new-row]")?.focus();
+
+/** What a View has of its own where it stands in another Page's text. */
+export interface InPage {
+  /** That Page: a filter can ask for links to it. */
+  page: ThisPage;
+  /** Its name, where a Database's own page has its Views. */
+  name: ReactNode;
+  /** What else its "…" has. */
+  items: readonly TreeMenuItem[];
+}
 
 /** What a table and a list draw. */
 export interface ShownRows {
@@ -64,6 +104,7 @@ export function ViewFrame({
   today,
   mayAdd,
   tabs,
+  inPage,
 }: ViewHandle & {
   /** The Database's Page. */
   page: Page;
@@ -73,7 +114,12 @@ export function ViewFrame({
   mayAdd: boolean;
   /** On the Database's own page: its Views, to go to another. */
   tabs?: ViewTabs;
+  /** In a Page's text. */
+  inPage?: InPage;
 }) {
+  const onlyToRead = use(OnlyToRead);
+  const thisPage = inPage?.page;
+  const atOnce = inPage ? rowsAtOnceInPage : rowsAtOnce;
   const queryClient = useQueryClient();
   const router = useRouter();
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
@@ -82,19 +128,27 @@ export function ViewFrame({
   const { setup, valuesOf } = database;
   const all = useMemo(() => rowsIn(pages ?? [], page), [pages, page]);
   const fitting = useMemo(
-    () => rowsOf(all, { setup, view, valuesOf, today }),
-    [all, setup, view, valuesOf, today],
+    () => rowsOf(all, { setup, view, valuesOf, today, page: thisPage }),
+    [all, setup, view, valuesOf, today, thisPage],
   );
-  const { rows: listed, stayOnTop, placed } = useStayingRow(fitting, all, view.id);
-  const most = useShownRows((state) => state.most[view.id]) ?? rowsAtOnce;
-  const rows = listed.slice(0, most);
-  const order = useRowOrder({
-    rows,
-    next: listed[most]?.id ?? null,
-    sorted: sortsOf(setup, view).length > 0,
+  const {
+    rows: listed,
+    stayOnTop,
     placed,
-  });
-  const properties = shownIn(setup, view);
+    stay,
+    letGo,
+    staying,
+  } = useStayingRow(fitting, all, view.id);
+  const most = useMost(view.id, atOnce);
+  const rows = listed.slice(0, most);
+  const isSorted = sortsOf(setup, view).length > 0;
+  const next = listed[most]?.id ?? null;
+  const order = useRowOrder({ rows, next, sorted: isSorted, placed });
+  const isBoard = view.layout === "board";
+  const from = columnsFrom(setup, view);
+  const by = isBoard ? from.by : null;
+  // The column a card stands in says that value.
+  const properties = shownIn(setup, view).filter(({ id }) => id !== by?.id);
   const panels = usePropertyPanel({
     databaseId: page.id,
     database,
@@ -104,61 +158,125 @@ export function ViewFrame({
     onMade: ({ name }) => toast(`Every row has the Property “${name}” now.`),
   });
   const more = useRef<HTMLButtonElement>(null);
-  const { naming, start } = useNaming(async (title, by) => {
-    const made = await makeRow(queryClient, page, title, valuesOfNew(setup, view, today));
-    // Whoever left it for something else is at that.
-    if (made && by) stayOnTop(made.id);
-    return made;
-  }, properties[0]);
-  // "Show more" goes once all rows show; then the first one it showed takes the focus.
-  const firstNew = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const id = firstNew.current;
-    firstNew.current = null;
-    if (id && most >= listed.length) titleOf(id)?.focus({ preventScroll: true });
-  }, [most, listed.length]);
-  const moreRows = Math.min(rowsAtOnce, listed.length - most);
+  /** The values of a Choice are a board's columns, so one without any goes on to them. */
+  const setUpColumns = (property: Property) => {
+    if (property.type === "choice") panels.open(property, more.current!);
+  };
+  const newValues = () => valuesOfNew(setup, view, today, thisPage);
+  const { naming, start } = useNaming(
+    async (title, pressed, column) => {
+      const values = newValues();
+      const made = await makeRow(
+        queryClient,
+        page,
+        title,
+        by && column ? valuesOfNewIn(values, by, column) : values,
+      );
+      // Whoever left it for something else is at that.
+      if (made && pressed) stayOnTop(made.id);
+      return made;
+    },
+    // On a card no value is changed where it stands.
+    isBoard ? undefined : properties[0],
+  );
+  const columns = useBoardColumns({
+    view,
+    by,
+    rows: listed,
+    valuesOf,
+    withNone: naming?.column === noValueColumn,
+    staying,
+  });
+  const moves = useCardMoves({ by, columns: columns.all, isSorted, stay, letGo });
+  /** Has a new card start in this column, which folds open for it; where one shows, none is folded. */
+  const startIn = (column: string, at: HTMLElement) => {
+    if (!narrow && view.folded.some((id) => id === column)) {
+      change({ folded: view.folded.filter((id) => id !== column) });
+    }
+    start(at, column);
+  };
 
   const shown: ShownRows = { label: view.name, rows, properties, valuesOf, today, naming, order };
+  const layouts: MenuOfChoices = {
+    label: "Layout",
+    choices: viewLayouts.map((layout) => ({
+      label: layoutNames[layout],
+      picked: layout === view.layout,
+      run: () => {
+        if (layout === view.layout) return;
+        const first = columnProperties(setup)[0]?.id ?? view.by;
+        change(layout === "board" ? { layout, by: from.by?.id ?? first } : { layout });
+      },
+    })),
+  };
+  const others = columnProperties(setup);
+  const comeFrom: MenuOfChoices = {
+    label: "Columns from",
+    choices: others.map(({ id, name }) => ({
+      label: name,
+      picked: id === by?.id,
+      run: () => change({ by: id }),
+    })),
+  };
+  const tools = (
+    <div className="ml-auto flex items-center gap-0.5">
+      {/* The panel of a View that goes meanwhile isn't the next one's. */}
+      <FilterButton
+        key={`filter ${view.id}`}
+        setup={setup}
+        view={view}
+        change={change}
+        inPage={inPage !== undefined}
+      />
+      <SortButton key={`sort ${view.id}`} setup={setup} view={view} change={change} />
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={more}
+            variant="ghost"
+            size="icon-sm"
+            data-view-more=""
+            aria-label={`More for the View ${view.name}`}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <TreeDropdownItems
+          items={[
+            { label: "Properties", run: () => panels.openList(more.current!) },
+            layouts,
+            ...(isBoard && others.length > 0 ? [comeFrom] : []),
+            ...(tabs?.items ?? []),
+            ...(inPage?.items ?? []),
+          ]}
+        />
+      </DropdownMenu>
+      {/* A board without columns has no place for a card. */}
+      {mayAdd && (by || !isBoard) && (
+        <Button
+          size="sm"
+          className="ml-1.5"
+          aria-label="New row"
+          {...newRowButton}
+          onClick={({ currentTarget }) => {
+            // A day has at most one note.
+            if (keepsDailyNotes) return void openToday(router);
+            if (!by) return start(currentTarget);
+            const column = narrow ? columns.picked?.id : undefined;
+            startIn(column ?? columnOfNew(by, newValues()), currentTarget);
+          }}
+        >
+          New
+        </Button>
+      )}
+    </div>
+  );
   return (
-    <div ref={ref} className="flex flex-col">
+    <div ref={ref} {...viewMark(view.id)} {...tellsWhereOneIs} className="flex flex-col">
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
         {tabs?.pills}
-        <div className="ml-auto flex items-center gap-0.5">
-          {/* The panel of a View that goes meanwhile isn't the next one's. */}
-          <FilterButton key={`filter ${view.id}`} setup={setup} view={view} change={change} />
-          <SortButton key={`sort ${view.id}`} setup={setup} view={view} change={change} />
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                ref={more}
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`More for the View ${view.name}`}
-              >
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
-            <TreeDropdownItems
-              items={[
-                { label: "Properties", run: () => panels.openList(more.current!) },
-                ...(tabs?.items ?? []),
-              ]}
-            />
-          </DropdownMenu>
-          {mayAdd && (
-            <Button
-              size="sm"
-              className="ml-1.5"
-              aria-label="New row"
-              {...newRowButton}
-              // A day has at most one note.
-              onClick={keepsDailyNotes ? () => void openToday(router) : start}
-            >
-              New
-            </Button>
-          )}
-        </div>
+        {inPage?.name}
+        {!onlyToRead && tools}
       </div>
       {panels.panel}
       <div
@@ -166,7 +284,37 @@ export function ViewFrame({
         {...(tabs && { role: "tabpanel", "aria-label": view.name })}
         className="flex flex-col"
       >
-        {narrow ? (
+        {isBoard && !from.by ? (
+          <NoColumns
+            databaseId={page.id}
+            setup={setup}
+            view={view}
+            change={change}
+            lost={from.lost}
+            narrow={narrow}
+            onAdded={setUpColumns}
+          />
+        ) : by && narrow ? (
+          <OneColumn
+            {...shown}
+            columns={columns}
+            moves={moves}
+            by={by}
+            view={view}
+            change={change}
+            setUp={(at) => panels.open(by, at)}
+          />
+        ) : by ? (
+          <ViewBoard
+            key={view.id}
+            {...shown}
+            columns={columns}
+            moves={moves}
+            view={view}
+            change={change}
+            startIn={mayAdd && !keepsDailyNotes ? startIn : null}
+          />
+        ) : narrow ? (
           <ViewList {...shown} />
         ) : (
           <ViewTable
@@ -178,13 +326,18 @@ export function ViewFrame({
             change={change}
           />
         )}
-        {listed.length === 0 && !naming && (
+        {by && !onlyToRead && optionsOf(by).length === 0 && (
+          <Button variant="outline" className="self-start" onClick={() => setUpColumns(by)}>
+            Add values to {by.name}
+          </Button>
+        )}
+        {listed.length === 0 && !naming && (by || !isBoard) && (
           <p className={cn("py-3 text-row text-muted-foreground", !narrow && "px-2")}>
             {conditionsOf(setup, view).length > 0 ? "No row fits this filter." : "No rows yet."}
           </p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}
-        {narrow && propertiesOf(setup).length === 0 && (
+        {narrow && !onlyToRead && !isBoard && propertiesOf(setup).length === 0 && (
           <Button
             variant="ghost"
             size="sm"
@@ -196,18 +349,8 @@ export function ViewFrame({
             Add a Property
           </Button>
         )}
-        {moreRows > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-1.5 self-start"
-            onClick={() => {
-              firstNew.current = listed[most]!.id;
-              useShownRows.getState().show(view.id, most + rowsAtOnce);
-            }}
-          >
-            Show {moreRows} more
-          </Button>
+        {!isBoard && (
+          <ShowMore of={view.id} hidden={listed.slice(most).map(({ id }) => id)} atOnce={atOnce} />
         )}
       </div>
     </div>
@@ -222,14 +365,21 @@ const isTyped = ({ type }: Property) => type === "text" || type === "number" || 
  * leaves nothing behind. `first` is the Property that Tab goes on to.
  */
 function useNaming(
-  make: (title: string, by: "enter" | "tab" | null) => Promise<Page | null>,
+  make: (
+    title: string,
+    by: "enter" | "tab" | null,
+    column: string | undefined,
+  ) => Promise<Page | null>,
   first: Property | undefined,
-): { naming: Naming | null; start: () => void } {
+): { naming: Naming | null; start: (from: HTMLElement, column?: string) => void } {
   const [naming, setNaming] = useState<{
     title: string;
+    column: string | undefined;
     making: boolean;
     goesOn?: boolean;
   } | null>(null);
+  /** What it was started with, which has the focus again when it isn't made. */
+  const startedFrom = useRef<HTMLElement | null>(null);
   /** What was typed for its first value before it was there. */
   const already = useRef<TypedAhead | null>(null);
   /** The row that is there now, and what was pressed at its title's end. */
@@ -244,18 +394,23 @@ function useNaming(
     setMade(null);
   }, [made, first]);
   return {
-    start: () => setNaming({ title: "", making: false }),
+    start: (from, column) => {
+      startedFrom.current = from;
+      setNaming({ title: "", column, making: false });
+    },
     naming: naming && {
       ...naming,
       keep: (title, by) => {
         already.current = null;
+        const { column } = naming;
         setNaming({
           title,
+          column,
           making: true,
           goesOn: by === "tab" && first !== undefined && isTyped(first),
         });
-        void make(title, by).then((row) => {
-          if (!row) return setNaming({ title, making: false });
+        void make(title, by, column).then((row) => {
+          if (!row) return setNaming({ title, column, making: false });
           // Another New may have been pressed meanwhile.
           setNaming((now) => (now?.making ? null : now));
           setMade({ id: row.id, by });
@@ -269,7 +424,7 @@ function useNaming(
           }
         : {}),
       cancel: () => {
-        toNewRow();
+        startedFrom.current?.focus();
         setNaming(null);
       },
     },

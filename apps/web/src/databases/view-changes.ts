@@ -1,7 +1,7 @@
 // What the person changes about a Database's Views: they come, get another name or
 // place, ask for other rows and go. Each shows at once and is kept at once.
 
-import type { DatabaseSnapshot, View, ViewColumn, ViewPatch } from "@loom/contract";
+import type { DatabaseSnapshot, View, ViewColumn, ViewLayout, ViewPatch } from "@loom/contract";
 import { viewPlaced, withColumn } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
@@ -33,11 +33,15 @@ const withViews = (
   setup: { ...known.setup, views: next(known.setup.views) },
 });
 
-/** Adds a table after the others, with every Property. Null when that failed, which it says. */
-export async function addView(queryClient: QueryClient, databaseId: string): Promise<View | null> {
+/** Adds a table or a board after the others, with every Property. Null when that failed, which it says. */
+export async function addView(
+  queryClient: QueryClient,
+  databaseId: string,
+  layout: ViewLayout,
+): Promise<View | null> {
   const adding = new MutationObserver(queryClient, orpc.database.addView.mutationOptions(atOnce));
   let view: View;
-  const call = adding.mutate({ databaseId });
+  const call = adding.mutate({ databaseId, layout });
   rememberChanges(queryClient, databaseId, call);
   try {
     ({ view } = await call);

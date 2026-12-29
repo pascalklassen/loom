@@ -5,6 +5,7 @@
 import { pagesAtOnce, type LoomToolInput, type Page, type ToolPageChange } from "@loom/contract";
 import { sameValue } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
+import type { ViewWords } from "@loom/pages/markdown";
 import { addAtEnd, PassageError, replacePassage, type NotReplaced } from "@loom/pages/passages";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -24,6 +25,7 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
+import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 type Asked = LoomToolInput<"edit">["edits"][number];
 type Edited = Extract<ToolPageChange, { type: "edited" }>;
@@ -31,7 +33,7 @@ type Edited = Extract<ToolPageChange, { type: "edited" }>;
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, known, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutViews} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: async ({ edits: given }) => {
       const texts = await placed(
@@ -130,10 +132,12 @@ function edit(
     return { change, knows: { ...knows, title, text, values: knownValues } };
   const before = kept.read(page.id);
   let now = before;
+  const views = viewWords(tools, () => [now, text]);
   for (const [index, passage] of passages.entries()) {
     const which = passages.length > 1 ? `Passage ${index + 1}: ` : "";
-    const did = passageOf(now, text, passage, which);
+    const did = passageOf({ now, known: text, views }, passage, which);
     refuseUnseenLinks(sight, did.after, before);
+    refuseUnseenViews(tools, did.after, before);
     pages.write(page.id, did.steps);
     now = did.after;
     text = did.text;
@@ -143,19 +147,18 @@ function edit(
 }
 
 function passageOf(
-  now: Node,
-  known: Node | null,
+  { now, known, views }: { now: Node; known: Node | null; views: ViewWords },
   { old, new: words }: { old?: string | undefined; new: string },
   which: string,
 ) {
   if (!old?.trim()) {
     if (!words.trim()) throw new ToolRefusal(`${which}Say what to add in \`new\`.`);
-    const { shown, steps, after } = addAtEnd(now, words);
-    return { ...shown, steps, after, text: known && addAtEnd(known, words).after };
+    const { shown, steps, after } = addAtEnd(now, words, views);
+    return { ...shown, steps, after, text: known && addAtEnd(known, words, views).after };
   }
   if (known === null) throw new ToolRefusal("Read this Page first.");
   try {
-    const { now: did, known: text } = replacePassage(known, now, { old, new: words });
+    const { now: did, known: text } = replacePassage(known, now, { old, new: words }, views);
     return { ...did.shown, steps: did.steps, after: did.after, text };
   } catch (error) {
     if (error instanceof PassageError) throw new ToolRefusal(which + why[error.why]);

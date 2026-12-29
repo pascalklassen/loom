@@ -193,8 +193,8 @@ async function takenBack(
 }
 
 /**
- * Takes back what an act changed. Answers with what of it stays, as it was changed again
- * since; null when it failed, which it says.
+ * Takes back what an act changed. Answers with what of it stays, as it was changed
+ * again since; null when it failed, which it says.
  */
 export const takeBack = (
   queryClient: QueryClient,

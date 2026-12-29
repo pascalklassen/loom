@@ -8,11 +8,23 @@ export {
   broughtBack,
   converted,
   fitOf,
+  heldNow,
   kindAgain,
   kindTrouble,
   refitted,
   type Fit,
 } from "./another-type.ts";
+export {
+  columnName,
+  columnOfNew,
+  columnProperties,
+  columnsFrom,
+  columnsOf,
+  makesColumns,
+  valueInColumn,
+  valuesOfNewIn,
+  type BoardColumn,
+} from "./boards.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { sameName } from "./names.ts";
 export { addDays, dayInWords, longDay, readDay } from "./days.ts";
@@ -51,8 +63,10 @@ export {
 export { setupChanges, withSetupEdit } from "./setup-changes.ts";
 export {
   heldInWords,
+  layoutNames,
   setupChangesInWords,
   setupInWords,
+  viewInALine,
   viewInWords,
   type SetupNames,
   type SetupTold,
@@ -77,11 +91,13 @@ export {
   isSortable,
   newCondition,
   newView,
+  plainView,
   rowsOf,
   skippedBecause,
   sortsOf,
   sortWays,
   testsFor,
+  testsInPage,
   testWords,
   valuesOfNew,
   viewNamed,
@@ -93,4 +109,5 @@ export {
   withColumn,
   withStaying,
   type Staying,
+  type ThisPage,
 } from "./views.ts";

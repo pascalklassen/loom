@@ -1,0 +1,216 @@
+// A View as a board: a column for each value of a Status or a Choice, side by side, with
+// the rows as cards. A column folds down to its name and count and still takes cards.
+// Where there is room for one column only, that is one-column.tsx.
+
+import { pageTitle, type Page } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
+import { Link } from "@tanstack/react-router";
+import { FoldHorizontal, Plus } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
+import { notText } from "../find/drawn-text.ts";
+import { Emoji } from "../pages/page-icon.tsx";
+import { pageLink } from "../shell/links.ts";
+import { NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
+import { useRowFacts } from "./row-facts.ts";
+import { RowMenu } from "./row-menu.tsx";
+import { ShowMore } from "./show-more.tsx";
+import { useShownRows } from "./shown-rows.ts";
+import { cardsAtOnce, cardsOf, type BoardColumns, type ShownColumn } from "./use-board-columns.ts";
+import { columnMark, type CardMoves } from "./use-card-moves.ts";
+import { DropLine, useFocusAfter } from "./use-drag-order.tsx";
+import { rowMark } from "./use-staying-row.ts";
+import { OptionTag } from "./values/option-tag.tsx";
+import type { ViewHandle } from "./view-changes.ts";
+import type { ShownRows } from "./view-frame.tsx";
+
+/** What a board draws, wide or narrow. */
+export interface BoardProps
+  extends Omit<ShownRows, "rows" | "order">, Pick<ViewHandle, "view" | "change"> {
+  columns: BoardColumns;
+  moves: CardMoves;
+}
+
+/** Marks a column's new card: New in it has it start there. */
+export const isNewIn = (naming: Naming | null, { id }: Pick<ShownColumn, "id">): Naming | null =>
+  naming?.column === id ? naming : null;
+
+export function ViewBoard({
+  label,
+  columns: { all },
+  moves,
+  properties,
+  valuesOf,
+  today,
+  naming,
+  view,
+  change,
+  startIn,
+}: BoardProps & {
+  /** Starts a new card in this column; null where the Database takes no rows. */
+  startIn: ((column: string, from: HTMLElement) => void) | null;
+}) {
+  const factsOf = useRowFacts(properties, valuesOf, today);
+  const board = useRef<HTMLDivElement>(null);
+  const focusAfter = useFocusAfter(view.folded);
+  const fold = (id: string, isFolded: boolean) => {
+    focusAfter(() => board.current?.querySelector<HTMLElement>(`[data-board-column="${id}"]`));
+    change({
+      folded: isFolded
+        ? [...view.folded, id as (typeof view.folded)[number]]
+        : view.folded.filter((each) => each !== id),
+    });
+  };
+  const { aside, scrolled } = useShownRows.getState();
+  useLayoutEffect(() => {
+    board.current!.scrollLeft = aside[view.id] ?? 0;
+    // Only as it appears.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.id]);
+
+  return (
+    <div
+      ref={board}
+      role="region"
+      aria-label={label}
+      // It scrolls by itself, so the keyboard has to reach it.
+      tabIndex={0}
+      onScroll={(event) => scrolled(view.id, event.currentTarget.scrollLeft)}
+      // What only a screen reader reads is placed in it, or it would make the window scroll.
+      className="relative -m-1 flex items-start gap-3 overflow-x-auto overscroll-x-contain rounded-xl p-1 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      {all.map((column) => {
+        const { id, name, option, rows, shown, hidden } = column;
+        const over = moves.isOver(id) ? "bg-chosen" : "bg-sidebar";
+        if (column.isFolded) {
+          return (
+            <div key={id} {...moves.target(column)} className="shrink-0 self-stretch">
+              <button
+                type="button"
+                {...columnMark(id)}
+                aria-expanded={false}
+                title={`Unfold ${name}`}
+                onClick={() => fold(id, false)}
+                // Its text runs down, and so "px" is over and under it.
+                className={cn(
+                  "flex min-h-36 w-9 items-center gap-2 rounded-xl px-3 font-medium text-muted-foreground outline-none [writing-mode:vertical-rl] hover:text-strong focus-visible:ring-2 focus-visible:ring-ring touch:w-11",
+                  over,
+                )}
+              >
+                <span className="max-h-64 truncate">{name}</span>
+                <Count of={rows} />
+              </button>
+            </div>
+          );
+        }
+        const newCard = isNewIn(naming, column);
+        return (
+          // It takes a card down to where the longest column ends.
+          <div
+            key={id}
+            {...moves.target(column)}
+            className="max-w-80 min-w-52 flex-1 self-stretch touch:min-w-72"
+          >
+            <section aria-label={name} className={cn("group/column rounded-xl p-2", over)}>
+              <div className="flex min-h-7 items-center gap-1.5 pl-1">
+                {option ? (
+                  <OptionTag option={option} />
+                ) : (
+                  <span className="truncate px-1 text-xs font-medium">{name}</span>
+                )}
+                <Count of={rows} />
+                <span className="ml-auto flex opacity-0 group-focus-within/column:opacity-100 group-hover/column:opacity-100 touch:opacity-100">
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    {...columnMark(id)}
+                    aria-label={`Fold ${name}`}
+                    title={`Fold ${name}`}
+                    onClick={() => fold(id, true)}
+                  >
+                    <FoldHorizontal />
+                  </Button>
+                  {startIn && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`New in ${name}`}
+                      title={`New in ${name}`}
+                      onClick={(event) => startIn(id, event.currentTarget)}
+                    >
+                      <Plus />
+                    </Button>
+                  )}
+                </span>
+              </div>
+              <ul aria-label={name} className="mt-1 flex min-h-10 flex-col">
+                {newCard && (
+                  <li className="py-1">
+                    <div className="flex min-h-11 items-center rounded-lg bg-popover px-1 shadow-card">
+                      <NewRowTitle naming={newCard} />
+                    </div>
+                  </li>
+                )}
+                {shown.map((row) => (
+                  <Card key={row.id} row={row} facts={factsOf(row.id)} moves={moves} />
+                ))}
+              </ul>
+              <ShowMore
+                of={cardsOf(view.id, id)}
+                hidden={hidden}
+                atOnce={cardsAtOnce}
+                label={`in ${name}`}
+              />
+            </section>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const Count = ({ of: { length } }: { of: readonly Page[] }) => (
+  <span {...notText} className="text-xs font-normal text-muted-foreground tabular-nums">
+    {" "}
+    {length}
+    <span className="sr-only"> {length === 1 ? "row" : "rows"}</span>
+  </span>
+);
+
+/** All of it opens the row, but for its "…". */
+function Card({ row, facts, moves }: { row: Page; facts: string[]; moves: CardMoves }) {
+  return (
+    <li
+      {...rowMark(row.id)}
+      {...moves.source(row.id)}
+      onKeyDown={moves.onKeyDown(row.id)}
+      className={cn("relative py-1", moves.isDragged(row.id) && "opacity-50")}
+    >
+      {/* In the middle between two cards. */}
+      <DropLine edge={moves.lineAt(row.id)} />
+      <div className="group/row relative flex items-start gap-1 rounded-lg bg-popover py-1.5 pr-1.5 pl-3 shadow-card">
+        <Link
+          {...pageLink(row)}
+          {...titleMark(row.id)}
+          // The card is dragged, not the way to its page.
+          draggable={false}
+          className="flex min-w-0 flex-1 flex-col gap-0.5 py-1 outline-none after:absolute after:inset-0 after:rounded-lg hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring"
+        >
+          <span className="flex items-baseline gap-2 font-medium wrap-anywhere text-strong">
+            {row.icon && <Emoji>{row.icon}</Emoji>}
+            {pageTitle(row)}
+          </span>
+          {facts.length > 0 && (
+            <span className="line-clamp-3 text-xs wrap-anywhere text-muted-foreground">
+              {facts.join(", ")}
+            </span>
+          )}
+        </Link>
+        {/* Over the way to its page, which fills the card. */}
+        <span className="relative z-10">
+          <RowMenu row={row} order={moves} into={moves.into(row.id)} />
+        </span>
+      </div>
+    </li>
+  );
+}

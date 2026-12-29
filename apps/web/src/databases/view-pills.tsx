@@ -1,10 +1,11 @@
-// The Views of a Database over its rows: a press shows one, "+" makes one more. The
+// The Views of a Database over its rows: a press shows one, "+" makes a table or a board more. The
 // arrows go from one to the next, Alt and an arrow or dragging puts it in order, and a
 // phone does that from the View's "…".
 
-import type { View } from "@loom/contract";
-import { viewNameTrouble, viewsOf } from "@loom/databases";
+import { viewLayouts, type View, type ViewLayout } from "@loom/contract";
+import { layoutNames, viewNameTrouble, viewsOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
+import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,7 @@ import { Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
-import type { TreeMenuItem } from "../shell/tree-menu.tsx";
+import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { OtherName } from "./name-field.tsx";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
@@ -57,6 +58,14 @@ export function useViewTabs({
     setRenaming({ id, at, isNew: true });
   });
   const focusAfter = useFocusAfter(ids);
+  const add = async (layout: ViewLayout) => {
+    setAdding(true);
+    const added = await addView(queryClient, databaseId, layout);
+    setAdding(false);
+    if (!added) return;
+    toName.current = added.id;
+    show(added.id);
+  };
 
   const place = (id: string, before: string | null) => {
     const moved = views.find((each) => each.id === id);
@@ -118,25 +127,27 @@ export function useViewTabs({
             </span>
           ))}
         </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Add a View"
-          title="Add a View"
-          className="-ml-7.5 touch:-ml-11.5"
-          disabled={adding}
-          onClick={() => {
-            setAdding(true);
-            void addView(queryClient, databaseId).then((added) => {
-              setAdding(false);
-              if (!added) return;
-              toName.current = added.id;
-              show(added.id);
-            });
-          }}
-        >
-          <Plus />
-        </Button>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Add a View"
+              title="Add a View"
+              className="-ml-7.5 touch:-ml-11.5"
+              disabled={adding}
+            >
+              <Plus />
+            </Button>
+          </DropdownMenuTrigger>
+          <TreeDropdownItems
+            align="start"
+            items={viewLayouts.map((layout) => ({
+              label: layoutNames[layout],
+              run: () => void add(layout),
+            }))}
+          />
+        </DropdownMenu>
         {renaming && renamed && (
           <Panel
             key={renamed.id}

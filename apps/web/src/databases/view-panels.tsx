@@ -15,6 +15,7 @@ import {
   sortsOf,
   sortWays,
   testsFor,
+  testsInPage,
   testWords,
 } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
@@ -30,8 +31,10 @@ import { TypeSign } from "./property-types.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
 type Of = ViewHandle & Pick<OpenDatabase, "setup">;
+/** In a Page's text a filter can also ask for links to that Page. */
+type Asked = Of & { inPage: boolean };
 
-export function FilterButton(of: Of) {
+export function FilterButton(of: Asked) {
   return (
     <PanelButton label="Filter" count={of.view.filters.length} icon={<ListFilter />}>
       <Filters {...of} />
@@ -80,7 +83,7 @@ function PanelButton({
 
 const signed = ({ id, name, type }: Property) => ({ id, name, sign: <TypeSign type={type} /> });
 
-function Filters({ setup, view, change }: Of) {
+function Filters({ setup, view, change, inPage }: Asked) {
   const { filters, match } = view;
   const properties = propertiesOf(setup);
   const set = (next: ViewCondition[]) => change({ filters: next });
@@ -118,7 +121,7 @@ function Filters({ setup, view, change }: Of) {
                 <Picker
                   label={`What ${property.name} must be`}
                   now={condition.test}
-                  choices={testsOf(property).map((id) => ({ id, name: testWords[id] }))}
+                  choices={testsOf(property, inPage).map((id) => ({ id, name: testWords[id] }))}
                   onPick={(test) => set(filters.with(index, retested(property, condition, test)))}
                 />
                 {asksForValue(condition.test) && (
@@ -141,7 +144,13 @@ function Filters({ setup, view, change }: Of) {
           label="Add a condition"
           choices={properties.map(signed)}
           onAdd={(id) =>
-            set([...filters, newCondition(properties.find((each) => each.id === id)!)])
+            set([
+              ...filters,
+              newCondition(
+                properties.find((each) => each.id === id)!,
+                inPage,
+              ),
+            ])
           }
         />
       )}
@@ -150,8 +159,10 @@ function Filters({ setup, view, change }: Of) {
 }
 
 /** Without values there is none that it could be. */
-const testsOf = (property: Property): ConditionTest[] =>
-  testsFor[property.type].filter((test) => !asksForValue(test) || optionsOf(property).length > 0);
+const testsOf = (property: Property, inPage: boolean): ConditionTest[] =>
+  (inPage ? testsInPage(property.type) : testsFor[property.type]).filter(
+    (test) => !asksForValue(test) || optionsOf(property).length > 0,
+  );
 
 /** The same condition with another question, and the value it had if that takes one. */
 function retested(property: Property, was: ViewCondition, test: ConditionTest): ViewCondition {

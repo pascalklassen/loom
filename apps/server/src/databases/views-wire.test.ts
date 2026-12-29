@@ -188,6 +188,94 @@ test("a Property that is taken back stays while a View asks for it, and goes wit
   await vi.waitFor(() => expect(view(first.id)!.filters).toHaveLength(1));
 });
 
+test("a View is a board, with its columns and those that are folded, in every window", async () => {
+  const { page, window, ids, add, change, view } = await books(
+    ["Due", "date"],
+    ["Shelf", "choice"],
+  );
+  const [table] = window.setup!.views as [View];
+  expect(table).toMatchObject({ layout: "table", by: null, folded: [] });
+  const { client } = loom;
+  const { option } = await client.database.addOption({
+    databaseId: page.id,
+    propertyId: ids["Shelf"]!,
+    name: "Read",
+  });
+  // A Status comes before a Choice.
+  const { property: status } = await client.database.addProperty({
+    databaseId: page.id,
+    type: "status",
+  });
+  const { view: board } = await client.database.addView({ databaseId: page.id, layout: "board" });
+  expect(board).toMatchObject({ name: "Board", layout: "board", by: status.id, folded: [] });
+  await change(board, { by: ids["Shelf"]!, folded: [option.id, "none"] });
+  await vi.waitFor(() =>
+    expect(view(board.id)).toMatchObject({ by: ids["Shelf"], folded: [option.id, "none"] }),
+  );
+  await expect(change(board, { by: ids["Due"]! })).rejects.toThrow(
+    "A board's columns come from a Status or a Choice, not from Due.",
+  );
+  // Without one it is a board all the same, until there is one.
+  const plain = await books();
+  const none = await loom.client.database.addView({ databaseId: plain.page.id, layout: "board" });
+  expect(none.view).toMatchObject({ layout: "board", by: null });
+  expect((await add()).layout).toBe("table");
+});
+
+test("a board loses its columns while their Property is taken back", async () => {
+  const { page, window, change, view } = await books();
+  const [first] = window.setup!.views as [View];
+  const { client } = loom;
+  const { property, changes } = await client.database.addProperty({
+    databaseId: page.id,
+    type: "choice",
+  });
+  await change(first, { layout: "board", by: property.id });
+  await vi.waitFor(() => expect(view(first.id)!.by).toBe(property.id));
+  const back = await client.database.takeBack({ changes });
+  await vi.waitFor(() => expect(view(first.id)).toMatchObject({ layout: "board", by: null }));
+  await client.database.takeBack({ changes: back.changes });
+  await vi.waitFor(() => expect(view(first.id)!.by).toBe(property.id));
+});
+
+test("a dropped card gets its value and its place in one act, and one Undo takes both back", async () => {
+  const { page, window, ids } = await books(["Shelf", "choice"]);
+  const { client } = loom;
+  const inside = { projectId, workspaceId: null, parentId: page.id };
+  const make = async (title: string) => client.page.create({ ...inside, title });
+  const [c, b, a] = [await make("C"), await make("B"), await make("A")];
+  const databaseId = page.id;
+  const propertyId = ids["Shelf"]!;
+  const { option } = await client.database.addOption({ databaseId, propertyId, name: "Read" });
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.options).toHaveLength(1));
+  const told = window.deltas.length;
+  const inOrder = async () => {
+    for await (const event of await client.page.list()) {
+      if (event.type === "snapshot") return rowsIn(event.data, page).map(({ title }) => title);
+    }
+    throw new Error("The stream ended");
+  };
+  const values = { [propertyId]: option.id };
+  const { changes } = await client.database.setValues({
+    rows: [{ page: a.id, values, to: { beside: c.id, edge: "before" } }],
+  });
+  await vi.waitFor(() => expect(window.holds(a)).toEqual({ Shelf: option.id }));
+  expect(await inOrder()).toEqual(["B", "A", "C"]);
+  expect(window.deltas).toHaveLength(told + 1);
+  await client.database.takeBack({ changes });
+  await vi.waitFor(() => expect(window.holds(a)).toEqual({}));
+  expect(await inOrder()).toEqual(["A", "B", "C"]);
+
+  // It is no way out of the Database.
+  const elsewhere = await client.page.create({ ...inside, parentId: null, title: "Elsewhere" });
+  await expect(
+    client.database.setValues({
+      rows: [{ page: b.id, values, to: { beside: elsewhere.id, edge: "after" } }],
+    }),
+  ).rejects.toThrow("beside another one of its own Database");
+  expect(window.holds(b)).toEqual({});
+});
+
 test("one order by hand for the whole Database", async () => {
   const { page } = await books();
   const { client } = loom;

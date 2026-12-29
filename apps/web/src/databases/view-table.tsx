@@ -11,13 +11,14 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { use, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { ColumnName, columnMark, TitleName, widthStyle, type Resize } from "./column-name.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { FirstValue, NewRowTitle, titleMark } from "./new-row.tsx";
+import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { useShownRows } from "./shown-rows.ts";
@@ -49,6 +50,7 @@ export function ViewTable({
   view,
   change,
 }: ShownRows & ViewHandle & { databaseId: string; database: OpenDatabase }) {
+  const onlyToRead = use(OnlyToRead);
   const names = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const panels = usePropertyPanel({ databaseId, database, view, change, side: "right" });
@@ -122,19 +124,21 @@ export function ViewTable({
             />
           ))}
           <div className={cn(atRight, "flex items-center justify-end py-1")}>
-            <Button
-              variant="ghost"
-              size={properties.length === 0 ? "sm" : "icon-sm"}
-              aria-label="Add a Property"
-              title="Add a Property"
-              data-add-property=""
-              aria-expanded={panels.isOpen(null)}
-              className={cn(properties.length === 0 && "mr-auto")}
-              onClick={(event) => panels.open(null, event.currentTarget)}
-            >
-              <Plus />
-              {properties.length === 0 && "Add a Property"}
-            </Button>
+            {!onlyToRead && (
+              <Button
+                variant="ghost"
+                size={properties.length === 0 ? "sm" : "icon-sm"}
+                aria-label="Add a Property"
+                title="Add a Property"
+                data-add-property=""
+                aria-expanded={panels.isOpen(null)}
+                className={cn(properties.length === 0 && "mr-auto")}
+                onClick={(event) => panels.open(null, event.currentTarget)}
+              >
+                <Plus />
+                {properties.length === 0 && "Add a Property"}
+              </Button>
+            )}
           </div>
         </div>
       </div>

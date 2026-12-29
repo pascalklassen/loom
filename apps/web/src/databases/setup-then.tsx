@@ -106,6 +106,7 @@ function PropertiesThen({
 
 const shown = (setup: DatabaseSetup, view?: View) => view && viewInWords(setup, view);
 const parts = [
+  ["Layout", "layout"],
   ["Rows", "rows"],
   ["Order", "order"],
   ["Shows", "shown"],

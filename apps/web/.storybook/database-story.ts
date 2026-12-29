@@ -14,6 +14,7 @@ import {
   type SampleRow,
   type SampleView,
 } from "../src/databases/database-samples.ts";
+import { useShownRows } from "../src/databases/shown-rows.ts";
 import { samplePage } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
 import { appAt } from "./app-at.ts";
@@ -54,6 +55,8 @@ export function gardenJobs({
     beforeEach: ({ loaded }: { loaded: Loaded }) => {
       const queryClient = loaded.queryClient as QueryClient;
       const undo = seedSidebar(queryClient);
+      // As in a window that was just opened, whatever the story before did.
+      useShownRows.setState({ most: {}, aside: {}, column: {} });
       queryClient.setQueryData(pagesQuery.queryKey, [
         { ...readingList, linksTo: linked ? [databasePage.id] : [] },
         ...others,

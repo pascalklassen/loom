@@ -20,6 +20,7 @@ import { versionQuery, versionsQuery } from "./history-query.ts";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
 import { ReloadNote } from "./reload-note.tsx";
 import { AskToRestore, useRestoring } from "./restore-version.tsx";
+import { TextOf } from "./text-of.ts";
 import { versionInWords } from "./version-words.ts";
 
 export function OldVersion({ page, versionId }: { page: Page; versionId: number }) {
@@ -55,7 +56,9 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
           <ReloadNote>A newer Loom wrote on this Page. Reload to see its history.</ReloadNote>
         </div>
       ) : (
-        <AsItStood key={version.id} version={version} />
+        <TextOf value={page.id}>
+          <AsItStood key={version.id} version={version} />
+        </TextOf>
       )}
     </section>
   );

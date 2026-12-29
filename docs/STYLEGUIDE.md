@@ -367,7 +367,9 @@ message box, in `text-chat` (15 px at 1.6).
   a page, a Workspace's open bar. A paste, a pick from the list and a new line are each a
   step of their own to take back.
 - New Workspace has the same box for its first message. There `Enter` starts a line and
-  `Ctrl+Enter` creates.
+  `Ctrl+Enter` creates. Opened from a Page it is all filled in and Create has the focus,
+  so `Enter` alone starts it. On a phone the results then stay shut until the person goes
+  to them, so the first message is in view.
 - Where a mentioned Page is another Project's, a quiet line under the words says
   "Claude can read and change this Page and everything in it".
 - A sent message shows its Pages in the sentence, and under it in quiet lines
@@ -387,6 +389,8 @@ message box, in `text-chat` (15 px at 1.6).
 `apps/web/src/workspaces/workspace-page.tsx`: its chat, with its own title and
 status on top. Its further chats are pages of their own, without the bar.
 
+- Started from a Page, it has that beside its title as a chip (`PageChip`), which opens
+  it, and is in secondary text with "deleted" after it once that is. On a phone the chip has a line of its own.
 - What it changed so far is a bar on its message box (`ChangeBar`), in the
   sidebar's tone: the files with their counts, the Check, and Land. It opens
   upwards, to the files or to what the Check printed. A Check that failed opens
@@ -510,6 +514,11 @@ no Save button and nothing that says "saved".
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".
+- Its top bar starts a Workspace from it, or opens the one that is open
+  (`useStartWorkspace`): outlined, an icon only on a narrow bar, and in "…" on a phone.
+- The Workspaces started from it stand under the title and a row's Properties
+  (`PageWorkspaces`), a row for each as in a Project's lists: the newest first, three
+  until "Show more". They are Loom's words, so nobody writes in them.
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload, below
   what wasn't sent, with its Copy.
@@ -537,15 +546,32 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - Under 560 px of its own width, wherever it stands, a table is a list: each row its
   title and up to three of its values, and a press opens the row (`useNarrow`). It
   has no names of columns, so "Properties" in the View's "…" leads to their setup.
-- The Views are pills over the rows (`Button`'s `pill`), with "+" after the last. The
-  first one opens first; which one shows is in the address, and Back doesn't go through
-  them. Filter, Sort, "…" and New stand at the right, and wrap under the pills where it
-  is narrow. A pill, a column's name and a row are dragged, or moved with `Alt` and an
-  arrow, or from their menu.
+- The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
+  which makes a table or a board. The first one opens first; which one shows is in the
+  address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
+  right, and wrap under the pills where it is narrow. A pill, a column's name and a row
+  are dragged, or moved with `Alt` and an arrow, or from their menu.
 - Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
+- A board has a column for each value of a Status or a Choice, 13 to 20rem wide (from
+  18rem on a touch screen, so that its name has room beside the two buttons), on the
+  sidebar's tone, with its cards lifted off it. Its head is the value's tag, the count, and
+  under the pointer Fold and "+". Rows without a value stand in "No Size", first, only
+  while there are any. A card is a title and the values the View shows, in words; all of it
+  opens the row. Ten show, then "Show 10 more" in that column.
+- A folded column is its name and count on end. It takes cards all the same, and stays
+  folded in the View, on every device.
+- A dragged card fills the column that would take it, which it does down to where the
+  longest one ends, and a line shows its place among the cards there; in a sorted View there is no line, as its place follows. `Alt` and an arrow
+  does the same, up, down and to the next column, and so does the card's "…". One that
+  goes where it isn't seen gives the focus to that column.
+- Under 560 px a board shows one column as a list, and the others are pills with their
+  counts over it, with a line around the one that would take a dragged card. A press on a
+  card's status moves it.
+- A board without columns says why, and offers each Property that could make some, or
+  "Add a Status" and "Add a Choice". It never picks another one by itself.
 - "Properties" lists all of them, those the View shows first, each with arrows and a
   switch. A press goes on to one's setup in the same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
@@ -614,6 +640,22 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   today's note instead, and a day that has a note is refused with the reason under it.
 - 50 rows show, then "Show 50 more". Back from a row returns to the same place.
 - Rows aren't in the tree nor in a Project's list of Pages.
+
+A View in a Page's text (`pages/view-block.tsx`) is the same frame, with the Database's
+name, a link to it, in the place of the Views.
+
+- "/view" and "+" lead to two lists in the look of "/": the Databases, one of another
+  Project with its name, and last "New Database", which goes inside this Page; then that
+  one's Views. A Database with a single View is placed at once. Esc goes a list back. On
+  a phone both stand over the bar.
+- Ten rows show, then "Show 10 more", as the text goes on under them.
+- Its "…" ends with Move up, Move down and Remove from this Page.
+- A press beside its rows and controls does nothing and marks nothing. The grip holds it,
+  the caret stops at it, Tab goes into it and Esc comes back out. Held, it has a line in
+  ink around it, as a picture has.
+- Where its Database was deleted a line on the soft fill says so by name and holds Restore.
+- An old Version has its rows of today with nothing to change, and says in words what it
+  asks for. One that a change took away, and one in a chat, is its name and those words.
 
 ## Keyboard
 

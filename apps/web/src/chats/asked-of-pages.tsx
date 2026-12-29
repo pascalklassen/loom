@@ -245,7 +245,8 @@ type GivenView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
 
 /** What is asked of one View, a line for each thing: "“Open”: rows where State is not any under Done". */
 function viewInWords(asked: GivenView): string[] {
-  const { view, name, before, match, filters, sorts, shown, widths } = asked;
+  const { view, name, before, match, filters, sorts, shown, widths, layout, columnsFrom, folded } =
+    asked;
   if (asked.delete) return [`Delete the View “${view}”`];
   const called = `“${name ?? view}”`;
   return [
@@ -257,6 +258,15 @@ function viewInWords(asked: GivenView): string[] {
     ...(before === undefined
       ? []
       : [`Put ${called} ${before === null ? "last" : `before “${before}”`}`]),
+    ...(layout ? [`Make ${called} a ${layout}`] : []),
+    ...(columnsFrom ? [`${called}: columns from ${columnsFrom}`] : []),
+    ...(folded
+      ? [
+          folded.length === 0
+            ? `${called}: no column folded`
+            : `${called}: folded ${folded.map((each) => each ?? "rows without a value").join(", ")}`,
+        ]
+      : []),
     ...(filters
       ? [
           filters.length === 0

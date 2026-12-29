@@ -1,5 +1,6 @@
 // A Page's "…" at the top bar's end: about the Page itself. Its row in the
-// sidebar offers the same but Find and its history, with its place among the others.
+// sidebar offers the same but Find, its history and what the top bar has no room for on
+// a phone, with its place among the others.
 
 import { insideOf, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -13,6 +14,8 @@ import { deletePage } from "../trash/deleting.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
+import { useWideScreen } from "../shell/use-wide-screen.ts";
+import { useStartWorkspace } from "../workspaces/start-from-page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { copyLinkItem } from "./copy-link.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
@@ -33,6 +36,8 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
   const router = useRouter();
   const keybindings = useSettings()?.keybindings;
   const closed = useClosedWorkspaceOf(page) !== undefined;
+  const start = useStartWorkspace(page);
+  const isPhone = !useWideScreen();
   const button = useRef<HTMLButtonElement>(null);
   // Closing the history takes the focus's place with it, so it goes back to where it was opened.
   const showed = useRef(historyShows);
@@ -57,6 +62,7 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
       <TreeDropdownItems
         items={[
           ...(covered ? [] : [find]),
+          ...(isPhone && !covered && start ? [start] : []),
           // What is inside a Database are its rows, which its own New makes.
           ...(page.database
             ? []

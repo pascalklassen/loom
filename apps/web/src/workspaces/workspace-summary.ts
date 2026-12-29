@@ -97,7 +97,9 @@ export function workspaceDetail(
 ): string {
   const parts = [stateWords(workspace, session)];
   // The Source, not the branch: a branch Loom makes repeats the title (docs/adr/0001-workspace-tree.md).
-  if (workspace.source) parts.unshift(`#${workspace.source.number}`);
+  // A Page does so too.
+  const { source } = workspace;
+  if (source && source.kind !== "page") parts.unshift(`#${source.number}`);
   if (chats > 1) parts.push(`${chats} chats`);
   if (!workspaceStateFacts[workspace.state].ended && workspace.check) {
     parts.push(checkWords[workspace.check.state]);

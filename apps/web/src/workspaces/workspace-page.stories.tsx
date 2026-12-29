@@ -1,4 +1,4 @@
-import type { Project, Workspace } from "@loom/contract";
+import type { Page as LoomPage, Project, TrashEntry, Workspace } from "@loom/contract";
 import { useMemo, useState, type ReactNode } from "react";
 import type { UserEventObject } from "storybook/test";
 import { expect, screen, waitFor, within } from "storybook/test";
@@ -10,8 +10,11 @@ import { sessionsQuery } from "../chats/sessions-query.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { draftKey, useDrafts } from "../files/drafts.ts";
 import { wholeChangeKey } from "../git/git-query.ts";
+import { pageIds, samplePage } from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { TopBarEndContext } from "../shell/top-bar.tsx";
+import { trashQuery } from "../trash/trash-query.ts";
 import { useWorkspaceCommands } from "./workspace-commands.ts";
 import { WorkspacePage } from "./workspace-page.tsx";
 import {
@@ -570,6 +573,69 @@ export const CloseFailed = meta.story({
     await expect(canvas.queryByRole("region", { name: "Changes so far" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Close again…" }));
     await findDialog("Close without landing?");
+  },
+});
+
+const plan = samplePage(pageIds.plan, "Keep the counts while a chat runs", 20, { icon: "🧮" });
+
+/** The Workspace started from a Page, which the list of Pages has, or the Trash, or neither. */
+const fromAPage = ({ pages = [], trash = [] }: { pages?: LoomPage[]; trash?: TrashEntry[] }) =>
+  seeded((queryClient) => {
+    queryClient.setQueryData(pagesQuery.queryKey, pages);
+    queryClient.setQueryData(trashQuery.queryKey, trash);
+    return seedSampleWorkspace(queryClient, { source: { kind: "page", pageId: plan.id } });
+  });
+const planGone: TrashEntry = {
+  kind: "page",
+  id: plan.id,
+  at: 1,
+  by: { kind: "person" },
+  pages: [plan],
+};
+const chipOf = (canvas: Canvas) => canvas.findByRole("link", { name: /^Started from/ });
+
+/** Beside the title, the Page it was started from, which opens. */
+export const FromAPage = meta.story({
+  beforeEach: fromAPage({ pages: [plan] }),
+  play: async ({ canvas }) => {
+    const chip = await chipOf(canvas);
+    await expect(chip).toHaveAccessibleName("Started from Keep the counts while a chat runs");
+    await expect(chip).toHaveTextContent("🧮");
+    await expect(chip).toHaveAttribute("href", `/pages/${plan.id}`);
+  },
+});
+
+/** The Page is in the Trash: the Workspace carries on, and the chip says so and leads to the way back. */
+export const FromADeletedPage = meta.story({
+  beforeEach: fromAPage({ trash: [planGone] }),
+  play: async ({ canvas }) => {
+    const chip = await chipOf(canvas);
+    await expect(chip).toHaveAccessibleName(
+      "Started from Keep the counts while a chat runs deleted",
+    );
+    await expect(chip).toHaveAttribute("href", `/pages/${plan.id}`);
+    await expect(canvas.getByTestId("workspace-state")).toHaveTextContent("Working");
+  },
+});
+
+/** Deleted for good, its name went with it. */
+export const FromAPageThatIsGone = meta.story({
+  beforeEach: fromAPage({}),
+  play: async ({ canvas }) => {
+    await expect(await chipOf(canvas)).toHaveAccessibleName("Started from Deleted Page");
+  },
+});
+
+/** On a phone the chip has a line of its own under the title. */
+export const FromAPageOnAPhone = meta.story({
+  beforeEach: fromAPage({ pages: [plan] }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    const chip = await chipOf(canvas);
+    const title = canvas.getByRole("heading", { level: 1 });
+    await expect(chip.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      title.getBoundingClientRect().bottom,
+    );
   },
 });
 

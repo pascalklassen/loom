@@ -240,6 +240,28 @@ test("a value that was given since stays when another type is taken back, and is
   expect(column("Length")).toEqual({ Ark: "12", Bee: "300", Cog: "1,200.5", Dory: null });
 });
 
+test("a row that was away while another type was taken back holds what it held before", async () => {
+  const { client } = loom;
+  const { of, column, database, rows, window } = await databaseOf({ Length: "text" }, lengths);
+  const type = await client.database.changeType({ ...of("Length"), type: "number", emptying: 1 });
+  const elsewhere = await client.page.create({ ...place(), title: "Elsewhere" });
+  await client.page.move({ pageId: rows.Bee!.id, to: { in: place(elsewhere.id) } });
+  await client.page.remove({ pageId: rows.Cog!.id });
+  await client.database.takeBack({ changes: type.changes });
+  await vi.waitFor(() => expect(column("Length")).toMatchObject({ Ark: "12" }));
+  await client.page.move({ pageId: rows.Bee!.id, to: { in: place(database.id) } });
+  await client.trash.restore({ id: rows.Cog!.id });
+  await vi.waitFor(() =>
+    expect(column("Length")).toEqual({ Ark: "12", Bee: "about 300", Cog: "1,200.5", Dory: null }),
+  );
+  // Only moved among the others it keeps what it holds.
+  await client.database.setValues({
+    rows: [{ page: rows.Bee!.id, values: { [of("Length").propertyId]: null } }],
+  });
+  await client.page.move({ pageId: rows.Bee!.id, to: { beside: rows.Ark!.id, edge: "before" } });
+  await vi.waitFor(() => expect(window.holds(rows.Bee!)).toEqual({}));
+});
+
 test("another type given since stays, and with it the copy in the Trash", async () => {
   const { client } = loom;
   const { of, now, window, database } = await databaseOf({ Length: "text" }, lengths);

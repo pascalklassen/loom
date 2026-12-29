@@ -7,8 +7,10 @@ import {
   type Property,
   type SetupEdit,
   type StatusPart,
-  type View,
+  type ViewLayout,
+  type ViewSettings,
 } from "@loom/contract";
+import { columnName, columnsFrom, columnsOf } from "./boards.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
 import { setupChanges } from "./setup-changes.ts";
@@ -23,7 +25,7 @@ export type SetupTold = SetupEdit extends infer Edit
   : never;
 
 export interface SetupNames {
-  /** What the Property is called that it is about, or whose value it is about. */
+  /** What the Property is called that it is about, or whose value it is about; a board's columns, too. */
   property?: string | undefined;
   /** What the View is called that it is about. */
   view?: string | undefined;
@@ -60,6 +62,12 @@ export function setupInWords(
           return `Changed which Properties “${view}” shows`;
         case "widths":
           return `Changed how wide the columns of “${view}” are`;
+        case "layout":
+          return `Made “${view}” a ${edit.to}`;
+        case "by":
+          return `“${view}” takes its columns from ${edit.to === null ? "nothing" : property}`;
+        case "folded":
+          return `Changed which columns of “${view}” are folded`;
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
@@ -191,12 +199,15 @@ export function heldInWords(property: Property, titleOf: (pageId: string) => str
   return [look && lookNames[look], decimals !== undefined && digits].filter(Boolean).join(", ");
 }
 
-/** What a View shows of which rows, in which order. What is skipped says nothing. */
+export const layoutNames: Record<ViewLayout, string> = { table: "Table", board: "Board" };
+
+/** What a View is, and shows of which rows, in which order. What is skipped says nothing. */
 export function viewInWords(
   setup: DatabaseSetup,
-  view: View,
-): { rows: string; order: string; shown: string } {
-  const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
+  view: ViewSettings,
+): { layout: string; rows: string; order: string; shown: string } {
+  const folded = foldedIn(setup, view);
+  const asked = askedIn(setup, view);
   const sorted = sortsOf(setup, view).map(({ property: id, down }) => {
     const property = named(id, setup.properties)!;
     const way = sortWays(property)[down ? 1 : 0];
@@ -205,11 +216,49 @@ export function viewInWords(
   });
   const shown = shownIn(setup, view).map(({ name }) => name);
   return {
-    rows:
-      asked.length === 0
-        ? "Every row"
-        : `Where ${asked.join(view.match === "all" ? " and " : " or ")}`,
+    layout: `${kindOfView(setup, view)}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`,
+    rows: asked === null ? "Every row" : `Where ${asked}`,
     order: sorted.length === 0 ? "In the order by hand" : sorted.join(", then ").replace(/^b/, "B"),
     shown: shown.join(", ") || "Only the title",
   };
+}
+
+/**
+ * The same in one line, where its Filter and Sort can't be opened:
+ * "Board by State, rows where Size is Small, sorted by Due".
+ */
+export function viewInALine(setup: DatabaseSetup, view: ViewSettings): string {
+  const asked = askedIn(setup, view);
+  const sorted = sortsOf(setup, view).map(
+    ({ property }) => named(property, setup.properties)!.name,
+  );
+  return [
+    kindOfView(setup, view),
+    ...(asked === null ? [] : [`rows where ${asked}`]),
+    ...(sorted.length > 0 ? [`sorted by ${sorted.join(", then ")}`] : []),
+  ].join(", ");
+}
+
+const columnsBy = (setup: DatabaseSetup, view: ViewSettings) =>
+  view.layout === "board" ? columnsFrom(setup, view).by : null;
+
+/** "Table", "Board by State" */
+function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
+  const by = columnsBy(setup, view);
+  return `${layoutNames[view.layout]}${by ? ` by ${by.name}` : ""}`;
+}
+
+/** The names of a board's folded columns, as they stand. */
+function foldedIn(setup: DatabaseSetup, view: ViewSettings): string[] {
+  const by = columnsBy(setup, view);
+  if (!by) return [];
+  return columnsOf([], { by, valuesOf: () => ({}), withNone: true })
+    .filter(({ id }) => view.folded.includes(id))
+    .map((column) => columnName(by, column));
+}
+
+/** "Size is Small and Due is empty", null where it asks nothing. */
+function askedIn(setup: DatabaseSetup, view: ViewSettings): string | null {
+  const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
+  return asked.length === 0 ? null : asked.join(view.match === "all" ? " and " : " or ");
 }

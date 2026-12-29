@@ -7,19 +7,31 @@ import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
+import { use } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { pageLink } from "../shell/links.ts";
-import { TreeDropdownItems } from "../shell/tree-menu.tsx";
+import { TreeDropdownItems, type MenuOfChoices } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
+import { OnlyToRead } from "./only-to-read.ts";
 import type { RowOrder } from "./use-row-order.ts";
 
 const platform = detectPlatform();
 
-export function RowMenu({ row, order }: { row: Page; order: RowOrder }) {
+export function RowMenu({
+  row,
+  order,
+  into,
+}: {
+  row: Page;
+  order: Pick<RowOrder, "withheld" | "step">;
+  /** Of a card: the columns it can go to. */
+  into?: MenuOfChoices;
+}) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  if (use(OnlyToRead)) return null;
   return (
     <DropdownMenu modal={false}>
       <span className="flex justify-end opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-[state=open]:opacity-100 touch:opacity-100">
@@ -37,6 +49,7 @@ export function RowMenu({ row, order }: { row: Page; order: RowOrder }) {
       <TreeDropdownItems
         items={[
           { label: "Open", run: () => void router.navigate(pageLink(row)) },
+          ...(into ? [into] : []),
           {
             label: "Move up",
             separated: true,

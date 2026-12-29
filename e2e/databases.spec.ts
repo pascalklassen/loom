@@ -470,9 +470,7 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
   await expect(takes).toHaveText("a day");
 });
 
-test("a Formula is worked out for each row, by the person's line and by Claude's", async ({
-  window,
-}) => {
+test("a Formula is worked out for each row, and kept once it works", async ({ window }) => {
   const dialog = await newProject(window);
   await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
   await dialog.getByRole("button", { name: "Create Project" }).click();
@@ -487,6 +485,7 @@ test("a Formula is worked out for each row, by the person's line and by Claude's
     window,
     "Garden",
     [
+      `loom read ${JSON.stringify({ page: toBuy })}`,
       `loom change_database ${JSON.stringify({
         database: toBuy,
         add: [
@@ -520,6 +519,7 @@ test("a Formula is worked out for each row, by the person's line and by Claude's
   // The browser's own Undo takes a suggestion back.
   await window.keyboard.press("ControlOrMeta+z");
   await expect(line).toHaveValue("[Price]/am");
+  await window.keyboard.press("End");
   await window.keyboard.type("o");
   await window.keyboard.press("Enter");
   await expect(line).toHaveValue("[Price]/[Amount]");

@@ -25,6 +25,7 @@ import {
   type StoredValue,
   type ViewSettings,
 } from "@loom/contract";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
@@ -680,6 +681,35 @@ test("pictures and files lie in one folder by their own names, and one that is m
     "*The gate*\n",
   ]);
   expect(text("Kitchen/Inside.md")).toContain("(../files/photo%201.jpg)");
+});
+
+test("a Page whose text can't be read is named, and all the rest is there", async () => {
+  const projectId = await newProject("Cellar");
+  const wines = await newDatabase(projectId, "Wines");
+  const ids = await withProperties(wines, { Shelf: "number" });
+  const red = await newRow(wines, "Red", { [ids["Shelf"]!]: 7 });
+  await writtenPage(loom, inside(red), "Tasted", ["Like plums"]);
+  await writtenPage(loom, { projectId }, "Shelves", [
+    lineOf(styled("Of "), linkOf({ kind: "page", id: red.id })),
+    view(wines.id, { shown: [ids["Shelf"]!] }),
+  ]);
+  const db = new DatabaseSync(join(server.dataDir, "loom.db"));
+  db.prepare("UPDATE pages SET doc = ? WHERE id = ?").run('{"type":"hologram"}', red.id);
+  db.close();
+
+  const { state, folder, unread, pages, missing } = await exported({
+    kind: "project",
+    id: projectId,
+  });
+  expect({ state, unread, missing }).toEqual({ state: "done", unread: ["Red"], missing: 0 });
+  expect(pages).toEqual({ done: 4, all: 4 });
+  const text = (path: string) => readFileSync(join(folder!, path), "utf8");
+  expect(text("Wines/Red.md")).toBe(
+    "# Red\n\n- **Shelf:** 7\n\nThe text of this Page is missing: Loom couldn't read it.\n",
+  );
+  expect(text("Wines/Red/Tasted.md")).toContain("Like plums");
+  expect(text("Shelves.md")).toContain("Of [Red](Wines/Red.md)");
+  expect(text("Shelves.md")).toContain("| [Red](Wines/Red.md) | 7 |");
 });
 
 test("a picture whose name is as long as a name can be is there too", async () => {

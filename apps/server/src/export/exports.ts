@@ -73,7 +73,7 @@ const closingMs = 5_000;
 
 /** What Loom held at one moment. */
 interface Held extends Tree {
-  textOf: (pageId: string) => Node;
+  textOf: (pageId: string) => Node | null;
 }
 
 /** The one under way. */
@@ -171,7 +171,15 @@ export class Exports {
     return {
       projects: projects.list(),
       pages: pages.list(),
-      textOf: (pageId: string) => pages.read(pageId),
+      textOf: (pageId: string) => {
+        try {
+          return pages.read(pageId);
+        } catch (error) {
+          // One Page doesn't keep all others from the person.
+          console.error(`[export] The text of the Page ${pageId}:`, error);
+          return null;
+        }
+      },
       workspaceTitle: (id: string) =>
         linkNameIn(db, { kind: "workspace", id }) ?? deletedName.workspace,
     };
@@ -193,6 +201,7 @@ export class Exports {
       pages: { done: 0, all: layout.pages.size },
       size: 0,
       missing: 0,
+      unread: [],
       folder: null,
       why: null,
       left: null,
@@ -214,6 +223,7 @@ export class Exports {
         pageDone: () =>
           this.#tell(run, ({ pages: { done, all } }) => ({ pages: { done: done + 1, all } })),
         missing: () => this.#tell(run, ({ missing }) => ({ missing: missing + 1 })),
+        unread: (title) => this.#tell(run, ({ unread }) => ({ unread: [...unread, title] })),
       },
     });
     const run: Run = { db, layout, files, stopping, over: Promise.resolve() };

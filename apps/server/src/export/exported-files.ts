@@ -58,8 +58,8 @@ export interface ExportedFile {
 export interface ExportSource {
   /** As it was when the export began (`Database.asOfNow`). */
   db: Database;
-  /** What a Page said then. */
-  textOf: (pageId: string) => Node;
+  /** What a Page said then; null when Loom can't read it. */
+  textOf: (pageId: string) => Node | null;
   /** Every Page there was then but those in the Trash, also what isn't exported. */
   pages: readonly Page[];
   layout: Layout;
@@ -75,6 +75,8 @@ export interface ExportSource {
     pageDone: () => void;
     /** Loom doesn't have this Attachment any more. */
     missing: () => void;
+    /** Loom can't read the text of the Page with this title. */
+    unread: (title: string) => void;
   };
 }
 
@@ -93,7 +95,8 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     await setImmediate();
     signal.throwIfAborted();
     const doc = source.textOf(page.id);
-    for (const attached of attachmentsOf(doc)) {
+    if (!doc) told.unread(pageTitle(page));
+    for (const attached of doc ? attachmentsOf(doc) : []) {
       const which = `${attached.id} ${attached.name}`;
       if (placed.has(which)) continue;
       const found = await attachments.open(attached.id);
@@ -113,7 +116,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
         await handle.close();
       }
     }
-    const today = await filesNow(page, fileLinksIn(doc));
+    const today = await filesNow(page, doc ? fileLinksIn(doc) : []);
     signal.throwIfAborted();
 
     const link = (to: LinkTarget, words: LinesSaid | null): Leading => {
@@ -160,7 +163,11 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
         viewWritten(shown, { setup, rows, pageOf, today: source.today, page }),
       ];
     };
-    blocks.push(...writtenOut(doc, { link, attachment, view }));
+    blocks.push(
+      ...(doc
+        ? writtenOut(doc, { link, attachment, view })
+        : [lineOf("The text of this Page is missing: Loom couldn't read it.")]),
+    );
     if (elsewhere.length > 0) {
       const inside = elsewhere.flatMap((each) => [", ", pageOf(each.id)]).slice(1);
       blocks.push(lineOf("Pages inside: ", ...inside));

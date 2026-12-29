@@ -36,6 +36,8 @@ export const exportStatus = z.object({
   size: z.int().nonnegative(),
   /** How many pictures and files Loom doesn't have, so that only their names are there. */
   missing: z.int().nonnegative(),
+  /** The titles of the Pages whose text Loom couldn't read: their files say so, and have all the rest. */
+  unread: z.array(z.string()),
   /** Once it is done, the folder that was made. */
   folder: z.string().nullable(),
   /** In a sentence, why it failed. */

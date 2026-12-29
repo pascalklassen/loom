@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupStatus, LiveEvent, Workspace } from "@loom/contract";
+import type { Unsent } from "@loom/pages";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { WebSocket } from "ws";
 import { runGit } from "../git/git-runner.ts";
@@ -327,8 +328,11 @@ test("what a window hadn't sent goes into the restored Page, and what Loom had t
   window.type(", tea");
   window.reload();
   const kept = new Map(device.kept);
+  const [{ restoredAt: before }] = device.unsent as [Unsent];
 
-  const [again] = await restore(server, client, { name });
+  const [again, now] = await restore(server, client, { name });
+  // By this a device tells a Page that isn't in the backup from one that was deleted.
+  expect([before, now.restoredAt]).toEqual([null, expect.any(Number)]);
   const present = newestIn(beside());
   await says("Bread");
   const connected = await connectClient(server);

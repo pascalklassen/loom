@@ -61,7 +61,7 @@ export function PageText({
   const attachments = use(AttachmentServerContext);
   const [around] = useState(() => pagesAround(queryClient, pageId));
   const [extensions] = useState(() =>
-    editorExtensions(page.version, sync.client, { around, attachments }),
+    editorExtensions(page.version, sync.client, { pageId, around, attachments }),
   );
   const atFoot = useWritingAtFoot();
   const editor = useEditor({

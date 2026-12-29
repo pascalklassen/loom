@@ -57,6 +57,8 @@ interface Did {
   made: boolean;
   /** Whether it changed how the Page is set up as a Database. */
   setUp: boolean;
+  /** Whether it did no more to it than followed from a change to its Database's setup. */
+  settled: boolean;
   deleted: boolean;
   undone: boolean;
   /** The turns of its Undos and Redos, in order. */
@@ -118,18 +120,7 @@ export class TurnUndo {
       const last = did.get(id)!.undos.slice(-1);
       return [id, again ? new Set(last) : allTurns(id)] as const;
     });
-    // Taking a value away took it from rows that weren't undone themselves.
-    const along = there
-      .filter((id) => again && did.get(id)!.setUp)
-      .flatMap((id) => did.get(id)!.undos.slice(-1))
-      .flatMap((last) =>
-        pages
-          .changedBy(last)
-          .filter((id) => !did.get(id)?.undos.includes(last) && !trash.entryOf(id))
-          .map((id) => [id, new Set([last])] as const),
-      );
-    const all = new Map([...along, ...turns]);
-    const leftIn = pages.together(by, (together) => together.takeBack({ turns: all }));
+    const leftIn = pages.together(by, (together) => together.takeBack({ turns: new Map(turns) }));
     for (const [id, stayed] of leftIn) left.get(id)?.push(...stayed);
 
     const going = this.#going(
@@ -170,25 +161,24 @@ export class TurnUndo {
       throw new TurnUndoError("conflict", "This was more than 30 days ago, so it can't be undone.");
     }
     const did = new Map<string, Did>();
-    const add = (pageId: string, what: Pick<Did, "made" | "setUp" | "deleted">) => {
+    const add = (pageId: string, what: Pick<Did, "made" | "setUp" | "settled" | "deleted">) => {
       const row = undone.get(pageId);
       did.set(pageId, {
         made: what.made,
         setUp: what.setUp,
+        settled: what.settled,
         deleted: what.deleted || row?.deleted === 1,
         undone: row?.undone === 1,
         undos: row ? (JSON.parse(row.undos) as string[]) : [],
         changeId: row?.change_id ?? 0,
       });
     };
-    for (const { pageId, made, setUp } of changed) add(pageId, { made, setUp, deleted: false });
+    const nothing = { made: false, setUp: false, settled: false, deleted: false };
+    for (const { pageId, ...what } of changed) add(pageId, { ...nothing, ...what });
     for (const id of deleted.flatMap(({ pageIds }) => pageIds)) {
-      const { made = false, setUp = false } = did.get(id) ?? {};
-      add(id, { made, setUp, deleted: true });
+      add(id, { ...(did.get(id) ?? nothing), settled: false, deleted: true });
     }
-    for (const id of undone.keys()) {
-      if (!did.has(id)) add(id, { made: false, setUp: false, deleted: false });
-    }
+    for (const id of undone.keys()) if (!did.has(id)) add(id, nothing);
     if (did.size === 0) {
       throw new TurnUndoError("not-found", "Nothing that this turn changed in Pages is left.");
     }
@@ -199,7 +189,8 @@ export class TurnUndo {
    * The Pages asked about, of those that aren't undone (or done again) already,
    * with those that can't stay behind: a Page goes into the Trash with what is
    * inside it, and comes back with all that went along. A Database's rows hold
-   * what its setup lets them, so what the turn did to them goes with the setup.
+   * what its setup lets them, so those of which the turn changed nothing else are
+   * undone with the setup. The others keep an Undo of their own.
    */
   #withThoseAlong(
     asked: readonly string[],
@@ -224,8 +215,7 @@ export class TurnUndo {
         }
       } else if (!entry && what.setUp) {
         for (const row of rowsIn(list, { id })) {
-          const { made = true, deleted = true } = did.get(row.id) ?? {};
-          if (!made && !deleted) add(row.id);
+          if (did.get(row.id)?.settled) add(row.id);
         }
       }
     };

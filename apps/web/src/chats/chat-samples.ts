@@ -1641,6 +1641,7 @@ const sixTasksMade = sixTasks.map(({ id, title }) => ({
       ],
       format: pageFormat,
       cut: false,
+      values: [{ property: "Status", type: "status", value: "To do" }],
     },
   ),
   rowOf: { id: tasksPage.id, title: tasksPage.title },

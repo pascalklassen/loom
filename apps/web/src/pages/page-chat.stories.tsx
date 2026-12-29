@@ -542,6 +542,7 @@ export const OneOfTheTasks = meta.story({
     const rows = within(summary.getByRole("list", { name: "Rows of Tasks" }));
     await expect(rows.getAllByRole("listitem")).toHaveLength(6);
     await userEvent.click(rows.getByRole("button", { name: /^Dig over the long bed/ }));
+    await expect(rows.getByText(/^Status:/)).toHaveTextContent("Status: To do");
     const says = rows.getByRole("region", { name: "What Dig over the long bed said" });
     await expect(within(says).getByRole("link", { name: /Beds for next year/ })).toBeVisible();
   },

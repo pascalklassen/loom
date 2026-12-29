@@ -65,6 +65,7 @@ test.each([
     const words = told.split("\n").find((line) => line.includes("into Tasks"));
     expect(words).toContain(`the Database that ${whose} keeps its Tasks in`);
     expect(words).toContain("without asking anything first");
+    expect(words).toContain("Give each the first todo status");
     expect(words).toContain("[its title](/pages/<id>)");
     expect(words).toContain(`{ "title": "Tasks", ${place}, "from": "Tasks" }`);
     expect(words).toContain("only the person starts a Task");
@@ -107,12 +108,17 @@ async function statuses(databaseId: string): Promise<Record<string, string | und
 
 const steps = ["Count the till", "Print it", "Send it", "Keep it", "Find it", "Delete it"];
 /** The call that adds them, as the agent is told to make it. */
-const addsTasks = (spec: Page, database: string, titles = steps): ["create", unknown] => [
+const addsTasks = (
+  spec: Page,
+  database: string,
+  { titles = steps, status = "Status" } = {},
+): ["create", unknown] => [
   "create",
   {
     pages: titles.map((title) => ({
       title,
       in: database,
+      values: { [status]: "To do" },
       text: `As it says under “${title}”.\n\nFrom [${spec.title}](/pages/${spec.id})`,
     })),
   },
@@ -136,14 +142,28 @@ test("six Tasks in the Database there is start under its first todo, link back, 
   const ofState = { databaseId: jobs.id, propertyId: property.id };
   await client.database.addOption({ ...ofState, name: "Later", part: "todo" });
   await client.page.create({ ...place, parentId: jobs.id, title: "Sweep" });
+  // What the person has every new row start as is no matter for these.
+  const { option } = await client.database.addOption({ ...ofState, name: "Begun", part: "doing" });
+  const begun = await client.page.create({
+    ...place,
+    parentId: jobs.id,
+    title: "Job",
+    template: true,
+    values: { [property.id]: option.id },
+  });
+  await client.database.setEveryTemplate({ databaseId: jobs.id, template: begun.id });
   const before = await pages();
 
   const chat = await AgentChat.start(loom, shop);
-  const { turn, made } = await turnOf(chat, addsTasks(spec, `/pages/${jobs.id}`));
-  expect(made).toHaveLength(6);
-  expect(await statuses(jobs.id)).toEqual(
-    Object.fromEntries(["Sweep", ...steps].map((title) => [title, "To do"])),
+  const { turn, made } = await turnOf(
+    chat,
+    addsTasks(spec, `/pages/${jobs.id}`, { status: "State" }),
   );
+  expect(made).toHaveLength(6);
+  expect(await statuses(jobs.id)).toEqual({
+    Job: "Begun",
+    ...Object.fromEntries(["Sweep", ...steps].map((title) => [title, "To do"])),
+  });
   expect((await linkedFrom(spec)).toSorted()).toEqual(steps.toSorted());
 
   const { pages: undone } = await undo(chat, turn);
@@ -210,8 +230,8 @@ test("more Tasks than one call takes are still one turn, with one Undo", async (
   const { turn, made } = await turnOf(
     chat,
     makesTasks("project"),
-    addsTasks(spec, "/pages/made", titles.slice(0, 50)),
-    addsTasks(spec, "/pages/made", titles.slice(50)),
+    addsTasks(spec, "/pages/made", { titles: titles.slice(0, 50) }),
+    addsTasks(spec, "/pages/made", { titles: titles.slice(50) }),
   );
   expect(made).toHaveLength(61);
   await undo(chat, turn);

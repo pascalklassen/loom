@@ -2,6 +2,7 @@
 
 import {
   counted,
+  isTemplate,
   pageAddressOf,
   pageTitle,
   rowsIn,
@@ -25,6 +26,7 @@ import {
   propertiesForAgent,
   rowOf,
   setupAround,
+  templatesForAgent,
   valuesAsList,
 } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
@@ -76,7 +78,7 @@ export function readTool(
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const { parts, shown } = setup
         ? tableInParts({
-            about: `${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}${rows.length === 0 ? "\n\n(It has no rows yet.)" : ""}`,
+            about: `${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}${templatesForAgent(setup, page, seen)}${rows.length === 0 ? "\n\n(It has no rows yet.)" : ""}`,
             setup,
             rows,
             valuesOf: (row) => held.get(row.id) ?? {},
@@ -118,6 +120,13 @@ export function readTool(
         ...(setup
           ? [`It is a Database with ${rows.length === 1 ? "1 row" : `${rows.length} rows`}.`]
           : []),
+        ...(isTemplate(page)
+          ? [
+              "It is a Template: new Pages are made from it with create, and those that were stay as they are.",
+            ]
+          : page.template === undefined
+            ? []
+            : [`It is in the Template ${pageAddressOf(page.template)}.`]),
         ...(parts.length > 1 ? [`Part ${part} of ${parts.length}.`] : []),
         ...(inside > 0
           ? [

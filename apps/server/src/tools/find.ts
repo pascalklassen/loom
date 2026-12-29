@@ -9,6 +9,7 @@ import {
   pageTitle,
   resultsAtOnce,
   rowsIn,
+  templatesOf,
   type Page,
   type RowValues,
 } from "@loom/contract";
@@ -16,7 +17,14 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { Search } from "../search/search.ts";
 import { asContent, linkTo } from "./content.ts";
 import type { Places } from "./place.ts";
-import { knownValues, linksSeen, rowOf, rowsWhere, valuesInLine } from "./row-values.ts";
+import {
+  asTemplate,
+  knownValues,
+  linksSeen,
+  rowOf,
+  rowsWhere,
+  valuesInLine,
+} from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 /** How many lines a list of Pages has at once. */
@@ -32,7 +40,7 @@ export function findTool({
 }: Pick<SessionTools, "sight" | "search" | "places" | "known" | "databases" | "today">): AgentTool {
   return loomTool("find", {
     description:
-      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged. With `in` it looks only inside that one Page; in a Database that is its rows, and `where` picks those whose values fit. Read a Page for all of its text.",
+      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged. With `in` it looks only inside that one Page; in a Database that is its rows, and `where` picks those whose values fit. A Template, which new Pages can be made from with create, is marked as one. Read a Page for all of its text.",
     readOnly: true,
     run: ({ words = "", in: inside, where, after = 0 }) => {
       const seen = sight.pages();
@@ -117,7 +125,7 @@ function matched(
   }
   const shown = results.slice(after, after + resultsAtOnce);
   const lines = shown.map(({ page, passage }) => {
-    const line = `- ${linkTo(page)}${about(page)}, in ${places.of(page, seen)}`;
+    const line = `- ${linkTo(page)}${asTemplate(page)}${about(page)}, in ${places.of(page, seen)}`;
     const around = passage();
     return around === null ? line : `${line}\n  ${around}`;
   });
@@ -141,14 +149,17 @@ function listed({ pages, parent, after, about }: LookedThrough, places: Places):
     databaseAt = page.database ? depth : Infinity;
     depths.set(page, depth);
   }
+  const inIt = (page: Page) => {
+    if (!page.database) return "";
+    const templates = templatesOf(held.get(page.id) ?? [], { databaseId: page.id }).length;
+    const rows = counted((held.get(page.id)?.length ?? 0) - templates, "row");
+    return `: a Database, ${rows}${templates > 0 ? `, ${counted(templates, "Template")}` : ""}`;
+  };
   const lines: { page: Page; line: string }[] = [];
   for (const together of places.byHolder([...depths.keys()])) {
     const first = lines.length;
     for (const page of together) {
-      const rows = page.database
-        ? `: a Database, ${counted(held.get(page.id)?.length ?? 0, "row")}`
-        : "";
-      const line = `${"  ".repeat(depths.get(page)!)}- ${linkTo(page)}${rows}${about(page)}`;
+      const line = `${"  ".repeat(depths.get(page)!)}- ${linkTo(page)}${asTemplate(page)}${inIt(page)}${about(page)}`;
       lines.push({ page, line });
     }
     if (!parent) lines[first]!.line = `${places.holder(together[0]!)}:\n${lines[first]!.line}`;

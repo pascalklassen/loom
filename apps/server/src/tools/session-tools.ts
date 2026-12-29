@@ -53,6 +53,8 @@ export interface SessionTools {
 export interface Done {
   page: Page;
   change: ToolPageChange;
+  /** What else the agent is told of it, after its address. */
+  about?: string;
 }
 
 /** Does all of a call or nothing; whatever it throws takes the whole call back. */
@@ -89,7 +91,7 @@ export function refuseUnseenLinks(sight: Sight, text: Node, before?: Node): void
  * `seen` are those the Session sees, with the Databases that rows are in.
  */
 export function answered(did: string, done: readonly Done[], seen: readonly Page[]): ToolAnswer {
-  const lines = done.map(({ page }) => `- ${linkTo(page)}`);
+  const lines = done.map(({ page, about = "" }) => `- ${linkTo(page)}${about}`);
   return {
     text: `${did}\n${asContent(lines.join("\n"))}`,
     pages: done.map(({ page, change }): ToolPage => ({

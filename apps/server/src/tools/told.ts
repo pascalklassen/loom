@@ -38,10 +38,10 @@ export class Told {
 
   /** Does one thing, which may take several changes. */
   run(work: () => void): void {
-    const before = this.pages.changes().length;
+    const before = this.pages.rowsChanged();
     this.#edits = [];
     work();
-    const rows = this.pages.changes().length - before - this.#edits.length;
+    const rows = this.pages.rowsChanged() - before;
     const isNew = this.#edits.some(({ of, field }) => of === "property" && field === "there");
     // What a Property became is said before what is kept of it.
     const inTurn = this.#edits.toSorted(
@@ -58,6 +58,7 @@ export class Told {
             : undefined;
         return setupInWords(edit, { view, property: from, titleOf: this.#titleOf });
       }
+      if (edit.of === "database") return setupInWords(edit, { titleOf: this.#titleOf });
       const property = this.property(edit.of === "option" ? edit.in : edit.id);
       const words = setupInWords(edit, {
         property: property.name,

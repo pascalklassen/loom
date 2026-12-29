@@ -35,6 +35,8 @@ export interface SampleRestore {
   /** What it asks first. */
   asks?: RestoreAsks[];
   left?: LeftAlone[];
+  /** Nothing of the Version could be brought back. */
+  nothing?: boolean;
   /** What the Page holds afterwards, when that isn't all the Version had. */
   becomes?: PageContent;
   /** Does what follows from it. */
@@ -47,12 +49,12 @@ export function seedHistory(
   page: Page,
   server: SamplePageServer,
   samples: readonly SampleVersion[],
-  { asks = [], left = [], becomes, after }: SampleRestore = {},
+  { asks = [], left = [], nothing = false, becomes, after }: SampleRestore = {},
 ): void {
-  const didIn = (all: readonly SampleVersion[], index: number) => {
+  const didIn = (all: readonly SampleVersion[], index: number, whole = false) => {
     const [now, before] = [all[index]!.content.setup, all[index - 1]?.content.setup];
     if (!now) return {};
-    return { did: before ? setupChangesInWords(before, now, () => "People") : [] };
+    return { did: before ? setupChangesInWords(before, now, () => "People", { whole }) : [] };
   };
   const say = (now: Page, all: readonly SampleVersion[]) => {
     const versions = all.map(
@@ -68,6 +70,7 @@ export function seedHistory(
     for (const [index, version] of versions.entries()) {
       const opened: OpenedVersion = {
         ...version,
+        ...didIn(all, index, true),
         format: pageFormat,
         content: all[index]!.content,
         before: all[index - 1]?.content ?? null,
@@ -87,6 +90,7 @@ export function seedHistory(
       if (asks.some(({ propertyId, misfits }) => misfits > (emptying[propertyId] ?? 0))) {
         return { restored: false, asks, left: [], changes: [] };
       }
+      if (nothing) return { restored: false, asks: [], left, changes: [] };
       const { at, content: then } = samples[versionId - 1]!;
       const content = becomes ?? then;
       const now = {

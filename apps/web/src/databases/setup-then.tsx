@@ -52,7 +52,7 @@ export function SetupThen({
       <PropertiesThen now={then} before={earlier} />
       <ViewsThen setup={then.setup} before={earlier.setup} />
       <p className="text-muted-foreground">
-        A Version doesn't hold the rows. They are as they are today.
+        Rows aren't part of a Version. They stay as they are today.
       </p>
     </div>
   );

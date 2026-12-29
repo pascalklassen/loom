@@ -103,13 +103,19 @@ test("every change the person makes to a setup is in a Version, in words", async
   const { client } = loom;
   const { database, databaseId, of, add, now } = await databaseOf({});
   const people = await newDatabase("People");
+  /** The same once it is opened, which has all of it. */
+  let opened: string[] | undefined;
   /** What a sitting of its own did. */
   const did = async (act: () => Promise<unknown>) => {
     await later();
     await act();
     const version = await newest(database);
     expect(version.by.kind).toBe("person");
-    expect((await open(database, version.id)).did).toEqual(version.did);
+    opened = (await open(database, version.id)).did;
+    const isWidth = (words: string) => words.startsWith("Changed how wide");
+    expect(opened!.filter((all) => version.did!.includes(all) || !isWidth(all))).toEqual(
+      version.did,
+    );
     return version.did;
   };
   expect((await newest(database)).did).toEqual([]);
@@ -167,7 +173,9 @@ test("every change the person makes to a setup is in a Version, in words", async
   expect(await did(view({ sorts: [{ ...dear, down: true }], widths: { title: 300 } }))).toEqual([
     "Changed the sorting of “Dear”",
   ]);
-  expect(await did(view({ widths: {} }))).toEqual(["Changed how wide the columns of “Dear” are"]);
+  const widths = "Changed how wide the columns of “Dear” are";
+  expect(opened).toEqual(["Changed the sorting of “Dear”", widths]);
+  expect(await did(view({ widths: {} }))).toEqual([widths]);
   expect(await did(view({ shown: [] }))).toEqual(["Changed which Properties “Dear” shows"]);
   const [table] = (await now()).views;
   expect(await did(view({ name: "Dearest", before: table!.id }))).toEqual([

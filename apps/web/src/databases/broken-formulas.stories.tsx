@@ -15,6 +15,7 @@ import {
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
+import { databaseQuery } from "./database-query.ts";
 import {
   buying,
   databasePage,
@@ -80,6 +81,13 @@ function withoutPrice(more: Parameters<typeof gardenJobs>[0] = {}) {
     },
   };
 }
+
+const asChoice = (property: Property): Property => ({
+  ...property,
+  type: "choice",
+  look: undefined,
+  options: [],
+});
 
 /** The same with Price as a Text, and one of its values as `said`. */
 function withPriceAsText({
@@ -183,6 +191,39 @@ export const AnotherType = meta.story({
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
     await pressName(canvas, userEvent, "Total: Price is a Text now.");
+    await expect(
+      (await menu()).getByRole("menuitem", { name: "Make Price a Number again" }),
+    ).toBeVisible();
+  },
+});
+
+const textPrice = withPriceAsText();
+/** Another type again: the reason follows, though the line fails for the same one. */
+export const YetAnotherType = meta.story({
+  ...textPrice,
+  beforeEach: (context) => {
+    const properties = [asChoice(price), amount, total, dear];
+    seedBefore(context.loaded, properties, price);
+    return textPrice.beforeEach(context);
+  },
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    await within(await names(canvas)).findByRole("button", { name: "Total: Price is a Text now." });
+    // Set somewhere else, and heard of here.
+    (loaded.queryClient as QueryClient).setQueryData(
+      databaseQuery(databasePage.id).queryKey,
+      (now) =>
+        now && {
+          ...now,
+          setup: {
+            ...now.setup,
+            properties: now.setup.properties.map((each) =>
+              each.id === price.id ? asChoice(each) : each,
+            ),
+          },
+        },
+    );
+    await waitFor(() => pressName(canvas, userEvent, "Total: Price is a Choice now."));
     await expect(
       (await menu()).getByRole("menuitem", { name: "Make Price a Number again" }),
     ).toBeVisible();

@@ -1,5 +1,6 @@
 // A Database: made and filled by the person, then by Claude, whose turn can be undone.
-// Then one with Tasks, whose statuses and links the person and Claude set up.
+// Then one with Tasks, whose statuses and links the person and Claude set up, and one
+// seen in several Views.
 
 import { expect, newProject, sidebar, startChat, test, treeRow } from "./fixtures.ts";
 
@@ -127,6 +128,7 @@ test("rows are Tasks once a Database has a Status, and their links count as link
 
   // A status that goes leaves its Tasks to the first of its part, until Undo.
   await main.getByRole("button", { name: "State", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Edit" }).click();
   await setup.getByRole("button", { name: "More for Waiting" }).click();
   await window.getByRole("menuitem", { name: "Delete" }).click();
   await window
@@ -186,4 +188,113 @@ test("rows are Tasks once a Database has a Status, and their links count as link
   await expect(row("Mend the fence")).toContainText("Waiting");
   await expect(row("Lay the path")).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Size", exact: true })).toHaveCount(0);
+});
+
+test("a Database is seen in several Views, which the person and Claude make", async ({
+  window,
+}) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Database" }).click();
+  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await window.keyboard.type("Jobs");
+  await expect(treeRow(nav, "Jobs")).toBeVisible();
+  const jobs = new URL(window.url()).pathname;
+  const main = window.getByRole("main");
+  const titles = main.getByRole("rowheader");
+  for (const [name, type] of [
+    ["Done", "Checkbox"],
+    ["Who", "Text"],
+  ] as const) {
+    await main.getByRole("button", { name: "Add a Property" }).click();
+    await window.keyboard.type(name);
+    await window.getByRole("dialog").getByRole("button", { name: type }).click();
+    await expect(main.getByRole("button", { name, exact: true })).toBeFocused();
+  }
+  for (const title of ["Lay the path", "Water the beans", "Mend the fence"]) {
+    await main.getByRole("button", { name: "New row" }).click();
+    await window.keyboard.type(title);
+    await window.keyboard.press("Enter");
+    await expect(main.getByRole("link", { name: title })).toBeFocused();
+  }
+  await expect(titles).toHaveText(["Mend the fence", "Water the beans", "Lay the path"]);
+
+  // By hand: a row, then a column by its name, then how wide that is by its edge.
+  const row = (name: string) =>
+    main.getByRole("row").filter({ has: window.getByRole("link", { name, exact: true }) });
+  await main
+    .getByRole("link", { name: "Lay the path" })
+    .dragTo(row("Mend the fence"), { targetPosition: { x: 60, y: 4 } });
+  await expect(titles).toHaveText(["Lay the path", "Mend the fence", "Water the beans"]);
+  const names = main.getByRole("group", { name: "Properties" });
+  const who = names.getByRole("button", { name: "Who" });
+  await who.dragTo(names.getByRole("button", { name: "Done" }), {
+    targetPosition: { x: 4, y: 10 },
+  });
+  const head = names.getByRole("button");
+  await expect(head).toHaveText(["Title", "Who", "Done", ""]);
+  const { x, y, width, height } = (await who.boundingBox())!;
+  await window.mouse.move(x + width + 2, y + height / 2);
+  await window.mouse.down();
+  await window.mouse.move(x + width + 92, y + height / 2, { steps: 4 });
+  await window.mouse.up();
+  await expect.poll(async () => Math.round((await who.boundingBox())!.width - width)).toBe(90);
+
+  // Another View, for what is still to do.
+  await main.getByRole("button", { name: "Add a View" }).click();
+  await expect(window.getByRole("textbox", { name: "Name" })).toBeFocused();
+  await window.keyboard.type("To do");
+  await window.keyboard.press("Enter");
+  await main.getByRole("button", { name: "Filter" }).click();
+  const filter = window.getByRole("dialog", { name: "Filter" });
+  await filter.getByRole("button", { name: "Add a condition" }).click();
+  await window.getByRole("menuitem", { name: "Done" }).click();
+  await filter.getByRole("button", { name: "What Done must be: is ticked" }).click();
+  await window.getByRole("menuitem", { name: "is not ticked" }).click();
+  await window.keyboard.press("Escape");
+  await expect(titles).toHaveCount(3);
+  // What is done stays until the person goes on to another row.
+  await main.getByRole("checkbox", { name: "Done of Mend the fence" }).click();
+  await expect(main.getByRole("checkbox", { name: "Done of Mend the fence" })).toBeChecked();
+  await expect(titles).toHaveCount(3);
+  await main.getByRole("button", { name: /^Who of Water the beans/ }).click();
+  await expect(titles).toHaveText(["Lay the path", "Water the beans"]);
+  await window.keyboard.press("Escape");
+  await window.reload();
+  await expect(main.getByRole("tab", { name: "To do" })).toHaveAttribute("aria-selected", "true");
+  await expect(titles).toHaveText(["Lay the path", "Water the beans"]);
+  await main.getByRole("tab", { name: "Table" }).click();
+  await expect(titles).toHaveCount(3);
+
+  await startChat(
+    window,
+    "Garden",
+    [
+      `loom read ${JSON.stringify({ page: jobs })}`,
+      `loom change_database ${JSON.stringify({
+        database: jobs,
+        views: [
+          {
+            name: "Done",
+            before: "Table",
+            filters: [{ property: "Done", test: "ticked" }],
+            shown: ["Who"],
+          },
+        ],
+      })}`,
+    ].join("\n"),
+  );
+  const summary = window.getByRole("group", { name: "Changed in this turn" });
+  await expect(summary).toContainText("Jobs");
+  await treeRow(nav, "Jobs").click();
+  await expect(main.getByRole("tab")).toHaveText(["Done", "Table", "To do"]);
+  // It is the first one now, so it opens first.
+  await expect(titles).toHaveText(["Mend the fence"]);
+  await window.goBack();
+  await summary.getByRole("button", { name: "Undo Page changes" }).click();
+  await treeRow(nav, "Jobs").click();
+  await expect(main.getByRole("tab")).toHaveText(["Table", "To do"]);
 });

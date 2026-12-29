@@ -6,18 +6,21 @@
 
 import type { Session, Workspace } from "@loom/contract";
 import { workspaceActions, workspaceStateFacts } from "@loom/contract";
+import { useIsMutating } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { ChatColumn } from "../chats/chat-column.tsx";
+import { newWorkspaceChatKey, useComposerStore } from "../chats/composer-store.ts";
 import { NewWorkspaceChatComposer } from "../chats/composer.tsx";
 import { rememberChat } from "../chats/last-chat.ts";
 import { useWorkspaceSession } from "../chats/sessions-query.ts";
 import { ThreadView } from "../chats/thread-view.tsx";
 import { useFindItem } from "../find/use-find-item.ts";
 import { useWholeChange } from "../git/git-query.ts";
+import { orpc } from "../rpc/client.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import { CornerMenu } from "../shell/corner-menu.tsx";
-import type { Checkout } from "../shell/links.ts";
+import { chatLink, newChatLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { ChangeBar } from "./change-bar.tsx";
@@ -27,7 +30,7 @@ import { LandDialog } from "./land-dialog.tsx";
 import { workspaceMenu } from "./workspace-menu.ts";
 import { Notes, WorkspaceStage } from "./workspace-stage.tsx";
 import { WorkspaceStateTag } from "./workspace-state.tsx";
-import { useWorkspaceStream } from "./workspaces-query.ts";
+import { useWorkspace, useWorkspaceStream } from "./workspaces-query.ts";
 
 export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspaceId: string }) {
   const snapshot = useWorkspaceStream(workspaceId);
@@ -39,7 +42,7 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
   useEffect(() => rememberChat({ projectId, workspaceId }, null), [projectId, workspaceId]);
   if (!snapshot) return <Note busy>Loading the Workspace…</Note>;
   const { workspace, output } = snapshot;
-  const { sessionId, worktree } = workspace;
+  const { worktree } = workspace;
   const { ended } = workspaceStateFacts[workspace.state];
   const bar = <ChangeBar workspace={workspace} session={session} checkOutput={output.check} />;
 
@@ -64,35 +67,83 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
         </header>
       </ChatColumn>
       <WorkspaceStage workspace={workspace} setupOutput={output.setup} />
-      {sessionId !== null ? (
-        <ThreadView
-          key={sessionId}
-          sessionId={sessionId}
-          checkout={worktree?.path ?? null}
-          bar={bar}
-        />
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col justify-end overflow-auto">
-          {workspace.state === "open" && (
-            <>
-              <ChatColumn className="flex flex-col gap-3 pb-3">
-                <p className="text-row text-muted-foreground">
-                  No agent works here yet. Edit the files yourself, or start one with a message.
-                </p>
-                <Notes workspace={workspace} />
-              </ChatColumn>
-              {/* It takes the focus, as the Workspace opens on it. */}
-              <NewWorkspaceChatComposer workspaceId={workspace.id} bar={bar} autoFocus />
-            </>
-          )}
-          {workspace.state === "closed" && <EndedNote workspace={workspace} />}
-        </div>
-      )}
+      <WorkspaceChat workspace={workspace} bar={bar} />
       <LandDialog workspace={workspace} />
       <CloseDialog workspace={workspace} session={session} />
     </div>
   );
 }
+
+/** The Workspace's current chat, or before there is one the message box that starts it. */
+function WorkspaceChat({ workspace, bar }: { workspace: Workspace; bar: ReactNode }) {
+  const [sessionId, startedHere] = useShownChat(workspace);
+  if (sessionId !== null) {
+    return (
+      <ThreadView
+        key={sessionId}
+        sessionId={sessionId}
+        checkout={workspace.worktree?.path ?? null}
+        bar={bar}
+      />
+    );
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col justify-end overflow-auto">
+      {workspace.state === "open" && (
+        <>
+          <ChatColumn className="flex flex-col gap-3 pb-3">
+            <p className="text-row text-muted-foreground">
+              No agent works here yet. Edit the files yourself, or start one with a message.
+            </p>
+            <Notes workspace={workspace} />
+          </ChatColumn>
+          {/* It takes the focus, as the Workspace opens on it. */}
+          <NewWorkspaceChatComposer
+            workspaceId={workspace.id}
+            bar={bar}
+            autoFocus
+            onStarted={({ id }) => startedHere(id)}
+          />
+        </>
+      )}
+      {workspace.state === "closed" && <EndedNote workspace={workspace} />}
+    </div>
+  );
+}
+
+/**
+ * Which chat the page shows: the Workspace's current one. When another window starts
+ * a further one, that takes its place, unless the person writes here: then what they
+ * write in goes on as a page of its own, where every further chat is.
+ */
+function useShownChat({ id, projectId, sessionId }: Workspace) {
+  const router = useRouter();
+  const [shown, setShown] = useState(sessionId);
+  // The list and the Workspace's own stream each say it in their time; a chat's page goes by the list.
+  const listed = useWorkspace(id)?.sessionId;
+  const starting = useIsMutating({ mutationKey: orpc.workspace.startSession.mutationKey() }) > 0;
+  useLayoutEffect(() => {
+    if (sessionId === null || sessionId === shown) return;
+    // The first chat's message box took the focus by itself: only words count there.
+    const written = hasWords(shown ?? newWorkspaceChatKey(id));
+    if (!written && (shown === null || !isInMessageBox())) {
+      setShown(sessionId);
+      return;
+    }
+    // Perhaps it is the one that starts from here.
+    if (starting || listed === shown) return;
+    const checkout = { projectId, workspaceId: id };
+    void router.navigate({
+      ...(shown ? chatLink({ ...checkout, id: shown }) : newChatLink(checkout)),
+      replace: true,
+    });
+  }, [router, id, projectId, sessionId, shown, listed, starting]);
+  return [shown, setShown] as const;
+}
+
+const hasWords = (composerKey: string) =>
+  Boolean(useComposerStore.getState().words[composerKey]?.trim());
+const isInMessageBox = () => Boolean(document.activeElement?.closest("[data-slot=message-box]"));
 
 function WorkspaceMenu({
   workspace,

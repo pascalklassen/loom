@@ -30,7 +30,7 @@ import {
   TextSelect,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
@@ -121,6 +121,7 @@ function ComposerBox({
   const send = () => {
     if (sendable && !sending && !blocked) onSend(message);
   };
+  const field = useCaretKept(composerKey);
   const drop = useContextDrop(composerKey, opensFiles);
   useEffect(() => {
     if (toRead) void readIntoComposer(composerKey);
@@ -161,6 +162,7 @@ function ComposerBox({
             </div>
           )}
           <MessageBoxField
+            ref={field}
             aria-label="Message"
             placeholder={placeholder}
             value={text}
@@ -207,6 +209,31 @@ function ComposerBox({
       </form>
     </div>
   );
+}
+
+/** The message box that just went with the caret in it, and where that was. */
+let left: { key: string; start: number; end: number } | null = null;
+
+/**
+ * Keeps the caret where it is as a chat goes from one page to another under the
+ * person: the box that goes and the one in its place change in one step.
+ */
+function useCaretKept(composerKey: string) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = ref.current!;
+    if (left?.key === composerKey) {
+      field.focus();
+      field.setSelectionRange(left.start, left.end);
+    }
+    return () => {
+      if (document.activeElement !== field) return;
+      left = { key: composerKey, start: field.selectionStart, end: field.selectionEnd };
+      // A box that comes later isn't the same step.
+      queueMicrotask(() => (left = null));
+    };
+  }, [composerKey]);
+  return ref;
 }
 
 const noChips: ContextChip[] = [];

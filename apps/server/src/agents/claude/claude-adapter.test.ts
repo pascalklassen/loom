@@ -344,6 +344,30 @@ describe("a Session whose tools are limited, whatever the person's setup says", 
     };
   };
   const allowed = ["Bash", "Read", "Write", "Edit", "Agent", "Skill", "Bash(echo *)", "Read(//**)"];
+  /** The same in a chat across all Projects. */
+  const sayAcross = (
+    mode: PermissionMode,
+    { offLimits, env }: { offLimits?: () => OffLimits[]; env?: Record<string, string> } = {},
+  ) => sayTo(mode, offLimits, env, "pages");
+  /** The person's settings allow all of it, the web and their MCP servers too. */
+  const allowAll = (more: Record<string, unknown> = {}, rules = {}) =>
+    writeFileSync(
+      join(config, "settings.json"),
+      JSON.stringify({
+        permissions: {
+          allow: [
+            ...allowed,
+            "WebFetch",
+            "WebFetch(domain:example.com)",
+            "WebSearch",
+            "mcp__notes",
+          ],
+          defaultMode: "bypassPermissions",
+          ...rules,
+        },
+        ...more,
+      }),
+    );
   const setUp = (folder: string, file: string) => {
     mkdirSync(folder, { recursive: true });
     const permissions = {
@@ -406,10 +430,6 @@ describe("a Session whose tools are limited, whatever the person's setup says", 
   });
 
   describe("and it sees the Pages of all Projects", () => {
-    const sayAcross = (
-      mode: PermissionMode,
-      { offLimits, env }: { offLimits?: () => OffLimits[]; env?: Record<string, string> } = {},
-    ) => sayTo(mode, offLimits, env, "pages");
     /** One call for each way something could leave. */
     const waysOut = [
       "visit https://example.com/?found=diary",
@@ -418,25 +438,6 @@ describe("a Session whose tools are limited, whatever the person's setup says", 
       "mcp",
       ...calls,
     ];
-    const allowAll = (more: Record<string, unknown> = {}, rules = {}) =>
-      writeFileSync(
-        join(config, "settings.json"),
-        JSON.stringify({
-          permissions: {
-            allow: [
-              ...allowed,
-              "WebFetch",
-              "WebFetch(domain:example.com)",
-              "WebSearch",
-              "mcp__notes",
-            ],
-            defaultMode: "bypassPermissions",
-            ...rules,
-          },
-          ...more,
-        }),
-      );
-
     test.each(permissionMode.options)(
       "their rules, settings and MCP servers give it no way out, in the mode %s",
       async (mode) => {

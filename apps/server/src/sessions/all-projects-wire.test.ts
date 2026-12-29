@@ -230,21 +230,20 @@ const waysOut = [
   "skill mcp",
 ];
 
-async function hasNoWayOut(chat: AgentChat) {
+/** Those that aren't refused outright. */
+async function openWays(chat: AgentChat) {
+  const open: string[] = [];
   for (const way of waysOut) {
     const events = await chat.say(way);
     const result = events.find((event) => event.type === "tool-result");
-    expect({ way, isError: result?.isError, output: result?.output }).toEqual({
-      way,
-      isError: true,
-      output: expect.stringContaining("No such tool available"),
-    });
-    expect(events.some(({ type }) => type === "waiting")).toBe(false);
+    const refused = result?.isError && result.output.includes("No such tool available");
+    if (!refused || events.some(({ type }) => type === "waiting")) open.push(way);
   }
+  return open;
 }
 
 test.each(permissionMode.options)("nothing leaves it in the mode %s", async (mode) => {
-  await hasNoWayOut(await AgentChat.start(loom, null, mode));
+  expect(await openWays(await AgentChat.start(loom, null, mode))).toEqual([]);
   // It works in a folder of Loom's own, and leaves nothing there.
   expect(readdirSync(join(server.dataDir, "no-files"))).toEqual([]);
   expect(existsSync(join(blog.path!, "notes.txt"))).toBe(false);
@@ -259,7 +258,7 @@ test("nor after a restart, in the conversation it goes on with", async () => {
   await AgentChat.of(loom, made);
   await stop();
   await start();
-  await hasNoWayOut(await AgentChat.of(loom, made));
+  expect(await openWays(await AgentChat.of(loom, made))).toEqual([]);
 });
 
 test("no message brings a repository's file into it", async () => {

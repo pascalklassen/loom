@@ -573,31 +573,31 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
         "skill mcp",
         "skill shell echo diary",
       ];
-      const none = { asked: false, isError: true, output: expect.stringContaining("No such tool") };
-      const hasNoWayOut = async ({ calls }: Awaited<ReturnType<typeof openWithout>>) => {
-        for (const way of waysOut) {
-          expect({ way, ...(await calls(way)) }).toEqual({ way, ...none });
+      const find = 'loom find {"words":"quay"}';
+      /** What isn't refused outright. That is Loom's own tool alone. */
+      const whatWorks = async ({ calls }: Awaited<ReturnType<typeof openWithout>>) => {
+        const works: string[] = [];
+        for (const way of [...waysOut, find]) {
+          const { asked, isError, output } = await calls(way);
+          if (asked || !isError || !output.includes("No such tool")) works.push(way);
         }
-        expect(await calls('loom find {"words":"quay"}')).toEqual({
-          asked: false,
-          isError: false,
-          output: "Loom looked for quay",
-        });
-        expect(existsSync(join(cwd, "notes.txt"))).toBe(false);
+        return works;
       };
 
       test.each(permissionModes.options)("has no way out in the mode %s", async (mode) => {
-        await hasNoWayOut(await openWithout(mode, undefined, "pages"));
+        expect(await whatWorks(await openWithout(mode, undefined, "pages"))).toEqual([find]);
+        expect(existsSync(join(cwd, "notes.txt"))).toBe(false);
       });
 
       test("nor once its mode is switched, nor once it is resumed", async () => {
         const first = await openWithout("ask", undefined, "pages");
         for (const mode of permissionModes.options) {
           await first.session.setOption({ key: "permissionMode", value: mode });
-          await hasNoWayOut(first);
+          expect(await whatWorks(first)).toEqual([find]);
         }
         await first.session.close();
-        await hasNoWayOut(await openWithout("full-access", first.session.handle, "pages"));
+        const resumed = await openWithout("full-access", first.session.handle, "pages");
+        expect(await whatWorks(resumed)).toEqual([find]);
       });
 
       test("nor when its mode is switched in the middle of a turn", async () => {

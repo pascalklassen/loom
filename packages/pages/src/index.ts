@@ -12,4 +12,5 @@ export * from "./steps-between.ts";
 export * from "./sync.ts";
 export * from "./taken-back.ts";
 export { wordsToCopy, type Unsent } from "./unsent.ts";
+export { viewAsHtml, viewIn, viewsIn, withOtherIds, type ViewAttrs } from "./view-block.ts";
 export { pageAddressed, typedAddress, webAddress } from "@loom/contract";

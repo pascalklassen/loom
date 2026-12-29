@@ -21,6 +21,7 @@ import {
 import { markedChanges } from "./marked-changes.ts";
 import { PageLink } from "./page-link.ts";
 import { stepsBetween } from "./steps-between.ts";
+import { viewIn } from "./view-block.ts";
 
 export type StepJson = { stepType: string };
 
@@ -152,7 +153,7 @@ export type Lost = { at: number; block: Node }[];
 /**
  * The blocks typed in here whose words `received`, which moves the unsent steps of
  * `state` onto those of others, leaves out: someone deleted what was around them.
- * And the pictures and files put in here, unless the text still holds the same one.
+ * And the pictures, files and Views put in here, unless the text still holds the same one.
  * The first `taken` of those steps are among what was received.
  */
 export function lostIn(state: EditorState, received: Transaction, taken = 0): Lost {
@@ -165,8 +166,7 @@ export function lostIn(state: EditorState, received: Transaction, taken = 0): Lo
     if (end > start && said(received.doc, start, end) === said(doc, from, to)) continue;
     for (const { node, at } of textblocksIn(doc, from, to)) lost.set(at, node);
     doc.nodesBetween(from, Math.min(to, doc.content.size), (node, at) => {
-      const file = attachmentOf(node);
-      if (file && !holds(received.doc, file.id)) lost.set(at, node);
+      if (isApart(node) && !holds(received.doc, node)) lost.set(at, node);
     });
   }
   return [...lost].map(([at, node]) => {
@@ -175,10 +175,14 @@ export function lostIn(state: EditorState, received: Transaction, taken = 0): Lo
   });
 }
 
-function holds(doc: Node, attachmentId: string): boolean {
+/** Whether a block is something of its own, which no words can stand for. */
+const isApart = (node: Node): boolean => attachmentOf(node) !== null || viewIn(node) !== null;
+
+function holds(doc: Node, block: Node): boolean {
+  const file = attachmentOf(block);
   let found = false;
   doc.descendants((node) => {
-    found ||= attachmentOf(node)?.id === attachmentId;
+    found ||= file ? attachmentOf(node)?.id === file.id : node.eq(block);
     return !found;
   });
   return found;
@@ -186,13 +190,13 @@ function holds(doc: Node, attachmentId: string): boolean {
 
 const said = (doc: Node, from: number, to: number) => doc.textBetween(from, to, "\n", () => "￼");
 
-/** Puts them back as lines of their own, and pictures and files as they are, where they stood. */
+/** Puts them back as lines of their own, and pictures, files and Views as they are, where they stood. */
 export function putBack(tr: Transaction, lost: Lost): Transaction {
   const { schema } = tr.doc.type;
   const { paragraph } = schema.nodes;
   for (const { at, block } of lost) {
     const place = tr.mapping.map(at, 1);
-    if (attachmentOf(block)) {
+    if (isApart(block)) {
       tr.insert(place, block);
       continue;
     }

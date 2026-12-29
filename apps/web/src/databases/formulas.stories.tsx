@@ -83,6 +83,18 @@ export const ANewOneSaved = ANewOne.extend({
   },
 });
 
+/** Left without Save, one that works is kept as well, and a line says so. */
+export const ANewOneKeptOnClosing = ANewOne.extend({
+  play: async (context) => {
+    await ANewOne.input.play!(context as never);
+    const { canvas, userEvent, loaded } = context;
+    await userEvent.click(button("Close New Property"));
+    await expect(await body().findByText("Added Total.")).toBeInTheDocument();
+    await expect(lineOf(loaded, "Total")).toBe(total.formula);
+    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("168");
+  },
+});
+
 /** A few letters and Enter, each time: names, functions, and the values of a Choice. */
 export const Suggestions = meta.story({
   ...toBuy(),

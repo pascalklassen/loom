@@ -50,6 +50,17 @@ export const Caption = meta.story({
   },
 });
 
+/** What a landed Workspace changed, on its line in a Page. */
+export const Result = meta.story({
+  args: {
+    variant: "result",
+    rows: 1,
+    "aria-label": "What “Load the pictures late” changed",
+    defaultValue:
+      "Pictures on the landing page load as they come into view. The title and the button show first.",
+  },
+});
+
 /** Before it has any words. */
 export const TitleWithoutWords = meta.story({
   args: { variant: "title", rows: 1, "aria-label": "Page title", placeholder: "Untitled" },

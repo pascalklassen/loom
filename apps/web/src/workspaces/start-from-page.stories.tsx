@@ -5,13 +5,8 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import { writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
-import {
-  garden,
-  ids,
-  sampleWorkspace,
-  workspaces,
-  workspaceSessions,
-} from "../../.storybook/sidebar-data.ts";
+import { garden, ids, sampleWorkspace } from "../../.storybook/sidebar-data.ts";
+import { from, of, withStarted } from "../../.storybook/started-from.ts";
 import { kitchen, kitchenGone } from "../../.storybook/trash-data.ts";
 import { writingOn } from "../../.storybook/page-story.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
@@ -21,7 +16,7 @@ import { orpc } from "../rpc/client.ts";
 import { useNew } from "../shell/new-store.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import { useNewWorkspaceStore } from "./new-workspace-store.ts";
-import { seedWorkspaceStream, workspacesQuery } from "./workspaces-query.ts";
+import { workspacesQuery } from "./workspaces-query.ts";
 
 // A Workspace from a Page, in the frame: the button that starts one, New Workspace with
 // all of it filled in, and the lines under the Page's title.
@@ -40,32 +35,6 @@ const watering = samplePage(pageIds.workspace, "Water the beds by the forecast",
   projectId: garden.id,
 });
 const wateringText = docOf(line("Skip a day when it rains more than five millimetres."));
-
-const from = (page: Page, workspace: Workspace, more: Partial<Workspace> = {}): Workspace => ({
-  ...workspace,
-  source: { kind: "page", pageId: page.id },
-  ...more,
-});
-const of = (id: string) => workspaces.find((each) => each.id === id)!;
-
-/** These start from the Page, beside those the sidebar has. */
-const withStarted = (...started: Workspace[]) =>
-  seeded((queryClient) => {
-    queryClient.setQueryData<Workspace[]>(workspacesQuery.queryKey, (all) => [
-      ...all!.filter(({ id }) => started.every((each) => each.id !== id)),
-      ...started,
-    ]);
-    const undo = started.map((workspace) =>
-      seedWorkspaceStream({
-        workspace,
-        output: { setup: "", check: "" },
-        sessions: workspaceSessions.filter(({ workspaceId }) => workspaceId === workspace.id),
-      }),
-    );
-    return () => {
-      for (const each of undo) each();
-    };
-  });
 
 /** What Create asks the server for; it doesn't answer. */
 const create = fn((_input: unknown) => new Promise<Workspace>(() => {}));
@@ -411,8 +380,8 @@ export const FiveLines = meta.story({
     await expect(lines).toHaveLength(3);
     for (const [index, words] of [
       ["Make the landing page faster", "Ready to land"],
-      ["Send smaller pictures", "Landed"],
-      ["Measure it on a phone", "Couldn't start"],
+      ["Send smaller pictures", "Landed", "#12"],
+      ["Measure it on a phone", "Couldn't be made"],
     ].entries()) {
       for (const each of words) await expect(lines[index]).toHaveTextContent(each);
     }
@@ -426,6 +395,7 @@ export const AllFiveLines = meta.story({
     await userEvent.click(await canvas.findByRole("button", { name: "Show 2 more" }));
     const lines = await linesOf(canvas);
     await expect(lines).toHaveLength(5);
+    await expect(lines[3]).toHaveTextContent("Closed without landing");
     await expect(lines[4]).toHaveTextContent("Load the pictures late");
     // The button is gone: the first line it showed has the focus.
     await expect(within(lines[3]!).getByRole("link")).toHaveFocus();

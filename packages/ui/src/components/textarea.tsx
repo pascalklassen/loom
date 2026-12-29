@@ -16,6 +16,10 @@ const textareaVariants = cva(
         // it stands there when it isn't typed.
         caption:
           "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground focus-visible:ring-0 md:text-row touch:min-h-11",
+        // What a landed Workspace changed, on its line in a Page
+        // (apps/web/src/pages/workspace-result.tsx). The fill says that it can be typed in.
+        result:
+          "min-h-0 resize-none rounded-lg border-0 px-2 py-1 hover:bg-accent focus-visible:bg-accent focus-visible:ring-0 md:text-row touch:min-h-11 touch:py-2.5",
       },
     },
     defaultVariants: { variant: "default" },

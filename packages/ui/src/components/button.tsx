@@ -44,6 +44,9 @@ const buttonVariants = cva(
           "bg-working text-working-foreground hover:bg-[color-mix(in_oklch,var(--working),var(--working-foreground)_8%)]",
         // The branch in Code's status line (apps/web/src/workbench/status-bar.tsx).
         status: "text-2xs font-normal hover:bg-accent hover:text-accent-foreground",
+        // When a Workspace landed and as what, on its line in a Page, which folds open
+        // under it (apps/web/src/pages/workspace-result.tsx).
+        fold: "font-normal text-muted-foreground tabular-nums hover:bg-accent hover:text-accent-foreground aria-expanded:text-foreground",
       },
       // Dense under a mouse. On a touch screen each is a thumb's 44 px, with the
       // room, the icon and (but for `xs`) the type that fit it.

@@ -1,4 +1,4 @@
-// Settings, a page in sections. A Project's own settings are on its page.
+// Settings, a page in sections. A Project's own are in Project settings.
 
 import { BackupsSection } from "../backups/backups-section.tsx";
 import { DoctorSection } from "../doctor/doctor-section.tsx";

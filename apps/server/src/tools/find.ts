@@ -2,7 +2,8 @@
 // they stand in the tree.
 
 import {
-  pagesByHolder,
+  counted,
+  pagesFromTheTop,
   pagesUnder,
   pageTitle,
   resultsAtOnce,
@@ -61,7 +62,6 @@ interface Looked {
 }
 
 const toolPage = (page: Page): ToolPage => ({ id: page.id, title: pageTitle(page) });
-const count = (pages: number) => (pages === 1 ? "1 Page" : `${pages} Pages`);
 
 function matched(
   { seen, pages, parent, after }: LookedThrough,
@@ -89,19 +89,13 @@ function matched(
 
 /** The Pages as the tree has them: by what holds them, each with those inside it under it. */
 function listed({ pages, parent, after }: LookedThrough, places: Places): Looked {
-  const held = pagesByHolder(pages);
-  const ids = new Set(pages.map(({ id }) => id));
+  const depths = new Map(pagesFromTheTop(pages).map(({ page, depth }) => [page, depth]));
   const lines: { page: Page; line: string }[] = [];
-  const add = (page: Page, depth: number) => {
-    lines.push({ page, line: `${"  ".repeat(depth)}- ${linkTo(page)}` });
-    for (const inside of held.get(page.id) ?? []) add(inside, depth + 1);
-  };
-  const tops = pages
-    .filter(({ parentId }) => parentId === null || !ids.has(parentId))
-    .toSorted((a, b) => a.position - b.position);
-  for (const together of places.byHolder(tops)) {
+  for (const together of places.byHolder([...depths.keys()])) {
     const first = lines.length;
-    for (const page of together) add(page, 0);
+    for (const page of together) {
+      lines.push({ page, line: `${"  ".repeat(depths.get(page)!)}- ${linkTo(page)}` });
+    }
     if (!parent) lines[first]!.line = `${places.holder(together[0]!)}:\n${lines[first]!.line}`;
   }
   if (lines.length === 0) {
@@ -129,7 +123,7 @@ function answer(
   { pages, found, next }: { pages: readonly Page[]; found: number; next: number },
 ): Looked {
   const left = found - next;
-  const text = [`${count(found)}, ${order}.`];
+  const text = [`${counted(found, "Page")}, ${order}.`];
   if (lines.length > 0) text.push(asContent(lines.join("\n")));
   if (left > 0) text.push(`${left} more: call find again with after: ${next}.`);
   return { text: text.join("\n"), shown: pages, found };

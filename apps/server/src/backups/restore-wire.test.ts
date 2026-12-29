@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupStatus, LiveEvent, Workspace } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { WebSocket } from "ws";
 import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { rawRequest, spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
@@ -215,7 +216,69 @@ test("a restore brings back all of Loom as it was, and keeps the present in a ba
 
   // The present was backed up first, so there is a way back from the way back.
   const [forth] = await restore(server, again, { name: newestIn(beside()) });
-  expect(await everything(forth)).toEqual(before);
+  const present = await everything(forth);
+  // Up to the last thing in it: the chat's agent ended as Loom stopped.
+  const last = present.chats[0]!.entries.pop();
+  expect(last!.event).toEqual({ type: "ended" });
+  expect(present).toEqual(before);
+});
+
+test("what is written until Loom stops for a restore is in the backup of the present", async () => {
+  const [server, client] = await start(day(12, 1));
+  const project = await client.project.add({ name: "Notes" });
+  const page = await client.page.create({
+    projectId: project.id,
+    workspaceId: null,
+    parentId: null,
+  });
+  await client.backup.make();
+  const name = newestIn(beside());
+
+  // Someone types without a pause, until Loom takes no more.
+  let accepted = 0;
+  const typing = (async () => {
+    for (;;) {
+      const answer = await Promise.race([
+        typeIn(client, page.id, accepted, "x").catch(() => null),
+        new Promise<null>((resolve) => setTimeout(resolve, 3_000, null)),
+      ]);
+      if (!answer?.accepted) return;
+      accepted += 1;
+    }
+  })();
+  await expect.poll(() => accepted).toBeGreaterThan(0);
+  const { restoredAt } = await (await connect(server)).backup.restore({ name });
+  const atRestoring = accepted;
+  await typing;
+  expect(accepted).toBeGreaterThan(atRestoring);
+  const [again] = await back(server, (now) => now.restoredAt !== restoredAt);
+  expect((await everything(again)).texts[0]!.version).toBe(0);
+
+  const [forth] = await restore(server, again, { name: newestIn(beside()) });
+  // The last one may have been taken in without an answer.
+  expect([accepted, accepted + 1]).toContain((await everything(forth)).texts[0]!.version);
+});
+
+test("Loom comes back from a restore while clients go on connecting", async () => {
+  const [server, client] = await start(day(12, 1));
+  await client.project.add({ name: "Notes" });
+  await client.backup.make();
+  const cookie = await signIn(server);
+  const { restoredAt } = await client.backup.restore({ name: newestIn(beside()) });
+  let trying = true;
+  undo.push(() => void (trying = false));
+  // As every open tab does, once it has lost the connection.
+  const knock = () => {
+    if (!trying) return;
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`, {
+      headers: { cookie, origin: server.origin },
+    });
+    socket.on("error", () => {});
+    setTimeout(knock, 1);
+  };
+  knock();
+  const [, now] = await back(server, (state) => state.restoredAt !== restoredAt);
+  expect(now).toMatchObject({ doing: null, restoreFailure: null });
 });
 
 test("no folder and no branch is touched, and Worktrees the backup doesn't know are listed once", async () => {
@@ -332,6 +395,14 @@ test("who is signed in stays as it is today: no one is let back in, and no one t
   await restore(server, await connect(server, phone), { name });
   await connect(server, phone);
   await expect(connect(server, lost)).rejects.toThrow(/401/);
+
+  // Nor who is signed out while Loom already stops for a restore.
+  const here = await connect(server);
+  const [last] = await snapshot(here.device.list());
+  const { restoredAt } = await here.backup.restore({ name });
+  await here.device.revoke({ id: last!.id });
+  await back(server, (now) => now.restoredAt !== restoredAt);
+  await expect(connect(server, phone)).rejects.toThrow(/401/);
 });
 
 test("a backup that doesn't fit is refused with why, and nothing changes", async () => {

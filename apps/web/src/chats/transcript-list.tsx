@@ -4,7 +4,7 @@
 // follows new text down, but not what they fold open: that stays under the
 // pointer.
 
-import { passageIn, plainText } from "@loom/contract";
+import { passageIn } from "@loom/contract";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { LoaderCircle } from "lucide-react";
 import { use, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
@@ -15,13 +15,13 @@ import { step } from "../shell/trail.ts";
 import { ChatColumn } from "./chat-column.tsx";
 import { chatToFind } from "./chat-find.ts";
 import { FoldsContext, type Folds } from "./folds.ts";
+import { indexedText } from "./message-text.ts";
 import { TranscriptRowView } from "./transcript-rows.tsx";
 import {
   TranscriptStoreContext,
   useChatSession,
   useTranscriptOrder,
   useTranscriptRow,
-  type TranscriptStore,
 } from "./transcript-store.ts";
 
 export interface TranscriptListHandle {
@@ -127,7 +127,11 @@ export function TranscriptList({
   const unmark = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!asked || order.length === 0) return;
-    const rowId = order[passageIn(textsOf(sessionId, order, store), asked)?.text ?? -1];
+    const texts = order.map((id) => {
+      const row = store.row(sessionId, id);
+      return row ? indexedText(row) : "";
+    });
+    const rowId = order[passageIn(texts, asked)?.text ?? -1];
     if (rowId === undefined) {
       passageShown();
       return;
@@ -137,9 +141,10 @@ export function TranscriptList({
     virtualizer.scrollToIndex(order.indexOf(rowId), { align: "center" });
     // Once the rows around it are measured and it has its place.
     return afterFrames(3, () => {
-      const row = scrollRef.current?.querySelector(`[data-row="${CSS.escape(rowId)}"]`);
+      const scroller = scrollRef.current;
+      const row = scroller?.querySelector(`[data-row="${CSS.escape(rowId)}"]`);
       unmark.current?.();
-      unmark.current = row ? markPassage(row, asked) : null;
+      unmark.current = scroller && row ? markPassage(row, asked, scroller) : null;
       passageShown();
     });
     // The virtualizer is the same object for good.
@@ -177,15 +182,6 @@ export function TranscriptList({
       </FoldsContext>
     </div>
   );
-}
-
-/** What each row says, as Search knows it: the person's words and Claude's, nothing of the others. */
-function textsOf(sessionId: string, order: readonly string[], store: TranscriptStore): string[] {
-  return order.map((rowId) => {
-    const row = store.row(sessionId, rowId);
-    if (row?.kind === "user") return row.text;
-    return row?.kind === "text" && !row.thinking ? plainText(row.text) : "";
-  });
 }
 
 /** Runs something some frames from now, unless it is called off. */

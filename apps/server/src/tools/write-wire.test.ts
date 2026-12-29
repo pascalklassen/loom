@@ -411,6 +411,67 @@ test("a turn has one Version of a Page, whoever types in between, and names its 
   ]);
 }, 30_000);
 
+test("what the person typed during a turn stays in a Version, however late the turn takes it away", async () => {
+  const projectId = await project("Hedge");
+  const page = await writtenPage(loom, { projectId }, "Bushes", ["Box", "Yew", "Ivy"]);
+  const chat = await AgentChat.start(loom, projectId);
+  const read = ["read", { page: page.id }] as const;
+  const passages = (...all: [old: string, words: string][]) => {
+    const edit = { page: page.id, passages: all.map(([old, words]) => ({ old, new: words })) };
+    return ["edit", { edits: [edit] }] as const;
+  };
+  const window = await open(page.id);
+  /** The person writes at the end of the first line, while the turn waits. */
+  const typeFirst = async (first: string, words: string, then: string) => {
+    await says(window, then);
+    window.putCaret(1 + first.length);
+    window.type(words);
+    await serverSays(page.id, then.replace(first, first + words));
+  };
+
+  // One call: its first passage is elsewhere, its second has their words in it.
+  const once = await chat.upToAsking(
+    turnOf(
+      read,
+      change(page, "Ivy", "Fern"),
+      "ask",
+      read,
+      passages(["Fern", "Moss"], ["Box tree", "Oak"]),
+    ),
+  );
+  await typeFirst("Box", " tree", "Box\nYew\nFern");
+  await once();
+  expect(await history(page.id)).toEqual([
+    "session | Oak\nYew\nMoss",
+    "session | together | Box tree\nYew\nMoss",
+    "person | Box\nYew\nIvy",
+  ]);
+
+  // A later call, after they typed more: both are in the Version from before it.
+  await chat.upToAsking(
+    turnOf(
+      change(page, "Moss", "Reed"),
+      "ask",
+      change(page, "Reed", "Rush"),
+      "ask",
+      read,
+      change(page, "Oak wood", "Elm"),
+    ),
+  );
+  await typeFirst("Oak", " wood", "Oak\nYew\nReed");
+  const last = await chat.onToAsking();
+  await says(window, "Oak wood\nYew\nRush");
+  window.putCaret(window.state.doc.content.size - 1);
+  window.type("es");
+  await serverSays(page.id, "Oak wood\nYew\nRushes");
+  await last();
+  expect((await history(page.id)).slice(0, 3)).toEqual([
+    "session | Elm\nYew\nRushes",
+    "person | Oak wood\nYew\nRushes",
+    "session | together | Oak wood\nYew\nRush",
+  ]);
+}, 30_000);
+
 test("while a turn goes on, its Session says which Pages it writes on", async () => {
   const projectId = await project("Pond");
   const page = await writtenPage(loom, { projectId }, "Fish", ["Carp"]);

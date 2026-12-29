@@ -4,6 +4,7 @@
 // there. It is worked out anew for each call, since Pages move while a chat runs.
 
 import {
+  directlyIn,
   insideOf,
   pageIdFrom,
   projectIdFrom,
@@ -88,7 +89,7 @@ export class Sight {
     const own =
       projectId === null
         ? null
-        : { projectId, workspaceId: session.workspaceId ?? null, parentId: null };
+        : { ...directlyIn(projectId), workspaceId: session.workspaceId ?? null };
     const word = where?.trim().toLowerCase();
     if (own) {
       if (word === undefined) return own;
@@ -121,14 +122,13 @@ export class Sight {
 
   /** The places that go by a name: a Project's open Workspaces, or without one every Project and all of theirs. */
   #named(projectId: string | null): NamedPlace[] {
-    const directly = { workspaceId: null, parentId: null };
     const projects =
       projectId === null
         ? this.#has.projects().map(({ id, name }): NamedPlace => ({
             id,
             name,
             address: `/projects/${id}`,
-            place: { ...directly, projectId: id },
+            place: directlyIn(id),
           }))
         : [];
     const inReach = new Set(projectId === null ? projects.map(({ id }) => id) : [projectId]);
@@ -139,7 +139,7 @@ export class Sight {
         id: each.id,
         name: each.title,
         address: `/workspaces/${each.id}`,
-        place: { ...directly, projectId: each.projectId, workspaceId: each.id },
+        place: { ...directlyIn(each.projectId), workspaceId: each.id },
       }));
     return [...projects, ...workspaces];
   }

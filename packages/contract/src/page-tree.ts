@@ -9,6 +9,11 @@ export function pageHolder({ projectId, workspaceId, parentId }: PagePlace): str
   return parentId ?? workspaceId ?? projectId;
 }
 
+/** The place directly in a Project: in no Workspace and no other Page. */
+export function directlyIn(projectId: string): PagePlace {
+  return { projectId, workspaceId: null, parentId: null };
+}
+
 /** The place inside a Page. */
 export function insideOf({ id, projectId, workspaceId }: Page): PagePlace {
   return { projectId, workspaceId, parentId: id };
@@ -27,6 +32,23 @@ export function pagesIn(pages: readonly Page[], place: PagePlace): Page[] {
   return pages
     .filter((page) => pageHolder(page) === holder)
     .toSorted((a, b) => a.position - b.position);
+}
+
+/**
+ * Some Pages as the tree has them: each before those inside it, with how deep it is
+ * among them. One whose parent isn't among them is at the top.
+ */
+export function pagesFromTheTop(pages: readonly Page[]): { page: Page; depth: number }[] {
+  const ids = new Set(pages.map(({ id }) => id));
+  const held = pagesByHolder(pages);
+  const withInside = (page: Page, depth: number): { page: Page; depth: number }[] => [
+    { page, depth },
+    ...(held.get(page.id) ?? []).flatMap((inside) => withInside(inside, depth + 1)),
+  ];
+  return pages
+    .filter(({ parentId }) => parentId === null || !ids.has(parentId))
+    .toSorted((a, b) => a.position - b.position)
+    .flatMap((page) => withInside(page, 0));
 }
 
 /** The Pages a Page is in, the outermost first. */

@@ -38,7 +38,7 @@ export const APageDeleted = meta.story({
     await pickInRow(nav, userEvent.click, "Beds", "Delete");
     await waitFor(() => expect(nav.queryByRole("link", { name: "Beds" })).toBeNull());
     await shows(body().findByText("Deleted “Beds”"));
-    await shows(body().findByText("It's in the Trash, with the Page in it."));
+    await shows(body().findByText("It's in the Trash, with the Page inside it."));
     await shows(body().findByRole("button", { name: "Undo" }));
     await expect(body().queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(nav.getByRole("link", { name: "Tools to buy" })).toHaveFocus());

@@ -128,6 +128,24 @@ async function bringAttachments(
 const openStaged = (dataDir: string) =>
   openDatabase({ path: join(dataDir, stagedFile), migrations: loomMigrations() });
 
+/** Who signed in or out while Loom was stopping counts too. Nothing has the database open. */
+export function carryLastSignIns(dataDir: string): void {
+  const present = openDatabase({
+    path: join(dataDir, databaseFile),
+    migrations: loomMigrations(),
+  });
+  try {
+    const staged = openStaged(dataDir);
+    try {
+      staged.write((tx) => carrySignIns(present, tx));
+    } finally {
+      staged.close();
+    }
+  } finally {
+    present.close();
+  }
+}
+
 /** Removes what a restore that didn't happen, or a crash, left behind. */
 export async function removeStaged(dataDir: string): Promise<void> {
   removeDatabaseFiles(join(dataDir, stagedFile));

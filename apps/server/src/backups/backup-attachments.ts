@@ -76,18 +76,24 @@ export async function copyAttachmentsTo(
   }
 }
 
-/** Removes the copies that no backup in `place` names any more. */
+/**
+ * Removes the copies that no backup in `place` names any more. Answers whether that
+ * was all of them: one that is too young stays for now.
+ */
 export async function thinOutAttachments(
   place: string,
   named: ReadonlyMap<string, number>,
   now: number,
-): Promise<void> {
+): Promise<boolean> {
   const folder = join(place, sharedAttachmentsDir);
+  let all = true;
   await removeUnfinished(folder, now - newMs);
   for (const id of await attachmentsIn(folder)) {
     if (named.has(id)) continue;
     const path = attachmentPath(folder, id);
     const info = await stat(path).catch(() => null);
     if (info && now - info.mtimeMs > newMs) await rm(path, { force: true });
+    else if (info) all = false;
   }
+  return all;
 }

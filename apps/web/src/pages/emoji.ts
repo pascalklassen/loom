@@ -1,6 +1,8 @@
 // The emoji a Page's icon is picked from, each with the words it is found by. The
 // first word is its name to a screen reader.
 
+import { fold, holdsEvery, searchWords } from "@loom/contract";
+
 export interface Emoji {
   sign: string;
   words: string;
@@ -35,11 +37,10 @@ export const emoji: readonly Emoji[] = listed
 
 /** The emoji whose words hold everything typed, those a word of which starts with it first. */
 export function emojiNamed(typed: string): readonly Emoji[] {
-  const search = typed.trim().toLowerCase();
+  const search = fold(typed).trim();
   if (search === "") return emoji;
-  const found = emoji.filter(({ words }) =>
-    search.split(/\s+/).every((word) => words.includes(word)),
-  );
+  const searched = searchWords(typed);
+  const found = emoji.filter(({ words }) => holdsEvery(words, searched));
   const starts = ({ words }: Emoji) => ` ${words}`.includes(` ${search}`);
   return [...found.filter(starts), ...found.filter((each) => !starts(each))];
 }

@@ -2,6 +2,7 @@
 // takes the place of its edits when it ends. A click on one folds what changed in it
 // open and closed right there.
 
+import { counted } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useRouter } from "@tanstack/react-router";
 import { FileCode2 } from "lucide-react";
@@ -63,10 +64,10 @@ export function ChangedInTurn({
       {(pages.length > 0 || files.length > 1) && (
         <div className="flex items-center gap-x-3 pl-2 text-xs text-muted-foreground">
           <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 py-1 whitespace-nowrap">
-            {pages.length > 0 && <span>{countOf(pages, "changed Page")}</span>}
+            {pages.length > 0 && <span>{counted(pages.length, "changed Page")}</span>}
             {files.length > 0 && (
               <span className="flex items-center gap-2">
-                {countOf(files, "changed file")}
+                {counted(files.length, "changed file")}
                 <LineCounts edits={files.flatMap((file) => file.edits)} />
               </span>
             )}
@@ -110,9 +111,6 @@ export function ChangedInTurn({
     </div>
   );
 }
-
-const countOf = ({ length }: readonly unknown[], one: string) =>
-  length === 1 ? `1 ${one}` : `${length} ${one}s`;
 
 function ChangedFileRow({
   file,

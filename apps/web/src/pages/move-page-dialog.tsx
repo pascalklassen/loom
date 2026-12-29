@@ -2,11 +2,15 @@
 // there, with everything in it. What dragging it onto a row does.
 
 import {
+  directlyIn,
+  fold,
+  holdsEvery,
   insideOf,
   pageHolder,
   pagesByHolder,
   pagesUnder,
   pageTitle,
+  searchWords,
   type Page,
   type PagePlace,
 } from "@loom/contract";
@@ -120,10 +124,8 @@ function Places({ page, known }: { page: Page; known: Known }) {
  * the place or of what it is in; its own name counts most.
  */
 function fit({ title, within }: PlaceToGo, search: string): number {
-  const typed = search.trim().toLowerCase();
-  const names = [title, ...within].join("\n").toLowerCase();
-  if (!typed.split(/\s+/).every((word) => names.includes(word))) return 0;
-  const own = title.toLowerCase();
+  if (!holdsEvery([title, ...within].join("\n"), searchWords(search))) return 0;
+  const [typed, own] = [fold(search).trim(), fold(title)];
   return own.startsWith(typed) ? 3 : own.includes(typed) ? 2 : 1;
 }
 
@@ -164,7 +166,7 @@ function placesFor(
     .toSorted((a, b) => Number(b.id === page.projectId) - Number(a.id === page.projectId))
     .flatMap(({ id: projectId }) => {
       const key = step.project(projectId);
-      const directly: PagePlace = { projectId, workspaceId: null, parentId: null };
+      const directly = directlyIn(projectId);
       const { live } = orderWorkspaces(
         workspaces.filter((workspace) => workspace.projectId === projectId),
         workspaceOrder?.[projectId],

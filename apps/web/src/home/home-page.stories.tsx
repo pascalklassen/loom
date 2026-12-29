@@ -86,13 +86,20 @@ export const WithEverything = meta.story({
 export const WithTodaysNote = meta.story({
   ...appAt("/"),
   beforeEach: seeded((queryClient) => seedDailyNotes(queryClient, [today, ...earlier])),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     const main = await page(canvas);
     await expect(sections(main)).toEqual(["Waiting for you", "Today", "Recent", "Latest chats"]);
     await expect(main.getByText("Tuesday, 15 December 2026")).toBeVisible();
     const link = main.getByRole("link", { name: "Today's note" });
     await expect(link).toHaveAttribute("href", `/pages/${today.page.id}`);
-    await userEvent.click(link);
+  },
+});
+
+export const OpeningTodaysNote = meta.story({
+  ...WithTodaysNote.input,
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.click(main.getByRole("link", { name: "Today's note" }));
     await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
       "Tuesday, 15 December 2026",
     );

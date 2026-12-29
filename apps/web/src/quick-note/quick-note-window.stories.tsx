@@ -203,7 +203,14 @@ export const ClosedWhileItIsSaved = meta.story({
     await expect(field).toHaveValue("");
     await waitFor(() => expect(field).toHaveFocus());
     await expect(close).toHaveBeenCalledOnce();
-    // The next one closes it as ever.
+  },
+});
+/** The next one closes it as ever. */
+export const AnotherAfterThat = meta.story({
+  play: async (story) => {
+    await ClosedWhileItIsSaved.input.play!(story);
+    const { canvas, userEvent } = story;
+    const field = canvas.getByRole("textbox", { name: "Note" });
     await userEvent.type(field, "Another{Control>}{Enter}{/Control}");
     await waitFor(() => expect(close).toHaveBeenCalledTimes(2));
     await expect(canvas.queryByRole("status")).toBeNull();

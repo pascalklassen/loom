@@ -58,7 +58,10 @@ export class SampleAttachmentServer implements AttachmentServer {
   readonly fetched: string[] = [];
 
   states = async (ids: string[]) =>
-    ids.map((id) => ({ id, state: this.stands.get(id) ?? ("here" as const) }));
+    ids.map((id) => {
+      const state = this.arrived.has(id) ? "here" : (this.stands.get(id) ?? "here");
+      return { id, state };
+    });
 
   begin = async (id: string, size: number): Promise<AttachmentArrival> => {
     if (this.isGone) throw new Error("Failed to fetch");
@@ -86,6 +89,11 @@ export class SampleAttachmentServer implements AttachmentServer {
     if (!imageTypeOf(name) || options?.save) return attachmentUrl(id, name, options);
     return arrived ? URL.createObjectURL(arrived) : samplePhoto;
   };
+}
+
+/** The sample photo as a file of this device. */
+export async function gardenPhoto(name: string): Promise<File> {
+  return new File([await (await fetch(samplePhoto)).blob()], name, { type: "image/svg+xml" });
 }
 
 /** Leaves this device in the middle of sending one: `share` of it has arrived. */

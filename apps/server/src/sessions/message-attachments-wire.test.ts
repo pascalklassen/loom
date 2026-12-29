@@ -292,7 +292,7 @@ test("one message brings a Page in its words, words of a Page, a picture and a f
     // The Page's address stands where its name did, whatever comes before the words.
     expect(said).toContain(`Compare ${pageAddressOf(elsewhere.id)} with these`);
     expect(said).toContain("Two lines at the stern");
-    expect(said).toContain("tides.txt");
+    expect(copiesOf(made).some((path) => path.endsWith("tides.txt"))).toBe(true);
     expect(said).toContain("[1 image]");
     const reads = await (await AgentChat.of(loom, made)).calls("read", { page: elsewhere.id });
     expect(reads.isError).toBe(false);

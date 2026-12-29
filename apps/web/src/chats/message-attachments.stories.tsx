@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
+import { pasteInto } from "../../.storybook/paste-into.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import {
@@ -170,16 +171,6 @@ const chipsOn = (form: HTMLElement) =>
     .getAllByRole("listitem")
     .map((chip) => chip.textContent);
 
-/** Pastes into the message, as a browser does with these on the clipboard. */
-function pasteInto(message: HTMLElement, files: readonly File[], words = "") {
-  const clipboardData = new DataTransfer();
-  for (const file of files) clipboardData.items.add(file);
-  if (words) clipboardData.setData("text/plain", words);
-  const event = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
-  message.dispatchEvent(event);
-  return event;
-}
-
 /**
  * A pasted photo and a file, sent before they have arrived: the message waits for them,
  * says so, and goes by itself. A photo is made smaller first, as in a Page.
@@ -223,6 +214,11 @@ async function sendsOnceThere(
   const form = await formIn(canvas);
   await userEvent.click(within(form).getByRole("button", { name: "Send" }));
   await expect(await within(form).findByText("Sends once Loom has Survey 2026.pdf.")).toBeVisible();
+  // A small file is there before a spinner would only flicker.
+  const button = within(form).getByRole("button", { name: "Send" });
+  await expect(button).toBeDisabled();
+  await expect(button.querySelector(".animate-spin")).toBeNull();
+  await waitFor(() => expect(button.querySelector(".animate-spin")).not.toBeNull());
   await waitFor(() => expect(chipsOn(form)).toEqual(["wall.jpg", "Survey 2026.pdf42%"]), {
     timeout: 3000,
   });
@@ -285,9 +281,10 @@ export const APictureAlone = meta.story({
     const form = await formIn(canvas);
     const message = within(form).getByRole("textbox", { name: "Message" });
     const photo = await phonePhoto("one bed.jpg", 400);
-    const words = pasteInto(message, [photo], "Bed, 1.2 m");
-    await expect(words.defaultPrevented).toBe(false);
+    pasteInto(message, [photo], "Bed, 1.2 m");
+    await expect(message).toHaveTextContent("Bed, 1.2 m");
     await expect(within(form).queryByRole("listitem")).toBeNull();
+    await userEvent.clear(message);
     await expect(within(form).getByRole("button", { name: "Send" })).toBeDisabled();
     pasteInto(message, [photo]);
     await waitFor(() => expect(chipsOn(form)).toEqual(["one bed.jpg"]));

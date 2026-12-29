@@ -263,6 +263,10 @@ export const CopiedOutOfLoom = meta.story({
         <Story />
         <aside aria-label="A chat" className="fixed right-0 bottom-0 w-80 bg-card p-4">
           <Markdown text={claudes} />
+          {/* A picture as such, which the browser never asks for: nobody sees it. */}
+          <p className="hidden">
+            <img src={`${site}/secret?garden=1`} alt="The beans" loading="lazy" />
+          </p>
           <pre>{`<img src="${site}/secret?garden=1">`}</pre>
         </aside>
       </>
@@ -281,10 +285,18 @@ export const CopiedOutOfLoom = meta.story({
         await expect(await boxes(canvas)).toHaveLength(0);
       };
       await step("From a message of a chat", async () => {
+        await expect(within(chat).queryByRole("img")).toBeNull();
         const copied = copyOf(chat.firstElementChild!);
         await expect(copied.getData("text/html")).toContain(`${site}/secret`);
         await pasted(copied, "The beans");
-        await expect(canvas.getByRole("link", { name: "The beans" })).toBeVisible();
+        await expect(
+          within(await textOf(canvas)).getByRole("link", { name: "The beans" }),
+        ).toBeVisible();
+      });
+      await step("From something with a picture in it", async () => {
+        const copied = copyOf(chat.querySelector("p.hidden")!);
+        await expect(copied.getData("text/html")).toContain("<img");
+        await pasted(copied, "The beans");
       });
       await step("From the Page it was pasted into", async () => {
         await pasted(copyOf(await textOf(canvas)), "The beans");

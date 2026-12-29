@@ -307,7 +307,8 @@ message box, in `text-chat` (15 px at 1.6).
   second. A message sent too early says "Sends once Loom has survey.pdf." and then
   goes by itself, unless the person writes on.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
-  icon before it and opens it in Loom.
+  icon before it and opens it in Loom. A picture of another website is a link to it,
+  as in a Page.
 - A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
   Page, then three files and "Show N more". An edit that failed or was cut off
   keeps its line.
@@ -344,10 +345,13 @@ message box, in `text-chat` (15 px at 1.6).
 - `Esc` in a message box closes that list, or else what the box stands in: the chat beside
   a page, a Workspace's open bar. A paste, a pick from the list and a new line are each a
   step of their own to take back.
+- New Workspace has the same box for its first message. There `Enter` starts a line and
+  `Ctrl+Enter` creates.
 - Where a mentioned Page is another Project's, a quiet line under the words says
   "Claude can read and change this Page and everything in it".
 - A sent message shows its Pages in the sentence, and under it in quiet lines
-  what went beside it: a Page, words of it in quotes, images.
+  what went beside it: a Page, words of it in quotes, an image of the repository by
+  its name.
 - What Ask Claude attaches is a chip like any other, and can be removed. It is
   attached once, on opening; the next time, what shows then takes its place.
 - Following a chat down stops when the person scrolls up or folds something

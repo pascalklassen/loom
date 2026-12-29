@@ -2,8 +2,10 @@ import type { Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { pasteInto } from "../../.storybook/paste-into.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { gardenPhoto, sent as attached } from "../attachments/attachment-samples.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { samplePage } from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
@@ -14,7 +16,7 @@ import {
   seedSampleWorkspace,
 } from "../workspaces/workspace-samples.ts";
 import { tell } from "./chat-samples.ts";
-import { useComposerStore } from "./composer-store.ts";
+import { newChatComposerKey, useComposerStore } from "./composer-store.ts";
 
 // "@" in a message box: the Pages and files it offers, a Page mentioned in the
 // sentence, and the message as it was sent.
@@ -284,6 +286,100 @@ export const Sent = meta.story({
 
 /** On a phone. */
 export const SentOnAPhone = Sent.extend({ globals: phone });
+
+/** Writes a message with all it can bring: a Page in its words, words of one, a picture and a file. */
+async function writeWithEverything(
+  canvas: Canvas,
+  userEvent: {
+    type: (on: Element, words: string) => Promise<void>;
+    keyboard: (keys: string) => Promise<unknown>;
+  },
+  key: string,
+) {
+  useComposerStore
+    .getState()
+    .offer(key, [
+      { kind: "words", pageId: beds.id, words: "Beans along the fence, peas behind them." },
+    ]);
+  const words = await field(canvas);
+  await userEvent.type(words, "Compare @beds");
+  await offers(canvas, "🌱Beds for next year");
+  await userEvent.keyboard("{Enter}");
+  pasteInto(words, [await gardenPhoto("beds.svg"), new File(["kale,12"], "seeds.csv")]);
+  const chips = await canvas.findByRole("list", { name: "Context" });
+  await waitFor(() => expect(within(chips).getAllByRole("listitem")).toHaveLength(3));
+  await userEvent.keyboard("with these");
+  await expect(words).toHaveTextContent("Compare 🌱Beds for next year with these");
+}
+const everything = {
+  text: "Compare Beds for next year with these",
+  attachments: [
+    { id: expect.any(String), name: "beds.svg" },
+    { id: expect.any(String), name: "seeds.csv" },
+  ],
+  mentions: [{ pageId: beds.id, at: { from: 8, to: 26 } }],
+  passages: [{ pageId: beds.id, words: "Beans along the fence, peas behind them." }],
+};
+
+/** A message takes a Page in its words, words of one, a picture and a file at once. */
+export const WithEverything = meta.story({
+  ...inAChat,
+  play: ({ canvas, userEvent }) => writeWithEverything(canvas, userEvent, idle.id),
+});
+
+/** On a phone. */
+export const WithEverythingOnAPhone = WithEverything.extend({ globals: phone });
+
+export const SendingEverything = WithEverything.extend({
+  play: async ({ canvas, userEvent }) => {
+    await writeWithEverything(canvas, userEvent, idle.id);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).toMatchObject({ sessionId: idle.id, ...everything });
+    await expect(await field(canvas)).toHaveTextContent(/^$/);
+    await expect(canvas.queryByRole("list", { name: "Context" })).toBeNull();
+  },
+});
+
+/** The same as a Chat's first message. */
+export const StartingWithEverything = meta.story({
+  ...appAt("/projects/loom/chats/new"),
+  play: async ({ canvas, userEvent }) => {
+    await writeWithEverything(canvas, userEvent, newChatComposerKey("loom"));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).toMatchObject({ projectId: "loom", ...everything });
+  },
+});
+
+/** Sent: the picture and the file stand over the words, what went along of Pages under them. */
+export const SentWithEverything = meta.story({
+  ...inAChat,
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    tell(idle, {
+      type: "user-message",
+      text: "Compare Beds for next year with these.",
+      attachments: [
+        attached(51, "beds.jpg", { width: 1600, height: 1200 }),
+        attached(52, "seeds.csv", { size: 4_100 }),
+      ],
+      mentions: [{ pageId: beds.id, title: beds.title, at: { from: 8, to: 26 } }],
+      passages: [
+        { pageId: beds.id, title: beds.title, words: "Beans along the fence, peas behind them." },
+      ],
+    });
+    const all = within(transcript);
+    await expect(await all.findByRole("link", { name: /Beds for next year/ })).toBeVisible();
+    await expect(all.getByRole("link", { name: /^seeds\.csv/ })).toBeVisible();
+    await expect(all.getByText("“Beans along the fence, peas behind them.”")).toBeVisible();
+    const shown = all.getByRole<HTMLImageElement>("img", { name: "beds.jpg" });
+    await waitFor(() => expect(shown.naturalWidth).toBeGreaterThan(0));
+  },
+});
+
+/** On a phone. */
+export const SentWithEverythingOnAPhone = SentWithEverything.extend({ globals: phone });
 
 /** On Home the picked Project's Pages come first, and its files are offered. */
 export const OnHome = meta.story({

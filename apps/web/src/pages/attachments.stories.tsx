@@ -12,6 +12,7 @@ import {
 import preview from "../../.storybook/preview.tsx";
 import {
   file,
+  gardenPhoto,
   halfSent,
   phonePhoto,
   photoCorners,
@@ -978,6 +979,38 @@ export const SentOnceThereIsAConnection = meta.story({
   },
 });
 
+/** Only two are sent at a time. Those that wait their turn behind them say the same. */
+export const SeveralNotSent = meta.story({
+  ...pageWith(bare, (server) => {
+    server.isGone = true;
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = attachmentsOf(loaded);
+    useConnection.setState({ open: false });
+    const names = ["seeds.csv", "beds.csv", "water.csv"];
+    await pickFor(
+      "file",
+      names.map((name) => small(name, name)),
+      canvas,
+      userEvent,
+    );
+    await waitFor(() => expect(canvas.getAllByText("Not sent yet")).toHaveLength(3));
+    await expect(server.arrived.size).toBe(0);
+  },
+});
+
+/** All of them go once Loom is back. */
+export const SeveralSentAfterAll = SeveralNotSent.extend({
+  play: async ({ canvas, loaded, userEvent }) => {
+    await SeveralNotSent.input.play!({ canvas, loaded, userEvent } as never);
+    const server = attachmentsOf(loaded);
+    server.isGone = false;
+    useConnection.setState({ open: true });
+    await waitFor(() => expect(server.arrived.size).toBe(3));
+    await waitFor(() => expect(canvas.queryByText("Not sent yet")).toBeNull());
+  },
+});
+
 /** The names of what this device keeps of a story's files. */
 const keptNames = async (...names: string[]) =>
   (await keptFiles()).map(({ name }) => name).filter((name) => names.includes(name));
@@ -1000,67 +1033,70 @@ export const KeptUntilItIsSent = meta.story({
   },
 });
 
-/**
- * What a window that is gone had left here, whose server is still out of reach. Each
- * story has its own two, from `number` on, as the one before may still be sending.
- */
-const leftHere = (number: number) => ({
+/** What a window that is gone had left here, whose server is still out of reach. */
+const leftHere = {
   ...pageWith(
     docOf(
       line("From the garden, before Loom was closed:"),
-      picture(number, "gate.jpg", { shown: "medium" }),
-      file(number + 1, "seeds.csv", 1000),
+      picture(21, "gate.jpg", { shown: "small" }),
+      file(22, "seeds.csv", 1000),
     ),
     (server) => {
       server.isGone = true;
       useConnection.setState({ open: false });
-      for (const each of [number, number + 1]) server.stands.set(sampleId(each), "unsent");
+      for (const each of [21, 22]) server.stands.set(sampleId(each), "unsent");
     },
   ),
   loaders: [
     async () => {
-      const gate = await phonePhoto("gate.jpg", 800);
-      await keepFile({ id: sampleId(number), name: "gate.jpg", file: gate });
-      await keepFile({ id: sampleId(number + 1), name: "seeds.csv", file: small("seeds.csv") });
+      await keepFile({
+        id: sampleId(21),
+        name: "gate.jpg",
+        file: await gardenPhoto("gate.jpg"),
+      });
+      await keepFile({ id: sampleId(22), name: "seeds.csv", file: small("seeds.csv") });
       return {};
     },
   ],
-});
+};
 
 /** After a reload it is there again from this device, marked, until it is sent. */
 export const NotSentAfterAReload = meta.story({
-  ...leftHere(21),
+  ...leftHere,
   play: async ({ canvas, loaded }) => {
     const stop = sendKeptFiles(attachmentsOf(loaded));
     await waitFor(() => expect(canvas.getAllByText("Not sent yet")).toHaveLength(2));
     await pictures(canvas, 1);
+    // Both marks are seen without scrolling.
+    for (const mark of canvas.getAllByText("Not sent yet")) {
+      await expect(mark.getBoundingClientRect().bottom).toBeLessThan(window.innerHeight);
+    }
     stop();
   },
 });
 
 /** On a phone. */
-export const NotSentAfterAReloadOnAPhone = meta.story({
-  ...NotSentAfterAReload.input,
-  ...leftHere(23),
-  globals: phone,
-});
+export const NotSentAfterAReloadOnAPhone = NotSentAfterAReload.extend({ globals: phone });
 
 /** It goes on by itself then, once: another window that is sending one is waited for. */
 export const SentAfterAReload = meta.story({
-  ...leftHere(25),
-  play: async ({ loaded }) => {
+  ...leftHere,
+  play: async ({ canvas, loaded }) => {
     const server = attachmentsOf(loaded);
     server.isGone = false;
     useConnection.setState({ open: true });
     const { promise: other, resolve: otherIsDone } = Promise.withResolvers<void>();
-    void navigator.locks.request(`loom.attachment.${sampleId(25)}`, () => other);
+    void navigator.locks.request(`loom.attachment.${sampleId(21)}`, () => other);
     const stop = sendKeptFiles(server);
-    await waitFor(() => expect([...server.arrived.keys()]).toEqual([sampleId(26)]));
+    await waitFor(() => expect([...server.arrived.keys()]).toEqual([sampleId(22)]));
     // The other window has sent it by now, so there is nothing more to send.
+    server.stands.set(sampleId(21), "here");
     server.begin = async () => ({ have: 0, here: true });
     otherIsDone();
     await waitFor(async () => expect(await keptNames("gate.jpg", "seeds.csv")).toEqual([]));
     await expect(server.arrived.size).toBe(1);
+    await waitFor(() => expect(canvas.queryByText("Not sent yet")).toBeNull());
+    await pictures(canvas, 1);
     stop();
   },
 });
@@ -1089,7 +1125,8 @@ export const NoRoomToKeepAFile = meta.story({
 
 /** Once it is sent there is nothing more to say. */
 export const NoRoomUntilAFileIsSent = NoRoomToKeepAFile.extend({
-  play: async ({ canvas, loaded }) => {
+  play: async ({ canvas, loaded, userEvent }) => {
+    await NoRoomToKeepAFile.input.play!({ canvas, loaded, userEvent } as never);
     attachmentsOf(loaded).isGone = false;
     useConnection.setState({ open: true });
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());

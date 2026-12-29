@@ -39,6 +39,9 @@ const typeOfKind = {
   pages: "pages",
 } as const satisfies Record<Formula["kind"], PropertyType>;
 
+/** The type that what a line gives is a value of. */
+export const typeGiven = ({ kind }: Formula): PropertyType => typeOfKind[kind];
+
 /** A Database's Properties, for the Formulas that name them. */
 export interface NamedDatabase extends Pick<DatabaseSetup, "properties"> {
   id: string;
@@ -80,7 +83,7 @@ export function withGives<Setup extends Pick<DatabaseSetup, "properties">>(
     properties: setup.properties.map((property): Property & Gives => {
       if (!isFormula(property)) return property;
       const { formula } = formulas.of(property.id);
-      return { ...property, gives: formula && typeOfKind[formula.kind] };
+      return { ...property, gives: formula && typeGiven(formula) };
     }),
   };
 }
@@ -105,6 +108,8 @@ export interface ToWorkOut<Setup> {
 
 /** Why a Formula has no value for a row. */
 export interface Failure {
+  /** Whoever looks doesn't see a Page it is worked out from. */
+  hidden?: true;
   /** Excel's code, or that it reads what may not be seen here. */
   error: string;
   /** In a sentence. */
@@ -128,6 +133,7 @@ export interface WorkedOut<Setup = Pick<DatabaseSetup, "properties">> {
 /** Thrown through a Formula that comes to a Page which may not be seen. */
 class NotSeen extends Error {}
 const notSeen: Failure = {
+  hidden: true,
   error: "reads another Project",
   why: "It is worked out from Pages this chat doesn't see.",
 };

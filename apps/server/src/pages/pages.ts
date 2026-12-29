@@ -430,6 +430,12 @@ export class Pages {
 
   #misfit(property: Property, value: StoredValue | null): PageError {
     if (hasOptions(property.type)) return noSuchOption();
+    if (property.type === "formula") {
+      return new PageError(
+        "invalid",
+        "Loom works out what a Formula gives. Change its line instead.",
+      );
+    }
     if (property.type === "pages" && Array.isArray(value)) {
       return new PageError("invalid", "This Property links to one Page at most.");
     }

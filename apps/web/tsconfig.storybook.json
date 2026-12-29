@@ -39,6 +39,7 @@
     { "path": "./tsconfig.json" },
     { "path": "../../packages/contract" },
     { "path": "../../packages/databases" },
+    { "path": "../../packages/formula" },
     { "path": "../../packages/pages" },
     { "path": "../../packages/ui" }
   ]

@@ -9,6 +9,7 @@ import {
   type Option,
   type Property,
   type PropertyKind,
+  type PropertyType,
   type RowValues,
   type SetupEdit,
   type StoredValue,
@@ -17,6 +18,7 @@ import {
   type ViewSettings,
 } from "@loom/contract";
 import {
+  formulasAmong,
   freeName,
   freeOptionName,
   freeViewName,
@@ -28,11 +30,14 @@ import {
   listIn,
   nameTrouble,
   optionTrouble,
+  staysAsItIs,
   typeTrouble,
   viewNameTrouble,
   viewTrouble,
   valueInWords,
   valueToEdit,
+  withGives,
+  type NamedDatabase,
 } from "@loom/databases";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
@@ -116,6 +121,20 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
     }));
   return { properties, views };
 }
+
+/** These Properties as those of a Database, for the Formulas that name them. */
+export const namedDatabase = (
+  db: Reader,
+  id: string,
+  { properties }: Pick<DatabaseSetup, "properties">,
+): NamedDatabase => {
+  const page = db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", id);
+  return { id, name: page ? pageTitle(page) : "", properties };
+};
+
+/** A setup with what each of its Formulas gives, for whoever asks what a View can ask. */
+export const givesIn = (db: Reader, id: string, setup: DatabaseSetup): DatabaseSetup =>
+  withGives(setup, formulasAmong([namedDatabase(db, id, setup)]));
 
 /** A Property, and the Database it is one of; also one that was taken back. */
 export function propertyOf(
@@ -358,7 +377,10 @@ function changeProperty(
     const { deleted } = change.to;
     if (!deleted) refuseSecondStatus(change.to.type);
     const name = deleted ? change.to.name : freeName(change.to.name, properties);
-    const to = { ...change.to, name };
+    // One that was taken back comes as it was, though what it reads may be gone since.
+    const isBack = tx.get("SELECT 1 FROM properties WHERE id = ?", change.id) !== undefined;
+    const kept = isBack ? {} : lineToKeep(tx, databaseId, setup, change.to);
+    const to = { ...change.to, name, ...kept };
     putProperty(tx, databaseId, to);
     if (change.copies) copyValues(tx, change.copies, change.id);
     if (deleted) putInTrash(tx, entry, deletion);
@@ -386,9 +408,8 @@ function changeProperty(
     }
     case "type": {
       if (kindTrouble(before, change.to.type, properties) !== null) {
-        throw change.to.type === "status"
-          ? new PageError("conflict", oneStatus)
-          : new PageError("invalid", staysPages);
+        const stays = staysAsItWas(before.type, change.to.type);
+        throw stays ? new PageError("invalid", stays) : new PageError("conflict", oneStatus);
       }
       const { type, ...rest } = change.to;
       tx.run(
@@ -408,6 +429,11 @@ function changeProperty(
       writeSetup(tx, { ...before, decimals: change.to ?? undefined });
       return { ...change, before: before.decimals ?? null };
   }
+  if (change.field === "formula") {
+    const kept = lineToKeep(tx, databaseId, setup, { ...before, formula: change.to });
+    writeSetup(tx, { ...before, ...kept });
+    return { ...change, to: kept.formula ?? change.to, before: before.formula ?? "" };
+  }
   if (before.type !== "pages") {
     throw new PageError("invalid", "Only a Property for Pages can be limited.");
   }
@@ -422,11 +448,41 @@ function changeProperty(
   return { ...change, before: before.single ?? false };
 }
 
-export const staysPages = "Pages can't become another type, nor the other way round.";
+/** Why a Property can't get another type, whatever else its Database has; undefined when it may. */
+export function staysAsItWas(from: PropertyType, to: PropertyType): string | undefined {
+  const stays = [from, to].find(staysAsItIs);
+  return stays && `${typeWords[stays]} can't become another type, nor the other way round.`;
+}
+const typeWords: Partial<Record<PropertyType, string>> = { pages: "Pages", formula: "A Formula" };
 
-/** Only a number has a look. */
+/** Only a number has a look; a Formula keeps its own while it gives something else. */
 function refuseLook({ type }: Property): void {
-  if (type !== "number") throw new PageError("invalid", "Only a Number has a look and decimals.");
+  if (type !== "number" && type !== "formula") {
+    throw new PageError("invalid", "Only a Number has a look and decimals.");
+  }
+}
+
+/**
+ * A Formula's line as it is kept, which has to work with the Properties there are, whoever
+ * gives it. Throws what is wrong with it, or with a line for a Property of another type.
+ */
+function lineToKeep(
+  tx: Reader,
+  databaseId: string,
+  setup: Pick<DatabaseSetup, "properties">,
+  { id, type, formula }: Pick<Property, "id" | "type" | "formula">,
+): Pick<Property, "formula"> {
+  if (type !== "formula") {
+    if (formula === undefined) return {};
+    throw new PageError("invalid", "Only a Formula has a line.");
+  }
+  const formulas = formulasAmong([namedDatabase(tx, databaseId, setup)]);
+  const place = { database: databaseId, property: id };
+  const opened = formulas.open(formula ?? "", place);
+  // Read again as it was written, which is where it can be too long.
+  const { problem } = opened.problem ? opened : formulas.read(opened.line, place);
+  if (problem) throw new PageError("conflict", problem.message);
+  return { formula: opened.formula!.stored };
 }
 
 /** Has a Property hold what another one does, in every Page. */
@@ -497,7 +553,7 @@ function changeView(
       ? change.to.trim()
         ? viewNameTrouble(change.to, setup, change.id)
         : "It needs a name."
-      : viewTrouble(setup, view, { [change.field]: change.to });
+      : viewTrouble(givesIn(tx, databaseId, setup), view, { [change.field]: change.to });
   if (trouble !== null) throw new PageError("conflict", trouble);
   putView(tx, databaseId, { ...view, [change.field]: change.to });
   return { ...change, before: view[change.field] } as SetupEdit;
@@ -589,7 +645,9 @@ function changeOption(
 /** Makes a Page a Database that is set up like this. */
 export function putSetup(tx: WriteTransaction, pageId: string, setup: DatabaseSetup): void {
   tx.run("INSERT INTO databases (page_id, setup) VALUES (?, '{}')", pageId);
-  for (const property of setup.properties) putProperty(tx, pageId, property);
+  for (const property of setup.properties) {
+    putProperty(tx, pageId, { ...property, ...lineToKeep(tx, pageId, setup, property) });
+  }
   for (const view of setup.views) putView(tx, pageId, view);
 }
 

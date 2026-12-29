@@ -32,6 +32,7 @@ import type { TogetherPages } from "../pages/pages.ts";
 import { giveKind } from "./change-type.ts";
 import { changeSettings, changeViewOf, removePropertyOf, removeViewOf } from "./databases.ts";
 import {
+  givesIn,
   linkTrouble,
   noSuchProperty,
   oneStatus,
@@ -119,7 +120,7 @@ export function restoreSetup(
         pages.setUp(databaseId, { type: "setup", of: "property", id, field: "name", to }),
     },
   );
-  return { asks, left: [...left, ...restoreViews(pages, databaseId, then.views)] };
+  return { asks, left: [...left, ...restoreViews(db, pages, databaseId, then.views)] };
 }
 
 /** Has a Property there again that is in the Trash, or was taken back. */
@@ -146,6 +147,16 @@ function kindSteps(
     return [{ linksTo }, { single }].map((to) => ({
       bring: () => changeSettings(pages, databaseId, id, to),
       left: limit,
+    }));
+  }
+  if (then.type === "formula") {
+    const { look = null, decimals = null, formula } = then;
+    return [
+      { to: { formula }, left: { what: "formula", property: name } },
+      { to: { look, decimals }, left: { what: "look", property: name } },
+    ].map(({ to, left }) => ({
+      bring: () => changeSettings(pages, databaseId, id, to),
+      left: left as LeftAlone,
     }));
   }
   const giveBack = () => {
@@ -204,6 +215,7 @@ function bringNames(
 
 /** The Views as they were: one that is gone comes back, one that came since goes. */
 function restoreViews(
+  db: Reader,
   pages: TogetherPages,
   databaseId: string,
   then: readonly View[],
@@ -222,7 +234,7 @@ function restoreViews(
   });
   return leftAfter(
     then.map((view) => ({
-      bring: () => bringSettings(pages, databaseId, view),
+      bring: () => bringSettings(db, pages, databaseId, view),
       left: { what: "view", view: view.name },
     })),
   );
@@ -230,11 +242,12 @@ function restoreViews(
 
 /** What a View asks for and shows, but for what names a Property or a value that is gone. */
 function bringSettings(
+  db: Reader,
   pages: TogetherPages,
   databaseId: string,
   { id, name, position, ...then }: View,
 ): void {
-  const setup = pages.setup(databaseId);
+  const setup = givesIn(db, databaseId, pages.setup(databaseId));
   const now = byId(setup.views, id)!;
   const isThere = (propertyId: string) => byId(setup.properties, propertyId) !== undefined;
   changeViewOf(pages, databaseId, id, {

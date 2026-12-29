@@ -21,6 +21,7 @@ export {
   formulasAmong,
   formulasPutRight,
   lineOf,
+  typeGiven,
   withGives,
   workedOut,
   type Failure,

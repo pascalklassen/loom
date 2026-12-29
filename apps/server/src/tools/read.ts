@@ -9,7 +9,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { propertiesOf } from "@loom/databases";
+import { propertiesOf, type WorkedOut } from "@loom/databases";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -51,6 +51,8 @@ export function readTool(
       }
       const page = sight.page(address);
       const seen = sight.pages();
+      const seeing = new Set(seen.map(({ id }) => id));
+      const sees = (id: string) => seeing.has(id);
       const setup = databases.setup(page.id);
       const around = setupAround(databases, page);
       const doc = textOf(pages, page.id);
@@ -64,10 +66,10 @@ export function readTool(
       const linkOf = linksSeen(sight);
       const rows = setup ? rowsIn(seen, page) : [];
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
-      const { parts, shown } = setup
-        ? tableInParts(setup, rows, {
-            about: `${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}`,
-            valuesOf: (row) => held.get(row.id) ?? {},
+      const worked = setup && databases.workedOut(page.id, { sees, held });
+      const { parts, shown } = worked
+        ? tableInParts(worked, rows, {
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}`,
             linkOf,
           })
         : { parts: inParts(pageMarkdown(doc, nameOf)), shown: [] };
@@ -106,7 +108,7 @@ export function readTool(
       const title = [
         `# ${titleIn(page)}\nIn ${places().of(page, seen)}`,
         ...(around && propertiesOf(around).length > 0
-          ? [valuesAsList(around, values, linkOf)]
+          ? [valuesAsList(databases.workedOut(page.parentId!, { sees })!, page.id, linkOf)]
           : []),
       ].join("\n\n");
       const more =
@@ -132,21 +134,19 @@ function textOf(pages: Pages, id: string): Node {
 
 /** A Database's rows in parts, each a table by itself, and which rows each part has. */
 function tableInParts(
-  setup: DatabaseSetup,
+  worked: WorkedOut<DatabaseSetup>,
   rows: readonly Page[],
   {
     about,
-    valuesOf,
     linkOf,
   }: {
     /** What comes before the first part. */
     about: string;
-    valuesOf: (row: Page) => RowValues;
     linkOf: LinkOf;
   },
 ): { parts: string[]; shown: Page[][] } {
   if (rows.length === 0) return { parts: [`${about}\n\n(It has no rows yet.)`], shown: [[]] };
-  const { head, lines } = rowsAsTable(setup, rows, valuesOf, linkOf);
+  const { head, lines } = rowsAsTable(worked, rows, linkOf);
   const parts: { text: string; rows: Page[] }[] = [];
   for (const [index, line] of lines.entries()) {
     let part = parts.at(-1);

@@ -41,6 +41,9 @@ import {
   typeNames,
   viewPlaced,
   viewPositionAtEnd,
+  workedOut,
+  type NamedDatabase,
+  type WorkedOut,
 } from "@loom/databases";
 import type { z } from "zod";
 import type { Database } from "../db/database.ts";
@@ -55,13 +58,15 @@ import {
 } from "../pages/pages.ts";
 import { asType, giveKind, type KindGiven, type KindToGive } from "./change-type.ts";
 import {
+  givesIn,
+  namedDatabase,
   noSuchOption,
   noSuchProperty,
   noSuchView,
   oneStatus,
   pagesWithValue,
   setupOf,
-  staysPages,
+  staysAsItWas,
   valueOf,
   valuesOf,
   valuesOfRows,
@@ -160,7 +165,7 @@ export class Databases {
 
   /** Adds a Property after the others, and at the end of a View when one is named. */
   addProperty(
-    { databaseId, name = "", type, view }: Asked<"addProperty">,
+    { databaseId, name = "", type, formula, view }: Asked<"addProperty">,
     by: ChangedBy,
   ): Did & { property: Property } {
     return this.#pages.together(by, (pages) => {
@@ -170,6 +175,7 @@ export class Databases {
       const property = addTo(pages, databaseId, {
         name: name.trim() || freeName(typeNames[type], setup.properties),
         type,
+        ...(formula === undefined ? {} : { formula }),
       });
       if (view !== undefined) showIn(pages, databaseId, view, property);
       return { changes: pages.changes(), property };
@@ -210,8 +216,7 @@ export class Databases {
     const property = propertyIn(pages, asked.databaseId, asked.propertyId);
     if (property.type === type) return { asks: null, kept: null };
     if (kindTrouble(property, type, pages.setup(asked.databaseId).properties) !== null) {
-      const isAboutPages = [property.type, type].includes("pages");
-      throw new PageError("conflict", isAboutPages ? staysPages : oneStatus);
+      throw new PageError("conflict", staysAsItWas(property.type, type) ?? oneStatus);
     }
     return giveKind(this.#db, pages, { ...asked, to: asType(type), today: this.#today() });
   }
@@ -321,6 +326,36 @@ export class Databases {
     return setupOf(this.#db, databaseId);
   }
 
+  /** The Properties of a setup as those of this Database, for the Formulas that name them. */
+  named(databaseId: string, setup: DatabaseSetup): NamedDatabase {
+    return namedDatabase(this.#db, databaseId, setup);
+  }
+
+  /** A setup with what each of its Formulas gives, as a View goes by it. */
+  gives(databaseId: string, setup: DatabaseSetup): DatabaseSetup {
+    return givesIn(this.#db, databaseId, setup);
+  }
+
+  /**
+   * A Database with its Formulas worked out, as whoever sees these Pages may know them.
+   * `held` is what its rows hold, when that is at hand (`valuesOfRows`).
+   */
+  workedOut(
+    databaseId: string,
+    { sees, held }: { sees: (pageId: string) => boolean; held?: ReadonlyMap<string, RowValues> },
+  ): WorkedOut<DatabaseSetup> | null {
+    const setup = setupOf(this.#db, databaseId);
+    if (!setup) return null;
+    return workedOut({
+      ...namedDatabase(this.#db, databaseId, setup),
+      setup,
+      valuesOf: held ? (rowId) => held.get(rowId) ?? {} : (rowId) => valuesOf(this.#db, rowId),
+      pages: () => this.#pages.list(),
+      today: this.#today(),
+      sees,
+    });
+  }
+
   /** What one row holds, by Property. */
   values(pageId: string): RowValues {
     return valuesOf(this.#db, pageId);
@@ -357,7 +392,8 @@ export function changeSettings(
     single,
     look,
     decimals,
-  }: Pick<Asked<"changeProperty">, "linksTo" | "single" | "look" | "decimals">,
+    formula,
+  }: Pick<Asked<"changeProperty">, "linksTo" | "single" | "look" | "decimals" | "formula">,
 ): void {
   const was = propertyIn(pages, databaseId, id);
   const setting = { type: "setup", of: "property", id } as const;
@@ -372,6 +408,10 @@ export function changeSettings(
   }
   if (decimals !== undefined && decimals !== (was.decimals ?? null)) {
     pages.setUp(databaseId, { ...setting, field: "decimals", to: decimals });
+  }
+  if (formula !== undefined && formula !== was.formula) {
+    if (was.type !== "formula") throw new PageError("invalid", "Only a Formula has a line.");
+    pages.setUp(databaseId, { ...setting, field: "formula", to: formula });
   }
 }
 

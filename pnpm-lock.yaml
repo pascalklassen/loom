@@ -271,6 +271,9 @@ importers:
       '@loom/databases':
         specifier: workspace:*
         version: link:../../packages/databases
+      '@loom/formula':
+        specifier: workspace:*
+        version: link:../../packages/formula
       '@loom/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -317,6 +320,9 @@ importers:
       '@loom/databases':
         specifier: workspace:*
         version: link:../../packages/databases
+      '@loom/formula':
+        specifier: workspace:*
+        version: link:../../packages/formula
       '@loom/pages':
         specifier: workspace:*
         version: link:../../packages/pages

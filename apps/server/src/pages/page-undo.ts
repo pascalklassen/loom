@@ -325,6 +325,7 @@ const leftOfProperty = {
   decimals: "look",
   linksTo: "limit",
   single: "limit",
+  formula: "formula",
 } as const;
 
 function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {

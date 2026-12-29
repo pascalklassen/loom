@@ -324,7 +324,7 @@ export function propertiesForAgent(
     }
     if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
     if (linksTo !== undefined) {
-      const home = seen.find(({ id }) => id === linksTo);
+      const home = seen.find((page) => page.id === linksTo);
       about.push(`only from ${home ? linkTo(home) : "a Database this chat doesn't see"}`);
     }
     if (single) about.push("one at most");

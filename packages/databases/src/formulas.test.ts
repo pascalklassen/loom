@@ -181,6 +181,8 @@ describe("in a View", () => {
   ];
   const { setup, valuesOf } = look(properties);
   const of = (id: string) => setup.properties.find((each) => each.id === id)!;
+  const inWords = (id: string, value: number | string | boolean) =>
+    valueInWords(of(id), value, { today });
   const show = (view: Partial<View>) =>
     rowsOf(
       Object.keys(rows).map((id) => ({ id })),
@@ -235,8 +237,6 @@ describe("in a View", () => {
   });
 
   test("It is shown as its kind is, with its look", () => {
-    const inWords = (id: string, value: number | string | boolean) =>
-      valueInWords(of(id), value, { today });
     expect(inWords("total", 12)).toBe("€12.00");
     expect(inWords("rate", 0.5)).toBe("50%");
     expect(inWords("next", "2026-12-29")).toBe("Tomorrow");

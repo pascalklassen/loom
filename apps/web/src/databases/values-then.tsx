@@ -7,6 +7,9 @@ import { useLinkNames } from "../pages/linked-pages.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 import { TypeSign } from "./property-types.tsx";
 
+/** What a Formula gave is kept nowhere. */
+const isKept = ({ type }: Property) => type !== "formula";
+
 /** Nothing for a Page that was no row. */
 export function ValuesThen({
   version: { content, before, properties = [], propertiesBefore = [] },
@@ -19,10 +22,8 @@ export function ValuesThen({
   const heldBefore = before ? (before.values ?? {}) : held;
   const inWords = (property: Property | undefined, value: StoredValue | null) =>
     property ? valueInWords(property, value, { titleOf: nameOf, whole: true }) : "";
-  // What a Formula gave is kept nowhere.
-  const kept = ({ type }: Property) => type !== "formula";
   const lines = [
-    ...properties.filter(kept),
+    ...properties.filter(isKept),
     // It went, or the row did, and what it held there with it.
     ...propertiesBefore.filter(
       ({ id }) => id in heldBefore && !properties.some((each) => each.id === id),

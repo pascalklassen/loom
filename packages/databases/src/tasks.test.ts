@@ -65,13 +65,14 @@ test.each<[Day | null, string]>([
   expect(taskGroupOf(due, "2026-12-28")).toBe(group);
 });
 
+const task = (
+  name: string,
+  due: Day | null,
+  part: "todo" | "doing",
+  ...place: [number, number]
+) => ({ name, due, part, place });
+
 test("they stand by date, then in progress before to do, then in the person's order", () => {
-  const task = (
-    name: string,
-    due: Day | null,
-    part: "todo" | "doing",
-    ...place: [number, number]
-  ) => ({ name, due, part, place });
   const tasks = [
     task("no day, to do", null, "todo", 0, 1),
     task("no day, begun", null, "doing", 1, 9),
@@ -95,18 +96,18 @@ test("they stand by date, then in progress before to do, then in the person's or
 test("a list follows what is told of it", () => {
   const [one, two, three] = [newId(), newId(), newId()];
   const databaseId = newId();
-  const task = (page: string, due: Day | null = null): ListedTask => ({
+  const listed = (page: string, due: Day | null = null): ListedTask => ({
     page,
     databaseId,
     status: databaseId,
     due,
   });
-  const list: OpenTasks = { statuses: [], tasks: [task(one), task(two)] };
+  const list: OpenTasks = { statuses: [], tasks: [listed(one), listed(two)] };
   const next = withTasksChanged(list, {
-    tasks: [task(two, "2026-12-28"), task(three)],
+    tasks: [listed(two, "2026-12-28"), listed(three)],
     gone: [one],
   });
-  expect(next).toEqual({ statuses: [], tasks: [task(two, "2026-12-28"), task(three)] });
+  expect(next).toEqual({ statuses: [], tasks: [listed(two, "2026-12-28"), listed(three)] });
   const statuses = [{ databaseId, status: newProperty({ name: "S", type: "status" }, 0, newId) }];
   expect(withTasksChanged(next, { statuses, tasks: [], gone: [] })).toEqual({
     statuses,

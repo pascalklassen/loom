@@ -292,7 +292,7 @@ function optionsInWords(property: Property): string {
 export function propertiesForAgent(setup: DatabaseSetup, seen: readonly Page[]): string {
   const dueDate = dueDateOf(setup)?.id;
   const each = propertiesOf(setup).map((property) => {
-    const { id, name, type, linksTo, single } = property;
+    const { name, type, linksTo, single } = property;
     const about: string[] = [typeNames[type]];
     if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
     if (linksTo !== undefined) {
@@ -300,7 +300,7 @@ export function propertiesForAgent(setup: DatabaseSetup, seen: readonly Page[]):
       about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
     }
     if (single) about.push("one at most");
-    if (id === dueDate) about.push("the due date");
+    if (property.id === dueDate) about.push("the due date");
     return `${name} (${about.join("; ")})`;
   });
   return `Properties: ${each.join(", ") || "none yet"}`;

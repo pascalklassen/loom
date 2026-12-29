@@ -24,6 +24,7 @@ import { Clipboard } from "./clipboard.ts";
 import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
+import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
 import { LinkEditing } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
@@ -136,6 +137,7 @@ export function editorExtensions(
     PhonePanel,
     Clipboard.configure({ around }),
     addingFiles(attachments),
+    fetchingPictures(attachments),
     CodeEditing,
     TableEditing,
     StillUnderPointer,

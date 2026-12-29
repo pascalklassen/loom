@@ -487,9 +487,20 @@ function fileResult(step: Extract<FakeStep, { kind: "tool" }>): Frame | undefine
   return { filePath, oldString: before, newString: after, structuredPatch: [patch] };
 }
 
+/** What an MCP server answers with, a part each. */
+type HostContent =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
+/** As the CLI hands such a part on: a picture as the Messages API takes one. */
+const forTheModel = (part: HostContent): Frame =>
+  part.type === "text"
+    ? part
+    : { type: "image", source: { type: "base64", media_type: part.mimeType, data: part.data } };
+
 function toolResult(
   toolUseId: string,
-  content: string,
+  content: string | Frame[],
   isError: boolean,
   toolUseResult?: Frame,
 ): void {
@@ -745,14 +756,13 @@ async function hostTool(
     signal,
   )) as {
     mcp_response: {
-      result?: { content: { text: string }[]; isError?: boolean; _meta?: Frame };
+      result?: { content: HostContent[]; isError?: boolean; _meta?: Frame };
       error?: { message: string };
     };
   };
   const { result: answered, error } = response;
   if (!answered) return toolResult(toolUseId, error?.message ?? "No answer.", true);
-  const text = answered.content.map((part) => part.text).join("\n");
-  toolResult(toolUseId, text, answered.isError === true, {
+  toolResult(toolUseId, answered.content.map(forTheModel), answered.isError === true, {
     content: answered.content,
     ...(answered["_meta"] ? { _meta: answered["_meta"] } : {}),
   });

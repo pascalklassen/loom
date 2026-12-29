@@ -48,6 +48,8 @@ export interface SightOptions {
   sessions: () => readonly Session[];
   /** Where a file is today that was linked. */
   fileNow: (link: FileNowInput) => Promise<FileNow>;
+  /** The Pages that hold an Attachment now, by their ids. */
+  holding: (attachmentId: string) => readonly string[];
 }
 
 /** Where linked files are, by the link (`linkKey`). */
@@ -320,6 +322,12 @@ export class Sight {
       );
     }
     return page;
+  }
+
+  /** Whether a Page the Session sees holds this Attachment. */
+  holdsAttachment(attachmentId: string): boolean {
+    const holding = new Set(this.#has.holding(attachmentId));
+    return holding.size > 0 && this.pages().some(({ id }) => holding.has(id));
   }
 
   /**

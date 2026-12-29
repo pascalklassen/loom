@@ -9,7 +9,6 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import {
   imageMediaTypeOf,
-  maxImageBytes,
   maxReadBytes,
   type CheckoutRef,
   type CodeSearchInput,
@@ -19,7 +18,6 @@ import {
   type FileTree,
   type FoundInCode,
 } from "@loom/contract";
-import type { NamedImage } from "../agents/agent.ts";
 import { writeFileAtomic } from "../atomic-file.ts";
 import { runGitIn } from "../git/git-runner.ts";
 import type { Projects } from "../projects/projects.ts";
@@ -124,31 +122,24 @@ export class CheckoutFiles {
   }
 
   /**
-   * A message's images, ready for the agent: one naming a file is read from
-   * the checkout, which it may not leave, and must be an image an agent takes.
-   * Without a checkout, for a chat that opens no files, none is.
+   * Where a message's images of the checkout are, which they may not leave. Each has
+   * to be one an agent takes. Without a checkout, for a chat that opens no files, none is.
    */
-  async promptImages(
+  promptImages(
     checkout: CheckoutRef | null,
     images: readonly PromptImage[],
-  ): Promise<NamedImage[]> {
+  ): Promise<PromptImage[]> {
     return Promise.all(
-      images.map(async (image) => {
-        if (!("path" in image)) return image;
+      images.map(async ({ name, path }) => {
         if (!checkout) {
-          throw new WorkspaceError("invalid", `This chat opens no files, so not ${image.path}.`);
+          throw new WorkspaceError("invalid", `This chat opens no files, so not ${path}.`);
         }
-        const mediaType = imageMediaTypeOf(image.path);
-        if (!mediaType) {
-          throw new WorkspaceError("invalid", `${image.path} isn't an image the agent can take.`);
+        if (!imageMediaTypeOf(path)) {
+          throw new WorkspaceError("invalid", `${path} isn't an image the agent can take.`);
         }
-        const file = await insideCheckout(this.root(checkout), image.path);
-        const info = file === null ? null : await stat(file);
-        if (file === null || !info?.isFile()) throw notFound(image.path);
-        if (info.size > maxImageBytes) {
-          throw new WorkspaceError("invalid", `${image.path} is too large to send as an image.`);
-        }
-        return { name: image.name, mediaType, data: (await readFile(file)).toString("base64") };
+        const file = await insideCheckout(this.root(checkout), path);
+        if (file === null || !(await stat(file)).isFile()) throw notFound(path);
+        return { name, path: file };
       }),
     );
   }

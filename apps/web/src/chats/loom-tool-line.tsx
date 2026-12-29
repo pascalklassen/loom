@@ -1,8 +1,11 @@
 // A call of one of Loom's own tools in the chat: one quiet line that names the
-// Page, such as "Read Landing" or "Searched Pages for quay". What a search found, or
+// Page, such as "Read Landing" or "Searched Pages for quay", and a picture or a file
+// in it, "Looked at beans.jpg in Garden", or of a message, "Looked at beans.jpg". What a search found, or
 // what a call changed, folds open under it.
 
 import {
+  attachmentNameFrom,
+  imageTypeOf,
   loomToolInputs,
   pageIdFrom,
   pageTitle,
@@ -10,7 +13,16 @@ import {
   type ToolPage,
 } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, FilePen, FilePlus2, FolderInput, Search, Settings2, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  FilePen,
+  FilePlus2,
+  FolderInput,
+  Image,
+  Search,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { pageLink } from "../shell/links.ts";
 import {
@@ -47,6 +59,14 @@ const reading: ToolWords = {
   done: "Read",
   failed: "Couldn't read",
   cutOff: "Was reading",
+};
+const looking: ToolWords = {
+  icon: Image,
+  asking: "Wants to look at",
+  running: "Looking at",
+  done: "Looked at",
+  failed: "Couldn't look at",
+  cutOff: "Was looking at",
 };
 
 const making: ToolWords = {
@@ -91,9 +111,9 @@ const settingUp: ToolWords = {
   cutOff: "Was setting up",
 };
 
-const wordsFor: { [Name in LoomToolName]: (words: string | null) => ToolWords } = {
-  find: (words) => (words === null ? listing : searching),
-  read: () => reading,
+const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
+  find: ({ words }) => (words === null ? listing : searching),
+  read: ({ file }) => (file && imageTypeOf(file) ? looking : reading),
   create: () => making,
   edit: () => editing,
   move: () => moving,
@@ -121,11 +141,26 @@ const askedToChange: {
 };
 const byAddress = ({ page }: { page: string }) => ({ id: pageIdFrom(page) });
 
-/** What a call asks for: the words to look for, the Pages, and the part of one. */
-function askedFor(tool: LoomToolName, input: Record<string, unknown>) {
+/** What a call asks for. */
+interface Asked {
+  /** The words to look for. */
+  words: string | null;
+  pages: { id: string | null; title?: string }[];
+  /** The name of the picture or the file in the Page. */
+  file?: string | undefined;
+  /** Which part, of the Page or of the file. */
+  part: number;
+}
+
+function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
   if (tool === "read") {
     const { data } = loomToolInputs.read.safeParse(input);
-    return { words: null, pages: [{ id: pageIdFrom(data?.page ?? "") }], part: data?.part ?? 1 };
+    const { page, attachment, part = 1 } = data ?? {};
+    const file =
+      attachment === undefined ? undefined : (attachmentNameFrom(attachment) ?? "a file");
+    // One of a message is in no Page.
+    const pages = page === undefined && file !== undefined ? [] : [{ id: pageIdFrom(page ?? "") }];
+    return { words: null, pages, file, part };
   }
   if (tool === "find") {
     const { data } = loomToolInputs.find.safeParse(input);
@@ -139,7 +174,7 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>) {
   return { words: null, pages: askedToChange[tool]?.(input) ?? [{ id: null }], part: 1 };
 }
 
-/** What a call is about: the words looked for, and the Page, or how many there are. */
+/** What a call is about: the words looked for or the file, and the Page, or how many there are. */
 export function LoomToolSubject({
   tool,
   input,
@@ -156,24 +191,26 @@ export function LoomToolSubject({
   made?: string | undefined;
   /** The Database that all of them are rows of. */
   rowsOf?: ToolPage["rowOf"];
-  /** The Page's name leads to it. */
+  /** As the chat's one line, in which the Page's name leads to it and a long name is cut. */
   linked?: boolean;
 }) {
-  const { words, pages, part } = askedFor(tool, input);
-  const [page] = pages as { id: string | null; title?: string }[];
+  const { words, pages, file, part } = askedFor(tool, input);
+  const [page] = pages;
   const id = page?.id ?? made ?? null;
   const title = usePageTitle(id, before ?? page?.title) ?? "a Page";
   const home = usePageTitle(rowsOf?.id ?? null, rowsOf?.title);
   const name = "min-w-0 truncate text-foreground";
+  // Cut only where folding the line open shows them whole.
+  const whole = "min-w-0 wrap-anywhere text-foreground in-data-folded:truncate";
   return (
     <>
-      {words !== null && (
-        // Cut only where folding the line open shows them whole.
-        <span className="min-w-0 wrap-anywhere text-foreground in-data-folded:truncate">
-          “{words}”
+      {words !== null && <span className={whole}>“{words}”</span>}
+      {file !== undefined && (
+        <span title={file} className={linked ? name : whole}>
+          {file}
         </span>
       )}
-      {tool === "find" && page && <span className="shrink-0">in</span>}
+      {(tool === "find" || file !== undefined) && page && <span className="shrink-0">in</span>}
       {pages.length > 1 ? (
         <span className={name}>
           {pages.length} {rowsOf ? `rows of ${home}` : "Pages"}
@@ -194,8 +231,7 @@ export function LoomToolSubject({
 }
 
 export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }) {
-  const { words } = askedFor(tool, row.input);
-  const own = wordsFor[tool](words);
+  const own = wordsFor[tool](askedFor(tool, row.input));
   const { isError = false, output = "", pages = [] } = row.result ?? {};
   const found = tool === "find" && row.result && !isError ? pages : undefined;
   // An older answer doesn't say how many there are.

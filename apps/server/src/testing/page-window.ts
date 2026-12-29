@@ -210,6 +210,13 @@ export class PageWindow {
     this.sync.typed();
   }
 
+  /** Puts a picture or a file, as JSON, at the end. */
+  insert(block: object): void {
+    const node = this.state.schema.nodeFromJSON(block);
+    this.#state = this.state.apply(this.state.tr.insert(this.state.doc.content.size, node));
+    this.sync.typed();
+  }
+
   /** Puts a link at the caret: to a Page by its id, or to anything else. */
   link(to: string | LinkTarget): void {
     const target = typeof to === "string" ? { kind: "page" as const, id: to } : to;

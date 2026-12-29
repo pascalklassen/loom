@@ -3,7 +3,7 @@
 //
 //   main [--port <n>] [--data-dir <dir>] [--web-root <dir>] [--dev-origin <origin>]...
 //        [--agent claude|fake] [--worktree-root <dir>] [--public-origin <https origin>]...
-//        [--clock <ISO time>]
+//        [--clock <ISO time>] [--web <JSON>]
 //
 // The data folder holds loom.db and cache.db; LOOM_DATA_DIR sets it where
 // flags can't be passed (the Docker image), and it defaults to the desktop app's.
@@ -12,7 +12,8 @@
 // `--worktree-root` (or LOOM_WORKTREE_ROOT) moves Worktrees from
 // `<home>/loom/worktrees` unless the person set a root in Settings.
 // `--clock` starts the server at another time, which its parent moves by
-// message (clock.ts). For tests, and only in dev builds.
+// message (clock.ts). `--web` names what stands in for the web when pictures are
+// fetched from it (attachments/web.ts). Both are for tests, and only in dev builds.
 // `--public-origin` (or LOOM_PUBLIC_ORIGIN, comma-separated) names the
 // `https:` origin Tailscale Serve or a proxy reaches this server at; Settings
 // can add more. A bad one stops the server from starting.
@@ -27,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { hostToServer, publicOriginProblem, type ServerToHost } from "@loom/contract";
 import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
+import { webFrom } from "./attachments/web.ts";
 import { UpdateStoppedError } from "./backups/backups.ts";
 import { SettableClock } from "./clock.ts";
 import { defaultDataDir } from "./data-dir.ts";
@@ -55,6 +57,7 @@ const { values } = parseArgs({
     "worktree-root": { type: "string" },
     "public-origin": { type: "string", multiple: true, default: [] },
     clock: { type: "string" },
+    web: { type: "string" },
   },
   strict: true,
 });
@@ -72,6 +75,8 @@ if (values.clock !== undefined && !devBuild) fail("--clock exists only in dev bu
 const clockStart = values.clock === undefined ? null : Date.parse(values.clock);
 if (Number.isNaN(clockStart)) fail(`Bad --clock: ${values.clock}`);
 const testClock = clockStart === null ? null : new SettableClock(clockStart);
+
+if (values.web !== undefined && !devBuild) fail("--web exists only in dev builds.");
 
 const agent = values.agent ?? process.env.LOOM_AGENT ?? "claude";
 if (!agentChoices.includes(agent as AgentChoice)) fail(`Bad --agent: ${agent}`);
@@ -115,6 +120,7 @@ const server = await startLoomServer({
   publicOrigins,
   pathSource,
   ...(testClock ? { clock: testClock } : {}),
+  ...(values.web === undefined ? {} : { web: webFrom(values.web) }),
   // The host starts another one; without a host the person does.
   onLost: (error) => {
     console.error("Loom couldn't start again after going back to a backup:", error);

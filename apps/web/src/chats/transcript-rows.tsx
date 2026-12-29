@@ -19,6 +19,7 @@ import { Markdown } from "../code/markdown.tsx";
 import { notText } from "../find/drawn-text.ts";
 import { ChangedInTurn } from "./changed-files.tsx";
 import { SentMention } from "./mention-view.tsx";
+import { MessageAttachments } from "./message-attachments.tsx";
 import { ToolLine } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
 import { WaitingCard } from "./waiting-card.tsx";
@@ -84,7 +85,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
 
 /** The person's message, with the Pages in its sentences, and under it what went along. */
 function PersonsMessage({ row }: { row: Extract<TranscriptRow, { kind: "user" }> }) {
-  const { text, images, files, mentions = [], passages = [] } = row;
+  const { text, attachments, images, files, mentions = [], passages = [] } = row;
   const sentence: ReactNode[] = [];
   let end = 0;
   for (const { pageId, at } of mentions) {
@@ -99,6 +100,7 @@ function PersonsMessage({ row }: { row: Extract<TranscriptRow, { kind: "user" }>
   const beside = mentions.filter(({ at }) => !at);
   return (
     <div className="mt-4 mb-2 ml-auto max-w-4/5 rounded-2xl bg-card px-3.5 py-2 text-chat wrap-anywhere whitespace-pre-wrap text-strong">
+      <MessageAttachments attachments={attachments} />
       {sentence}
       {beside.map(({ pageId, title }) => (
         <p key={pageId} {...notText} className={alongLook}>

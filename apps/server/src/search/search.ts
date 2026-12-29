@@ -23,11 +23,17 @@ import {
   type TrashEntry,
   type Workspace,
 } from "@loom/contract";
-import { pageText } from "@loom/pages";
+import { attachmentOf, pageText } from "@loom/pages";
 import { valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { readable, SearchIndex, type IsNamed } from "./search-index.ts";
+
+interface SearchedText {
+  text: string;
+  /** The Page's PDF that says it. */
+  file?: { id: string; name: string };
+}
 
 export interface SearchOptions {
   db: Database;
@@ -65,8 +71,9 @@ export class Search {
 
   /**
    * Those of a few Pages that hold every word, the best match first, as `find`
-   * has them. For one found by its text, `passage` says the words around it. A
-   * link in them says something only if `isNamed` has a name for it.
+   * has them. For one found by its text, `passage` says the words around it, and in
+   * which PDF of the Page they are. A link in them says something only if `isNamed`
+   * has a name for it.
    */
   findPages(
     typed: string,
@@ -84,7 +91,10 @@ export class Search {
     const texts = this.#index.naming(isNamed);
     return findThings(things, words, texts, { projectId: null, recent: [] }).map((each) => ({
       page: byId.get(each.thing.id)!,
-      passage: () => this.#shown(each, words, isNamed).passage,
+      passage: () => {
+        const { passage, file } = this.#shown(each, words, isNamed);
+        return passage && file ? `in ${file.name}: ${passage}` : passage;
+      },
     }));
   }
 
@@ -103,22 +113,48 @@ export class Search {
     isNamed: IsNamed = () => true,
   ): SearchResult {
     const { kind, id, closed, textKey = "" } = thing;
-    const texts =
+    const texts: SearchedText[] =
       by !== "text"
         ? []
         : kind === "page"
-          ? this.#pageTexts(id, isNamed)
-          : this.#index.saidIn(textKey.slice(textKeys.chat("").length), words);
-    const passage = passageIn(texts, words);
-    return { kind, id, by, closed, passage: passage && excerptOf(passage) };
+          ? this.#pageTexts(id, words, isNamed)
+          : this.#index
+              .saidIn(textKey.slice(textKeys.chat("").length), words)
+              .map((text) => ({ text }));
+    const passage = passageIn(
+      texts.map(({ text }) => text),
+      words,
+    );
+    const file = passage && texts[passage.text]!.file;
+    return {
+      kind,
+      id,
+      by,
+      closed,
+      passage: passage && excerptOf(passage),
+      ...(file ? { file } : {}),
+    };
   }
 
-  #pageTexts(pageId: string, isNamed: IsNamed): string[] {
+  /** What a Page says itself, what it holds as a row, and then what its PDFs say. */
+  #pageTexts(pageId: string, words: readonly string[], isNamed: IsNamed): SearchedText[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
     const values = valuesToFind(this.#db, pageId, { typed: false });
     // One deleted for good has no name any more.
     const nameOf = (to: LinkTarget) => (isNamed(to) && linkNameIn(this.#db, to)) || "";
-    return [...(doc ? [pageText(doc, nameOf)] : []), ...values];
+    const files = new Map<string, string>();
+    doc?.descendants((node) => {
+      const file = attachmentOf(node);
+      if (file && !files.has(file.id)) files.set(file.id, file.name);
+      return !node.isTextblock;
+    });
+    return [
+      ...(doc ? [{ text: pageText(doc, nameOf) }] : []),
+      ...values.map((text) => ({ text })),
+      ...[...files].flatMap(([id, name]) =>
+        this.#index.partsOf(id, words).map((text) => ({ text, file: { id, name } })),
+      ),
+    ];
   }
 }

@@ -8,6 +8,8 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import type { Page } from "@loom/contract";
 import { wordsToCopy, type Unsent } from "@loom/pages";
 import { Device, PageWindow, type Line } from "../testing/page-window.ts";
+import { pdfOf } from "../testing/pdf.ts";
+import { change as putOnTop, file, picture, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
@@ -95,6 +97,49 @@ test("what was typed without a connection is kept through a reload, and sent bes
     text: "Butter, Bread, milk\nand eggs",
   });
   await vi.waitFor(() => expect(other.text).toBe("Butter, Bread, milk\nand eggs"));
+});
+
+test("typing around a picture and a PDF is kept and sent, and so is one that was put in", async () => {
+  const loom = await connect();
+  const page = await newPage(loom);
+  const device = new Device();
+  const pdf = await send(server, loom, pdfOf(["Rye and barley"]));
+  const before = [picture("ab".repeat(32), "loaf.jpg", "The loaf"), file(pdf, "Recipe.pdf")];
+  await putOnTop(loom, page.id, before);
+  const lost = await connect();
+  const window = await open(lost, page.id, device);
+  lost.close();
+  window.putCaret(window.state.doc.content.size - 1);
+  window.type("Bread, milk");
+  window.insert(picture("cd".repeat(32), "milk.jpg"));
+  window.reload();
+  expect(device.unsent.map(toCopy)).toEqual(["Bread, milk"]);
+  const other = await open(loom, page.id);
+  other.putCaret(other.state.doc.content.size - 1);
+  other.type("Two: ");
+  await vi.waitFor(async () => expect((await said(loom, page.id)).text).toContain("Two: "));
+
+  device.sendGone(loom, page.id);
+  await nothingKept(device);
+  await vi.waitFor(() =>
+    expect(
+      other.state.doc.children.map(({ attrs, textContent }) => attrs["name"] ?? textContent),
+    ).toEqual(["loaf.jpg", "Recipe.pdf", "Two: Bread, milk", "milk.jpg"]),
+  );
+  // Search has the PDF through the text as it is now, once a process of its own has read it.
+  await vi.waitFor(
+    async () => {
+      const { results } = await loom.client.search.find({
+        text: "rye barley milk",
+        projectId: null,
+        recent: [],
+      });
+      expect(results.filter(({ id }) => id === page.id)).toMatchObject([
+        { file: { name: "Recipe.pdf" } },
+      ]);
+    },
+    { timeout: 20_000 },
+  );
 });
 
 test("what is waiting is kept after a second, and no longer once it is sent", async () => {

@@ -102,8 +102,18 @@ export const loomToolInputs = {
       .describe("How many of the Pages to pass over, when an earlier answer said there are more."),
   }),
   read: z.object({
-    page: pageAddress("The Page to read"),
-    part: whole.positive().optional().describe("Which part of a long Page. The first by default."),
+    page: pageAddress("The Page to read").optional(),
+    attachment: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe(
+        "A picture or a file in this Page, by its address as it stands in the Page's text: /attachments/<id>/<name>. Gives you that instead of the Page's text. Without `page`, one that came with a message of the person's in this chat.",
+      ),
+    part: whole
+      .positive()
+      .optional()
+      .describe("Which part of a long Page, or of a long file in it. The first by default."),
   }),
   create: z.object({
     pages: z

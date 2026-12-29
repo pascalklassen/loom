@@ -7,6 +7,7 @@ import type { Node } from "@tiptap/pm/model";
 import { EditorState, type Transaction } from "@tiptap/pm/state";
 import { Mapping, Step } from "@tiptap/pm/transform";
 import { collab, receiveTransaction, sendableSteps } from "prosemirror-collab";
+import { attachmentOf } from "./attachment-blocks.ts";
 import {
   migratePage,
   pageFormat,
@@ -151,6 +152,7 @@ export type Lost = { at: number; block: Node }[];
 /**
  * The blocks typed in here whose words `received`, which moves the unsent steps of
  * `state` onto those of others, leaves out: someone deleted what was around them.
+ * And the pictures and files put in here, unless the text still holds the same one.
  * The first `taken` of those steps are among what was received.
  */
 export function lostIn(state: EditorState, received: Transaction, taken = 0): Lost {
@@ -162,6 +164,10 @@ export function lostIn(state: EditorState, received: Transaction, taken = 0): Lo
     if (said(doc, from, to).trim() === "") continue;
     if (end > start && said(received.doc, start, end) === said(doc, from, to)) continue;
     for (const { node, at } of textblocksIn(doc, from, to)) lost.set(at, node);
+    doc.nodesBetween(from, Math.min(to, doc.content.size), (node, at) => {
+      const file = attachmentOf(node);
+      if (file && !holds(received.doc, file.id)) lost.set(at, node);
+    });
   }
   return [...lost].map(([at, node]) => {
     const place = received.doc.resolve(received.mapping.map(at, -1));
@@ -169,16 +175,30 @@ export function lostIn(state: EditorState, received: Transaction, taken = 0): Lo
   });
 }
 
+function holds(doc: Node, attachmentId: string): boolean {
+  let found = false;
+  doc.descendants((node) => {
+    found ||= attachmentOf(node)?.id === attachmentId;
+    return !found;
+  });
+  return found;
+}
+
 const said = (doc: Node, from: number, to: number) => doc.textBetween(from, to, "\n", () => "￼");
 
-/** Puts them back as lines of their own, where they stood. */
+/** Puts them back as lines of their own, and pictures and files as they are, where they stood. */
 export function putBack(tr: Transaction, lost: Lost): Transaction {
   const { schema } = tr.doc.type;
   const { paragraph } = schema.nodes;
   for (const { at, block } of lost) {
+    const place = tr.mapping.map(at, 1);
+    if (attachmentOf(block)) {
+      tr.insert(place, block);
+      continue;
+    }
     const { content, textContent } = block;
     const words = paragraph!.validContent(content) ? content : schema.text(textContent);
-    tr.insert(tr.mapping.map(at, 1), paragraph!.create(null, words));
+    tr.insert(place, paragraph!.create(null, words));
   }
   return tr;
 }

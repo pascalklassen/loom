@@ -69,7 +69,14 @@ test("a plan's words are its card's while that is open, then its line's", () => 
 
 test("a chat's words are what the person and Claude wrote", () => {
   const rows: TranscriptRow[] = [
-    { kind: "user", id: "a", text: "Not *Markdown*", images: ["plan.png"], files: [] },
+    {
+      kind: "user",
+      id: "a",
+      text: "Not *Markdown*",
+      attachments: [],
+      images: ["plan.png"],
+      files: [],
+    },
     { kind: "text", id: "b", text: "It *is*", thinking: false, streaming: false },
     { kind: "tool", id: "c", name: "Bash", input: { command: "ls" } },
     question,
@@ -89,7 +96,14 @@ test("a chat's words are what the person and Claude wrote", () => {
 test("Find and Search cover the messages, and only Find what else Claude says", () => {
   const covered: [row: TranscriptRow, find: string | undefined, search: string][] = [
     [
-      { kind: "user", id: "a", text: "Not *Markdown*", images: [], files: [] },
+      {
+        kind: "user",
+        id: "a",
+        text: "Not *Markdown*",
+        attachments: [],
+        images: [],
+        files: [],
+      },
       "Not *Markdown*",
       "Not *Markdown*",
     ],

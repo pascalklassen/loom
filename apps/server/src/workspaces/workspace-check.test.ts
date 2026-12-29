@@ -8,6 +8,7 @@ import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
 import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
+import { messagesWith } from "../testing/message-attachments.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { workingTreeHash, Worktrees } from "../worktrees/worktrees.ts";
 import { checkMessage, Workspaces } from "./workspaces.ts";
@@ -41,6 +42,7 @@ beforeEach(async () => {
     projects,
     adapter: fakeAdapter({ chunkDelayMs: 1 }),
     emptyFolder: dataDir,
+    messages: messagesWith(dataDir),
     flushMs: 5,
   });
   worktrees = new Worktrees({ db: stores.db, projects, root: () => root });

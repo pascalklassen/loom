@@ -5,13 +5,15 @@ import {
   imageTypeOf,
   type AttachmentArrival,
   type AttachmentState,
+  type FetchedPicture,
+  type SentAttachment,
 } from "@loom/contract";
 import type { FileAttrs, PageDoc, PictureAttrs } from "@loom/pages";
 import type { AttachmentServer } from "./attachment-server.ts";
 import samplePhoto from "./sample-photo.svg";
 import { useSending } from "./sending.ts";
 
-type Block = NonNullable<PageDoc["content"]>[number];
+type Block = NonNullable<PageDoc["content"]>[number] & { type: string };
 
 /** An id for a story's Attachment, from any number. */
 export const sampleId = (number: number): string => number.toString(16).padStart(64, "0");
@@ -34,6 +36,13 @@ export const file = (number: number, name: string, size = 348_000): Block => ({
   attrs: { id: sampleId(number), name, size } satisfies FileAttrs,
 });
 
+/** One as a message keeps it: a picture with its pixels, a file without. */
+export const sent = (
+  number: number,
+  name: string,
+  more: Partial<SentAttachment> = {},
+): SentAttachment => ({ id: sampleId(number), name, size: 348_000, ...more });
+
 /** Has everything it is asked for, but for what the story says of `states`. */
 export class SampleAttachmentServer implements AttachmentServer {
   /** How it stands with these; any other is here. */
@@ -43,9 +52,16 @@ export class SampleAttachmentServer implements AttachmentServer {
   readonly #parts = new Map<string, Blob>();
   /** As if the connection were lost: nothing arrives. */
   isGone = false;
+  /** The pictures it can fetch from websites, by their address. One can take its time. */
+  readonly websites = new Map<string, FetchedPicture | Promise<FetchedPicture | null>>();
+  /** The addresses it was asked to fetch. */
+  readonly fetched: string[] = [];
 
   states = async (ids: string[]) =>
-    ids.map((id) => ({ id, state: this.stands.get(id) ?? ("here" as const) }));
+    ids.map((id) => {
+      const state = this.arrived.has(id) ? "here" : (this.stands.get(id) ?? "here");
+      return { id, state };
+    });
 
   begin = async (id: string, size: number): Promise<AttachmentArrival> => {
     if (this.isGone) throw new Error("Failed to fetch");
@@ -63,6 +79,11 @@ export class SampleAttachmentServer implements AttachmentServer {
     return { have: size, here: true };
   };
 
+  fetchPicture = async (address: string): Promise<FetchedPicture | null> => {
+    this.fetched.push(address);
+    return (await this.websites.get(address)) ?? null;
+  };
+
   url = (id: string, name: string, options?: { save?: boolean }): string => {
     const arrived = this.arrived.get(id);
     if (!imageTypeOf(name) || options?.save) return attachmentUrl(id, name, options);
@@ -70,10 +91,15 @@ export class SampleAttachmentServer implements AttachmentServer {
   };
 }
 
+/** The sample photo as a file of this device. */
+export async function gardenPhoto(name: string): Promise<File> {
+  return new File([await (await fetch(samplePhoto)).blob()], name, { type: "image/svg+xml" });
+}
+
 /** Leaves this device in the middle of sending one: `share` of it has arrived. */
 export function halfSent(number: number, share: number, waits = false): void {
-  const sent = Math.round(share * 1000);
-  const sending = { url: samplePhoto, file: new Blob(["x".repeat(1000)]), sent, waits };
+  const half = { file: new Blob(["x".repeat(1000)]), sent: Math.round(share * 1000) };
+  const sending = { url: samplePhoto, ...half, waits };
   useSending.setState(({ files }) => ({ files: { ...files, [sampleId(number)]: sending } }));
 }
 

@@ -10,7 +10,7 @@ import type { Clock } from "../clock.ts";
 import { copyDatabase, needsMigration, type Database } from "../db/database.ts";
 import { databaseFile, loomMigrations } from "../db/stores.ts";
 import { LiveStream } from "../live-stream.ts";
-import { isInsideOrSame } from "../paths.ts";
+import { leadsInto } from "../paths.ts";
 import { BackupError, inWords, isDamage } from "./backup-error.ts";
 import { madeAtOf, readBackupSizes } from "./backup-files.ts";
 import { BackupStore, noFolder } from "./backup-store.ts";
@@ -190,7 +190,7 @@ export class Backups implements BackupDesk {
 
   async pickFolder(input: string): Promise<BackupStatus> {
     const folder = await folderAt(input);
-    if (isInsideOrSame(this.#dataDir, folder)) {
+    if (await leadsInto(this.#dataDir, folder)) {
       throw new BackupError("invalid", "That is Loom's own folder. Pick one on another disk.");
     }
     await this.#inTurn(async () => {

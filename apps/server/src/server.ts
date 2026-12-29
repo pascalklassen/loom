@@ -606,6 +606,7 @@ async function startLoom(
       await workspaces.stopWatching();
       await front.close();
       await backups.close();
+      openTasks.close();
       stores.close();
     },
   };

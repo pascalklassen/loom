@@ -1,7 +1,9 @@
 // The open Tasks of every Database, for "All tasks" and Home. What is one depends on
 // many things (a value, a move, the Trash, a Workspace that closes), so no change works
 // out by itself what it does to the list: after any of them one query reads it again,
-// while someone looks, and what is another since then is passed on.
+// while someone looks, and what is another since then is passed on. With thousands of
+// Tasks that query takes long, so it runs for no change that can't matter, and once for
+// those that come one right after another.
 
 import {
   workspaceStateFacts,
@@ -14,9 +16,9 @@ import {
 } from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
-import type { Pages } from "../pages/pages.ts";
+import type { PageChanged, Pages } from "../pages/pages.ts";
 import { pageInTrash } from "../trash/trash-table.ts";
-import { statusesOf } from "./database-table.ts";
+import { propertyOf, statusesOf } from "./database-table.ts";
 
 interface TaskRow {
   page: string;
@@ -30,13 +32,16 @@ interface TaskRow {
 /** A window that was away for longer takes the whole list again. */
 const deltasKept = 256;
 
+/** How long a change waits for others, to be told together with them. */
+const gatherMs = 200;
+
 export class OpenTasks {
   readonly #db: Database;
   readonly #stream: LiveStream<OpenTaskList, OpenTasksDelta>;
   /** What those who look know: the open ones, and those that were open and are done now. */
   #told = new Map<string, TaskRow>();
   #toldStatuses = "[]";
-  #willLook = false;
+  #timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor({ db, pages, changesWith }: OpenTasksOptions) {
     this.#db = db;
@@ -48,25 +53,45 @@ export class OpenTasks {
       capacity: deltasKept,
     });
     pages.onChanged((changed) => {
-      if (changed.some(({ edit }) => concerns.has(edit.type))) this.#lookSoon();
+      if (this.#concerns(changed)) this.#lookSoon();
     });
     for (const each of changesWith) each.onPublished(() => this.#lookSoon());
   }
 
-  follow(resumeFrom: string | undefined, signal?: AbortSignal) {
-    // While nobody looked, nothing was read.
+  /** The open Tasks, then each change to them. */
+  async *follow(resumeFrom: string | undefined, signal?: AbortSignal) {
+    // While nobody looked, nothing was read. This runs when the first event is asked for,
+    // at one with the subscription: what changed before that is in the list.
     this.#look();
-    return this.#stream.follow(resumeFrom, signal);
+    yield* this.#stream.follow(resumeFrom, signal);
   }
 
-  /** Once for all that changes together. */
-  #lookSoon(): void {
-    if (this.#willLook || this.#stream.subscriberCount === 0) return;
-    this.#willLook = true;
-    queueMicrotask(() => {
-      this.#willLook = false;
-      this.#look();
+  /** Reads nothing more. */
+  close(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
+  }
+
+  /** Whether these can make a Task another. Of its values the list has its Status and a Date. */
+  #concerns(changed: readonly PageChanged[]): boolean {
+    if (changed.some(({ edit }) => concerns.has(edit.type))) return true;
+    const filledIn = new Set(
+      changed.flatMap(({ edit }) => (edit.type === "value" ? [edit.property] : [])),
+    );
+    return [...filledIn].some((id) => {
+      const type = propertyOf(this.#db, id)?.property.type;
+      return type === "status" || type === "date";
     });
+  }
+
+  /** Once for all that changes together, or shortly after. */
+  #lookSoon(): void {
+    if (this.#timer !== null || this.#stream.subscriberCount === 0) return;
+    this.#timer = setTimeout(() => {
+      this.#timer = null;
+      this.#look();
+    }, gatherMs);
+    this.#timer.unref();
   }
 
   #look(): void {
@@ -123,8 +148,8 @@ export interface OpenTasksOptions {
   changesWith: readonly { onPublished: (listener: () => void) => void }[];
 }
 
-/** The changes to Pages that can make a Task another. */
-const concerns: ReadonlySet<PageEdit["type"]> = new Set(["made", "moved", "value", "setup"]);
+/** The changes to Pages that can make a Task another whatever they say. */
+const concerns: ReadonlySet<PageEdit["type"]> = new Set(["made", "moved", "setup"]);
 
 const ended = Object.keys(workspaceStateFacts).filter(
   (state) => workspaceStateFacts[state as WorkspaceState].ended,

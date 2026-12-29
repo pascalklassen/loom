@@ -562,8 +562,8 @@ export const GoneForGoodWithoutWords = meta.story({
   },
 });
 
-/** On a phone, with words and without. */
-export const GoneForGoodWithAPictureOnAPhone = meta.story({
+/** On a phone, with words to copy and an icon to name. */
+export const GoneForGoodWithAnIconOnAPhone = meta.story({
   ...appAt(`/pages/${goneId}`),
   ...leftOfAGonePage({ ...typedWords, icon: "🌷" }),
   globals: phone,

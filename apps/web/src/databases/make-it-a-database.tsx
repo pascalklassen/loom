@@ -19,7 +19,6 @@ export function MakeItADatabase({ page }: { page: Page }) {
     <Button
       variant="ghost"
       size="sm"
-      className="-ml-2.5 touch:-ml-3.5"
       disabled={making}
       onClick={() => {
         setMaking(true);

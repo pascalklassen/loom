@@ -224,6 +224,8 @@ export function BlockGrip({
     focused.current = null;
     // The caption is being written now.
     if (grippedIn(view.state)?.by === "caption") return;
+    // A chat that was asked has it, and keeps it.
+    if (document.activeElement?.closest("[data-side-place]")) return;
     // The title, say.
     if (before instanceof HTMLElement && before !== document.body && before !== view.dom) {
       before.focus({ preventScroll: true });

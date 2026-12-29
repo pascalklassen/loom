@@ -18,7 +18,18 @@ const meta = preview.meta({
 function Box({ text, dropping }: { text?: string; dropping?: boolean }) {
   return (
     <MessageBox data-dropping={dropping || undefined}>
-      <MessageBoxField aria-label="Message" placeholder="What should change?" defaultValue={text} />
+      <MessageBoxField placeholder={text ? undefined : "What should change?"}>
+        {/* The editor of the chat (apps/web/src/chats/message-field.tsx) stands here. */}
+        <div
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Message"
+          contentEditable
+          suppressContentEditableWarning
+        >
+          {text}
+        </div>
+      </MessageBoxField>
       <MessageBoxBar>
         <Button variant="ghost" size="icon-sm" aria-label="Attach files">
           <Paperclip />

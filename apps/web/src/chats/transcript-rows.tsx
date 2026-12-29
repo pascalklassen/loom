@@ -12,14 +12,20 @@ import {
   Image as ImageIcon,
   MessageCircleQuestion,
   Paperclip,
+  TextSelect,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { notText } from "../find/drawn-text.ts";
 import { ChangedInTurn } from "./changed-files.tsx";
+import { SentMention } from "./mention-view.tsx";
 import { ToolLine } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
 import { WaitingCard } from "./waiting-card.tsx";
 import { useTranscriptRow } from "./transcript-store.ts";
+
+/** What went with a message, under its words. */
+const alongLook = "mt-1 flex items-center gap-1 text-2xs text-muted-foreground";
 
 export function TranscriptRowView({ sessionId, rowId }: { sessionId: string; rowId: string }) {
   const row = useTranscriptRow(sessionId, rowId);
@@ -30,23 +36,7 @@ export function TranscriptRowView({ sessionId, rowId }: { sessionId: string; row
 export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow }) {
   switch (row.kind) {
     case "user":
-      return (
-        <div className="mt-4 mb-2 ml-auto max-w-4/5 rounded-2xl bg-card px-3.5 py-2 text-chat wrap-anywhere whitespace-pre-wrap text-strong">
-          {row.text}
-          {row.images.length > 0 && (
-            <p {...notText} className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
-              <ImageIcon aria-hidden className="size-3 shrink-0" />
-              {row.images.length === 1 ? "Image" : "Images"}: {row.images.join(", ")}
-            </p>
-          )}
-          {row.files.length > 0 && (
-            <p {...notText} className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
-              <Paperclip aria-hidden className="size-3 shrink-0" />
-              {row.files.length === 1 ? "File" : "Files"}: {row.files.join(", ")}
-            </p>
-          )}
-        </div>
-      );
+      return <PersonsMessage row={row} />;
     case "text":
       if (row.thinking) {
         return (
@@ -90,6 +80,51 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
         </p>
       );
   }
+}
+
+/** The person's message, with the Pages in its sentences, and under it what went along. */
+function PersonsMessage({ row }: { row: Extract<TranscriptRow, { kind: "user" }> }) {
+  const { text, images, files, mentions = [], passages = [] } = row;
+  const sentence: ReactNode[] = [];
+  let end = 0;
+  for (const { pageId, at } of mentions) {
+    if (!at) continue;
+    sentence.push(
+      text.slice(end, at.from),
+      <SentMention key={at.from} id={pageId} name={text.slice(at.from, at.to)} />,
+    );
+    end = at.to;
+  }
+  sentence.push(text.slice(end));
+  const beside = mentions.filter(({ at }) => !at);
+  return (
+    <div className="mt-4 mb-2 ml-auto max-w-4/5 rounded-2xl bg-card px-3.5 py-2 text-chat wrap-anywhere whitespace-pre-wrap text-strong">
+      {sentence}
+      {beside.map(({ pageId, title }) => (
+        <p key={pageId} {...notText} className={alongLook}>
+          <SentMention id={pageId} name={title} beside />
+        </p>
+      ))}
+      {passages.map(({ pageId, words }) => (
+        <p key={`${pageId} ${words}`} {...notText} className={alongLook}>
+          <TextSelect aria-hidden className="mt-0.5 size-3 shrink-0" />
+          <span className="line-clamp-2">“{words}”</span>
+        </p>
+      ))}
+      {images.length > 0 && (
+        <p {...notText} className={alongLook}>
+          <ImageIcon aria-hidden className="size-3 shrink-0" />
+          {images.length === 1 ? "Image" : "Images"}: {images.join(", ")}
+        </p>
+      )}
+      {files.length > 0 && (
+        <p {...notText} className={alongLook}>
+          <Paperclip aria-hidden className="size-3 shrink-0" />
+          {files.length === 1 ? "File" : "Files"}: {files.join(", ")}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function TurnEnd({ row }: { row: Extract<TranscriptRow, { kind: "turn-end" }> }) {

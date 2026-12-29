@@ -2,6 +2,7 @@ import type { Session } from "@loom/contract";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
@@ -188,6 +189,24 @@ export const WithSelectedLines = meta.story({
     await waitFor(async () =>
       expect(await attached(await chatBeside(canvas))).toEqual(["count-lines.ts:4–9"]),
     );
+  },
+});
+
+/** Esc closes it from its message box too, and what is written there is kept. */
+export const EscInTheMessageBox = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent }) => {
+    const button = await askClaude(canvas);
+    await userEvent.click(button);
+    const words = await within(await chatBeside(canvas)).findByRole("textbox", { name: "Message" });
+    await userEvent.type(words, "Shorten it");
+    await pressEsc();
+    await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+    await userEvent.click(button);
+    await expect(
+      await within(await chatBeside(canvas)).findByRole("textbox", { name: "Message" }),
+    ).toHaveTextContent("Shorten it");
   },
 });
 

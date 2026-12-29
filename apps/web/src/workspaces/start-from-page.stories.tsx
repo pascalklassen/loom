@@ -18,6 +18,7 @@ import { useComposerStore } from "../chats/composer-store.ts";
 import { docOf, line, pageIds, samplePage } from "../pages/page-samples.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
+import { useNew } from "../shell/new-store.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import { useNewWorkspaceStore } from "./new-workspace-store.ts";
 import { seedWorkspaceStream, workspacesQuery } from "./workspaces-query.ts";
@@ -369,6 +370,22 @@ export const OpenWorkspace = meta.story({
     ).toBeVisible();
     await expect(
       canvas.getByRole("link", { name: "Started from Make the landing page faster" }),
+    ).toBeVisible();
+  },
+});
+
+/** Picked in New Workspace, a Page with an open one leads there too. */
+export const PickingAPageThatHasOne = meta.story({
+  ...at(landing, text, withStarted(from(landing, of(ids.idle)))),
+  play: async ({ canvas, userEvent }) => {
+    await barOf(canvas);
+    useNew.getState().setWorkspaceIn("loom");
+    const dialog = await newWorkspace();
+    await userEvent.click(
+      await dialog.findByRole("option", { name: /Open Rename the Chat page$/ }),
+    );
+    await expect(
+      await canvas.findByRole("heading", { name: "Rename the Chat page", level: 1 }),
     ).toBeVisible();
   },
 });

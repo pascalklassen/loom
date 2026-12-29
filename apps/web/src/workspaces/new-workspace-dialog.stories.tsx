@@ -520,10 +520,10 @@ export const PagesToo = meta.story({
   },
 });
 
-/** Their own tab has them all, another Project's with its name; one with an open Workspace opens that. */
+/** Their own tab has them all: another Project's with its name, and one's open Workspace with its own. */
 export const SearchingPages = meta.story({
   beforeEach: withPages({ tab: "pages" }),
-  play: async ({ canvasElement, userEvent, args }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogIn(canvasElement);
     await expect(await dialog.findAllByRole("option")).toHaveLength(5);
     await userEvent.type(dialog.getByRole("textbox", { name: "Create from" }), "login");
@@ -535,8 +535,7 @@ export const SearchingPages = meta.story({
     await expect(dialog.getByRole("option", { name: /Write about login/ })).toHaveTextContent(
       "loom-docs",
     );
-    await userEvent.click(dialog.getByRole("option", { name: /Open Speed up login$/ }));
-    await expect(args.onClose).toHaveBeenCalled();
+    await expect(dialog.getByRole("option", { name: /Open Speed up login$/ })).toBeVisible();
   },
 });
 
@@ -647,6 +646,9 @@ const glossary = samplePage("9e000000-0000-4000-8000-0000000000d1", "Glossary", 
 const beds = samplePage("9e000000-0000-4000-8000-0000000000d2", "Beds for next year", 9);
 const makes = fn(async (_input: unknown): Promise<Workspace> => speedUpLogin);
 
+/** What "@" lists: New Workspace lists Pages to start from too. */
+const mentionList = { name: "Mention a Page or attach a file" };
+
 /** "@" lists the Pages and the files of the Main checkout. Esc shuts the list, not the dialog. */
 export const MentioningAPage = meta.story({
   beforeEach: withData({}, (queryClient) => {
@@ -658,12 +660,14 @@ export const MentioningAPage = meta.story({
     const dialog = within(element);
     const message = dialog.getByRole("textbox", { name: "First message" });
     await userEvent.type(message, "Read @glos");
-    await dialog.findByRole("option", { name: /Glossary/ });
+    await within(await dialog.findByRole("listbox", mentionList)).findByRole("option", {
+      name: /Glossary/,
+    });
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(dialog.queryByRole("option", { name: /Glossary/ })).toBeNull());
+    await waitFor(() => expect(dialog.queryByRole("listbox", mentionList)).toBeNull());
     await expect(args.onClose).not.toHaveBeenCalled();
     await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}@");
-    const list = await dialog.findByRole("listbox", { name: "Mention a Page or attach a file" });
+    const list = await dialog.findByRole("listbox", mentionList);
     await expect(within(list).getByRole("option", { name: /Beds for next year/ })).toBeVisible();
     // Whole within the dialog, which would cut it off.
     const [shown, around] = [list.getBoundingClientRect(), element.getBoundingClientRect()];
@@ -688,7 +692,9 @@ export const WithEverything = meta.story({
     const dialog = await dialogIn(canvasElement);
     const message = dialog.getByRole("textbox", { name: "First message" });
     await userEvent.type(message, "Use the words of @glos");
-    await dialog.findByRole("option", { name: /Glossary/ });
+    await within(await dialog.findByRole("listbox", mentionList)).findByRole("option", {
+      name: /Glossary/,
+    });
     await userEvent.keyboard("{Enter}");
     await expect(
       await dialog.findByText("Claude can read and change this Page and everything in it"),

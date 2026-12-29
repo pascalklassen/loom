@@ -17,13 +17,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-} from "@loom/ui/components/command";
+import { Command, CommandGroup, CommandItem, CommandList } from "@loom/ui/components/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -70,7 +64,7 @@ const tabs: readonly { key: CreateFromTab; label: string; icon: typeof Sparkles 
 ];
 
 const placeholders: Record<CreateFromTab, string> = {
-  anything: "A name, a Page, #123, a branch or a GitHub URL",
+  anything: "A name, a Page, #123, a branch or a URL",
   pages: "Search Pages",
   github: "Search issues and PRs, or #123",
   branches: "Search branches",
@@ -270,7 +264,7 @@ export function CreateFrom(props: CreateFromProps) {
               <GithubFailureNote failure={found.githubError} />
             </p>
           )}
-          <CommandList className="max-h-none">
+          <CommandList hidden={rows === 0} className="max-h-none">
             {emojiRows.length > 0 && (
               <CommandGroup heading="Emoji" variant="rows">
                 {emojiRows.map((each) => (
@@ -318,16 +312,16 @@ export function CreateFrom(props: CreateFromProps) {
                 ))}
               </CommandGroup>
             )}
-            {(isPages ? allPages : found) && !searching && (
-              <CommandEmpty>
-                {isPages
-                  ? "No Page matches."
-                  : draft.tab === "branches"
-                    ? "No branch matches."
-                    : "Nothing matches."}
-              </CommandEmpty>
-            )}
           </CommandList>
+          {rows === 0 && (isPages ? allPages : found) && !searching && (
+            <p role="status" className="py-6 text-center text-row">
+              {isPages
+                ? "No Page matches."
+                : draft.tab === "branches"
+                  ? "No branch matches."
+                  : "Nothing matches."}
+            </p>
+          )}
           {isName && (
             <p className="px-2 py-2 text-2xs text-muted-foreground">
               A new branch named after it, from the base branch. Type a colon for an emoji.
@@ -384,11 +378,12 @@ function PageRow({
       }}
     >
       <PageIcon {...page} />
-      <span className="min-w-0 flex-1 truncate">{pageTitle(page)}</span>
+      {/* It gives way to where it is, or what is open, no more than those do to it. */}
+      <span className="min-w-0 flex-auto truncate">{pageTitle(page)}</span>
       {page.projectId !== projectId && (
         <span className={`max-w-32 truncate ${rowDetail}`}>{projectNames.get(page.projectId)}</span>
       )}
-      {holder && <span className={`truncate ${rowDetail}`}>Open {holder.title}</span>}
+      {holder && <span className={`min-w-0 truncate ${rowDetail}`}>Open {holder.title}</span>}
     </CommandItem>
   );
 }

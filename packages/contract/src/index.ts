@@ -52,6 +52,7 @@ export * from "./files.ts";
 export * from "./git.ts";
 export * from "./git-status.ts";
 export * from "./layout.ts";
+export * from "./link.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
 export * from "./loom-tools.ts";

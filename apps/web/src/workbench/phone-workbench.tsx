@@ -18,11 +18,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { tabChipOf } from "../chats/context-drop.ts";
+import { useMarkdownView } from "../files/markdown-tab.tsx";
 import type { CodeSearch } from "../search.ts";
 import { addToAgentContext } from "./agent-context.ts";
 import { ChatBeside } from "./chat-beside.tsx";
 import { useCloseTabOf } from "./close-tabs.tsx";
 import { CodeActions } from "./code-actions.tsx";
+import { useLinesAsked } from "./lines-asked.ts";
 import { editsFile, tabParams, type CodeParams } from "./panel-kinds.ts";
 import { panelComponents } from "./panels.tsx";
 import type { CodePlace } from "./place.ts";
@@ -30,7 +32,16 @@ import { useRightSidebar, type SideSection } from "./right-sidebar-store.ts";
 import { sectionAt, SideSections } from "./side-sections.tsx";
 import { StatusBar } from "./status-bar.tsx";
 
-export function PhoneWorkbench({ place, tab, panel, chat }: { place: CodePlace } & CodeSearch) {
+export function PhoneWorkbench({
+  place,
+  tab,
+  lines,
+  panel,
+  chat,
+}: { place: CodePlace } & CodeSearch) {
+  useLinesAsked(place, { tab, lines }, (_params, model) =>
+    useMarkdownView.getState().setSource(model, true),
+  );
   return (
     <div className="relative h-full min-h-0">
       {/* A chat covers it and leaves it as it is, so that Back is at the same place. */}

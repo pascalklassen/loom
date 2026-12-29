@@ -707,7 +707,7 @@ export class Pages {
         optionNameOf: (propertyId, id) => this.#nameOf({ of: "option", id, in: propertyId }),
         viewNameOf: (id) => this.#nameOf({ of: "view", id }),
         views: () => setupOf(this.#db, pageId)?.views ?? [],
-        properties: () => setupOf(this.#db, pageId)?.properties.map(({ id }) => id) ?? [],
+        properties: () => setupOf(this.#db, pageId)?.properties ?? [],
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, first, ours, optionId),
       } satisfies AboutPage;
       const since = this.#history.since(this.#readableRow(pageId), first, isOurs);

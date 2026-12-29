@@ -296,6 +296,16 @@ function formulasIn(tokens: readonly Token[], names: Names): string[] {
   return [...found];
 }
 
+/** The Properties that a stored line names, by id and each once: what it reads, whether it works or not. */
+export function namedIn(stored: string): string[] {
+  const found = tokensOf(stored, true).flatMap((token) => {
+    if (token.is === "text") return token.value?.property ?? [];
+    if (token.is !== "name" || !token.meaning || token.meaning.is === "title") return [];
+    return token.meaning.property;
+  });
+  return [...new Set(found)];
+}
+
 /** The line to keep, with ids for the names and a function's name in capitals. */
 function keep(tokens: readonly Token[], line: string): string {
   let kept = "";
@@ -342,6 +352,14 @@ class Reading {
 }
 
 // ---------------------------------------------------------------- working out
+
+/** The values of a Choice, a Status or Tags that a stored line names, by their ids. */
+export const valuesNamedIn = (stored: string): { property: string; value: string }[] =>
+  tokensOf(stored, true).flatMap((token) => {
+    if (token.is !== "text" || !token.value) return [];
+    const { property, value } = token.value;
+    return { property, value };
+  });
 
 /**
  * What a Formula gives for a Page. A Date is written "2026-12-28", Pages are a

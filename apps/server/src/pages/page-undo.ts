@@ -6,7 +6,8 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
-import type { LeftAlone, PageEdit, View, ViewCondition, ViewSort } from "@loom/contract";
+import type { LeftAlone, PageEdit, Property, View, ViewCondition, ViewSort } from "@loom/contract";
+import { namedIn, valuesNamedIn } from "@loom/formula";
 import { takenBack, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
@@ -39,8 +40,8 @@ export interface AboutPage {
   viewNameOf: (viewId: string) => string;
   /** The Views it has as a Database. */
   views: () => readonly View[];
-  /** The ids of the Properties it has as a Database. */
-  properties: () => string[];
+  /** The Properties it has as a Database, those in the Trash too. */
+  properties: () => readonly Property[];
   /** Whether anyone else gave a row its value for this Property, or this one of its options. */
   othersFilledIn: (propertyId: string, optionId?: string) => boolean;
 }
@@ -128,6 +129,21 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     wholeViews.add(edit.id);
   }
   const asked = askedOnceBack(about.views(), did.edits);
+  /** What the Formulas read that don't go. */
+  const read = () => readOnceBack(about.properties(), did.edits, goes);
+  // One that stays may be a Formula, and then what it reads stays too.
+  const kept: string[] = [];
+  for (let more = [...goes]; more.length > 0; kept.push(...more)) {
+    const named = [...asked, ...read()];
+    more = [...goes].filter(
+      (id) =>
+        named.some(({ property }) => property === id) ||
+        othersSetUp(id) ||
+        about.othersFilledIn(id),
+    );
+    for (const id of more) goes.delete(id);
+  }
+  asked.push(...read());
   // The same for one of a Property's options, but for those that go with their Property.
   for (const edit of did.edits) {
     if (edit.type !== "setup" || edit.of !== "option" || !takesAway(edit)) continue;
@@ -136,9 +152,7 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     did.edits = did.edits.filter((each) => !(each.type === "setup" && each.id === edit.id));
     did.left.push(leftOf(edit, about));
   }
-  for (const id of goes) {
-    const isAsked = asked.some(({ property }) => property === id);
-    if (!isAsked && !othersSetUp(id) && !about.othersFilledIn(id)) continue;
+  for (const id of kept) {
     // It stays with the options it was given: they are a board's columns, for one.
     did.edits = did.edits.filter(
       (edit) =>
@@ -149,7 +163,6 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
       (each) => each.what !== "name" || each.property !== about.nameOf(id),
     );
     did.left.push({ what: "property", property: about.nameOf(id) });
-    goes.delete(id);
     stays.add(id);
   }
   // What goes with its Property needs no edit of its own.
@@ -166,22 +179,22 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   const plainAgain = did.edits.find(
     (edit) => edit.type === "setup" && edit.of === "database" && takesAway(edit),
   );
-  if (plainAgain && about.properties().some((id) => !goes.has(id))) {
+  if (plainAgain && about.properties().some(({ id }) => !goes.has(id))) {
     did.edits = did.edits.filter((edit) => edit !== plainAgain);
     did.left.push({ what: "database" });
   }
   return did;
 }
 
+/** A Property that a View or a Formula needs, or one of its options. */
+type Asked = ViewCondition | Pick<ViewSort, "property"> | { property: string; value: string };
+
 /**
  * What the Views ask for once these are made, a board for its columns too: what of it
  * isn't the turns' own, or is of a View that stays whole. A Property or a value that goes
  * would take it along unseen.
  */
-function askedOnceBack(
-  views: readonly View[],
-  edits: readonly Edit[],
-): (ViewCondition | Pick<ViewSort, "property">)[] {
+function askedOnceBack(views: readonly View[], edits: readonly Edit[]): Asked[] {
   const setTo = edits.filter((edit) => edit.type === "setup").filter(({ of }) => of === "view");
   const back = setTo.flatMap(({ field, to }) => (field === "there" && to ? [to as View] : []));
   return [...views, ...back].flatMap((view) => {
@@ -194,6 +207,33 @@ function askedOnceBack(
     const columns = layout === "board" && by !== null ? [{ property: by }] : [];
     return [...filters, ...sorts, ...columns];
   });
+}
+
+/** The same for the lines of the Formulas, but for those of Properties that go and those in the Trash. */
+function readOnceBack(
+  properties: readonly Property[],
+  edits: readonly Edit[],
+  goes: ReadonlySet<string>,
+): Asked[] {
+  const lines = new Map(
+    properties.flatMap(({ id, formula, deleted }) =>
+      formula === undefined || deleted ? [] : [[id, formula]],
+    ),
+  );
+  for (const edit of edits) {
+    if (edit.type !== "setup" || edit.of !== "property") continue;
+    if (edit.field === "formula") lines.set(edit.id, edit.to);
+    if (edit.field === "there" && edit.to?.formula) lines.set(edit.id, edit.to.formula);
+    if (edit.field === "deleted" && !edit.to) {
+      const back = properties.find(({ id }) => id === edit.id);
+      if (back?.formula) lines.set(edit.id, back.formula);
+    }
+  }
+  return [...lines].flatMap(([id, line]) =>
+    goes.has(id)
+      ? []
+      : [...namedIn(line).map((property) => ({ property })), ...valuesNamedIn(line)],
+  );
 }
 
 /**

@@ -2,8 +2,8 @@
 // it names, whoever gives it and whichever way back leads to it. What each row gives is
 // worked out by whoever looks, so no value of it is ever sent.
 
-import type { DatabaseSetup, LeftAlone, PropertyType } from "@loom/contract";
-import { formulasAmong } from "@loom/databases";
+import type { DatabaseSetup, LeftAlone, Page, PropertyType } from "@loom/contract";
+import { formulasAmong, workedOut } from "@loom/databases";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
@@ -169,6 +169,111 @@ test("A Choice that becomes a Text leaves its values' names in the lines, and it
   expect(await back(changes)).toEqual([]);
   await vi.waitFor(() => expect(window.setup!.properties.at(-1)!.formula).toBe(kept));
   expect(line("Big").formula?.kind).toBe("checkbox");
+});
+
+test("A row that is in the Trash while a type comes and goes holds what its Formula needs", async () => {
+  const { databaseId, ids, formula, type, line, back, window } = await parts(["Size", "choice"]);
+  const { client } = loom;
+  const { option } = await client.database.addOption({
+    databaseId,
+    propertyId: ids["Size"]!,
+    name: "Large",
+  });
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.options).toHaveLength(1));
+  await formula("Big", '[Size]="Large"');
+  const kept = window.setup!.properties.at(-1)!.formula;
+  const place = { projectId, workspaceId: null, parentId: databaseId };
+  const rows = [];
+  for (const title of ["Hull", "Mast", "Keel"]) {
+    const row = await client.page.create({ ...place, title });
+    await client.database.setValues({
+      rows: [{ page: row.id, values: { [ids["Size"]!]: option.id } }],
+    });
+    rows.push(row);
+  }
+  const [hull, mast, keel] = rows as [Page, Page, Page];
+  /** What the Formula gives for each row that is there. */
+  const big = () => {
+    const { valuesOf } = workedOut({
+      id: databaseId,
+      name: "Parts",
+      setup: window.setup!,
+      valuesOf: (id) => window.values({ id }),
+      pages: () => [],
+      today: "2026-07-15",
+    });
+    return [hull, mast, keel].map(({ id }) => valuesOf(id)[ids["Big"]!]);
+  };
+  const works = () => vi.waitFor(() => expect(big()).toEqual([true, true, true]));
+  await works();
+
+  // Mast comes back while Size is a Text, Keel once it is a Choice again.
+  await client.page.remove({ pageId: mast.id });
+  await client.page.remove({ pageId: keel.id });
+  const { changes } = await type("Size", "text");
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.type).toBe("text"));
+  await client.trash.restore({ id: mast.id });
+  await vi.waitFor(() => expect(window.holds(mast)).toMatchObject({ Size: "Large" }));
+  expect(big().slice(0, 2)).toEqual([true, true]);
+  expect(await back(changes)).toEqual([]);
+  await client.trash.restore({ id: keel.id });
+  await vi.waitFor(() => expect(window.setup!.properties.at(-1)!.formula).toBe(kept));
+  await works();
+  expect(window.values(keel)).toEqual({ [ids["Size"]!]: option.id });
+  expect(line("Big").problem).toBeUndefined();
+});
+
+test("The type of a Property in the Trash stays with its Undo, and so does the line that goes by it", async () => {
+  const { databaseId, ids, formula, type, remove, line, back, window } = await parts([
+    "Size",
+    "choice",
+  ]);
+  const { client } = loom;
+  await client.database.addOption({ databaseId, propertyId: ids["Size"]!, name: "Large" });
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.options).toHaveLength(1));
+  await formula("Big", '[Size]="Large"');
+  const { changes } = await type("Size", "text");
+  await remove("Size");
+  const left = await back(changes);
+  expect(left).toContainEqual({ what: "type", property: "Size" });
+  expect(left).toContainEqual({ what: "formula", property: "Big" });
+  await client.trash.restore({ id: ids["Size"]! });
+  await vi.waitFor(() => expect(line("Big").formula?.line).toBe('[Size]="Large"'));
+});
+
+test("A Property or a value stays while a Formula of someone else's reads it, and is named", async () => {
+  const { databaseId, ids, formula, change, stored, remove, line, back, window } = await parts([
+    "Size",
+    "choice",
+  ]);
+  const { client } = loom;
+  const { option, changes: valueMade } = await client.database.addOption({
+    databaseId,
+    propertyId: ids["Size"]!,
+    name: "Large",
+  });
+  const price = await client.database.addProperty({ databaseId, name: "Price", type: "number" });
+  ids["Price"] = price.property.id;
+  await vi.waitFor(() => expect(window.names).toContain("Price"));
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.options).toHaveLength(1));
+  const cost = await formula("Cost", 'IF([Size]="Large",[Price]*2,[Price])');
+
+  expect(await back(price.changes)).toEqual([{ what: "property", property: "Price" }]);
+  expect(await back(valueMade)).toEqual([{ what: "option", property: "Size", option: "Large" }]);
+  await vi.waitFor(() => expect(line("Cost").formula?.kind).toBe("number"));
+  expect(window.setup!.properties[0]!.options).toMatchObject([{ id: option.id, name: "Large" }]);
+
+  // With the Formula it goes, but for one that someone changed since.
+  await formula("Twice", "[Cost]*2");
+  expect(await back([...price.changes, ...cost.changes])).toEqual([
+    { what: "property", property: "Cost" },
+    { what: "property", property: "Price" },
+  ]);
+  await change("Twice", { formula: stored("1+1") });
+  expect(await back([...price.changes, ...cost.changes])).toEqual([]);
+  await vi.waitFor(() => expect(window.names).toEqual(["Size", "Twice"]));
+  await remove("Twice");
+  expect(await back(valueMade)).toEqual([]);
 });
 
 test("What it reads may go to the Trash, and the line works again once that is back", async () => {

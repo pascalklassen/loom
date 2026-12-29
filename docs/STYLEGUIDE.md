@@ -232,7 +232,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
-- The sidebar holds, from the top: "Loom" and New, Search, Home, the Inbox with
+- The sidebar holds, from the top: "Loom" and New, Search, Home, Today, the Inbox with
   its count, Favourites, Projects, and the Trash and Settings at the bottom.
   Favourites and Projects scroll; a hairline over the Trash says that more is
   below. Favourites
@@ -269,6 +269,11 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   an icon, the name, how it is doing and its age, the whole row a link. A
   section with nothing in it isn't shown, but for a Project's Pages, where the
   way to a first one is. Cards are for Home's recent things.
+- Today opens today's note, made on the way, and is its row in the sidebar: the tree
+  marks nothing meanwhile. Until a Project was picked for the daily notes it is a page
+  that asks which. With their Database in the Trash it is that Database's page there,
+  with "Pick another Project" beside Restore. Home's "Today" section leads to the same
+  note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
 - `Ctrl+F` finds words in the open Page or chat (`FindBar`,
@@ -599,7 +604,8 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.
 - New stands at the right over the rows. The new one starts on top, with the caret in
-  its title, and Esc leaves nothing behind.
+  its title, and Esc leaves nothing behind. In the daily notes' Database New opens
+  today's note instead, and a day that has a note is refused with the reason under it.
 - 50 rows show, then "Show 50 more". Back from a row returns to the same place.
 - Rows aren't in the tree nor in a Project's list of Pages.
 

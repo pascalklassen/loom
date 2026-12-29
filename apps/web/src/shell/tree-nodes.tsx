@@ -25,6 +25,7 @@ import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
+import { isDailyNotes, openToday } from "../daily-notes/daily-notes-query.ts";
 import { movePageTo, newPage, usePages } from "../pages/pages-query.ts";
 import { useProjectMenu } from "../projects/project-menu.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -209,7 +210,7 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
       add: {
         label: `New in ${pageTitle(page)}`,
         items: page.database
-          ? [{ label: "New row", run: () => void newPage(router, inside) }]
+          ? [{ label: "New row", run: () => void newRow(router, page) }]
           : newPageItems(router, inside),
       },
       order: {
@@ -246,6 +247,12 @@ const newPageItems = (router: AnyRouter, place: PagePlace): TreeMenuItem[] => [
   { label: "New Page", run: () => void newPage(router, place) },
   { label: "New Database", run: () => void newPage(router, place, { database: true }) },
 ];
+
+/** The one of today where a day has only one. */
+const newRow = (router: AnyRouter, database: Page): Promise<void> =>
+  isDailyNotes(router.options.context.queryClient, database.id)
+    ? openToday(router)
+    : newPage(router, insideOf(database));
 
 const deletePageItem = (router: AnyRouter, page: Page): TreeMenuItem => ({
   label: "Delete",

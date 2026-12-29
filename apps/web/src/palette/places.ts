@@ -11,6 +11,7 @@ import {
   inboxLink,
   projectSettingsLink,
   settingsLink,
+  todayLink,
   trashLink,
 } from "../shell/links.ts";
 
@@ -38,6 +39,14 @@ const none = () => [];
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   "/": () => [
     { id: "home", title: "Home", keywords: ["start", "recent", "waiting"], link: homeLink },
+  ],
+  "/today": () => [
+    {
+      id: "today",
+      title: "Today",
+      keywords: ["daily note", "daily notes", "journal", "diary"],
+      link: todayLink,
+    },
   ],
   "/inbox": () => [
     {

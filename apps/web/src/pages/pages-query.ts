@@ -41,6 +41,9 @@ export function withoutRows(pages: readonly Page[]): Page[] {
 /** Pages made here with a name, until they open: their text is what comes next. */
 const named = new Set<string>();
 
+/** Has a Page that was just made with a name open at its text. */
+export const startInText = (pageId: string): void => void named.add(pageId);
+
 /** Whether a Page that opens was just made with a name; asked once. */
 export function wasJustNamed(pageId: string): boolean {
   return named.delete(pageId);
@@ -82,7 +85,7 @@ export async function newPage(
 ): Promise<void> {
   const page = await makePage(router.options.context.queryClient, place, made);
   if (!page) return;
-  if (made.title) named.add(page.id);
+  if (made.title) startInText(page.id);
   await router.navigate(pageLink(page));
 }
 

@@ -29,6 +29,7 @@ import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useRecent } from "../shell/recent-things.ts";
 import { useThings, type Thing } from "../shell/things.tsx";
 import { useNow } from "../workspaces/workspace-age.ts";
+import { TodayOnHome } from "./today-on-home.tsx";
 
 export function HomePage() {
   const projects = useProjects();
@@ -80,6 +81,7 @@ function Home({ projects }: { projects: Project[] }) {
           <ChatRows chats={waiting} label="Waiting for you" where={placeOf} />
         </PageSection>
       )}
+      <TodayOnHome />
       {recent.length > 0 && (
         <PageSection title="Recent">
           <ul aria-label="Recent" className="grid grid-cols-2 gap-3 pt-0.5 sm:grid-cols-4">

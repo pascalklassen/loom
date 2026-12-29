@@ -10,8 +10,10 @@ import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-
 import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { Ellipsis, Plus } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { openToday, useDailyNotes } from "../daily-notes/daily-notes-query.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
@@ -73,6 +75,8 @@ export function ViewFrame({
   tabs?: ViewTabs;
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
   const { ref, narrow } = useNarrow();
   const pages = usePages();
   const { setup, valuesOf } = database;
@@ -148,7 +152,8 @@ export function ViewFrame({
               className="ml-1.5"
               aria-label="New row"
               {...newRowButton}
-              onClick={start}
+              // A day has at most one note.
+              onClick={keepsDailyNotes ? () => void openToday(router) : start}
             >
               New
             </Button>

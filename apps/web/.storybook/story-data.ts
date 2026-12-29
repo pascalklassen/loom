@@ -46,6 +46,8 @@ import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { databaseQuery } from "../src/databases/database-query.ts";
 import { seedNewDatabase, seedToday } from "../src/databases/database-samples.ts";
+import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
+import { keepDailyNotesIn, openTodaysNote } from "../src/daily-notes/daily-notes-samples.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { samplePage } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
@@ -204,6 +206,8 @@ const answers = new Map<string, Answer>(
           return page;
         },
       ],
+      [orpc.dailyNotes.keepIn.mutationKey(), keepDailyNotesIn],
+      [orpc.dailyNotes.openToday.mutationKey(), openTodaysNote],
       // Databases: what changes in one shows before it is answered, or once it is.
       [
         orpc.database.make.mutationKey(),
@@ -391,6 +395,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(pagesQuery.queryKey, []);
   queryClient.setQueryData(trashQuery.queryKey, []);
   seedToday(queryClient);
+  queryClient.setQueryData(dailyNotesQuery.queryKey, { databaseId: null, todaysId: null });
   queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);
   queryClient.setQueryData(orpc.backup.list.queryKey(), {
     backups: sampleKeptBackups,

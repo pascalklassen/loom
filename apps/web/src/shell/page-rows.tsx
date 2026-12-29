@@ -28,8 +28,8 @@ export function PageRow({
   where?: string | undefined;
   /** How it is doing, when that is worth a word. */
   status?: ReactNode;
-  /** When it last moved. */
-  at: number;
+  /** When it last moved, where that says something. */
+  at?: number;
 }) {
   const now = useNow();
   return (
@@ -50,13 +50,15 @@ export function PageRow({
         )}
       </span>
       {status}
-      <time
-        dateTime={new Date(at).toISOString()}
-        title={longAge(at, now)}
-        className="min-w-8 shrink-0 text-right text-2xs text-muted-foreground tabular-nums"
-      >
-        {shortAge(at, now)}
-      </time>
+      {at !== undefined && (
+        <time
+          dateTime={new Date(at).toISOString()}
+          title={longAge(at, now)}
+          className="min-w-8 shrink-0 text-right text-2xs text-muted-foreground tabular-nums"
+        >
+          {shortAge(at, now)}
+        </time>
+      )}
     </li>
   );
 }

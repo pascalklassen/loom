@@ -61,11 +61,11 @@ import {
   fittingValue,
   hasOptions,
   listIn,
+  oneCalled,
   optionNamed,
   optionOf,
   propertiesOf,
   refitted,
-  sameName,
   sameValue,
   settled,
   settledSince,
@@ -619,8 +619,9 @@ export class Pages {
       for (const property of propertiesOf(setup)) {
         const same =
           there &&
-          propertiesOf(there).find(
-            ({ name, type }) => type === property.type && sameName(name, property.name),
+          oneCalled(
+            propertiesOf(there).filter(({ type }) => type === property.type),
+            property.name,
           );
         const held = kept.get(property.id) ?? null;
         const along = same ? this.#along(property, same, held) : null;

@@ -8,6 +8,7 @@ import {
   heldValue,
   insteadOf,
   limitTrouble,
+  optionNamed,
   optionsOf,
   optionTrouble,
   placed,
@@ -74,6 +75,26 @@ test.each([
 test("a value may keep its own name, in other capitals too", () => {
   expect(optionTrouble("READ", shelf, "o2")).toBeNull();
   expect(optionTrouble("done", state, "s2")).toBe("There is already a status called “Done”.");
+});
+
+const taken = (name: string) => `There is already a value called “${name}”.`;
+test("two values from before their names counted as the same are each found by their own", () => {
+  const streets = property("choice", {
+    options: [option("o1", "Straße"), option("o2", "STRASSE")],
+  });
+  for (const [name, id] of [
+    ["Straße", "o1"],
+    ["STRASSE", "o2"],
+    ["strasse", "o2"],
+  ] as const) {
+    expect(optionNamed(streets, name)?.id).toBe(id);
+    expect(readValue(streets, name, "2026-12-28")).toEqual({ value: id });
+  }
+  expect(optionTrouble("STRASSE", streets, "o2")).toBeNull();
+  expect(optionTrouble("strasse", streets, "o2")).toBe(taken("Straße"));
+  expect(optionTrouble("Strasse", property("choice", { options: [option("o1", "Straße")] }))).toBe(
+    taken("Straße"),
+  );
 });
 
 test.each<[string, string | null, Record<string, number>]>([

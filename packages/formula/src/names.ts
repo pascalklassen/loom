@@ -2,7 +2,7 @@
 // the title, and the Pages that link in.
 
 import type { DatabaseSetup, PropertySetup } from "./setup.ts";
-import { folded } from "./values.ts";
+import { oneCalled, plainName } from "./same-name.ts";
 import type { Meaning } from "./tokens.ts";
 import type { Deleted } from "./wrong.ts";
 
@@ -15,7 +15,8 @@ export interface Named {
 interface Scope {
   names: readonly Named[];
   exactly: ReadonlyMap<string, Named>;
-  loosely: ReadonlyMap<string, Named>;
+  /** The names by which one can be meant, plain ones. */
+  loosely: ReadonlySet<string>;
   title: string;
   /** The name of a Property, or of the Pages that link in by one. */
   called: ReadonlyMap<string, string>;
@@ -28,8 +29,6 @@ interface Scope {
 /** What stands for a name nobody knows any more, as in Excel. */
 export const lostName = "#REF!";
 const shownName = (name: string) => name.trim() || "Untitled";
-/** Capitals and spaces around a name don't count. */
-const loose = (name: string) => folded(name.trim());
 
 export const valuesOf = (property: PropertySetup | undefined) =>
   (property?.values ?? []).map(({ id, name }) => ({
@@ -67,31 +66,31 @@ export class Names {
     if (known) return known;
     const names: Named[] = [];
     const exactly = new Map<string, Named>();
-    const loosely = new Map<string, Named>();
+    const loosely = new Set<string>();
     const called = new Map<string, string>();
     const add = (wanted: string, meaning: Meaning, property?: PropertySetup) => {
-      // Two Properties can differ in capitals only; whatever comes later can't.
+      // Two Properties can have names that count as the same; whatever comes later can't.
       const taken = (name: string) =>
-        exactly.has(name) || (meaning.is !== "property" && loosely.has(loose(name)));
+        exactly.has(name) || (meaning.is !== "property" && loosely.has(plainName(name)));
       let name = wanted;
       for (let count = 2; taken(name); count += 1) name = `${wanted} ${count}`;
       const named: Named = { name, meaning, ...(property ? { property } : {}) };
       names.push(named);
       exactly.set(name, named);
       if (meaning.is !== "title") called.set(`${meaning.is} ${meaning.property}`, name);
-      if (!loosely.has(loose(name))) loosely.set(loose(name), named);
+      loosely.add(plainName(name));
       return name;
     };
 
     const home = this.databases.get(database);
     const deleted = new Map<string, { name: string; deleted: Deleted }>();
     const gone = (name: string, what: Deleted) =>
-      deleted.set(loose(name), { name: shownName(name), deleted: what });
+      deleted.set(plainName(name), { name: shownName(name), deleted: what });
     for (const property of (home?.unseen === undefined && home?.properties) || []) {
       if (property.deleted) gone(property.name, { database, property: property.id });
       else add(shownName(property.name), { is: "property", property: property.id }, property);
     }
-    const title = add(loosely.has(loose("Title")) ? "Page title" : "Title", { is: "title" });
+    const title = add(loosely.has(plainName("Title")) ? "Page title" : "Title", { is: "title" });
 
     const seen = this.#linksTo.get(database)?.filter((way) => way.database.unseen === undefined);
     const linked = Map.groupBy(
@@ -99,7 +98,7 @@ export class Names {
       ({ database: from, property }) => {
         if (from.deleted) gone(from.name, { database: from.id });
         else if (property.deleted) gone(from.name, { database: from.id, property: property.id });
-        return from.deleted || property.deleted ? "" : loose(shownName(from.name));
+        return from.deleted || property.deleted ? "" : plainName(shownName(from.name));
       },
     );
     linked.delete("");
@@ -120,8 +119,8 @@ export class Names {
 
   /** What a name typed in a Database means. */
   find(database: string, name: string): Named | undefined {
-    const { exactly, loosely } = this.in(database);
-    return exactly.get(name) ?? loosely.get(loose(name));
+    const { names, exactly, loosely } = this.in(database);
+    return exactly.get(name) ?? (loosely.has(plainName(name)) ? oneCalled(names, name) : undefined);
   }
 
   /** What a name is called where it stands; the Database counts for the title only. */
@@ -148,12 +147,12 @@ export class Names {
   /** Why a name that wasn't found means nothing, in a sentence. */
   whyNot(database: string, name: string): { message: string; deleted?: Deleted } {
     const { ways, deleted, names } = this.in(database);
-    const several = ways.get(loose(name));
+    const several = ways.get(plainName(name));
     if (several) {
       const all = several.map((way) => `[${way}]`).join(" or ");
       return { message: `${shownName(name)} link here in more than one way. Write ${all}.` };
     }
-    const gone = deleted.get(loose(name));
+    const gone = deleted.get(plainName(name));
     if (gone) return { message: `${gone.name} was deleted.`, deleted: gone.deleted };
     if (name.trim() === "") return { message: "There is no name in these brackets." };
     const close = nearest(
@@ -167,13 +166,13 @@ export class Names {
 
 /** The one of several names that was most likely meant, if any is close. */
 export function nearest(typed: string, names: readonly string[]): string | undefined {
-  const wanted = loose(typed);
+  const wanted = plainName(typed);
   // One slip in a short name, two in a longer one.
   let least = wanted.length < 4 ? 2 : 3;
   let found: string | undefined;
   for (const name of names) {
     if (Math.abs(name.length - wanted.length) >= least || name.length > 100) continue;
-    const far = slips(wanted, loose(name));
+    const far = slips(wanted, plainName(name));
     if (far < least) [least, found] = [far, name];
   }
   return found;

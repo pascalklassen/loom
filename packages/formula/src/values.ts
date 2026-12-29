@@ -19,11 +19,36 @@ export class Failed {
     this.why = why;
   }
 }
+/**
+ * What a Property for one Page gives that holds several: a row that comes back keeps its
+ * links. Which of them is meant nobody knows, so nothing can be read through it. The Pages
+ * themselves can still be shown and counted, so until then it has them.
+ */
+export class SeveralPages extends Failed {
+  readonly pages: readonly string[] | undefined;
+  constructor(why: string, pages?: readonly string[]) {
+    super("#VALUE!", why);
+    this.pages = pages;
+  }
+}
+
+/** What becomes of a value that failed in whatever is worked out from it: its Pages are no answer there. */
+export const passedOn = (failed: Failed): Failed =>
+  failed instanceof SeveralPages && failed.pages ? new SeveralPages(failed.why) : failed;
+
+/**
+ * Whether a value was to be read through one of several Pages. Counting passes over other
+ * values that failed, as in Excel, but over this one it would leave Pages out unsaid.
+ */
+export const isUntold = (value: One): value is SeveralPages =>
+  value instanceof SeveralPages && !value.pages;
+
 const divides = new Failed("#DIV/0!", "It divides by 0.");
 const noAverage = new Failed("#DIV/0!", "There is nothing to take an average of.");
 const tooLarge = new Failed("#NUM!", "The number gets too large.");
 const noNumber = new Failed("#NUM!", "No number is the answer to this power.");
 const noDay = new Failed("#NUM!", "There is no such day between the years 1 and 9999.");
+const shortYear = new Failed("#NUM!", "DATE needs a year of four digits, such as 1926.");
 const noWeekday = new Failed("#NUM!", "WEEKDAY counts in the ways 1, 2, 3 and 11 to 17.");
 const tooLong = new Failed("#VALUE!", "The text gets longer than 32,767 characters.");
 const lessThanNone = new Failed("#VALUE!", "It asks for fewer than 0 characters.");
@@ -36,6 +61,7 @@ export const failures = {
   tooLarge,
   noNumber,
   noDay,
+  shortYear,
   noWeekday,
   tooLong,
   lessThanNone,

@@ -11,7 +11,8 @@ import {
   type StoredValue,
   statusParts,
 } from "@loom/contract";
-import { sameName } from "./names.ts";
+import { oneCalled } from "@loom/formula";
+import { takenBy } from "./names.ts";
 import { placedAmong } from "./order.ts";
 
 type WithOptions = Pick<Property, "type" | "options">;
@@ -42,7 +43,7 @@ export const optionOf = (property: Pick<Property, "options">, id: unknown): Opti
 export const optionNamed = (
   property: Pick<Property, "options">,
   name: string,
-): Option | undefined => optionsOf(property).find((each) => sameName(each.name, name));
+): Option | undefined => oneCalled(optionsOf(property), name);
 
 /** The Status of a Database: its rows are Tasks while it has one. */
 export const statusOf = ({ properties }: Pick<DatabaseSetup, "properties">): Property | undefined =>
@@ -51,8 +52,8 @@ export const statusOf = ({ properties }: Pick<DatabaseSetup, "properties">): Pro
 /** Why a value can't have this name, or null. `own` is the one that is renamed; an empty name is no trouble here. */
 export function optionTrouble(name: string, property: WithOptions, own?: string): string | null {
   if (name.trim().length > maxOptionName) return `A name has at most ${maxOptionName} characters.`;
-  const there = optionNamed(property, name);
-  if (!there || there.id === own) return null;
+  const there = takenBy(name, optionsOf(property), own);
+  if (!there) return null;
   return `There is already a ${property.type === "status" ? "status" : "value"} called “${there.name}”.`;
 }
 

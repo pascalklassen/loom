@@ -71,6 +71,15 @@ export function keepQuickNoteShortcut(
   };
 }
 
+/** The same, which makes the window ready (`prepare`) whenever it finds that the shortcut works. */
+export function withWindowReady(shortcut: KeptShortcut, prepare: () => void): KeptShortcut {
+  const ready = (now: QuickNoteShortcut): QuickNoteShortcut => {
+    if (now.state !== "taken") prepare();
+    return now;
+  };
+  return { read: () => ready(shortcut.read()), set: (chord) => ready(shortcut.set(chord)) };
+}
+
 function readKept(file: string): string | null {
   try {
     const chord = readFileSync(file, "utf8").trim();

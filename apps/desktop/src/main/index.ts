@@ -16,7 +16,7 @@ import {
 } from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { appIcon, keepInLoom, loadWithRetry, pagePreferences } from "./loom-page.ts";
-import { keepQuickNoteShortcut } from "./quick-note-shortcut.ts";
+import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
 import { quickNoteWindow } from "./quick-note-window.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { onSessionEnd } from "./session-end.ts";
@@ -116,29 +116,23 @@ async function run(): Promise<void> {
     offScreen,
     quitting: () => quitting,
   });
-  const quickNoteShortcut = keepQuickNoteShortcut(globalShortcut, {
+  const kept = keepQuickNoteShortcut(globalShortcut, {
     file: join(app.getPath("userData"), "quick-note-shortcut"),
     onPress: () => quickNote.open(),
     platform: process.platform,
     env: process.env,
   });
-  /** Once Loom's own window has loaded, or stays away: it goes first. */
-  const prepareQuickNote = () => {
-    if (!inTests && !quitting && quickNoteShortcut.read().state !== "taken") quickNote.prepare();
-  };
+  // One that was taken may be free by the time Settings asks for it.
+  const quickNoteShortcut = withWindowReady(kept, () => {
+    if (!inTests && !quitting) quickNote.prepare();
+  });
   installHostCapabilities(() => appOrigin, {
     startAtSignIn: startAtSignIn(devOrigin !== undefined),
     quickNote,
-    quickNoteShortcut: {
-      read: quickNoteShortcut.read,
-      set: (chord) => {
-        const now = quickNoteShortcut.set(chord);
-        // The one before may have been taken, and no window was made for it.
-        prepareQuickNote();
-        return now;
-      },
-    },
+    quickNoteShortcut,
   });
+  /** Once Loom's own window has loaded, or stays away: it goes first. */
+  const prepareQuickNote = () => void quickNoteShortcut.read();
 
   const openWindow = () => {
     const opened = createWindow(() => appOrigin);

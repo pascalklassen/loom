@@ -6,6 +6,7 @@ import {
   acceleratorOf,
   desktopHandsOutShortcuts,
   keepQuickNoteShortcut,
+  withWindowReady,
 } from "./quick-note-shortcut.ts";
 
 // https://electronjs.org/docs/latest/tutorial/keyboard-shortcuts#accelerators
@@ -90,6 +91,21 @@ test("one that another program has is taken, until that program lets go of it", 
   expect(shortcut.read()).toEqual({ chord: "Mod+Alt+N", state: "taken" });
   shortcuts.others.clear();
   expect(shortcut.read()).toEqual({ chord: "Mod+Alt+N", state: "on" });
+});
+
+test("the window is made ready once the shortcut works, also one that was taken as Loom started", () => {
+  const shortcuts = system(["CommandOrControl+Alt+N", "Alt+Shift+Q"]);
+  const prepare = vi.fn<() => void>();
+  const shortcut = withWindowReady(start(shortcuts), prepare);
+  expect(shortcut.read().state).toBe("taken");
+  expect(shortcut.set("Alt+Shift+Q").state).toBe("taken");
+  expect(prepare).not.toHaveBeenCalled();
+  // Settings looks again, and Loom has it now.
+  shortcuts.others.clear();
+  expect(shortcut.read()).toEqual({ chord: "Alt+Shift+Q", state: "on" });
+  expect(prepare).toHaveBeenCalledOnce();
+  shortcut.set("Alt+Shift+J");
+  expect(prepare).toHaveBeenCalledTimes(2);
 });
 
 test("picking one that is taken keeps it, and lets go of the one before", () => {

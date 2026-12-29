@@ -11,7 +11,7 @@ import type {
   TranscriptEntry,
   TranscriptEvent,
 } from "@loom/contract";
-import { loomToolId } from "@loom/contract";
+import { loomToolId, resultsAtOnce } from "@loom/contract";
 import { pageFormat } from "@loom/pages";
 import { checklist, heading, line as paragraph, pageIds } from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
@@ -363,9 +363,18 @@ const usedLoom = (
   tool: LoomToolName,
   input: Record<string, unknown>,
   pages: ToolPage[],
+  /** What a search found in all, where it isn't these alone. */
+  found?: number,
 ): TranscriptEvent[] => [
   { type: "tool-call", toolCallId: id, name: loomToolId(tool), input },
-  { type: "tool-result", toolCallId: id, isError: false, output: "For Claude alone.", pages },
+  {
+    type: "tool-result",
+    toolCallId: id,
+    isError: false,
+    output: "For Claude alone.",
+    pages,
+    ...(found === undefined ? {} : { found }),
+  },
 ];
 
 export const landing = { id: pageIds.plan, title: "Landing" };
@@ -640,6 +649,24 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     said("n2", "None of your Pages says what the rope cost."),
     { type: "turn-ended", verdict: "success" },
   ]),
+  foundMany: sampleChat(
+    "c0000000-0000-4000-8000-000000000027",
+    "Which boats came in?",
+    [
+      ...asked("Which boats came in this year?"),
+      ...usedLoom(
+        "n-f4",
+        "find",
+        { words: "boats" },
+        Array.from({ length: resultsAtOnce }, (_, week) => ({
+          id: `9a000000-0000-4000-8000-0000000001${10 + week}`,
+          title: `Boats in week ${week + 1}`,
+        })),
+        34,
+      ),
+    ],
+    working,
+  ),
   pageNotRead: sampleChat("c0000000-0000-4000-8000-000000000012", "Read the harbour rules", [
     ...asked("Read the harbour rules."),
     {

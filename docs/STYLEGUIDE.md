@@ -288,8 +288,8 @@ message box, in `text-chat` (15 px at 1.6).
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
   to its diff, its command and output, or its plan.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
-  "Read Landing". A search says how many it found, "nothing found" included, and
-  folds open to them. One that changes Pages ("Made", "Edited", "Moved",
+  "Read Landing". A search says how many there are, "nothing found" included, and
+  folds open to those Claude was given. One that changes Pages ("Made", "Edited", "Moved",
   "Deleted") folds open to what it changed; of several it says "5 Pages", with a
   row for each behind it.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's

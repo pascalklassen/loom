@@ -711,6 +711,20 @@ export const ASearchThatFoundNothing = meta.story({
   },
 });
 
+/** Claude gets the first twenty of many: the line says how many there are, and the list that it isn't all. */
+export const ASearchThatFoundMany = meta.story({
+  ...withPages,
+  args: { chatId: states.foundMany.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Searched Pages for “boats” 34 found" }),
+    );
+    const found = within(canvas.getByRole("list", { name: "Found Pages" }));
+    await expect(found.getAllByRole("listitem")).toHaveLength(20);
+    await expect(canvas.getByText("Claude was given these 20 of the 34.")).toBeVisible();
+  },
+});
+
 /** A Page Claude may not see, or that isn't there: the line says it failed, and why behind it. */
 export const APageClaudeCouldNotRead = meta.story({
   ...withPages,

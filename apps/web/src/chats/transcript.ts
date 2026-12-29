@@ -55,6 +55,8 @@ export type TranscriptRow =
         output: string;
         /** What a tool of Loom's own found, read or changed. */
         pages?: ToolPage[];
+        /** How many a search found in all. */
+        found?: number;
       };
       /** It waits for the person to allow it. */
       asks?: true;
@@ -168,6 +170,7 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
           isError: event.isError,
           output: event.output,
           ...(event.pages ? { pages: event.pages } : {}),
+          ...(event.found === undefined ? {} : { found: event.found }),
         },
       });
     }

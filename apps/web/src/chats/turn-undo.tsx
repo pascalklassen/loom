@@ -151,6 +151,8 @@ const ofProperty: Record<Exclude<OfProperty["what"], "option">, (name: string) =
   value: (name) => name,
   name: (name) => `the name of ${name}`,
   property: (name) => `the Property ${name}`,
+  type: (name) => `the type of ${name}`,
+  look: (name) => `how ${name} looks`,
   limit: (name) => `what ${name} links to`,
 };
 

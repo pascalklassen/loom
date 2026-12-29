@@ -74,10 +74,12 @@ export async function restore(queryClient: QueryClient, id: string): Promise<Res
     toast.error(`Couldn't restore ${title}: ${(error as Error).message}`);
     return null;
   }
-  const { page, project } = back;
+  const { page, project, property } = back;
   const itsProject = trash.find((each) => each.id === project?.id);
   if (itsProject) outOfTrash(queryClient, itsProject);
-  if (page && entry) outOfTrash(queryClient, entry, page);
+  const itsPage = trash.find((each) => each.id === page?.id);
+  if (itsPage) outOfTrash(queryClient, itsPage, page!);
+  if (property) goneFromTrash(queryClient, [property.id]);
   return back;
 }
 
@@ -111,7 +113,7 @@ function intoTrash(queryClient: QueryClient, entry: TrashEntry): void {
   queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
     pages?.filter(({ id }) => !gone.has(id)),
   );
-  if (entry.kind === "page") return;
+  if (entry.kind !== "project") return;
   queryClient.setQueryData<Project[]>(projectsQuery.queryKey, (projects) =>
     projects?.filter(({ id }) => id !== entry.id),
   );

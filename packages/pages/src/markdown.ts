@@ -73,6 +73,16 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
         return { type: "text", text: "Link", marks: [...marks, linkMark(to)] };
       },
     }),
+  // One that is written out as a file of its own (written-out.ts) shows from there.
+  picture: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        const { address, caption, name } = node.attrs ?? {};
+        if (typeof address !== "string") return this.parent?.(node, helpers, context) ?? "";
+        const words = wordsMarkdown(String(caption || name)).replaceAll("\n", " ");
+        return `![${words}](${address})`;
+      },
+    }),
   table: apartInItem,
   horizontalRule: apartInItem,
   orderedList: (block) => {
@@ -142,13 +152,19 @@ function withNames(node: JSONContent, nameOf: NameOf): JSONContent {
   };
 }
 
+const blockMarkdown = (block: JSONContent): string =>
+  markdown.serialize({ type: "doc", content: [block] }).replaceAll(/^\n+|\n+$/g, "");
+
+/** Words as they stand in Markdown: none of their signs means anything there. */
+const wordsMarkdown = (text: string): string => blockMarkdown(line(text));
+
 /** Each of these blocks as Markdown. */
 export const blocksMarkdown = (blocks: readonly Node[], nameOf: NameOf): string[] =>
-  blocks.map((block) => {
-    const written = withNames(block.toJSON() as JSONContent, nameOf);
-    const text = markdown.serialize({ type: "doc", content: [written] });
-    return text.replaceAll(/^\n+|\n+$/g, "");
-  });
+  blocks.map((block) => blockMarkdown(withNames(block.toJSON() as JSONContent, nameOf)));
+
+/** Blocks that hold no link of Loom's own, as one Markdown text. */
+export const textMarkdown = (blocks: readonly JSONContent[]): string =>
+  blocks.map(blockMarkdown).filter(Boolean).join(between);
 
 /** What a Page says, without its title; `nameOf` says what a link shows. */
 export function pageMarkdown(doc: Node, nameOf: NameOf): string {

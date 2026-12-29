@@ -24,6 +24,7 @@ import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { Databases } from "./databases/databases.ts";
 import type { Doctor } from "./doctor/doctor.ts";
+import type { Exports } from "./export/exports.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { LinkedFiles } from "./files/linked-files.ts";
 import type { Uploads } from "./files/uploads.ts";
@@ -76,6 +77,7 @@ export interface RouterDeps {
   doctor: Doctor;
   attachments: Attachments;
   backups: BackupDesk;
+  exports: Exports;
   devices: Devices;
   presence: Presence;
   notifier: Notifier;
@@ -160,6 +162,7 @@ export function createRouter({
   doctor,
   attachments,
   backups,
+  exports,
   devices,
   presence,
   notifier,
@@ -187,6 +190,13 @@ export function createRouter({
       begin: base.attachment.begin.handler(({ input }) => attachments.begin(input.id, input.size)),
     },
     backup: backupRoutes(backups),
+    export: {
+      status: base.export.status.handler(({ lastEventId, signal }) =>
+        exports.live.follow(lastEventId, signal),
+      ),
+      start: base.export.start.handler(({ input }) => exports.start(input)),
+      stop: base.export.stop.handler(({ input }) => exports.stop(input.id)),
+    },
     device: {
       list: base.device.list.handler(({ lastEventId, signal }) =>
         devices.live.follow(lastEventId, signal),

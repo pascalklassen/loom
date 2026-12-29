@@ -286,15 +286,27 @@ describe("where a View asks for something else than a Template holds, the View w
   test.each<[string, ViewCondition[], Record<string, StoredValue | null>]>([
     ["nothing where it asks for nothing", [], {}],
     ["its value", [{ property: "size", test: "is", value: "Large" }], { size: "Large" }],
-    ["its Tag beside the Template's", [{ property: "needs", test: "is", value: "Gloves" }], {
-      needs: ["Rope", "Gloves"],
-    }],
-    ["this Page beside the Template's", [{ property: "plans", test: "this-page" }], {
-      plans: ["tour", "here"],
-    }],
-    ["empty for what it excludes", [{ property: "status", test: "not", value: "done" }], {
-      status: null,
-    }],
+    [
+      "its Tag beside the Template's",
+      [{ property: "needs", test: "is", value: "Gloves" }],
+      {
+        needs: ["Rope", "Gloves"],
+      },
+    ],
+    [
+      "this Page beside the Template's",
+      [{ property: "plans", test: "this-page" }],
+      {
+        plans: ["tour", "here"],
+      },
+    ],
+    [
+      "empty for what it excludes",
+      [{ property: "status", test: "not", value: "done" }],
+      {
+        status: null,
+      },
+    ],
     ["empty for what it wants empty", [{ property: "due", test: "empty" }], { due: null }],
     // Emptied it would fit no better.
     ["the Template's where empty won't do either", [{ property: "due", test: "next-7-days" }], {}],

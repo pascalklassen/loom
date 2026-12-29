@@ -7,7 +7,7 @@
 import { Slice, type Fragment, type Node } from "@tiptap/pm/model";
 import { ReplaceStep, StepMap, Transform, type Step } from "@tiptap/pm/transform";
 import { align } from "./align.ts";
-import { linkedPage } from "./page-link.ts";
+import { linkTargetOf, type NameOf } from "./links.ts";
 import { differences, stepsBetween } from "./steps-between.ts";
 import { tokensOf } from "./words.ts";
 
@@ -39,12 +39,9 @@ interface Place {
   touched: boolean;
 }
 
-/** What a link to a Page says. */
-type NameOf = (pageId: string) => string;
-
 /**
  * `start` is what the text said before the first run, and the last run ends with what
- * it says now. `nameOf` says what a link to a Page shows, in the words of what is left.
+ * it says now. `nameOf` says what a link shows, in the words of what is left.
  */
 export function takenBack(
   start: Node,
@@ -326,13 +323,13 @@ function inShort(words: string): string {
   return short.length > longest ? `${short.slice(0, longest).trimEnd()}…` : short;
 }
 
-/** What is written there, with the names of the Pages it links to. */
+/** What is written there, with the names its links show. */
 const said = (node: Node, nameOf: NameOf, from = 0, to = node.content.size): string =>
   node.isText
     ? node.text!
     : node.textBetween(from, to, "\n", (leaf) => {
-        const id = linkedPage(leaf);
-        return id === null ? "" : nameOf(id);
+        const target = linkTargetOf(leaf);
+        return target ? nameOf(target) : "";
       });
 
 /** Where the sentence starts and ends. */

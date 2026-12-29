@@ -3,7 +3,7 @@
 
 import { counted, type OpenedVersion, type Property, type StoredValue } from "@loom/contract";
 import { sameValue, valueInWords } from "@loom/databases";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 import { TypeSign } from "./property-types.tsx";
 
@@ -16,7 +16,7 @@ export function ValuesThen({
 }: {
   version: OpenedVersion;
 }) {
-  const nameOf = useLinkNames();
+  const nameOf = usePageNames();
   const held = content.values ?? {};
   // Nothing is marked in a Page's first Version.
   const heldBefore = before ? (before.values ?? {}) : held;

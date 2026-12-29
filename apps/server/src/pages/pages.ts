@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
+  deletedName,
   directlyIn,
   movePage,
   pagesAbove,
@@ -27,6 +28,7 @@ import {
   type DatabaseSetup,
   type Day,
   type LeftAlone,
+  type LinkTarget,
   type MovedPage,
   type MoveTarget,
   type OpenedVersion,
@@ -102,6 +104,7 @@ import {
   type Deletion,
 } from "../trash/trash-table.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
+import { linkNameIn } from "./link-names.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept, type ValueChanged } from "./page-history.ts";
 import { eachOnce, leftOf, othersWrote, pageTakenBack, type AboutPage } from "./page-undo.ts";
@@ -650,6 +653,8 @@ export class Pages {
     const left = new Map<string, LeftAlone[]>();
     /** What of a Database is back, and the name it got. */
     const isBack: CameBack[] = [];
+    const linkName = (to: LinkTarget) =>
+      linkNameIn(this.#db, to) ?? (to.kind === "file" ? "" : deletedName[to.kind]);
     const edits: Back[] = [];
     const moves: Back[] = [];
     const pages = [...this.#oursByPage(ours)];
@@ -661,7 +666,7 @@ export class Pages {
         continue;
       }
       const about = {
-        titleOf: (id) => this.#titleOf(id),
+        linkName,
         nameOf: (id) => propertyOf(this.#db, id)?.property.name ?? this.#lastNameOf(id),
         optionNameOf: (propertyId, id) =>
           propertyOf(this.#db, propertyId)?.property.options?.find((each) => each.id === id)

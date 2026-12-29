@@ -13,6 +13,7 @@ import { useShownTheme } from "@loom/ui/lib/document-theme";
 import { thumb, touchSized } from "@loom/ui/lib/touch";
 import type { FileTreeDirectoryHandle, FileTreeItemHandle, GitStatusEntry } from "@pierre/trees";
 import { FileTree as TreeView, useFileTree as useTreeModel } from "@pierre/trees/react";
+import { useRouter } from "@tanstack/react-router";
 import { ChevronsDownUp, LocateFixed, Search } from "lucide-react";
 import {
   ContextMenu,
@@ -27,6 +28,7 @@ import { gitBadgeOf, useGitStatus, type GitBadge } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
+import { copyFileLink } from "../workbench/file-link.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
 import { openToTheSide } from "../workbench/docking.ts";
 import { markPathDrag } from "../workbench/drops.ts";
@@ -275,6 +277,8 @@ function Tree({
 function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
   const openTab = useTabOpener();
   const api = useDockApi((state) => state.api);
+  const router = useRouter();
+  const place = useWorkbenchPlace();
   return (
     <>
       <ContextMenuItem onSelect={() => openTab(fileTabOf(path))}>Open</ContextMenuItem>
@@ -287,6 +291,9 @@ function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
         View diff
       </ContextMenuItem>
       <ContextMenuSeparator />
+      <ContextMenuItem onSelect={() => copyFileLink(router, place, { path, lines: null })}>
+        Copy link
+      </ContextMenuItem>
       <ContextMenuItem onSelect={() => addToAgentContext([chipOfPath(path)])}>
         Add to agent context
       </ContextMenuItem>

@@ -44,7 +44,7 @@ export function heardWith(
   const parts = [addressed(text, mentions)];
   if (mentions.length > 0) {
     const names = new Map(mentions.map(({ pageId, title }) => [pageId, title]));
-    const lines = [...names].map(([id, title]) => `- ${linkTo({ id, title })}`);
+    const lines = [...names].map(([id, title]) => `- ${linkTo({ kind: "page", id }, title)}`);
     const right =
       projectId === null
         ? ""

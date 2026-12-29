@@ -725,6 +725,23 @@ export const ReadingPages = meta.story({
   },
 });
 
+/** So are a file, a chat and a Workspace: each has its sign, and leads there. */
+export const AnAnswerThatLinksWork = meta.story({
+  args: { chatId: states.linkedWork.session.id },
+  play: async ({ canvas }) => {
+    const answer = within((await canvas.findByText(/has why\.$/)).closest("p")!);
+    const leads = (name: string, to: string) =>
+      expect(answer.getByRole("link", { name })).toHaveAttribute("href", to);
+    await leads(
+      "count-lines.ts",
+      "/projects/loom/code?tab=file%3Asrc%2Fcount-lines.ts&lines=L4-L8",
+    );
+    const workspace = `/projects/loom/workspaces/${sampleWorkspace.id}`;
+    await leads("The chat", `${workspace}/chats/${olderChat.id}`);
+    await leads("the Workspace", workspace);
+  },
+});
+
 const looked = async (canvas: Canvas) => {
   const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
   const links = await transcript.findAllByRole("link", { name: "The quay wall" });

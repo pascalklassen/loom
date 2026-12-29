@@ -3,7 +3,7 @@
 // document (a markdown tab) set lists, quotes and tables alike; a message's
 // headings are small, all of one kind.
 
-import { pageIdFrom } from "@loom/contract";
+import { linkTargetAt, type LinkTarget } from "@loom/contract";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { cn } from "@loom/ui/lib/class-names";
 import { Children, createContext, isValidElement, use, type ReactNode } from "react";
@@ -11,7 +11,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { MessageLink } from "../chats/all-projects.tsx";
 import { isLoomsPicture, outsideAddress, wordsForPicture } from "../outside-address.ts";
-import { PageLink } from "../pages/page-link.tsx";
+import { LoomLink } from "../pages/page-link.tsx";
 import { CodeBlock } from "./code-block.tsx";
 
 const shared = {
@@ -79,10 +79,10 @@ const shared = {
   ),
 } satisfies Components;
 
-/** The Page a link leads to, if it leads to one of this Loom's. */
-function linkedPage(href = ""): string | null {
+/** What in this Loom a link leads to, if it leads to anything there. */
+function targetOf(href = ""): LinkTarget | null {
   const { origin } = window.location;
-  return href.startsWith("/") || href.startsWith(`${origin}/`) ? pageIdFrom(href) : null;
+  return linkTargetAt(href.startsWith(`${origin}/`) ? href.slice(origin.length) : href);
 }
 
 /** Whether what is drawn stands in a link: a link can't hold another. */
@@ -107,15 +107,15 @@ const messageHeading: Components["h2"] = ({ children }) => (
 
 const messageComponents: Components = {
   ...shared,
-  // Claude names a Page by a link to it.
+  // Claude names a Page, or what else there is, by a link to it.
   a: (link) => {
-    const pageId = linkedPage(link.href);
+    const to = targetOf(link.href);
     return (
       <InLink value>
-        {pageId === null ? (
+        {to === null ? (
           <MessageLink href={link.href}>{link.children}</MessageLink>
         ) : (
-          <PageLink id={pageId}>{link.children}</PageLink>
+          <LoomLink to={to}>{link.children}</LoomLink>
         )}
       </InLink>
     );

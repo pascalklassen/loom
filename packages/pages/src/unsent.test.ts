@@ -4,6 +4,7 @@
 import { Transform } from "@tiptap/pm/transform";
 import { expect, test } from "vitest";
 import { pageSchema, pageText, readPage, type PageDoc, type PageMigration } from "./format.ts";
+import type { NameOf } from "./links.ts";
 import { changesToName, stepsOnto, wordsToCopy, type Unsent } from "./unsent.ts";
 
 const docOf = (...lines: string[]): PageDoc => ({
@@ -14,7 +15,7 @@ const docOf = (...lines: string[]): PageDoc => ({
   })),
 });
 
-const nameOf = (id: string) => (id === beans ? "Beans" : "Deleted Page");
+const nameOf: NameOf = (to) => ("id" in to && to.id === beans ? "Beans" : "Deleted Page");
 const beans = "9a000000-0000-4000-8000-000000000001";
 
 /** Say format 2 has a line on top of every text. */

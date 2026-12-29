@@ -20,7 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import { useToday, type OpenDatabase } from "./database-query.ts";
@@ -265,7 +265,7 @@ function Tried({
   property: Property | undefined;
   give: OpenDatabase["give"];
 }): ReactNode {
-  const titleOf = useLinkNames();
+  const titleOf = usePageNames();
   const today = useToday();
   const rows = rowsIn(usePages() ?? [], { id: databaseId });
   const row = rows.find(({ id }) => id === rowId) ?? rows[0];

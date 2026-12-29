@@ -13,7 +13,7 @@ import {
   withGives,
 } from "@loom/databases";
 import { useMemo } from "react";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 
 export function SetupThen({
@@ -102,7 +102,7 @@ function Table({
 const typed = (property?: Property) => (property ? typeNames[property.type] : "");
 
 function PropertiesThen({ now, before }: { now: Then; before: Then }) {
-  const titleOf = useLinkNames();
+  const titleOf = usePageNames();
   const all = together(propertiesOf(now.setup), propertiesOf(before.setup));
   if (all.length === 0) return <p className="text-muted-foreground">It had no Properties yet.</p>;
   const held = (property: Property | undefined, { formulas }: Then) =>

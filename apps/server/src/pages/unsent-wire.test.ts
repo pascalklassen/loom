@@ -70,7 +70,8 @@ async function offline(words: string) {
   return { loom, page, device, window };
 }
 
-const toCopy = (unsent: Unsent) => wordsToCopy(unsent, (id) => `<${id}>`);
+const toCopy = (unsent: Unsent) =>
+  wordsToCopy(unsent, (to) => `<${to.kind === "page" ? to.id : to.kind}>`);
 
 const nothingKept = (device: Device) =>
   vi.waitFor(() => expect([...device.kept.keys()]).toEqual([]), { timeout: 4000 });

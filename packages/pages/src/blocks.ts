@@ -19,7 +19,7 @@ import { Paragraph } from "@tiptap/extension-paragraph";
 import { Strike } from "@tiptap/extension-strike";
 import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
-import { PageLink } from "./page-link.ts";
+import { linkBlocks } from "./links.ts";
 import { tableBlocks } from "./table-blocks.ts";
 
 /** Three sizes. The Page's title is the one heading of the first level, so these start under it. */
@@ -206,7 +206,7 @@ export const pageBlocks: Extensions = [
     nested: true,
     a11y: { checkboxLabel: (node) => node.firstChild?.textContent || "Empty item" },
   }),
-  PageLink,
+  ...linkBlocks,
   WebLink,
   ...looks,
 ];

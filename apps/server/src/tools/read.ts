@@ -73,10 +73,12 @@ export function readTool(
       };
       const linkOf = linksSeen(sight);
       const rows = setup ? rowsIn(seen, page) : [];
+      const asFarAsSeen = sight.asFarAsSeen(page);
+      const none = asFarAsSeen ? "This chat sees no rows of it." : "It has no rows yet.";
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const { parts, shown } = setup
         ? tableInParts({
-            about: `${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}${rows.length === 0 ? "\n\n(It has no rows yet.)" : ""}`,
+            about: `${propertiesForAgent(setup, seen)}\n${viewsForAgent(setup)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
             setup,
             rows,
             valuesOf: (row) => held.get(row.id) ?? {},
@@ -115,9 +117,7 @@ export function readTool(
       const head = [
         `${pageAddressOf(page.id)}, last changed ${new Date(page.updatedAt).toISOString()}.`,
         ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
-        ...(setup
-          ? [`It is a Database with ${rows.length === 1 ? "1 row" : `${rows.length} rows`}.`]
-          : []),
+        ...(setup ? [`It is a Database with ${counted(rows.length, "row")}${asFarAsSeen}.`] : []),
         ...(parts.length > 1 ? [`Part ${part} of ${parts.length}.`] : []),
         ...(inside > 0
           ? [

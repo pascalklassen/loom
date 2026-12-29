@@ -118,7 +118,7 @@ export function rowsOfViews(
       page,
     });
     return {
-      about: `(${which}, of ${linkTo(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")} now. Rows are no part of the text: change one by its own address.)`,
+      about: `(${which}, of ${linkTo(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")}${tools.sight.asFarAsSeen(database.page)} now. Rows are no part of the text: change one by its own address.)`,
       setup: asShown(database.setup, view),
       rows,
       valuesOf,

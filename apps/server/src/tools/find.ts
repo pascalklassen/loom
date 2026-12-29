@@ -53,7 +53,8 @@ export function findTool({
         const values = setup && valuesInLine(setup, valuesOf(page), linkOf);
         return values ? ` (${values})` : "";
       };
-      const looked: LookedThrough = { seen, pages, parent, after, about };
+      const asFarAsSeen = (page: Page) => sight.asFarAsSeen(page);
+      const looked: LookedThrough = { seen, pages, parent, after, about, asFarAsSeen };
       const { shown, ...answered } =
         words.trim() === ""
           ? listed(looked, places())
@@ -84,6 +85,8 @@ interface LookedThrough {
   after: number;
   /** What a row of the Database looked in holds, in words; "" for any other Page. */
   about: (page: Page) => string;
+  /** What to say of how many Pages are in one: they may be only those the Session sees. */
+  asFarAsSeen: (within: Page) => string;
 }
 
 /** What a look through the Pages gives: words for the agent, and the Pages they name. */
@@ -102,6 +105,7 @@ function matched(
     parent,
     after,
     about,
+    asFarAsSeen,
   }: LookedThrough & {
     /** Those whose titles it may know from a link. */
     linked: ReadonlyMap<string, Page>;
@@ -112,7 +116,7 @@ function matched(
 ): Looked {
   const results = search.findPages(words, pages, linked);
   if (results.length === 0) {
-    const where = parent ? "inside that Page" : "of those this chat sees";
+    const where = parent ? `inside that Page${asFarAsSeen(parent)}` : "of those this chat sees";
     return { text: `No Page ${where} has all of these words.`, shown: [], found: 0 };
   }
   const shown = results.slice(after, after + resultsAtOnce);
@@ -132,7 +136,10 @@ function matched(
  * The Pages as the tree has them: by what holds them, each with those inside it
  * under it. The rows of a Database are only counted, unless they are asked for.
  */
-function listed({ pages, parent, after, about }: LookedThrough, places: Places): Looked {
+function listed(
+  { pages, parent, after, about, asFarAsSeen }: LookedThrough,
+  places: Places,
+): Looked {
   const held = pagesByHolder(pages);
   const depths = new Map<Page, number>();
   let databaseAt = Infinity;
@@ -146,7 +153,7 @@ function listed({ pages, parent, after, about }: LookedThrough, places: Places):
     const first = lines.length;
     for (const page of together) {
       const rows = page.database
-        ? `: a Database, ${counted(held.get(page.id)?.length ?? 0, "row")}`
+        ? `: a Database, ${counted(held.get(page.id)?.length ?? 0, "row")}${asFarAsSeen(page)}`
         : "";
       const line = `${"  ".repeat(depths.get(page)!)}- ${linkTo(page)}${rows}${about(page)}`;
       lines.push({ page, line });
@@ -154,12 +161,15 @@ function listed({ pages, parent, after, about }: LookedThrough, places: Places):
     if (!parent) lines[first]!.line = `${places.holder(together[0]!)}:\n${lines[first]!.line}`;
   }
   if (lines.length === 0) {
+    const none = !parent
+      ? "This chat sees no Pages yet."
+      : asFarAsSeen(parent)
+        ? `This chat sees no ${parent.database ? "row of that Database that fits" : "Pages inside that one"}.`
+        : parent.database
+          ? "No row of that Database fits, or it has none yet."
+          : "There are no Pages inside that one.";
     return {
-      text: parent?.database
-        ? "No row of that Database fits, or it has none yet."
-        : parent
-          ? "There are no Pages inside that one."
-          : "This chat sees no Pages yet.",
+      text: none,
       shown: [],
       found: 0,
     };

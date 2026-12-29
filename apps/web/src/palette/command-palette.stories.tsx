@@ -329,9 +329,10 @@ export const AskingClaudeInstead = meta.story({
     await userEvent.keyboard("Winter reading");
     await lines(box);
     await userEvent.click(box.getByRole("option", { name: /^Ask Claude/ }));
-    const message = await canvas.findByRole("textbox", { name: "Message" });
-    await expect(message).toHaveValue("Something else\nWinter reading");
-    await waitFor(() => expect(message).toHaveFocus());
+    // The Project's page may still be there, with a message box of its own.
+    const message = () => canvas.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(message()).toHaveValue("Something else\nWinter reading"));
+    await waitFor(() => expect(message()).toHaveFocus());
     await expect(canvas.getByRole("button", { name: "Project: All Projects" })).toBeVisible();
   },
 });
@@ -365,8 +366,10 @@ export const AChatAcrossAllProjects = meta.story({
     await userEvent.keyboard("land west");
     await expect(await lines(box)).toEqual(["The boats land in the westAll Projects"]);
     await userEvent.keyboard("{Enter}");
-    await expect(await canvas.findByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
-      "All Projects/The boats land in the west",
+    await waitFor(() =>
+      expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+        "All Projects/The boats land in the west",
+      ),
     );
   },
 });

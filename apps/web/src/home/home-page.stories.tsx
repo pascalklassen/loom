@@ -211,8 +211,10 @@ export const AskingAcrossAllProjects = meta.story({
       text: "Where is the safe?",
       permissionMode: "ask",
     });
-    await expect(await canvas.findByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
-      /^All Projects\//,
+    await waitFor(() =>
+      expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+        /^All Projects\//,
+      ),
     );
   },
 });
@@ -269,8 +271,10 @@ export const AskingInAProject = meta.story({
       text: "Which shell is this for?",
     });
     // The chat opens, in that Project.
-    await expect(await canvas.findByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
-      "dotfiles/Which shell is this for?",
+    await waitFor(() =>
+      expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+        "dotfiles/Which shell is this for?",
+      ),
     );
   },
 });

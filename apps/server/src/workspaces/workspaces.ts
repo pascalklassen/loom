@@ -912,6 +912,7 @@ export class Workspaces {
 
   /** Settles workspaces a restart cut off, once their Worktrees are recovered. */
   async recover(): Promise<void> {
+    this.#putTasksBack();
     await this.#worktrees.recover();
     const busy = Object.entries(workspaceStateFacts)
       .filter(([, facts]) => facts.busy)
@@ -927,6 +928,17 @@ export class Workspaces {
     } catch (error) {
       if (!(error instanceof ReadOnlyDatabaseError)) throw error;
     }
+  }
+
+  /** Moves the Tasks of those that were closed without `#set`, as a restore does. */
+  #putTasksBack(): void {
+    if (this.#db.readOnly) return;
+    this.#db.write((tx) => {
+      const kept = tx.all<{ id: string; state: WorkspaceState }>(
+        "SELECT id, state FROM workspaces WHERE moved_task IS NOT NULL",
+      );
+      for (const { id, state } of kept) this.#moveTask(tx, id, { state });
+    });
   }
 
   /**

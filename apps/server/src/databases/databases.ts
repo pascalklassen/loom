@@ -9,10 +9,13 @@ import type {
   databaseContract,
   DatabaseDelta,
   DatabaseSnapshot,
+  Day,
   LeftAlone,
   Option,
   Property,
+  PropertyType,
   RowValues,
+  SetupEdit,
   StatusPart,
   StoredValue,
   View,
@@ -23,6 +26,7 @@ import {
   freeViewName,
   hasOptions,
   insteadOf,
+  kindTrouble,
   listIn,
   nameTrouble,
   newProperty,
@@ -41,7 +45,14 @@ import type { z } from "zod";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import { PageError } from "../pages/page-error.ts";
-import type { ChangedBy, PageChanged, Pages, TogetherPages } from "../pages/pages.ts";
+import {
+  comesOrGoes,
+  type ChangedBy,
+  type PageChanged,
+  type Pages,
+  type TogetherPages,
+} from "../pages/pages.ts";
+import { asType, giveKind, type KindGiven, type KindToGive } from "./change-type.ts";
 import {
   noSuchOption,
   noSuchProperty,
@@ -69,12 +80,18 @@ const deltasKept = 64;
 export class Databases {
   readonly #db: Database;
   readonly #pages: Pages;
+  readonly #today: () => Day;
   readonly #followed = new Map<string, LiveStream<DatabaseSnapshot, DatabaseDelta>>();
 
-  constructor({ db, pages }: { db: Database; pages: Pages }) {
+  constructor({ db, pages, today }: { db: Database; pages: Pages; today: () => Day }) {
     this.#db = db;
     this.#pages = pages;
+    this.#today = today;
     pages.onChanged((changed) => this.#tell(changed));
+    pages.onPropertyForgotten((databaseId) => {
+      const setup = setupOf(db, databaseId);
+      if (setup) this.#followed.get(databaseId)?.publish({ setup });
+    });
   }
 
   /** A Database's setup and what its rows hold, then all that changes. */
@@ -109,7 +126,7 @@ export class Databases {
         const delta = deltaOf(page.id);
         delta.setup = true;
         // One that is back brings its values along.
-        if (edit.of === "property" && edit.field === "there" && edit.to) {
+        if (comesOrGoes(edit) && !isGone(edit)) {
           for (const row of pagesWithValue(this.#db, edit.id)) delta.rows.add(row);
         }
       } else if (page.parentId !== null && bringsValues.has(edit.type)) {
@@ -157,22 +174,47 @@ export class Databases {
   }
 
   changeProperty(
-    { databaseId, propertyId: id, name = "", linksTo, single }: Asked<"changeProperty">,
+    { databaseId, propertyId: id, name = "", ...settings }: Asked<"changeProperty">,
     by: ChangedBy,
   ): Did {
     return this.#pages.together(by, (pages) => {
       const property = propertyIn(pages, databaseId, id);
-      const setting = { type: "setup", of: "property", id } as const;
       const to = name.trim();
       if (to !== "" && to !== property.name) {
-        pages.setUp(databaseId, { ...setting, field: "name", to });
+        pages.setUp(databaseId, { type: "setup", of: "property", id, field: "name", to });
       }
-      if (linksTo !== undefined && linksTo !== (property.linksTo ?? null)) {
-        pages.setUp(databaseId, { ...setting, field: "linksTo", to: linksTo });
-      }
-      if (single !== undefined && single !== (property.single ?? false)) {
-        pages.setUp(databaseId, { ...setting, field: "single", to: single });
-      }
+      changeSettings(pages, databaseId, id, settings);
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** Gives a Property another type, or says what it would lose when that is more than it may. */
+  changeType(
+    { databaseId, propertyId, type, emptying }: Asked<"changeType">,
+    by: ChangedBy,
+  ): Did & KindGiven {
+    return this.#pages.together(by, (pages) => {
+      const given = this.giveType(pages, { databaseId, propertyId, type, emptying });
+      return { ...given, changes: pages.changes() };
+    });
+  }
+
+  /** The same as one of several changes. */
+  giveType(
+    pages: TogetherPages,
+    { type, ...asked }: Omit<KindToGive, "to" | "today"> & { type: PropertyType },
+  ): KindGiven {
+    const property = propertyIn(pages, asked.databaseId, asked.propertyId);
+    if (property.type === type) return { asks: null, kept: null };
+    const trouble = kindTrouble(property, type, pages.setup(asked.databaseId).properties);
+    if (trouble !== null) throw new PageError("conflict", `${typeNames[type]}: ${trouble}.`);
+    return giveKind(this.#db, pages, { ...asked, to: asType(type), today: this.#today() });
+  }
+
+  /** Puts a Property into the Trash. Its rows hold what they did, for when it comes back. */
+  removeProperty({ databaseId, propertyId }: Asked<"removeProperty">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      removePropertyOf(pages, databaseId, propertyId);
       return { changes: pages.changes() };
     });
   }
@@ -285,6 +327,10 @@ export class Databases {
   }
 }
 
+/** Whether a Property isn't shown any more after this, or not yet. */
+const isGone = (edit: SetupEdit & { of: "property" }): boolean =>
+  edit.field === "deleted" ? edit.to : edit.field === "there" && edit.to?.deleted !== false;
+
 /** The changes after which a row holds something else than before, as its Database shows it. */
 const bringsValues: ReadonlySet<string> = new Set(["made", "moved", "value"]);
 
@@ -292,8 +338,42 @@ const bringsValues: ReadonlySet<string> = new Set(["made", "moved", "value"]);
 
 function propertyIn(pages: TogetherPages, databaseId: string, propertyId: string): Property {
   const property = pages.setup(databaseId).properties.find(({ id }) => id === propertyId);
-  if (!property) throw noSuchProperty();
+  if (!property || property.deleted) throw noSuchProperty();
   return property;
+}
+
+/** Changes what is given of what only one type has, where that is something else than it has. */
+export function changeSettings(
+  pages: TogetherPages,
+  databaseId: string,
+  id: string,
+  {
+    linksTo,
+    single,
+    look,
+    decimals,
+  }: Pick<Asked<"changeProperty">, "linksTo" | "single" | "look" | "decimals">,
+): void {
+  const was = propertyIn(pages, databaseId, id);
+  const setting = { type: "setup", of: "property", id } as const;
+  if (linksTo !== undefined && linksTo !== (was.linksTo ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "linksTo", to: linksTo });
+  }
+  if (single !== undefined && single !== (was.single ?? false)) {
+    pages.setUp(databaseId, { ...setting, field: "single", to: single });
+  }
+  if (look !== undefined && look !== (was.look ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "look", to: look });
+  }
+  if (decimals !== undefined && decimals !== (was.decimals ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "decimals", to: decimals });
+  }
+}
+
+/** Puts a Property into the Trash. */
+export function removePropertyOf(pages: TogetherPages, databaseId: string, propertyId: string) {
+  const { id } = propertyIn(pages, databaseId, propertyId);
+  pages.setUp(databaseId, { type: "setup", of: "property", id, field: "deleted", to: true });
 }
 
 /** Puts a new Property after the others. */

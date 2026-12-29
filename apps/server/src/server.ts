@@ -385,7 +385,7 @@ async function startLoom(
     now,
     restoredAt: backups.status().restoredAt,
   });
-  const databases = new Databases({ db: stores.db, pages });
+  const databases = new Databases({ db: stores.db, pages, today: () => today.day });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({

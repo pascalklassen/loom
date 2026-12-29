@@ -345,6 +345,12 @@ export function createRouter({
       changeProperty: base.database.changeProperty.handler(({ input, context }) =>
         databases.changeProperty(input, personOf(context)),
       ),
+      changeType: base.database.changeType.handler(({ input, context }) =>
+        databases.changeType(input, personOf(context)),
+      ),
+      removeProperty: base.database.removeProperty.handler(({ input, context }) =>
+        databases.removeProperty(input, personOf(context)),
+      ),
       addOption: base.database.addOption.handler(({ input, context }) =>
         databases.addOption(input, personOf(context)),
       ),

@@ -2,14 +2,17 @@
 // or deletes it for good. Nothing leaves it on its own
 // (docs/adr/0008-pages-live-in-looms-database.md). What is in it keeps its rows
 // where they were, and Pages and Projects say themselves what is in the Trash;
-// this deletes, restores and forgets across them, and lists the entries.
+// this deletes, restores and forgets across them, and lists the entries. A Property
+// goes there and comes back by a change to its Database's setup, as any of those, so
+// that Undo and history have it too; here that is heard of (`onChanged`).
 
 import type { PageAuthor, Project, Restored, TrashEntry } from "@loom/contract";
+import { propertiesInTrash } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import type { Layouts } from "../layouts/layouts.ts";
 import { LiveList } from "../live-list.ts";
 import { authorOf, type AuthorColumns } from "../pages/author-columns.ts";
-import type { ChangedBy, Pages } from "../pages/pages.ts";
+import { comesOrGoes, type ChangedBy, type PageChanged, type Pages } from "../pages/pages.ts";
 import type { Projects } from "../projects/projects.ts";
 import type { Workspaces } from "../workspaces/workspaces.ts";
 import type { Deletion } from "./trash-table.ts";
@@ -50,6 +53,19 @@ export class Trash {
       const entry = this.list().find(({ pages }) => pages.some((page) => page.id === id));
       if (entry) this.live.upserted(entry);
     });
+    options.pages.onChanged((changed) => this.#followProperties(changed));
+  }
+
+  /** Hears which Properties came here, and which left. */
+  #followProperties(changed: readonly PageChanged[]): void {
+    const ids = new Set(changed.flatMap(({ edit }) => (comesOrGoes(edit) ? [edit.id] : [])));
+    if (ids.size === 0) return;
+    const now = new Map(this.list().map((entry) => [entry.id, entry]));
+    for (const id of ids) {
+      const entry = now.get(id);
+      if (entry) this.live.upserted(entry);
+      else this.live.removed(id);
+    }
   }
 
   /** Every entry with what is in it, the newest first. */
@@ -57,11 +73,16 @@ export class Trash {
     const { db, projects, pages } = this.#options;
     const held = pages.removed();
     const removed = new Map(projects.removed().map((project) => [project.id, project]));
+    const properties = propertiesInTrash(db);
     return db
       .all<EntryRow>("SELECT * FROM trash ORDER BY at DESC, rowid DESC")
       .map((row): TrashEntry => {
         const { id, kind, at } = row;
         const entry = { id, at, by: authorOf(row), pages: held.get(id) ?? [] };
+        if (kind === "property") {
+          const { databaseId, values, ...property } = properties.get(id)!;
+          return { kind, ...entry, property, databaseId, values };
+        }
         return kind === "page" ? { kind, ...entry } : { kind, ...entry, project: removed.get(id)! };
       });
   }
@@ -109,12 +130,15 @@ export class Trash {
     pages.projectRemoved(projectId);
   }
 
-  /** Puts something back where it was. A Page's Project that was deleted too comes back first. */
+  /** Puts something back where it was. What it was in comes back first when that was deleted too. */
   restore(id: string, by: ChangedBy): Restored {
     const entries = this.list();
     const entry = entries.find((each) => each.id === id);
     if (!entry) throw new TrashError("That isn't in the Trash any more.");
-    if (entry.kind === "project") return { page: null, project: this.#restoreProject(id) };
+    if (entry.kind === "property") return this.#restoreProperty(entry, by);
+    if (entry.kind === "project") {
+      return { page: null, project: this.#restoreProject(id), property: null };
+    }
     const { projectId } = entry.pages[0]!;
     const project = entries.some((each) => each.id === projectId)
       ? this.#restoreProject(projectId)
@@ -122,7 +146,32 @@ export class Trash {
     const { db, pages } = this.#options;
     const page = pages.restoreFromTrash(id, by);
     db.afterWrite(() => this.live.removed(id));
-    return { page, project };
+    return { page, project, property: null };
+  }
+
+  #restoreProperty(
+    { id, databaseId }: Extract<TrashEntry, { kind: "property" }>,
+    by: ChangedBy,
+  ): Restored {
+    const { db, pages } = this.#options;
+    return db.write(() => {
+      const holder = this.entryOf(databaseId);
+      const { page, project } = holder
+        ? this.restore(holder.id, by)
+        : { page: null, project: null };
+      return pages.together(by, (together) => {
+        together.setUp(databaseId, {
+          type: "setup",
+          of: "property",
+          id,
+          field: "deleted",
+          to: false,
+        });
+        const { name } = together.setup(databaseId).properties.find((each) => each.id === id)!;
+        const property = { id, name, databaseId, changes: together.changes() };
+        return { page, project, property };
+      });
+    });
   }
 
   #restoreProject(id: string): Project {
@@ -148,6 +197,7 @@ export class Trash {
     const after = db.write((tx) =>
       before.filter(asked).map((entry) => {
         if (entry.kind === "page") return pages.forget(tx, entry.id);
+        if (entry.kind === "property") return pages.forgetProperty(tx, entry);
         pages.forgetProject(tx, entry.id);
         layouts.forgetProject(tx, entry.id);
         const workForgotten = workspaces.forgetProject(tx, entry.id);

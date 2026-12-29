@@ -1,0 +1,727 @@
+import type { Page, TrashEntry, View } from "@loom/contract";
+import { newView } from "@loom/databases";
+import { pageFormat, viewsIn, type ViewAttrs } from "@loom/pages";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
+import {
+  body,
+  dragging,
+  known,
+  phone,
+  rowTitles,
+  table,
+  value,
+} from "../../.storybook/database-story.ts";
+import {
+  caretIn,
+  outline,
+  paste,
+  serverOf,
+  textOf,
+  writingOn,
+  type Canvas,
+  type Loaded,
+} from "../../.storybook/page-story.ts";
+import preview from "../../.storybook/preview.tsx";
+import { PageChanges } from "../chats/page-changes.tsx";
+import {
+  databasePage,
+  jobs,
+  picked,
+  seedDatabase,
+  setupOf,
+  tenRows,
+  tenTasks,
+  type SampleRow,
+  type SampleView,
+} from "../databases/database-samples.ts";
+import { useShownRows } from "../databases/shown-rows.ts";
+import { trashQuery } from "../trash/trash-query.ts";
+import { seedHistory } from "./history-samples.ts";
+import { docOf, heading, line, pageIds, samplePage } from "./page-samples.ts";
+import { pagesQuery } from "./pages-query.ts";
+
+// A View of a Database in a Page's text: the two lists it starts from, its rows among
+// the words, and what it does as a block.
+
+const meta = preview.meta({ parameters: { layout: "fullscreen" } });
+
+const plan = samplePage(pageIds.plan, "Beds for next year", 50);
+const garden: Page = { ...databasePage, icon: "🌿" };
+const { state, size, plans } = picked;
+const properties = [state, jobs.who, jobs.due, size, plans];
+const mended = tenRows[1]!.page.title;
+const pruned = tenRows[0]!.page.title;
+
+/** The jobs in the garden, and two that came later. The fence and the beds are for this Page. */
+const rows: SampleRow[] = [
+  ...tenRows.map(({ page, values }, index) => ({
+    page,
+    values: {
+      ...values,
+      ...tenTasks[index]!.values,
+      ...([1, 8].includes(index) ? { [plans.id]: [plan.id] } : {}),
+    },
+  })),
+  ...["Oil the gate", "Store the pots"].map((title, index) => ({
+    page: samplePage(`ba000000-0000-4000-8000-00000000010${index}`, title, 20, {
+      parentId: databasePage.id,
+      position: 100 + index,
+    }),
+    values: {},
+  })),
+];
+const views: SampleView[] = [
+  { name: "All jobs" },
+  {
+    name: "Still to do",
+    filters: [{ property: state.id, test: "not", value: "done" }],
+    sorts: [{ property: jobs.due.id, down: false }],
+  },
+  { name: "Board", layout: "board", by: state.id, shown: [jobs.who.id, jobs.due.id] },
+];
+const setup = setupOf(properties, views);
+
+/** A block with a View like this one, of the jobs in the garden unless told. */
+const viewOf = (asked: Partial<ViewAttrs> = {}) => {
+  const {
+    id: _id,
+    name: _name,
+    position: _at,
+    ...settings
+  } = newView({ name: "", shown: [], ...asked }, 0, "");
+  return { type: "view", attrs: { database: garden.id, ...settings } };
+};
+const threeColumns = [state.id, jobs.who.id, jobs.due.id];
+const aTable = viewOf({ shown: threeColumns });
+const forThisPage = viewOf({
+  shown: [state.id, plans.id],
+  filters: [{ property: plans.id, test: "this-page" }],
+});
+const isDone = { property: state.id, test: "is", value: "done" } as const;
+
+const before = "What is left to do before the frost comes, by who does it.";
+const after = "The rest waits until March.";
+const around = (...blocks: Parameters<typeof docOf>) => docOf(line(before), ...blocks, line(after));
+
+/** The Page with this text, and the jobs in the garden with their rows. */
+function planning(
+  doc: ReturnType<typeof docOf>,
+  {
+    databases = [garden],
+    more,
+  }: { databases?: Page[]; more?: (queryClient: QueryClient, loaded: Loaded) => void } = {},
+) {
+  const story = writingOn(plan, doc);
+  return {
+    ...story,
+    beforeEach: ({ loaded }: { loaded: Loaded }) => {
+      const undo = story.beforeEach({ loaded });
+      const queryClient = loaded.queryClient as QueryClient;
+      useShownRows.setState({ most: {}, aside: {}, column: {} });
+      queryClient.setQueryData(pagesQuery.queryKey, [
+        plan,
+        ...databases,
+        ...rows.map(({ page }) => page),
+      ]);
+      seedDatabase(queryClient, garden.id, setup, rows);
+      more?.(queryClient, loaded);
+      return undo;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- hands
+
+const server = (loaded: Loaded) => serverOf(loaded, plan.id);
+/** The Views in the text as the server has it. */
+const viewsNow = (loaded: Loaded) => viewsIn(server(loaded).doc);
+const becomes = (loaded: Loaded, ...lines: string[]) =>
+  waitFor(() => expect(outline(server(loaded).doc)).toBe(lines.join("\n")));
+/** A View in an outline, which has a line for it as for any block without words. */
+const aView = "---";
+
+const list = (name: string) => screen.findByRole("listbox", { name });
+const databaseList = () => list("Pick a Database");
+const viewList = () => list(`Start from a View of “${garden.title}”`);
+const offered = (box: HTMLElement) =>
+  within(box)
+    .getAllByRole("option")
+    .map((each) => each.textContent);
+
+const blocks = async (canvas: Canvas): Promise<HTMLElement[]> => {
+  const text: HTMLElement = await textOf(canvas);
+  return [...text.querySelectorAll<HTMLElement>(".view-block")];
+};
+/** Its name, which the sidebar has too. */
+const nameOf = async (canvas: Canvas, title = garden.title) =>
+  within(await textOf(canvas)).findByRole("link", { name: title });
+const more = (canvas: Canvas) =>
+  canvas.findByRole("button", { name: `More for the View ${garden.title}` });
+const item = (name: string | RegExp) => body().findByRole("menuitem", { name });
+/** As a browser sends it: by its `keyCode` an editor knows it, which `userEvent` leaves out. */
+const arrow = async (to: "Up" | "Down") =>
+  fireEvent.keyDown(document.activeElement!, {
+    key: `Arrow${to}`,
+    code: `Arrow${to}`,
+    keyCode: to === "Up" ? 38 : 40,
+  });
+const isHeld = (block: HTMLElement) =>
+  waitFor(() => expect(block.matches(".ProseMirror-selectednode, [data-marked]")).toBe(true));
+async function caretAtEnd(canvas: Canvas, words: string): Promise<void> {
+  const element = await within(await textOf(canvas)).findByText(words);
+  caretIn(element, words.length);
+}
+
+// ---------------------------------------------------------------- the two lists
+
+const kitchen = samplePage("ba000000-0000-4000-8000-000000000201", "Recipes to try", 90, {
+  database: true,
+});
+const releases = samplePage("ba000000-0000-4000-8000-000000000202", "Releases", 70, {
+  database: true,
+  projectId: "docs",
+});
+
+/** First which Database. One of another Project says so, and a new one is made inside this Page. */
+export const TheDatabases = meta.story({
+  ...planning(docOf(line(before), line("")), { databases: [garden, kitchen, releases] }),
+  play: async ({ canvas, userEvent }) => {
+    const text = await textOf(canvas);
+    text.focus();
+    document.getSelection()!.collapse(text.lastElementChild, 0);
+    await userEvent.keyboard("/view{Enter}");
+    const box = await databaseList();
+    await expect(offered(box)).toEqual([
+      `🌿${garden.title}`,
+      "Recipes to try",
+      expect.stringMatching(/^Releases.+/),
+      "New Databasein this Page",
+    ]);
+    // What was typed is gone, and the keys are still the text's.
+    await expect(text.lastElementChild).toHaveTextContent(/^$/);
+    await expect(text).toHaveFocus();
+    await expect(text).toHaveAttribute(
+      "aria-activedescendant",
+      within(box).getAllByRole("option")[0]!.id,
+    );
+  },
+});
+
+/** Then the View to start from, by its name. */
+export const TheViewsOfADatabase = meta.story({
+  ...planning(docOf(line(before), line("")), { databases: [garden, kitchen] }),
+  play: async ({ canvas, userEvent }) => {
+    const text = await textOf(canvas);
+    text.focus();
+    document.getSelection()!.collapse(text.lastElementChild, 0);
+    await userEvent.keyboard("/view{Enter}jobs{Enter}");
+    await expect(offered(await viewList())).toEqual(["All jobsTable", "Still to doTable", "Board"]);
+  },
+});
+
+/** From the keyboard alone, and back a step with Esc. What was picked is a copy: the two are separate. */
+export const PickedByTheKeyboard = meta.story({
+  ...planning(docOf(line(before), line("")), { databases: [garden, kitchen] }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    text.focus();
+    document.getSelection()!.collapse(text.lastElementChild, 0);
+    await userEvent.keyboard("/view{Enter}{Enter}");
+    await viewList();
+    await userEvent.keyboard("{Escape}");
+    await databaseList();
+    await userEvent.keyboard("{Enter}still{Enter}");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await waitFor(() =>
+      expect(viewsNow(loaded)).toEqual([
+        expect.objectContaining({
+          database: garden.id,
+          filters: views[1]!.filters,
+          sorts: views[1]!.sorts,
+        }),
+      ]),
+    );
+    await waitFor(() => expect(rowTitles(canvas)[0]).toBe("Fix the water butt"));
+    // Its own from here on: the Database's View stays as it was.
+    await userEvent.click(await more(canvas));
+    (await item("Layout")).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.click(await item("Board"));
+    await waitFor(() => expect(viewsNow(loaded)[0]).toMatchObject({ layout: "board" }));
+    const inDatabase = known(loaded).setup.views.map((each: View) => each.layout);
+    await expect(inDatabase).toEqual(["table", "table", "board"]);
+  },
+});
+
+/** The words typed for one that isn't there are the new one's title. It shows here once it is made. */
+export const NewDatabaseInThisPage = meta.story({
+  ...planning(docOf(line(before), line(""))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    text.focus();
+    document.getSelection()!.collapse(text.lastElementChild, 0);
+    await userEvent.keyboard("/view{Enter}Seeds to buy");
+    await expect(offered(await databaseList())).toEqual([
+      "New Database “Seeds to buy”in this Page",
+    ]);
+    await userEvent.keyboard("{Enter}");
+    await nameOf(canvas, "Seeds to buy");
+    const pages = (loaded.queryClient as QueryClient).getQueryData(pagesQuery.queryKey)!;
+    const made = pages.find(({ title }) => title === "Seeds to buy")!;
+    await expect(made).toMatchObject({ parentId: plan.id, database: true });
+    await waitFor(() => expect(viewsNow(loaded).map((each) => each.database)).toEqual([made.id]));
+    await expect(await canvas.findByRole("button", { name: "New row" })).toBeVisible();
+  },
+});
+
+// ---------------------------------------------------------------- in a Page
+
+/** Its name leads to the Database, a row to its Page; ten show, and the words go on under them. */
+export const ATable = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await expect(rowTitles(canvas)).toHaveLength(10);
+    await expect(await nameOf(canvas)).toHaveAttribute("href", `/pages/${garden.id}`);
+    await expect(await nameOf(canvas, mended)).toHaveAttribute(
+      "href",
+      `/pages/${tenRows[1]!.page.id}`,
+    );
+    await userEvent.click(canvas.getByRole("button", { name: /^Show/ }));
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(12));
+  },
+});
+
+export const ABoard = meta.story({
+  ...planning(around(viewOf({ layout: "board", by: state.id, shown: [jobs.who.id, jobs.due.id] }))),
+  play: async ({ canvas }) => {
+    await expect(await nameOf(canvas)).toBeVisible();
+    await expect(await canvas.findByText("Under way")).toBeVisible();
+  },
+});
+
+/** What it is set up to show is this block's; a value is the row's, wherever it shows. */
+export const ItsSettingsAreTheBlocks = meta.story({
+  ...planning(around(aTable, heading(1, "Done"), viewOf({ shown: [state.id], filters: [isDone] }))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await waitFor(() => expect(canvas.getAllByRole("table")).toHaveLength(2));
+    const [first, second] = (await blocks(canvas)).map((each) => within(each));
+    await expect(rowTitles(second!)).toHaveLength(3);
+    await userEvent.click(await value(first!, `State of ${mended}`));
+    await userEvent.click(await body().findByRole("option", { name: "Done" }));
+    await waitFor(() => expect(rowTitles(second!)).toHaveLength(4));
+    await userEvent.click(first!.getByRole("button", { name: "Sort" }));
+    await expect(viewsNow(loaded).map(({ filters }) => filters.length)).toEqual([0, 1]);
+  },
+});
+
+/** Only here a filter can ask for this Page. A new row is linked to it. */
+export const ThisPageInAFilter = meta.story({
+  ...planning(around(viewOf({ shown: [state.id, plans.id] }))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Filter" }));
+    const panel = within(await body().findByRole("dialog", { name: "Filter" }));
+    await userEvent.click(panel.getByRole("button", { name: "Add a condition" }));
+    await userEvent.click(await item("Plans"));
+    await expect(
+      await panel.findByRole("button", { name: "What Plans must be: is this Page" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(viewsNow(loaded)[0]!.filters).toEqual([{ property: plans.id, test: "this-page" }]),
+    );
+    // The rest of the window waits while a panel is open.
+    const titles = () =>
+      canvas.getAllByRole("rowheader", { hidden: true }).map((each) => each.textContent);
+    await waitFor(() => expect(titles()).toEqual([mended, "Plan the beds"]));
+  },
+});
+
+export const ANewRowForThisPage = meta.story({
+  ...planning(around(forThisPage)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "New row" }));
+    await userEvent.keyboard("Net the cabbages{Enter}");
+    await nameOf(canvas, "Net the cabbages");
+    const pages = (loaded.queryClient as QueryClient).getQueryData(pagesQuery.queryKey)!;
+    const made = pages.find(({ title }) => title === "Net the cabbages")!;
+    await expect(known(loaded).rows.find(({ page }) => page === made.id)?.values).toMatchObject({
+      [plans.id]: [plan.id],
+    });
+  },
+});
+
+/** It says which of its rows are there, and has none for this Page. */
+export const NoRowForThisPage = meta.story({
+  ...planning(
+    around(
+      viewOf({
+        shown: threeColumns,
+        filters: [{ property: plans.id, test: "this-page" }, isDone],
+      }),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("No row fits this filter.")).toBeVisible();
+  },
+});
+
+// ---------------------------------------------------------------- as a block
+
+/** The caret stops on it, and typing never replaces it. Tab goes into it, Esc comes back. */
+export const HeldByTheKeyboard = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await table(canvas);
+    await caretAtEnd(canvas, before);
+    await arrow("Down");
+    const [block] = await blocks(canvas);
+    await isHeld(block!);
+    await userEvent.keyboard("beans");
+    await becomes(loaded, before, aView, after);
+    await userEvent.tab();
+    await expect(await nameOf(canvas)).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect(await textOf(canvas)).toHaveFocus();
+    await isHeld(block!);
+    await userEvent.keyboard("{Enter}Beans");
+    await becomes(loaded, before, aView, "Beans", after);
+    await arrow("Up");
+    await isHeld(block!);
+  },
+});
+
+/** Its "…" has the block's own ways after the View's. A move is one step to take back. */
+export const ItsMenu = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await more(canvas));
+    await waitFor(() => expect(body().getByRole("menu")).toBeVisible());
+    const names = body()
+      .getAllByRole("menuitem")
+      .map((each: HTMLElement) => each.textContent);
+    await expect(names).toEqual([
+      "Properties",
+      expect.stringMatching(/^Layout/),
+      expect.stringMatching(/^Move up/),
+      expect.stringMatching(/^Move down/),
+      "Remove from this Page",
+    ]);
+  },
+});
+
+export const MovedAndRemoved = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(await more(canvas));
+    await userEvent.click(await item(/^Move up/));
+    await becomes(loaded, aView, before, after);
+    // It is drawn anew there, and the way back to the menu with it.
+    await waitFor(async () => expect(await more(canvas)).toHaveFocus());
+    await userEvent.click(await more(canvas));
+    await expect(await item(/^Move up/)).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(await item("Remove from this Page"));
+    await becomes(loaded, before, after);
+    await waitFor(async () => expect(await textOf(canvas)).toHaveFocus());
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await becomes(loaded, aView, before, after);
+  },
+});
+
+/** The grip beside its name holds it, with the menu every block has. */
+export const HeldByItsGrip = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas }) => {
+    await table(canvas);
+    const [block] = await blocks(canvas);
+    const name = (await nameOf(canvas)).getBoundingClientRect();
+    const mouse = { pointerId: 1, pointerType: "mouse", button: 0 };
+    // Over a row in its middle, which has nothing to do with where the grip goes.
+    await fireEvent.pointerMove(await nameOf(canvas, mended), {
+      ...mouse,
+      clientX: name.left + 40,
+      clientY: name.top + 120,
+    });
+    const grip = await canvas.findByRole("button", { name: "Move or change this block" });
+    const { left, top, width, height } = grip.getBoundingClientRect();
+    await expect(Math.abs(top + height / 2 - (name.top + name.height / 2))).toBeLessThan(4);
+    const at = { ...mouse, clientX: left + width / 2, clientY: top + height / 2 };
+    await fireEvent.pointerDown(grip, at);
+    await fireEvent.pointerUp(grip, at);
+    await expect(await item(/^Delete/)).toBeVisible();
+    await isHeld(block!);
+  },
+});
+
+/** A tap where there is nothing to open or change leaves the caret where it was, and marks nothing. */
+export const TappedBesideItsRows = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await caretAtEnd(canvas, after);
+    const [block] = await blocks(canvas);
+    const { left, top, right, bottom } = block!.getBoundingClientRect();
+    // Beside its name, on the line under its last row, and in a cell without a value.
+    for (const [x, y] of [
+      [(left + right) / 2, top + 14],
+      [right - 40, bottom - 10],
+    ] as const) {
+      await userEvent.click(document.elementFromPoint(x, y)!);
+    }
+    await expect(block!.matches(".ProseMirror-selectednode, [data-marked]")).toBe(false);
+    await expect((await textOf(canvas)).querySelector("[data-marked]")).toBeNull();
+  },
+});
+
+/** Rows go where they are dragged in it, and the block stays. */
+export const RowDraggedInAPage = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, loaded }) => {
+    await table(canvas);
+    const row = (name: string) => canvas.getByRole("rowheader", { name }).closest("tr")!;
+    const drag = dragging(row(mended), row(pruned), { y: 3 });
+    await drag.over();
+    await waitFor(() => expect(row(pruned)).toHaveAttribute("data-line", "start"));
+    drag.drop();
+    await waitFor(() => expect(rowTitles(canvas).slice(0, 2)).toEqual([mended, pruned]));
+    await becomes(loaded, before, aView, after);
+  },
+});
+
+/** Copied, it is another View of the same Database, set up as this one is. */
+export const CopiedAndPasted = meta.story({
+  ...planning(around(viewOf({ shown: threeColumns, filters: [isDone] }))),
+  play: async ({ canvas, loaded }) => {
+    await table(canvas);
+    await caretAtEnd(canvas, before);
+    await arrow("Down");
+    await isHeld((await blocks(canvas))[0]!);
+    const clipboardData = new DataTransfer();
+    const event = new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true });
+    (await textOf(canvas)).dispatchEvent(event);
+    await expect(clipboardData.getData("text/html")).toContain(`href="`);
+    await caretAtEnd(canvas, after);
+    await paste(canvas, clipboardData);
+    await waitFor(() => expect(viewsNow(loaded)).toHaveLength(2));
+    const [first, second] = viewsNow(loaded);
+    await expect(second).toEqual(first);
+  },
+});
+
+// ---------------------------------------------------------------- without its Database, and before now
+
+const gone = (queryClient: QueryClient) => {
+  const entry: TrashEntry = {
+    kind: "page",
+    id: garden.id,
+    at: Date.now() - 86_400_000,
+    by: { kind: "person" },
+    pages: [garden, ...rows.map(({ page }) => page)],
+  };
+  queryClient.setQueryData(trashQuery.queryKey, [entry]);
+  queryClient.setQueryData(pagesQuery.queryKey, [plan]);
+};
+
+/** Deleted with its rows. */
+export const ADeletedDatabase = meta.story({
+  ...planning(around(viewOf({ shown: threeColumns, filters: [isDone] })), { more: gone }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(`This View's Database, “${garden.title}”, was deleted.`),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Restore" })).toBeVisible();
+  },
+});
+
+/** Once restored the View is there again as it was set up. */
+export const TheDatabaseRestored = meta.story({
+  ...planning(around(viewOf({ shown: threeColumns, filters: [isDone] })), { more: gone }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Restore" }));
+    await table(canvas);
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(3));
+  },
+});
+
+/** Nothing brings it back, and its name went with it. */
+export const ADatabaseDeletedForGood = meta.story({
+  ...planning(around(aTable), {
+    more: (queryClient) => {
+      gone(queryClient);
+      queryClient.setQueryData(trashQuery.queryKey, []);
+    },
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("This View's Database was deleted.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Restore" })).toBeNull();
+  },
+});
+
+const day = (at: number) => new Date(2026, 11, at, 9);
+
+/** The Page at the Version of 12 December, whose View showed only what is done. */
+const history = {
+  ...planning(around(aTable), {
+    more: (queryClient, loaded) => {
+      const old = around(viewOf({ shown: [state.id, jobs.due.id], filters: [isDone] }));
+      const with2 = docOf(
+        viewOf({ shown: [state.id], filters: [isDone] }),
+        ...around(aTable).content!,
+      );
+      seedHistory(queryClient, plan, server(loaded), [
+        { at: day(12), content: { title: plan.title, doc: old } },
+        { at: day(13), content: { title: plan.title, doc: with2 } },
+        { at: day(14), content: { title: plan.title, doc: around(aTable) } },
+      ]);
+    },
+  }),
+};
+async function openVersion(
+  canvas: Canvas,
+  userEvent: { click: (element: Element) => Promise<void> },
+  /** The day it is of. */
+  name: string,
+): Promise<HTMLElement> {
+  const [bar] = await canvas.findAllByRole("banner");
+  await userEvent.click(await within(bar!).findByRole("button", { name: /^More for/ }));
+  await userEvent.click(await item("History"));
+  const beside = await canvas.findByRole("complementary", { name: "History" });
+  await userEvent.click(within(within(beside).getByRole("region", { name })).getByRole("button"));
+  return canvas.findByRole("region", { name: "An old Version" });
+}
+
+/** The View as it was set then, with the rows there are today, and nothing in it to change. */
+export const InAnOldVersion = meta.story({
+  ...history,
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    await expect(
+      await version.findByText("Table, rows where State is any under Done"),
+    ).toBeVisible();
+    // Beside the history it is as narrow as on a phone, and its rows are a list.
+    await waitFor(() => expect(version.getAllByRole("listitem")).toHaveLength(3));
+    await expect(version.queryByRole("button", { name: "New row" })).toBeNull();
+    await expect(
+      version.queryByRole("button", { name: /^(Filter|Sort|More for the View)/ }),
+    ).toBeNull();
+  },
+});
+
+/** One that was taken out since is named, without its rows. */
+export const TakenOutSince = meta.story({
+  ...history,
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const version = within(await openVersion(canvas, userEvent, "Yesterday"));
+    const shown = await version.findAllByRole("link", { name: garden.title });
+    await expect(shown).toHaveLength(2);
+    await expect(shown[0]!.closest("[data-change=removed], del")).not.toBeNull();
+    await expect(version.getAllByRole("listitem")).toHaveLength(10);
+  },
+});
+
+/** What Claude changed, as its chat shows it: a View is named and how it is set up is said, without its rows. */
+export const ChangedByClaude = meta.story({
+  parameters: { layout: "padded" },
+  beforeEach: planning(docOf(line(before))).beforeEach,
+  render: () => (
+    <div className="max-w-xl">
+      <PageChanges
+        id={plan.id}
+        title={plan.title}
+        changes={[
+          {
+            type: "edited",
+            format: pageFormat,
+            passages: [
+              {
+                before: [viewOf({ shown: [state.id] })],
+                after: [
+                  viewOf({
+                    layout: "board",
+                    by: state.id,
+                    shown: [jobs.who.id],
+                    filters: [{ property: plans.id, test: "this-page" }],
+                    sorts: [{ property: jobs.due.id, down: false }],
+                  }),
+                ],
+              },
+            ],
+          },
+        ]}
+      />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findAllByRole("link", { name: garden.title })).toHaveLength(2);
+    await expect(
+      canvas.getByText("Board by State, rows where Plans is this Page, sorted by Due"),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: mended })).toBeNull();
+  },
+});
+
+// ---------------------------------------------------------------- on a phone
+
+/** The two lists stand over the bar, and typing narrows them there too. */
+export const TheDatabasesOnAPhone = meta.story({
+  ...planning(docOf(line(before), line("")), { databases: [garden, kitchen, releases] }),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await caretAtEnd(canvas, before);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a block" }));
+    const kinds = within(await canvas.findByRole("group", { name: "Add a block" }));
+    await userEvent.click(kinds.getByRole("button", { name: "View of a Database" }));
+    await expect(within(await databaseList()).getAllByRole("option")).toHaveLength(4);
+    await expect(await textOf(canvas)).toHaveFocus();
+  },
+});
+
+export const TheViewsOnAPhone = meta.story({
+  ...planning(docOf(line(before), line("")), { databases: [garden, kitchen, releases] }),
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAtEnd(canvas, before);
+    await userEvent.keyboard("{Enter}/view{Enter}");
+    await userEvent.click(within(await databaseList()).getAllByRole("option")[0]!);
+    await expect(offered(await viewList())).toHaveLength(3);
+    await expect(viewsNow(loaded)).toEqual([]);
+  },
+});
+
+/** Rows as a list, whose values stand under their names. */
+export const ATableOnAPhone = meta.story({
+  ...planning(around(aTable)),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("link", { name: new RegExp(`^${mended}`) })).toBeVisible();
+  },
+});
+
+/** A board shows a column at a time. */
+export const ABoardOnAPhone = meta.story({
+  ...planning(around(viewOf({ layout: "board", by: state.id, shown: [jobs.who.id, jobs.due.id] }))),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await nameOf(canvas)).toBeVisible();
+    await expect(await canvas.findByRole("button", { name: "New row" })).toBeVisible();
+  },
+});
+
+export const ItsMenuOnAPhone = meta.story({
+  ...planning(around(aTable)),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await more(canvas));
+    await expect(await item("Remove from this Page")).toBeVisible();
+  },
+});
+
+export const ADeletedDatabaseOnAPhone = meta.story({
+  ...planning(around(aTable), { more: gone }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Restore" })).toBeVisible();
+  },
+});

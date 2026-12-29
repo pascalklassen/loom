@@ -72,6 +72,7 @@ export {
   sortsOf,
   sortWays,
   testsFor,
+  testsInPage,
   testWords,
   valuesOfNew,
   viewNamed,
@@ -82,4 +83,5 @@ export {
   viewTrouble,
   withStaying,
   type Staying,
+  type ThisPage,
 } from "./views.ts";

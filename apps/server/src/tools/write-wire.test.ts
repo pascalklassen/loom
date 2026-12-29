@@ -509,7 +509,7 @@ test("Markdown a Page has no block for keeps its words, and lines that only look
 const quayId = "ab".repeat(32);
 const anAttachment = `/attachments/${quayId}`;
 /** Every kind of block, look and link as Read shows it, each with "words" in it that a change can name. */
-const everyKind = (page: string) => `# Large words
+const everyKind = (page: string, database: string) => `# Large words
 
 Plain words, [linked words](https://example.com/seeds_\\(old\\)?a=1&b=2), more
 
@@ -573,6 +573,18 @@ const code = "words \\ & <br> | *";
 
 [Seed order.pdf](${anAttachment}/Seed%20order.pdf "348211 bytes")
 
+\`\`\`view
+database: ${database}
+layout: "board"
+columnsFrom: "State"
+folded: ["Done"]
+match: "any"
+filters: [{"property":"State","test":"not","part":"done"},{"property":"Spec","test":"this-page"}]
+sorts: [{"property":"State","down":true}]
+shown: ["State"]
+widths: {"Title":300}
+\`\`\`
+
 The address https://example.com/a\\_b alone`;
 
 /** The blocks of a Page, as they are kept. */
@@ -590,11 +602,20 @@ test("every kind of block goes through Read and back through Create and Edit as 
   /** What Read shows of its text, without its title and its place. */
   const shows = async (page: Pick<Page, "id">) => {
     const { text } = await did(chat, "read", { page: page.id });
-    return /\nIn Kinds\n\n(.*)\n<\/page-content/s.exec(text)![1]!;
+    const whole = /\nIn Kinds\n\n(.*)\n<\/page-content/s.exec(text)![1]!;
+    // What its View shows comes after it.
+    return whole.replace(/\n\n\(The View in the text, [^\n]*$/, "");
   };
 
   const tide = await writtenPage(loom, { projectId }, "Tide [1] *high*");
-  const every = everyKind(link(tide));
+  const properties = [
+    { name: "State", type: "status" },
+    { name: "Spec", type: "pages" },
+  ];
+  const [boats] = (
+    await did(chat, "create", { pages: [{ title: "Boats", database: { properties } }] })
+  ).pages!;
+  const every = everyKind(link(tide), link(boats!));
   const page = await make(every);
   const blocks = await docOf(page);
   // A new kind belongs in here, or an agent may read it and not be able to write it.

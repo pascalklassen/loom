@@ -19,6 +19,7 @@ import { pageBlocks } from "./blocks.ts";
 import { pageSchema } from "./format.ts";
 import { PageLink } from "./page-link.ts";
 import { linesIn, pictureLinesIn } from "./picture-lines.ts";
+import { viewIn, type ViewAttrs } from "./view-block.ts";
 
 /** Between two blocks; a paragraph without words is nothing between two of these. */
 const between = "\n\n";
@@ -80,6 +81,22 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
         return { type: "text", text: "Page", marks: [...marks, pageMark(id)] };
       },
     }),
+  // The language of a View (below) is taken: code that is really in it has a word more.
+  codeBlock: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        const text = this.parent?.(node, helpers, context) ?? "";
+        const isView = node.attrs?.["view"] === true;
+        return node.attrs?.["language"] === viewLanguage && !isView
+          ? text.replace(viewLanguage, `${viewLanguage} code`)
+          : text;
+      },
+      parseMarkdown(token, helpers) {
+        const code = this.parent?.(token, helpers);
+        const isView = (token["lang"] as string | undefined)?.trim() === viewLanguage;
+        return isView ? { ...(code as JSONContent), type: viewText } : (code ?? []);
+      },
+    }),
   table: apartInItem,
   horizontalRule: apartInItem,
   orderedList: (block) => {
@@ -111,6 +128,28 @@ function apartInItem(block: Extensions[number]): Extensions[number] {
   });
 }
 
+/**
+ * A View is a block of "code" in this language, with a line for each of its settings.
+ * It names a Database and its Properties, which a text knows only by their ids, so
+ * whoever writes and reads it says how: `ViewWords`.
+ */
+const viewLanguage = "view";
+/** What such a block is while it is read: its lines, and no View yet. */
+const viewText = "viewText";
+
+/** How the Views of a text are said in Markdown. */
+export interface ViewWords {
+  /** Its lines. */
+  write: (view: ViewAttrs) => string;
+  /** The View these lines say. Throws when they say none. */
+  read: (lines: string) => ViewAttrs;
+}
+
+/** For whoever knows no names, and wants no View out of words. */
+const viewsUnnamed: Pick<ViewWords, "write"> = {
+  write: ({ database }) => `database: ${pageAddressOf(database)}`,
+};
+
 const markdown = new MarkdownManager({
   extensions: [...pageBlocks.map((block) => forPages[block.name]?.(block) ?? block), ...asWords],
 });
@@ -135,11 +174,23 @@ const pageMark = (id: string): MarkJson => ({
 const pageAt = (href: unknown): string | null =>
   typeof href === "string" && href.startsWith(pageAddressOf("")) ? pageIdFrom(href) : null;
 
-/** The text with each link to a Page as words. */
-function withNames(node: JSONContent, nameOf: NameOf): JSONContent {
+/** The text with each link to a Page, and each View, as words. */
+function withNames(
+  node: JSONContent,
+  nameOf: NameOf,
+  views: Pick<ViewWords, "write">,
+): JSONContent {
+  if (node.type === "view") {
+    const text = views.write(node.attrs as ViewAttrs);
+    return {
+      type: "codeBlock",
+      attrs: { language: viewLanguage, view: true },
+      content: [{ type: "text", text }],
+    };
+  }
   if (node.type !== PageLink.name) {
     return node.content
-      ? { ...node, content: node.content.map((inside) => withNames(inside, nameOf)) }
+      ? { ...node, content: node.content.map((inside) => withNames(inside, nameOf, views)) }
       : node;
   }
   const id = node.attrs?.["id"] as string;
@@ -147,24 +198,43 @@ function withNames(node: JSONContent, nameOf: NameOf): JSONContent {
 }
 
 /** Each of these blocks as Markdown. */
-export const blocksMarkdown = (blocks: readonly Node[], nameOf: NameOf): string[] =>
+export const blocksMarkdown = (
+  blocks: readonly Node[],
+  nameOf: NameOf,
+  views: Pick<ViewWords, "write"> = viewsUnnamed,
+): string[] =>
   blocks.map((block) => {
-    const written = withNames(block.toJSON() as JSONContent, nameOf);
+    const written = withNames(block.toJSON() as JSONContent, nameOf, views);
     const text = markdown.serialize({ type: "doc", content: [written] });
     return text.replaceAll(/^\n+|\n+$/g, "");
   });
 
 /** What a Page says, without its title; `nameOf` says what a link to a Page shows. */
-export function pageMarkdown(doc: Node, nameOf: NameOf): string {
-  return blocksMarkdown(doc.children, nameOf)
+export function pageMarkdown(doc: Node, nameOf: NameOf, views?: Pick<ViewWords, "write">): string {
+  return blocksMarkdown(doc.children, nameOf, views)
     .join(between)
     .replaceAll(/^\n+|\n+$/g, "");
 }
 
-/** The blocks Markdown makes, all of which a Page can hold. */
-export function readMarkdown(text: string): Node[] {
+/** The blocks Markdown makes, all of which a Page can hold. Without `views` one of those stays code. */
+export function readMarkdown(text: string, views?: Pick<ViewWords, "read">): Node[] {
   const { content = [] } = markdown.parse(text.toWellFormed().replaceAll(/\r\n?/g, "\n"));
-  return content.flatMap((block) => read(block, false)).flatMap(asBlocks);
+  return content
+    .map((block) => withViews(block, views))
+    .flatMap((block) => read(block, false))
+    .flatMap(asBlocks);
+}
+
+/** The same with what is written as a View as that View. */
+function withViews(node: JSONContent, views: Pick<ViewWords, "read"> | undefined): JSONContent {
+  if (node.type !== viewText) {
+    return node.content
+      ? { ...node, content: node.content.map((inside) => withViews(inside, views)) }
+      : node;
+  }
+  if (!views) return { ...node, type: "codeBlock" };
+  const lines = (node.content ?? []).map(({ text = "" }) => text).join("");
+  return { type: "view", attrs: views.read(lines) };
 }
 
 /** An Attachment that is about to stand in a Page: with `width` and `height` it is a picture. */
@@ -254,6 +324,9 @@ function made(kind: NodeType, attrs: JSONContent["attrs"], content: Node[]): Nod
 function asLines(node: Node): Node[] {
   const attachment = wordsOfAttachment(node);
   if (attachment) return attachment.split("\n").map((words) => paragraph(pageSchema.text(words)));
+  const view = viewIn(node);
+  // Where only lines can be, a link to its Database is what is left of it.
+  if (view) return [paragraph(pageSchema.node(PageLink.name, { id: view.database }))];
   if (!node.isTextblock) return node.children.flatMap(asLines);
   if (!node.type.spec.code) return [paragraph(...node.children)];
   return node.textContent

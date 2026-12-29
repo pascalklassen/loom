@@ -21,6 +21,7 @@ import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
 import { PageLink } from "./page-link.ts";
 import { tableBlocks } from "./table-blocks.ts";
+import { ViewBlock } from "./view-block.ts";
 
 /** Three sizes. The Page's title is the one heading of the first level, so these start under it. */
 const PageHeading = Heading.extend({
@@ -197,6 +198,7 @@ export const pageBlocks: Extensions = [
   CodeBlock,
   ...tableBlocks,
   ...attachmentBlocks,
+  ViewBlock,
   HorizontalRule,
   BulletList,
   OrderedList,

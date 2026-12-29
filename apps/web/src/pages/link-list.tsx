@@ -9,7 +9,7 @@ import { Plus } from "lucide-react";
 import type { RefObject } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { CaretList, FootList, type ListToPick } from "./caret-list.tsx";
+import { Aside, CaretList, FootList, type ListToPick } from "./caret-list.tsx";
 import { linkChoices, type PagesAround } from "./linked-pages.ts";
 import {
   leaveLinkList,
@@ -94,11 +94,5 @@ export function LinkList({
     <FootList {...list} onClose={() => leaveLinkList(editor.view)} />
   ) : (
     <CaretList {...list} editor={editor} frame={frame} from={linking.from} />
-  );
-}
-
-function Aside({ children }: { children: string }) {
-  return (
-    <span className="max-w-28 shrink-0 truncate text-2xs text-muted-foreground">{children}</span>
   );
 }

@@ -544,6 +544,7 @@ export const OneOfTheTasks = meta.story({
     await userEvent.click(rows.getByRole("button", { name: /^Dig over the long bed/ }));
     await expect(rows.getByText(/^Status:/)).toHaveTextContent("Status: To do");
     const says = rows.getByRole("region", { name: "What Dig over the long bed said" });
+    await expect(says).toHaveTextContent("Once the peas are out, before the beans go in.");
     await expect(within(says).getByRole("link", { name: /Beds for next year/ })).toBeVisible();
   },
 });
@@ -582,6 +583,6 @@ export const SplitIntoTasksUndoneOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     const summary = await summaryBeside(canvas, userEvent);
     await userEvent.click(within(summary).getByRole("button", { name: "Undo Page changes" }));
-    await waitFor(() => expect(linesOf(summary)).toEqual(["Tasks 6 rows In the Trash"]));
+    await waitFor(() => expect(linesOf(summary)).toEqual(["📋 Tasks 6 rows In the Trash"]));
   },
 });

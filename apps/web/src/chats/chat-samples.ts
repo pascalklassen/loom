@@ -1616,29 +1616,27 @@ export const chatsChangingRows = {
 /** The Page that Claude splits into Tasks, the Project's Database for them, and the six it adds. */
 export const specPage = samplePage(pageIds.plan, "Beds for next year", 50, { icon: "🌱" });
 export const tasksPage = samplePage(idOf("ba", 9500), "Tasks", 40, { icon: "📋", database: true });
-export const sixTasks = [
-  "Clear the old peas",
-  "Dig over the long bed",
-  "Set the poles",
-  "Sow the beans",
-  "Water them in June",
-  "Tie them up",
-].map((title, position) =>
+const tasksOfTheSpec = [
+  { title: "Clear the old peas", says: "The beans go where they were." },
+  { title: "Dig over the long bed", says: "Once the peas are out, before the beans go in." },
+  { title: "Set the poles", says: "The beans are tied up to them." },
+  { title: "Sow the beans", says: "In the long bed, where the peas were." },
+  { title: "Water them in June", says: "All the beans in the long bed." },
+  { title: "Tie them up", says: "The beans, each to its pole." },
+];
+export const sixTasks = tasksOfTheSpec.map(({ title }, position) =>
   samplePage(idOf("ba", 9501 + position), title, position, {
     parentId: tasksPage.id,
     linksTo: [specPage.id],
   }),
 );
-const sixTasksMade = sixTasks.map(({ id, title }) => ({
+const sixTasksMade = sixTasks.map(({ id, title }, at) => ({
   ...nowSays(
     { id, title },
     {
       type: "created",
       in: "loom-reimagined › Tasks",
-      text: [
-        paragraph("As it stands under “The long bed”."),
-        lineWith("From ", linkTo(specPage.id)),
-      ],
+      text: [paragraph(tasksOfTheSpec[at]!.says), lineWith("From ", linkTo(specPage.id))],
       format: pageFormat,
       cut: false,
       values: [{ property: "Status", type: "status", value: "To do" }],
@@ -1670,7 +1668,8 @@ const splitUp = (id: string, answer: string, before: TranscriptEvent[] = []) =>
       said("s1", answer),
       { type: "turn-ended", verdict: "success" },
     ],
-    {},
+    // The newest, so the sidebar has it.
+    { createdAt: 4 },
     today,
   );
 /** Chats in which Claude split a Page into Tasks. */

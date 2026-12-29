@@ -44,12 +44,18 @@ const goneId = "9a000000-0000-4000-8000-000000000072";
 const phone = { viewport: { value: "phone" } };
 const notSent = "Not sent yet, kept on this device";
 
-/** What an earlier run left would be sent here. What the last story still sends goes by itself. */
+const keptOf = (pageId: string) => Object.keys(localStorage).filter((key) => key.includes(pageId));
+
+/** The Pages whose entries of an earlier run are gone. */
+const cleared = new Set<string>();
+/**
+ * What an earlier run left would be sent here. What a story of this run left goes by
+ * itself: taken from its copy, it would look as if the browser had thrown it away.
+ */
 function nothingKept(pageId: string): void {
-  const { waiting } = useUnsent.getState();
-  for (const key of Object.keys(localStorage))
-    if (key.includes(pageId) && !waiting.has(key)) localStorage.removeItem(key);
-  useUnsent.setState({ waiting: new Set(), trouble: null, undelivered: {} });
+  if (!cleared.has(pageId)) for (const key of keptOf(pageId)) localStorage.removeItem(key);
+  cleared.add(pageId);
+  useUnsent.setState({ waiting: new Set() });
 }
 
 /** The framework puts it on the story's context. */
@@ -227,6 +233,7 @@ export const NotSentYetWhileFinding = meta.story({
     await userEvent.click(await screen.findByRole("menuitem", { name: /^Find in Page/ }));
     const find = await canvas.findByRole("search", { name: "Find in Page" });
     await expectApart(canvas.getByText(notSent), find);
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 });
 
@@ -339,7 +346,7 @@ export const NoRoomToKeepItOnAPhone = meta.story({
   },
 });
 
-const keptHere = () => Object.keys(localStorage).filter((key) => key.includes(page.id));
+const keptHere = () => keptOf(page.id);
 /** What the browser may do to what was kept, once it is. */
 async function throwAway(): Promise<void> {
   await waitFor(() => expect(keptHere()).not.toEqual([]));
@@ -385,6 +392,13 @@ export const ThrownAwayByTheBrowserOnAPhone = meta.story({
 /** The Page is deleted for good while it is open: first what wasn't sent, to copy, then the way on. */
 export const GoneForGoodWhileOpen = meta.story({
   ...written,
+  beforeEach: [
+    ...written.beforeEach,
+    // Its words are never sent.
+    () => () => {
+      for (const key of keptHere()) localStorage.removeItem(key);
+    },
+  ],
   play: async ({ canvas, loaded, userEvent }) => {
     await textOf(canvas);
     const server = drop(loaded);

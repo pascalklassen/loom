@@ -1,4 +1,5 @@
 import type { Page, TrashEntry } from "@loom/contract";
+import { toast } from "@loom/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Node } from "@tiptap/pm/model";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
@@ -387,11 +388,15 @@ export const PressingALineAtTheEdge = meta.story({
   play: async ({ canvas, userEvent }) => {
     const main = canvas.getByRole("main");
     const row = within(await textOf(canvas)).getByText(/^Row 20 /);
-    for (const under of [10, 40]) {
+    // Each from its own place: a press on words that are selected would drag them.
+    for (const [under, start] of [
+      [10, 60],
+      [40, 20],
+    ] as const) {
       main.scrollTop += row.getBoundingClientRect().top - seen(canvas).top - under;
       const { scrollTop } = main;
       const { left, top } = row.getBoundingClientRect();
-      const press = { target: row, coords: { clientX: left + 60, clientY: top + 12 } };
+      const press = { target: row, coords: { clientX: left + start, clientY: top + 12 } };
       await userEvent.pointer([
         { keys: "[MouseLeft>]", ...press },
         { target: row, coords: { clientX: left + 160, clientY: top + 12 } },
@@ -541,6 +546,8 @@ export const NewPageWithoutAConnection = meta.story({
     );
     await waitFor(() => expect(told).toBeVisible());
     await expect(within(document.body).getByText("What you typed is still there.")).toBeVisible();
+    // It stays as long as the pointer is on it.
+    await userEvent.hover(told);
     const text = await textOf(canvas);
     await expect(text).toHaveTextContent("Look at @Winter jobs first");
     await expect(await canvas.findByText("Not sent yet, kept on this device")).toBeVisible();
@@ -558,6 +565,8 @@ export const TheWordsForANewPageAreSent = NewPageWithoutAConnection.extend({
     useConnection.setState({ open: true });
     await becomes(loaded, "Look at @Winter jobs first");
     await expect(text).toHaveTextContent("Look at @Winter jobs first");
+    toast.dismiss();
+    await waitFor(() => expect(screen.queryByText(/^Couldn't make the Page/)).toBeNull());
   },
 });
 

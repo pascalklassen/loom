@@ -46,6 +46,50 @@ your agents are waiting on, across Projects, ready to answer.
 
 Install works over the `https://` address only, not over a plain `http://` one.
 
+## The Quick note icon
+
+A second icon opens the Quick note box and nothing else of Loom, also while the
+computer is asleep.
+
+1. On the phone, once signed in, open Loom's address with `/quick-note/` at its
+   end in an ordinary tab, not a private one: `https://desk.your-tailnet.ts.net/quick-note/`.
+2. In **Chrome**, open the menu and choose **Add to Home screen**, then **Install**.
+   In **Firefox**, open the menu and choose **Add app to Home screen**, or
+   **Add to Home screen**.
+3. Open it once from its icon while the computer is awake. From then on the phone
+   has the page.
+
+What you save there waits on the phone, photos included, until the computer has
+it, and the page says how many wait. They are sent the next time you open Quick
+note or Loom on that phone with the computer awake, each into the note of the
+day you wrote it. Nothing is sent while both are closed. If the Database a
+Task was for is gone by then, Loom asks where it goes.
+
+- After an update of Loom the phone gets the new page by itself, the next time
+  Quick note or Loom is open there with the computer awake.
+- A phone that was revoked, or not used for 30 days, keeps what waits. Sign in
+  again with a new code, in the same browser, and it is sent.
+- Clearing the browser's data for this address, or uninstalling the browser,
+  removes what still waits there. A browser may also do that itself when the
+  phone runs out of room, unless it promised not to; the page says so then.
+
+### Trying it on your phone
+
+Only a real phone shows these. After adding both icons:
+
+1. Loom's icon opens Loom, and the Quick note icon opens the box. Neither opens
+   the other, nor takes its place on the home screen.
+2. Put the computer to sleep, turn on flight mode and open Quick note from its
+   icon: the box is there. Whether the keyboard comes up by itself or with one tap
+   is the browser's to say.
+3. Save a note with a photo: "Waiting on this phone: 1". Close the app, open it
+   again, and it still waits.
+4. Wake the computer, turn off flight mode, and open Quick note or Loom: the note is
+   in the day's note once, with its photo.
+
+If the browser keeps only one of the two icons, use Quick note as a bookmark in
+that browser: the page and what waits work the same there.
+
 ## Notifications on the phone
 
 On the phone, in Loom's Settings, Devices, choose **Get notifications here**

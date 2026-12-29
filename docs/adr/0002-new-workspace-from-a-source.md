@@ -23,6 +23,8 @@ A Workspace is created from a name, an existing branch, or a Source (a Page, or 
 - Workspaces made before this keep their `loom/…` branches.
 - A Status the person changed wins: closing puts back the earlier one only where Loom's own is still set, and a Task already in the right group isn't moved. A failed setup moves nothing back, since it can be retried.
 - Claude writes the Result from the landed change, in the background. Landing never waits for it; without one, the line shows the commit title. The person can edit it.
+- The database itself holds a Page to one open Workspace, so two windows can't both make one. A Workspace whose Project is in the Trash still counts: restoring the Project brings it back open.
+- A Workspace keeps only which Page it is from, never its title or text, so it shows the Page as it is now, and carries on once that is deleted.
 - Being a Source is not a Mention: it gives the agent no right to change a Page in another Project, so the first message New Workspace writes must not mention the Page.
 - When a Source Page changes after the agent read it, the chat says so and the person's next message tells the agent what changed. A turn is never interrupted for it.
 - A Page is private and a repository may not be: the branch and the PR carry the Workspace's name, and never say that it came from a Page.

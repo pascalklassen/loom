@@ -225,6 +225,41 @@ export const APropertyAndAViewGone = meta.story({
   },
 });
 
+const boarded: DatabaseSetup = {
+  ...late,
+  views: late.views.map((each) =>
+    each.name === "Open" ? { ...each, layout: "board", by: state.id } : each,
+  ),
+};
+/** A View that became a board says so, and which values are its columns. */
+export const ABoardThen = meta.story({
+  ...withHistory(
+    {
+      page: databasePage,
+      address: "?history=2",
+      rows: tenTasks,
+      properties: late.properties,
+      views: boarded.views,
+      others: [people],
+    },
+    [
+      { at: at(14, 16, 10), content: said(late) },
+      { at: at(14, 21, 30), content: said(boarded) },
+    ],
+  ),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    const list = await within(version).findByRole("list", { name: "What changed" });
+    await expect(list.innerText.split("\n")).toEqual([
+      "Made “Open” a board",
+      "“Open” takes its columns from State",
+    ]);
+    const views = within(version).getByRole("table", { name: "Views then" });
+    await expect(views).toHaveTextContent("Board, with columns from State");
+    await expect(within(views).getAllByText("Layout")).toHaveLength(1);
+  },
+});
+
 const { price, amount, total, dear } = buying;
 const cost: Property = { ...price, name: "Costs" };
 const halved: Property = { ...total, formula: `${total.formula!}/2` };

@@ -420,6 +420,8 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
     position: 0,
     name: "Table",
     layout: "table",
+    by: null,
+    folded: [],
     shown: [],
     widths: {},
     match: "all",

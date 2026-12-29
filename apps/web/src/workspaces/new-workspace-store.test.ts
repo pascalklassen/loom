@@ -1,6 +1,6 @@
 import type { WorkspaceState } from "@loom/contract";
 import { expect, test } from "vitest";
-import { pickedMessage, readiness } from "./new-workspace-store.ts";
+import { pickedMessage, pickedName, readiness } from "./new-workspace-store.ts";
 
 const of = (state: WorkspaceState) => readiness({ state });
 
@@ -22,4 +22,17 @@ test("an issue or a PR picked writes its number, title and URL as the first mess
     }),
   ).toBe(`#12 Login fails on Safari\n${url}`);
   expect(pickedMessage({ kind: "branch", name: "login-rework" })).toBeNull();
+});
+
+test("a Page picked gives its title as the name, and a first message that doesn't name it", () => {
+  const page = { id: "9a000000-0000-4000-8000-000000000001", title: "Greenhouse", icon: "🏡" };
+  expect(pickedName({ kind: "page", page })).toBe("Greenhouse");
+  expect(pickedMessage({ kind: "page", page })).toBe("Do what this Page describes.");
+});
+
+test("a Page's title that is longer than a name is cut at a word", () => {
+  const title = "greenhouse ".repeat(30).trim();
+  const name = pickedName({ kind: "page", page: { id: "p", title, icon: null } });
+  expect(name.length).toBeLessThanOrEqual(200);
+  expect(name).toMatch(/ greenhouse…$/);
 });

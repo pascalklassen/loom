@@ -23,6 +23,8 @@ import {
   fiveToBuy,
   jobs,
   lateness,
+  optionIn,
+  picked,
   seedToday,
   tenRows,
   type SampleRow,
@@ -37,6 +39,7 @@ const meta = preview.meta({
 });
 
 const { price, amount, total, dear } = buying;
+const { state } = picked;
 const button = (name: string | RegExp) => body().getByRole("button", { name });
 const says = (words: string | RegExp) =>
   waitFor(() =>
@@ -268,6 +271,25 @@ export const InAList = meta.story({
   play: async ({ canvas, userEvent }) => {
     const lines = within(await canvas.findByRole("list", { name: "Formulas that don't work" }));
     await expect(lines.getAllByRole("button")).toHaveLength(2);
+    await userEvent.click(lines.getByRole("button", { name: "Total Price was deleted." }));
+    await says("Price was deleted.");
+    await expect(button("Restore Price")).toBeEnabled();
+  },
+});
+
+/** Nor has a board, so the line stands over its columns. */
+export const OnABoard = meta.story({
+  ...withoutPrice({
+    rows: fiveToBuy.map(({ page, values }, index): SampleRow => {
+      const { id } = optionIn(state, index < 2 ? "Not started" : "Under way");
+      return { page, values: { ...values, [state.id]: id } };
+    }),
+    properties: [state, { ...price, deleted: true }, amount, total],
+    views: [{ name: "Board", layout: "board", by: state.id }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("region", { name: "Not started" });
+    const lines = within(canvas.getByRole("list", { name: "Formulas that don't work" }));
     await userEvent.click(lines.getByRole("button", { name: "Total Price was deleted." }));
     await says("Price was deleted.");
     await expect(button("Restore Price")).toBeEnabled();

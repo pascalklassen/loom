@@ -47,6 +47,8 @@ export interface MenuChoice {
 export interface MenuOfChoices {
   label: string;
   choices: readonly MenuChoice[];
+  /** The shortcuts that go from one to the next. */
+  keys?: readonly string[];
   separated?: boolean;
 }
 
@@ -119,7 +121,16 @@ export function TreeDropdownItems({
           {item.separated && index > 0 && <DropdownMenuSeparator />}
           {"choices" in item ? (
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{item.label}</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>
+                {item.label}
+                {item.keys && (
+                  <span className="flex grow justify-end gap-1 pl-4 touch:hidden">
+                    {item.keys.map((keys) => (
+                      <Kbd key={keys}>{keys}</Kbd>
+                    ))}
+                  </span>
+                )}
+              </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <MenuChoices choices={item.choices} />
               </DropdownMenuSubContent>

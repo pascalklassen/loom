@@ -10,7 +10,7 @@ import {
   type RowValues,
 } from "@loom/contract";
 import { propertiesOf, typeNames } from "@loom/databases";
-import { linksIn } from "@loom/pages";
+import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -38,7 +38,10 @@ export function readTool({
     description:
       "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database as a table of its rows, in the person's order. What is long comes in parts; the answer says how many there are.",
     readOnly: true,
-    run: ({ page: address, part = 1 }) => {
+    run: async ({ page: address, part = 1 }) => {
+      const linked = fileLinksIn(textOf(pages, sight.page(address).id));
+      const files = await sight.filesNow(linked);
+      // From here on it is as it stands at this moment.
       const page = sight.page(address);
       const seen = sight.pages();
       const setup = databases.setup(page.id);
@@ -48,7 +51,7 @@ export function readTool({
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const { parts, shown } = setup
         ? tableInParts(setup, rows, (row) => held.get(row.id) ?? {})
-        : { parts: inParts(pageMarkdown(doc, sight.linkWords())), shown: [] };
+        : { parts: inParts(pageMarkdown(doc, sight.linkWords(files))), shown: [] };
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(

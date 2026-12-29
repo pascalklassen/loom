@@ -1,10 +1,12 @@
 // A checkout's files (the Files panel and editing): the tree of a Workspace's
 // Worktree or of a Project's main checkout, one file's content, the lines that
-// hold a text, and saving a draft into a Worktree. A path outside the checkout is refused with the code
-// `outside-checkout`. And a file from the person's computer, uploaded from a
+// hold a text, where a linked file is today, and saving a draft into a Worktree.
+// A path outside the checkout is refused with the code `outside-checkout`. And a file from the person's computer, uploaded from a
 // browser for the agent to read.
 
 import { z } from "zod";
+import { gitCommit } from "./git.ts";
+import { linkedFile, linkedLines, mostWordsOfLines } from "./link.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { fileName, imageTypeOf } from "./prompt-image.ts";
@@ -64,6 +66,44 @@ export const fileSaved = z.object({
   hash: z.string(),
 });
 export type FileSaved = z.infer<typeof fileSaved>;
+
+export const fileNowInput = z.object({
+  /** Whose copy is meant first: that of the Workspace the link's text belongs to, or the Project's own. */
+  checkout: checkoutRef,
+  path: linkedFile,
+  lines: linkedLines.nullable(),
+  /** What the lines said when they were linked; null where nobody noted it. */
+  words: z.string().max(mostWordsOfLines).nullable(),
+});
+export type FileNowInput = z.infer<typeof fileNowInput>;
+
+/** Where a file that was linked is today, or what became of it. */
+export const fileNow = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("there"),
+    /** Whose copy has it: the one asked for, the Project's, or an open Workspace's that alone has it. */
+    checkout: checkoutRef,
+    /** Its path today. */
+    path: linkedFile,
+    /** The numbers its lines have today, or near where they were if they are `rewritten`. */
+    lines: linkedLines.nullable(),
+    rewritten: z.boolean(),
+    /** What these lines say, where the link had no words for them. */
+    words: z.string().nullable(),
+  }),
+  z.object({
+    state: z.literal("deleted"),
+    /** The last path it had. */
+    path: linkedFile,
+    /** Null when that isn't committed yet. */
+    by: gitCommit.pick({ hash: true, subject: true, at: true }).nullable(),
+  }),
+  /** Neither the Project's code nor an open Workspace has it, nor did the Project's ever. */
+  z.object({ state: z.literal("not-here") }),
+  /** Git took too long over it, or couldn't say. */
+  z.object({ state: z.literal("unknown") }),
+]);
+export type FileNow = z.infer<typeof fileNow>;
 
 /** A search of the code stops after this many lines. */
 export const maxFoundLines = 1000;
@@ -128,6 +168,14 @@ export const filesContract = defineContract({
   read: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(fileReadInput)
     .output(fileContent),
+  /**
+   * Where a file that a Page or a message links to is today: a file that was moved is
+   * followed, and lines are found again by what they said. It may take git a while
+   * the first time.
+   */
+  now: procedure({ permission: "read", callers: ["person"] })
+    .input(fileNowInput)
+    .output(fileNow),
   /**
    * The lines that hold a text, in every file of the checkout git doesn't
    * ignore, tracked or not. Cancelling the call stops the search. A Workspace

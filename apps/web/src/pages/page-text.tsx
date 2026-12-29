@@ -120,8 +120,8 @@ export function PageText({
     <div ref={frame} className="relative sm:-mx-14 sm:px-14">
       <PageOfTextContext value={pageId}>
         <EditorContent editor={editor} />
+        <FileCard editor={editor} frame={frame} />
       </PageOfTextContext>
-      <FileCard editor={editor} frame={frame} />
       {!readOnly && (
         <>
           {nothingWritten && offers && <div className="absolute top-10">{offers}</div>}

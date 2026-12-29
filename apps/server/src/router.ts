@@ -25,6 +25,7 @@ import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { Databases } from "./databases/databases.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
+import type { LinkedFiles } from "./files/linked-files.ts";
 import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
@@ -70,6 +71,7 @@ export interface RouterDeps {
   trash: Trash;
   undo: TurnUndo;
   files: CheckoutFiles;
+  linkedFiles: LinkedFiles;
   uploads: Uploads;
   doctor: Doctor;
   attachments: Attachments;
@@ -153,6 +155,7 @@ export function createRouter({
   trash,
   undo,
   files,
+  linkedFiles,
   uploads,
   doctor,
   attachments,
@@ -366,6 +369,7 @@ export function createRouter({
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),
       read: base.files.read.handler(({ input }) => files.read(input.checkout, input.path)),
+      now: base.files.now.handler(({ input }) => linkedFiles.now(input)),
       search: base.files.search.handler(({ input, signal }) => files.search(input, signal)),
       save: base.files.save.handler(({ input }) =>
         files.save(input.checkout, input.path, input.content, input.base),

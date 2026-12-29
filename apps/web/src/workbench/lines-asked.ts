@@ -3,6 +3,7 @@
 // the file is where the person has it, after a reload too.
 
 import { linesFrom } from "@loom/contract";
+import { toast } from "@loom/ui/components/sonner";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { showLine } from "../code/line-to-show.ts";
@@ -17,7 +18,7 @@ import type { CodePlace } from "./place.ts";
  */
 export function useLinesAsked(
   place: CodePlace,
-  { tab, lines }: Pick<CodeSearch, "tab" | "lines">,
+  { tab, lines, rewritten }: Pick<CodeSearch, "tab" | "lines" | "rewritten">,
   asSource: ((params: CodeParams & { path: string }, model: string) => void) | null,
 ): void {
   const navigate = useNavigate();
@@ -32,13 +33,23 @@ export function useLinesAsked(
       const model = fileModelPath(checkout, path);
       if (fileTabOf(path).kind === "markdown") asSource({ ...params, path }, model);
       showLine(model, asked.from, asked.to);
+      if (rewritten) {
+        toast("These lines have changed", {
+          id: `rewritten ${model}`,
+          description: "The ones that were linked stood about here.",
+        });
+      }
     }
     void navigate({
       to: ".",
-      search: (prev: Record<string, unknown>) => ({ ...prev, lines: undefined }),
+      search: (prev: Record<string, unknown>) => ({
+        ...prev,
+        lines: undefined,
+        rewritten: undefined,
+      }),
       replace: true,
       state: true,
     });
     // `asSource` is another one each time, and does the same.
-  }, [place, tab, lines, isReady, navigate]);
+  }, [place, tab, lines, rewritten, isReady, navigate]);
 }

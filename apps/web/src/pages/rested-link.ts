@@ -1,8 +1,10 @@
 // The card that comes over a text once the pointer rests on a link: when it comes and
-// goes, and where it is. A finger has no way to rest, so under touch there is none.
+// goes, and where it is. A finger has no way to rest, so under touch there is none, but
+// for a link that has nothing else to open (`data-has-card`): that opens its card.
 
 import type { Editor } from "@tiptap/react";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -26,7 +28,12 @@ export interface RestedLink {
   to: number;
   /** The line of the link the pointer is on: a link may go over two. */
   line: number;
+  /** The link was pressed: its card stays when the pointer goes. */
+  pressed: boolean;
 }
+
+/** A link that a press opens the card of. */
+const hasCard = "[data-has-card]";
 
 /**
  * The link the pointer rests on, of those that `links` selects; `at` finds it in the
@@ -41,43 +48,83 @@ export function useRestedLink(
   const { view } = editor;
   const [rested, setRested] = useState<RestedLink | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The same, for what runs between two drawings. */
+  const shown = useRef<RestedLink | null>(null);
   const find = useRef(at);
   useEffect(() => void (find.current = at));
 
+  const put = useCallback((next: RestedLink | null) => {
+    clearTimeout(timer.current);
+    shown.current = next;
+    setRested(next);
+  }, []);
+  /** The pointer is away; what was pressed stays. */
+  const goSoon = useCallback(() => {
+    clearTimeout(timer.current);
+    if (!shown.current?.pressed) timer.current = setTimeout(() => put(null), leavesMs);
+  }, [put]);
+
   useEffect(() => {
+    const lineAt = (link: HTMLElement, y: number) =>
+      Math.max(
+        [...link.getClientRects()].findIndex(({ top, bottom }) => y >= top && y <= bottom),
+        0,
+      );
     const over = (event: PointerEvent) => {
       const link = (event.target as Element).closest<HTMLElement>(links);
       if (!link || event.pointerType === "touch" || event.buttons !== 0) return;
+      if (shown.current?.pressed) return;
       const y = event.clientY;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         // Selected words have the bar.
         if (!link.isConnected || selectedWords(view.state)) return;
         const found = find.current(link);
-        const line = [...link.getClientRects()].findIndex(
-          ({ top, bottom }) => y >= top && y <= bottom,
-        );
-        if (found) setRested({ from: found.from, to: found.to, line: Math.max(line, 0) });
+        if (found) put({ ...found, line: lineAt(link, y), pressed: false });
       }, restsMs);
     };
-    const out = () => {
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setRested(null), leavesMs);
+    const pressable = ({ target }: Event) => {
+      const link = (target as Element).closest<HTMLElement>(links);
+      return link?.matches(hasCard) ? link : null;
+    };
+    /** The caret stays where it is, and a phone's keyboard down. */
+    const hold = (event: Event) => {
+      if (pressable(event)) event.preventDefault();
+    };
+    const press = (event: MouseEvent) => {
+      const link = pressable(event);
+      const found = link && find.current(link);
+      if (!found) return;
+      event.preventDefault();
+      const isSame = shown.current?.pressed && shown.current.from === found.from;
+      // The same again puts it away.
+      put(isSame ? null : { ...found, line: lineAt(link, event.clientY), pressed: true });
+    };
+    const elsewhere = ({ target }: PointerEvent) => {
+      const isIn = (target as Element).closest(`${hasCard}, [data-link-card]`);
+      if (shown.current?.pressed && !isIn) put(null);
     };
     // The words move on, here or from elsewhere, or are selected.
     const changed = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged || selectedWords(view.state)) setRested(null);
+      if (transaction.docChanged || selectedWords(view.state)) put(null);
     };
     view.dom.addEventListener("pointerover", over);
-    view.dom.addEventListener("pointerout", out);
+    view.dom.addEventListener("pointerout", goSoon);
+    // Before the editor takes it for a click in the text.
+    view.dom.addEventListener("mousedown", hold, { capture: true });
+    view.dom.addEventListener("click", press);
+    document.addEventListener("pointerdown", elsewhere);
     editor.on("transaction", changed);
     return () => {
       clearTimeout(timer.current);
       view.dom.removeEventListener("pointerover", over);
-      view.dom.removeEventListener("pointerout", out);
+      view.dom.removeEventListener("pointerout", goSoon);
+      view.dom.removeEventListener("mousedown", hold, { capture: true });
+      view.dom.removeEventListener("click", press);
+      document.removeEventListener("pointerdown", elsewhere);
       editor.off("transaction", changed);
     };
-  }, [editor, view, links]);
+  }, [editor, view, links, put, goSoon]);
 
   const isRested = rested !== null && !held;
   useEffect(() => {
@@ -86,24 +133,18 @@ export function useRestedLink(
     const leave = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return;
       event.preventDefault();
-      clearTimeout(timer.current);
-      setRested(null);
+      put(null);
     };
     window.addEventListener("keydown", leave, { capture: true });
     return () => window.removeEventListener("keydown", leave, { capture: true });
-  }, [isRested]);
+  }, [isRested, put]);
 
   return {
     rested,
     /** The pointer is on the card. */
     stay: () => clearTimeout(timer.current),
-    leave: () => {
-      timer.current = setTimeout(() => setRested(null), leavesMs);
-    },
-    close: () => {
-      clearTimeout(timer.current);
-      setRested(null);
-    },
+    leave: goSoon,
+    close: () => put(null),
   };
 }
 

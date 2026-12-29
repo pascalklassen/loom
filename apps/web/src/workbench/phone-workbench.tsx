@@ -40,10 +40,11 @@ export function PhoneWorkbench({
   place,
   tab,
   lines,
+  rewritten,
   panel,
   chat,
 }: { place: CodePlace } & CodeSearch) {
-  useLinesAsked(place, { tab, lines }, (_params, model) =>
+  useLinesAsked(place, { tab, lines, rewritten }, (_params, model) =>
     useMarkdownView.getState().setSource(model, true),
   );
   return (

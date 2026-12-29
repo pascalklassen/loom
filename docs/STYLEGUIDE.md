@@ -417,6 +417,14 @@ no Save button and nothing that says "saved".
 - Resting on a link to a file shows its path, its lines and its Project
   (`file-card.tsx`). A click opens it in Code, at its lines, which are marked: in a
   Workspace's Page the Workspace's copy while it is open, everywhere else the Project's.
+- A link to a file says where it is today, without changing the text. Moved, it has the
+  new name, and its card says what it was linked as. Rewritten lines have "changed"
+  after them, and Code opens near the old place with the toast "These lines have
+  changed". A file that only an open Workspace has shows that Workspace's name, and
+  opens there. One that is "deleted", or "not in this Project's code", leads nowhere: a
+  click opens the card, which says when and by which commit, or why it may be missing,
+  and stays until it is put away. Until git has answered, a link shows what it was
+  written as; it never waits.
 - "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
   file and of the selected lines. Pasted into a Page, the address becomes such a link.
 - Resting on a link to a website shows its address with Copy, Edit and Remove

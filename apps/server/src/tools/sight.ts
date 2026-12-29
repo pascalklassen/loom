@@ -3,6 +3,7 @@
 // has no rule of its own; what it isn't given here, it can't tell from what isn't
 // there. It is worked out anew for each call, since Pages move while a chat runs.
 
+import { isDeepStrictEqual } from "node:util";
 import {
   deletedName,
   insideOf,
@@ -11,6 +12,9 @@ import {
   pageIdFrom,
   workspaceIdFrom,
   workspaceStateFacts,
+  type CheckoutRef,
+  type FileNow,
+  type FileNowInput,
   type LinkTarget,
   type Page,
   type PagePlace,
@@ -18,6 +22,7 @@ import {
   type Session,
   type Workspace,
 } from "@loom/contract";
+import type { FileLinkIn } from "@loom/pages";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { asContent, linkTo, oneLine } from "./content.ts";
 
@@ -33,7 +38,15 @@ export interface SightOptions {
   /** Every Workspace and every Session, also of a Project in the Trash. */
   workspaces: () => readonly Workspace[];
   sessions: () => readonly Session[];
+  /** Where a file is today that was linked. */
+  fileNow: (link: FileNowInput) => Promise<FileNow>;
 }
+
+/** Where linked files are, by the address of the link. */
+export type FilesNow = ReadonlyMap<string, Extract<FileNow, { state: "there" }>>;
+
+/** So long a tool waits for git to find files that were moved. */
+const findsFilesForMs = 5_000;
 
 /** How many Workspaces are named to an agent that asked for one that isn't there. */
 const namedAtMost = 20;
@@ -91,12 +104,38 @@ export class Sight {
   }
 
   /**
+   * Where the files of these links are today, of its own Project and only in a chat that
+   * opens files: any other says no more than the link does. One that takes git too long
+   * is left out.
+   */
+  async filesNow(links: readonly FileLinkIn[]): Promise<FilesNow> {
+    const found = new Map<string, Extract<FileNow, { state: "there" }>>();
+    const session = this.#has.session();
+    if (session?.toolSet !== "everything") return found;
+    const { projectId, workspaceId } = session;
+    const checkout: CheckoutRef = workspaceId ? { workspaceId } : { projectId };
+    const looking = links
+      .filter(({ to }) => to.projectId === projectId)
+      .map(async ({ to, words }) => {
+        const file = await this.#has.fileNow({ checkout, path: to.path, lines: to.lines, words });
+        // Elsewhere than in its own copy of the code it couldn't read it.
+        if (file.state !== "there" || !isDeepStrictEqual(file.checkout, checkout)) return;
+        found.set(linkAddressOf(to), file);
+      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const longEnough = new Promise((resolve) => (timer = setTimeout(resolve, findsFilesForMs)));
+    await Promise.race([Promise.all(looking), longEnough]);
+    clearTimeout(timer);
+    return new Map(found);
+  }
+
+  /**
    * What a link says to the Session, one it finds in a Page it sees, or null when what
    * it leads to is deleted, for good or not. Of a Page that is the title, of a
    * Workspace and a chat the name, whatever Project they are in. Of a file it is the
-   * path, with the Project's name if it is another's.
+   * path, with the Project's name if it is another's: today's, where `files` has it.
    */
-  linkNames(): (to: LinkTarget) => string | null {
+  linkNames(files: FilesNow = new Map()): (to: LinkTarget) => string | null {
     const own = this.#has.session()?.projectId;
     const projects = new Map(this.#has.projects().map((project) => [project.id, project]));
     const pages = this.linked();
@@ -104,7 +143,8 @@ export class Sight {
     return (to) => {
       if (to.kind === "page") return pages.get(to.id)?.title.trim() ?? null;
       if (to.kind === "file") {
-        const file = to.path + (to.lines ? `:${linesInWords(to.lines)}` : "");
+        const { path, lines } = files.get(linkAddressOf(to)) ?? to;
+        const file = path + (lines ? `:${linesInWords(lines)}` : "");
         const project = to.projectId === own ? undefined : projects.get(to.projectId);
         return project ? `${file} in ${project.name}` : file;
       }
@@ -114,8 +154,8 @@ export class Sight {
   }
 
   /** The same as words in Markdown: one line, and of what is deleted only that. */
-  linkWords(): (to: LinkTarget) => string {
-    const nameOf = this.linkNames();
+  linkWords(files?: FilesNow): (to: LinkTarget) => string {
+    const nameOf = this.linkNames(files);
     return (to) => {
       const name = nameOf(to);
       if (name === null) return to.kind === "file" ? "" : deletedName[to.kind];

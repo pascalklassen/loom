@@ -58,6 +58,7 @@ export function Workbench({
   workspaceId = null,
   tab,
   lines,
+  rewritten,
   panel,
   chat,
 }: Checkout & CodeSearch) {
@@ -69,9 +70,23 @@ export function Workbench({
       <ActiveTabContext value={tab}>
         <h1 className="sr-only">Code</h1>
         {wide ? (
-          <WideWorkbench place={place} tab={tab} lines={lines} panel={panel} chat={chat} />
+          <WideWorkbench
+            place={place}
+            tab={tab}
+            lines={lines}
+            rewritten={rewritten}
+            panel={panel}
+            chat={chat}
+          />
         ) : (
-          <PhoneWorkbench place={place} tab={tab} lines={lines} panel={panel} chat={chat} />
+          <PhoneWorkbench
+            place={place}
+            tab={tab}
+            lines={lines}
+            rewritten={rewritten}
+            panel={panel}
+            chat={chat}
+          />
         )}
         <ClosePrompt />
       </ActiveTabContext>
@@ -90,6 +105,7 @@ function WideWorkbench({
   place,
   tab,
   lines,
+  rewritten,
   panel: askedSection,
   chat,
 }: {
@@ -97,6 +113,8 @@ function WideWorkbench({
   tab: string | undefined;
   /** The lines of the tab's file a link asked for (`?lines=L40-L52`). */
   lines: string | undefined;
+  /** Those are only near the ones it meant, which have changed. */
+  rewritten: true | undefined;
   /** The section of the right sidebar a link asked for (`?panel=changes`). */
   panel: SideSection | undefined;
   /** The chat beside the code (`?chat=`), if one shows. */
@@ -202,7 +220,7 @@ function WideWorkbench({
   // Its lines, once the tab is open.
   useLinesAsked(
     place,
-    { tab, lines },
+    { tab, lines, rewritten },
     api && appliedKey === key ? (params) => openTabIn(api, { ...params, view: "source" }) : null,
   );
 

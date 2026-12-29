@@ -457,7 +457,8 @@
 /*
  * -- a link to a Page, a Workspace, a chat or a file (page-link-view.tsx): its sign and
  * its name, in ink as the text is, with a quiet line under the name. One to something
- * deleted is faded, and says so; with nothing left to open it has no line.
+ * deleted is faded, and says so; with nothing left to open it has no line, unless it
+ * is a button for the card that says what happened.
  */
 .page-text .page-link a {
   color: var(--strong);
@@ -490,10 +491,10 @@
   color: var(--muted-foreground);
   font-weight: inherit;
 }
-.page-text .page-link a:not([href]) {
+.page-text .page-link a:not([href], [role="button"]) {
   cursor: inherit;
 }
-.page-text .page-link a:not([href]) > :last-child {
+.page-text .page-link a:not([href], [role="button"]) > :last-child {
   text-decoration: none;
 }
 .page-text .page-link small {
@@ -504,6 +505,14 @@
   color: var(--foreground);
   font-size: var(--text-2xs);
   white-space: nowrap;
+}
+/* A Workspace's name may be as long as it likes. */
+.page-text .page-link small[title] {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 16rem;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 
 /* -- the first line of a Page without text */

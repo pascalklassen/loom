@@ -8,9 +8,11 @@ import {
   linesInAddress,
   linkedFile,
   linkedLines,
+  mostWordsOfLines,
   projectId,
   sessionId,
   workspaceId,
+  type LinkedFile,
   type LinkTarget,
 } from "@loom/contract";
 import { Node as Block } from "@tiptap/core";
@@ -60,10 +62,9 @@ const linkToThing = (name: string, kind: "workspace" | "chat", id: Checked) =>
 export const WorkspaceLink = linkToThing("workspaceLink", "workspace", workspaceId);
 export const ChatLink = linkToThing("chatLink", "chat", sessionId);
 
-/** As many letters of the lines are kept: enough to find them by. */
-const mostWords = 10_000;
 /** What the lines say, as a link keeps it. */
-export const wordsOfLines = (text: string): string => text.slice(0, mostWords).toWellFormed();
+export const wordsOfLines = (text: string): string =>
+  text.slice(0, mostWordsOfLines).toWellFormed();
 
 /**
  * A file as it is today, by its Project and its path, with the lines that are meant if
@@ -90,7 +91,7 @@ export const FileLink = Block.create({
     words: {
       default: null,
       validate: (words: unknown) => {
-        const isKept = typeof words === "string" && words.length <= mostWords;
+        const isKept = typeof words === "string" && words.length <= mostWordsOfLines;
         if (words !== null && !isKept) throw new RangeError("These are no words of lines");
       },
       parseHTML: (element) => {
@@ -171,6 +172,24 @@ export function linksIn(doc: Node): LinkTarget[] {
     if (to) found.set(JSON.stringify(to), to);
   });
   return [...found.values()];
+}
+
+export type FileLinkIn = {
+  to: LinkedFile;
+  /** What its lines said as they were linked, where that is known. */
+  words: string | null;
+  /** Where it stands in the text. */
+  at: number;
+};
+
+/** Every link to a file in a text. */
+export function fileLinksIn(doc: Node): FileLinkIn[] {
+  const found: FileLinkIn[] = [];
+  doc.descendants((node, at) => {
+    const to = linkTargetOf(node);
+    if (to?.kind === "file") found.push({ to, words: node.attrs["words"] as string | null, at });
+  });
+  return found;
 }
 
 /** The Pages a text links to, each once, in an order of their own. */

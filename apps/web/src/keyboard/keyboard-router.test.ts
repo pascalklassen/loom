@@ -88,6 +88,49 @@ const pressEscape = (target: EventTarget) =>
     }),
   );
 
+describe("Option with a letter", () => {
+  const field = document.createElement("textarea");
+  /** Whether the key went to an action: Search opens on it, by the person's own shortcut. */
+  function goes(
+    platform: Platform,
+    target: HTMLElement,
+    press: KeyboardEventInit,
+    chord: string,
+  ): boolean {
+    document.body.append(field);
+    const overrides = { "palette.toggle": [chord] };
+    const uninstall = installKeyboardRouter({} as ActionContext, platform, () => overrides);
+    const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...press });
+    target.dispatchEvent(event);
+    uninstall();
+    field.remove();
+    return event.defaultPrevented;
+  }
+  const accent = { key: "Dead", code: "KeyE", altKey: true };
+  const quote = { key: "“", code: "BracketLeft", altKey: true };
+
+  test("writes in a text field on a Mac, also where the person bound it", () => {
+    expect(goes("mac", field, accent, "Alt+E")).toBe(false);
+    expect(goes("mac", field, quote, "Alt+BracketLeft")).toBe(false);
+    expect(goes("mac", document.body, accent, "Alt+E")).toBe(true);
+  });
+
+  test("is a shortcut there with another key, or with Cmd or Control", () => {
+    const up = { key: "ArrowUp", code: "ArrowUp", altKey: true };
+    expect(goes("mac", field, up, "Alt+ArrowUp")).toBe(true);
+    expect(goes("mac", field, { ...accent, metaKey: true }, "Mod+Alt+E")).toBe(true);
+    expect(goes("mac", field, { ...accent, ctrlKey: true }, "Ctrl+Alt+E")).toBe(true);
+  });
+
+  test.each<Platform>(["windows", "linux"])("is a shortcut everywhere on %s", (platform) => {
+    const alt = { key: "e", code: "KeyE", altKey: true };
+    expect(goes(platform, field, alt, "Alt+E")).toBe(true);
+    // AltGr arrives as Ctrl and Alt.
+    const altGr = { key: "€", code: "KeyE", altKey: true, ctrlKey: true };
+    expect(goes(platform, field, altGr, "Mod+Alt+E")).toBe(true);
+  });
+});
+
 describe("Esc leaves focus", () => {
   // The workbench in focus mode, as far as the action sees it.
   let left = 0;

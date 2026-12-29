@@ -426,6 +426,8 @@ Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 matches the platform (`⌘,` or `Ctrl+,`); `pnpm lint` refuses one written out.
 The defaults are Relay's. An action shows in Search and its keys work only
 where it can do something: what moves tabs and groups, in Code alone.
+On a Mac, Option with a letter or a sign writes a character, so in a text field it is
+typing and never a shortcut, the person's own included.
 
 The tree is one Tab stop. ↑ and ↓ move through its rows, → and ← open and
 fold them or go in and out, Home and End go to its ends, and Tab goes on to

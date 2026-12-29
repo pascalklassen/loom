@@ -4,7 +4,13 @@
 // dialog, a menu or an editor widget keeps its own use of the key.
 
 import { type Action, type ActionContext, actions } from "./actions.ts";
-import { type Chord, chordFromEvent, firesInTextField, isTextField } from "./chords.ts";
+import {
+  type Chord,
+  chordFromEvent,
+  firesInTextField,
+  isTextField,
+  writesWithOption,
+} from "./chords.ts";
 import type { Platform } from "./platform.ts";
 
 /** Action id → chords that replace its defaults (the `keybindings` setting). */
@@ -61,6 +67,7 @@ export function installKeyboardRouter(
     if (!chord || !action || (action.phase ?? "capture") !== phase) return;
     // Plain keys are typing; a text field that had a use for one took it before `bubble`.
     if (phase === "capture" && isTextField(event.target) && !firesInTextField(chord)) return;
+    if (isTextField(event.target) && writesWithOption(event, platform)) return;
     if (action.available && !action.available(context)) return;
     event.preventDefault();
     event.stopPropagation();

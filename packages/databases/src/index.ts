@@ -10,6 +10,7 @@ export {
   columnsFrom,
   columnsOf,
   makesColumns,
+  toldIn,
   valueInColumn,
   valuesOfNewIn,
   type BoardColumn,

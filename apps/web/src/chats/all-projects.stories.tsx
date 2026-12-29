@@ -244,30 +244,6 @@ export const APageInAPassage = meta.story({
   },
 });
 
-/** "@" lists the Pages of every Project, each with its Project's name, and no file. */
-export const MentioningAPage = meta.story({
-  ...appAt(`/chats/${west.session.id}`),
-  play: async ({ canvas, userEvent }) => {
-    const words = await canvas.findByRole("textbox", { name: "Message" });
-    await userEvent.type(words, "Compare @");
-    const list = await canvas.findByRole("listbox", { name: "Mention a Page" });
-    const offered = within(list)
-      .getAllByRole("option")
-      .map(({ textContent }) => textContent);
-    await expect(offered.toSorted()).toEqual(
-      [
-        `⚓${landing.title}loom-reimagined`,
-        `${quayWall.title}loom-reimagined`,
-        `${visiting.title}loom-docs`,
-        `${parking.title}loom-docs`,
-      ].toSorted(),
-    );
-    await userEvent.keyboard("{Enter}");
-    // It sees the Page anyway, so nothing says that this one opens to it.
-    await expect(canvas.queryByText(/^Claude can read and change this Page/)).toBeNull();
-  },
-});
-
 /** The address names a chat that is in a Project: it says so, and leads there. */
 export const AChatOfAProject = meta.story({
   ...appAt(`/chats/${ofAProject.id}`),

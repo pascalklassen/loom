@@ -4,6 +4,7 @@
 
 import { pageTitle } from "@loom/contract";
 import { MessageBoxField } from "@loom/ui/components/message-box";
+import { touchSized } from "@loom/ui/lib/touch";
 import { splitBlock } from "@tiptap/pm/commands";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -63,7 +64,10 @@ export function MessageField({
   placeholder: string;
   /** Takes the focus when it appears. */
   autoFocus?: boolean | undefined;
-  /** Whose Pages come first and whose files are offered; undefined until that is known, and null for no one's. */
+  /**
+   * Whose Pages come first and whose files are offered: null for a chat across all
+   * Projects, undefined until that is known.
+   */
   checkout: Checkout | null | undefined;
   /** Whether the chat opens files: without that none are offered. */
   opensFiles: boolean;
@@ -85,7 +89,7 @@ export function MessageField({
   const [asked, setAsked] = useState(false);
   const pages = usePages();
   const paths = usePaths(asked && opensFiles ? checkout : undefined);
-  const projectId = checkout?.projectId;
+  const projectId = checkout === null ? null : checkout?.projectId;
   const choicesFor = useMemo(
     () =>
       forTheSameWords((words) =>
@@ -196,7 +200,8 @@ export function MessageField({
   useEffect(() => {
     if (!focusAsked) return;
     askForFocus(null);
-    takeFocus();
+    // On a touch screen that would bring up a keyboard, over what is already written.
+    if (!touchSized()) takeFocus();
   }, [focusAsked, askForFocus]);
 
   const choices = mentioning ? choicesFor(mentioning.words) : [];

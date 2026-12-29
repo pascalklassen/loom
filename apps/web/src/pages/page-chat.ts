@@ -3,7 +3,6 @@
 // Page on its message box, which mentions it, and the words or blocks it was asked about.
 
 import { pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
-import { touchSized } from "@loom/ui/lib/touch";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { createContext } from "react";
@@ -53,7 +52,7 @@ export function usePageChat(page: Page): PageChat {
     const key = composerKeyOf(checkout, chat);
     composer.offer(key, about);
     // One that opens takes the focus by itself.
-    if (shownIn(router) === chat && !touchSized()) composer.askForFocus(key);
+    if (shownIn(router) === chat) composer.askForFocus(key);
     showChat(router, page, chat);
   };
   return {

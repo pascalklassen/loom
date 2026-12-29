@@ -46,11 +46,11 @@ interface NamedPlace {
 }
 
 /**
- * Whether a Page is a Session's own: those of its Project, its Workspaces' included.
- * One in no Project has those of all, but only where nothing else is in its reach,
- * whatever else may go wrong.
+ * Whether a Session sees and may change a Page that nobody mentioned to it: those of its
+ * Project, its Workspaces' included. One in no Project has those of all, but only where
+ * nothing else is in its reach, whatever else may go wrong.
  */
-const owns = (session: Session, page: Page): boolean =>
+const isOwnOf = (session: Session, page: Page): boolean =>
   session.projectId === null ? session.toolSet === "pages" : page.projectId === session.projectId;
 
 export class Sight {
@@ -67,14 +67,16 @@ export class Sight {
 
   /**
    * Every Page the Session may change: its Project's, its Workspaces' included, or
-   * without a Project those of all, and each Page the person mentions with what is in it at this moment, whichever Project
-   * that is in. It sees no others so far; one it may only read, as its Source will be,
-   * belongs in `pages` alone.
+   * without one those of all; and each Page the person mentions with what is in it at
+   * this moment, whichever Project that is in. It sees no others so far; one it may only
+   * read, as its Source will be, belongs in `pages` alone.
    */
   changeable(): Page[] {
     const session = this.#has.session();
     if (!session) return [];
     const all = this.#has.pages();
+    // Across all Projects a Mention only says which Page is meant: it adds none.
+    if (session.projectId === null) return all.filter((page) => isOwnOf(session, page));
     const picked = new Set(this.#has.mentioned());
     const mentioned = new Set<string>();
     for (const { id } of all) {
@@ -82,7 +84,7 @@ export class Sight {
       mentioned.add(id);
       for (const inside of pagesUnder(all, id)) mentioned.add(inside.id);
     }
-    return all.filter((page) => owns(session, page) || mentioned.has(page.id));
+    return all.filter((page) => isOwnOf(session, page) || mentioned.has(page.id));
   }
 
   /**
@@ -105,10 +107,10 @@ export class Sight {
     return this.#named(address, () => this.pages());
   }
 
-  /** Its own, of which it sees and may change every one: known without the list of them all. */
+  /** One it sees and may change without a Mention: known without the list of them all. */
   #isOwn(page: Page): boolean {
     const session = this.#has.session();
-    return session !== undefined && owns(session, page);
+    return session !== undefined && isOwnOf(session, page);
   }
 
   #named(address: string, among: () => readonly Page[]): Page {
@@ -178,7 +180,7 @@ export class Sight {
       return insideOf(this.pageToChange(where));
     }
 
-    const named = this.#places(projectId);
+    const named = this.#placesNamed(projectId);
     const id = workspaceIdFrom(where ?? "") ?? projectIdFrom(where ?? "");
     const meant = named.filter((each) =>
       id === null ? each.name.trim().toLowerCase() === word : each.id === id,
@@ -199,7 +201,7 @@ export class Sight {
   }
 
   /** The places that go by a name: a Project's open Workspaces, or without one every Project and all of theirs. */
-  #places(projectId: string | null): NamedPlace[] {
+  #placesNamed(projectId: string | null): NamedPlace[] {
     const projects =
       projectId === null
         ? this.#has.projects().map(({ id, name }): NamedPlace => ({

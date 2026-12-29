@@ -118,8 +118,8 @@ function ComposerBox({
   /** Takes the focus when it appears: the person asked to write here. */
   autoFocus?: boolean;
   /**
-   * Where the chat works: its Pages and files come first when one is mentioned. Null
-   * across all Projects, undefined until it is known.
+   * Where the chat works: its Pages and files come first when one is mentioned. Null for
+   * one across all Projects, undefined until that is known.
    */
   checkout: Checkout | null | undefined;
   /**
@@ -248,7 +248,7 @@ function ComposerBox({
 const noChips: ContextChip[] = [];
 const noMentions: readonly PlacedMention[] = [];
 
-/** Says what a Mention does where the chat couldn't see the Page without it. */
+/** Says what a Mention does where the chat couldn't see the Page without it: never across all Projects. */
 export function OpensOthers({
   mentions = [],
   projectId,

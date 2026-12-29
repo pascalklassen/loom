@@ -1,6 +1,6 @@
 import type { Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent as user, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { pasteInto, writtenIn } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -15,8 +15,9 @@ import {
   sampleWorkspace,
   seedSampleWorkspace,
 } from "../workspaces/workspace-samples.ts";
-import { tell } from "./chat-samples.ts";
+import { allProjectsChats, tell } from "./chat-samples.ts";
 import { newChatComposerKey, useComposerStore } from "./composer-store.ts";
+import { sessionsQuery } from "./sessions-query.ts";
 
 // "@" in a message box: the Pages and files it offers, a Page mentioned in the
 // sentence, and the message as it was sent.
@@ -29,6 +30,7 @@ const glossary = samplePage(id(4), "Glossary", 5, { projectId: "docs", icon: "�
 const guide = samplePage(id(5), "Guide to the app", 9, { projectId: "docs" });
 
 const idle = chats.find(({ title }) => title === "Explain the live stream")!;
+const across = allProjectsChats.west.session;
 const sent = fn(async (_input: unknown) => {});
 
 const resetComposers = () => useComposerStore.setState(useComposerStore.getInitialState());
@@ -38,6 +40,7 @@ const meta = preview.meta({
   beforeEach: [
     seeded((queryClient: QueryClient) => {
       const undo = seedSidebar(queryClient);
+      queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (all = []) => [...all, across]);
       queryClient.setQueryData(pagesQuery.queryKey, [beds, sources, app, glossary, guide]);
       const answer =
         (session: Session) =>
@@ -63,6 +66,7 @@ const phone = { viewport: { value: "phone" } };
 const inAChat = appAt(`/projects/loom/chats/${idle.id}`);
 
 type Canvas = ReturnType<typeof within>;
+type UserEvent = Pick<typeof user, "click">;
 const field = (canvas: Canvas) => canvas.findByRole("textbox", { name: "Message" });
 const list = (canvas: Canvas) =>
   canvas.findByRole("listbox", { name: "Mention a Page or attach a file" });
@@ -72,6 +76,26 @@ const offered = async (canvas: Canvas) =>
     .map((option: HTMLElement) => option.textContent);
 const offers = (canvas: Canvas, ...names: string[]) =>
   waitFor(async () => expect(await offered(canvas)).toEqual(names));
+/** Where only Pages are listed. */
+const offersPages = (canvas: Canvas, ...names: string[]) =>
+  waitFor(async () => {
+    const pages = within(await canvas.findByRole("listbox", { name: "Mention a Page" }));
+    await expect(pages.getAllByRole("option").map((each) => each.textContent)).toEqual(names);
+  });
+/** The newest first, whatever its Project. */
+const everyPage = [
+  "📖Glossaryloom-docs",
+  "Guide to the apploom-docs",
+  "Sourcesloom-reimagined",
+  "🌱Beds for next yearloom-reimagined",
+  "📱App on a phoneloom-reimagined",
+];
+async function pickAllProjects(main: Canvas, userEvent: UserEvent): Promise<void> {
+  await userEvent.click(await main.findByRole("button", { name: /^Project: / }));
+  await userEvent.click(
+    await within(document.body).findByRole("menuitem", { name: "All Projects" }),
+  );
+}
 const listGoes = (canvas: Canvas) =>
   waitFor(() => expect(canvas.queryByRole("listbox")).toBeNull());
 /** Where the message box of this field stands. */
@@ -457,6 +481,74 @@ export const SendingOnHome = OnHome.extend({
     });
   },
 });
+
+/**
+ * As soon as All Projects is picked, "@" lists Pages alone, the newest first, each with its
+ * Project. What was mentioned before stays, and no line says that it opens to the chat:
+ * every Page does.
+ */
+export const OnHomeAcrossAllProjects = meta.story({
+  ...appAt("/"),
+  play: async ({ canvas, userEvent }) => {
+    const main = within(await canvas.findByRole("main"));
+    const words = await field(main);
+    await userEvent.type(words, "Compare @glos");
+    await offers(main, "📖Glossaryloom-docs");
+    await userEvent.keyboard("{Enter}");
+    await expect(await main.findByText(quietLine)).toBeVisible();
+    await pickAllProjects(main, userEvent);
+    await waitFor(() => expect(main.queryByText(quietLine)).toBeNull());
+    await userEvent.click(words);
+    await userEvent.keyboard("with @");
+    await offersPages(main, ...everyPage);
+  },
+});
+
+export const SendingAcrossAllProjects = OnHomeAcrossAllProjects.extend({
+  play: async (context) => {
+    await OnHomeAcrossAllProjects.input.play!(context as never);
+    await context.userEvent.keyboard("sour{Enter}{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await expect(sent.mock.calls[0]![0]).toMatchObject({
+      projectId: null,
+      text: "Compare Glossary with Sources",
+      mentions: [
+        { pageId: glossary.id, at: { from: 8, to: 16 } },
+        { pageId: sources.id, at: { from: 22, to: 29 } },
+      ],
+    });
+  },
+});
+
+/** The same in a chat across all Projects. */
+export const AcrossAllProjects = meta.story({
+  ...appAt(`/chats/${across.id}`),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await field(canvas), "Read @");
+    await offersPages(canvas, ...everyPage);
+  },
+});
+
+export const MentionedAcrossAllProjects = AcrossAllProjects.extend({
+  play: async ({ canvas, userEvent }) => {
+    const words = await field(canvas);
+    await userEvent.type(words, "Use the words of @glos");
+    await offersPages(canvas, "📖Glossaryloom-docs");
+    await userEvent.keyboard("{Enter}");
+    await expect(words).toHaveTextContent("Use the words of 📖Glossary");
+    await expect(canvas.queryByText(quietLine)).toBeNull();
+  },
+});
+
+/** No file is looked for, so none is missed. */
+export const NoMatchAcrossAllProjects = AcrossAllProjects.extend({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await field(canvas), "Read @logo");
+    await expect(await canvas.findByText("No Page has this in its name.")).toBeVisible();
+  },
+});
+
+export const AcrossAllProjectsOnAPhone = AcrossAllProjects.extend({ globals: phone });
 
 /** The next message, begun on Home while the chat starts, goes on in that chat with its Mention and the caret. */
 export const GoingOnInTheChat = meta.story({

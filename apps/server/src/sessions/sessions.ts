@@ -428,7 +428,7 @@ export class Sessions {
       agent = await this.#ensureAgent(id, runtime);
       const { imagePrompts: takesImages } = this.#adapter.definition.capabilities;
       // The Mentions' places count from the person's first word, so theirs are put in first.
-      const heard = heardWith(text, brought);
+      const heard = heardWith(text, brought, session);
       message = await this.#messages.forAgent(session, heard, attachments, { takesImages });
     } catch (error) {
       const why =

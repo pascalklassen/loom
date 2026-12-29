@@ -54,11 +54,11 @@ interface ComposerState {
    * the last time, on this composer or another; nothing only takes that away.
    */
   offer(key: string, chips: readonly ContextChip[]): void;
-  askForFocus(key: string | null): void;
   setWay(key: string, change: Partial<AgentWay>): void;
   setProject(key: string, projectId: string | null): void;
   /** Puts words from elsewhere on Home's composer, for a chat across all Projects, below what it holds. */
   askAcrossProjects(words: string): void;
+  askForFocus(key: string | null): void;
   /** Clears a composer's words and chips, its Project, and how its agent would work. */
   clearComposer(key: string): void;
   /**
@@ -122,7 +122,6 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     set({ offered: own.length > 0 ? { key, chips: own } : null });
     get().addChips(key, own);
   },
-  askForFocus: (key) => set({ focusAsked: key }),
   setWay: (key, change) =>
     set((state) => ({ ways: { ...state.ways, [key]: { ...state.ways[key], ...change } } })),
   setProject: (key, projectId) =>
@@ -130,13 +129,15 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   askAcrossProjects: (words) => {
     const held = get().words[homeComposerKey]?.trimEnd() ?? "";
     if (held !== words) {
-      const mentions = get().mentions[homeComposerKey];
+      // The Pages mentioned in what it holds stay where they stand.
+      const { [homeComposerKey]: mentions = none } = held ? get().mentions : {};
       get().setWords(homeComposerKey, held ? `${held}\n${words}` : words, mentions);
     }
     get().setProject(homeComposerKey, null);
     // On a touch screen that would bring up a keyboard, over what is already written.
     if (!touchSized()) get().askForFocus(homeComposerKey);
   },
+  askForFocus: (key) => set({ focusAsked: key }),
   clearComposer: (key) =>
     set((state) => {
       const { [key]: _words, ...words } = state.words;

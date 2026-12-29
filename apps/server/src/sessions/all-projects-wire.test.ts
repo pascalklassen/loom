@@ -139,6 +139,24 @@ test("it links Pages of two Projects, and a web address stays a link out of Loom
   );
 });
 
+test("a Mention says which Page is meant, and gives nothing that it doesn't have", async () => {
+  const shed = await writtenPage(loom, { projectId: garden.id }, "Tool shed", ["Marrows"]);
+  const chat = await AgentChat.start(loom, null);
+  const picked = { mentions: [{ pageId: shed.id, at: { from: 5, to: 14 } }] };
+  const events = await chat.say("Read Tool shed, please", picked);
+  const said = events.find((event) => event.type === "text");
+  const heard = said?.type === "text" ? said.text : "";
+  expect(heard).toContain(`Read /pages/${shed.id}, please\n`);
+  expect(heard).toContain("[Loom: the person mentions these Pages.]\n");
+  expect(heard).toContain(`- [Tool shed](/pages/${shed.id})`);
+  // It may put a Page beside it, which the right to a mentioned one doesn't reach.
+  const beside = await chat.calls("create", { pages: [{ title: "Peas", in: "Garden" }] });
+  const move = { moves: [{ page: beside.pages![0]!.id, before: shed.id }] };
+  expect((await chat.calls("move", move)).isError).toBe(false);
+  await loom.client.page.remove({ pageId: shed.id });
+  expect((await chat.calls("read", { page: shed.id })).isError).toBe(true);
+});
+
 test("a new Page needs a place, which is a Project, a Workspace or another Page", async () => {
   const at = { projectId: garden.id, workspaceId: null, parentId: null };
   const shed = await writtenPage(loom, { projectId: garden.id }, "Shed");

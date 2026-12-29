@@ -20,8 +20,12 @@ const paths = [
   "README.md",
 ];
 
-const offered = (words: string, files: readonly string[] = paths) =>
-  mentionChoices({ pages, paths: files }, words, "loom").map((choice) =>
+const offered = (
+  words: string,
+  files: readonly string[] = paths,
+  projectId: string | null = "loom",
+) =>
+  mentionChoices({ pages, paths: files }, words, projectId).map((choice) =>
     choice.kind === "page" ? choice.page.title : choice.path,
   );
 
@@ -59,6 +63,9 @@ describe("what “@” offers in a message box", () => {
       "landing.png",
       "src/landing.ts",
     ]);
+  });
+  test("across all Projects no Project's Pages come before others'", () => {
+    expect(offered("", [], null)).toEqual(["Landing card", "Plan for landing", "Beans", "Landing"]);
   });
   test("nothing for a word that isn't in any name", () => {
     expect(offered("marzipan")).toEqual([]);

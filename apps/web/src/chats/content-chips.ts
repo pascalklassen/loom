@@ -14,6 +14,9 @@ import { toast } from "@loom/ui/components/sonner";
 import { useComposerStore } from "./composer-store.ts";
 import { bringsContent, chipLabel, type ContextChip } from "./context-chips.ts";
 
+/** At the top, since the message box the file was for is where the others show. */
+const sayRefused = (why: string) => toast.error(why, { position: "top-right" });
+
 /**
  * What is in each file, to go with the message beside what the composer holds
  * already. One that can't be taken says why and is left out.
@@ -28,7 +31,7 @@ export async function chipsOfContent(
     const weight = weightOf(chip);
     if (weight > room) {
       const most = megabytes(maxMessageFilesBytes);
-      toast.error(`${chipLabel(chip)} doesn't fit: a message takes ${most} of files`);
+      sayRefused(`${chipLabel(chip)} doesn't fit: a message takes ${most} of files`);
       return false;
     }
     room -= weight;
@@ -46,7 +49,7 @@ export async function readIntoComposer(key: string): Promise<void> {
   const others = held.filter((chip) => !bringsContent(chip));
   const files = others.flatMap((chip) => {
     if (chip.kind === "attached" && chip.file) return [chip.file];
-    toast.error(`${chipLabel(chip)} is left out: this Project has no repository`);
+    sayRefused(`${chipLabel(chip)} is left out: this Project has no repository`);
     return [];
   });
   replaceChips(key, others, await chipsOfContent(files, held));
@@ -68,7 +71,7 @@ export async function taken(
       try {
         return await chipOf(file);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : `Couldn't add ${file.name}`);
+        sayRefused(error instanceof Error ? error.message : `Couldn't add ${file.name}`);
         return null;
       }
     }),

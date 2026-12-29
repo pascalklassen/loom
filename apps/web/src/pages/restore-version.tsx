@@ -34,7 +34,7 @@ export function useRestoring(page: Page, version: OpenedVersion | undefined, don
           if (missing) toast("There was nothing to restore", { description: missing });
         } else if (home || missing) {
           const when = `${dayInWords(version!.at, Date.now())}, ${timeInWords(version!.at)}`;
-          did(queryClient, `Restored the Version of ${when}.`, changes, missing);
+          did(queryClient, `Restored the Version of ${when}.`, changes, { description: missing });
         }
       },
       onError: (error) => toast.error(`Couldn't restore this Version: ${error.message}`),

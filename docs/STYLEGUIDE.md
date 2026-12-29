@@ -18,7 +18,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, a file or a diff with its row of tabs and the status line |
 | Side areas | `sidebar` | the sidebar; Code's right sidebar with Files, Changes and Search; code blocks |
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, callouts, shortcut keys |
-| Chips | `chip` | a picked item or an attached file, on the page or in a dialog |
+| Chips | `chip` | a picked item or an attached file, on the page or in a dialog; the question in a `Panel` |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
 | Strong text | `strong` | titles, the item in use, the line that marks what shows |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
@@ -180,7 +180,8 @@ Every action has a quiet way back:
   asks first, in the `Panel` it was made in.
 - In a Database `Ctrl+Z` takes back the person's last change there, and `Ctrl+Shift+Z`
   does it again: what this window did since it opened, on a row's own page too. In a
-  field both keys stay the field's. The line that offered Undo goes with it.
+  field both keys stay the field's. The line that offered Undo goes with it, and so does
+  the one that says something is in the Trash once that is restored.
 - What can be hidden comes back where it went: the button that hides the
   sidebar, or Code's right sidebar, shows it again.
 

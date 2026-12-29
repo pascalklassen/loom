@@ -86,13 +86,14 @@ export async function addProperty(
       rows: rows.map(({ id }) => ({ page: id, values: { ...held.get(id), [property.id]: first } })),
     });
   });
-  if (type === "status" && rows.length > 0) {
-    const words =
-      rows.length === 1 ? "Its row is a Task now." : `Its ${rows.length} rows are Tasks now.`;
-    did(queryClient, words, changes);
-  }
+  if (type === "status" && rows.length > 0) did(queryClient, tasksNow(rows.length), changes);
   return property;
 }
+
+const tasksNow = (rows: number) =>
+  rows === 1 ? "Its row is a Task now." : `Its ${rows} rows are Tasks now.`;
+const noTasks = (rows: number) =>
+  rows === 1 ? "Its row is no longer a Task." : `Its ${rows} rows are no longer Tasks.`;
 
 /** Another name, what a Pages Property may link to, or how a Number looks. */
 export async function changeProperty(
@@ -151,25 +152,20 @@ export async function changeType(
     const { asks, kept, changes } = await call;
     if (asks || changes.length === 0) return asks;
     const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
-    const tasks =
-      type === "status" && rows.length > 0
-        ? rows.length === 1
-          ? ", and its row is a Task"
-          : `, and its ${rows.length} rows are Tasks`
-        : "";
     const about = [
+      ...(type === "status" && rows.length > 0 ? [tasksNow(rows.length)] : []),
       ...(was === "status" ? [noTasks(rows.length)] : []),
       ...(kept ? ["The old one is in the Trash."] : []),
     ].join(" ");
-    did(queryClient, `${name} is a ${typeNames[type]} now${tasks}.`, changes, about || undefined);
+    did(queryClient, `Changed ${name} to ${typeNames[type]}.`, changes, {
+      description: about || undefined,
+      inTrash: kept,
+    });
   } catch (error) {
     toast.error(`Couldn't change ${name} to ${typeNames[type]}`, { description: whyFailed(error) });
   }
   return null;
 }
-
-const noTasks = (rows: number) =>
-  rows === 1 ? "Its row is no longer a Task." : `Its ${rows} rows are no longer Tasks.`;
 
 /** Puts a Property into the Trash with its values; a line says so and offers Undo. */
 export async function removeProperty(
@@ -192,8 +188,8 @@ export async function removeProperty(
   );
   if (!answer) return;
   const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
-  const about = type === "status" && rows.length > 0 ? noTasks(rows.length) : undefined;
-  did(queryClient, `${name} is in the Trash.`, answer.changes, about);
+  const description = type === "status" && rows.length > 0 ? noTasks(rows.length) : undefined;
+  did(queryClient, `${name} is in the Trash.`, answer.changes, { description, inTrash: id });
 }
 
 // -- the values of a Choice, Tags or a Status

@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
+import { cn } from "@loom/ui/lib/class-names";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -61,10 +62,16 @@ export function Picker<Id extends string | null>({
             disabled={Boolean(withheld)}
             onSelect={() => id !== now && onPick(id)}
           >
-            {sign}
-            <span className="truncate">{name}</span>
+            <span className={cn("flex min-w-0 items-center gap-1.5", withheld && "opacity-50")}>
+              {sign}
+              <span className="truncate">{name}</span>
+            </span>
             {withheld && (
-              <span className="ml-auto truncate pl-3 text-xs text-muted-foreground">
+              // The item leaves its words as they are for it, and fades none of them.
+              <span
+                data-slot="withheld"
+                className="ml-auto truncate pl-3 text-xs text-muted-foreground"
+              >
                 {withheld}
               </span>
             )}

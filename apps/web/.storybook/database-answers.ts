@@ -8,7 +8,7 @@ import type {
   PropertyType,
   TrashEntry,
 } from "@loom/contract";
-import { anotherType, converted, fitOf, typeNames } from "@loom/databases";
+import { anotherType, converted, fitOf, settled, typeNames } from "@loom/databases";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { databaseQuery } from "../src/databases/database-query.ts";
 import { storyDay } from "../src/databases/database-samples.ts";
@@ -82,7 +82,7 @@ export function changeType(client: QueryClient, input: unknown) {
       })),
     },
     rows: known.rows.map(({ page, values: { [propertyId]: was, ...others } }) => {
-      const value = converted(property, to, was ?? null, storyDay) ?? null;
+      const value = settled(to, converted(property, to, was ?? null, storyDay) ?? null);
       return {
         page,
         values: {

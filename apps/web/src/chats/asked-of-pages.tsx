@@ -214,7 +214,9 @@ const lookInWords = ({ look, decimals }: Pick<Given, "look" | "decimals"> | Plai
   ...(look === undefined ? [] : [`shown as ${look === null ? "a plain number" : lookNames[look]}`]),
   ...(decimals === undefined
     ? []
-    : [`with ${decimals === null ? "all its decimals" : counted(decimals, "decimal")}`]),
+    : [
+        `with ${decimals === null ? "decimals as needed" : decimals === 0 ? "no decimals" : counted(decimals, "decimal")}`,
+      ]),
 ];
 type PlainLook = { look?: NumberLook | null | undefined; decimals?: number | null | undefined };
 

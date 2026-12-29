@@ -110,12 +110,9 @@ export async function movePageTo(
   const answer = await aheadOf(queryClient, moved, call, "move the Page");
   if (!page || !answer || answer.left.length === 0) return;
   const names = listed.format(answer.left);
-  did(
-    queryClient,
-    `“${pageTitle(page)}” moved without ${names}`,
-    answer.changes,
-    `There is no such Property where it is now. It has ${answer.left.length === 1 ? "its value" : "these values"} again once it is back.`,
-  );
+  did(queryClient, `“${pageTitle(page)}” moved without ${names}`, answer.changes, {
+    description: `There is no such Property where it is now. It has ${answer.left.length === 1 ? "its value" : "these values"} again once it is back.`,
+  });
 }
 const listed = new Intl.ListFormat("en-GB");
 

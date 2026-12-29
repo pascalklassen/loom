@@ -16,7 +16,7 @@ export function NumberSetup({ databaseId, property }: { databaseId: string; prop
     void changeProperty(queryClient, databaseId, property, to);
   const { look = null, decimals } = property;
   return (
-    <div className="flex flex-col gap-1.5">
+    <>
       <div className="flex min-h-row items-center gap-2 px-1">
         <span className="w-18 shrink-0 text-muted-foreground">Looks like</span>
         <Picker<NumberLook | null>
@@ -46,6 +46,6 @@ export function NumberSetup({ databaseId, property }: { databaseId: string; prop
           onPick={(next) => change({ decimals: next === asNeeded ? null : Number(next) })}
         />
       </div>
-    </div>
+    </>
   );
 }

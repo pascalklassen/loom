@@ -75,6 +75,7 @@ export * from "./procedure.ts";
 export * from "./project.ts";
 export * from "./prompt-image.ts";
 export * from "./quick-note.ts";
+export * from "./quick-note-shortcut.ts";
 export * from "./search.ts";
 export * from "./search-match.ts";
 export * from "./search-order.ts";

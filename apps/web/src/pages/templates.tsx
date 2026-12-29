@@ -139,7 +139,7 @@ export const NewTemplateButton = ({
   <Button
     variant="ghost"
     size={size}
-    className="-ml-2.5 self-start touch:-ml-3.5"
+    className={cn("-ml-2.5 self-start", size === "sm" && "touch:-ml-3.5")}
     onClick={onClick}
   >
     <Plus />

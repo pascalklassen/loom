@@ -387,6 +387,7 @@ export const AProjectsMenus = meta.story({
       `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
       "Add to favourites",
       "Copy link",
+      "New Template",
       "Project settings",
       "Remove from Loom",
     ]);

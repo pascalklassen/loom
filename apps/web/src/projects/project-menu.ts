@@ -27,13 +27,11 @@ export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
           {
             label: "Add a repository…",
             run: () => useNew.getState().setRepositoryFor(project.id),
-            separated: true,
           },
         ]),
     {
       label: "Project settings",
       run: () => void router.navigate(projectSettingsLink(project.id)),
-      separated: hasRepository(project),
     },
     {
       // It asks first when it holds Pages.

@@ -43,6 +43,8 @@ import {
   SamplePageServer,
   SamplePageServers,
 } from "./page-samples.ts";
+import { useRecent } from "../shell/recent-things.ts";
+import { step } from "../shell/trail.ts";
 import { pagesQuery } from "./pages-query.ts";
 
 // Templates: beside a Database's New, on a Project's page, on an empty Page, and one
@@ -199,11 +201,23 @@ export const Open = meta.story({
     await expect(await value(canvas, "State of Prune a tree")).toHaveTextContent("Empty");
     await expect(canvas.queryByRole("button", { name: "Start Workspace" })).toBeNull();
     // It is in no list of Pages.
+    await expect(useRecent.getState().keys).not.toContain(step.page(pruning.page.id));
     const tree = within(canvas.getByRole("list", { name: "Projects" }));
     await expect(tree.queryByRole("link", { name: "Prune a tree" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "More for Prune a tree" }));
     await expect(await item("Use for every new row Now")).toBeVisible();
     await expect(body().queryByRole("menuitem", { name: "Save as Template" })).toBeNull();
+  },
+});
+
+/** What links to a Page is counted without the Templates that do. */
+export const LinkingToAPage = meta.story({
+  ...withTemplates({
+    linked: true,
+    templates: [{ ...pruning, page: { ...pruning.page, linksTo: [databasePage.id] } }],
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Linked from 1 Page")).toBeVisible();
   },
 });
 
@@ -443,6 +457,16 @@ export const OpenOnAPhone = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/^Template for Jobs in the garden/)).toBeVisible();
     await expect(await textOf(canvas)).toHaveTextContent("Look for nests");
+  },
+});
+
+export const OfAProjectOnAPhone = meta.story({
+  ...inTheProject("/projects/loom", [release, visit]),
+  globals: phone,
+  play: async ({ canvas }) => {
+    const list = await canvas.findByRole("list", { name: "Templates" });
+    list.scrollIntoView({ block: "center" });
+    await expect(within(list).getByText(visit.title)).toBeVisible();
   },
 });
 

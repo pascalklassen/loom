@@ -112,6 +112,7 @@ export const ItsMenu = meta.story({
     await userEvent.click(await bar.findByRole("button", { name: "More for loom-reimagined" }));
     const menu = within(await within(document.body).findByRole("menu"));
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "New Template",
       "Project settings",
       "Remove from Loom",
     ]);

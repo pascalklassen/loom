@@ -451,7 +451,9 @@ day's note, or become a Task.
 - In the desktop app a shortcut opens it from any program, `Ctrl+Alt+N` at first, in a small
   window of its own (`QuickNoteWindow`, `docs/quick-note-window.md`): the dialog's surface,
   title and Close, with a field that fills it. Saving closes that one, and so does Esc, also
-  before the answer is there: the next opening then says what came of it.
+  before the answer is there: the next opening then says what came of it. It is narrow and
+  yet no phone (`data-small-window` on its page): what is typed has a computer's size
+  (`computer:`), and the due date's panel stands at its button.
 - The shortcut is the first row of Settings' Keyboard, only in the desktop app. A line under
   it says when another program has it.
 

@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@loom/ui/lib/class-names";
 
 const inputVariants = cva(
-  "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-row file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-row touch:min-h-11",
+  "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-row file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 computer:text-row touch:min-h-11",
   {
     variants: {
       variant: {
@@ -16,7 +16,7 @@ const inputVariants = cva(
         path: "font-mono",
         // The first Project's name (apps/web/src/projects/new-project-form.tsx),
         // the one thing an empty Loom asks.
-        large: "h-11 px-3.5 md:text-base",
+        large: "h-11 px-3.5 computer:text-base",
         // One of a list of names, changed where it stands: the values of a Choice or a
         // Status in its panel (apps/web/src/databases/property-options.tsx). Its edge
         // shows once a pointer or the caret is on it.

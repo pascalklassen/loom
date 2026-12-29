@@ -35,7 +35,7 @@ function MessageBoxField({
   return (
     <div
       data-slot="message-box-field"
-      className="grid grid-cols-1 text-base *:col-start-1 *:row-start-1 md:text-chat [&_[role=textbox]]:max-h-48 [&_[role=textbox]]:min-h-11 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:px-4 [&_[role=textbox]]:pt-3 [&_[role=textbox]]:pb-1.5 [&_[role=textbox]]:wrap-anywhere [&_[role=textbox]]:whitespace-pre-wrap [&_[role=textbox]]:outline-none"
+      className="grid grid-cols-1 text-base *:col-start-1 *:row-start-1 computer:text-chat [&_[role=textbox]]:max-h-48 [&_[role=textbox]]:min-h-11 [&_[role=textbox]]:overflow-y-auto [&_[role=textbox]]:px-4 [&_[role=textbox]]:pt-3 [&_[role=textbox]]:pb-1.5 [&_[role=textbox]]:wrap-anywhere [&_[role=textbox]]:whitespace-pre-wrap [&_[role=textbox]]:outline-none"
     >
       {placeholder !== undefined && (
         <span

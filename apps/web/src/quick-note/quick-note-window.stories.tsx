@@ -49,6 +49,11 @@ const meta = preview.meta({
         mutationFn: async (note) => write(note) as Promise<QuickNoteAnswer>,
       });
     },
+    // As its page says of itself (quick-note.html).
+    () => {
+      document.documentElement.toggleAttribute("data-small-window", true);
+      return () => document.documentElement.removeAttribute("data-small-window");
+    },
     () => {
       close.mockReset();
       const browsers = host.quickNoteWindow;
@@ -115,16 +120,46 @@ export const ManyLines = meta.story({
   },
 });
 
-/** The calendar has room in the window. Esc closes that first, then the window. */
+/** Whether all of the due date's panel shows, from its field to the month's last day. */
+async function showsAll(panel: HTMLElement): Promise<void> {
+  const days = within(panel).getAllByRole("button", { name: /^\w+day, \d+ / });
+  await waitFor(() =>
+    expect(days.at(-1)!.getBoundingClientRect().bottom).toBeLessThan(
+      panel.getBoundingClientRect().bottom,
+    ),
+  );
+  const { top, bottom } = panel.getBoundingClientRect();
+  await expect(top).toBeGreaterThanOrEqual(0);
+  await expect(bottom).toBeLessThanOrEqual(innerHeight);
+  await expect(panel.scrollHeight).toBe(panel.clientHeight);
+}
+
+/**
+ * The calendar has room over the box's bar, as on a computer: no sheet over the Task's
+ * words, and those in its type size. Esc closes that first, then the window.
+ */
 export const ATaskWithADate = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Task" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Task" }), "Hand over the keys");
     await userEvent.click(canvas.getByRole("button", { name: "Due date: No date" }));
     const panel = await screen.findByRole("dialog", { name: "Due date" });
-    const last = within(panel).getByRole("button", { name: "Thursday, 31 December 2026" });
-    await waitFor(() => expect(last.getBoundingClientRect().bottom).toBeLessThan(innerHeight));
-    await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    await showsAll(panel);
+    await expect(within(panel).queryByRole("button", { name: "Close Due date" })).toBeNull();
+    await expect(panel.getBoundingClientRect().width).toBeLessThan(320);
+    const words = getComputedStyle(canvas.getByRole("textbox", { name: "Task", hidden: true }));
+    await expect(words.fontSize).toBe("15px");
+  },
+});
+/** The tallest a month gets: six weeks. */
+export const ADateInALongMonth = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), "Hand over the keys");
+    useQuickNote.setState({ isTask: true, due: "2027-05-31" });
+    await userEvent.click(await canvas.findByRole("button", { name: /^Due date/ }));
+    const panel = await screen.findByRole("dialog", { name: "Due date" });
+    await expect(within(panel).getByText("May 2027")).toBeVisible();
+    await showsAll(panel);
   },
 });
 

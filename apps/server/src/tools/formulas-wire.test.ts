@@ -135,7 +135,7 @@ test("Claude changes a line and sorts a View by it, and Undo takes both back", a
 
 const day = (date: number, hour: number) => new Date(2026, 11, date, hour, 30);
 
-test("What reads today's date moves on at midnight, where Claude reads, finds and sorts by it", async () => {
+test("What reads today's date moves on at midnight, where Claude reads and finds by it", async () => {
   const own = await spawnServer(["--agent", "fake"], { clock: day(28, 23) });
   const its = await connectClient(own);
   try {

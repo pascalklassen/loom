@@ -82,6 +82,9 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
 
 const linkNames = new Set(linkBlocks.map(({ name }) => name));
 
+/** What the lines said that a link leads to, where it keeps that. */
+const wordsIn = (node: PageNode) => node.attrs["words"] as string | null | undefined;
+
 type AroundLinks = Pick<PagesAround, "nameOf" | "addressOf">;
 
 /** What a link to something in Loom is drawn as, and what it says where only words count. */
@@ -96,12 +99,15 @@ const namedLink =
           stopEvent: ({ event }) => event instanceof KeyboardEvent,
         }),
       extendNodeSchema: ({ name }) =>
-        name === link.name ? { leafText: (node: PageNode) => nameOf(linkTargetOf(node)!) } : {},
+        name === link.name
+          ? { leafText: (node: PageNode) => nameOf(linkTargetOf(node)!, wordsIn(node)) }
+          : {},
       // Copied, it leads there from other programs too.
       renderHTML: ({ node }) => {
         const to = linkTargetOf(node)!;
-        const held = linkAttributes(to, node.attrs["words"] as string | null | undefined);
-        return ["a", { ...held, href: addressOf(to) }, nameOf(to)];
+        const words = wordsIn(node);
+        const held = linkAttributes(to, words);
+        return ["a", { ...held, href: addressOf(to, words) }, nameOf(to, words)];
       },
     });
 

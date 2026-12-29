@@ -135,7 +135,11 @@ function withNames(node: JSONContent, nameOf: NameOf): JSONContent {
       ? { ...node, content: node.content.map((inside) => withNames(inside, nameOf)) }
       : node;
   }
-  return { type: "text", text: nameOf(to), marks: [...(node.marks ?? []), linkMark(to)] };
+  return {
+    type: "text",
+    text: nameOf(to, node.attrs?.["words"] as string | null | undefined),
+    marks: [...(node.marks ?? []), linkMark(to)],
+  };
 }
 
 /** Each of these blocks as Markdown. */

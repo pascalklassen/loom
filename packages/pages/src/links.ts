@@ -19,8 +19,11 @@ import { Node as Block } from "@tiptap/core";
 import type { Mark, Node, Schema } from "@tiptap/pm/model";
 import { PageLink } from "./page-link.ts";
 
-/** What a link shows. */
-export type NameOf = (to: LinkTarget) => string;
+/**
+ * What a link shows. `words` is what the lines it leads to said, where the link keeps
+ * that: two links to the same lines may show different ones today.
+ */
+export type NameOf = (to: LinkTarget, words?: string | null) => string;
 
 interface Checked {
   safeParse: (value: unknown) => { success: boolean };

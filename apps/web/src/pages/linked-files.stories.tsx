@@ -2,7 +2,7 @@ import type { FileNow, LinkedFile, Workspace } from "@loom/contract";
 import { linkNode, linkTargetOf, pageSchema, type PageDoc } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { caretAfter, paste } from "../../.storybook/link-story.ts";
+import { caretAfter, copied, paste } from "../../.storybook/link-story.ts";
 import {
   serverOf,
   textOf,
@@ -44,9 +44,9 @@ const linked = (path: string, lines: LinkedFile["lines"] = null): LinkedFile => 
   lines,
 });
 const words = "export async function countLines(path) {";
-const linkOf = (to: LinkedFile): PageDoc => {
+const linkOf = (to: LinkedFile, said = words): PageDoc => {
   const link = linkNode(pageSchema, to).toJSON() as PageDoc;
-  return { ...link, attrs: { ...link.attrs, words: to.lines && words } };
+  return { ...link, attrs: { ...link.attrs, words: to.lines && said } };
 };
 
 const thereAt = (path: string, more: Partial<Extract<FileNow, { state: "there" }>> = {}) =>
@@ -65,8 +65,8 @@ const commit = {
   at: new Date(2026, 11, 3, 14, 20).getTime(),
 };
 
-const answer = (queryClient: QueryClient, to: LinkedFile, now: FileNow) =>
-  queryClient.setQueryData(fileNowQuery(to, words, project).queryKey, now);
+const answer = (queryClient: QueryClient, to: LinkedFile, now: FileNow, said = words) =>
+  queryClient.setQueryData(fileNowQuery(to, said, project).queryKey, now);
 
 /** The story at a Page with this text, whose links lead to files of which this is known. */
 function linking(doc: PageDoc, known: [LinkedFile, FileNow][], workspaces: Workspace[] = [work]) {
@@ -97,6 +97,13 @@ const kept = (loaded: Loaded) =>
   serverOf(loaded, page.id).doc.firstChild!.children.flatMap((node) => linkTargetOf(node) ?? []);
 /** The day as whoever reads it writes it. */
 const deletedBy = `Deleted ${commitAge(commit.at)} by 7c1d9e2`;
+/** The commit's hash in the card, in the font of code. */
+async function theHash(): Promise<HTMLElement> {
+  const hash = await screen.findByText("7c1d9e2");
+  await expect(hash).toBeVisible();
+  await expect(getComputedStyle(hash).fontFamily).toContain("Mono");
+  return hash;
+}
 const isClosed = () => waitFor(() => expect(screen.queryByText(/7c1d9e2/)).toBeNull());
 const theCard = () => screen.findByRole("tooltip");
 
@@ -123,6 +130,29 @@ export const AFileThatMoved = meta.story({
   },
 });
 
+/** Links to the same lines, made at different times: each says, and copies, where its own are. */
+export const TwoLinksToTheSameLines = meta.story({
+  ...linking(docOf(lineWith("First ", linkOf(moved), ", then ", linkOf(moved, "count += 1;"))), [
+    [moved, thereAt(moved.path, { lines: { from: 7, to: 9 } })],
+  ]),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const second = thereAt(moved.path, { lines: moved.lines });
+    answer(loaded.queryClient as QueryClient, moved, second, "count += 1;");
+    await expect(await linkIn(canvas, "lines.ts:7–9")).toBeVisible();
+    await expect(await linkIn(canvas, "lines.ts:2–4")).toBeVisible();
+    await userEvent.click(await textOf(canvas));
+    await userEvent.keyboard("{Control>}a{/Control}");
+    const taken = await copied(canvas);
+    await expect(taken.getData("text/plain")).toBe("First lines.ts:7–9, then lines.ts:2–4");
+    const html = new DOMParser().parseFromString(taken.getData("text/html"), "text/html");
+    const lines = [...html.querySelectorAll("a")].map(({ href }) =>
+      new URL(href).searchParams.get("lines"),
+    );
+    await expect(lines).toEqual(["L7-L9", "L2-L4"]);
+    document.getSelection()!.collapseToEnd();
+  },
+});
+
 const gone = linked("src/git/land-by-hand.ts");
 const aDeletedFile = linking(
   docOf(
@@ -140,7 +170,7 @@ export const ADeletedFile = meta.story({
     await says(link, "land-by-hand.tsdeleted");
     const about = `src/git/land-by-hand.ts${deletedBy}“Drop the old way of landing”loom-reimagined`;
     await userEvent.click(link);
-    await expect((await screen.findByText(/7c1d9e2/)).parentElement).toHaveTextContent(about);
+    await expect((await theHash()).closest("[data-link-card]")).toHaveTextContent(about);
     // It stays until it is put away: by the same again, Escape, or a click elsewhere.
     await userEvent.click(link);
     await isClosed();
@@ -163,7 +193,7 @@ export const ADeletedFileOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await linkIn(canvas, "land-by-hand.ts", "button"));
-    await expect(await screen.findByText(deletedBy)).toBeVisible();
+    await expect((await theHash()).parentElement).toHaveTextContent(deletedBy);
     await expect(await textOf(canvas)).not.toHaveFocus();
   },
 });
@@ -208,7 +238,7 @@ export const OpeningRewrittenLines = meta.story({
   },
 });
 
-/** The same on a phone, where no card has said it before. */
+/** The same on a phone, where no card has said it before. The top bar has room for the file's name. */
 export const OpeningRewrittenLinesOnAPhone = meta.story({
   ...linesRewritten,
   globals: phone,
@@ -218,6 +248,13 @@ export const OpeningRewrittenLinesOnAPhone = meta.story({
       expect(canvasElement.querySelectorAll(".bg-chosen.cdr")).not.toHaveLength(0),
     );
     await waitFor(() => expect(screen.getByText("These lines have changed")).toBeVisible());
+    const way = within(canvas.getByRole("navigation", { name: "Breadcrumb" }));
+    const name = way.getByText("count-lines.ts").getBoundingClientRect();
+    const end = canvas.getByRole("button", { name: "Ask Claude" }).getBoundingClientRect();
+    await expect(name.right).toBeLessThanOrEqual(
+      way.getByRole("list").getBoundingClientRect().right,
+    );
+    await expect(name.right).toBeLessThanOrEqual(end.left);
   },
 });
 
@@ -306,24 +343,39 @@ export const BeforeGitHasAnswered = meta.story({
   },
 });
 
-/** An address with lines, pasted: the link remembers what they say today. */
+/** An address with lines, pasted after "See ", which say this today. Answers with the links there. */
+async function pastingLines(
+  { canvas, loaded, userEvent }: Parameters<NonNullable<typeof AFileThatMoved.input.play>>[0],
+  said: string,
+) {
+  const queryClient = loaded.queryClient as QueryClient;
+  const { queryKey } = fileNowQuery(pasted, null, project);
+  queryClient.setQueryData(queryKey, thereAt(pasted.path, { lines: pasted.lines, words: said }));
+  await caretAfter(canvas, "See");
+  await userEvent.keyboard(" ");
+  await paste(canvas, {
+    "text/plain": `${window.location.origin}/projects/loom/code?tab=file%3Asrc%2Fcount-lines.ts&lines=L4`,
+  });
+  return () =>
+    serverOf(loaded, page.id)
+      .doc.firstChild!.children.filter((node) => linkTargetOf(node))
+      .map(({ attrs }) => attrs);
+}
+const pasted = linked("src/count-lines.ts", { from: 4, to: 4 });
+const pastedWith = (said: string) => ({ ...pasted, kind: undefined, words: said });
+
+/** The link remembers what its lines say today. */
 export const PastingAnAddressOfLines = meta.story({
   ...linking(docOf(line("See"), lineWith("As in ", linkOf(moved))), []),
-  play: async ({ canvas, loaded, userEvent }) => {
-    const to = linked("src/count-lines.ts", { from: 4, to: 4 });
-    const found = thereAt(to.path, { lines: to.lines, words });
-    const queryClient = loaded.queryClient as QueryClient;
-    queryClient.setQueryData(fileNowQuery(to, null, project).queryKey, found);
-    await caretAfter(canvas, "See");
-    await userEvent.keyboard(" ");
-    await paste(canvas, {
-      "text/plain": `${window.location.origin}/projects/loom/code?tab=file%3Asrc%2Fcount-lines.ts&lines=L4`,
-    });
-    const links = () =>
-      serverOf(loaded, page.id).doc.firstChild!.children.filter((node) => linkTargetOf(node));
-    await waitFor(() =>
-      expect(links().map(({ attrs }) => attrs)).toEqual([{ ...to, kind: undefined, words }]),
+  play: async (story) => {
+    const { canvas, loaded, userEvent } = story;
+    answer(
+      loaded.queryClient as QueryClient,
+      pasted,
+      thereAt(pasted.path, { lines: pasted.lines }),
     );
+    const links = await pastingLines(story, words);
+    await waitFor(() => expect(links()).toEqual([pastedWith(words)]));
     // The caret goes on after it, and Undo knows only of what the person did.
     await userEvent.keyboard("!");
     await waitFor(() =>
@@ -332,5 +384,20 @@ export const PastingAnAddressOfLines = meta.story({
     await userEvent.keyboard("{Control>}z{/Control}");
     await userEvent.keyboard("{Control>}z{/Control}");
     await waitFor(() => expect(links()).toEqual([]));
+    // Done again, it is the link it was.
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await waitFor(() => expect(links()).toEqual([pastedWith(words)]));
+    await expect(await linkIn(canvas, "count-lines.ts:4")).toBeVisible();
+  },
+});
+
+/** Of very long lines it remembers the start. */
+export const PastingAnAddressOfLongLines = meta.story({
+  ...linking(docOf(line("See")), []),
+  play: async (story) => {
+    const long = `const all = [${"1, ".repeat(5000)}];`;
+    const links = await pastingLines(story, long);
+    await waitFor(() => expect(links()).toEqual([pastedWith(long.slice(0, 10_000))]));
+    await expect(await linkIn(story.canvas, "count-lines.ts:4")).toBeVisible();
   },
 });

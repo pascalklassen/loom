@@ -42,7 +42,7 @@ export interface Linkable {
   projects: readonly Project[] | undefined;
   workspaces: readonly Workspace[] | undefined;
   sessions: readonly Session[] | undefined;
-  /** Where a file is today, for a text that is about this checkout; undefined until that is known. */
+  /** Where the file of the link is today, for a text that is about this checkout; undefined until that is known. */
   fileNow?: (to: LinkedFile, checkout: Checkout) => FileNow | undefined;
 }
 
@@ -56,14 +56,14 @@ export function useLinkable(): Linkable {
   };
 }
 
-/** The same at this moment, for the editor's own code. */
-export const linkableNow = (queryClient: QueryClient): Linkable => ({
+/** The same at this moment, for the editor's own code; for a link to lines, with the words it keeps. */
+export const linkableNow = (queryClient: QueryClient, words: string | null = null): Linkable => ({
   pages: queryClient.getQueryData(pagesQuery.queryKey),
   trash: queryClient.getQueryData(trashQuery.queryKey),
   projects: queryClient.getQueryData(projectsQuery.queryKey),
   workspaces: queryClient.getQueryData(workspacesQuery.queryKey),
   sessions: queryClient.getQueryData(sessionsQuery.queryKey),
-  fileNow: (to, checkout) => fileNowAt(queryClient, to, checkout),
+  fileNow: (to, checkout) => fileNowAt(queryClient, to, words, checkout),
 });
 
 /** The Page a text belongs to, by its id: a file is opened from there (`checkoutOfFile`). */

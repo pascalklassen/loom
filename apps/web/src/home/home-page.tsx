@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronDown, MessageCircle, Search } from "lucide-react";
+import { Check, ChevronDown, MessageCircle, Pencil, Search } from "lucide-react";
 import { useState } from "react";
 import { RestoreFromFolder } from "../backups/restore-from-folder.tsx";
 import { ChatRows } from "../chats/chat-rows.tsx";
@@ -23,6 +23,7 @@ import { usePaletteStore } from "../palette/palette-store.ts";
 import { NewProjectForm } from "../projects/new-project-form.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
+import { openQuickNote } from "../quick-note/quick-note-store.ts";
 import { Note } from "../shell/note.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
@@ -72,6 +73,7 @@ function Home({ projects }: { projects: Project[] }) {
   return (
     <Page title={greeting(new Date(useNow()))}>
       <TopBarEnd>
+        <QuickNoteButton />
         <SearchButton />
       </TopBarEnd>
       {/* It starts on the Project the person was in last. */}
@@ -93,6 +95,20 @@ function Home({ projects }: { projects: Project[] }) {
       )}
       <LatestChats projects={projects} />
     </Page>
+  );
+}
+
+function QuickNoteButton() {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Quick note"
+      title="Quick note"
+      onClick={openQuickNote}
+    >
+      <Pencil />
+    </Button>
   );
 }
 

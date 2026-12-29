@@ -425,6 +425,25 @@ headings and no filters.
   click or key. It takes no hue, as nothing that is only chosen does.
 - On a phone it fills the screen, and Cancel stands beside the box.
 
+## A Quick note
+
+`apps/web/src/quick-note`: a few words, links, photos or files that go to the end of the
+day's note, or become a Task.
+
+- `QuickNoteBox` is the box alone and knows nothing of what it stands in. In Loom that is
+  a dialog (`QuickNoteDialog`), from the pencil at the end of Home's top bar and from
+  Search. Its top stays where it is as it grows, and on a phone it stands at the top
+  edge, over the keyboard. A tap anywhere in the box writes in it.
+- It has the message box's look: files at the top, the words, and a bar with the clip,
+  "Note" and "Task" (`choice`), and Save at its end. `Enter` starts a line and
+  `Ctrl+Enter` saves. A Task has a second bar: its Database, "Moving › Tasks", and its
+  due date, "No date" until one is picked in the panel a Date has. What a Database
+  doesn't have isn't there, nor "Task" without a Database that takes one.
+- Saved, the box is empty and stays, and a quiet line under it says "Saved to today" or
+  "Saved to Tasks", with Open, until the next words.
+- What isn't saved stays in it, also when it is closed or Loom is, and why is said under
+  the box. What has to be settled first is asked there too, and settling it saves the note.
+
 ## A Page
 
 `apps/web/src/pages`: its title and its text, both typed where they stand, with

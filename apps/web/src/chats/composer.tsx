@@ -262,20 +262,24 @@ const chipIcons: Record<Exclude<ContextChip["kind"], "page">, typeof FileText> =
 export function ChipList({
   composerKey,
   chips,
-  onceThere: { waitsFor },
+  onceThere,
+  label = "Context",
   className,
 }: {
   composerKey: string;
   chips: readonly ContextChip[];
-  onceThere: OnceThere;
+  /** Of a message that can be sent before its files are there. */
+  onceThere?: OnceThere;
+  label?: string;
   className?: string;
 }) {
   const adding = useComposerStore((state) => state.adding[composerKey]) ?? [];
+  const waitsFor = onceThere?.waitsFor ?? null;
   if (chips.length === 0 && adding.length === 0) return null;
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {chips.length > 0 && (
-        <ul aria-label="Context" className="flex flex-wrap gap-1">
+        <ul aria-label={label} className="flex flex-wrap gap-1">
           {chips.map((chip) => (
             <Chip key={chipKey(chip)} composerKey={composerKey} chip={chip} />
           ))}

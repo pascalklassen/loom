@@ -10,13 +10,16 @@ import { page, pageId } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 
+/** The most characters one takes. */
+export const maxQuickNoteWords = 100_000;
+
 export const quickNote = z
   .object({
     id: z.uuid(),
     /** Milliseconds since the epoch, by the device it was written on. */
     writtenAt: z.int().nonnegative(),
     /** As typed. Of a Task the first line is the title, and the rest its text. */
-    text: z.string().max(100_000),
+    text: z.string().max(maxQuickNoteWords),
     /** Attachments, which may still be on their way: they stand in the Page meanwhile. */
     files: z.array(sentAttachment).max(maxMessageAttachments),
     /** Null for a note, which goes to the end of the day's. */

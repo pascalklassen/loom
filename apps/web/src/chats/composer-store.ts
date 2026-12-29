@@ -282,6 +282,8 @@ function merged(chips: readonly ContextChip[], added: readonly ContextChip[]): C
 export const newChatComposerKey = (projectId: string) => `new:${projectId}`;
 /** Home's message box, for a Chat in the Project picked there, or across all. */
 export const homeComposerKey = "home";
+/** The quick note being written (quick-note/quick-note-store.ts). */
+export const quickNoteKey = "quick-note";
 /** The words of a Workspace's next chat. */
 export const newWorkspaceChatKey = (workspaceId: string) => `new-thread:${workspaceId}`;
 /**

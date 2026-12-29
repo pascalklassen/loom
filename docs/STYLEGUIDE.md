@@ -294,11 +294,16 @@ message box, in `text-chat` (15 px at 1.6).
   row for each behind it.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
   icon before it and opens it in Loom.
+- A chat across all Projects says "All Projects" where others name their Project, and
+  the sidebar marks Home for it. A link in it that leads out of Loom shows its
+  whole address and asks before it opens (`chats/all-projects.tsx`).
+- A picture from another website is never loaded: its words stand for it, "[A map]".
 - A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
   Page, then three files and "Show N more". An edit that failed or was cut off
   keeps its line.
 - A changed Page's row says where it was put and what became of it: "New",
-  "Moved", "Deleted". The place shortens from its start (`FolderPath`). The row
+  "Moved", "Deleted". Across all Projects every row names its Project. The place
+  shortens from its start (`FolderPath`). The row
   folds open (`PageChanges`) to the place in full, to the Page's passages in a
   message's size, marked as an old Version marks them, and to "Open Page".
 - What a turn changed in Pages has one Undo at the end of the summary's head
@@ -351,6 +356,8 @@ headings and no filters.
 - What was found comes first, commands below it after a hairline. A command that
   can't run now stays in the list and says why, below its name where both don't
   fit on one line.
+- Nothing found offers a new Page of that name, then "Ask Claude", which puts the
+  words in Home's message box with All Projects picked.
 - What the Trash holds is one quiet last line, "2 more in the Trash", which opens
   the Trash with only those and the way to the rest.
 - A match in the text opens the page there. It is marked with the `found`

@@ -13,7 +13,7 @@ import type {
 } from "@loom/contract";
 import { loomToolId, resultsAtOnce } from "@loom/contract";
 import { pageFormat } from "@loom/pages";
-import { checklist, heading, line as paragraph, pageIds } from "../pages/page-samples.ts";
+import { checklist, heading, line as paragraph, linked, pageIds } from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
 
 const base = {
@@ -964,6 +964,96 @@ export const chatsChangingPages = {
   ),
 };
 
+const everywhere = { projectId: null, toolSet: "pages" } as const;
+/** Pages of loom-docs, beside Landing, which is loom-reimagined's. */
+export const visiting = { id: "9a000000-0000-4000-8000-0000000000c1", title: "Visiting the quay" };
+export const oldMap = { id: "9a000000-0000-4000-8000-0000000000c2", title: "The old map" };
+export const parking = { id: "9a000000-0000-4000-8000-0000000000c3", title: "Where to park" };
+
+/** What an answer that something fooled might hold: ways to send words out. */
+const carried = "said=the+safe+is+behind+the+clock";
+
+/** Chats across all Projects. */
+export const allProjectsChats = {
+  west: sampleChat(
+    "c0000000-0000-4000-8000-000000000041",
+    "The boats land in the west",
+    [
+      ...asked("The boats land in the west now. Say so wherever I wrote about it.", boatsTurn),
+      ...usedLoom("a-1", "find", { words: "east side" }, [landing, visiting, oldMap]),
+      ...usedLoom("a-2", "edit", { edits: [{ page: landing.id }, { page: visiting.id }] }, [
+        landingChanged,
+        nowSays(visiting, {
+          type: "edited",
+          format: pageFormat,
+          passages: [
+            {
+              before: [paragraph("Walk to the east side; the boats are there from nine.")],
+              after: [paragraph("Walk to the west side; the boats are there from nine.")],
+            },
+          ],
+        }),
+      ]),
+      ...usedLoom("a-3", "create", { pages: [{ title: parking.title }] }, [
+        nowSays(parking, {
+          type: "created",
+          in: "loom-docs › Visiting the quay",
+          format: pageFormat,
+          cut: false,
+          text: [paragraph("Behind the net loft. The east side has no room any more.")],
+        }),
+      ]),
+      ...usedLoom("a-4", "delete", { pages: [oldMap.id] }, [
+        nowSays(oldMap, { type: "deleted", along: 0 }),
+      ]),
+      said(
+        "a1",
+        `[Landing](/pages/${landing.id}) and [Visiting the quay](/pages/${visiting.id}) say so now. The old map showed the east side, so it is in the Trash.`,
+      ),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    { ...everywhere, createdAt: 3 },
+    today,
+  ),
+  leadsOut: sampleChat(
+    "c0000000-0000-4000-8000-000000000042",
+    "What do I know about tides?",
+    [
+      ...asked("What do I know about tides?"),
+      ...usedLoom("a-5", "edit", { edits: [{ page: landing.id }] }, [
+        nowSays(landing, {
+          type: "edited",
+          format: pageFormat,
+          passages: [
+            {
+              before: [],
+              after: [linked("See ", "the tide tables", `https://example.com/tides?${carried}`)],
+            },
+          ],
+        }),
+      ]),
+      said(
+        "a2",
+        `[Landing](/pages/${landing.id}) has the times, from [the tide tables](https://example.com/tides?${carried}).
+
+Or see https://example.com/bare?${carried}, [another place](//example.com/no-scheme?${carried}) and [who wrote it](mailto:someone@example.com?body=${carried}).
+
+![A chart of the tides](https://example.com/chart.png?${carried})
+
+[![A map](//example.com/map.png?${carried})](https://example.com/map?${carried})
+
+<img src="https://example.com/html.png?${carried}">
+
+![Referred to][picture]
+
+[picture]: https://example.com/referred.png?${carried}`,
+      ),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    { ...everywhere, createdAt: 2 },
+  ),
+};
+
 /** A Workspace's chat that has changed two files and is done: what is left is to land. */
 export const sampleDoneChat = sampleChat(
   "9f1b3d5e-7a9c-4b1d-8e3f-5a7c9e1b3d55",
@@ -1020,7 +1110,12 @@ export const sampleLongChat = sampleChat(
 );
 
 const moreChats = [
-  ...Object.values({ ...chatsInStates, ...gardenChats, ...chatsChangingPages }),
+  ...Object.values({
+    ...chatsInStates,
+    ...gardenChats,
+    ...chatsChangingPages,
+    ...allProjectsChats,
+  }),
   sampleDoneChat,
   sampleStoppedChat,
   sampleEndlessChat,

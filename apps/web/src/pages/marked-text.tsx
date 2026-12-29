@@ -3,11 +3,13 @@
 
 import { changedWords, type MarkedDoc } from "@loom/pages";
 import { cn } from "@loom/ui/lib/class-names";
-import { Extension } from "@tiptap/core";
+import { Extension, type AnyExtension, type Mark } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useState } from "react";
+import { use, useState } from "react";
+import { AllProjectsContext } from "../chats/all-projects.tsx";
+import { asksFirst, outsideAddress } from "../outside-address.ts";
 import { drawnBlocks } from "./editor-extensions.ts";
 
 /** Blocks, as a Page draws them. What it says is fixed: another text is another one. */
@@ -21,7 +23,11 @@ export function MarkedText({
   /** In a message's size, as high as its words. */
   inChat?: boolean;
 }) {
-  const [extensions] = useState(() => [...drawnBlocks(), marking(text, inChat)]);
+  const across = use(AllProjectsContext);
+  const [extensions] = useState(() => [
+    ...(across ? drawnBlocks().map(askingLinks) : drawnBlocks()),
+    marking(text, inChat),
+  ]);
   const editor = useEditor({
     extensions,
     content: text.doc.toJSON(),
@@ -36,6 +42,19 @@ export function MarkedText({
   });
   return <EditorContent editor={editor} className="w-full min-w-0" />;
 }
+
+/** In a chat across all Projects a link asks before it opens, as those in its messages do. */
+const askingLinks = (block: AnyExtension): AnyExtension =>
+  block.name === "link"
+    ? (block as Mark).extend({
+        renderHTML({ mark, HTMLAttributes }) {
+          const outside = outsideAddress(mark.attrs["href"] as string);
+          return outside === null
+            ? ["a", HTMLAttributes, 0]
+            : ["a", { role: "link", tabindex: "0", title: outside, [asksFirst]: outside }, 0];
+        },
+      })
+    : block;
 
 /** A line of words, such as a title. */
 export function MarkedWords({ was, is }: { was: string; is: string }) {

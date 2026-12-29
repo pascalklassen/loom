@@ -139,6 +139,37 @@ test("what can't be written, as on a full disk, is answered, and not a lost conn
   }
 });
 
+test("a whole file whose last step failed isn't sent again: only that step is", async () => {
+  const [server, { client }] = await start();
+  const bytes = Buffer.from("the beans");
+  const [id, size] = [idOf(bytes), bytes.length];
+  // It can't get its name while a folder has it.
+  const inItsWay = join(dataDir, "attachments", id);
+  mkdirSync(inItsWay, { recursive: true });
+  expect((await sendPart(server, id, { size, at: 0, bytes })).status).toBe(500);
+  expect(await client.attachment.begin({ id, size })).toEqual({ have: size, here: false });
+  const nothingMore = { size, at: size, bytes: Buffer.alloc(0) };
+  expect((await sendPart(server, id, nothingMore)).status).toBe(500);
+
+  rmSync(inItsWay, { recursive: true });
+  const last = await sendPart(server, id, nothingMore);
+  expect(await last.json()).toEqual({ have: size, here: true });
+  expect(kept()).toEqual([id]);
+});
+
+test("one that a crash left at its full length, but damaged, starts anew", async () => {
+  const [server, { client }] = await start();
+  const bytes = Buffer.from("the beans");
+  const [id, size] = [idOf(bytes), bytes.length];
+  mkdirSync(join(dataDir, "attachments"), { recursive: true });
+  writeFileSync(join(dataDir, "attachments", `.${id}.arriving`), "the bea\0\0");
+  expect(await client.attachment.begin({ id, size })).toEqual({ have: size, here: false });
+  const last = await sendPart(server, id, { size, at: size, bytes: Buffer.alloc(0) });
+  expect(await last.json()).toEqual({ have: 0, here: false });
+  expect((await sendPart(server, id, { size, at: 0, bytes })).status).toBe(200);
+  expect(kept()).toEqual([id]);
+});
+
 test("a part that stops coming is told apart from what Loom can't take, and goes on later", async () => {
   const [server, { client }] = await start();
   const bytes = Buffer.from("the beans");

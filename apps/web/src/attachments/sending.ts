@@ -54,6 +54,8 @@ const underWay = new Set<string>();
 const stopped = new Set<string>();
 /** How long those rest that Loom failed with, until they are tried again. */
 const pauses = new Map<string, number>();
+/** How much of each had arrived at most. The same bytes once more, after the last step failed, get it no further. */
+const furthest = new Map<string, number>();
 /** What shows one, as far as this window knows: Pages by their id, and messages being written. */
 const shownIn = new Map<string, Set<string>>();
 const messages = "messages";
@@ -156,11 +158,11 @@ function hides(id: string, where: string): void {
   shown?.delete(where);
   if (shown?.size) return;
   if (!keeping.has(id)) return done(id);
+  isSettled(id);
   // A block can come back, by an undo or a paste, so its file stays at hand.
   if (!turns.delete(id)) return;
   stopped.add(id);
   change(id, { waits: true });
-  isSettled(id);
 }
 
 // ---------------------------------------------------------------- keeping them
@@ -295,11 +297,14 @@ async function untilThere(
       while (!here) {
         if (isOver()) return;
         change(id, { sent: have, waits: false });
+        const before = Math.max(have, furthest.get(id) ?? 0);
         const at = have;
         const part = await inMemory(file.slice(at, at + partBytes));
         if (!part) break;
         ({ have, here } = await server.send(id, file.size, at, part));
         if (!here && have === at) return fails("refused");
+        furthest.set(id, Math.max(have, before));
+        if (have <= before) continue;
         waitMs = firstWaitMs;
         if (pauses.delete(id)) change(id, { trouble: null });
       }
@@ -391,6 +396,7 @@ function done(id: string): void {
   isSettled(id);
   turns.delete(id);
   pauses.delete(id);
+  furthest.delete(id);
   // What shows it goes on showing it until the server's own is loaded.
   if (sent) setTimeout(() => URL.revokeObjectURL(sent.url), 60_000);
 }

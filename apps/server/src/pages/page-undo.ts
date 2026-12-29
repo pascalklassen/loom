@@ -139,7 +139,12 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   for (const id of goes) {
     const isAsked = asked.some(({ property }) => property === id);
     if (!isAsked && !othersSetUp(id) && !about.othersFilledIn(id)) continue;
-    did.edits = did.edits.filter((edit) => !(edit.type === "setup" && edit.id === id));
+    // It stays with the options it was given: they are a board's columns, for one.
+    did.edits = did.edits.filter(
+      (edit) =>
+        edit.type !== "setup" ||
+        (edit.id !== id && !(edit.of === "option" && edit.in === id && takesAway(edit))),
+    );
     did.left = did.left.filter(
       (each) => each.what !== "name" || each.property !== about.nameOf(id),
     );
@@ -169,23 +174,25 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
 }
 
 /**
- * What the Views ask for once these are made: what of it isn't the turns' own, or is of
- * a View that stays whole. A Property or a value that goes would take it along unseen.
+ * What the Views ask for once these are made, a board for its columns too: what of it
+ * isn't the turns' own, or is of a View that stays whole. A Property or a value that goes
+ * would take it along unseen.
  */
 function askedOnceBack(
   views: readonly View[],
   edits: readonly Edit[],
-): (ViewCondition | ViewSort)[] {
+): (ViewCondition | Pick<ViewSort, "property">)[] {
   const setTo = edits.filter((edit) => edit.type === "setup").filter(({ of }) => of === "view");
   const back = setTo.flatMap(({ field, to }) => (field === "there" && to ? [to as View] : []));
   return [...views, ...back].flatMap((view) => {
     const own = setTo.filter(({ id }) => id === view.id);
     if (own.some(takesAway)) return [];
-    const { filters, sorts } = Object.assign(
+    const { filters, sorts, layout, by } = Object.assign(
       { ...view },
       ...own.filter(({ field }) => field !== "there").map(({ field, to }) => ({ [field]: to })),
     ) as View;
-    return [...filters, ...sorts];
+    const columns = layout === "board" && by !== null ? [{ property: by }] : [];
+    return [...filters, ...sorts, ...columns];
   });
 }
 

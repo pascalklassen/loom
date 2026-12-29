@@ -410,6 +410,48 @@ test("Undo leaves what a View that stays asks for", async () => {
   expect(view("Gone")!.filters).toHaveLength(1);
 });
 
+test("Undo leaves a Property that a board of the person's has its columns from, and names it", async () => {
+  const { chat, databaseId, window, idOf, view, person, undo } = await yard("Spar");
+  const setUp = (more: object): ["change_database", object] => [
+    "change_database",
+    { database: databaseId, ...more },
+  ];
+  const { turn } = await turnOf(
+    chat,
+    setUp({
+      add: [
+        { name: "Size", type: "choice", choices: ["Small", "Large"] },
+        { name: "Berth", type: "choice", choices: ["Quay"] },
+        { name: "Crew", type: "choice" },
+      ],
+    }),
+    setUp({ change: [{ property: "Crew", choices: [{ name: "Two" }] }] }),
+  );
+  await vi.waitFor(() => expect(window.names).toContain("Crew"));
+  const boards = ["Size", "Crew"].map((name) => ({ name, by: idOf(name) }));
+  for (const { name, by } of boards) {
+    const mine = await loom.client.database.addView({ databaseId, name, layout: "board" });
+    await person(mine.view, { by });
+  }
+  // A table only remembers what its columns came from.
+  await person(view("Table")!, { layout: "board", by: idOf("Berth") });
+  await person(view("Table")!, { layout: "table" });
+
+  const [undone] = await undo(turn);
+  expect(undone!.left).toEqual([
+    { what: "property", property: "Size" },
+    { what: "property", property: "Crew" },
+  ]);
+  await vi.waitFor(() => expect(window.names).not.toContain("Berth"));
+  for (const { name, by } of boards) expect(view(name)).toMatchObject({ layout: "board", by });
+  const columns = (name: string) =>
+    window
+      .setup!.properties.find((each) => each.name === name)!
+      .options!.flatMap((each) => (each.deleted ? [] : [each.name]));
+  expect(columns("Size")).toEqual(["Small", "Large"]);
+  expect(columns("Crew")).toEqual(["Two"]);
+});
+
 test("Claude sees the rows in the one order by hand", async () => {
   const { chat, databaseId } = await yard("Oar");
   await did(chat, "create", {

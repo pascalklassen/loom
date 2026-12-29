@@ -222,7 +222,7 @@ test("a View is a board, with its columns and those that are folded, in every wi
   expect((await add()).layout).toBe("table");
 });
 
-test("a board loses its columns while their Property is taken back", async () => {
+test("a Property that is taken back stays while a board has its columns from it", async () => {
   const { page, window, change, view } = await books();
   const [first] = window.setup!.views as [View];
   const { client } = loom;
@@ -230,12 +230,18 @@ test("a board loses its columns while their Property is taken back", async () =>
     databaseId: page.id,
     type: "choice",
   });
-  await change(first, { layout: "board", by: property.id });
+  const board = await change(first, { layout: "board", by: property.id });
   await vi.waitFor(() => expect(view(first.id)!.by).toBe(property.id));
-  const back = await client.database.takeBack({ changes });
-  await vi.waitFor(() => expect(view(first.id)).toMatchObject({ layout: "board", by: null }));
+  const { left } = await client.database.takeBack({ changes });
+  expect(left).toEqual([{ page: page.id, left: [{ what: "property", property: "Choice" }] }]);
+  const back = await client.database.takeBack({ changes: [...changes, ...board.changes] });
+  expect(back.left).toEqual([]);
+  await vi.waitFor(() => expect(view(first.id)).toMatchObject({ layout: "table", by: null }));
+  expect(window.names).toEqual([]);
   await client.database.takeBack({ changes: back.changes });
-  await vi.waitFor(() => expect(view(first.id)!.by).toBe(property.id));
+  await vi.waitFor(() =>
+    expect(view(first.id)).toMatchObject({ layout: "board", by: property.id }),
+  );
 });
 
 test("a dropped card gets its value and its place in one act, and one Undo takes both back", async () => {

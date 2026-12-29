@@ -182,7 +182,11 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
         <li>A file for each Page, with links from one to another</li>
         <li>Pictures and files, in a folder of their own</li>
         <li>A table and a CSV for each Database</li>
-        {of.kind !== "page" && <li>No chats, no code, and nothing from the Trash</li>}
+        {of.kind !== "page" && (
+          <li>
+            No chats, no code, no notes on what Workspaces changed, and nothing from the Trash
+          </li>
+        )}
       </ul>
       {!toFolder && (
         <p className="text-muted-foreground">Your browser saves it all as one zip file.</p>

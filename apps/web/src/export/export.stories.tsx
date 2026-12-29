@@ -168,7 +168,11 @@ export const AProject = meta.story({
   play: async (play) => {
     const dialog = await open(play);
     await expect(dialog.getByText("3 Pages as Markdown, to read without Loom.")).toBeVisible();
-    await expect(dialog.getByText(/^No chats, no code/)).toBeVisible();
+    await expect(
+      dialog.getByText(
+        "No chats, no code, no notes on what Workspaces changed, and nothing from the Trash",
+      ),
+    ).toBeVisible();
     picked.mockResolvedValue(null);
     await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
     await waitFor(() => expect(picked).toHaveBeenCalledOnce());

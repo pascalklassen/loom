@@ -142,11 +142,7 @@ export class Databases {
         name: name.trim() || freeName(typeNames[type], setup.properties),
         type,
       });
-      if (view !== undefined) {
-        const shown = setup.views.find(({ id }) => id === view)?.shown ?? [];
-        const to = [...shown, property.id];
-        pages.setUp(databaseId, { type: "setup", of: "view", id: view, field: "shown", to });
-      }
+      if (view !== undefined) showIn(pages, databaseId, view, property);
       return { changes: pages.changes(), property };
     });
   }
@@ -278,6 +274,18 @@ export function addTo(
   const { id } = property;
   pages.setUp(databaseId, { type: "setup", of: "property", id, field: "there", to: property });
   return property;
+}
+
+/** Shows a Property at the end of a View. */
+export function showIn(
+  pages: TogetherPages,
+  databaseId: string,
+  view: string,
+  { id }: Property,
+): void {
+  const shown = pages.setup(databaseId).views.find((each) => each.id === view)?.shown ?? [];
+  const to = [...shown, id];
+  pages.setUp(databaseId, { type: "setup", of: "view", id: view, field: "shown", to });
 }
 
 /** The value of this name, which is added after the others when there is none. */

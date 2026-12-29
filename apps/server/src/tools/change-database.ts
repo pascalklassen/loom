@@ -21,7 +21,13 @@ import {
   setupInWords,
 } from "@loom/databases";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
-import { addOptionTo, addTo, changeOptionOf, removeOptionOf } from "../databases/databases.ts";
+import {
+  addOptionTo,
+  addTo,
+  changeOptionOf,
+  removeOptionOf,
+  showIn,
+} from "../databases/databases.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { asContent } from "./content.ts";
 import {
@@ -70,7 +76,12 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
           for (const [index, given] of add.entries()) {
             const beside = propertiesOf(pages.setup(page.id));
             const property = propertyGiven(given, `New Property ${index + 1}`, beside, sight);
-            told.run(() => void addTo(told.pages, page.id, property));
+            told.run(() => {
+              const added = addTo(told.pages, page.id, property);
+              // With several Views, those stay as they are.
+              const [view, ...others] = pages.setup(page.id).views;
+              if (view && others.length === 0) showIn(told.pages, page.id, view.id, added);
+            });
           }
           return told.did;
         });
@@ -202,12 +213,13 @@ class Told {
     this.#edits = [];
     work();
     const rows = this.pages.changes().length - before - this.#edits.length;
-    const lines = this.#edits.map((edit) => {
-      const about = edit.of === "option" ? edit.in : edit.id;
-      const property = edit.of === "view" ? undefined : this.property(about);
+    // That what is new shows in the View goes without saying.
+    const lines = this.#edits.flatMap((edit) => {
+      if (edit.of === "view") return [];
+      const property = this.property(edit.of === "option" ? edit.in : edit.id);
       const words = setupInWords(edit, {
-        property: property?.name ?? "",
-        option: edit.of === "option" ? optionOf(property!, edit.id)?.name : undefined,
+        property: property.name,
+        option: edit.of === "option" ? optionOf(property, edit.id)?.name : undefined,
         titleOf: this.#titleOf,
       });
       return rows > 0 && edit.field === "there" ? `${words}${rowsToo(edit, rows)}` : words;

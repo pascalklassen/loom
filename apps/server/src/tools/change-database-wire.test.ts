@@ -254,6 +254,8 @@ test("Change a Database adds and renames Properties and values, and the chat is 
   expect(values("State")).toEqual(["Waiting", "To do", "Sawing", "Done"]);
   expect(holds(skiff)).toEqual({ Timber: "Old oak", State: "Sawing" });
   expect(holds(punt)).toEqual({ State: "Sawing" });
+  // The one View shows what Claude added, or nobody would see it.
+  expect(window.setup!.views[0]!.shown.at(-1)).toBe(window.setup!.properties.at(-1)!.id);
   expect(answer.pages).toEqual([
     {
       id: database.id,

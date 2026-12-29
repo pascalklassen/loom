@@ -553,11 +553,15 @@ export const InTheKeyboardsPlace = meta.story({
     await userEvent.click(await tool(canvas, "Add a block"));
     await resize(aboveTheKeyboard);
     await isInSight(canvas, () => row);
+    await waitFor(() => expect(top()).toBe(430 - 48));
     // A window that got lower for another reason leaves the panel its room.
     await userEvent.click(await tool(canvas, "This block"));
     await waitFor(() => expect(height("This block")).toBeGreaterThan(200), { timeout: 3000 });
     await isInSight(canvas, () => document.querySelector("[data-marked]"));
     await resize(whole);
+    await waitFor(() => expect(height("This block")).toBe(272));
+    // How far all this has scrolled goes by its pace, which a picture can't show.
+    row.scrollIntoView({ block: "center" });
   },
 });
 
@@ -600,6 +604,8 @@ export const APageLinked = meta.story({
       await within(await textOf(canvas)).findByRole("link", { name: "Reading list" }),
     ).toBeVisible();
     await expect(await textOf(canvas)).toHaveFocus();
+    // The list may have scrolled it by a few pixels, which goes by its pace.
+    canvas.getByRole("main").scrollTop = 0;
   },
 });
 

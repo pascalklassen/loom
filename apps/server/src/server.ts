@@ -13,6 +13,7 @@ import {
   type DatabaseTrouble,
   type FileNowInput,
   type ProjectWithRepository,
+  type FileNowInput,
 } from "@loom/contract";
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";

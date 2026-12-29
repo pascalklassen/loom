@@ -8,11 +8,16 @@ import { linkedOf, useLinkable } from "./linked.ts";
 import { PageIcon } from "./page-icon.tsx";
 
 export function PageChip({ id }: { id: string }) {
+<<<<<<< HEAD
   const { name, icon, database, became, deleted } = linkedOf(
     { kind: "page", id },
     useLinkable(),
     null,
   );
+=======
+  const to = { kind: "page", id } as const;
+  const { name, icon, database, became, deleted } = linkedOf(to, useLinkable(), null);
+>>>>>>> origin/dev
   // Until the Pages are there, nothing is known to name.
   if (name === null) return null;
   return (

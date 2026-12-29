@@ -25,9 +25,11 @@ import {
   type Project,
   type Session,
   type Workspace,
+  type WorkspaceState,
 } from "@loom/contract";
 import type { FileLinkIn, NameOf } from "@loom/pages";
 import { ToolRefusal } from "../agents/agent-tool.ts";
+import { dayAt } from "../today.ts";
 import { asContent, linkTo, oneLine } from "./content.ts";
 
 export interface SightOptions {
@@ -68,25 +70,19 @@ const findsFilesForMs = 5_000;
 /** How many Workspaces are named to an agent that asked for one that isn't there. */
 const namedAtMost = 20;
 
-const stateInWords = ({ state, landing }: Workspace): string => {
-  switch (state) {
-    case "creating":
-    case "setting-up":
-      return "being set up";
-    case "setup-failed":
-      return "its setup failed";
-    case "open":
-    case "landing":
-    case "closing":
-      return state;
-    case "close-failed":
-      return "closing it failed";
-    case "closed":
-      return landing ? "landed" : "closed without landing";
-    case "failed":
-      return "couldn't start";
-  }
+const stateWords: Record<WorkspaceState, string> = {
+  creating: "being made",
+  "setting-up": "its setup runs",
+  "setup-failed": "its setup failed",
+  open: "open",
+  landing: "landing",
+  closing: "closing",
+  "close-failed": "couldn't be closed",
+  closed: "closed without landing",
+  failed: "couldn't be made",
 };
+export const howItIsDoing = ({ state, landing }: Workspace): string =>
+  landing ? `landed on ${dayAt(landing.at)}` : stateWords[state];
 
 interface NamedPlace {
   id: string;
@@ -96,6 +92,7 @@ interface NamedPlace {
 }
 
 /**
+<<<<<<< HEAD
  * Whether a Page, a Workspace or a chat is the Session's without a Mention: those of its
  * Project, or in a chat across all Projects those of all, but only where nothing else is
  * in its reach, whatever else may go wrong. It sees and may change such a Page, a Workspace's
@@ -103,6 +100,15 @@ interface NamedPlace {
  */
 const isOwnOf = (session: Session, { projectId }: { projectId: string | null }): boolean =>
   session.projectId === null ? session.toolSet === "pages" : projectId === session.projectId;
+=======
+ * Whether a Page, a Workspace or a chat is a Session's own, which it sees without a
+ * Mention, and may change if it is a Page: those of its Project, its Workspaces'
+ * included. One in no Project has those of all, but only where nothing else is in its
+ * reach, whatever else may go wrong.
+ */
+const isOwnOf = (session: Session, thing: { projectId: string | null }): boolean =>
+  session.projectId === null ? session.toolSet === "pages" : thing.projectId === session.projectId;
+>>>>>>> origin/dev
 
 export class Sight {
   readonly #has: SightOptions;
@@ -432,4 +438,4 @@ export class Sight {
 
 /** A Workspace as the chats that see it get it. Its Result joins its state here (#86). */
 const inOneLine = (workspace: Workspace): string =>
-  `- ${linkTo({ kind: "workspace", id: workspace.id }, workspace.title)}: ${stateInWords(workspace)}`;
+  `- ${linkTo({ kind: "workspace", id: workspace.id }, workspace.title)}: ${howItIsDoing(workspace)}`;

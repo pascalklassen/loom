@@ -269,6 +269,12 @@ export function useLinkNames(): NameOf {
   return (to) => nameOfLinked(to, linkable);
 }
 
+/** The same for Pages by their ids, as a row's values hold them. */
+export function usePageNames(): (id: string) => string {
+  const nameOf = useLinkNames();
+  return (id) => nameOf({ kind: "page", id });
+}
+
 /** The address of what a link leads to; of what is gone, one that says no more than what it was. */
 export const addressOfLinked = (router: AnyRouter, to: LinkTarget, { link }: Linked): string =>
   link ? windowAddress(router, link) : new URL(linkAddressOf(to), window.location.origin).href;

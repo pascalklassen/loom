@@ -90,6 +90,14 @@ export function answered(did: string, done: readonly Done[], seen: readonly Page
   };
 }
 
+/** What a Page is called, for the chat. */
+export const titlesFor =
+  ({ pages }: Pick<SessionTools, "pages">): ((pageId: string) => string) =>
+  (id) => {
+    const page = pages.find(id);
+    return page ? pageTitle(page) : "Deleted Page";
+  };
+
 export const named = ({ id }: Pick<Page, "id">): string => pageAddressOf(id);
 /** A title is one line. */
 export const asTitle = (text: string): string => text.replaceAll(/\s+/g, " ").trim();

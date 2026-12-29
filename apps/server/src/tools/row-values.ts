@@ -4,9 +4,13 @@
 import { randomUUID } from "node:crypto";
 import {
   databaseOf,
+  deletedName,
+  pageIdFrom,
   pageTitle,
+  statusParts,
   type Day,
   type DatabaseSetup,
+  type GivenProperty,
   type LoomToolInput,
   type Page,
   type Property,
@@ -19,18 +23,27 @@ import {
   asLine,
   fits,
   fittingValue,
+  hasOptions,
+  heldValue,
+  listIn,
   nameTrouble,
   newSetup,
+  optionsOf,
+  optionTrouble,
+  partNames,
   propertiesOf,
   readValue,
+  startOf,
   typeNames,
   valueInWords,
   type Condition,
+  type NewProperty,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
 import { asContent, linkToPage } from "./content.ts";
 import type { KnownValues } from "./known-pages.ts";
+import type { Sight } from "./sight.ts";
 
 /** A value for one Property of a row. */
 export interface Given {
@@ -38,10 +51,18 @@ export interface Given {
   value: StoredValue | null;
 }
 
-type GivenValue = string | number | boolean | null;
+type GivenValue = NonNullable<LoomToolInput<"edit">["edits"][number]["values"]>[string];
+
+/** What else there is to know to read a value. */
+export interface ReadingValues {
+  today: Day;
+  sight: Sight;
+  /** What the row holds now: a link that is there may stay, though the Session doesn't see its Page. */
+  held?: RowValues | undefined;
+}
 
 /** The Property of this name. A name that isn't there is answered with those that are. */
-function propertyNamed(properties: readonly Property[], name: string): Property {
+export function propertyNamed(properties: readonly Property[], name: string): Property {
   const wanted = asLine(name).toLowerCase();
   const found = properties.find((each) => asLine(each.name).toLowerCase() === wanted);
   if (found) return found;
@@ -52,27 +73,63 @@ function propertyNamed(properties: readonly Property[], name: string): Property 
   );
 }
 
-function valueGiven(property: Property, given: GivenValue, today: Day): StoredValue | null {
+function valueGiven(
+  property: Property,
+  given: GivenValue,
+  { today, sight, held = {} }: ReadingValues,
+): StoredValue | null {
+  const { type, name, id } = property;
+  if (given === null) return null;
+  if (type === "pages") {
+    const has = listIn(held[id]);
+    const ids = [given].flat().map((address) => {
+      const linked = pageIdFrom(String(address));
+      return linked !== null && has.includes(linked) ? linked : sight.page(String(address)).id;
+    });
+    const links = fittingValue(property, ids);
+    if (links !== undefined) return links;
+    throw new ToolRefusal(`This Property links to one Page at most:\n${asContent(name)}`);
+  }
+  if (hasOptions(type)) {
+    const names = type === "tags" && Array.isArray(given) ? given : [String(given)];
+    const read = names.map((each) => readValue(property, each, today));
+    if (read.some((each) => "trouble" in each)) throw noSuchOption(property);
+    const ids = read.flatMap((each) => ("value" in each && each.value) || []);
+    return fittingValue(property, type === "tags" ? ids.map(String) : (ids[0] ?? null)) ?? null;
+  }
   const fitting = fittingValue(property, given);
   if (fitting !== undefined) return fitting;
   const read = readValue(property, String(given), today);
   if ("value" in read) return read.value;
-  const { type, name } = property;
   throw new ToolRefusal(
     `A value doesn't fit its Property, which is a ${typeNames[type]}: ${read.trouble}\n${asContent(name)}`,
   );
 }
 
+/** Answers a value that isn't there with those that are. */
+export const noSuchOption = (property: Property): ToolRefusal =>
+  new ToolRefusal(
+    optionsOf(property).length === 0
+      ? `This Property has no values yet. Add some with change_database.\n${asContent(property.name)}`
+      : `This Property has no such value. It has these; change_database adds others.\n${asContent(
+          `${property.name}: ${optionsInWords(property)}`,
+        )}`,
+  );
+
 /** Values as an agent gives them, for a row of this Database. */
 export function valuesGiven(
   setup: DatabaseSetup,
   values: Readonly<Record<string, GivenValue>>,
-  today: Day,
+  reading: ReadingValues,
 ): Given[] {
   const properties = propertiesOf(setup);
   return Object.entries(values).map(([name, given]) => {
     const property = propertyNamed(properties, name);
-    return { property, value: valueGiven(property, given, today) };
+    const value = valueGiven(property, given, reading);
+    if (value === null && property.type === "status") {
+      throw new ToolRefusal("A Task always has a status: give it another one, or leave it out.");
+    }
+    return { property, value };
   });
 }
 
@@ -82,7 +139,7 @@ type Where = NonNullable<LoomToolInput<"find">["where"]>;
 export function rowsWhere(
   setup: DatabaseSetup,
   where: Where,
-  today: Day,
+  reading: ReadingValues,
 ): (values: RowValues) => boolean {
   const conditions = where.map(({ property: name, is, not, from, to }) => {
     const property = propertyNamed(propertiesOf(setup), name);
@@ -94,7 +151,7 @@ export function rowsWhere(
       throw new ToolRefusal("`from` and `to` are for a Number or a Date.");
     }
     const read = (given: GivenValue | undefined) =>
-      given === undefined ? undefined : valueGiven(property, given, today);
+      given === undefined ? undefined : valueGiven(property, given, reading);
     const condition: Condition = {
       is: read(is),
       not: read(not),
@@ -107,22 +164,81 @@ export function rowsWhere(
 }
 
 /** A new Database with these Properties, as an agent names them. */
-export function setupGiven(
-  properties: readonly { name: string; type: Property["type"] }[],
-): DatabaseSetup {
-  const named: Property[] = [];
-  for (const [index, { name: given, type }] of properties.entries()) {
-    const name = asLine(given);
-    const which = `Property ${index + 1}`;
-    if (name === "") throw new ToolRefusal(`${which} needs a name.`);
-    if (nameTrouble(name, named) !== null) {
-      throw new ToolRefusal(
-        `${which} can't be called that. No two share a name, none is called “Title”, and a name can't hold [ ] or ".`,
-      );
-    }
-    named.push({ id: String(index), position: index, name, type, deleted: false });
+export function setupGiven(properties: readonly GivenProperty[], sight: Sight): DatabaseSetup {
+  const named: NewProperty[] = [];
+  for (const [index, given] of properties.entries()) {
+    named.push(propertyGiven(given, `Property ${index + 1}`, named, sight));
   }
   return newSetup(named, randomUUID);
+}
+
+/** A new Property as an agent asks for it, beside those that are there. */
+export function propertyGiven(
+  { name: words, type, choices, statuses, linksTo, single }: GivenProperty,
+  which: string,
+  beside: readonly NewProperty[],
+  sight: Sight,
+): NewProperty {
+  const name = asLine(words);
+  if (name === "") throw new ToolRefusal(`${which} needs a name.`);
+  const there = beside.map((each, id) => ({ ...each, id: String(id), deleted: false }));
+  if (nameTrouble(name, there) !== null) {
+    throw new ToolRefusal(
+      `${which} can't be called that. No two share a name, none is called “Title”, and a name can't hold [ ] or ".`,
+    );
+  }
+  if (type === "status" && beside.some((each) => each.type === "status")) {
+    throw new ToolRefusal(`${which} can't be a Status: a Database has one at most.`);
+  }
+  const odd =
+    (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
+    (statuses && type !== "status" && "`statuses` is for a Status") ||
+    ((linksTo !== undefined || single !== undefined) &&
+      type !== "pages" &&
+      "`linksTo` and `single` are for Pages");
+  if (odd) throw new ToolRefusal(`${which}: ${odd}.`);
+  return {
+    name,
+    type,
+    ...optionsGiven({ type, choices, statuses }, which),
+    ...(linksTo === undefined ? {} : { linksTo: databaseSeen(linksTo, sight).id }),
+    ...(single ? { single } : {}),
+  };
+}
+
+/** The Database at an address, for links to its rows. */
+export function databaseSeen(address: string, sight: Sight): Page {
+  const page = sight.page(address);
+  if (!page.database) throw new ToolRefusal("`linksTo` is the address of a Database.");
+  return page;
+}
+
+/** The values a new Property starts with. */
+function optionsGiven(
+  { type, choices = [], statuses = {} }: Pick<GivenProperty, "type" | "choices" | "statuses">,
+  which: string,
+): Pick<Property, "options"> {
+  if (!hasOptions(type)) return {};
+  const asked =
+    type === "status"
+      ? statusParts.flatMap((part) =>
+          (statuses[part]?.length ? statuses[part] : [partNames[part]]).map((name) => ({
+            name,
+            part,
+          })),
+        )
+      : choices.map((name) => ({ name }));
+  const property = { ...startOf("choice", randomUUID), type };
+  const options = property.options!;
+  for (const [position, { name: words, ...part }] of asked.entries()) {
+    const name = asLine(words);
+    if (name === "") throw new ToolRefusal(`${which}: each value needs a name.`);
+    if (optionTrouble(name, property) !== null) {
+      throw new ToolRefusal(`${which}: two of its values have the same name.`);
+    }
+    options.push({ id: randomUUID(), position, name, ...part, deleted: false });
+  }
+  return { options };
 }
 
 // -- for the agent to read
@@ -130,26 +246,86 @@ export function setupGiven(
 /** The longest text that a list of rows says whole; the row has all of it. */
 const longestInList = 200;
 
+/** How many values of a Property are named; the others are counted. */
+const optionsNamed = 200;
+
+/** "To read, Reading, Read", and a Status's by what they count as. */
+function optionsInWords(property: Property): string {
+  const options = optionsOf(property);
+  const shown = options.slice(0, optionsNamed);
+  const names = (some: typeof options) => some.map(({ name }) => name).join(", ");
+  const words =
+    property.type === "status"
+      ? statusParts
+          .map((part) => `${part}: ${names(shown.filter((each) => each.part === part))}`)
+          .join("; ")
+      : names(shown);
+  const more = options.length - shown.length;
+  return more > 0 ? `${words}, and ${more} more` : words;
+}
+
+/** A Database's Properties: each with its type, and what its values can be. */
+export function propertiesForAgent(setup: DatabaseSetup, seen: readonly Page[]): string {
+  const each = propertiesOf(setup).map((property) => {
+    const { name, type, linksTo, single } = property;
+    const about: string[] = [typeNames[type]];
+    if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
+    if (linksTo !== undefined) {
+      const home = seen.find(({ id }) => id === linksTo);
+      about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
+    }
+    if (single) about.push("one at most");
+    return `${name} (${about.join("; ")})`;
+  });
+  return `Properties: ${each.join(", ") || "none yet"}`;
+}
+
+/** What a link to a Page says to the Session, by the Page's id. */
+export type LinkOf = (pageId: string) => string;
+
+export function linksSeen(sight: Sight): LinkOf {
+  const linked = sight.linked();
+  return (id) => {
+    const page = linked.get(id);
+    return page ? linkToPage(page) : deletedName.page;
+  };
+}
+
 /** A value as the agent can give it again. */
-const asGiven = (value: StoredValue): string => (value === true ? "yes" : String(value));
-const inList = (value: StoredValue): string => {
-  const words = asGiven(value);
-  return words.length > longestInList ? `${words.slice(0, longestInList)}…` : words;
+function asGiven(property: Property, value: StoredValue | undefined, linkOf: LinkOf): string {
+  const held = heldValue(property, value ?? null);
+  if (held === null) return "";
+  if (held === true) return "yes";
+  if (property.type === "pages") return listIn(held).map(linkOf).join(", ");
+  return hasOptions(property.type) ? valueInWords(property, held) : String(held);
+}
+const inList = (property: Property, value: StoredValue | undefined, linkOf: LinkOf): string => {
+  const words = asGiven(property, value, linkOf);
+  // What is picked from a list has no text to cut, nor would half a link lead anywhere.
+  return typeof value === "string" && !isWhole(property, value)
+    ? `${words.slice(0, longestInList)}…`
+    : words;
 };
+/** Whether a list of rows says all of a value. */
+const isWhole = ({ type }: Property, value: StoredValue | null): boolean =>
+  (type !== "text" && type !== "web") || String(value).length <= longestInList;
 
 /** "Author: Le Guin; Pages: 341", of all that a row holds. */
-export function valuesInLine(setup: DatabaseSetup, values: RowValues): string {
+export function valuesInLine(setup: DatabaseSetup, values: RowValues, linkOf: LinkOf): string {
   return propertiesOf(setup)
-    .flatMap(({ id, name }) => (id in values ? [`${name}: ${inList(values[id]!)}`] : []))
+    .flatMap((property) => {
+      const words = inList(property, values[property.id], linkOf);
+      return words ? [`${property.name}: ${words}`] : [];
+    })
     .join("; ");
 }
 
 /** All Properties of a row, one a line, the empty ones too. */
-export function valuesAsList(setup: DatabaseSetup, values: RowValues): string {
+export function valuesAsList(setup: DatabaseSetup, values: RowValues, linkOf: LinkOf): string {
   return propertiesOf(setup)
-    .map(({ id, name, type }) => {
-      const value = values[id];
-      return `- ${name} (${typeNames[type]}): ${value === undefined ? "(empty)" : asGiven(value)}`;
+    .map((property) => {
+      const words = asGiven(property, values[property.id], linkOf);
+      return `- ${property.name} (${typeNames[property.type]}): ${words || "(empty)"}`;
     })
     .join("\n");
 }
@@ -162,6 +338,7 @@ export function rowsAsTable(
   setup: DatabaseSetup,
   rows: readonly Page[],
   valuesOf: (row: Page) => RowValues,
+  linkOf: LinkOf,
 ): { head: string; lines: string[] } {
   const properties = propertiesOf(setup);
   return {
@@ -173,7 +350,7 @@ export function rowsAsTable(
       const values = valuesOf(row);
       return line([
         linkToPage(row),
-        ...properties.map(({ id }) => (id in values ? inList(values[id]!) : "")),
+        ...properties.map((property) => inList(property, values[property.id], linkOf)),
       ]);
     }),
   };
@@ -189,10 +366,9 @@ export function knownValues(
   { cut }: { cut: boolean },
 ): KnownValues {
   return new Map(
-    propertiesOf(setup).flatMap(({ id }): [string, StoredValue | null][] => {
-      const value = values[id] ?? null;
-      const whole = !cut || value === null || asGiven(value).length <= longestInList;
-      return whole ? [[id, value]] : [];
+    propertiesOf(setup).flatMap((property): [string, StoredValue | null][] => {
+      const value = values[property.id] ?? null;
+      return !cut || isWhole(property, value) ? [[property.id, value]] : [];
     }),
   );
 }
@@ -201,23 +377,33 @@ export function knownValues(
 
 type Edited = Extract<ToolPageChange, { type: "edited" }>;
 
+/** What a Page is called, for the chat, which the person reads. */
+export type TitleOf = (pageId: string) => string;
+
 /** Values as the chat says them, on whichever day it is read. */
-export const valuesForChat = (given: readonly Given[]) =>
+export const valuesForChat = (given: readonly Given[], titleOf: TitleOf) =>
   given.flatMap(({ property, value }) =>
     value === null
       ? []
-      : [{ property: property.name, type: property.type, value: valueInWords(property, value) }],
+      : [
+          {
+            property: property.name,
+            type: property.type,
+            value: valueInWords(property, value, { titleOf }),
+          },
+        ],
   );
 
 export const changeForChat = (
   property: Property,
   from: StoredValue | null,
   to: StoredValue | null,
+  titleOf: TitleOf,
 ): NonNullable<Edited["values"]>[number] => ({
   property: property.name,
   type: property.type,
-  from: valueInWords(property, from),
-  to: valueInWords(property, to),
+  from: valueInWords(property, from, { titleOf }),
+  to: valueInWords(property, to, { titleOf }),
 });
 
 /** The Database a Page is a row of, for the chat; none for any other Page. */

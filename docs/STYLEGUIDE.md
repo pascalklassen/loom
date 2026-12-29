@@ -504,9 +504,30 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
   opens a `Panel`. Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
+- A Choice, Tags, a Status and Pages open a `Panel` with a field over a list
+  (`PickList`), which starts at what is picked. A Choice and a Status close with it;
+  Tags and Pages stay open, and Backspace in the empty field takes the last off.
+  A name that isn't there can be made in the list, but a status only in its Property's
+  `Panel`, to which the last line leads. In Pages, "New Page" is last and the linked
+  ones stand on top, in ink, where Shift+Tab reaches them from the field.
+- A Web address shows without `https://` and opens on a click. The pencil beside it
+  changes it; an empty one is typed in place.
+- Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A
+  Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
 - A Property has one small `Panel` wherever its name shows: a name, then a type.
   It keeps each change at once and has no Save. Each type has a sign (`TypeSign`),
-  before its name and before a Property's. On a phone the `Panel` is a sheet at the bottom edge.
+  before its name and before a Property's. On a phone the `Panel` is a sheet at the
+  bottom edge, and toasts come at the top while it is open.
+  A type with something to set up goes on to that once it is made.
+- What a Choice, Tags or a Status can be is a list of names in that `Panel`, typed in
+  place, in one group for each part of a Status. A name moves by dragging, by
+  `Alt+↑` and `Alt+↓`, or from its "…"; to another part by dragging or "…". Under a
+  thumb nothing drags, and no field opens the keyboard by itself. A name
+  used twice stays in its field with the reason under it. Delete doesn't ask: a
+  toast says what became of the rows and holds Undo. The last of a part can't go, and
+  its "…" says why.
+- A limit that doesn't fit isn't set, and the reason right under it says how many rows
+  are in the way.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

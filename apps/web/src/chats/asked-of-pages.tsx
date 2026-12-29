@@ -7,7 +7,9 @@ import {
   pageTitle,
   type LoomToolInput,
   type LoomToolName,
+  statusParts,
 } from "@loom/contract";
+import { partNames, typeNames } from "@loom/databases";
 import type { ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
@@ -17,6 +19,7 @@ import { LoomToolSubject } from "./loom-tool-line.tsx";
 export function askingAbout(tool: LoomToolName, input: Record<string, unknown>): string {
   if (tool === "find") return "Look through your Pages?";
   if (tool === "read") return "Read this Page?";
+  if (tool === "change_database") return "Set up this Database?";
   const [pages] = Object.values(input);
   const many = Array.isArray(pages) && pages.length > 1;
   return `${does[tool]} ${many ? `these ${pages.length} Pages` : "this Page"}?`;
@@ -107,18 +110,89 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
       );
     case "delete":
       return read("delete")?.pages.map((page) => <Named page={page} />) ?? null;
+    case "change_database": {
+      const asked = read("change_database");
+      if (!asked) return null;
+      return [
+        <>
+          <Named page={asked.database} />
+          {asked.add?.map((property, at) => (
+            <p key={`add ${at}`}>
+              {`Add ${newInWords(property)}`}
+              {property.linksTo !== undefined && <OnlyFrom database={property.linksTo} />}
+            </p>
+          ))}
+          {asked.change?.flatMap(({ property, choices = [], ...to }, at) =>
+            [
+              ...(to.name === undefined ? [] : [`Rename ${property} to ${to.name}`]),
+              ...(to.linksTo === undefined
+                ? []
+                : [
+                    to.linksTo === null ? (
+                      `${property}: link to any Page`
+                    ) : (
+                      <>
+                        {property}: link to Pages
+                        <OnlyFrom database={to.linksTo} />
+                      </>
+                    ),
+                  ]),
+              ...(to.single === undefined
+                ? []
+                : [`${property}: link to ${to.single ? "one Page at most" : "several Pages"}`]),
+              ...choices.map((choice) => `${property}: ${choiceInWords(choice)}`),
+            ].map((line, index) => <p key={`change ${at} ${index}`}>{line}</p>),
+          )}
+        </>,
+      ];
+    }
   }
 }
 
+type Given = NonNullable<LoomToolInput<"change_database">["add"]>[number];
+type GivenChoice = NonNullable<
+  NonNullable<LoomToolInput<"change_database">["change"]>[number]["choices"]
+>[number];
+
+/** "Wood (Choice: Oak, Ash)"; of a Status what each counts as, and what it makes of the rows. */
+function newInWords({ name, type, choices = [], statuses = {}, single }: Given): string {
+  if (type === "status") {
+    const parts = statusParts.flatMap((part) =>
+      statuses[part]?.length ? [`${partNames[part]}: ${statuses[part].join(", ")}`] : [],
+    );
+    return [`${name} (Status), so every row is a Task`, ...parts].join("; ");
+  }
+  const about = `${typeNames[type]}${choices.length > 0 ? `: ${choices.join(", ")}` : ""}`;
+  return `${name} (${about}${single ? ", one at most" : ""})`;
+}
+
+/** " only from People" */
+function OnlyFrom({ database }: { database: string }) {
+  return ` only from ${usePageTitle(pageIdFrom(database), "a Page that isn't there")}`;
+}
+
+/** "rename Oak to Old oak, put it under Done" */
+function choiceInWords({ choice, name, part, before, delete: goes }: GivenChoice): string {
+  if (goes) return `delete ${choice}`;
+  return [
+    ...(choice === undefined
+      ? [`add ${name}`]
+      : name === undefined
+        ? []
+        : [`rename ${choice} to ${name}`]),
+    ...(part === undefined ? [] : [`put ${choice ?? "it"} under ${partNames[part]}`]),
+    ...(before === undefined
+      ? []
+      : [`put ${choice ?? "it"} ${before === null ? "last" : `before ${before}`}`]),
+  ].join(", ");
+}
+
 /** A row's values as Claude gives them, by Property. */
-function Values({
-  values = {},
-}: {
-  values?: Record<string, string | number | boolean | null> | undefined;
-}) {
+function Values({ values = {} }: { values?: LoomToolInput<"edit">["edits"][number]["values"] }) {
   return Object.entries(values).map(([property, value]) => (
     <p key={property} className="wrap-anywhere">
-      {property}: {value === null || value === "" ? "empty" : String(value)}
+      {property}:{" "}
+      {value === null || [value].flat().join("") === "" ? "empty" : [value].flat().join(", ")}
     </p>
   ));
 }

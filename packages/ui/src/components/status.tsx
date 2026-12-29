@@ -24,14 +24,16 @@ const tagColours: Record<Status | "quiet" | "failed", string> = {
 
 /**
  * A status in words, on its colour, beside a title or in a list. A state that is
- * none of the three has its own words, on the quiet fill of a chip.
+ * none of the three has its own words, on the quiet fill of a chip. So have the
+ * statuses of a Task and the values of a Choice, which the person named
+ * (apps/web/src/databases/values/option-tag.tsx). Where it may shrink it ends in "…".
  */
 export function StatusTag({
   status,
   children,
   className,
 }: (
-  | { status: Status; children?: never }
+  | { status: Status; children?: React.ReactNode }
   | { status: "quiet" | "failed"; children: React.ReactNode }
 ) & {
   /** Layout classes only. */
@@ -47,7 +49,7 @@ export function StatusTag({
         className,
       )}
     >
-      {children ?? words[status as Status]}
+      <span className="truncate">{children ?? words[status as Status]}</span>
     </span>
   );
 }

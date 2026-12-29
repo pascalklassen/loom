@@ -31,10 +31,12 @@ export interface AboutPage {
   linkName: NameOf;
   /** What a Property is called now, by its id. */
   nameOf: (propertyId: string) => string;
+  /** What one of a Property's options is called now, by both their ids. */
+  optionNameOf: (propertyId: string, optionId: string) => string;
   /** The ids of the Properties it has as a Database. */
   properties: () => string[];
-  /** Whether anyone else gave a row its value for this Property. */
-  othersFilledIn: (propertyId: string) => boolean;
+  /** Whether anyone else gave a row its value for this Property, or this one of its options. */
+  othersFilledIn: (propertyId: string, optionId?: string) => boolean;
 }
 
 export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): PageTakenBack {
@@ -60,12 +62,25 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
       if (back.type === "setup" && back.of === "property" && takesAway(back)) goes.add(back.id);
     }
   }
+  // The same for one of a Property's options, but for those that go with their Property.
+  for (const edit of did.edits) {
+    if (edit.type !== "setup" || edit.of !== "option" || !takesAway(edit)) continue;
+    const changedToo = changes.some(
+      (each) => !each.ours && each.edit.type === "setup" && each.edit.id === edit.id,
+    );
+    if (!changedToo && !about.othersFilledIn(edit.in, edit.id)) continue;
+    did.edits = did.edits.filter((each) => !(each.type === "setup" && each.id === edit.id));
+    did.left.push(leftOf(edit, about));
+  }
   const stays = new Set<string>();
   for (const id of goes) {
-    const renamed = changes.some(
-      ({ edit, ours }) => !ours && edit.type === "setup" && edit.id === id,
+    const setUpToo = changes.some(
+      ({ edit, ours }) =>
+        !ours &&
+        edit.type === "setup" &&
+        (edit.id === id || (edit.of === "option" && edit.in === id)),
     );
-    if (!renamed && !about.othersFilledIn(id)) continue;
+    if (!setUpToo && !about.othersFilledIn(id)) continue;
     did.edits = did.edits.filter((edit) => !(edit.type === "setup" && edit.id === id));
     did.left = did.left.filter(
       (each) => each.what !== "name" || each.property !== about.nameOf(id),
@@ -74,6 +89,10 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     goes.delete(id);
     stays.add(id);
   }
+  // What goes with its Property needs no edit of its own.
+  did.edits = did.edits.filter(
+    (edit) => !(edit.type === "setup" && edit.of === "option" && goes.has(edit.in)),
+  );
   for (const [, all] of values.filter(isList)) {
     const back = shownBack(all, stays);
     if (back) did.edits.push(back);
@@ -87,6 +106,11 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   }
   return did;
 }
+
+/** Each thing once, whatever of it stays. */
+export const eachOnce = (left: readonly LeftAlone[]): LeftAlone[] => [
+  ...new Map(left.map((each) => [JSON.stringify(each), each])).values(),
+];
 
 const takesAway = (edit: Edit) =>
   edit.type === "setup" && edit.field === "there" && edit.to === null;
@@ -198,7 +222,10 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
 }
 
 /** How something is named that stays as it is. */
-function leftOf(back: ValueChange["back"], { nameOf }: AboutPage): LeftAlone {
+export function leftOf(
+  back: ValueChange["back"],
+  { nameOf, optionNameOf }: Pick<AboutPage, "nameOf" | "optionNameOf">,
+): LeftAlone {
   switch (back.type) {
     case "title":
     case "icon":
@@ -208,10 +235,21 @@ function leftOf(back: ValueChange["back"], { nameOf }: AboutPage): LeftAlone {
     case "value":
       return { what: "value", property: nameOf(back.property) };
     case "setup":
+      if (back.of === "option") {
+        const option = optionNameOf(back.in, back.id);
+        return { what: "option", property: nameOf(back.in), option };
+      }
       if (back.of !== "property") return { what: "database" };
-      return { what: back.field === "name" ? "name" : "property", property: nameOf(back.id) };
+      return { what: leftOfProperty[back.field], property: nameOf(back.id) };
   }
 }
+
+const leftOfProperty = {
+  there: "property",
+  name: "name",
+  linksTo: "limit",
+  single: "limit",
+} as const;
 
 function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {
   const values = new Map<string, ValueChange[]>();

@@ -5,8 +5,8 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Page, PageAuthor, PageEdit } from "@loom/contract";
-import { linksIn } from "@loom/pages";
-import { pagesWithValue } from "../databases/database-table.ts";
+import { linksIn, pagesLinkedIn } from "@loom/pages";
+import { pagesHeld, pagesWithValue } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { indexPage, indexValues } from "../search/search-index.ts";
 import { authorColumns } from "./author-columns.ts";
@@ -43,44 +43,79 @@ const keepChange: SaveStep = (tx, { page, format, turn, change: { at, by, client
   );
 };
 
-/** Keeps which Pages, Workspaces and chats it links to. */
-const keepLinks: SaveStep = (tx, { page, doc, change: { edit } }) => {
-  // Both have the document.
-  if (!doc || (edit.type !== "made" && edit.type !== "steps")) return;
-  const work = linksIn(doc).flatMap((to) =>
-    to.kind === "workspace" || to.kind === "chat" ? [to.id] : [],
+/** Keeps which Pages, Workspaces and chats its text links to. */
+const keepLinks: SaveStep = (tx, { page, doc }) => {
+  if (!doc) return;
+  putLinks(tx, page.id, "in_text", pagesLinkedIn(doc));
+  const work = JSON.stringify(
+    linksIn(doc).flatMap((to) => (to.kind === "workspace" || to.kind === "chat" ? [to.id] : [])),
   );
-  for (const [table, column, ids] of [
-    ["page_links", "to_page", page.linksTo],
-    ["page_work_links", "to_id", work],
-  ] as const) {
-    const now = JSON.stringify(ids);
-    tx.run(
-      `DELETE FROM ${table} WHERE from_page = ? AND ${column} NOT IN (SELECT value FROM json_each(?))`,
-      page.id,
-      now,
-    );
-    tx.run(
-      `INSERT OR IGNORE INTO ${table} (from_page, ${column}) SELECT ?, value FROM json_each(?)`,
-      page.id,
-      now,
-    );
-  }
+  tx.run(
+    "DELETE FROM page_work_links WHERE from_page = ? AND to_id NOT IN (SELECT value FROM json_each(?))",
+    page.id,
+    work,
+  );
+  tx.run(
+    "INSERT OR IGNORE INTO page_work_links (from_page, to_id) SELECT ?, value FROM json_each(?)",
+    page.id,
+    work,
+  );
 };
+
+function putLinks(
+  tx: WriteTransaction,
+  pageId: string,
+  by: "in_text" | "in_values",
+  linksTo: readonly string[],
+): void {
+  const now = JSON.stringify(linksTo);
+  const other = by === "in_text" ? "in_values" : "in_text";
+  const gone = "from_page = ? AND to_page NOT IN (SELECT value FROM json_each(?))";
+  tx.run(`DELETE FROM page_links WHERE ${gone} AND ${other} = 0`, pageId, now);
+  tx.run(`UPDATE page_links SET ${by} = 0 WHERE ${gone}`, pageId, now);
+  tx.run(
+    `INSERT INTO page_links (from_page, to_page, ${by}, ${other})
+     SELECT ?, value, 1, 0 FROM json_each(?) WHERE true
+     ON CONFLICT (from_page, to_page) DO UPDATE SET ${by} = 1`,
+    pageId,
+    now,
+  );
+}
+
+/** The Pages that hold something else as rows after a change, or show it otherwise. */
+function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): string[] {
+  switch (edit.type) {
+    case "made":
+    case "value":
+    case "moved":
+      return [pageId];
+    case "setup":
+      if (edit.of === "property" && edit.field === "there") return pagesWithValue(tx, edit.id);
+      // What it is called, and whether it is there at all.
+      if (edit.of === "option" && (edit.field === "name" || edit.field === "there")) {
+        return pagesWithValue(tx, edit.in, edit.id);
+      }
+      return [];
+    default:
+      return [];
+  }
+}
 
 /** Has Search find what it says now. Its title Search reads from the Page itself. */
 const indexText: SaveStep = (tx, { page, doc }) => {
   if (doc) indexPage(tx, page.id, doc);
 };
 
-/** The same for what it holds as a row, which another place may show and a Property take along. */
-const indexHeld: SaveStep = (tx, { page, change: { edit } }) => {
-  if (edit.type === "made" || edit.type === "value" || edit.type === "moved") {
-    indexValues(tx, page.id);
-  } else if (edit.type === "setup" && edit.of === "property" && edit.field === "there") {
-    for (const row of pagesWithValue(tx, edit.id)) indexValues(tx, row);
-  }
+/** Keeps the links and Search's index of what a Page holds now as a row. */
+export function keepHeld(tx: WriteTransaction, pageId: string): void {
+  putLinks(tx, pageId, "in_values", pagesHeld(tx, pageId));
+  indexValues(tx, pageId);
+}
+
+/** The same after a change: another place may show other values, and a Property take them along. */
+const followHeld: SaveStep = (tx, { page, change: { edit } }) => {
+  for (const row of holdsOther(tx, page.id, edit)) keepHeld(tx, row);
 };
 
 /** Run in this order. */
-export const saveSteps: readonly SaveStep[] = [keepChange, keepLinks, indexText, indexHeld];
+export const saveSteps: readonly SaveStep[] = [keepChange, keepLinks, indexText, followHeld];

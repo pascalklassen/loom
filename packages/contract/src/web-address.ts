@@ -1,6 +1,6 @@
-// Which addresses a link in a Page may lead to, and which are Loom's own.
+// Which addresses a link in a Page or a row may lead to, and which are Loom's own.
 
-import { linkTargetAt, type LinkTarget } from "@loom/contract";
+import { linkTargetAt, type LinkTarget } from "./link.ts";
 
 /** What a click may open: a website, a mail or a call. Never a script, a file or a place in Loom. */
 const opened = ["https:", "http:", "mailto:", "tel:"];

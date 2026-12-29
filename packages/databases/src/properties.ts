@@ -7,6 +7,8 @@ import {
   type PropertyType,
   type View,
 } from "@loom/contract";
+import { sameName } from "./names.ts";
+import { startOf } from "./options.ts";
 
 /** What each type is called, and a Property of it that got no name. */
 export const typeNames: Record<PropertyType, string> = {
@@ -14,6 +16,11 @@ export const typeNames: Record<PropertyType, string> = {
   number: "Number",
   checkbox: "Checkbox",
   date: "Date",
+  web: "Web address",
+  choice: "Choice",
+  tags: "Tags",
+  status: "Status",
+  pages: "Pages",
 };
 
 type Named = Pick<Property, "id" | "name" | "deleted">;
@@ -32,11 +39,10 @@ export function shownIn(
   return shown.flatMap((id) => there.get(id) ?? []);
 }
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** The name that is there already, as it is written there. The title has its column too. */
 const takenBy = (name: string, properties: readonly Named[], own?: string): string | undefined =>
   [{ name: "Title" }, ...properties.filter((each) => !each.deleted && each.id !== own)].find(
-    (each) => same(each.name, name),
+    (each) => sameName(each.name, name),
   )?.name;
 
 /**
@@ -65,18 +71,36 @@ export function freeName(name: string, properties: readonly Named[]): string {
   return free;
 }
 
-/** A Property that is to be made. */
-export type NewProperty = Pick<Property, "name" | "type">;
+/**
+ * Why a Database can't get a Property of this type, beside its name; null when it
+ * can. A second Status would leave open which one says that a Task is done.
+ */
+export function typeTrouble(type: PropertyType, properties: readonly Property[]): string | null {
+  const status =
+    type === "status"
+      ? properties.find(({ type: each, deleted }) => each === "status" && !deleted)
+      : undefined;
+  return status ? `${status.name} is one already` : null;
+}
+
+/** A Property that is to be made; without `options` it has those its type starts with. */
+export type NewProperty = Pick<Property, "name" | "type" | "options" | "linksTo" | "single">;
+
+export const newProperty = (
+  property: NewProperty,
+  position: number,
+  newId: () => string,
+): Property => ({
+  id: newId(),
+  position,
+  ...startOf(property.type, newId),
+  ...property,
+  deleted: false,
+});
 
 /** A new Database's setup: these Properties, and one table that shows them all. */
 export function newSetup(properties: readonly NewProperty[], newId: () => string): DatabaseSetup {
-  const made = properties.map(({ name, type }, position): Property => ({
-    id: newId(),
-    position,
-    name,
-    type,
-    deleted: false,
-  }));
+  const made = properties.map((property, position) => newProperty(property, position, newId));
   const shown = made.map(({ id }) => id);
   return {
     properties: made,

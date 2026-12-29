@@ -95,7 +95,7 @@ function matching<Thing>(
 }
 
 /** Pages by their name, the newest first. Those without one can't be told apart, so they aren't there. */
-const pagesToLink = (
+export const pagesToLink = (
   pages: readonly Page[],
   words: string,
   { projectId, except }: { projectId: string | undefined; except: string },
@@ -180,6 +180,16 @@ function othersToLink(
   return kinds.flat().flatMap(({ choice }) => (taken.has(choice) ? [choice] : []));
 }
 
+/** Why a new Page can't go into this one now, or null. */
+export function whyNoNewPage(
+  workspaces: readonly Workspace[],
+  inside: Pick<Page, "workspaceId"> | undefined,
+): string | null {
+  const workspace = workspaces.find(({ id }) => id === inside?.workspaceId);
+  const closed = workspace !== undefined && workspaceStateFacts[workspace.state].ended;
+  return closed ? "Its Workspace is closed." : null;
+}
+
 /** The last answer and what it was for: the editor and its list ask the same at each letter. */
 let last: { asked: readonly unknown[]; choices: readonly LinkChoice[] } | null = null;
 
@@ -206,8 +216,6 @@ function choicesFor(
 ): LinkChoice[] {
   const { pages = [], workspaces = [] } = linkable;
   const here = pages.find(({ id }) => id === pageId);
-  const workspace = workspaces.find(({ id }) => id === here?.workspaceId);
-  const closed = workspace !== undefined && workspaceStateFacts[workspace.state].ended;
   return [
     ...pagesToLink(pages, words, { projectId: here?.projectId, except: pageId }).map(
       (page) => ({ kind: "page", id: page.id, page }) as const,
@@ -217,7 +225,7 @@ function choicesFor(
       kind: "new",
       id: "new",
       title: words.trim(),
-      withheld: closed ? "Its Workspace is closed." : null,
+      withheld: whyNoNewPage(workspaces, here),
     },
   ];
 }

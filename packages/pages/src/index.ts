@@ -11,4 +11,4 @@ export * from "./steps-between.ts";
 export * from "./sync.ts";
 export * from "./taken-back.ts";
 export { wordsToCopy, type Unsent } from "./unsent.ts";
-export * from "./web-address.ts";
+export { loomAddressed, typedAddress, webAddress } from "@loom/contract";

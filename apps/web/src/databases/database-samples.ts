@@ -212,6 +212,19 @@ export const tenTasks: SampleRow[] = tenRows.map(({ page }, index) => {
   };
 });
 
+/** How long each takes, as it was written down before there was a Number for it. */
+export const takes = property(16, "Takes", "text");
+export const tenThatTake: SampleRow[] = tenRows.map(({ page, values }, index) => {
+  const [who, long] = [
+    values[jobs.who.id],
+    ["3.5", "6", "0.5", "a morning", "1", "two hours", "12", "2", "1.5"][index],
+  ];
+  return {
+    page,
+    values: { ...(who ? { [jobs.who.id]: who } : {}), ...(long ? { [takes.id]: long } : {}) },
+  };
+});
+
 /** More than show at first. */
 export const sixtyRows: SampleRow[] = Array.from({ length: 60 }, (_, index) =>
   rowAt(index + 1, `Bed ${index + 1}`, {

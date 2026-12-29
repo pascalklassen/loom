@@ -29,6 +29,15 @@ export function pageIdHere(router: AnyRouter): string | null {
   return pageId && openIn(router) ? pageId : null;
 }
 
+/** The Database the person is at: its own page, or that of one of its rows. */
+export function databaseIdHere(router: AnyRouter): string | null {
+  const id = pageIdHere(router);
+  const pages = pagesOf(router) ?? [];
+  const page = pages.find((each) => each.id === id);
+  if (!page) return null;
+  return page.database ? page.id : (databaseOf(pages, page)?.id ?? null);
+}
+
 /** What the person's page is in, by its address, or by where the Page that shows is. */
 function openIn(router: AnyRouter): PagePlace | null {
   const { projectId, workspaceId, pageId } = (router.state.matches.at(-1)?.params ?? {}) as Partial<

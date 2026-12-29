@@ -55,6 +55,13 @@ import { saveSettingsKey } from "../src/settings/save-settings.ts";
 import { ownThemesQuery } from "../src/settings/own-themes.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
 import { trashQuery } from "../src/trash/trash-query.ts";
+import {
+  answered,
+  changeType,
+  removeProperty,
+  restoreProperty,
+  takeBack,
+} from "./database-answers.ts";
 import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
@@ -205,7 +212,9 @@ const answers = new Map<string, Answer>(
           return { changes: [1] };
         },
       ],
-      [orpc.database.takeBack.mutationKey(), () => ({ changes: [2], left: [] })],
+      [orpc.database.takeBack.mutationKey(), takeBack],
+      [orpc.database.changeType.mutationKey(), changeType],
+      [orpc.database.removeProperty.mutationKey(), removeProperty],
       [
         orpc.database.addProperty.mutationKey(),
         (client, input) => {
@@ -299,12 +308,12 @@ const answers = new Map<string, Answer>(
             return { page: null, project: entry.project, property: null };
           }
           if (entry.kind === "property") {
-            const { databaseId, property } = entry;
+            const { databaseId } = entry;
             const holder = trash.find(({ pages }) => pages.some(({ id }) => id === databaseId));
             return {
               page: holder?.kind === "page" ? holder.pages[0]! : null,
               project: null,
-              property: { id: entry.id, name: property.name, databaseId, changes: [12] },
+              property: restoreProperty(client, entry),
             };
           }
           const page = entry.pages[0]!;
@@ -354,13 +363,13 @@ class StoryMutationCache extends MutationCache {
     const answer = key && answers.get(hashKey(key));
     const mutationFn =
       (key && client.getMutationDefaults(key).mutationFn) ??
-      (answer && (async (input: unknown) => answer(client, input)));
+      (answer && (async (input: unknown) => answered(client, () => answer(client, input))));
     if (!mutationFn) return super.build(client, options, state);
-    const answered = (asked: typeof options) => ({ ...asked, mutationFn }) as typeof options;
-    const mutation = super.build(client, answered(options), state);
+    const withAnswer = (asked: typeof options) => ({ ...asked, mutationFn }) as typeof options;
+    const mutation = super.build(client, withAnswer(options), state);
     // A component that renders before the call goes out gives its options anew.
     const setOptions = mutation.setOptions.bind(mutation);
-    mutation.setOptions = (asked) => setOptions(answered(asked));
+    mutation.setOptions = (asked) => setOptions(withAnswer(asked));
     return mutation;
   }
 }

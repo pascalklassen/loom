@@ -8,6 +8,7 @@ import type { Appearance } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 import { chipOfPath } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
+import { goBack, mayGoBack } from "../databases/ways-back.ts";
 import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
 import { lastChatLink } from "../chats/last-chat.ts";
@@ -16,6 +17,7 @@ import { useForward } from "../shell/forward.ts";
 import {
   chatPlaceHere,
   checkoutHere,
+  databaseIdHere,
   pageIdHere,
   pagePlaceHere,
   projectHere,
@@ -67,7 +69,7 @@ import {
   tabsToTheRight,
   unpinTab,
 } from "../workbench/tabs.ts";
-import type { Chord } from "./chords.ts";
+import { isTextField, type Chord } from "./chords.ts";
 import type { Platform } from "./platform.ts";
 import { workspaceCommands } from "./workspace-commands.ts";
 
@@ -724,6 +726,25 @@ export const actions: readonly Action[] = [
       if (place) void newPage(router, place, { database: true });
     },
   },
+  ...[false, true].map((again): Action => ({
+    id: again ? "database.redo" : "database.undo",
+    title: again ? "Redo in the Database" : "Undo in the Database",
+    group: null,
+    shortcuts: everywhere(again ? "Mod+Shift+Z" : "Mod+Z"),
+    // What is typed has an undo of its own: a field's, or that of a Page's text.
+    available: ({ router }) => {
+      const databaseId = databaseIdHere(router);
+      return (
+        databaseId !== null &&
+        mayGoBack(router.options.context.queryClient, databaseId, again) &&
+        !isTextField(document.activeElement)
+      );
+    },
+    run: ({ router }) => {
+      const databaseId = databaseIdHere(router);
+      if (databaseId) goBack(router.options.context.queryClient, databaseId, again);
+    },
+  })),
   {
     id: "thread.new",
     title: "New chat",

@@ -10,6 +10,7 @@ import {
   greenhouseGone,
   kitchenGone,
   seedTrash,
+  seedTrashWithAProperty,
 } from "../../.storybook/trash-data.ts";
 
 const meta = preview.meta({
@@ -215,6 +216,38 @@ export const RestoredWithItsProject = meta.story({
     const tree = within(canvas.getByRole("list", { name: "Projects" }));
     await expect(tree.getByRole("link", { name: "Kitchen" })).toBeVisible();
   },
+});
+
+/** A Property says which Database it was of and how many values it had. */
+export const AProperty = meta.story({
+  beforeEach: seeded(seedTrashWithAProperty),
+  play: async ({ canvas, userEvent }) => {
+    const [first] = rows(await deleted(canvas));
+    await expect(first).toHaveTextContent(
+      /^TakesProperty of Jobs in the garden, with 9 values.+, by youRestore$/,
+    );
+    const dialog = await askAbout(canvas, "Takes", userEvent.click);
+    await expect(
+      dialog.getByText("This also deletes its 9 values. Backups keep it for up to 12 months."),
+    ).toBeVisible();
+  },
+});
+
+/** It is back in its Database, and "Open" leads there. */
+export const APropertyRestored = meta.story({
+  beforeEach: seeded(seedTrashWithAProperty),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click((await deleted(canvas)).getByRole("button", { name: "Restore Takes" }));
+    const back = within(await canvas.findByRole("list", { name: "Restored" }));
+    await expect(await back.findByText(/^“Takes” is back in .*Jobs in the garden/)).toBeVisible();
+    await expect(back.getByRole("link", { name: "Open" })).toBeVisible();
+    await expect(rows(await deleted(canvas))).toHaveLength(1);
+  },
+});
+
+export const APropertyOnAPhone = meta.story({
+  beforeEach: seeded(seedTrashWithAProperty),
+  globals: phone,
 });
 
 export const OnAPhone = meta.story({

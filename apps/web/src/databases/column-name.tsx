@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -27,6 +28,7 @@ import {
   type MenuOfChoices,
   type TreeMenuItem,
 } from "../shell/tree-menu.tsx";
+import { removeProperty } from "./property-changes.ts";
 import { nameOf } from "./property-panel.tsx";
 import { TypeSign } from "./property-types.tsx";
 import type { DragOrder } from "./use-drag-order.tsx";
@@ -117,6 +119,7 @@ export function TitleName({ resize, ...handle }: ViewHandle & { resize: Resize }
 }
 
 export function ColumnName({
+  databaseId,
   property,
   ids,
   order,
@@ -128,6 +131,7 @@ export function ColumnName({
   view,
   change,
 }: ViewHandle & {
+  databaseId: string;
   property: Property;
   /** Of the columns that show, in their order. */
   ids: readonly string[];
@@ -140,6 +144,7 @@ export function ColumnName({
   focusAfter: (find: () => HTMLElement | null | undefined) => void;
   resize: Resize;
 }) {
+  const queryClient = useQueryClient();
   const { id, name, type } = property;
   const button = () => document.querySelector<HTMLElement>(`[data-property-name="${id}"]`);
   const step = (by: 1 | -1) => {
@@ -147,6 +152,16 @@ export function ColumnName({
     if (before === undefined) return;
     focusAfter(button);
     place(id, before);
+  };
+  /** Once it is gone. */
+  const focusBeside = () => {
+    const at = ids.indexOf(id);
+    const beside = ids[at + 1] ?? ids[at - 1];
+    focusAfter(() =>
+      document.querySelector<HTMLElement>(
+        beside ? `[data-property-name="${beside}"]` : "[data-add-property]",
+      ),
+    );
   };
   const sort = view.sorts.find((each) => each.property === id);
   const items: (TreeMenuItem | MenuOfChoices)[] = [
@@ -181,14 +196,16 @@ export function ColumnName({
     {
       label: "Hide in this View",
       run: () => {
-        const at = ids.indexOf(id);
-        const beside = ids[at + 1] ?? ids[at - 1];
-        focusAfter(() =>
-          document.querySelector<HTMLElement>(
-            beside ? `[data-property-name="${beside}"]` : "[data-add-property]",
-          ),
-        );
+        focusBeside();
         change({ shown: view.shown.filter((each) => each !== id) });
+      },
+    },
+    {
+      label: "Delete",
+      separated: true,
+      run: () => {
+        focusBeside();
+        void removeProperty(queryClient, databaseId, property);
       },
     },
   ];

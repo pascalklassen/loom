@@ -5,6 +5,14 @@ import type { QueryClient } from "@tanstack/react-query";
 import { garden, gardenFirst, seedSidebar } from "./sidebar-data.ts";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
+import {
+  databasePage,
+  seedDatabase,
+  setupOf,
+  takes,
+  tenThatTake,
+  jobs,
+} from "../src/databases/database-samples.ts";
 import { samplePage } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
@@ -82,6 +90,30 @@ export const kitchenChat = {
 };
 
 export const everything = [beansGone, greenhouseGone, kitchenGone, coloursGone];
+
+/** A Property deleted from a Database, which is still there. */
+export const takesGone: TrashEntry = {
+  kind: "property",
+  id: takes.id,
+  at: on(15, 11, 20),
+  by: person,
+  pages: [],
+  databaseId: databasePage.id,
+  property: { name: takes.name, type: takes.type },
+  values: 9,
+};
+/** For `seeded`: the same Trash, with the Database that Property is of. */
+export function seedTrashWithAProperty(queryClient: QueryClient) {
+  const undo = seedTrash([takesGone, beansGone])(queryClient);
+  const rows = tenThatTake.map(({ page }) => ({ ...page, projectId: garden.id }));
+  queryClient.setQueryData(pagesQuery.queryKey, [
+    ...gardenPages,
+    { ...databasePage, projectId: garden.id },
+    ...rows,
+  ]);
+  seedDatabase(queryClient, databasePage.id, setupOf([jobs.who]), tenThatTake);
+  return undo;
+}
 
 /** For `seeded`: the Projects with Garden, its Pages, and this in the Trash. */
 export function seedTrash(trash: TrashEntry[]) {

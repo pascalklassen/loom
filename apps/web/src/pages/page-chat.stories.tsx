@@ -1,6 +1,7 @@
 import type { Page, Project, Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { gardenJobs } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { writtenIn } from "../../.storybook/message-box.ts";
 import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
@@ -124,6 +125,24 @@ export const FromTheTopBar = meta.story({
       await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
       await waitFor(() => expect(button).toHaveFocus());
     });
+  },
+});
+
+/** Beside a Database, which stays at the View it shows. */
+export const BesideADatabasesView = meta.story({
+  ...gardenJobs({
+    views: [{ name: "Table" }, { name: "By the bed" }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const second = () => canvas.findByRole("tab", { name: "By the bed", selected: true });
+    await userEvent.click(await canvas.findByRole("tab", { name: "By the bed" }));
+    await second();
+    await userEvent.click(await inTopBar(canvas));
+    const chat = await chatBeside(canvas);
+    await expect(await second()).toBeVisible();
+    await userEvent.click(within(chat).getByRole("button", { name: "Close the chat" }));
+    await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+    await expect(await second()).toBeVisible();
   },
 });
 

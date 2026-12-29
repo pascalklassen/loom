@@ -16,6 +16,8 @@ interface Choice<Id> {
   name: string;
   /** Before its name in the menu. */
   sign?: ReactNode;
+  /** Why it can't be picked now. */
+  withheld?: string | null;
 }
 
 export function Picker<Id extends string | null>({
@@ -23,6 +25,7 @@ export function Picker<Id extends string | null>({
   now,
   words,
   size = "sm",
+  disabled = false,
   choices,
   onPick,
 }: {
@@ -32,6 +35,7 @@ export function Picker<Id extends string | null>({
   /** What the button says, where that isn't the name of the choice. */
   words?: string | undefined;
   size?: "sm" | "default";
+  disabled?: boolean;
   choices: readonly Choice<Id>[];
   onPick: (id: Id) => void;
 }) {
@@ -42,6 +46,7 @@ export function Picker<Id extends string | null>({
         <Button
           variant="outline"
           size={size}
+          disabled={disabled}
           aria-label={`${label}: ${says}`}
           className="min-w-0 shrink"
         >
@@ -50,10 +55,19 @@ export function Picker<Id extends string | null>({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-w-72">
-        {choices.map(({ id, name, sign }) => (
-          <DropdownMenuItem key={id} onSelect={() => id !== now && onPick(id)}>
+        {choices.map(({ id, name, sign, withheld }) => (
+          <DropdownMenuItem
+            key={id}
+            disabled={Boolean(withheld)}
+            onSelect={() => id !== now && onPick(id)}
+          >
             {sign}
             <span className="truncate">{name}</span>
+            {withheld && (
+              <span className="ml-auto truncate pl-3 text-xs text-muted-foreground">
+                {withheld}
+              </span>
+            )}
             {id === now && <Check aria-label="Now" className="ml-auto" />}
           </DropdownMenuItem>
         ))}

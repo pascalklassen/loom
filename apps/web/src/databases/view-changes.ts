@@ -8,6 +8,7 @@ import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
 import { whyFailed } from "../rpc/connection.ts";
 import { aheadOf, atOnce, change, did } from "./database-query.ts";
+import { rememberChanges } from "./ways-back.ts";
 
 /**
  * A View and the way to change what it asks and shows, wherever it is kept: with its
@@ -30,8 +31,10 @@ const withViews = (
 export async function addView(queryClient: QueryClient, databaseId: string): Promise<View | null> {
   const adding = new MutationObserver(queryClient, orpc.database.addView.mutationOptions(atOnce));
   let view: View;
+  const call = adding.mutate({ databaseId });
+  rememberChanges(queryClient, databaseId, call);
   try {
-    ({ view } = await adding.mutate({ databaseId }));
+    ({ view } = await call);
   } catch (error) {
     toast.error("Couldn't add a View", { description: whyFailed(error) });
     return null;

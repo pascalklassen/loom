@@ -5,16 +5,20 @@
 
 import { propertyTypes, type Property, type PropertyType, type View } from "@loom/contract";
 import { hasOptions, nameTrouble, propertiesOf, typeNames, typeTrouble } from "@loom/databases";
+import { Button } from "@loom/ui/components/button";
 import { Panel, type PanelProps } from "@loom/ui/components/panel";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { OpenDatabase } from "./database-query.ts";
 import { NameField, OtherName } from "./name-field.tsx";
 import { PagesSetup } from "./pages-setup.tsx";
-import { addProperty, changeProperty } from "./property-changes.ts";
+import { addProperty, changeProperty, removeProperty } from "./property-changes.ts";
 import { PropertyList } from "./property-list.tsx";
+import { NumberSetup } from "./number-setup.tsx";
 import { PropertyOptions } from "./property-options.tsx";
+import { PropertyTypeSetup } from "./property-type-setup.tsx";
 import { TypeSign } from "./property-types.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
@@ -144,6 +148,7 @@ export function usePropertyPanel({
                 property={property}
                 isNew={step.isNew ?? false}
                 close={close}
+                goes={() => (opened?.fromList ? go({ is: "list" }) : close())}
               />
             ),
           }
@@ -277,7 +282,14 @@ function PropertySetup({
   property,
   isNew,
   close,
-}: InPanel & { property: Property; isNew: boolean; close: () => void }) {
+  goes,
+}: InPanel & {
+  property: Property;
+  isNew: boolean;
+  close: () => void;
+  /** It is deleted, and what shows instead comes. */
+  goes: () => void;
+}) {
   const queryClient = useQueryClient();
   return (
     <>
@@ -289,17 +301,26 @@ function PropertySetup({
         keep={(name) => void changeProperty(queryClient, databaseId, property, { name })}
         close={close}
       />
-      <p className="flex min-h-row items-center gap-2 px-1">
-        <span className="w-14 text-muted-foreground">Type</span>
-        <TypeSign type={property.type} />
-        {typeNames[property.type]}
-      </p>
+      <PropertyTypeSetup databaseId={databaseId} properties={properties} property={property} />
+      {property.type === "number" && <NumberSetup databaseId={databaseId} property={property} />}
       {hasOptions(property.type) && (
         <PropertyOptions databaseId={databaseId} property={property} isNew={isNew} />
       )}
       {property.type === "pages" && (
         <PagesSetup databaseId={databaseId} database={database} property={property} />
       )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-1.5 self-start touch:-ml-2.5"
+        onClick={() => {
+          goes();
+          void removeProperty(queryClient, databaseId, property);
+        }}
+      >
+        <Trash2 />
+        Delete
+      </Button>
     </>
   );
 }

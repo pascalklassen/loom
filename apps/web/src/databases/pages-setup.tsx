@@ -59,7 +59,7 @@ export function PagesSetup({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex min-h-row items-center gap-2 px-1">
-        <span className="w-14 shrink-0 text-muted-foreground">Links to</span>
+        <span className="w-18 shrink-0 text-muted-foreground">Links to</span>
         <Picker
           label="Links to"
           now={linksTo ?? null}

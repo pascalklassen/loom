@@ -1,0 +1,161 @@
+// What the server answers in the stories to what changes a Database's Properties, by
+// the rules it goes by itself, and the way back from it.
+
+import type {
+  DatabaseSnapshot,
+  Property,
+  PropertyFit,
+  PropertyType,
+  TrashEntry,
+} from "@loom/contract";
+import { anotherType, converted, fitOf, typeNames } from "@loom/databases";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { databaseQuery } from "../src/databases/database-query.ts";
+import { storyDay } from "../src/databases/database-samples.ts";
+import { pagesQuery } from "../src/pages/pages-query.ts";
+import { trashQuery } from "../src/trash/trash-query.ts";
+
+const setIn = (
+  client: QueryClient,
+  databaseId: string,
+  next: (known: DatabaseSnapshot) => DatabaseSnapshot,
+) =>
+  client.setQueryData<DatabaseSnapshot>(
+    databaseQuery(databaseId).queryKey,
+    (known) => known && next(known),
+  );
+
+/** Puts a Property into the Trash, as the list of it says it. */
+function intoTheTrash(client: QueryClient, databaseId: string, { id, name, type }: Property) {
+  const { rows } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
+  const entry: TrashEntry = {
+    kind: "property",
+    id,
+    at: Date.now(),
+    by: { kind: "person" },
+    property: { name, type },
+    databaseId,
+    values: rows.filter(({ values }) => id in values).length,
+    pages: [],
+  };
+  client.setQueryData<TrashEntry[]>(trashQuery.queryKey, (trash = []) => [entry, ...trash]);
+}
+
+export function changeType(client: QueryClient, input: unknown) {
+  const { databaseId, propertyId, type, emptying } = input as {
+    databaseId: string;
+    propertyId: string;
+    type: PropertyType;
+    emptying: number;
+  };
+  const { setup, rows } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
+  const property = setup.properties.find(({ id }) => id === propertyId)!;
+  const held = rows.flatMap(({ values }) =>
+    values[propertyId] === undefined ? [] : [values[propertyId]],
+  );
+  const to = anotherType(property, type, held, () => crypto.randomUUID());
+  const { values, misfits, examples } = fitOf(property, to, held, storyDay);
+  if (misfits > emptying) {
+    const asks: PropertyFit = { values, misfits, examples };
+    return { changes: [], asks, kept: null };
+  }
+  const { id: _id, position, name } = property;
+  const old = {
+    ...property,
+    id: crypto.randomUUID(),
+    name: `${name} (${typeNames[property.type]})`,
+    position: position + 0.5,
+  };
+  setIn(client, databaseId, (known) => ({
+    setup: {
+      properties: known.setup.properties.flatMap((each) =>
+        each.id === propertyId
+          ? [
+              { id: propertyId, position, name, deleted: false, ...to },
+              ...(misfits > 0 ? [{ ...old, deleted: true }] : []),
+            ]
+          : each,
+      ),
+      views: known.setup.views.map((view) => ({
+        ...view,
+        shown: view.shown.flatMap((id) => (id === propertyId ? [id, old.id] : id)),
+      })),
+    },
+    rows: known.rows.map(({ page, values: { [propertyId]: was, ...others } }) => {
+      const value = converted(property, to, was ?? null, storyDay) ?? null;
+      return {
+        page,
+        values: {
+          ...others,
+          ...(value === null ? {} : { [propertyId]: value }),
+          ...(misfits > 0 && was !== undefined ? { [old.id]: was } : {}),
+        },
+      };
+    }),
+  }));
+  if (misfits > 0) intoTheTrash(client, databaseId, old);
+  return { changes: [20], asks: null, kept: misfits > 0 ? old.id : null };
+}
+
+/** Which one is gone shows before it is answered. */
+export function removeProperty(client: QueryClient, input: unknown) {
+  const { databaseId, propertyId } = input as { databaseId: string; propertyId: string };
+  const { setup } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
+  intoTheTrash(
+    client,
+    databaseId,
+    setup.properties.find(({ id }) => id === propertyId)!,
+  );
+  return { changes: [21] };
+}
+
+export function restoreProperty(
+  client: QueryClient,
+  { id, databaseId, property }: Extract<TrashEntry, { kind: "property" }>,
+) {
+  setIn(client, databaseId, ({ setup, rows }) => ({
+    rows,
+    setup: {
+      ...setup,
+      properties: setup.properties.map((each) =>
+        each.id === id ? { ...each, deleted: false } : each,
+      ),
+    },
+  }));
+  return { id, name: property.name, databaseId, changes: [22] };
+}
+
+// -- the way back
+
+/** What the window knew before each act, by the changes that made. */
+const before = new WeakMap<QueryClient, Map<number, () => void>>();
+let last = 100;
+
+/** Remembers what is there now, and puts it there again. */
+function asItIs(client: QueryClient): () => void {
+  const kept: [QueryKey, unknown][] = [
+    ...client.getQueriesData({ queryKey: ["database"] }),
+    [pagesQuery.queryKey, client.getQueryData(pagesQuery.queryKey)],
+    [trashQuery.queryKey, client.getQueryData(trashQuery.queryKey)],
+  ];
+  return () => {
+    for (const [key, data] of kept) client.setQueryData(key, data);
+  };
+}
+
+/** Answers a call, and keeps the way back from the changes it says it made. */
+export function answered<Answer>(client: QueryClient, answer: () => Answer): Answer {
+  const back = asItIs(client);
+  const given = answer();
+  const { changes = [] } = (given ?? {}) as { changes?: number[] };
+  const ways = before.get(client) ?? new Map<number, () => void>();
+  before.set(client, ways);
+  for (const change of changes) ways.set(change, back);
+  return given;
+}
+
+export function takeBack(client: QueryClient, input: unknown) {
+  const { changes } = input as { changes: number[] };
+  before.get(client)?.get(changes[0]!)?.();
+  return { changes: [(last += 1)], left: [] };
+}

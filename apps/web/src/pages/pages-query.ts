@@ -3,7 +3,9 @@
 
 import {
   applyListDelta,
+  databaseOf,
   movePage,
+  pageTitle,
   type ListDelta,
   type Page,
   type PagePlace,
@@ -12,6 +14,7 @@ import {
 import { toast } from "@loom/ui/components/sonner";
 import { hashKey, MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
+import { did, rememberChanges } from "../databases/ways-back.ts";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { whyFailed } from "../rpc/connection.ts";
@@ -93,8 +96,28 @@ export async function movePageTo(
   // The tree and "Move to…" offer no such place; the Page may have gone since.
   if (typeof moved === "string") return;
   const moving = new MutationObserver(queryClient, orpc.page.move.mutationOptions());
-  await aheadOf(queryClient, moved, () => moving.mutate({ pageId, to }), "move the Page");
+  const pages = pagesNow(queryClient);
+  const page = pages.find(({ id }) => id === pageId);
+  // For Ctrl+Z it was done where the row was, or else where it is one now.
+  const home = [page, moved.find(({ id }) => id === pageId)].flatMap(
+    (each) => (each && databaseOf(pages, each)) ?? [],
+  )[0];
+  const call = () => {
+    const calling = moving.mutate({ pageId, to });
+    if (home) rememberChanges(queryClient, home.id, calling);
+    return calling;
+  };
+  const answer = await aheadOf(queryClient, moved, call, "move the Page");
+  if (!page || !answer || answer.left.length === 0) return;
+  const names = listed.format(answer.left);
+  did(
+    queryClient,
+    `“${pageTitle(page)}” moved without ${names}`,
+    answer.changes,
+    `There is no such Property where it is now. It has ${answer.left.length === 1 ? "its value" : "these values"} again once it is back.`,
+  );
 }
+const listed = new Intl.ListFormat("en-GB");
 
 /** Shows a Page with this icon, before the server's own word of it. */
 export function showIcon(queryClient: QueryClient, pageId: string, icon: string | null): void {
@@ -110,23 +133,24 @@ const pagesNow = (queryClient: QueryClient): Page[] =>
  * Shows Pages as a call is about to make them. The server's own word follows by the
  * list; if it refuses, what nobody changed since is put back, and the person is told.
  */
-async function aheadOf(
+async function aheadOf<Answer>(
   queryClient: QueryClient,
   changed: readonly Page[],
-  call: () => Promise<unknown>,
+  call: () => Promise<Answer>,
   attempt: string,
-): Promise<void> {
+): Promise<Answer | null> {
   const before = new Map(pagesNow(queryClient).map((page) => [page.id, page]));
   const ahead = new Map(changed.map((page) => [page.id, page]));
   const swap = (swapped: (page: Page) => Page) =>
     queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) => pages?.map(swapped));
   swap((page) => ahead.get(page.id) ?? page);
   try {
-    await call();
+    return await call();
   } catch (error) {
     // The cache keeps its own copies.
     const untouched = (page: Page) => hashKey([page]) === hashKey([ahead.get(page.id)]);
     swap((page) => (untouched(page) ? (before.get(page.id) ?? page) : page));
     toast.error(`Couldn't ${attempt}: ${(error as Error).message}`);
+    return null;
   }
 }

@@ -302,6 +302,25 @@ export const WrittenOnAfterThat = meta.story({
   },
 });
 
+/** Once the box was emptied, the same words are another note, of their own time. */
+export const TheSameWordsAnotherDay = meta.story({
+  beforeEach: words("Milk"),
+  play: async ({ userEvent }) => {
+    const at = await box();
+    write.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await userEvent.click(await at.findByRole("button", { name: "Save" }));
+    await at.findByRole("alert");
+    const field = at.getByRole("textbox", { name: "Note" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "Milk{Control>}{Enter}{/Control}");
+    await expect(await at.findByRole("status")).toHaveTextContent("Saved to today");
+    const [yesterdays, todays] = sentNotes();
+    await expect(todays!.text).toBe("Milk");
+    await expect(todays!.id).not.toBe(yesterdays!.id);
+    await expect(todays!.writtenAt).toBeGreaterThan(yesterdays!.writtenAt);
+  },
+});
+
 /** The Task's Database is gone since the box opened. */
 export const ItsDatabaseIsGone = meta.story({
   beforeEach: [words("Hand over the keys"), () => useQuickNote.setState({ isTask: true })],

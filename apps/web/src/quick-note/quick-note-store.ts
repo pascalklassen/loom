@@ -51,7 +51,8 @@ interface QuickNoteState extends Omit<z.infer<typeof kept>, "words" | "files"> {
   due: Day | null;
   /**
    * The note as it was last sent. Its answer may have been lost, so the same words are
-   * sent again as the same note; other words are another one.
+   * sent again as the same note. Other words are another one, and so is whatever is
+   * written once the box was emptied.
    */
   tried: QuickNote | null;
   saving: boolean;
@@ -91,7 +92,7 @@ export function openQuickNote(): void {
 export function startAnew(): void {
   const { saving, outcome } = useQuickNote.getState();
   useQuickNote.setState({
-    ...(hasSomething(writtenNow()) ? {} : { isTask: false, due: null }),
+    ...(hasSomething(writtenNow()) ? {} : { isTask: false, due: null, tried: null }),
     ...(!saving && outcome?.kind === "saved" ? { outcome: null } : {}),
   });
 }
@@ -148,7 +149,9 @@ useComposerStore.subscribe((now, before) => {
   const changed = (["words", "chips"] as const).some(
     (part) => now[part][quickNoteKey] !== before[part][quickNoteKey],
   );
-  if (changed) keep();
+  if (!changed || isTaking) return;
+  if (!hasSomething(writtenNow())) useQuickNote.setState({ tried: null });
+  keep();
 });
 addEventListener("storage", ({ key }) => {
   if (key === storageName) takeKept();

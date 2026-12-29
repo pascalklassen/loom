@@ -25,6 +25,7 @@ import { removeStaged } from "./backups/restore.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
+import { Databases } from "./databases/databases.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
 import { Doctor } from "./doctor/doctor.ts";
@@ -337,9 +338,11 @@ async function startLoom(
         projects: () => projects.list(),
         workspaces: () => workspaces.list(),
         pages,
+        databases,
         search,
         trash,
         known,
+        today: () => today.day,
         turn: (id) => sessions.turnOf(id),
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
@@ -364,6 +367,7 @@ async function startLoom(
     workspace: (id) => workspaces.get(id),
     now,
   });
+  const databases = new Databases({ db: stores.db, pages });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
@@ -410,6 +414,7 @@ async function startLoom(
     sources,
     layouts,
     pages,
+    databases,
     search,
     trash,
     undo,

@@ -10,7 +10,7 @@ import { useAttachment } from "../attachments/attachment-query.ts";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { ShownLarge } from "../attachments/shown-large.tsx";
 import { notText } from "../find/drawn-text.ts";
-import { missingWords, unsentWords } from "../pages/attachment-words.ts";
+import { missingWords, unsentWords } from "../attachments/attachment-words.ts";
 
 type SentPicture = SentAttachment & { width: number; height: number };
 const isPicture = (sent: SentAttachment): sent is SentPicture =>

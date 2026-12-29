@@ -19,7 +19,7 @@ import { ShownLarge } from "../attachments/shown-large.tsx";
 import { isText, notText } from "../find/drawn-text.ts";
 import { NotSent, SendingLine } from "./attached-file-view.tsx";
 import { AttachmentCorner } from "./attachment-corner.tsx";
-import { missingWords, unsentWords } from "./attachment-words.ts";
+import { missingWords, unsentWords } from "../attachments/attachment-words.ts";
 import { grip, grippedIn } from "./block-editing.ts";
 import { addBelow } from "./blocks.ts";
 import { beforeKeeping } from "./unsent.ts";

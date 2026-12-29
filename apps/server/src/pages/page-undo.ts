@@ -66,9 +66,14 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     });
   const isList = ([key]: (typeof values)[number]) => key.endsWith(":shown");
   for (const [, all] of values.filter((each) => !isList(each))) {
-    const back = valueBack(all);
-    if (back === null) continue;
-    if (back === "left") did.left.push(leftOf(all[0]!.back, about));
+    const undone = valueBack(all);
+    if (undone === null) continue;
+    if (undone === "left") {
+      did.left.push(leftOf(all[0]!.back, about));
+      continue;
+    }
+    const { back, filter } = undone;
+    if (filter) did.edits.push(...filterBack(back, filter, all.at(-1)!.is));
     else if (back.type === "moved") did.move = back;
     else {
       did.edits.push(back);
@@ -251,7 +256,11 @@ interface ValueChange {
   is: string;
   /** What gives the Page the value from before it again. */
   back: Exclude<Edit, { type: "steps" }>;
+  /** Of a View's filter: all of it from before, which `was` holds too. */
+  filter?: Filter;
 }
+
+type Filter = Partial<Pick<View, "match" | "filters">>;
 
 /**
  * Which part of a Page a change was to: "text", or one of the values it has
@@ -270,9 +279,15 @@ export function partOf(edit: PageEdit): string {
     case "value":
       return `value:${edit.property}`;
     case "setup":
-      return keyOf(edit);
+      return isOfFilter(edit) ? `view:${edit.id}:filter` : keyOf(edit);
   }
 }
+
+/** A View's conditions, and whether all or any of them have to be true: neither says anything alone. */
+const isOfFilter = (
+  edit: SetupChange,
+): edit is Extract<SetupChange, { field: "match" | "filters" }> =>
+  edit.field === "match" || edit.field === "filters";
 
 /** What a change did to one of the values a Page has beside its text; null for the text. */
 function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
@@ -353,19 +368,47 @@ const leftOfProperty = {
   single: "limit",
 } as const;
 
+/** The edits that give a View its filter from before, of the parts that are another by now. */
+function filterBack(of: ValueChange["back"], filter: Filter, now: string): Edit[] {
+  const { match, filters } = JSON.parse(now) as Filter;
+  const { id } = of as Extract<SetupChange, { of: "view" }>;
+  const view = { type: "setup", of: "view", id } as const;
+  const edits: Edit[] = [];
+  if (filter.filters && JSON.stringify(filter.filters) !== JSON.stringify(filters)) {
+    edits.push({ ...view, field: "filters", to: filter.filters });
+  }
+  if (filter.match && filter.match !== match) {
+    edits.push({ ...view, field: "match", to: filter.match });
+  }
+  return edits;
+}
+
 function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {
   const values = new Map<string, ValueChange[]>();
+  /** The filter of each View as it was at first: what of it never changed is left out. */
+  const filters = new Map<string, Filter>();
+  for (const { edit } of changes) {
+    if (edit.type !== "setup" || !isOfFilter(edit)) continue;
+    filters.set(edit.id, { [edit.field]: edit.before, ...filters.get(edit.id) });
+  }
   for (const { edit, ours } of changes) {
     const value = valueIn(edit);
     if (!value) continue;
     const key = partOf(edit);
-    values.set(key, [...(values.get(key) ?? []), { ...value, ours }]);
+    let change: ValueChange = { ...value, ours };
+    if (edit.type === "setup" && isOfFilter(edit)) {
+      const filter = filters.get(edit.id)!;
+      const to = { ...filter, [edit.field]: edit.to };
+      filters.set(edit.id, to);
+      change = { ...change, filter, was: JSON.stringify(filter), is: JSON.stringify(to) };
+    }
+    values.set(key, [...(values.get(key) ?? []), change]);
   }
   return values;
 }
 
 /** What puts a value back, "left" when someone gave it another one since, null when there's nothing to do. */
-function valueBack(all: readonly ValueChange[]): ValueChange["back"] | "left" | null {
+function valueBack(all: readonly ValueChange[]): ValueChange | "left" | null {
   /** What the turns did to it in one go: from the first to the last of theirs. */
   let first: ValueChange | null = null;
   let last: ValueChange | null = null;
@@ -379,7 +422,7 @@ function valueBack(all: readonly ValueChange[]): ValueChange["back"] | "left" | 
     now = change;
   }
   if (!first || !last || !now || first.was === last.is || first.was === now.is) return null;
-  return now === last || now.is === last.is ? first.back : "left";
+  return now === last || now.is === last.is ? first : "left";
 }
 
 /**

@@ -204,6 +204,41 @@ test("Undo leaves a View that the person changed since, and names it", async () 
   });
 });
 
+test("Undo takes a View's conditions back with how they are joined, or leaves both", async () => {
+  const { chat, databaseId, view, call, person, undo, idOf } = await yard("Gaff");
+  const due = (test: "today" | "before-today" | "empty") => ({ property: idOf("Due"), test });
+  const filtered = call([
+    {
+      view: "Table",
+      match: "any",
+      filters: [
+        { property: "Due", test: "today" },
+        { property: "Due", test: "before-today" },
+      ],
+    },
+  ]);
+  const { turn } = await turnOf(chat, [...filtered]);
+  const filters = [due("today"), due("before-today"), due("empty")];
+  await vi.waitFor(() => expect(view("Table")!.filters).toHaveLength(2));
+  await person(view("Table")!, { filters });
+  expect((await undo(turn))[0]!.left).toEqual([{ what: "view", view: "Table" }]);
+  // With all of them to be true there would be no row left.
+  await vi.waitFor(() => expect(view("Table")).toMatchObject({ match: "any", filters }));
+
+  // One of the two alone, on top of what the person had: it goes back to that.
+  await did(chat, "read", { page: databaseId });
+  const joined = await turnOf(chat, [...call([{ view: "Table", match: "all" }])]);
+  await person(view("Table")!, { sorts: [{ property: idOf("Due"), down: false }] });
+  expect((await undo(joined.turn))[0]!.left).toEqual([]);
+  await vi.waitFor(() => expect(view("Table")).toMatchObject({ match: "any", filters }));
+
+  await did(chat, "read", { page: databaseId });
+  const again = await turnOf(chat, [...call([{ view: "Table", match: "all" }])]);
+  await person(view("Table")!, { filters: [due("today")] });
+  expect((await undo(again.turn))[0]!.left).toEqual([{ what: "view", view: "Table" }]);
+  expect(view("Table")).toMatchObject({ match: "all", filters: [due("today")] });
+});
+
 test("Undo leaves a Property and a value that a View of the person's asks for, and names them", async () => {
   const { chat, databaseId, window, idOf, optionOf, view, call, person, undo } = await yard("Jib");
   const setUp = (more: object): ["change_database", object] => [

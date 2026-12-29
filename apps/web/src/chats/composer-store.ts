@@ -5,17 +5,20 @@
 
 import { create } from "zustand";
 import type { AgentWay } from "./agent-choice.tsx";
-import { chipKey, type ContextChip } from "./context-chips.ts";
+import { chipKey, type ContextChip, type PlacedMention } from "./context-chips.ts";
 
 /** What a composer sent, put back when sending fails. */
 export interface Sent {
   words: string;
+  mentions?: readonly PlacedMention[];
   chips: ContextChip[];
 }
 
 interface ComposerState {
   /** The words typed into each composer, by its key. */
   words: Record<string, string>;
+  /** The Pages mentioned in them, in their order. Only picking one from the list adds one. */
+  mentions: Record<string, readonly PlacedMention[]>;
   /** The context chips of each composer. */
   chips: Record<string, ContextChip[]>;
   /** How the agent of a chat not started yet will work, as far as the person picked it. */
@@ -27,17 +30,21 @@ interface ComposerState {
   /** Context added by a menu while no chat composer shows: the next one takes it. */
   waiting: ContextChip[];
   /** What Ask Claude put on a composer by itself, until it is sent. */
-  offered: { key: string; chip: ContextChip } | null;
-  setWords(key: string, text: string): void;
+  offered: { key: string; chips: readonly ContextChip[] } | null;
+  /** The composer that is asked to take the focus, until it has. */
+  focusAsked: string | null;
+  /** Without `mentions` the words mention no Page. */
+  setWords(key: string, text: string, mentions?: readonly PlacedMention[]): void;
   clearWords(key: string): void;
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
   /**
    * Puts what the person looks at on a composer, in place of what was put there
-   * the last time, on this composer or another; null only takes that away.
+   * the last time, on this composer or another; nothing only takes that away.
    */
-  offer(key: string, chip: ContextChip | null): void;
+  offer(key: string, chips: readonly ContextChip[]): void;
+  askForFocus(key: string | null): void;
   setWay(key: string, change: Partial<AgentWay>): void;
   setProject(key: string, projectId: string): void;
   /** Clears a composer's words and chips, its Project, and how its agent would work. */
@@ -51,13 +58,22 @@ interface ComposerState {
 
 export const useComposerStore = create<ComposerState>()((set, get) => ({
   words: {},
+  mentions: {},
   chips: {},
   ways: {},
   projects: {},
   agentComposer: null,
   waiting: [],
   offered: null,
-  setWords: (key, text) => set((state) => ({ words: { ...state.words, [key]: text } })),
+  focusAsked: null,
+  setWords: (key, text, mentions = none) =>
+    set((state) => ({
+      words: { ...state.words, [key]: text },
+      // Most composers' words mention nothing: the same list then stays.
+      ...(mentions.length > 0 || state.mentions[key]?.length
+        ? { mentions: { ...state.mentions, [key]: mentions } }
+        : {}),
+    })),
   clearWords: (key) =>
     set((state) => {
       const { [key]: _gone, ...words } = state.words;
@@ -72,14 +88,16 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         [key]: (state.chips[key] ?? []).filter((other) => chipKey(other) !== chipKey(chip)),
       },
     })),
-  offer: (key, chip) => {
+  offer: (key, chips) => {
     const { offered, removeChip } = get();
-    if (offered) removeChip(offered.key, offered.chip);
+    for (const chip of offered?.chips ?? []) removeChip(offered!.key, chip);
     // One the person added is theirs, and stays when the next is offered.
-    const has = chip && get().chips[key]?.some((other) => chipKey(other) === chipKey(chip));
-    set({ offered: chip && !has ? { key, chip } : null });
-    if (chip) get().addChips(key, [chip]);
+    const theirs = new Set(get().chips[key]?.map(chipKey));
+    const own = chips.filter((chip) => !theirs.has(chipKey(chip)));
+    set({ offered: own.length > 0 ? { key, chips: own } : null });
+    get().addChips(key, own);
   },
+  askForFocus: (key) => set({ focusAsked: key }),
   setWay: (key, change) =>
     set((state) => ({ ways: { ...state.ways, [key]: { ...state.ways[key], ...change } } })),
   setProject: (key, projectId) =>
@@ -87,11 +105,13 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   clearComposer: (key) =>
     set((state) => {
       const { [key]: _words, ...words } = state.words;
+      const { [key]: _mentions, ...mentions } = state.mentions;
       const { [key]: _chips, ...chips } = state.chips;
       const { [key]: _way, ...ways } = state.ways;
       const { [key]: _project, ...projects } = state.projects;
       return {
         words,
+        mentions,
         chips,
         ways,
         projects,
@@ -101,6 +121,7 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   restore: (key, sent) =>
     set((state) => ({
       words: { ...state.words, [key]: sent.words },
+      mentions: { ...state.mentions, [key]: sent.mentions ?? none },
       chips: { ...state.chips, [key]: merged(sent.chips, state.chips[key] ?? []) },
     })),
   setAgentComposer: (key) => {
@@ -118,6 +139,8 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     else set((state) => ({ waiting: merged(state.waiting, added) }));
   },
 }));
+
+const none: readonly PlacedMention[] = [];
 
 function merged(chips: readonly ContextChip[], added: readonly ContextChip[]): ContextChip[] {
   const keys = new Set(chips.map(chipKey));

@@ -8,10 +8,6 @@ const textareaVariants = cva(
     variants: {
       variant: {
         default: "rounded-lg px-2.5 py-2 md:text-row",
-        // The message box's field (message-box.tsx): the box is its outline, and
-        // it is in the type of the chat above it.
-        message:
-          "min-h-11 resize-none rounded-2xl border-0 px-4 pt-3 pb-1.5 focus-visible:ring-0 md:text-chat",
         // A Page's title (apps/web/src/pages/page-title.tsx): the title itself, typed
         // where it stands. The caret says where the person is, so it takes no ring.
         title:

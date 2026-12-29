@@ -6,10 +6,17 @@ import { workspaceSession, type Session, type Workspace } from "@loom/contract";
 import type { AnyRouter, NavigateOptions } from "@tanstack/react-router";
 import { chatLink, newChatLink, workspaceLink, type Checkout } from "../shell/links.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { newChatComposerKey, newWorkspaceChatKey } from "./composer-store.ts";
 import { sessionsQuery } from "./sessions-query.ts";
 
 /** Stands for a chat before its first message, where a Session's id names one. */
 export const newChat = "new";
+
+/** Whose message box a chat has: what is typed or put into it is kept by this. */
+export function composerKeyOf({ projectId, workspaceId }: Checkout, chat: string): string {
+  if (chat !== newChat) return chat;
+  return workspaceId ? newWorkspaceChatKey(workspaceId) : newChatComposerKey(projectId);
+}
 
 const last = new Map<string, string>();
 const keyOf = ({ projectId, workspaceId }: Checkout) => workspaceId ?? projectId;

@@ -7,6 +7,8 @@
 
 import type {
   AnsweringClient,
+  SentMention,
+  SentPassage,
   Session,
   ToolEdit,
   ToolPage,
@@ -24,7 +26,15 @@ export interface ChangedFile {
 
 export type TranscriptRow =
   /** The person's message, with the names of the images sent with it. */
-  | { kind: "user"; id: string; text: string; images: string[] }
+  | {
+      kind: "user";
+      id: string;
+      text: string;
+      images: string[];
+      /** The Pages it mentions, and the words of Pages that went along. */
+      mentions?: SentMention[];
+      passages?: SentPassage[];
+    }
   | { kind: "text"; id: string; text: string; thinking: boolean; streaming: boolean }
   | {
       kind: "tool";
@@ -98,6 +108,8 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
         id: `user:${entry.seq}`,
         text: event.text,
         images: event.images ?? [],
+        ...(event.mentions ? { mentions: event.mentions } : {}),
+        ...(event.passages ? { passages: event.passages } : {}),
       });
     case "text-delta": {
       const row = state.rows.get(event.blockId);

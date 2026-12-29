@@ -193,7 +193,7 @@ export const AWorkspacesChatThatEndedAtOnce = meta.story({
     await canvas.findByRole("form", { name: "Start a chat" });
     const message = canvas.getByRole("textbox", { name: "Message" });
     await userEvent.type(message, "Say hello{Enter}");
-    await waitFor(() => expect(message).toHaveValue(""));
+    await waitFor(() => expect(message).toHaveTextContent(/^$/));
     const queryClient = loaded.queryClient as QueryClient;
     await expect(queryClient.getQueryData(sessionsQuery.queryKey)).toContainEqual(
       expect.objectContaining({ id: startedId, state: "idle" }),
@@ -288,7 +288,7 @@ export const StrayTextDropDoesNothing = meta.story({
     const message = within(form).getByRole("textbox", { name: "Message" });
     drop(message, { "text/plain": "src/app.ts" });
     await expect(chipsOn(form)).toEqual([]);
-    await expect(message).toHaveValue("");
+    await expect(message).toHaveTextContent(/^$/);
     await expect(form).not.toHaveAttribute("data-dropping");
   },
 });

@@ -2,7 +2,13 @@
 // and `tableRole`, are the ones prosemirror-tables goes by, which the editor uses
 // to move and select in it.
 
-import { Node, type JSONContent, type NodeConfig } from "@tiptap/core";
+import {
+  type JSONContent,
+  type MarkdownParseHelpers,
+  type MarkdownToken,
+  Node,
+  type NodeConfig,
+} from "@tiptap/core";
 
 const roles: Record<string, string> = {
   table: "table",
@@ -27,13 +33,50 @@ const Table = Node.create({
     // Markdown has a table start with its headings; one without them gets empty ones.
     const headed = rows[0]?.content?.every(({ type }) => type === "tableHeader");
     const written = [
-      headed ? first : first.map(() => ""),
+      headed ? headings(first) : first.map(() => ""),
       first.map(() => "---"),
       ...(headed ? others : lines),
     ];
     return written.map((cells) => `| ${cells.join(" | ")} |`).join("\n");
   },
+  parseMarkdown: (token, helpers) => {
+    const { header, rows } = token as MarkdownTable;
+    const row = (kind: string, cells: MarkdownCell[]) =>
+      helpers.createNode(
+        "tableRow",
+        {},
+        cells.map(({ tokens }) => helpers.createNode(kind, {}, linesIn(tokens, helpers))),
+      );
+    return helpers.createNode("table", {}, [
+      ...(header.some(({ text }) => text !== "") ? [row("tableHeader", header)] : []),
+      ...rows.map((cells) => row("tableCell", cells)),
+    ]);
+  },
 });
+
+/** Headings nobody has written in yet, so that they aren't taken for none. */
+const headings = ([first = "", ...others]: string[]): string[] =>
+  first === "" && others.every((each) => each === "") ? ["&nbsp;", ...others] : [first, ...others];
+
+/** A table as the parser of Markdown has it. */
+interface MarkdownTable extends MarkdownToken {
+  header: MarkdownCell[];
+  rows: MarkdownCell[][];
+}
+interface MarkdownCell {
+  text: string;
+  tokens: MarkdownToken[];
+}
+
+/** The lines of a cell: "<br>" goes to the next one. */
+function linesIn(tokens: MarkdownToken[], { parseChildren }: MarkdownParseHelpers): JSONContent[] {
+  const lines: MarkdownToken[][] = [[]];
+  for (const token of tokens) {
+    if (/^<br *\/?>$/i.test(token.raw ?? "")) lines.push([]);
+    else lines.at(-1)!.push(token);
+  }
+  return parseChildren(lines.map((line) => ({ type: "paragraph", tokens: line })));
+}
 
 /** Each row's texts, a cell that goes over several columns or rows in the first of them. */
 function inColumns(rows: JSONContent[], textOf: (cell: JSONContent[]) => string): string[][] {

@@ -60,6 +60,8 @@ export const session = z.object({
   lastTurn: z
     .object({ verdict: turnVerdict, error: z.string().optional(), at: z.int().nonnegative() })
     .nullable(),
+  /** The Pages the turn under way has written on so far; absent when there are none. */
+  editing: z.array(z.uuid()).optional(),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
   updatedAt: z.int().nonnegative(),

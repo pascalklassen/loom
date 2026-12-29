@@ -1,0 +1,73 @@
+// What the tools of one Session's agent work with, and what those that change
+// Pages share: who makes the change, and that a call is done whole or not at all.
+
+import {
+  pageAddressOf,
+  pageTitle,
+  type Page,
+  type ToolPage,
+  type ToolPageChange,
+} from "@loom/contract";
+import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
+import { PageError } from "../pages/page-error.ts";
+import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
+import type { Search } from "../search/search.ts";
+import type { Trash } from "../trash/trash.ts";
+import { asContent, linkTo } from "./content.ts";
+import type { Known } from "./known-pages.ts";
+import type { Places } from "./place.ts";
+import type { Sight } from "./sight.ts";
+
+export interface SessionTools {
+  sight: Sight;
+  /** Where Pages are, in words, as of now. */
+  places: () => Places;
+  known: Known;
+  pages: Pages;
+  search: Search;
+  trash: Trash;
+  /** The Session's agent, in the turn it is in. */
+  by: () => ChangedBy;
+  /** The agent wrote on these Pages. */
+  wroteOn: (pageIds: readonly string[]) => void;
+}
+
+/** What a call did to one Page, which goes by its new title from then on. */
+export interface Done {
+  page: Page;
+  change: ToolPageChange;
+}
+
+/** Does all of a call or nothing; whatever it throws takes the whole call back. */
+export function inOneGo<T>({ pages, by }: SessionTools, work: (pages: TogetherPages) => T): T {
+  return pages.together(by(), work);
+}
+
+/** Does a call's part about one Page. A refusal says which it was, and that nothing was done. */
+export function part<T>(about: string, work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof ToolRefusal || error instanceof PageError) {
+      throw new ToolRefusal(`Nothing was changed, in no Page. ${about}: ${error.message}`);
+    }
+    throw error;
+  }
+}
+
+/** The answer to a call that changed Pages: each by its title and its address. */
+export function answered(did: string, done: readonly Done[]): ToolAnswer {
+  const lines = done.map(({ page }) => `- ${linkTo(page)}`);
+  return {
+    text: `${did}\n${asContent(lines.join("\n"))}`,
+    pages: done.map(({ page, change }): ToolPage => ({
+      id: page.id,
+      title: pageTitle(page),
+      change,
+    })),
+  };
+}
+
+export const named = ({ id }: Pick<Page, "id">): string => pageAddressOf(id);
+/** A title is one line. */
+export const asTitle = (text: string): string => text.replaceAll(/\s+/g, " ").trim();

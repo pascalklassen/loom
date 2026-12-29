@@ -7,11 +7,13 @@ import type {
   SessionDelta,
   SessionSnapshot,
   ToolPage,
+  ToolPageChange,
   TranscriptEntry,
   TranscriptEvent,
 } from "@loom/contract";
 import { loomToolId } from "@loom/contract";
-import { pageIds } from "../pages/page-samples.ts";
+import { pageFormat } from "@loom/pages";
+import { checklist, heading, line as paragraph, pageIds } from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
 
 const base = {
@@ -370,6 +372,54 @@ const usedLoom = (
 const landing = { id: pageIds.plan, title: "Landing" };
 const quayWall = { id: pageIds.long, title: "The quay wall" };
 
+const boats = { id: pageIds.workspace, title: "Boats this week" };
+const oldQuay = { id: "9a000000-0000-4000-8000-0000000000b1", title: "The quay in 2019" };
+const ropes = { id: "9a000000-0000-4000-8000-0000000000b2", title: "Ropes and fenders" };
+
+const nowSays = (page: { id: string; title: string }, change: ToolPageChange): ToolPage => ({
+  ...page,
+  change,
+});
+/** Claude changed Landing: its title, some words, and an item of a list. */
+const landingChanged = nowSays(landing, {
+  type: "edited",
+  title: { from: "Landing the boats", to: "Landing" },
+  format: pageFormat,
+  passages: [
+    {
+      before: [paragraph("Boats land at the east side, at high water.")],
+      after: [paragraph("Boats land at the west side, two hours before high water.")],
+    },
+    {
+      before: [checklist(["Tell the harbour master", false])],
+      after: [checklist(["Tell the harbour master", true], ["Paint the bollards", false])],
+    },
+  ],
+});
+const boatsMade = nowSays(boats, {
+  type: "created",
+  in: "loom-reimagined › Landing",
+  format: pageFormat,
+  cut: true,
+  text: [
+    heading(2, "Monday"),
+    paragraph("The Anna comes in at nine and stays until the tide turns."),
+    heading(2, "Tuesday"),
+    paragraph("None. The crane is being oiled."),
+  ],
+});
+const quayMoved = nowSays(oldQuay, {
+  type: "moved",
+  from: "loom-reimagined › Landing",
+  to: "loom-reimagined › Landing › Old plans",
+});
+const ropesDeleted = nowSays(ropes, { type: "deleted", along: 2 });
+const renamedWall = {
+  page: `/pages/${quayWall.id}`,
+  title: "The west wall",
+  passages: [{ old: "Beans need something to climb", new: "Ropes need something to hold" }],
+};
+
 const askToRun = (command: string, allowing: string): TranscriptEvent[] => [
   {
     type: "tool-call",
@@ -671,7 +721,7 @@ const frostUrl =
 /** Chats of a Project without a repository: they have its Pages and the web. */
 export const gardenChats = {
   sowing: sampleChat(
-    "c0000000-0000-4000-8000-000000000021",
+    "c0000000-0000-4000-8000-000000000031",
     "What can I sow in March?",
     [
       {
@@ -699,7 +749,7 @@ export const gardenChats = {
     { ...inGarden, createdAt: 2, updatedAt: 2 },
   ),
   website: sampleChat(
-    "c0000000-0000-4000-8000-000000000022",
+    "c0000000-0000-4000-8000-000000000032",
     "When is the last frost?",
     [
       ...asked("When is the last frost here?"),
@@ -713,7 +763,7 @@ export const gardenChats = {
     { ...inGarden, ...needsYou, createdAt: 1, updatedAt: 1 },
   ),
   search: sampleChat(
-    "c0000000-0000-4000-8000-000000000023",
+    "c0000000-0000-4000-8000-000000000033",
     "Who sells old kinds of beans?",
     [
       ...asked("Who sells old kinds of beans?"),
@@ -725,6 +775,88 @@ export const gardenChats = {
       ),
     ],
     { ...inGarden, ...needsYou },
+  ),
+};
+
+/** Chats in which Claude changes Pages. */
+export const chatsChangingPages = {
+  changing: sampleChat(
+    "c0000000-0000-4000-8000-000000000021",
+    "The boats land in the west",
+    [
+      ...asked("The boats land in the west now. Bring the Pages up to that."),
+      ...usedLoom("w-1", "create", { pages: [{ title: boats.title }] }, [boatsMade]),
+      ...usedLoom(
+        "w-2",
+        "move",
+        {
+          moves: [
+            { page: oldQuay.id, in: landing.id },
+            { page: ropes.id, in: landing.id },
+          ],
+        },
+        [quayMoved, nowSays(ropes, { type: "moved", from: "Boats", to: "Boats › Old" })],
+      ),
+      {
+        type: "tool-call",
+        toolCallId: "w-3",
+        name: loomToolId("edit"),
+        input: { edits: [{ page: landing.id, passages: [{ old: "east", new: "west" }] }] },
+      },
+      {
+        type: "tool-result",
+        toolCallId: "w-3",
+        isError: true,
+        output:
+          "Nothing was changed, in no Page. This passage was changed since you read it. Read the Page again, then change it.",
+      },
+      {
+        type: "tool-call",
+        toolCallId: "w-4",
+        name: loomToolId("edit"),
+        input: { edits: [{ page: landing.id, passages: [{ old: "east side", new: "west" }] }] },
+      },
+    ],
+    { ...working, editing: [landing.id] },
+  ),
+  pagesAndFiles: sampleChat("c0000000-0000-4000-8000-000000000022", "The boats land in the west", [
+    ...asked("The boats land in the west now. Bring the Pages and the app up to that."),
+    ...usedLoom("w-5", "edit", { edits: [{ page: landing.id }] }, [landingChanged]),
+    ...usedLoom("w-6", "create", { pages: [{ title: boats.title }] }, [boatsMade]),
+    ...usedLoom("w-7", "move", { moves: [{ page: oldQuay.id, in: landing.id }] }, [quayMoved]),
+    ...usedLoom("w-8", "delete", { pages: [ropes.id] }, [ropesDeleted]),
+    ...retryEdits,
+    said("w1", "Landing says so now, this week's boats have a Page, and the app shows both."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  askedToEdit: sampleChat(
+    "c0000000-0000-4000-8000-000000000023",
+    "Rename the quay wall",
+    [
+      ...asked("Call the quay wall by its new name."),
+      {
+        type: "tool-call",
+        toolCallId: "w-9",
+        name: loomToolId("edit"),
+        input: { edits: [renamedWall] },
+      },
+      {
+        type: "waiting",
+        waitingPoint: {
+          kind: "approval",
+          id: "w-w1",
+          toolCallId: "w-9",
+          toolName: loomToolId("edit"),
+          title: loomToolId("edit"),
+          input: { edits: [renamedWall] },
+          options: [
+            { id: "allow", label: "Allow", intent: "allow_once" },
+            { id: "deny", label: "Deny", intent: "reject_once" },
+          ],
+        },
+      },
+    ],
+    needsYou,
   ),
 };
 
@@ -784,8 +916,7 @@ export const sampleLongChat = sampleChat(
 );
 
 const moreChats = [
-  ...Object.values(chatsInStates),
-  ...Object.values(gardenChats),
+  ...Object.values({ ...chatsInStates, ...gardenChats, ...chatsChangingPages }),
   sampleDoneChat,
   sampleStoppedChat,
   sampleEndlessChat,

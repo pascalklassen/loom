@@ -17,6 +17,7 @@ import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { step } from "../shell/trail.ts";
 import { InTheTrash } from "../trash/in-the-trash.tsx";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
+import { ClaudeIsEditing } from "./claude-is-editing.tsx";
 import { OldVersion } from "./old-version.tsx";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
@@ -61,6 +62,9 @@ function WithHistory({ page, history }: { page: Page } & PageSearch) {
         history !== undefined && (wide || !version) && <PageHistory page={page} chosen={version} />
       }
     >
+      <TopBarEnd>
+        <ClaudeIsEditing pageId={page.id} />
+      </TopBarEnd>
       <TopBarEnd corner>
         <PageMenu page={page} historyShows={history !== undefined} />
       </TopBarEnd>

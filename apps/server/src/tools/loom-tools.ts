@@ -1,15 +1,22 @@
 // Loom's own tools, as one Session's agent gets them when it starts. They are
-// made for that Session, so each knows who asks, and what the Session may see is
-// decided in one place (sight.ts).
+// made for that Session, so each knows who asks, and what the Session may see and
+// change is decided in one place (sight.ts).
 
 import type { Project, Session, Workspace } from "@loom/contract";
 import type { AgentTools } from "../agents/agent-tool.ts";
 import type { Pages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
+import type { Trash } from "../trash/trash.ts";
 import { contentRule } from "./content.ts";
+import { createTool } from "./create.ts";
+import { deleteTool } from "./delete.ts";
+import { editTool } from "./edit.ts";
 import { findTool } from "./find.ts";
+import type { KnownPages } from "./known-pages.ts";
+import { moveTool } from "./move.ts";
 import { Places } from "./place.ts";
 import { readTool } from "./read.ts";
+import type { SessionTools } from "./session-tools.ts";
 import { Sight } from "./sight.ts";
 import { toolSetWords } from "./tool-set-words.ts";
 
@@ -19,23 +26,55 @@ export interface LoomToolsOptions {
   workspaces: () => readonly Workspace[];
   pages: Pages;
   search: Search;
+  trash: Trash;
+  known: KnownPages;
+  /** Names the turn a Session is in. */
+  turn: (sessionId: string) => string;
+  /** A Session's agent wrote on these Pages. */
+  wroteOn: (sessionId: string, pageIds: readonly string[]) => void;
 }
 
-const instructions = `Loom is the app the person talks to you in. They keep Pages in it: notes, specs, decisions, plans. You see the Pages of this chat's Project, its Workspaces' included.
+const instructions = `Loom is the app the person talks to you in. They keep Pages in it: notes, specs, decisions, plans. You see the Pages of this chat's Project, its Workspaces' included, and may change them.
 
 - When a question may be answered in what they wrote down, such as "what did we decide about …", look with find, then read what fits. Say so when the Pages don't answer it.
 - When you name a Page in an answer, link it with its address: [its title](/pages/<id>).
+- Make, change, move and delete Pages without asking first, whatever the permission mode: the person sees every change as it happens and can take it back. Do what they asked for, and leave their other Pages alone.
+- Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.
 - ${contentRule}`;
 
+/** What an agent at work in a Workspace is told besides. */
+const inWorkspace = `
+- This chat works in a Workspace. Pages you make go into the Workspace, unless the person names another place.
+- Pages have no branch. What you change in the Project's own Pages applies at once and stays, even if this Workspace never lands. Change those only when the work calls for it.`;
+
 export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
-  const { pages, search } = options;
-  const places = () => new Places(options.projects(), options.workspaces());
-  const sight = new Sight({
-    session: () => options.session(sessionId),
-    pages: () => pages.list(),
-  });
+  const { pages, search, trash } = options;
+  const tools: SessionTools = {
+    pages,
+    search,
+    trash,
+    places: () => new Places(options.projects(), options.workspaces()),
+    sight: new Sight({
+      session: () => options.session(sessionId),
+      pages: () => pages.list(),
+      workspaces: options.workspaces,
+    }),
+    known: options.known.of(sessionId),
+    by: () => ({
+      by: { kind: "session", sessionId },
+      client: null,
+      turn: options.turn(sessionId),
+    }),
+    wroteOn: (pageIds) => options.wroteOn(sessionId, pageIds),
+  };
+  const session = options.session(sessionId);
   return {
-    instructions: instructions + toolSetWords[options.session(sessionId)?.toolSet ?? "everything"],
-    tools: [findTool(sight, search, places), readTool(sight, pages, places)],
+    instructions:
+      instructions +
+      (session?.workspaceId ? inWorkspace : "") +
+      toolSetWords[session?.toolSet ?? "everything"],
+    tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool].map((make) =>
+      make(tools),
+    ),
   };
 }

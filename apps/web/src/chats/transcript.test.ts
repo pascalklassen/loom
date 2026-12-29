@@ -1,4 +1,12 @@
-import type { Session, TranscriptEntry, TranscriptEvent } from "@loom/contract";
+import {
+  loomToolId,
+  type LoomToolName,
+  type Session,
+  type ToolPage,
+  type ToolPageChange,
+  type TranscriptEntry,
+  type TranscriptEvent,
+} from "@loom/contract";
 import { expect, test } from "vitest";
 import { applyEntry, foldTranscript } from "./transcript.ts";
 
@@ -154,6 +162,62 @@ test("a turn's edits are rows while it runs, and one summary by file once it end
   const kinds = state.order.map((id) => state.rows.get(id)!.kind);
   expect(kinds).toEqual(["user", "changes", "changes", "turn-end"]);
   expect(state.rows.get(state.order[2]!)).toMatchObject({ files: [{ path: "c.ts" }] });
+});
+
+/** A call that changed Pages, or wasn't allowed to. */
+function changedPages(id: string, tool: LoomToolName, pages: ToolPage[] | null): TranscriptEntry[] {
+  const name = loomToolId(tool);
+  return [
+    entry({ type: "tool-call", toolCallId: id, name, input: {} }),
+    entry({
+      type: "tool-result",
+      toolCallId: id,
+      isError: pages === null,
+      output: "",
+      ...(pages ? { pages } : {}),
+    }),
+  ];
+}
+const renamed = (from: string, to: string): ToolPageChange => ({
+  type: "edited",
+  title: { from, to },
+  passages: [],
+  format: 1,
+});
+
+test("the Pages a turn changed join its summary, each once, and what it only read doesn't", () => {
+  const [quay, crane] = [
+    "00000000-0000-4000-8000-00000000000a",
+    "00000000-0000-4000-8000-00000000000b",
+  ];
+  const state = foldTranscript(session, [
+    entry({ type: "turn-started" }),
+    ...changedPages("r1", "read", [{ id: quay, title: "Quay" }]),
+    ...changedPages("p1", "edit", [
+      { id: quay, title: "The quay", change: renamed("Quay", "The quay") },
+      { id: crane, title: "Cranes", change: renamed("Crane", "Cranes") },
+    ]),
+    ...edit("e1", "a.ts", { at: 7 }),
+    ...changedPages("p2", "edit", null),
+    ...changedPages("p3", "move", [
+      { id: quay, title: "The quay", change: { type: "moved", from: "Boats", to: "Boats › Old" } },
+    ]),
+    entry({ type: "turn-ended", verdict: "success" }),
+  ]);
+  expect(state.order.slice(0, 2)).toEqual(["r1", "p2"]);
+  expect(state.rows.get(state.order[2]!)).toEqual({
+    kind: "changes",
+    id: state.order[2],
+    pages: [
+      {
+        id: quay,
+        title: "The quay",
+        changes: [renamed("Quay", "The quay"), { type: "moved", from: "Boats", to: "Boats › Old" }],
+      },
+      { id: crane, title: "Cranes", changes: [renamed("Crane", "Cranes")] },
+    ],
+    files: [{ path: "a.ts", edits: [expect.objectContaining({ path: "a.ts" })] }],
+  });
 });
 
 test("an edit that failed or never finished stays a row of its own", () => {

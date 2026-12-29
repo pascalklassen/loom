@@ -1,7 +1,7 @@
 import type { Property } from "@loom/contract";
 import { optionsOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fn, waitFor, within, type userEvent as user } from "storybook/test";
+import { expect, fireEvent, fn, waitFor, within, type userEvent as user } from "storybook/test";
 import {
   body,
   gardenJobs,
@@ -69,14 +69,28 @@ const lines = (panel: Canvas) =>
 
 /** Choices and Tags are plain; of a Status what is in progress and what is done stand out. */
 export const EachTypeInATable = meta.story({
-  ...gardenTasks(),
+  // Without the widest rows, so that all five are in sight.
+  ...gardenTasks({ rows: tenTasks.slice(2) }),
   play: async ({ canvas }) => {
     await table(canvas);
-    await expect(await value(canvas, "Size of Mend the fence")).toHaveTextContent("A weekend");
+    await expect(await value(canvas, "Size of Lay the new path")).toHaveTextContent("A weekend");
+    await expect(await value(canvas, "Needs of Lay the new path")).toHaveTextContent("Two people");
+    await expect(await value(canvas, "State of Sow broad beans")).toHaveTextContent("Not started");
+    await expect(await value(canvas, "Plans of Lay the new path")).toHaveTextContent(
+      "Letter to the neighbours",
+    );
+    await expect(canvas.getByRole("link", { name: "seeds.example" })).toBeVisible();
+  },
+});
+
+/** Tags stand in their Property's order, whichever was picked first. */
+export const EachTypeOnARowsPage = meta.story({
+  ...gardenTasks({ at: fence!.page }),
+  play: async ({ canvas }) => {
+    await expect(await value(canvas, "State of Mend the fence")).toHaveTextContent("Under way");
     await expect(await value(canvas, "Needs of Mend the fence")).toHaveAccessibleName(
       "Needs of Mend the fence: Dry weather, Two people, Van",
     );
-    await expect(await value(canvas, "State of Sow broad beans")).toHaveTextContent("Not started");
     await expect(await value(canvas, "Plans of Mend the fence")).toHaveAccessibleName(
       "Plans of Mend the fence: What the garden may cost, Plan of the beds",
     );
@@ -84,14 +98,6 @@ export const EachTypeInATable = meta.story({
       "href",
       "https://www.timber.example/boards/oak",
     );
-  },
-});
-
-export const EachTypeOnARowsPage = meta.story({
-  ...gardenTasks({ at: fence!.page }),
-  play: async ({ canvas }) => {
-    await expect(await value(canvas, "State of Mend the fence")).toHaveTextContent("Under way");
-    await expect(canvas.getByRole("link", { name: "timber.example/boards/oak" })).toBeVisible();
   },
 });
 
@@ -166,6 +172,9 @@ export const FillingInTags = meta.story({
     await userEvent.keyboard("Twine{Enter}");
     await waitFor(() => expect(valueOf(loaded, potatoes!, picked.needs)).toHaveLength(3));
     await expect(lines(panel)).toContain("Twine (picked)");
+    // Held to empty the field, Backspace takes none of them.
+    await fireEvent.keyDown(panel.getByRole("combobox"), { key: "Backspace", repeat: true });
+    await expect(valueOf(loaded, potatoes!, picked.needs)).toHaveLength(3);
     await userEvent.keyboard("{Backspace}");
     await waitFor(() =>
       expect(valueOf(loaded, potatoes!, picked.needs)).toEqual(
@@ -205,7 +214,7 @@ export const NoSuchStatus = meta.story({
   play: async ({ canvas, userEvent }) => {
     const panel = await filling(canvas, userEvent, "State of Mend the fence");
     await userEvent.keyboard("Later");
-    await expect(lines(panel)).toEqual(["There is no such status."]);
+    await expect(lines(panel)).toEqual(["There is no such status.", "Edit statuses"]);
   },
 });
 
@@ -222,6 +231,27 @@ export const FillingInPages = meta.story({
     await expect(lines(panel).at(-1)).toBe("New Page");
     await userEvent.keyboard("letter");
     await expect(lines(panel)).toEqual(["Letter to the neighboursloom-docs", "New Page “letter”"]);
+  },
+});
+
+/** By keyboard, Shift+Tab goes up to those linked now, and Tab goes on from the field. */
+export const LinkedPagesByKeyboard = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await filling(canvas, userEvent, "Plans of Mend the fence");
+    const field = panel.getByRole("combobox");
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect(panel.getByRole("button", { name: "Take out Plan of the beds" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(valueOf(loaded, fence!, picked.plans)).toEqual([plans.budget.id]));
+    await expect(field).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect(
+      panel.getByRole("button", { name: "Take out What the garden may cost" }),
+    ).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect(panel.getByRole("link", { name: "What the garden may cost" })).toHaveFocus();
   },
 });
 
@@ -352,6 +382,12 @@ export const PutInOrder = meta.story({
       ]),
     );
     await expect(panel.getByRole("textbox", { name: "Name of Not started" })).toHaveFocus();
+    // The last one stays, and the caret where it is put next.
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    const fresh = panel.getByRole("textbox", { name: "New status under Done" });
+    await userEvent.type(fresh, "Called off{Enter}");
+    await expect(await panel.findByRole("textbox", { name: "Name of Called off" })).toBeVisible();
+    await expect(fresh).toHaveFocus();
     await userEvent.click(panel.getByRole("button", { name: "More for Given up" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Move to In progress" }));
     const doing = within(panel.getByRole("list", { name: "In progress" }));
@@ -362,32 +398,56 @@ export const PutInOrder = meta.story({
   },
 });
 
-/** A status dragged to another part counts as that from then on. The line shows where it goes. */
+/** Drags "Waiting for parts" over "Under way", which is in another part, and holds it there. */
+async function dragOver(canvas: Canvas, userEvent: UserEvent) {
+  const panel = await settingUp(canvas, userEvent, "State");
+  const itemOf = (name: string) => panel.getByRole("textbox", { name }).closest("li")!;
+  const grip = itemOf("Name of Waiting for parts").querySelector("[draggable=true]")!;
+  const onto = itemOf("Name of Under way");
+  const { left, top } = onto.getBoundingClientRect();
+  const dataTransfer = new DataTransfer();
+  const say = (type: string, at: Element) =>
+    at.dispatchEvent(
+      new DragEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer,
+        clientX: left + 20,
+        clientY: top + 4,
+      }),
+    );
+  say("dragstart", grip);
+  await waitFor(() => expect(itemOf("Name of Waiting for parts")).toHaveClass("opacity-50"));
+  say("dragover", onto);
+  await waitFor(() => expect(onto.querySelector(".bg-strong")).toBeInTheDocument());
+  return {
+    drop: () => {
+      say("drop", onto);
+      say("dragend", grip);
+    },
+  };
+}
+
+const atRest = gardenTasks();
+/** A line shows where a dragged one would go. */
+export const DraggedOverAnotherPart = meta.story({
+  ...atRest,
+  parameters: {
+    ...atRest.parameters,
+    // What is dragged is faded for as long as it is held.
+    a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await dragOver(canvas, userEvent);
+  },
+});
+
+/** Dropped in another part, a status counts as that from then on. */
 export const DraggedToAnotherPart = meta.story({
   ...gardenTasks(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const panel = await settingUp(canvas, userEvent, "State");
-    const itemOf = (name: string) => panel.getByRole("textbox", { name }).closest("li")!;
-    const grip = itemOf("Name of Waiting for parts").querySelector("[draggable=true]")!;
-    const onto = itemOf("Name of Under way");
-    const { left, top } = onto.getBoundingClientRect();
-    const dataTransfer = new DataTransfer();
-    const say = (type: string, at: Element) =>
-      at.dispatchEvent(
-        new DragEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          dataTransfer,
-          clientX: left + 20,
-          clientY: top + 4,
-        }),
-      );
-    say("dragstart", grip);
-    await waitFor(() => expect(itemOf("Name of Waiting for parts")).toHaveClass("opacity-50"));
-    say("dragover", onto);
-    await waitFor(() => expect(onto.querySelector(".bg-strong")).toBeInTheDocument());
-    say("drop", onto);
-    say("dragend", grip);
+    const { drop } = await dragOver(canvas, userEvent);
+    drop();
     await waitFor(() =>
       expect(optionNames(loaded, picked.state)).toEqual([
         "Not started",
@@ -609,5 +669,22 @@ export const StatusesOnAPhone = meta.story({
     await userEvent.click(await canvas.findByRole("button", { name: "State" }));
     const panel = within(await body().findByRole("dialog", { name: "Property" }));
     await expect(panel.getByRole("button", { name: "More for Under way" })).toBeVisible();
+  },
+});
+
+/** What became of the Tasks is said at the top, so that the sheet stays free. */
+export const StatusDeletedOnAPhone = meta.story({
+  ...gardenTasks({ at: fence!.page }),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "State" }));
+    const sheet = await body().findByRole("dialog", { name: "Property" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "More for Given up" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
+    const said = await body().findByText("Given up is deleted. Its Task moved to Done.");
+    await waitFor(() => expect(said).toBeVisible());
+    await waitFor(() =>
+      expect(said.getBoundingClientRect().bottom).toBeLessThan(sheet.getBoundingClientRect().top),
+    );
   },
 });

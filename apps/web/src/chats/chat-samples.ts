@@ -1052,6 +1052,14 @@ const setupAsked = {
     { property: "Size", choices: [{ choice: "Small", name: "An hour" }, { name: "A week" }] },
   ],
 };
+/** With a limit too, for the card that asks. */
+const limitAsked = {
+  ...setupAsked,
+  change: [
+    ...setupAsked.change,
+    { property: "After", linksTo: `/pages/${jobsPage.id}`, single: true },
+  ],
+};
 const setUp = nowSays(jobsPage, {
   type: "setup",
   did: [
@@ -1086,7 +1094,7 @@ export const chatsChangingRows = {
         type: "tool-call",
         toolCallId: "d-9",
         name: loomToolId("change_database"),
-        input: setupAsked,
+        input: limitAsked,
       },
       {
         type: "waiting",
@@ -1096,7 +1104,7 @@ export const chatsChangingRows = {
           toolCallId: "d-9",
           toolName: loomToolId("change_database"),
           title: loomToolId("change_database"),
-          input: setupAsked,
+          input: limitAsked,
           options: [
             { id: "allow", label: "Allow", intent: "allow_once" },
             { id: "deny", label: "Deny", intent: "reject_once" },

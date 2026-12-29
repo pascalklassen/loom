@@ -100,7 +100,22 @@ function Options({
         picked: [value].flat().includes(option.id),
         run: () => pick(option.id),
       }));
+    const setup: PickLine = {
+      id: "setup",
+      apart: true,
+      show: (
+        <>
+          <Settings2 aria-hidden />
+          {property.type === "status" ? "Edit statuses" : "Edit values"}
+        </>
+      ),
+      run: toSetup,
+    };
     if (words !== "") {
+      if (property.type === "status" && options.length === 0) {
+        const none = "There is no such status.";
+        return [{ id: "nothing", disabled: true, show: none, run: () => {} }, setup];
+      }
       if (property.type === "status" || optionNamed(property, words)) return options;
       const make: PickLine = {
         id: "make",
@@ -126,24 +141,12 @@ function Options({
         close();
       },
     };
-    const setup: PickLine = {
-      id: "setup",
-      apart: true,
-      show: (
-        <>
-          <Settings2 aria-hidden />
-          {property.type === "status" ? "Edit statuses" : "Edit values"}
-        </>
-      ),
-      run: toSetup,
-    };
     return [...options, ...(property.type === "choice" && value !== null ? [none] : []), setup];
   };
   return (
     <PickList
       label={label}
       placeholder={placeholders[property.type] ?? "Find one, or make a new one"}
-      nothing="There is no such status."
       linesFor={linesFor}
       takeLast={isTags ? () => keepTags(tags.slice(0, -1)) : undefined}
     />

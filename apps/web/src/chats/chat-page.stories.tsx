@@ -1056,10 +1056,12 @@ export const AskedToSetUpADatabase = meta.story({
     const card = await canvas.findByRole("region", { name: "Approval" });
     await expect(card).toHaveTextContent(/^Set up this Database\?Jobs in the garden/);
     for (const line of [
-      "Add State (Status: Under way)",
+      "Add State (Status), so every row is a Task; In progress: Under way",
       "Add Shop (Web address)",
       "Size: rename Small to An hour",
       "Size: add A week",
+      "After: link to Pages only from Jobs in the garden",
+      "After: link to one Page at most",
     ]) {
       await expect(within(card).getByText(line)).toBeVisible();
     }

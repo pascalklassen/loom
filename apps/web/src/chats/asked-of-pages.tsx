@@ -117,14 +117,29 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
         <>
           <Named page={asked.database} />
           {asked.add?.map((property, at) => (
-            <p key={`add ${at}`}>{`Add ${newInWords(property)}`}</p>
+            <p key={`add ${at}`}>
+              {`Add ${newInWords(property)}`}
+              {property.linksTo !== undefined && <OnlyFrom database={property.linksTo} />}
+            </p>
           ))}
           {asked.change?.flatMap(({ property, choices = [], ...to }, at) =>
             [
               ...(to.name === undefined ? [] : [`Rename ${property} to ${to.name}`]),
-              ...(to.linksTo === undefined && to.single === undefined
+              ...(to.linksTo === undefined
                 ? []
-                : [`Change what ${property} links to`]),
+                : [
+                    to.linksTo === null ? (
+                      `${property}: link to any Page`
+                    ) : (
+                      <>
+                        {property}: link to Pages
+                        <OnlyFrom database={to.linksTo} />
+                      </>
+                    ),
+                  ]),
+              ...(to.single === undefined
+                ? []
+                : [`${property}: link to ${to.single ? "one Page at most" : "several Pages"}`]),
               ...choices.map((choice) => `${property}: ${choiceInWords(choice)}`),
             ].map((line, index) => <p key={`change ${at} ${index}`}>{line}</p>),
           )}
@@ -139,10 +154,21 @@ type GivenChoice = NonNullable<
   NonNullable<LoomToolInput<"change_database">["change"]>[number]["choices"]
 >[number];
 
-/** "Wood (Choice: Oak, Ash)" */
-function newInWords({ name, type, choices = [], statuses = {} }: Given): string {
-  const all = [...choices, ...statusParts.flatMap((part) => statuses[part] ?? [])];
-  return `${name} (${[typeNames[type], ...(all.length > 0 ? [all.join(", ")] : [])].join(": ")})`;
+/** "Wood (Choice: Oak, Ash)"; of a Status what each counts as, and what it makes of the rows. */
+function newInWords({ name, type, choices = [], statuses = {}, single }: Given): string {
+  if (type === "status") {
+    const parts = statusParts.flatMap((part) =>
+      statuses[part]?.length ? [`${partNames[part]}: ${statuses[part].join(", ")}`] : [],
+    );
+    return [`${name} (Status), so every row is a Task`, ...parts].join("; ");
+  }
+  const about = `${typeNames[type]}${choices.length > 0 ? `: ${choices.join(", ")}` : ""}`;
+  return `${name} (${about}${single ? ", one at most" : ""})`;
+}
+
+/** " only from People" */
+function OnlyFrom({ database }: { database: string }) {
+  return ` only from ${usePageTitle(pageIdFrom(database), "a Page that isn't there")}`;
 }
 
 /** "rename Oak to Old oak, put it under Done" */

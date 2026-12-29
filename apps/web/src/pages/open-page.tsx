@@ -4,13 +4,12 @@
 // about it. A Database has its rows in the text's place, and a row its Properties under
 // the title; then come the Workspaces started from it.
 
-import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
-import type { PageSync, StoppedBecause, Unsent } from "@loom/pages";
+import { directlyIn, type Page, type PageSnapshot } from "@loom/contract";
+import type { PageSync, StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { useBackups } from "../backups/backups-query.ts";
 import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
 import { SideChat } from "../chats/side-chat.tsx";
 import { DatabaseRows } from "../databases/database-rows.tsx";
@@ -21,7 +20,6 @@ import { useShownPassage } from "../palette/passage-to-show.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
 import type { PageSearch } from "../search.ts";
-import { Gone } from "../shell/nothing-here.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { step } from "../shell/trail.ts";
@@ -29,6 +27,7 @@ import { InTheTrash } from "../trash/in-the-trash.tsx";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { StartWorkspaceButton } from "../workspaces/start-from-page.tsx";
 import { ClaudeIsEditing } from "./claude-is-editing.tsx";
+import { GonePage } from "./gone-page.tsx";
 import { OldVersion } from "./old-version.tsx";
 import { AskClaude, usePageChat } from "./page-chat.ts";
 import { PageEnd } from "./page-end.tsx";
@@ -64,32 +63,6 @@ export function OpenPage({ pageId, history, view, chat }: { pageId: string } & P
     return <GonePage pageId={pageId} />;
   }
   return <WithWhatIsBeside page={page} history={history} view={view} chat={chat} />;
-}
-
-/** A Page that isn't in Loom any more. What was typed in it and not sent still knows its name. */
-function GonePage({ pageId }: { pageId: string }) {
-  const kept = useUnsent(({ undelivered }) =>
-    Object.values(undelivered).find((each) => each.pageId === pageId),
-  );
-  const restoredAt = useBackups()?.restoredAt ?? null;
-  if (!kept) return <Gone note={noLongerHere} />;
-  return (
-    <Gone title={pageTitle({ title: kept.called })} note={whyGone(kept.unsent, restoredAt)}>
-      <UnsentWords pageId={pageId} />
-    </Gone>
-  );
-}
-
-const noLongerHere = "This Page is no longer in Loom.";
-
-/** Why it isn't here, by when Loom last went back to a backup: before it was written on, or since. */
-function whyGone(unsent: Unsent, restoredAt: number | null): string {
-  if (unsent.restoredAt === restoredAt || restoredAt === null) {
-    return "This Page was deleted for good.";
-  }
-  // An older build didn't say.
-  if (unsent.restoredAt === undefined) return noLongerHere;
-  return "Loom has gone back to a backup since, and no longer has this Page.";
 }
 
 /** The Page, and beside it its history or a chat, once one is open, or an old Version over it. */

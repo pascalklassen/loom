@@ -66,8 +66,8 @@ export class Sight {
   /**
    * Every Page the Session may change: its Project's, its Workspaces' included, or
    * without one those of all; and each Page the person mentions with what is in it at
-   * this moment, whichever Project that is in. It sees no others so far; one it may only read, as its Source will be,
-   * belongs in `pages` alone.
+   * this moment, whichever Project that is in. It sees no others so far; one it may only
+   * read, as its Source will be, belongs in `pages` alone.
    */
   changeable(): Page[] {
     const session = this.#has.session();

@@ -118,6 +118,10 @@ export const DueDateOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole("list", { name: "Table" });
     await expect(await openChoices(canvas, userEvent)).toEqual(["Due (now)", "Started", "None"]);
-    await waitFor(() => expect(body().getAllByRole("menu").at(-1)).toBeVisible());
+    // All of it is in sight, the tick at its end too.
+    await waitFor(() => {
+      const { left, right } = body().getAllByRole("menu").at(-1)!.getBoundingClientRect();
+      return expect([left >= 0, right <= innerWidth]).toEqual([true, true]);
+    });
   },
 });

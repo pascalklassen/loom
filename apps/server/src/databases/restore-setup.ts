@@ -4,6 +4,7 @@
 // there too. What was deleted for good stays gone, and is named.
 
 import {
+  isTemplate,
   type DatabaseSetup,
   type Day,
   type LeftAlone,
@@ -32,6 +33,7 @@ import type { TogetherPages } from "../pages/pages.ts";
 import { giveKind } from "./change-type.ts";
 import { changeSettings, changeViewOf, removePropertyOf, removeViewOf } from "./databases.ts";
 import {
+  isTemplateOf,
   givesIn,
   linkTrouble,
   noSuchProperty,
@@ -120,7 +122,26 @@ export function restoreSetup(
         pages.setUp(databaseId, { type: "setup", of: "property", id, field: "name", to }),
     },
   );
-  return { asks, left: [...left, ...restoreViews(db, pages, databaseId, then.views)] };
+  left.push(...restoreViews(db, pages, databaseId, then.views));
+  left.push(...restoreEveryTemplate(db, pages, databaseId, then));
+  return { asks, left };
+}
+
+/** Which Template every new row starts from, or none, as long as that is one of the Database's. */
+function restoreEveryTemplate(
+  db: Reader,
+  pages: TogetherPages,
+  databaseId: string,
+  then: DatabaseSetup,
+): LeftAlone[] {
+  const everyTemplate = then.everyTemplate ?? null;
+  if (everyTemplate === (pages.setup(databaseId).everyTemplate ?? null)) return [];
+  if (everyTemplate !== null && !isTemplateOf(db, everyTemplate, databaseId)) {
+    return [{ what: "every-template" }];
+  }
+  const setting = { type: "setup", of: "database", id: databaseId } as const;
+  pages.setUp(databaseId, { ...setting, field: "everyTemplate", to: everyTemplate });
+  return [];
 }
 
 /** Has a Property there again that is in the Trash, or was taken back. */
@@ -269,10 +290,11 @@ function bringSettings(
 export function restoreValues(
   db: Reader,
   pages: TogetherPages,
-  { id: pageId, parentId }: Page,
+  page: Page,
   { content: { values: held = {} }, properties: then = [] }: OpenedVersion,
   today: Day,
 ): LeftAlone[] {
+  const { id: pageId, parentId } = page;
   const home = parentId === null ? null : setupOf(db, parentId);
   const left = new Set(Object.keys(held));
   const names: LeftAlone[] = [];
@@ -289,8 +311,8 @@ export function restoreValues(
     if (!was) continue;
     left.delete(was.id);
     const value = held[was.id] ?? null;
-    // A Task always has a status.
-    if (value === null && property.type === "status") continue;
+    // A Task always has a status, but a Template may be without one.
+    if (value === null && property.type === "status" && !isTemplate(page)) continue;
     const back =
       value === null ? { value, whole: true } : backIn(db, pageId, was, property, value, today);
     if (!back.whole) leave(property.name);

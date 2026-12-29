@@ -21,6 +21,7 @@ import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { useWritingAtFoot } from "../shell/use-wide-screen.ts";
 import { AddList } from "./add-list.tsx";
 import { AskToWrite } from "./ask-claude.tsx";
+import { askedFor } from "./arrived-tint.ts";
 import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
 import { addBelow } from "./blocks.ts";
@@ -40,6 +41,8 @@ import { databasesAround } from "./view-choices.ts";
 export interface PageTextHandle {
   /** Puts the caret at the start of the text, before the next key. */
   enter: () => void;
+  /** Says that the person has the server write in the text, or that it won't after all. */
+  askedFor: (asked: boolean) => void;
 }
 
 export function PageText({
@@ -49,6 +52,7 @@ export function PageText({
   readOnly,
   onLeave,
   offers,
+  startFrom,
   ref,
 }: {
   /** The Page as the copy starts. Another one needs another `PageText`. */
@@ -60,6 +64,8 @@ export function PageText({
   onLeave: () => void;
   /** What else the Page could become, under its first line for as long as nothing is written. */
   offers?: ReactNode;
+  /** The Templates it could start from, over those. */
+  startFrom?: ReactNode;
   ref: Ref<PageTextHandle>;
 }) {
   const queryClient = useQueryClient();
@@ -100,7 +106,14 @@ export function PageText({
       handleClick: (view, _pos, event) => goOnBelow(view, event.clientY),
     },
   });
-  useImperativeHandle(ref, () => ({ enter: () => enterText(editor) }), [editor]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      enter: () => enterText(editor),
+      askedFor: (asked) => askedFor(editor.view, asked),
+    }),
+    [editor],
+  );
   useEffect(() => {
     // Told, as a callout and code are drawn without their buttons then.
     if (editor.isEditable === readOnly) editor.setEditable(!readOnly);
@@ -143,8 +156,9 @@ export function PageText({
       {!readOnly && (
         <>
           {nothingWritten && (
-            // Under the first line, until the first letter.
-            <div className="absolute top-9 -ml-2.5 flex flex-wrap touch:-ml-4">
+            // Under the first line and as wide, until the first letter.
+            <div className="absolute inset-x-0 top-9 -ml-2.5 flex flex-wrap gap-y-1.5 sm:inset-x-14 touch:-ml-4">
+              {startFrom}
               <AskToWrite />
               {offers}
             </div>

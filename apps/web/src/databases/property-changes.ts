@@ -87,6 +87,7 @@ export async function addProperty(
     const added: DatabaseSnapshot = {
       ...known,
       setup: {
+        ...known.setup,
         properties: [...properties, property],
         views: views.map((each) =>
           each.id === view?.id ? { ...each, shown: [...each.shown, property.id] } : each,

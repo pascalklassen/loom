@@ -1,6 +1,14 @@
 // An export in words.
 
-import { counted, pagesUnder, pageTitle, type ExportOf, type ExportStatus } from "@loom/contract";
+import {
+  counted,
+  isTemplate,
+  pagesOfExport,
+  pagesUnder,
+  pageTitle,
+  type ExportOf,
+  type ExportStatus,
+} from "@loom/contract";
 import { sizeInWords } from "@loom/pages";
 import type { Known } from "../shell/trail.ts";
 
@@ -13,10 +21,12 @@ export function whatItIs(of: ExportOf, { pages, projects }: Known, called = "it"
 }
 
 /** How many Pages would be in it now. */
-export function pagesIn(of: ExportOf, { pages }: Known): number {
-  if (of.kind === "everything") return pages.length;
-  if (of.kind === "project") return pages.filter(({ projectId }) => projectId === of.id).length;
-  return 1 + pagesUnder(pages, of.id).length;
+export const pagesIn = (of: ExportOf, { pages }: Known): number => pagesOfExport(of, pages).length;
+
+/** Whether there are Templates in a Page that stay out of its export. */
+export function leavesTemplates(of: ExportOf & { kind: "page" }, { pages }: Known): boolean {
+  const goes = new Set(pagesOfExport(of, pages).map(({ id }) => id));
+  return pagesUnder(pages, of.id).some((page) => isTemplate(page) && !goes.has(page.id));
 }
 
 /** "12 of 340 Pages, 480 MB" */

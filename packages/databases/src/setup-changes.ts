@@ -49,8 +49,13 @@ export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[
       return was ? viewChanges(was, now) : there("view", now.id, null, now);
     }),
     ...from.views.flatMap((was) => (hasViews.has(was.id) ? [] : there("view", was.id, was, null))),
+    ...everyTemplateChanges(from.everyTemplate ?? null, to.everyTemplate ?? null),
   ];
 }
+
+/** The Database's own id isn't in its setup. */
+const everyTemplateChanges = (before: string | null, to: string | null): SetupEdit[] =>
+  before === to ? [] : [setting({ of: "database", id: "", field: "everyTemplate", to, before })];
 
 const there = (of: "property" | "view", id: string, before: unknown, to: unknown): SetupEdit[] => [
   setting({ of, id, field: "there", to, before }),
@@ -104,8 +109,12 @@ const viewChanges = (was: View, now: View): SetupEdit[] =>
 
 /** A setup after one change; null while the Page is no Database. */
 export function withSetupEdit(setup: DatabaseSetup | null, edit: SetupEdit): DatabaseSetup | null {
-  if (edit.of === "database") return edit.to;
+  if (edit.of === "database" && edit.field === "there") return edit.to;
   if (!setup) return null;
+  if (edit.of === "database") {
+    const { everyTemplate: _was, ...rest } = setup;
+    return edit.to === null ? rest : { ...rest, everyTemplate: edit.to };
+  }
   if (edit.of === "view") return { ...setup, views: changed(setup.views, edit) };
   if (edit.of === "property") return { ...setup, properties: changed(setup.properties, edit) };
   const properties = setup.properties.map((property) => {

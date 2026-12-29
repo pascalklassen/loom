@@ -2,7 +2,13 @@
 // was changed since the Session read it isn't written over: the call is refused,
 // and the agent reads again.
 
-import { pagesAtOnce, type LoomToolInput, type Page, type ToolPageChange } from "@loom/contract";
+import {
+  isTemplate,
+  pagesAtOnce,
+  type LoomToolInput,
+  type Page,
+  type ToolPageChange,
+} from "@loom/contract";
 import { sameValue } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
 import type { ViewWords } from "@loom/pages/markdown";
@@ -114,7 +120,8 @@ function edit(
     if (!setup) throw new ToolRefusal("Only a row, a Page directly in a Database, has values.");
     const held = databases.values(page.id);
     const changed: Edited["values"] = [];
-    for (const { property, value } of valuesGiven(setup, values, { today: today(), sight, held })) {
+    const reading = { today: today(), sight, held, ofTemplate: isTemplate(page) };
+    for (const { property, value } of valuesGiven(setup, values, reading)) {
       const { id } = property;
       const was = held[id] ?? null;
       if (!knownValues.has(id)) {

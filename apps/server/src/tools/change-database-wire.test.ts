@@ -487,6 +487,26 @@ test("Undo of the Database alone leaves what Claude wrote in its rows, which hav
   await shown("Skiff", { Wood: "Oak", Shop: "https://example.com/" });
 });
 
+test("Undo of the Database alone gives its rows back what another type had left out", async () => {
+  const { chat, database, rows, holds, call } = await yard("Keel", [
+    { title: "Skiff", values: { Wood: "Oak", Shop: "example.com" } },
+    { title: "Punt", values: { Shop: "example.com/punt" } },
+  ]);
+  const [skiff, punt] = rows as [Page, Page];
+  const { turn } = await turnOf(
+    chat,
+    ["read", { page: skiff.id }],
+    ["edit", { edits: [{ page: skiff.id, title: "Long skiff" }] }],
+    [...call({ change: [{ property: "Shop", type: "number", emptying: 2 }] })],
+  );
+  await vi.waitFor(() => expect(holds(skiff)).not.toHaveProperty("Shop"));
+
+  await undo(chat, turn, false, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Shop: "https://example.com/" }));
+  expect(holds(punt)).toMatchObject({ Shop: "https://example.com/punt" });
+  expect(rowsIn(await pages(), database).map(({ title }) => title)).toEqual(["Long skiff", "Punt"]);
+});
+
 test("Undo leaves a new value that the person picked since, and names it", async () => {
   const { chat, rows, values, holds, person, property, call } = await yard("Oar", [
     { title: "Skiff" },

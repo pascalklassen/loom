@@ -44,6 +44,10 @@ export function setupInWords(
 ): string {
   switch (edit.of) {
     case "database":
+      if (edit.field === "everyTemplate") {
+        if (edit.to === null) return "Every new row starts empty again";
+        return `Every new row starts from the Template “${titleOf(edit.to)}”`;
+      }
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
     case "view":
       switch (edit.field) {

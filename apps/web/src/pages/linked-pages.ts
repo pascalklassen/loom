@@ -6,6 +6,7 @@ import {
   insideOf,
   linkedFile,
   matchName,
+  pagesInReachOf,
   searchWords,
   workspaceStateFacts,
   type FileTree,
@@ -94,18 +95,30 @@ function matching<Thing>(
     });
 }
 
-/** Pages by their name, the newest first. Those without one can't be told apart, so they aren't there. */
+/**
+ * Pages by their name, the newest first. Those without one can't be told apart, so they
+ * aren't there; nor are Templates, but for what is in the one that is written in.
+ */
 export const pagesToLink = (
   pages: readonly Page[],
   words: string,
   {
     projectId,
     except,
+    template,
     most = mostPages,
-  }: { projectId: string | null | undefined; except?: string; most?: number },
+  }: {
+    projectId: string | null | undefined;
+    except?: string;
+    /** The one that is written in, if it is one. */
+    template?: string | undefined;
+    most?: number;
+  },
 ): Page[] =>
   matching(
-    pages.filter(({ id, title }) => id !== except && title.trim() !== ""),
+    pagesInReachOf({ template }, pages).filter(
+      ({ id, title }) => id !== except && title.trim() !== "",
+    ),
     words,
     projectId,
     (page) => ({
@@ -221,9 +234,11 @@ function choicesFor(
   const { pages = [], workspaces = [] } = linkable;
   const here = pages.find(({ id }) => id === pageId);
   return [
-    ...pagesToLink(pages, words, { projectId: here?.projectId, except: pageId }).map(
-      (page) => ({ kind: "page", id: page.id, page }) as const,
-    ),
+    ...pagesToLink(pages, words, {
+      projectId: here?.projectId,
+      except: pageId,
+      template: here?.template,
+    }).map((page) => ({ kind: "page", id: page.id, page }) as const),
     ...othersToLink(linkable, files, words, here?.projectId),
     {
       kind: "new",

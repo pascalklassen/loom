@@ -197,8 +197,14 @@ export class SamplePageServers {
   readonly #servers = new Map<string, SamplePageServer>();
   readonly #queryClient: QueryClient;
 
+  /** Those of a story, by its cache. */
+  static readonly #all = new WeakMap<QueryClient, SamplePageServers>();
+  static readonly in = (queryClient: QueryClient): SamplePageServers =>
+    this.#all.get(queryClient) ?? new SamplePageServers(queryClient);
+
   constructor(queryClient: QueryClient) {
     this.#queryClient = queryClient;
+    SamplePageServers.#all.set(queryClient, this);
   }
 
   put(pageId: string, server: SamplePageServer): SamplePageServer {
@@ -221,6 +227,8 @@ export class SamplePageServers {
     return pages?.find(({ id }) => id === pageId)?.title ?? "";
   }
 }
+
+export const textAt = (server: SamplePageServer): PageDoc => server.doc.toJSON() as PageDoc;
 
 /** A server with one Page's text. */
 export class SamplePageServer implements PageServer {

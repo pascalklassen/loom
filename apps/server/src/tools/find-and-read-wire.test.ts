@@ -643,9 +643,12 @@ describe("a Session sees nothing of another Project", () => {
     },
     create: {
       pages: () =>
-        [...elsewhere(), "Vault", "Cellar door", `/workspaces/${hidden.workspace}`].map((into) => ({
-          pages: [{ title: "Mine alone" }, { title: "Mine alone", in: into }],
-        })),
+        [...elsewhere(), "Vault", "Cellar door", `/workspaces/${hidden.workspace}`]
+          .map((into): Record<string, unknown> => ({ in: into }))
+          .concat(elsewhere().map((from) => ({ from })))
+          .map((asked) => ({
+            pages: [{ title: "Mine alone" }, { title: "Mine alone", ...asked }],
+          })),
     },
     edit: {
       edits: () =>
@@ -694,6 +697,8 @@ describe("a Session sees nothing of another Project", () => {
           change: [{ property: "Links", linksTo }],
         })),
       views: () => elsewhere().map((database) => ({ database, views: [{ name: "Mine" }] })),
+      newRowsFrom: () =>
+        elsewhere().map((address) => ({ database: list.id, newRowsFrom: address })),
     },
   };
   /** Every way to say something hidden, but for those that lead to its own Page. */

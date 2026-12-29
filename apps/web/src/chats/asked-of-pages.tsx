@@ -76,19 +76,23 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
   switch (tool) {
     case "create":
       return (
-        read("create")?.pages.map(({ title, icon, text, in: where, database, values }) => (
-          <>
-            <p className="font-medium text-strong">
-              {icon} {pageTitle({ title })}
-              {where !== undefined && <Where word="in" place={where} />}
-            </p>
-            {database && (
-              <p>{["A Database", ...database.properties.map(({ name }) => name)].join(", ")}</p>
-            )}
-            <Values values={values} />
-            {text && <Markdown text={text} components={{ img: Placed }} />}
-          </>
-        )) ?? null
+        read("create")?.pages.map(
+          ({ title, icon, text, in: where, database, values, from, template }) => (
+            <>
+              <p className="font-medium text-strong">
+                {icon} {pageTitle({ title })}
+                {where !== undefined && <Where word="in" place={where} />}
+              </p>
+              {template && <p>A Template</p>}
+              {from !== undefined && <FromTemplate from={from} />}
+              {database && (
+                <p>{["A Database", ...database.properties.map(({ name }) => name)].join(", ")}</p>
+              )}
+              <Values values={values} />
+              {text && <Markdown text={text} components={{ img: Placed }} />}
+            </>
+          ),
+        ) ?? null
       );
     case "edit":
       return (
@@ -160,6 +164,7 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
           {asked.views?.flatMap((view, at) =>
             viewInWords(view).map((line, index) => <p key={`view ${at} ${index}`}>{line}</p>),
           )}
+          {asked.newRowsFrom !== undefined && <FromTemplate every from={asked.newRowsFrom} />}
         </>,
       ];
     }
@@ -219,6 +224,13 @@ const lookInWords = ({ look, decimals }: Pick<Given, "look" | "decimals"> | Plai
       ]),
 ];
 type PlainLook = { look?: NumberLook | null | undefined; decimals?: number | null | undefined };
+
+/** "From the Template “Bug”", "Every new row: from no Template" */
+function FromTemplate({ every = false, from }: { every?: boolean; from: string | null }) {
+  const title = usePageTitle(pageIdFrom(from ?? ""), "a Page that isn't there");
+  const words = from === null ? "no Template" : `the Template “${title}”`;
+  return <p>{every ? `Every new row: from ${words}` : `From ${words}`}</p>;
+}
 
 /** " only from People" */
 function OnlyFrom({ database }: { database: string }) {

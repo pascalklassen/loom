@@ -35,6 +35,8 @@ export function gardenJobs({
   linked = false,
   others = [],
   views,
+  templates = [],
+  every,
 }: {
   rows?: SampleRow[];
   properties?: readonly Property[];
@@ -49,6 +51,10 @@ export function gardenJobs({
   others?: readonly Page[];
   /** Its Views, when it has more than the one table that shows everything. */
   views?: readonly SampleView[];
+  /** Its Templates. */
+  templates?: readonly SampleRow[];
+  /** The one that every new row starts from. */
+  every?: SampleRow;
 } = {}) {
   return {
     ...appAt(`/pages/${at.id}`),
@@ -60,12 +66,18 @@ export function gardenJobs({
       queryClient.setQueryData(pagesQuery.queryKey, [
         { ...readingList, linksTo: linked ? [databasePage.id] : [] },
         ...others,
-        ...[databasePage, ...rows.map(({ page }) => page)].map((page) => ({
+        ...[databasePage, ...[...templates, ...rows].map(({ page }) => page)].map((page) => ({
           ...page,
           workspaceId,
         })),
       ]);
-      if (known) seedDatabase(queryClient, databasePage.id, setupOf(properties, views), rows);
+      if (known) {
+        const setup = {
+          ...setupOf(properties, views),
+          ...(every ? { everyTemplate: every.page.id } : {}),
+        };
+        seedDatabase(queryClient, databasePage.id, setup, [...templates, ...rows]);
+      }
       return undo;
     },
   };

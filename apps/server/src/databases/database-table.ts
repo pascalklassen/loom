@@ -94,11 +94,18 @@ const viewFrom = ({ id, position, name, setup }: ViewRow): View => ({
   name,
 });
 
+/** What a Database has beside its Properties and Views, as JSON: a further setting needs no column. */
+type OwnSetup = Omit<DatabaseSetup, "properties" | "views">;
+
 // -- reading
 
 /** How a Database is set up, with its Properties in the Trash; null for any other Page. */
 export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
-  if (!db.get("SELECT 1 FROM databases WHERE page_id = ?", databaseId)) return null;
+  const own = db.get<{ setup: string }>(
+    "SELECT setup FROM databases WHERE page_id = ?",
+    databaseId,
+  );
+  if (!own) return null;
   const properties = db
     .all<PropertyRow>(
       `SELECT ${propertyColumns} FROM properties
@@ -118,7 +125,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
       sorts: view.sorts.filter(({ property }) => there.has(property)),
       by: view.by !== null && there.has(view.by) ? view.by : null,
     }));
-  return { properties, views };
+  return { ...(JSON.parse(own.setup) as OwnSetup), properties, views };
 }
 
 /** These Properties as those of a Database, for the Formulas that name them. */
@@ -178,7 +185,7 @@ export const areRowsTogether = (db: Reader, one: string, other: string): boolean
     other,
   ) !== undefined;
 
-/** What all rows of a Database hold, but for those that hold nothing; those in the Trash too. */
+/** What all rows of a Database hold, and its Templates, but for those that hold nothing; those in the Trash too. */
 export function valuesOfRows(db: Reader, databaseId: string): ValuesOfRow[] {
   return db
     .all<{ page: string; held: string }>(
@@ -221,7 +228,8 @@ export function propertiesInTrash(
   }>(
     `SELECT id, name, type, database_id AS databaseId,
        (SELECT count(*) FROM property_values JOIN pages ON pages.id = page_id
-        WHERE property_id = properties.id AND pages.parent_id = database_id) AS held
+        WHERE property_id = properties.id AND pages.parent_id = database_id
+          AND ${isRow}) AS held
      FROM properties WHERE ${propertyInTrash}`,
   );
   return new Map(rows.map(({ id, held: values, ...row }) => [id, { ...row, values }]));
@@ -248,22 +256,37 @@ export function pagesWithValue(db: Reader, propertyId: string, optionId = ""): s
     .map(({ page_id }) => page_id);
 }
 
-/** What each row of a Database holds for one of its Properties, but for those in the Trash. */
+/** Of the Pages directly in a Database, whether one is a row of it and no Template. */
+const isRow = "pages.template IS NOT pages.id";
+
+/** Whether this is one of a Database's Templates, and not in the Trash. */
+export const isTemplateOf = (db: Reader, pageId: string, databaseId: string): boolean =>
+  db.get(
+    `SELECT 1 FROM pages WHERE id = ? AND parent_id = ? AND NOT ${isRow} AND NOT ${pageInTrash}`,
+    pageId,
+    databaseId,
+  ) !== undefined;
+
+/**
+ * What each row of a Database holds for one of its Properties, but for those in the Trash.
+ * Its Templates too, which are no rows to whoever counts them.
+ */
 export function rowsHolding(
   db: Reader,
   databaseId: string,
   propertyId: string,
-): { page: string; value: StoredValue | null }[] {
+): { page: string; isTemplate: boolean; value: StoredValue | null }[] {
   return db
-    .all<{ page: string; value: string | null }>(
-      `SELECT pages.id AS page, value FROM pages
+    .all<{ page: string; is_row: number; value: string | null }>(
+      `SELECT pages.id AS page, ${isRow} AS is_row, value FROM pages
        LEFT JOIN property_values ON page_id = pages.id AND property_id = ?
        WHERE pages.parent_id = ? AND NOT ${pageInTrash} ORDER BY pages.position`,
       propertyId,
       databaseId,
     )
-    .map(({ page, value }) => ({
+    .map(({ page, is_row: is, value }) => ({
       page,
+      isTemplate: is === 0,
       value: value === null ? null : (JSON.parse(value) as StoredValue),
     }));
 }
@@ -341,12 +364,21 @@ export function changeSetup(
   deletion: Deletion,
 ): SetupEdit {
   const setup = setupOf(tx, pageId);
+  if (change.of === "database" && change.field === "everyTemplate") {
+    if (!setup) throw notADatabase();
+    const { properties: _p, views: _v, everyTemplate = null, ...own } = setup;
+    writeOwnSetup(tx, pageId, { ...own, everyTemplate: change.to ?? undefined });
+    return { ...change, before: everyTemplate };
+  }
   if (change.of === "database") {
     if (change.to === null) {
       if (!setup) throw notADatabase();
       // One in the Trash would go for good.
       if (setup.properties.length > 0) {
         throw new PageError("conflict", "This Database has Properties by now, so it stays one.");
+      }
+      if (tx.get("SELECT 1 FROM pages WHERE parent_id = ? AND template = id", pageId)) {
+        throw new PageError("conflict", "This Database has Templates by now, so it stays one.");
       }
       tx.run("DELETE FROM databases WHERE page_id = ?", pageId);
     } else {
@@ -473,12 +505,15 @@ function refuseLook({ type }: Property): void {
 /**
  * A Formula's line as it is kept, which has to work with the Properties there are, whoever
  * gives it. Throws what is wrong with it, or with a line for a Property of another type.
+ * One that comes with its whole Database may be a copy of one that stopped working: it stays
+ * as broken as it was, which shows in that it names things by their ids.
  */
 function lineToKeep(
   tx: Reader,
   databaseId: string,
   setup: Pick<DatabaseSetup, "properties">,
   { id, type, formula }: Pick<Property, "id" | "type" | "formula">,
+  { mayBeBroken = false } = {},
 ): Pick<Property, "formula"> {
   if (type !== "formula") {
     if (formula === undefined) return {};
@@ -489,6 +524,7 @@ function lineToKeep(
   const opened = formulas.open(formula ?? "", place);
   // Read again as it was written, which is where it can be too long.
   const { problem } = opened.problem ? opened : formulas.read(opened.line, place);
+  if (problem && mayBeBroken && opened.line !== formula) return { formula };
   if (problem) throw new PageError("conflict", problem.message);
   return { formula: opened.formula!.stored };
 }
@@ -521,7 +557,10 @@ function refuseLimit(
       to,
     );
   if (to && !home) throw new PageError("not-found", "There's no such Database to link to.");
-  const lists = rowsHolding(tx, databaseId, property.id).map(({ value }) => listIn(value));
+  // A link of a Template that doesn't fit is left out where a row starts from it.
+  const lists = rowsHolding(tx, databaseId, property.id)
+    .filter(({ isTemplate }) => !isTemplate)
+    .map(({ value }) => listIn(value));
   const title = home ? pageTitle(home) : "";
   const trouble = limitTrouble(limit, lists, { title, homeOf: homeIn(tx) });
   if (trouble !== null) throw new PageError("conflict", trouble);
@@ -652,12 +691,18 @@ function changeOption(
 
 /** Makes a Page a Database that is set up like this. */
 export function putSetup(tx: WriteTransaction, pageId: string, setup: DatabaseSetup): void {
+  const { properties, views, ...own } = setup;
   tx.run("INSERT INTO databases (page_id, setup) VALUES (?, '{}')", pageId);
-  for (const property of setup.properties) {
-    putProperty(tx, pageId, { ...property, ...lineToKeep(tx, pageId, setup, property) });
+  writeOwnSetup(tx, pageId, own);
+  for (const property of properties) {
+    const line = lineToKeep(tx, pageId, setup, property, { mayBeBroken: true });
+    putProperty(tx, pageId, { ...property, ...line });
   }
-  for (const view of setup.views) putView(tx, pageId, view);
+  for (const view of views) putView(tx, pageId, view);
 }
+
+const writeOwnSetup = (tx: WriteTransaction, databaseId: string, own: OwnSetup): void =>
+  void tx.run("UPDATE databases SET setup = ? WHERE page_id = ?", JSON.stringify(own), databaseId);
 
 /** Keeps a View as it is now, a new one too. */
 function putView(tx: WriteTransaction, databaseId: string, view: View): void {

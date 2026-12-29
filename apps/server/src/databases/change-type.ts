@@ -52,10 +52,10 @@ export function giveKind(
   const { properties, views } = pages.setup(databaseId);
   const property = properties.find((each) => each.id === id && !each.deleted);
   if (!property) throw noSuchProperty();
-  const values = rowsHolding(db, databaseId, id).flatMap(({ value }) =>
-    value === null ? [] : [value],
+  const values = rowsHolding(db, databaseId, id).flatMap(({ value, isTemplate }) =>
+    value === null || isTemplate ? [] : [value],
   );
-  // Also what rows in the Trash and those moved elsewhere held, which may come back.
+  // Also what Templates hold, and rows in the Trash and those moved elsewhere, which may come back.
   const all = valuesKeptFor(db, id);
   const kind = to([...values, ...all], property);
   const { misfits, examples } = fitOf(property, kind, values, today);

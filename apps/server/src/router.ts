@@ -326,6 +326,12 @@ export function createRouter({
           personOf(context),
         ),
       ),
+      saveAsTemplate: base.page.saveAsTemplate.handler(({ input, context }) =>
+        pages.saveAsTemplate(input.pageId, personOf(context)),
+      ),
+      startFrom: base.page.startFrom.handler(({ input, context }) =>
+        pages.startFrom(input.pageId, input.template, personOf(context)),
+      ),
       subscribe: base.page.subscribe.handler(({ input, lastEventId, signal }) =>
         pages.follow(input.pageId, lastEventId, signal),
       ),
@@ -363,6 +369,9 @@ export function createRouter({
       ),
       make: base.database.make.handler(({ input, context }) =>
         databases.make(input.pageId, personOf(context)),
+      ),
+      setEveryTemplate: base.database.setEveryTemplate.handler(({ input, context }) =>
+        databases.setEveryTemplate(input, personOf(context)),
       ),
       addProperty: base.database.addProperty.handler(({ input, context }) =>
         databases.addProperty(input, personOf(context)),

@@ -1,0 +1,88 @@
+// A copy of a Page with everything inside it, for Templates. What is copied gets ids of
+// its own, and whatever names one of those, a link, a View in a text, a value or a
+// filter, names the copy; what names anything else stays.
+
+import { randomUUID } from "node:crypto";
+import { isTemplate, type DatabaseSetup, type Page, type RowValues } from "@loom/contract";
+import type { PageDoc } from "@loom/pages";
+import type { NewPage } from "./pages.ts";
+
+/** One Page as it is kept, to be copied. */
+export interface ToCopy {
+  page: Page;
+  doc: PageDoc;
+  values: RowValues;
+  /** A Database's. */
+  setup: DatabaseSetup | null;
+}
+
+/** What one Page of a copy is made of; `copied` is what the Page held that it is a copy of. */
+export interface CopiedPage extends Pick<ToCopy, "doc" | "setup"> {
+  id: string;
+  page: Page;
+  copied: RowValues;
+}
+
+/**
+ * The same Pages with ids of their own, but that the first one gets `id`. `all` has each
+ * Page before those inside it.
+ */
+export function withIdsOfTheirOwn(all: readonly ToCopy[], id: string = randomUUID()): CopiedPage[] {
+  const clean = all.map(({ setup, ...each }) => ({ ...each, setup: setup && withoutTrash(setup) }));
+  const ids = new Map<string, string>([[all[0]!.page.id, id]]);
+  const give = (each: { id: string }) => {
+    if (!ids.has(each.id)) ids.set(each.id, randomUUID());
+  };
+  for (const { page, setup } of clean) {
+    give(page);
+    for (const property of setup?.properties ?? []) {
+      give(property);
+      property.options?.forEach(give);
+    }
+    setup?.views.forEach(give);
+  }
+  return clean.map(({ page, doc, values, setup }) => ({
+    id: ids.get(page.id)!,
+    page: { ...page, parentId: page.parentId && (ids.get(page.parentId) ?? page.parentId) },
+    doc: renamed(doc, ids),
+    copied: renamed(values, ids),
+    setup: renamed(setup, ids),
+  }));
+}
+
+/** How one inside the first is made, where that is now. */
+export const insideCopy = (
+  { id, page, doc, copied, setup }: CopiedPage,
+  { projectId, workspaceId }: Pick<Page, "projectId" | "workspaceId">,
+): Omit<NewPage, "doc"> & { doc: PageDoc } => ({
+  id,
+  projectId,
+  workspaceId,
+  parentId: page.parentId,
+  position: page.position,
+  title: page.title,
+  icon: page.icon,
+  template: isTemplate(page),
+  doc,
+  copied,
+  setup: setup ?? undefined,
+});
+
+/** An id is written the same way wherever it stands, and nothing else looks like one. */
+const anyId = /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g;
+const renamed = <Thing>(thing: Thing, ids: ReadonlyMap<string, string>): Thing =>
+  JSON.parse(JSON.stringify(thing).replaceAll(anyId, (id) => ids.get(id) ?? id)) as Thing;
+
+/** A setup without the Properties in the Trash, which stay with the Database they are of. */
+function withoutTrash(setup: DatabaseSetup): DatabaseSetup {
+  const properties = setup.properties.filter(({ deleted }) => !deleted);
+  const there = new Set(properties.map(({ id }) => id));
+  const views = setup.views.map((view) => ({
+    ...view,
+    by: view.by !== null && there.has(view.by) ? view.by : null,
+    shown: view.shown.filter((id) => there.has(id)),
+    filters: view.filters.filter(({ property }) => there.has(property)),
+    sorts: view.sorts.filter(({ property }) => there.has(property)),
+  }));
+  return { ...setup, properties, views };
+}

@@ -17,6 +17,9 @@ import { Step } from "@tiptap/pm/transform";
 import {
   deletedName,
   directlyIn,
+  everyTemplateOf,
+  insideOf,
+  isTemplate,
   movePage,
   pagesAbove,
   pagesFromTheTop,
@@ -54,6 +57,7 @@ import {
   pageSchema,
   pagesLinkedIn,
   readPage,
+  stepsBetween,
   type PageDoc,
   type PageMigration,
 } from "@loom/pages";
@@ -105,6 +109,7 @@ import {
   type Deletion,
 } from "../trash/trash-table.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
+import { insideCopy, withIdsOfTheirOwn, type ToCopy } from "./copy-page.ts";
 import { linkNameIn } from "./link-names.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept, type ValueChanged } from "./page-history.ts";
@@ -141,6 +146,8 @@ interface PageRow {
   trashed_with: string | null;
   /** 1 for a Database. */
   database: number;
+  /** The id of the nearest Template it is or is in. */
+  template: string | null;
 }
 
 /** The same with what is kept elsewhere. */
@@ -154,7 +161,7 @@ type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
   WHERE from_page = pages.id) AS links_to`;
 const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
-  trashed_with, ${linkedIds}, ${pageIsDatabase} AS database`;
+  trashed_with, template, ${linkedIds}, ${pageIsDatabase} AS database`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -165,6 +172,7 @@ const fromRow = (row: ListedRow): Page => ({
   title: row.title,
   icon: row.icon,
   database: row.database === 1,
+  ...(row.template === null ? {} : { template: row.template }),
   linksTo: JSON.parse(row.links_to) as string[],
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -224,19 +232,33 @@ type Changing = (
 type Settling = (pageId: string, edit: Edit, passOver?: ReadonlySet<string>) => void;
 
 /** A new Page: its place, on top of what is there, and what it says. */
-type NewPage = PagePlace & {
+export type NewPage = PagePlace & {
   title?: string | undefined;
   icon?: string | null | undefined;
   doc?: Node | undefined;
   /** For a Database: how it is set up. */
   setup?: DatabaseSetup | undefined;
-  /** For a row: what it holds. */
+  /** For a row: what it holds, whatever a Template says; null for nothing. */
   values?: Readonly<Record<string, StoredValue | null>> | undefined;
+  /** Whether it is a Template itself: only directly in a Database or in a Project. */
+  template?: boolean | undefined;
+  /**
+   * The Template it starts from. Undefined for a row is the one every new row of its
+   * Database starts from, null none.
+   */
+  from?: string | null | undefined;
+  /** Of a copy: its id, what the Page held that it is one of, and where it stands, unless on top. */
+  id?: string | undefined;
+  copied?: RowValues | undefined;
+  position?: number | undefined;
 };
+/** Makes one Page inside the transaction of `#change`, as it is told. */
+type Making = (page: NewPage, by: ChangedBy) => Saved;
 
 /** The changes to Pages that are made together, by one author (`Pages.together`). */
 export interface TogetherPages {
-  create(page: NewPage): Page;
+  /** Makes a Page, and says which Template it was made from, if it was. */
+  create(page: NewPage): Page & { from?: Page };
   write(pageId: string, steps: readonly Step[]): void;
   retitle(pageId: string, title: string): void;
   setIcon(pageId: string, icon: string | null): void;
@@ -257,6 +279,8 @@ export interface TogetherPages {
   takeBack(ours: Ours): Map<string, LeftAlone[]>;
   /** The ids of the single changes made so far. */
   changes(): number[];
+  /** How many times a row's value was changed so far; a Template is no row. */
+  rowsChanged(): number;
 }
 
 /** What is to be taken back: turns, by Page, or single changes. */
@@ -384,14 +408,162 @@ export class Pages {
 
   /** Makes a Page, on top of what is there. */
   create(page: NewPage, by: ChangedBy): Page {
-    return this.#change((_change, _tx, make) => make(page, by).page);
+    return this.#change((_change, _tx, make) =>
+      this.#start(make, page, this.#templateFor(page), by),
+    );
+  }
+
+  /** The same from a Template, where it starts from one: with all that is in it, but its title. */
+  #start(make: Making, page: NewPage, template: Page | undefined, by: ChangedBy): Page {
+    if (!template) return make(page, by).page;
+    const says = page.doc && !isEmpty(page.doc) ? page.doc : undefined;
+    const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(template));
+    const made = make(
+      {
+        ...page,
+        id: top!.id,
+        icon: page.icon ?? template.icon,
+        doc: says ?? readPage(top!.doc),
+        setup: top!.setup ?? undefined,
+        copied: template.parentId === page.parentId ? top!.copied : {},
+      },
+      by,
+    ).page;
+    for (const each of inside) {
+      const { doc, ...rest } = insideCopy(each, made);
+      make({ ...rest, doc: readPage(doc) }, by);
+    }
+    return made;
+  }
+
+  /** The Template a new Page starts from, if it does from any. */
+  #templateFor({ from, parentId, template, setup, doc }: NewPage): Page | undefined {
+    if (from === null) return undefined;
+    if (from !== undefined) {
+      if (setup) throw new PageError("invalid", "What a Template is, is its own to say.");
+      return this.#template(from);
+    }
+    const around = parentId === null || template || setup ? null : setupOf(this.#db, parentId);
+    if (around?.everyTemplate === undefined) return undefined;
+    const every = everyTemplateOf(this.#there(around.everyTemplate), parentId!, around);
+    // A Database has no text, so such a one is no start for a row that brings some.
+    return every?.database && doc && !isEmpty(doc) ? undefined : every;
+  }
+
+  #template(pageId: string): Page {
+    const template = this.find(pageId);
+    if (template && isTemplate(template)) return template;
+    throw new PageError("not-found", "There's no such Template any more.");
+  }
+
+  /** A Page with everything inside it, but for the rows of its Databases where those stay behind. */
+  #toCopy(page: Page, { withRows = true } = {}): ToCopy[] {
+    const under = this.#rows(
+      `NOT ${pageInTrash} AND id IN (
+         WITH RECURSIVE under (id) AS (
+           SELECT ? UNION SELECT pages.id FROM pages JOIN under ON pages.parent_id = under.id
+         ) SELECT id FROM under)`,
+      page.id,
+    ).map(fromRow);
+    const copied = new Map([[page.id, page]]);
+    for (const each of pagesUnder(under, page.id)) {
+      const holder = copied.get(each.parentId!);
+      if (holder && (withRows || !holder.database || isTemplate(each))) copied.set(each.id, each);
+    }
+    return [...copied.values()].map((each) => {
+      const row = this.#readableRow(each.id);
+      const doc = this.#docOf(row).toJSON() as PageDoc;
+      return { page: each, doc, values: row.values ?? {}, setup: row.setup ?? null };
+    });
+  }
+
+  /**
+   * Makes a Template that is a copy of a Page: a row's in its Database, any other Page's
+   * in its Project. What only that one row is about stays behind, its Status and its days,
+   * and so do the rows of each Database that is copied.
+   */
+  saveAsTemplate(pageId: string, by: ChangedBy): Page {
+    return this.#change((_change, _tx, make) => {
+      const row = this.#row(pageId);
+      this.#refuseInTrash(row);
+      const page = fromRow(row);
+      const [home] = this.#there(page.parentId);
+      const setup = home?.database ? setupOf(this.#db, home.id) : null;
+      const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(page, { withRows: false }));
+      const { copied } = top!;
+      for (const { id, type } of setup?.properties ?? []) {
+        if (type === "status" || type === "date") delete copied[id];
+      }
+      const made = make(
+        {
+          ...(setup ? insideOf(home!) : directlyIn(page.projectId)),
+          id: top!.id,
+          title: page.title,
+          icon: page.icon,
+          doc: readPage(top!.doc),
+          setup: top!.setup ?? undefined,
+          copied: setup ? copied : {},
+          template: true,
+        },
+        by,
+      ).page;
+      for (const each of inside) {
+        const { doc, ...rest } = insideCopy(each, made);
+        make({ ...rest, doc: readPage(doc) }, by);
+      }
+      return made;
+    });
+  }
+
+  /** Fills a Page that says nothing yet with what is in a Template. Its title and its values stay. */
+  startFrom(pageId: string, templateId: string, by: ChangedBy): { changes: number[] } {
+    return this.#change((change, _tx, make, made) => {
+      const row = this.#row(pageId);
+      const text = this.#docOf(row);
+      if (row.database || !isEmpty(text)) {
+        throw new PageError("conflict", "This Page isn't empty any more.");
+      }
+      const template = this.#template(templateId);
+      const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(template), pageId);
+      const { doc, setup: to, copied } = top!;
+      if (to) {
+        change(pageId, { type: "setup", of: "database", id: pageId, field: "there", to }, by);
+      } else {
+        const steps = stepsBetween(text, readPage(doc));
+        if (steps.length > 0) change(pageId, { type: "steps", steps }, by);
+      }
+      if (row.icon === null && template.icon !== null) {
+        change(pageId, { type: "icon", icon: template.icon }, by);
+      }
+      if (row.parent_id !== null && row.parent_id === template.parentId) {
+        const held = valuesOf(this.#db, pageId);
+        const around = setupOf(this.#db, row.parent_id);
+        for (const property of around ? propertiesOf(around) : []) {
+          const value = this.#along(property, property, copied[property.id] ?? null);
+          if (value === null || held[property.id] !== undefined) continue;
+          change(pageId, { type: "value", property: property.id, value }, by);
+        }
+      }
+      const place = fromRow(row);
+      for (const each of inside) {
+        const { doc: says, ...rest } = insideCopy(each, place);
+        make({ ...rest, doc: readPage(says) }, by);
+      }
+      return { changes: idsOfChanges(made) };
+    });
   }
 
   /** Makes several changes, to one Page or many: all of them, or none when `work` throws. */
   together<T>(by: ChangedBy, work: (pages: TogetherPages) => T): T {
-    return this.#change((change, _tx, make, changes) =>
+    return this.#change((change, _tx, make, made) =>
       work({
-        create: (page) => make(page, by).page,
+        create: (page) => {
+          const template = this.#templateFor(page);
+          return {
+            ...this.#start(make, page, template, by),
+            ...(template ? { from: template } : {}),
+          };
+        },
         write: (pageId, steps) => {
           if (steps.length > 0) change(pageId, { type: "steps", steps }, by);
         },
@@ -399,9 +571,9 @@ export class Pages {
         setIcon: (pageId, icon) => void change(pageId, { type: "icon", icon }, by),
         move: (pageId, to) => this.#moveRow(pageId, to, (id, edit) => change(id, edit, by)),
         setValue: (pageId, property, value) => {
-          const { parentId } = fromRow(this.#row(pageId));
+          const page = fromRow(this.#row(pageId));
           const before = valueOf(this.#db, pageId, property);
-          const held = this.#valueFor(parentId, property, value, before);
+          const held = this.#valueFor(page, property, value, before);
           if (sameValue(held, before)) return;
           change(pageId, { type: "value", property, value: held }, by);
         },
@@ -416,21 +588,24 @@ export class Pages {
             ours,
             (pageId, edit, passOver) => change(pageId, edit, by, passOver).change.edit,
           ),
-        changes,
+        changes: () => idsOfChanges(made),
+        rowsChanged: () =>
+          made.filter(({ page, change: { edit } }) => edit.type === "value" && !isTemplate(page))
+            .length,
       }),
     );
   }
 
-  /** A value as a row of this Database would hold it, which has to have the Property and fit it. */
+  /** A value as this row or Template would hold it, whose Database has to have the Property. */
   #valueFor(
-    databaseId: string | null,
+    page: Pick<Page, "id" | "parentId" | "template">,
     propertyId: string,
     value: StoredValue | null,
     /** What it holds now: a link that is there may stay, whatever became of its Page. */
     before: StoredValue | null = null,
   ): StoredValue | null {
     const found = propertyOf(this.#db, propertyId);
-    if (!found || found.takenBack || found.property.deleted || found.databaseId !== databaseId) {
+    if (!found || found.takenBack || found.property.deleted || found.databaseId !== page.parentId) {
       throw noSuchProperty();
     }
     const fitting = fittingValue(found.property, value, before);
@@ -440,7 +615,7 @@ export class Pages {
       const trouble = linkTrouble(this.#db, found.property, links);
       if (trouble) throw trouble;
     }
-    return settled(found.property, fitting);
+    return settledIn(page, found.property, fitting);
   }
 
   #misfit(property: Property, value: StoredValue | null): PageError {
@@ -462,8 +637,13 @@ export class Pages {
    * that is back comes back, one of a Property that is of another type now becomes that,
    * and a Task gets a status. For a row that was moved in or comes back.
    */
-  #settle(pageId: string, change: Settling, setups = new Map<string, DatabaseSetup | null>()) {
-    const { parent_id: databaseId } = this.#row(pageId);
+  #settle(
+    pageId: string,
+    change: Settling,
+    setups = new Map<string, DatabaseSetup | null>(),
+  ): void {
+    const page = fromRow(this.#row(pageId));
+    const databaseId = page.parentId;
     if (databaseId === null || this.#isInTrash(pageId)) return;
     if (!setups.has(databaseId)) setups.set(databaseId, setupOf(this.#db, databaseId));
     const setup = setups.get(databaseId);
@@ -473,7 +653,7 @@ export class Pages {
     const today = dayAt(this.#now());
     for (const property of propertiesOf(setup)) {
       const held = kept.get(property.id) ?? null;
-      const value = heldNow(property, held, changes.get(property.id), today);
+      const value = heldNowIn(isTemplate(page), property, held, changes.get(property.id), today);
       if (!sameValue(held, value)) change(pageId, settling(property, value));
     }
   }
@@ -490,11 +670,14 @@ export class Pages {
     const propertyId = edit.of === "option" ? edit.in : edit.id;
     const { property, takenBack = true } = propertyOf(this.#db, propertyId) ?? {};
     if (!property || takenBack || property.deleted) return;
-    const settle = (settledTo: (held: StoredValue | null) => StoredValue | null) => {
-      for (const { page, value: held } of rowsHolding(this.#db, databaseOrRow, propertyId)) {
+    const settle = (
+      fittedTo: (held: StoredValue | null) => StoredValue | null = (held) => held,
+    ) => {
+      for (const { page, ...row } of rowsHolding(this.#db, databaseOrRow, propertyId)) {
         if (passOver?.has(page)) continue;
-        const value = settledTo(held);
-        if (!sameValue(held, value)) change(page, settling(property, value));
+        const fitting = fittedTo(row.value);
+        const value = fitting === null && row.isTemplate ? null : settled(property, fitting);
+        if (!sameValue(row.value, value)) change(page, settling(property, value));
       }
     };
     if (edit.field === "type") {
@@ -506,14 +689,14 @@ export class Pages {
           const value = converted(edit.before, edit.to, held, today);
           // Of values that are gone the rows lose only those, and a Task keeps its part.
           const ofItsOwn = value === undefined && edit.before.type === edit.to.type;
-          known.set(key, settled(property, ofItsOwn ? held : (value ?? null)));
+          known.set(key, ofItsOwn ? held : (value ?? null));
         }
         return known.get(key)!;
       });
     }
     const optionGoes = edit.of === "option" && edit.field === "there" && !edit.to;
     if (optionGoes || (comesOrGoes(edit) && property.type === "status")) {
-      settle((held) => settled(property, held));
+      settle();
     }
   }
 
@@ -578,7 +761,7 @@ export class Pages {
       let setup: DatabaseSetup | null | undefined;
       if (edit.type === "made") setup = edit.content?.setup;
       else if (edit.type !== "setup") continue;
-      else if (edit.of === "database") setup = edit.to;
+      else if (edit.of === "database") setup = edit.field === "there" ? edit.to : undefined;
       else if (edit.of === "property" && edit.id === propertyId) {
         if (edit.field === "name") return edit.to;
         if (edit.field === "there") return (edit.to ?? edit.before)?.name ?? "";
@@ -607,9 +790,10 @@ export class Pages {
       propertyId,
       rows.map(({ page }) => page),
     );
-    return rows.flatMap(({ page, value: held }) => {
+    return rows.flatMap(({ page, isTemplate: noRow, value: held }) => {
       const changes = changed.get(page) ?? [];
-      const value = settledSince(property, heldSinceGiven(held, changes));
+      const all = heldSinceGiven(held, changes);
+      const value = noRow && holdsNothing(all) ? null : settledSince(property, all);
       if (!sameValue(held, value)) change(page, settling(property, value));
       const lost = changes.findIndex(
         (each) =>
@@ -643,10 +827,10 @@ export class Pages {
       rows.map(({ page }) => page),
     );
     const today = dayAt(this.#now());
-    for (const { page, value: held } of rows) {
+    for (const { page, isTemplate: noRow, value: held } of rows) {
       const [before = [], since = []] = partedAt(changed.get(page) ?? [], from);
       if (since.length === 0 || since.some((each) => !each.settled)) continue;
-      const value = heldNow(property, since[0]!.before, before, today);
+      const value = heldNowIn(noRow, property, since[0]!.before, before, today);
       if (!sameValue(held, value)) change(page, settling(property, value));
     }
   }
@@ -876,41 +1060,66 @@ export class Pages {
 
   #make(
     tx: WriteTransaction,
-    { title = "", icon = null, doc = readPage(emptyPage()), setup, values, ...where }: NewPage,
+    {
+      title = "",
+      icon = null,
+      doc = readPage(emptyPage()),
+      setup,
+      values,
+      id = randomUUID(),
+      copied = {},
+      position,
+      template,
+      from: _from,
+      ...where
+    }: NewPage,
     by: ChangedBy,
   ): Saved {
     const place = this.#placeOf({ in: where });
+    const [holder] = this.#there(place.parentId);
+    if (template && !(holder ? holder.database : place.workspaceId === null)) {
+      throw noTemplateThere();
+    }
+    const nearest = template ? id : holder?.template;
     const at = this.#now();
     const page: Page = {
       ...place,
-      position: positionOnTop(
-        this.#db.all<Pick<Page, "position">>(
-          `SELECT position FROM pages WHERE ${isIn(place)} ORDER BY position LIMIT 1`,
-          ...idsOf(place),
+      position:
+        position ??
+        positionOnTop(
+          this.#db.all<Pick<Page, "position">>(
+            `SELECT position FROM pages WHERE ${isIn(place)} ORDER BY position LIMIT 1`,
+            ...idsOf(place),
+          ),
         ),
-      ),
-      id: randomUUID(),
+      id,
       title,
       icon,
       database: setup !== undefined,
+      ...(nearest === undefined ? {} : { template: nearest }),
       linksTo: pagesLinkedIn(doc),
       createdAt: at,
       updatedAt: at,
     };
     if (setup && !isEmpty(doc)) throw noTextInDatabase();
     const held: RowValues = {};
-    for (const [property, given] of Object.entries(values ?? {})) {
-      const value = this.#valueFor(place.parentId, property, given);
-      if (value !== null) held[property] = value;
-    }
     const around = place.parentId === null ? null : setupOf(this.#db, place.parentId);
-    const status = around && statusOf(around);
+    for (const property of around ? propertiesOf(around) : []) {
+      const value = this.#along(property, property, copied[property.id] ?? null);
+      if (value !== null) held[property.id] = value;
+    }
+    for (const [property, given] of Object.entries(values ?? {})) {
+      const value = this.#valueFor(page, property, given);
+      if (value === null) delete held[property];
+      else held[property] = value;
+    }
+    const status = around && !template ? statusOf(around) : null;
     const picked = status && held[status.id] !== undefined;
     if (status) held[status.id] ??= settled(status, null)!;
     const kept = doc.toJSON() as PageDoc;
     tx.run(
-      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       page.id,
       page.projectId,
       page.workspaceId,
@@ -922,6 +1131,7 @@ export class Pages {
       this.#format,
       at,
       at,
+      page.template ?? null,
     );
     if (setup) putSetup(tx, page.id, setup);
     for (const [property, value] of Object.entries(held)) putValue(tx, page.id, property, value);
@@ -1040,9 +1250,9 @@ export class Pages {
 
   /** Moves a Page, with everything inside it. */
   move(pageId: string, to: PageTarget, by: ChangedBy): MovedPage {
-    return this.#change((change, _tx, _make, changes) => {
+    return this.#change((change, _tx, _make, made) => {
       const left = this.#moveRow(pageId, to, (id, edit) => void change(id, edit, by));
-      return { ...fromRow(this.#row(pageId)), left, changes: changes() };
+      return { ...fromRow(this.#row(pageId)), left, changes: idsOfChanges(made) };
     });
   }
 
@@ -1271,9 +1481,9 @@ export class Pages {
     work: (
       change: Changing,
       tx: WriteTransaction,
-      make: (page: NewPage, by: ChangedBy) => Saved,
-      /** The ids of the changes so far. */
-      changes: () => number[],
+      make: Making,
+      /** What was changed so far. */
+      made: readonly Saved[],
     ) => T,
   ): T {
     const made: Saved[] = [];
@@ -1295,7 +1505,7 @@ export class Pages {
         },
         tx,
         (page, by) => keep(this.#make(tx, page, by)),
-        () => made.map(({ change }) => change.id),
+        made,
       );
     });
     this.#db.afterWrite(() => {
@@ -1380,14 +1590,14 @@ export class Pages {
         break;
       }
       case "setup":
-        if (edit.of === "database" && !isEmpty(this.#docOf(row))) throw noTextInDatabase();
+        if (makesDatabase(edit) && !isEmpty(this.#docOf(row))) throw noTextInDatabase();
         if (comesOrGoes(edit)) {
           for (const id of pagesWithValue(tx, edit.id)) {
             this.#history.keepNewest(tx, this.#asKept(this.#row(id)));
           }
         }
         kept = changeSetup(tx, pageId, edit, { by: by.by, at: page.updatedAt, turn: by.turn });
-        if (edit.of === "database") page.database = edit.to !== null;
+        if (makesDatabase(edit)) page.database = edit.to !== null;
         break;
     }
     tx.run(
@@ -1431,9 +1641,12 @@ export class Pages {
     if (moved === "inside-itself") {
       throw new PageError("conflict", "A Page can't go into itself, or into a Page inside it.");
     }
-    for (const { id, projectId, workspaceId, parentId, position } of moved) {
+    if (moved === "template") throw noTemplateThere();
+    for (const { id, projectId, workspaceId, parentId, position, template = null } of moved) {
       tx.run(
-        "UPDATE pages SET project_id = ?, workspace_id = ?, parent_id = ?, position = ? WHERE id = ?",
+        `UPDATE pages SET template = ?, project_id = ?, workspace_id = ?, parent_id = ?, position = ?
+         WHERE id = ?`,
+        template,
         projectId,
         workspaceId,
         parentId,
@@ -1446,7 +1659,7 @@ export class Pages {
 
   /**
    * All that a move looks at: the Page with what is inside it, the one it goes
-   * into or beside, and those it will stand among. Those in the Trash too: they
+   * into or beside, the one it is in then, and those it will stand among. Those in the Trash too: they
    * keep their place among the others.
    */
   #around(pageId: string, to: MoveTarget): Page[] {
@@ -1459,11 +1672,12 @@ export class Pages {
          WITH RECURSIVE under (id) AS (
            SELECT ? UNION SELECT pages.id FROM pages JOIN under ON pages.parent_id = under.id
          )
-         SELECT id FROM under UNION SELECT ?
+         SELECT id FROM under UNION SELECT ? UNION SELECT ?
          ${place ? `UNION SELECT * FROM (SELECT id FROM pages WHERE id != ? AND ${isIn(place)} ${first})` : ""}
        )`,
       pageId,
       named,
+      place?.parentId ?? null,
       ...(place ? [pageId, ...idsOf(place)] : []),
     ).map(fromRow);
   }
@@ -1626,6 +1840,8 @@ export class Pages {
   }
 }
 
+const idsOfChanges = (made: readonly Saved[]) => made.map(({ change }) => change.id);
+
 /** What a Version keeps of a Page beside its title, icon and text, as far as there is any. */
 const besides = (values: RowValues, setup: DatabaseSetup | undefined) => ({
   ...(Object.keys(values).length > 0 ? { values } : {}),
@@ -1638,9 +1854,23 @@ export const comesOrGoes = (edit: Edit | PageEdit): edit is SetupEdit & { of: "p
   edit.of === "property" &&
   (edit.field === "there" || edit.field === "deleted");
 
+/** Whether it makes a Page a Database, or a plain one again. */
+const makesDatabase = (
+  edit: Edit | PageEdit,
+): edit is SetupEdit & { of: "database"; field: "there" } =>
+  edit.type === "setup" && edit.of === "database" && edit.field === "there";
+
 /** Whether the lists of Pages show something else after it. */
-const showsInLists = ({ type, ...edit }: PageEdit): boolean =>
-  type === "setup" ? "of" in edit && edit.of === "database" : type !== "steps" && type !== "value";
+const showsInLists = (edit: PageEdit): boolean =>
+  makesDatabase(edit) || !["setup", "steps", "value"].includes(edit.type);
+
+/** A Task always has a status, but a Template only where it was given one. */
+const settledIn = (
+  page: Pick<Page, "id" | "template">,
+  property: Property,
+  value: StoredValue | null,
+): StoredValue | null => (value === null && isTemplate(page) ? null : settled(property, value));
+const holdsNothing = (all: readonly (StoredValue | null)[]) => all.every((value) => value === null);
 
 type ComesBack = Extract<SetupChange, { field: "there"; of: "property" | "option" | "view" }>;
 /** Something that an Undo brought back into a Database, and what it is called there. */
@@ -1699,6 +1929,18 @@ function heldNow(
   return fitting.find((value) => value != null) ?? null;
 }
 
+/** The same of a row, or of a Template, which has no status unless it was given one. */
+function heldNowIn(
+  isOfTemplate: boolean,
+  property: Property,
+  held: StoredValue | null,
+  changes: readonly ValueChanged[] | undefined,
+  today: Day,
+): StoredValue | null {
+  if (isOfTemplate && holdsNothing(heldSinceGiven(held, changes))) return null;
+  return heldNow(property, held, changes, today);
+}
+
 /** All that a row held since someone gave it a value, that one first; `held` is what it holds now. */
 function heldSinceGiven(
   held: StoredValue | null,
@@ -1741,6 +1983,12 @@ const spotOf = ({ projectId, workspaceId, parentId, position }: Page) => ({
   parentId,
   position,
 });
+
+const noTemplateThere = () =>
+  new PageError(
+    "conflict",
+    "A Template is for a Project or a Database, so it stays directly in one.",
+  );
 
 const noTextInDatabase = () =>
   new PageError("conflict", "A Database has no text of its own: only its rows do.");

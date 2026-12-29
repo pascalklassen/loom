@@ -348,6 +348,29 @@ test("going back brings a setup back whole, in one step that one Undo takes back
   expect(await inShort(now)).toEqual(between);
 });
 
+test("which Template every new row starts from goes back too, as long as that is there", async () => {
+  const { client } = loom;
+  const { database, databaseId, now } = await databaseOf({ State: "status" });
+  const newTemplate = (title: string) =>
+    client.page.create({ ...place(databaseId), title, template: true });
+  const [bug, chore] = [await newTemplate("Bug"), await newTemplate("Chore")];
+  const every = (template: string | null) =>
+    client.database.setEveryTemplate({ databaseId, template });
+  await every(bug.id);
+  const old = await newest(database);
+  await later();
+  await every(chore.id);
+  const done = await restore(database, old.id);
+  expect(done).toMatchObject({ restored: true, left: [] });
+  expect((await now()).everyTemplate).toBe(bug.id);
+  await takeBack(done.changes);
+  expect((await now()).everyTemplate).toBe(chore.id);
+  await client.page.remove({ pageId: bug.id });
+  const { left } = await restore(database, old.id);
+  expect(left).toEqual([{ what: "every-template" }]);
+  expect((await now()).everyTemplate).toBe(chore.id);
+});
+
 test("names that were swapped go back too, a View's as well", async () => {
   const { client } = loom;
   const { database, databaseId, of, now } = await databaseOf({ Length: "text", Width: "text" });

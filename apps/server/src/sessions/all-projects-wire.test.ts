@@ -486,6 +486,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
         { pages: [{ title: "Peas", in: out }] },
         { pages: [{ title: "Peas", icon: out, in: "Garden" }] },
         { pages: [{ ...row, values: { From: out } }] },
+        { pages: [{ ...row, from: out }] },
         {
           pages: [
             { title: "L", in: "Garden", database: { properties: [{ name: out, type: "text" }] } },
@@ -526,6 +527,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
           views: [{ name: "Far", filters: [{ property: "From", test: "is", value: out }] }],
         },
       ],
+      newRowsFrom: [{ database: list, newRowsFrom: out }],
     },
   };
   const written = new Set([page.id]);

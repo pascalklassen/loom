@@ -6,7 +6,8 @@
 
 import { z } from "zod";
 import { liveOutput } from "./live.ts";
-import { pageId } from "./page.ts";
+import { outsideTemplates, pagesInReachOf, pagesUnder } from "./page-tree.ts";
+import { pageId, type Page } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 
@@ -17,6 +18,16 @@ export const exportOf = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("everything") }),
 ]);
 export type ExportOf = z.infer<typeof exportOf>;
+
+/** The Pages that an export writes out. A Template is none of them, but for one that is exported itself. */
+export function pagesOfExport(of: ExportOf, pages: readonly Page[]): Page[] {
+  if (of.kind === "everything") return outsideTemplates(pages);
+  if (of.kind === "project") {
+    return outsideTemplates(pages).filter(({ projectId: own }) => own === of.id);
+  }
+  const page = pages.find(({ id }) => id === of.id);
+  return page ? [page, ...pagesUnder(pagesInReachOf(page, pages), page.id)] : [];
+}
 
 export const exportStatus = z.object({
   id: z.uuid(),

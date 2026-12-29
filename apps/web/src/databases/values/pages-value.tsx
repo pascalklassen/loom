@@ -142,7 +142,11 @@ function Pages({
   const linesFor = (words: string): PickLine[] => {
     const name = words ? `New Page “${words}”` : "New Page";
     return [
-      ...pagesToLink(from, words, { projectId: row.projectId, except: row.id }).map((page) => ({
+      ...pagesToLink(from, words, {
+        projectId: row.projectId,
+        except: row.id,
+        template: row.template,
+      }).map((page) => ({
         id: page.id,
         show: <Found page={page} project={projectOf(page)} />,
         run: () => link(page.id, linked),

@@ -6,9 +6,12 @@ import {
   counted,
   databaseOf,
   deletedName,
+  everyTemplateOf,
+  isTemplate,
   pageIdFrom,
   pageTitle,
   statusParts,
+  templatesOf,
   type Day,
   type DatabaseSetup,
   type GivenProperty,
@@ -65,6 +68,8 @@ export interface ReadingValues {
   sight: Sight;
   /** What the row holds now: a link that is there may stay, though the Session doesn't see its Page. */
   held?: RowValues | undefined;
+  /** A Template may be without a status, for which a row then gets the first. */
+  ofTemplate?: boolean | undefined;
 }
 
 /** The Property of this name. A name that isn't there is answered with those that are. */
@@ -138,7 +143,7 @@ export function valuesGiven(
       );
     }
     const value = valueGiven(property, given, reading);
-    if (value === null && property.type === "status") {
+    if (value === null && property.type === "status" && !reading.ofTemplate) {
       throw new ToolRefusal("A Task always has a status: give it another one, or leave it out.");
     }
     return { property, value };
@@ -344,6 +349,23 @@ export function propertiesForAgent(
   return `Properties: ${each.join(", ") || "none yet"}`;
 }
 
+/** A Database's Templates, and which of them every new row starts from; "" for one without. */
+export function templatesForAgent(
+  setup: DatabaseSetup,
+  { id }: Page,
+  seen: readonly Page[],
+): string {
+  const every = everyTemplateOf(seen, id, setup);
+  const each = templatesOf(seen, { databaseId: id }).map(
+    (page) => `${linkToPage(page)}${page === every ? " (for every new row)" : ""}`,
+  );
+  return each.length === 0 ? "" : `\nTemplates: ${each.join(", ")}`;
+}
+
+/** ", a Template", or what else a Page has to do with one; "" for any other Page. */
+export const asTemplate = (page: Page): string =>
+  isTemplate(page) ? ", a Template" : page.template === undefined ? "" : ", in a Template";
+
 /** What a link to a Page says to the Session, by the Page's id. */
 export type LinkOf = (pageId: string) => string;
 
@@ -485,9 +507,9 @@ export const changeForChat = (
   to: valueInWords(property, to, { titleOf, whole: true }),
 });
 
-/** The Database a Page is a row of, for the chat; none for any other Page. */
+/** The Database a Page is a row of, for the chat; none for any other Page, a Template too. */
 export function rowOf(seen: readonly Page[], page: Page): Pick<ToolPage, "rowOf"> {
-  const database = databaseOf(seen, page);
+  const database = isTemplate(page) ? undefined : databaseOf(seen, page);
   return database ? { rowOf: { id: database.id, title: pageTitle(database) } } : {};
 }
 

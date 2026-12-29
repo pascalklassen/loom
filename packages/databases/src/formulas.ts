@@ -4,14 +4,15 @@
 // and the server for an agent. Formulas can follow links between the rows of their own
 // Database so far. Of a Page elsewhere they read the title.
 
-import type {
-  DatabaseSetup,
-  Day,
-  Page,
-  Property,
-  PropertyType,
-  RowValues,
-  StoredValue,
+import {
+  isTemplate,
+  type DatabaseSetup,
+  type Day,
+  type Page,
+  type Property,
+  type PropertyType,
+  type RowValues,
+  type StoredValue,
 } from "@loom/contract";
 import {
   formulasOf,
@@ -100,7 +101,7 @@ export interface ToWorkOut<Setup> {
   /** What its rows hold, as it is kept. */
   valuesOf: (rowId: string) => RowValues;
   /** Every Page but those in the Trash. It is asked only once a Formula needs one. */
-  pages: () => Iterable<Pick<Page, "id" | "title" | "parentId">>;
+  pages: () => Iterable<Pick<Page, "id" | "title" | "parentId" | "template">>;
   today: Day;
   /** Whether whoever looks may see a Page. What is worked out from any other isn't told. */
   sees?: ((pageId: string) => boolean) | undefined;
@@ -205,7 +206,7 @@ function sourceOf({
   today,
   sees = () => true,
 }: ToWorkOut<Pick<DatabaseSetup, "properties">>): Source {
-  let all: Map<string, Pick<Page, "id" | "title" | "parentId">> | undefined;
+  let all: Map<string, Pick<Page, "id" | "title" | "parentId" | "template">> | undefined;
   const there = () => (all ??= new Map([...pages()].map((page) => [page.id, page])));
   const linked = new Map(
     setup.properties.flatMap((each) => (each.type === "pages" ? [[each.id, each]] : [])),
@@ -219,14 +220,14 @@ function sourceOf({
       const page = there().get(pageId);
       return page !== undefined && (linksTo === undefined || page.parentId === linksTo);
     });
-  /** By Property, the rows that link to each Page. */
+  /** By Property, the rows that link to each Page. A Template is no row. */
   const incoming = new Map<string, Map<string, string[]>>();
   const linkingBy = (property: Property) => {
     const known = incoming.get(property.id);
     if (known) return known;
     const found = new Map<string, string[]>();
-    for (const { id: row, parentId } of there().values()) {
-      if (parentId !== home) continue;
+    for (const { id: row, parentId, template } of there().values()) {
+      if (parentId !== home || isTemplate({ id: row, template })) continue;
       for (const to of linksOf(row, property)) {
         const from = found.get(to);
         if (from) from.push(row);

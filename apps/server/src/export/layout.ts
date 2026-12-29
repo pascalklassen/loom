@@ -7,6 +7,7 @@ import {
   directlyIn,
   pageHolder,
   pagesByHolder,
+  pagesOfExport,
   pageTitle,
   type ExportOf,
   type Page,
@@ -51,7 +52,8 @@ const at = ({ path }: Folder, name: string): string => (path === "" ? name : `${
 
 /** Null when what is to be written out isn't there, or holds no Page. */
 export function layoutOf(of: ExportOf, tree: Tree): Layout | null {
-  const held = pagesByHolder(tree.pages);
+  const pages = pagesOfExport(of, tree.pages);
+  const held = pagesByHolder(pages);
   const placed = new Map<string, PlacedPage>();
   const top: Folder = { path: "", names: new Names([filesFolder]) };
   const folderIn = (folder: Folder, name: string): Folder => ({
@@ -77,7 +79,7 @@ export function layoutOf(of: ExportOf, tree: Tree): Layout | null {
   const placeProject = (project: Project, folder: Folder): void => {
     for (const page of held.get(pageHolder(directlyIn(project.id))) ?? []) place(page, folder);
     const workspaces = new Set(
-      tree.pages.flatMap(({ projectId, workspaceId }) =>
+      pages.flatMap(({ projectId, workspaceId }) =>
         projectId === project.id && workspaceId !== null ? [workspaceId] : [],
       ),
     );
@@ -92,7 +94,7 @@ export function layoutOf(of: ExportOf, tree: Tree): Layout | null {
     placed.size === 0 ? null : { name: nameFrom(name), pages: placed };
   switch (of.kind) {
     case "page": {
-      const page = tree.pages.find(({ id }) => id === of.id);
+      const page = pages.find(({ id }) => id === of.id);
       if (!page) return null;
       // The export's folder has its name already.
       place(page, top, top);
@@ -106,7 +108,7 @@ export function layoutOf(of: ExportOf, tree: Tree): Layout | null {
     }
     case "everything":
       for (const project of tree.projects) {
-        if (!tree.pages.some(({ projectId }) => projectId === project.id)) continue;
+        if (!pages.some(({ projectId }) => projectId === project.id)) continue;
         placeProject(project, folderIn(top, top.names.take(nameFrom(project.name), [""])));
       }
       return done("Loom");

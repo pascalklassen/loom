@@ -76,7 +76,10 @@ const rows: Record<string, RowValues> = {
   punt: { price: 9, amount: 0, paid: true, wood: "Ash", plans: ["hull", "elsewhere"] },
   canoe: { amount: 2, waits: ["punt"] },
 };
+/** A Template holds values as a row does, but no Formula of a row counts it. */
+const mould: RowValues = { price: 100, waits: ["punt"] };
 const pages = [
+  { id: "mould", title: "New boat", parentId: home, template: "mould" },
   ...Object.keys(rows).map((id) => ({ id, title: `The ${id}`, parentId: home })),
   { id: "hull", title: "Hull plan", parentId: "drawings" },
   { id: "elsewhere", title: "No drawing", parentId: null },
@@ -87,7 +90,7 @@ function look(properties: Property[], more: { sees?: (id: string) => boolean } =
     id: home,
     name: "Boats",
     setup: { properties, views: [] },
-    valuesOf: (id) => rows[id] ?? {},
+    valuesOf: (id) => (id === "mould" ? mould : (rows[id] ?? {})),
     pages: () => pages,
     today,
     ...more,

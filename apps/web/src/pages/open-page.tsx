@@ -16,7 +16,7 @@ import { SideChat } from "../chats/side-chat.tsx";
 import { DatabaseRows } from "../databases/database-rows.tsx";
 import { MakeItADatabase } from "../databases/make-it-a-database.tsx";
 import { RowProperties, usePropertiesKnown } from "../databases/row-properties.tsx";
-import { toNewRow } from "../databases/view-frame.tsx";
+import { toNewRow } from "../databases/new-row-button.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
@@ -40,8 +40,9 @@ import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
 import { PageWorkspaces } from "./page-workspaces.tsx";
-import { movePageTo, showIcon, usePages, wasJustNamed } from "./pages-query.ts";
+import { movePageTo, showIcon, usePages, whereToStart } from "./pages-query.ts";
 import { ReloadNote } from "./reload-note.tsx";
+import { StartFrom, TemplateLine } from "./templates.tsx";
 import { openCopy } from "./unsent.ts";
 import { useUnsent } from "./unsent-store.ts";
 import { UnsentWords } from "./unsent-words.tsx";
@@ -184,7 +185,11 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
   const [opened, setOpened] = useState(false);
   if (copy && known && !opened) setOpened(true);
   useEffect(() => {
-    if (opened && wasJustNamed(page.id)) text.current?.enter();
+    if (!opened) return;
+    const start = whereToStart(page.id);
+    if (start === "text") text.current?.enter();
+    // Made from a Template it isn't empty, and has no title all the same.
+    if (start === "title") titleField.current?.focus();
   }, [opened, page.id]);
 
   const closed = useClosedWorkspaceOf(page) !== undefined;
@@ -211,6 +216,7 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
       <UnsentWords pageId={page.id} />
       {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
       <InAClosedWorkspace page={page} />
+      <TemplateLine page={page} />
       <PageHeadIcon
         icon={picked ? picked.icon : page.icon}
         database={page.database}
@@ -243,6 +249,19 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
           readOnly={readOnly}
           onLeave={toTitle}
           offers={!closed && <MakeItADatabase page={page} />}
+          startFrom={
+            !closed && (
+              <StartFrom
+                page={page}
+                starts={() => text.current?.askedFor(true)}
+                started={(done) => {
+                  if (!done) text.current?.askedFor(false);
+                  else if (title === "") toTitle();
+                  else text.current?.enter();
+                }}
+              />
+            )
+          }
         />
       )}
       {opened && <PageEnd page={page} />}

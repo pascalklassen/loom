@@ -124,6 +124,7 @@ export function fakeTurn(message: string): FakeStep[] {
     }
     case "visit": {
       const url = message.trim().split(/\s+/)[1] ?? "https://example.com/";
+      const host = URL.parse(url)?.hostname;
       return [
         {
           kind: "tool",
@@ -131,7 +132,7 @@ export function fakeTurn(message: string): FakeStep[] {
           input: { url, prompt: "What does it say?" },
           output: "It says hello.",
           needsApproval: true,
-          ruleContent: `domain:${new URL(url).hostname}`,
+          ...(host ? { ruleContent: `domain:${host}` } : {}),
         },
         { kind: "say", text: "Read it." },
       ];

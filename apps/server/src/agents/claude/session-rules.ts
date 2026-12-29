@@ -76,6 +76,11 @@ export class SessionRules {
     return this.#allowed.has(toolName);
   }
 
+  /** Whether the person allowed what a rule allows, by that rule or the whole tool. */
+  allowsRule(rule: PermissionRuleValue): boolean {
+    return this.allowsTool(rule.toolName) || this.#allowed.has(ruleText(rule));
+  }
+
   deny(toolName: string): void {
     this.#deniedTools.add(toolName);
   }
@@ -169,7 +174,7 @@ function commandKey(toolName: string, input: Record<string, unknown>): string {
 }
 
 /** A rule as settings write it: its content's `\`, `(` and `)` are escaped. */
-function ruleText({ toolName, ruleContent }: PermissionRuleValue): string {
+export function ruleText({ toolName, ruleContent }: PermissionRuleValue): string {
   return ruleContent === undefined
     ? toolName
     : `${toolName}(${ruleContent.replace(/[\\()]/g, "\\$&")})`;

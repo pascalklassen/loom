@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   permissionMode,
   type AgentEvent,
@@ -401,6 +401,114 @@ describe("a Session with its Pages and the web, whatever the person's setup says
     writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { loom } }));
     const says = await sayTo("full-access");
     expect((await resultOf(says, "loom leak {}")).output).toContain("No such tool available");
+  });
+});
+
+describe("a website in a Session with its Pages and the web", () => {
+  let root: string;
+  let cwd: string;
+  let sessions: AgentSession[];
+  let adapter: AgentAdapter;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "loom-websites-"));
+    cwd = join(root, "no-files");
+    mkdirSync(cwd);
+    // Loom reads the person's rules too, so it is where its own process has it.
+    vi.stubEnv("CLAUDE_CONFIG_DIR", root);
+    sessions = [];
+    adapter = claudeAdapter({ executable: fakeClaude, tree: systemProcessTree(), graceMs: 500 });
+  });
+  afterEach(async () => {
+    await Promise.all(sessions.map((session) => session.close()));
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const personAllows = (...allow: string[]) =>
+    writeFileSync(join(root, "settings.json"), JSON.stringify({ permissions: { allow } }));
+
+  /** Opens a Session; each visit answers what the person was offered, or null when nothing asked. */
+  const open = async (
+    mode: PermissionMode,
+    toolSet: ToolSet = "pages-and-web",
+    resume?: ProviderHandle,
+  ) => {
+    const log = new EventLog();
+    const spec = { cwd, permissionMode: mode, toolSet, ...(resume ? { resume } : {}) };
+    const session = await adapter.start(spec, log.emit);
+    sessions.push(session);
+    const visit = async (url: string, optionId = "allow") => {
+      const mark = log.events.length;
+      const ended = () => log.until("turn-ended", () => true, mark);
+      await session.send(`visit ${url}`);
+      const asked = await Promise.race([
+        log.until("waiting", () => true, mark),
+        ended().then(() => null),
+      ]);
+      if (asked) await session.answer(asked.waitingPoint.id, { kind: "option", optionId });
+      await ended();
+      if (asked?.waitingPoint.kind !== "approval") return null;
+      return asked.waitingPoint.options.map(({ id }) => id);
+    };
+    return { session, visit };
+  };
+  const docs = "https://docs.python.org/3/";
+  const everyOption = ["allow", "allow-always", "deny", "deny-always"];
+
+  test.each([
+    ["ask", true],
+    ["accept-edits", true],
+    ["own", true],
+    ["auto", false],
+    ["full-access", false],
+  ] as const)(
+    "of the CLI's own list is asked about as any other, in the mode %s: %s",
+    async (mode, asks) => {
+      const { visit } = await open(mode);
+      expect(await visit(docs)).toEqual(asks ? everyOption : null);
+    },
+  );
+
+  test("follows a mode picked later", async () => {
+    const { session, visit } = await open("full-access");
+    expect(await visit(docs)).toBeNull();
+    await session.setOption({ key: "permissionMode", value: "ask" });
+    expect(await visit(docs)).toEqual(everyOption);
+  });
+
+  test("is the only one allowed for this Session, a resumed one too", async () => {
+    const first = await open("ask");
+    expect(await first.visit(docs, "allow-always")).toEqual(everyOption);
+    expect(await first.visit("https://docs.python.org/3/library/")).toBeNull();
+    expect(await first.visit("https://example.com/")).toEqual(everyOption);
+    expect(await first.visit("https://docs.python.org.example.com/")).toEqual(everyOption);
+    await first.session.close();
+
+    const resumed = await open("ask", "pages-and-web", first.session.handle);
+    expect(await resumed.visit(docs)).toBeNull();
+    expect(await resumed.visit("https://example.com/")).toEqual(everyOption);
+    expect(await (await open("ask")).visit(docs)).toEqual(everyOption);
+  });
+
+  test("isn't asked about when the person's own rules allow it", async () => {
+    personAllows("WebFetch(domain:mine.example)", "WebFetch(domain:docs.python.org)");
+    const { visit } = await open("ask");
+    expect(await visit("https://mine.example/x")).toBeNull();
+    expect(await visit(docs)).toBeNull();
+    expect(await visit("https://example.com/")).toEqual(everyOption);
+    personAllows("WebFetch");
+    expect(await (await open("ask")).visit("https://example.com/")).toBeNull();
+  });
+
+  test("whose address names none is asked about each time, and never allows the rest", async () => {
+    const { visit } = await open("ask");
+    const once = ["allow", "deny", "deny-always"];
+    expect(await visit("docs.python.org/3/")).toEqual(once);
+    expect(await visit("file:///etc/passwd")).toEqual(once);
+    expect(await visit("docs.python.org/3/")).toEqual(once);
+  });
+
+  test("is Claude Code's to ask about in a Session with everything", async () => {
+    expect(await (await open("ask", "everything")).visit(docs)).toBeNull();
   });
 });
 

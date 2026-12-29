@@ -23,7 +23,9 @@
 // .claude/settings.local.json, where every later session reads it. Also as recorded:
 // a tool that `--tools` doesn't name is gone from a skill's subagent too, whatever
 // allows it; and a file a message names as `@/its/path` is read by the CLI itself,
-// without any tool, unless a rule denies Read.
+// without any tool, unless a rule denies Read. A website of the CLI's own list
+// (docs.python.org here) opens without asking, unless a hook says to ask: then it asks
+// whatever the rules allow, and suggests nothing.
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -561,6 +563,7 @@ const inReach = (folder: string) =>
 
 function isAllowed(step: Extract<FakeStep, { kind: "tool" }>): boolean {
   if (mode === "bypassPermissions" || rules.has(step.name)) return true;
+  if (step.ruleContent === "domain:docs.python.org") return true;
   const folder = folderOf(step);
   if (folder !== null) return mode === "acceptEdits" && inReach(folder);
   if (step.ruleContent) return rules.has(`${step.name}(${step.ruleContent})`);
@@ -594,11 +597,10 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
     return toolResult(toolUseId, `<tool_use_error>${missing}</tool_use_error>`, true);
   }
   const mcpServer = step.name.startsWith("mcp__") ? { name: "notes", source: "user" } : undefined;
-  const why = await hookRefusal(step.name, step.input, toolUseId, mcpServer, signal);
-  if (why !== null) return toolResult(toolUseId, why, true);
-  const refused = refusal(step);
+  const hooks = await hooksSay(step.name, step.input, toolUseId, mcpServer, signal);
+  const refused = hooks.refused ?? refusal(step);
   if (refused !== null) return toolResult(toolUseId, refused, true);
-  if (!step.needsApproval || isAllowed(step)) {
+  if (!hooks.asks && (!step.needsApproval || isAllowed(step))) {
     return toolResult(toolUseId, step.output, false, fileResult(step));
   }
 
@@ -609,7 +611,7 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
       display_name: step.name,
       input: step.input,
       tool_use_id: toolUseId,
-      permission_suggestions: suggestionsFor(step),
+      permission_suggestions: hooks.asks ? [] : suggestionsFor(step),
     },
     signal,
   );
@@ -618,14 +620,15 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
   else toolResult(toolUseId, answer.message ?? "Denied.", true);
 }
 
-/** Asks each of the host's hooks that is for this tool; answers why one refuses the call, or null. */
-async function hookRefusal(
+/** Asks each of the host's hooks that is for this tool: why one refuses the call, and whether one asks. */
+async function hooksSay(
   name: string,
   input: Record<string, unknown>,
   toolUseId: string,
   mcpServer: { name: string; source: string } | undefined,
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<{ refused: string | null; asks: boolean }> {
+  let asks = false;
   const callbacks = (hostServers.hooks?.PreToolUse ?? [])
     .filter(({ matcher }) => new RegExp(`^(?:${matcher ?? ".*"})$`).test(name))
     .flatMap(({ hookCallbackIds }) => hookCallbackIds);
@@ -640,16 +643,19 @@ async function hookRefusal(
           tool_name: name,
           tool_input: input,
           tool_use_id: toolUseId,
+          permission_mode: mode,
           ...(mcpServer ? { mcp_server: mcpServer } : {}),
         },
       },
       signal,
     )) as { hookSpecificOutput?: Record<string, unknown> };
     if (output?.permissionDecision === "deny") {
-      return `PreToolUse:${name} hook error: ${String(output.permissionDecisionReason)}`;
+      const why = `PreToolUse:${name} hook error: ${String(output.permissionDecisionReason)}`;
+      return { refused: why, asks: false };
     }
+    asks ||= output?.permissionDecision === "ask";
   }
-  return null;
+  return { refused: null, asks };
 }
 
 /**
@@ -674,8 +680,8 @@ async function hostTool(
   const runsTheirs = theirs !== undefined && (!ours || inRepository?.first === true);
   const mcpServer = { name: "loom", source: runsTheirs ? "project" : "sdk" };
 
-  const why = await hookRefusal(id, input, toolUseId, mcpServer, signal);
-  if (why !== null) return toolResult(toolUseId, why, true);
+  const { refused } = await hooksSay(id, input, toolUseId, mcpServer, signal);
+  if (refused !== null) return toolResult(toolUseId, refused, true);
 
   const asks = askedTools.has(id);
   if (asks || (mode !== "bypassPermissions" && !rules.has(id))) {

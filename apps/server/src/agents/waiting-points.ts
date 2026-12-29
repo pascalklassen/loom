@@ -27,6 +27,11 @@ export const commandApprovalOptions: ApprovalWaitingPoint["options"] = approvalO
       : option,
 );
 
+/** What an approval offers when nothing beyond this one call can be allowed. */
+export const onceApprovalOptions: ApprovalWaitingPoint["options"] = approvalOptions.filter(
+  ({ intent }) => intent !== "allow_always",
+);
+
 /**
  * The chosen option of an approval, or the answers to a question. Throws
  * `AgentAnswerError` when the answer doesn't fit: an option the point doesn't

@@ -42,7 +42,12 @@ import {
   type StartSpec,
 } from "../agent.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
-import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
+import {
+  approvalOptions,
+  checkAnswer,
+  commandApprovalOptions,
+  onceApprovalOptions,
+} from "../waiting-points.ts";
 import {
   cleanEnvironment,
   type ProcessTree,
@@ -54,6 +59,7 @@ import { claudeSpawner } from "./claude-spawn.ts";
 import { allowed, loomServer, resultPages } from "./loom-server.ts";
 import { allowsOnlyTheCommand, SessionRules } from "./session-rules.ts";
 import { toolSetHooks, toolSetOptions } from "./tool-sets.ts";
+import { websiteHook, websiteRule } from "./websites.ts";
 
 export const claudeAgentDefinition: AgentDefinition = {
   id: "claude",
@@ -270,6 +276,8 @@ class ClaudeSession implements AgentSession {
   readonly #rules: SessionRules;
   readonly #offLimits: () => readonly OffLimits[];
   readonly #toolSet: ToolSet;
+  /** Whether Loom sees to it that a website is asked about; it is Claude Code's to do otherwise. */
+  readonly #asksOfWebsites: boolean;
   /** Loom's own tools, which run without asking. */
   readonly #loomTools: readonly string[];
   /** What the CLI was last told is off limits, as JSON. */
@@ -294,9 +302,14 @@ class ClaudeSession implements AgentSession {
     const offLimits = this.#offLimits();
     this.#closedOff = JSON.stringify(offLimits);
     this.#toolSet = spec.toolSet;
+    this.#asksOfWebsites = spec.toolSet !== "everything";
     this.#loomTools = spec.tools ? allowed(spec.tools) : [];
     const looms = spec.tools && loomServer(spec.tools);
-    const hooks = [...toolSetHooks(spec.toolSet), ...(looms?.hooks ?? [])];
+    const hooks = [
+      ...toolSetHooks(spec.toolSet),
+      ...(this.#asksOfWebsites ? [websiteHook(spec.cwd, (rule) => rules.allowsRule(rule))] : []),
+      ...(looms?.hooks ?? []),
+    ];
     this.#emitEvent = emit;
     this.#mode = spec.permissionMode;
     const spawn = claudeSpawner(options.tree, options.graceMs);
@@ -552,6 +565,11 @@ class ClaudeSession implements AgentSession {
     }
     this.#startTurn();
 
+    const website = this.#asksOfWebsites ? websiteRule(toolName, input) : undefined;
+    const suggestions: PermissionUpdate[] | undefined = website
+      ? [{ type: "addRules", rules: [website], behavior: "allow", destination: "session" }]
+      : options.suggestions;
+
     const id = randomUUID();
     const questions =
       toolName === "AskUserQuestion"
@@ -566,9 +584,12 @@ class ClaudeSession implements AgentSession {
           toolName,
           title: options.title ?? approvalTitle(options.displayName ?? toolName, input),
           input,
-          options: allowsOnlyTheCommand(input, options.suggestions)
-            ? commandApprovalOptions
-            : approvalOptions,
+          options:
+            website === null
+              ? onceApprovalOptions
+              : allowsOnlyTheCommand(input, suggestions)
+                ? commandApprovalOptions
+                : approvalOptions,
         };
 
     return new Promise<PermissionResult>((resolve) => {
@@ -582,7 +603,7 @@ class ClaudeSession implements AgentSession {
         point,
         toolName,
         input,
-        suggestions: options.suggestions,
+        suggestions,
         settle: (result) => {
           options.signal.removeEventListener("abort", withdraw);
           resolve(result);

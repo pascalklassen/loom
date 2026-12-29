@@ -28,6 +28,7 @@ import { useSessions } from "../chats/sessions-query.ts";
 import { exportItem } from "../export/export-store.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { isDailyNotes, openToday } from "../daily-notes/daily-notes-query.ts";
+import { newDatabaseChoices } from "../databases/new-database.tsx";
 import { movePageTo, newPage, usePages } from "../pages/pages-query.ts";
 import { useProjectMenu } from "../projects/project-menu.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -41,7 +42,7 @@ import { newChatLink, projectLink } from "./links.ts";
 import { useNew } from "./new-store.ts";
 import { thingOf, titleAlone } from "./things.tsx";
 import { step, type Known } from "./trail.ts";
-import type { TreeMenuItem } from "./tree-menu.tsx";
+import type { TreeMenuItem, TreeMenuLine } from "./tree-menu.tsx";
 import { draggedPages, type TreeNode } from "./tree.tsx";
 
 /** How many of a Project's Chats have a row; its page lists them all. */
@@ -245,9 +246,9 @@ const takesPageInto =
           })
       : undefined;
 
-const newPageItems = (router: AnyRouter, place: PagePlace): TreeMenuItem[] => [
+const newPageItems = (router: AnyRouter, place: PagePlace): TreeMenuLine[] => [
   { label: "New Page", run: () => void newPage(router, place) },
-  { label: "New Database", run: () => void newPage(router, place, { database: true }) },
+  { label: "New Database", choices: newDatabaseChoices(router, () => place) },
 ];
 
 /** The one of today where a day has only one. */

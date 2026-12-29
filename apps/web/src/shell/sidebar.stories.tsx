@@ -1,6 +1,14 @@
 import type { FavouriteInput, Project, Settings } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fireEvent, fn, screen, waitFor, within } from "storybook/test";
+import {
+  expect,
+  fireEvent,
+  fn,
+  screen,
+  waitFor,
+  within,
+  type UserEventObject,
+} from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
@@ -392,6 +400,72 @@ export const AProjectsMenus = meta.story({
       "Export…It has no Pages.",
       "Remove from Loom",
     ]);
+  },
+});
+
+/** "New Database" leads on to an empty one and to Loom's own Templates, in "+", "…" and New alike. */
+export const ANewDatabaseFromARow = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    const body = within(document.body);
+    const offered = async () =>
+      within((await body.findByRole("menuitem", { name: "Reading list" })).closest("[role=menu]")!)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent);
+    const all = ["Empty", "📋Tasks", "🌤️Daily notes", "📖Reading list"];
+    await userEvent.click(nav.getByRole("button", { name: "New" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Database" }));
+    await expect(await offered()).toEqual(all);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
+    const row = nav.getByRole("link", { name: "loom-reimagined" });
+    const { left, bottom } = row.getBoundingClientRect();
+    fireEvent.contextMenu(row, { clientX: left + 24, clientY: bottom - 8 });
+    // By the keyboard, as on a row that has the focus.
+    (await body.findByRole("menuitem", { name: "New Database" })).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(await offered()).toEqual(all);
+    await userEvent.keyboard("{End}{Enter}");
+    await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+      "Reading list",
+    );
+    const tree = within(canvas.getByRole("list", { name: "In loom-reimagined" }));
+    await expect(tree.getByRole("link", { name: "Reading list" })).toBeVisible();
+  },
+});
+
+const databasesOffered = ["Empty", "Tasks", "Daily notes", "Reading list"];
+/** Opens what "Database" in New leads to, and leaves it open. */
+async function openNewDatabase(newButton: HTMLElement, userEvent: UserEventObject) {
+  const body = within(document.body);
+  await userEvent.click(newButton);
+  (await body.findByRole("menuitem", { name: "Database" })).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  for (const name of databasesOffered) {
+    const { left, right } = (await body.findByRole("menuitem", { name })).getBoundingClientRect();
+    await expect(left).toBeGreaterThanOrEqual(0);
+    await expect(right).toBeLessThanOrEqual(innerWidth);
+  }
+}
+
+/** What "Database" in New offers: an empty one, or one from Loom's own Templates. */
+export const DatabasesInNew = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    await openNewDatabase(nav.getByRole("button", { name: "New" }), userEvent);
+  },
+});
+
+/** The same on a phone. */
+export const DatabasesInNewOnAPhone = meta.story({
+  ...appAt("/projects/loom"),
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Show the sidebar/ }));
+    const drawer = within(await within(document.body).findByRole("dialog", { name: "Sidebar" }));
+    await openNewDatabase(await drawer.findByRole("button", { name: "New" }), userEvent);
   },
 });
 

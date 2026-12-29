@@ -423,6 +423,21 @@ export const Commands = meta.story({
   },
 });
 
+/** A new Database, empty or from each of Loom's own Templates. */
+export const NewDatabases = meta.story({
+  ...appAt("/projects/loom"),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("new database");
+    await expect(await lines(box)).toEqual([
+      "New Database",
+      "New Database: Tasks",
+      "New Database: Daily notes",
+      "New Database: Reading list",
+    ]);
+  },
+});
+
 /** Where the reason doesn't fit beside the command, it is whole below it. */
 export const CommandsOnAPhone = meta.story({
   ...appAt(`/projects/loom/workspaces/${ids.idle}`),

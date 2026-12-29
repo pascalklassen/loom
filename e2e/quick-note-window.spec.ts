@@ -7,6 +7,7 @@ import type { ElectronApplication } from "@playwright/test";
 import {
   addPlainProject,
   desktopWindow,
+  emptyDatabase,
   expect,
   launchApp,
   openBrowserTab,
@@ -107,7 +108,7 @@ test("a shortcut opens the box from any program, also with Loom in the tray", as
 
     // The first Database for Tasks is offered at the next press, though the box was ready before.
     await (await sidebar(window)).getByRole("button", { name: "New", exact: true }).click();
-    await window.getByRole("menuitem", { name: "Database" }).click();
+    await emptyDatabase(window);
     const title = window.getByRole("textbox", { name: "Page title" });
     await expect(title).toHaveValue("");
     await title.fill("Jobs");

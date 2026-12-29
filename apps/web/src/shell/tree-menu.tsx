@@ -7,6 +7,9 @@ import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@loom/ui/components/context-menu";
 import {
@@ -37,10 +40,12 @@ export interface TreeMenuItem {
   separated?: boolean;
 }
 
-/** One of several to pick from: the one that counts now has a tick. */
+/** One of several to pick from. */
 export interface MenuChoice {
   label: string;
-  picked: boolean;
+  icon?: ReactNode;
+  /** It is the one that counts now, and has a tick. */
+  picked?: boolean;
   run: () => void;
 }
 /** What leads to a menu of its own. */
@@ -51,6 +56,9 @@ export interface MenuOfChoices {
   keys?: readonly string[];
   separated?: boolean;
 }
+
+/** A line of a menu. */
+export type TreeMenuLine = TreeMenuItem | MenuOfChoices;
 
 const now = <Check aria-label="Now" className="ml-auto" />;
 
@@ -74,7 +82,7 @@ export function TreeContextMenu({
   label,
   children,
 }: {
-  items: readonly TreeMenuItem[];
+  items: readonly TreeMenuLine[];
   label: string;
   children: ReactNode;
 }) {
@@ -85,13 +93,26 @@ export function TreeContextMenu({
         {items.map((item, index) => (
           <Fragment key={item.label}>
             {item.separated && index > 0 && <ContextMenuSeparator />}
-            <ContextMenuItem
-              variant={item.destructive ? "destructive" : "default"}
-              disabled={Boolean(item.withheld)}
-              onSelect={item.run}
-            >
-              <Label item={item} />
-            </ContextMenuItem>
+            {"choices" in item ? (
+              <ContextMenuSub>
+                <ContextMenuSubTrigger>{item.label}</ContextMenuSubTrigger>
+                <ContextMenuSubContent>
+                  {item.choices.map((choice) => (
+                    <ContextMenuItem key={choice.label} onSelect={choice.run}>
+                      <ChoiceLabel {...choice} />
+                    </ContextMenuItem>
+                  ))}
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            ) : (
+              <ContextMenuItem
+                variant={item.destructive ? "destructive" : "default"}
+                disabled={Boolean(item.withheld)}
+                onSelect={item.run}
+              >
+                <Label item={item} />
+              </ContextMenuItem>
+            )}
           </Fragment>
         ))}
       </ContextMenuContent>
@@ -108,7 +129,7 @@ export function TreeDropdownItems({
   about,
   align = "end",
 }: {
-  items: readonly (TreeMenuItem | MenuOfChoices)[];
+  items: readonly TreeMenuLine[];
   /** A sentence over them. */
   about?: string | undefined;
   align?: "start" | "end";
@@ -151,9 +172,16 @@ export function TreeDropdownItems({
 }
 
 export const MenuChoices = ({ choices }: { choices: readonly MenuChoice[] }) =>
-  choices.map(({ label, picked, run }) => (
-    <DropdownMenuItem key={label} onSelect={run}>
-      {label}
-      {picked && now}
+  choices.map((choice) => (
+    <DropdownMenuItem key={choice.label} onSelect={choice.run}>
+      <ChoiceLabel {...choice} />
     </DropdownMenuItem>
   ));
+
+const ChoiceLabel = ({ icon, label, picked }: MenuChoice) => (
+  <>
+    {icon}
+    {label}
+    {picked && now}
+  </>
+);

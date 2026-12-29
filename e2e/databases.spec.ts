@@ -5,6 +5,7 @@
 import {
   addDatabase,
   addPlainProject,
+  emptyDatabase,
   expect,
   openBrowserTab,
   startChat,
@@ -96,7 +97,8 @@ test("rows are Tasks once a Database has a Status, and their links count as link
     ["Database", "Jobs"],
   ] as const) {
     await nav.getByRole("button", { name: "New", exact: true }).click();
-    await window.getByRole("menuitem", { name: kind, exact: true }).click();
+    if (kind === "Database") await emptyDatabase(window);
+    else await window.getByRole("menuitem", { name: kind, exact: true }).click();
     await expect(title).toBeFocused();
     await window.keyboard.type(name);
     await expect(treeRow(nav, name)).toBeVisible();
@@ -853,4 +855,25 @@ test("what is due shows on Home and in All tasks until it is done", async ({ win
   await window.reload();
   await expect(group("No date")).toHaveText(["Lay the path"]);
   await expect(group("Overdue")).toHaveCount(0);
+});
+
+test("an empty Project starts with Loom's Daily notes, and New and Today open one note there", async ({
+  window,
+}) => {
+  const nav = await addPlainProject(window, "Garden");
+  const main = window.getByRole("main");
+  await main.getByRole("button", { name: "Daily notes" }).click();
+  const title = window.getByRole("textbox", { name: "Page title" });
+  await expect(title).toHaveValue("Daily notes");
+  await expect(main.getByRole("button", { name: "New row" })).toBeFocused();
+  await window.keyboard.press("Enter");
+  await expect(title).toHaveValue(/^\w+day, \d/);
+  const note = await title.inputValue();
+
+  await treeRow(nav, "Daily notes").click();
+  await expect(main.getByRole("link", { name: note })).toBeVisible();
+  // No question which Project keeps them.
+  await nav.getByRole("link", { name: "Today", exact: true }).click();
+  await expect(title).toHaveValue(note);
+  await expect(main.getByText("Which Project")).toHaveCount(0);
 });

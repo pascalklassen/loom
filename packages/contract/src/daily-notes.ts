@@ -11,7 +11,8 @@ import { projectId } from "./project.ts";
 export const dailyNotes = z.object({
   /**
    * The Database that keeps them, which may be in the Trash. Null until the person has
-   * picked its Project, and again once it is deleted for good.
+   * picked its Project or one was made from Loom's own Template, and again once it is
+   * deleted for good.
    */
   databaseId: pageId.nullable(),
   /** Today's, as soon as there is one. Today is the day where Loom runs (`system.today`). */

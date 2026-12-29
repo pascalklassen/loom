@@ -273,15 +273,17 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - What a page lists stands in a `PageSection` as `PageRows`: one line each with
   an icon, the name, how it is doing and its age, the whole row a link. A
   section with nothing in it isn't shown, but for a Project's Pages, where the
-  way to a first one is. Cards are for Home's recent things.
+  way to a first one is. Cards (`PageCards`) are for Home's recent things and for
+  "Start with", which a Project with nothing in it has in its Pages' place: a Page, or
+  a Database from one of Loom's own Templates.
 - A Project's Templates stand under its Pages (`ProjectTemplates`): a press makes a Page
   from one, and what is about the Template itself is in its "…". While there is none, "New
   Template" is in the Project's "…" alone.
 - A long list shows its first ones and "Show 4 more" under them (`ShowMore`). Once all of
   them show, the button is gone and the first one it showed has the focus.
 - Today opens today's note, made on the way, and is its row in the sidebar: the tree
-  marks nothing meanwhile. Until a Project was picked for the daily notes it is a page
-  that asks which. With their Database in the Trash it is that Database's page there,
+  marks nothing meanwhile. Until a Project was picked for the daily notes, or their
+  Database was made from Loom's own Template, it is a page that asks which. With their Database in the Trash it is that Database's page there,
   with "Pick another Project" beside Restore. Home's "Today" section leads to the same
   note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its
@@ -655,8 +657,13 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
   which makes a table or a board. The first one opens first; which one shows is in the
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
-  right, and wrap under the pills where it is narrow. A pill, a column's name and a row
+  right, and wrap under the pills where it is narrow; there Filter and Sort have their
+  count in place of their sign. A pill, a column's name and a row
   are dragged, or moved with `Alt` and an arrow, or from their menu.
+- "New Database" leads on to "Empty" and to Loom's own Templates by their icons
+  (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
+  of its own, "New Database: Tasks". One from a Template has its name and icon already,
+  and the focus is on New, for its first row.
 - New has an arrow at its side (`Button`'s `sm-split` and `icon-split`), which opens the
   Database's Templates in a `Panel` of `lines`: a press starts a row from one, "Empty" from
   none, and "New Template" makes one. "For every new row" stands beside the one New alone

@@ -6,6 +6,7 @@ import {
   entriesFound,
   excerptOf,
   findThings,
+  pageTitle,
   passageIn,
   resultsAtOnce,
   searchWords,
@@ -25,7 +26,7 @@ import {
 import { pageText } from "@loom/pages";
 import { valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
-import { readable, SearchIndex } from "./search-index.ts";
+import { readable, SearchIndex, type IsNamed } from "./search-index.ts";
 
 export interface SearchOptions {
   db: Database;
@@ -63,9 +64,14 @@ export class Search {
 
   /**
    * Those of a few Pages that hold every word, the best match first, as `find`
-   * has them. For one found by its text, `passage` says the words around it.
+   * has them. For one found by its text, `passage` says the words around it. A
+   * link in them says something only if it leads to one of `linked`.
    */
-  findPages(typed: string, among: readonly Page[]): { page: Page; passage: () => string | null }[] {
+  findPages(
+    typed: string,
+    among: readonly Page[],
+    linked: ReadonlyMap<string, Page>,
+  ): { page: Page; passage: () => string | null }[] {
     const words = searchWords(typed);
     const byId = new Map(among.map((page) => [page.id, page]));
     const things = thingsToFind({
@@ -74,9 +80,11 @@ export class Search {
       sessions: [],
       pages: among,
     }).filter(({ kind }) => kind === "page");
-    return findThings(things, words, this.#index, { projectId: null, recent: [] }).map((each) => ({
+    const isNamed = (id: string) => linked.has(id);
+    const texts = this.#index.naming(isNamed);
+    return findThings(things, words, texts, { projectId: null, recent: [] }).map((each) => ({
       page: byId.get(each.thing.id)!,
-      passage: () => this.#shown(each, words).passage,
+      passage: () => this.#shown(each, words, isNamed).passage,
     }));
   }
 
@@ -89,22 +97,32 @@ export class Search {
     this.#index.stop();
   }
 
-  #shown({ thing, by }: FoundThing<Findable>, words: readonly string[]): SearchResult {
+  #shown(
+    { thing, by }: FoundThing<Findable>,
+    words: readonly string[],
+    isNamed: IsNamed = () => true,
+  ): SearchResult {
     const { kind, id, closed, textKey = "" } = thing;
     const texts =
       by !== "text"
         ? []
         : kind === "page"
-          ? this.#pageTexts(id)
+          ? this.#pageTexts(id, isNamed)
           : this.#index.saidIn(textKey.slice(textKeys.chat("").length), words);
     const passage = passageIn(texts, words);
     return { kind, id, by, closed, passage: passage && excerptOf(passage) };
   }
 
-  #pageTexts(pageId: string): string[] {
+  #pageTexts(pageId: string, isNamed: IsNamed): string[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
     const values = valuesToFind(this.#db, pageId, { typed: false });
-    return [...(doc ? [pageText(doc)] : []), ...values];
+    // One deleted for good has no name any more.
+    const nameOf = (id: string) => {
+      if (!isNamed(id)) return "";
+      const linked = this.#db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", id);
+      return linked ? pageTitle(linked) : "";
+    };
+    return [...(doc ? [pageText(doc, nameOf)] : []), ...values];
   }
 }

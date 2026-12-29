@@ -1,14 +1,22 @@
 // Claude's Create: new Pages, with their text.
 
-import { pagesAtOnce, type ToolPageChange } from "@loom/contract";
-import { pageFormat, type PageDoc } from "@loom/pages";
+import { pageAddressOf, pagesAtOnce, type ToolPageChange } from "@loom/contract";
+import { linkedPage, pageFormat, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { iconIn } from "./icon.ts";
 import type { KnownPage } from "./known-pages.ts";
 import { knownValues, setupAround, setupGiven, valuesForChat, valuesGiven } from "./row-values.ts";
-import { answered, asTitle, inOneGo, part, type Done, type SessionTools } from "./session-tools.ts";
+import {
+  answered,
+  asTitle,
+  inOneGo,
+  part,
+  refuseUnseenLinks,
+  type Done,
+  type SessionTools,
+} from "./session-tools.ts";
 
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
@@ -27,6 +35,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 throw new ToolRefusal("A Database has no text of its own. Leave `text` out.");
               }
               const doc = docOf(readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, "")));
+              refuseUnseenLinks(sight, doc);
               const place = sight.place(where);
               const around = setupAround(databases, place);
               if (!around && Object.keys(values).length > 0) {
@@ -96,7 +105,10 @@ function startOf(doc: Node): Pick<Created, "text" | "format" | "cut"> {
   let size = 0;
   const shown = doc.children.filter((block) => (size += block.nodeSize) <= shownAtMost);
   // Of a first block that is too long by itself, the start of its words.
-  const start = doc.textBetween(0, Math.min(shownAtMost, doc.content.size), "\n");
+  const start = doc.textBetween(0, Math.min(shownAtMost, doc.content.size), "\n", (node) => {
+    const id = linkedPage(node);
+    return id === null ? "" : `[Page](${pageAddressOf(id)})`;
+  });
   const text = shown.length > 0 ? shown : readMarkdown(start);
   return {
     text: text.map((block) => block.toJSON() as PageDoc),

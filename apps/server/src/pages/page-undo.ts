@@ -25,8 +25,10 @@ export interface PageTakenBack {
   left: LeftAlone[];
 }
 
-/** What else has to be known of a Page to take back what was done to it as a Database or a row. */
+/** What else has to be known to take back what was done to a Page, and to name what is left. */
 export interface AboutPage {
+  /** What a link to a Page shows, by that Page's id. */
+  titleOf: (pageId: string) => string;
   /** What a Property is called now, by its id. */
   nameOf: (propertyId: string) => string;
   /** The ids of the Properties it has as a Database. */
@@ -39,7 +41,7 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   const did: PageTakenBack = { edits: [], move: null, left: [] };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {
-      const { steps, left } = takenBack(text, runsOf(text, changes));
+      const { steps, left } = takenBack(text, runsOf(text, changes), about.titleOf);
       if (steps.length > 0) did.edits.push({ type: "steps", steps });
       did.left.push(...left.map((words) => ({ what: "text", words }) as const));
     } else did.left.push({ what: "text", words: "" });

@@ -21,7 +21,7 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import type { Node } from "@tiptap/pm/model";
 import { Step, Transform } from "@tiptap/pm/transform";
-import { pagesQuery } from "./pages-query.ts";
+import { pagesQuery, showIcon } from "./pages-query.ts";
 
 const minute = 60_000;
 const now = Date.now();
@@ -44,6 +44,7 @@ export function samplePage(id: string, title: string, age: number, more: Partial
     title,
     icon: null,
     database: false,
+    linksTo: [],
     createdAt: now - age * minute,
     updatedAt: now - age * minute,
     ...more,
@@ -102,14 +103,26 @@ export const table = (...rows: string[][]): Block => ({
     })),
   })),
 });
-/** A line whose last words lead to a website. */
-export const linked = (before: string, words: string, href: string): Block => ({
-  type: "paragraph",
-  content: [
-    { type: "text", text: before },
-    { type: "text", text: words, marks: [{ type: "link", attrs: { href } }] },
-  ],
+type Look = "bold" | "italic" | "strike" | "code";
+export const looking = (words: string, ...looks: Look[]): Block => ({
+  type: "text",
+  text: words,
+  marks: looks.map((type) => ({ type })),
 });
+export const website = (words: string, href: string): Block => ({
+  type: "text",
+  text: words,
+  marks: [{ type: "link", attrs: { href } }],
+});
+export const linkTo = (pageId: string): Block => ({ type: "pageLink", attrs: { id: pageId } });
+/** A line of words that look different, and of links. */
+export const lineWith = (...parts: (string | Block)[]): Block => ({
+  type: "paragraph",
+  content: parts.map((part) => (typeof part === "string" ? { type: "text", text: part } : part)),
+});
+/** A line whose last words lead to a website. */
+export const linked = (before: string, words: string, href: string): Block =>
+  lineWith(before, website(words, href));
 export const divider: Block = { type: "horizontalRule" };
 export const docOf = (...content: NonNullable<PageDoc["content"]>): PageDoc => ({
   type: "doc",
@@ -196,6 +209,7 @@ export class SamplePageServers {
           page.id === pageId ? { ...page, title, updatedAt: Date.now() } : page,
         ),
       );
+    server.onIcon = (icon) => showIcon(this.#queryClient, pageId, icon);
     return server;
   }
 
@@ -217,8 +231,14 @@ export class SamplePageServer implements PageServer {
   readonly #watching = new Set<(change: PageChange) => void>();
   /** Hears each new title, whoever gave it. */
   onRetitled: (title: string) => void = () => {};
+  /** Hears each new icon. */
+  onIcon: (icon: string | null) => void = () => {};
   /** The next answers to `write`, before it takes any: an error to throw. */
   readonly refusals: Error[] = [];
+  /** Whether it can be reached. What it says by itself, `follow`, arrives all the same. */
+  reachable = true;
+  /** Whether the Page was deleted for good. */
+  isGone = false;
   readonly #format: number;
 
   constructor(title: string, doc: PageDoc = emptyPage(), format = pageFormat) {
@@ -294,6 +314,7 @@ export class SamplePageServer implements PageServer {
   }
 
   async write({ client, version, steps }: Parameters<PageServer["write"]>[0]) {
+    this.#answer();
     const refusal = this.refusals.shift();
     if (refusal) throw refusal;
     if (version !== this.#version) return { accepted: false };
@@ -305,14 +326,31 @@ export class SamplePageServer implements PageServer {
   }
 
   async changesSince(version: number) {
+    this.#answer();
     return this.#changes.filter(({ edit }) => edit.type === "steps" && edit.version >= version);
   }
 
-  async update({ client, title }: Parameters<PageServer["update"]>[0]) {
+  async update({ client, title }: Omit<Parameters<PageServer["update"]>[0], "nth">) {
+    this.#answer();
     const before = this.#title;
     this.#title = title;
     this.onRetitled(title);
     return { changeId: this.#keep(client, { type: "title", title, before }) };
+  }
+
+  async setIcon({ icon }: Parameters<PageServer["setIcon"]>[0]) {
+    this.#answer();
+    this.onIcon(icon);
+  }
+
+  async endCopy() {
+    this.#answer();
+    return { taken: 0 };
+  }
+
+  #answer(): void {
+    if (!this.reachable) throw new TypeError("Failed to fetch");
+    if (this.isGone) throw Object.assign(new Error("There's no such Page"), { status: 404 });
   }
 
   #add(client: string, steps: readonly Step[]): void {

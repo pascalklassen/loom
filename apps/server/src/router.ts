@@ -128,9 +128,13 @@ export function createRecoveryRouter({
 }
 
 /** The person, on the Device they called from, as who changes a Page. */
-const personOf = ({ caller }: RpcContext, client: string | null = null): ChangedBy => ({
+const personOf = (
+  { caller }: RpcContext,
+  { client = null, nth }: { client?: string | null | undefined; nth?: number | undefined } = {},
+): ChangedBy => ({
   by: { kind: "person", ...(caller.deviceId === undefined ? {} : { deviceId: caller.deviceId }) },
   client,
+  nth,
 });
 
 export function createRouter({
@@ -298,17 +302,18 @@ export function createRouter({
         pages.follow(input.pageId, lastEventId, signal),
       ),
       write: base.page.write.handler(({ input, context }) =>
-        pages.write(input, personOf(context, input.client)),
+        pages.write(input, personOf(context, input)),
       ),
       changesSince: base.page.changesSince.handler(({ input }) =>
         pages.changesSince(input.pageId, input.version),
       ),
       update: base.page.update.handler(({ input, context }) =>
-        pages.retitle(input.pageId, input.title, personOf(context, input.client)),
+        pages.retitle(input.pageId, input.title, personOf(context, input)),
       ),
       setIcon: base.page.setIcon.handler(({ input, context }) =>
-        pages.setIcon(input.pageId, input.icon, personOf(context)),
+        pages.setIcon(input.pageId, input.icon, personOf(context, input)),
       ),
+      endCopy: base.page.endCopy.handler(({ input }) => pages.endCopy(input.pageId, input.client)),
       move: base.page.move.handler(({ input, context }) =>
         pages.move(input.pageId, input.to, personOf(context)),
       ),

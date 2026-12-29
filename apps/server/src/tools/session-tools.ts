@@ -9,6 +9,8 @@ import {
   type ToolPage,
   type ToolPageChange,
 } from "@loom/contract";
+import { pagesLinkedIn } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
 import { PageError } from "../pages/page-error.ts";
@@ -59,6 +61,15 @@ export function part<T>(about: string, work: () => T): T {
     }
     throw error;
   }
+}
+
+/**
+ * Refuses a text with a link to a Page the Session doesn't see, or the link would tell
+ * it that Page's title. One the Page had before the change stays.
+ */
+export function refuseUnseenLinks(sight: Sight, text: Node, before?: Node): void {
+  const had = before ? pagesLinkedIn(before) : [];
+  for (const id of pagesLinkedIn(text)) if (!had.includes(id)) sight.page(id);
 }
 
 /**

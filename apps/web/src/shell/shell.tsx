@@ -9,6 +9,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
+import { KeepingTrouble } from "../pages/keeping-trouble.tsx";
 import { MovePageDialog } from "../pages/move-page-dialog.tsx";
 import { useMovePage } from "../pages/move-page-store.ts";
 import { RemoveProjectDialog } from "../projects/remove-project-dialog.tsx";
@@ -32,10 +33,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const [corner, setCorner] = useState<HTMLElement | null>(null);
   const ends = useMemo(() => ({ end, corner }), [end, corner]);
+  const main = useRef<HTMLElement>(null);
   useRememberThings();
   useDrawerMakesWay();
   const docked = wide && !hidden;
-  const main = useRef<HTMLElement>(null);
   useSamePlace(main);
 
   return (
@@ -52,7 +53,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </DrawerContent>
         </Drawer>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-frame className="@container/frame flex min-w-0 flex-1 flex-col">
         <TopBar
           sidebarShown={docked}
           toggleSidebar={toggleSidebar}
@@ -60,6 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
           setCorner={setCorner}
         />
         <SomethingMissing />
+        <KeepingTrouble main={main} />
         <TopBarEndContext value={ends}>
           <main ref={main} className="min-h-0 flex-1 overflow-auto">
             {children}

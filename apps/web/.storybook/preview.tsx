@@ -24,6 +24,7 @@ import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
 import { PageServerContext } from "../src/pages/page-server.ts";
 import { SamplePageServers } from "../src/pages/page-samples.ts";
+import { useUnsent } from "../src/pages/unsent-store.ts";
 import { useMovePage } from "../src/pages/move-page-store.ts";
 import { usePaletteStore } from "../src/palette/palette-store.ts";
 import { SampleSearchServer } from "../src/palette/search-samples.ts";
@@ -82,6 +83,10 @@ export default definePreview({
     // Nor without its connection.
     () => {
       useConnection.setState({ open: true });
+    },
+    // Nor with words another couldn't send.
+    () => {
+      useUnsent.setState({ trouble: null, undelivered: {} });
     },
     // Nor under its toasts, which a new page would show again.
     () => {

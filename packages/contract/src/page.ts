@@ -44,6 +44,11 @@ export const page = pageSpot.extend({
   icon: pageIcon.nullable(),
   /** Whether it is a Database: the Pages directly in it are its rows (`rowsIn`). */
   database: z.boolean(),
+  /**
+   * The Pages its text links to, each once, as of that text. One of them may be
+   * in the Trash, or gone for good.
+   */
+  linksTo: z.array(pageId),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
   /** When what it says last changed, not its place; a list hears of typing at most once a minute. */
@@ -87,6 +92,11 @@ export type PageContent = z.infer<typeof pageContent>;
 
 /** Names one open copy of a Page, so its window knows its own changes when they come back. */
 const pageClient = z.string().min(1).max(100);
+/**
+ * The how manieth change its copy sends, counted from 1. One sent again, because
+ * its answer was lost, has the same number, and is made once.
+ */
+const nthChange = z.int().positive().optional();
 
 /** What one change did. */
 export const pageEdit = z.discriminatedUnion("type", [
@@ -145,6 +155,7 @@ export type PageSnapshot = z.infer<typeof pageSnapshot>;
 export const pageWriteInput = z.object({
   pageId,
   client: pageClient,
+  nth: nthChange,
   /** The version the steps were made against. */
   version: z.int().nonnegative(),
   steps: z.array(pageStep).min(1),
@@ -155,7 +166,12 @@ const typedTitle = z
   .max(maxPageTitle)
   .regex(/^[^\n\r]*$/, { error: "A title is one line" });
 
-export const pageUpdateInput = z.object({ pageId, client: pageClient, title: typedTitle });
+export const pageUpdateInput = z.object({
+  pageId,
+  client: pageClient,
+  nth: nthChange,
+  title: typedTitle,
+});
 
 /** A place for a new Page, and its title when it has one already. */
 export const pageCreateInput = pagePlace.extend({
@@ -236,7 +252,8 @@ export const pageContract = defineContract({
   /**
    * Adds steps to the text, all of them or none: not `accepted` when others
    * came first. The caller then takes those (`changesSince`), and sends its own
-   * again on top. Sent twice, steps are added once: the version has moved on.
+   * again on top. Sent twice, steps are added once: the version has moved on, and
+   * those with a number of their own (`nth`) are `accepted` again.
    */
   write: procedure({ permission: "operate", callers: ["person"] })
     .input(pageWriteInput)
@@ -251,8 +268,23 @@ export const pageContract = defineContract({
     .output(z.object({ changeId: z.int().positive() })),
   /** Gives it another icon, or takes it away. */
   setIcon: procedure({ permission: "operate", callers: ["person"] })
-    .input(z.object({ pageId, icon: pageIcon.nullable() }))
+    .input(
+      z.object({
+        pageId,
+        icon: pageIcon.nullable(),
+        client: pageClient.optional(),
+        nth: nthChange,
+      }),
+    )
     .output(page),
+  /**
+   * Ends an open copy whose window can't go on with it: nothing more is taken from
+   * it, however late it arrives. Answers how many of its changes were, so that
+   * another copy sends the others and no more. Asked again, it answers the same.
+   */
+  endCopy: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, client: pageClient }))
+    .output(z.object({ taken: z.int().nonnegative() })),
   /** Moves it, with everything inside it. Not into itself, nor into a closed Workspace. */
   move: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId, to: pageTarget }))

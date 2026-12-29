@@ -17,6 +17,7 @@ import {
   inOneGo,
   named,
   part,
+  refuseUnseenLinks,
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
@@ -52,7 +53,7 @@ export function editTool(tools: SessionTools): AgentTool {
 }
 
 function edit(
-  { pages: kept, databases, today }: SessionTools,
+  { sight, pages: kept, databases, today }: SessionTools,
   pages: TogetherPages,
   page: Page,
   { title: given, icon: givenIcon, values = {}, passages = [] }: Asked,
@@ -111,10 +112,12 @@ function edit(
     if (changed.length > 0) change.values = changed;
   }
   if (passages.length === 0) return { change, knows: { title, text, values: knownValues } };
-  let now = kept.read(page.id);
+  const before = kept.read(page.id);
+  let now = before;
   for (const [index, passage] of passages.entries()) {
     const which = passages.length > 1 ? `Passage ${index + 1}: ` : "";
     const did = passageOf(now, text, passage, which);
+    refuseUnseenLinks(sight, did.after, before);
     pages.write(page.id, did.steps);
     now = did.after;
     text = did.text;
@@ -146,7 +149,7 @@ function passageOf(
 
 const why: Record<NotReplaced, string> = {
   missing:
-    "The Page didn't have these words when you read it. Give them as read does, or read it again.",
+    "The Page didn't have these words when you read it. Give them as read does, or read it again. What a link to a Page says is that Page's title, and changes only with it.",
   several: "These words stand there more than once. Take in more of what is around them.",
   changed: "This passage was changed since you read it. Read the Page again, then change it.",
   unsayable:

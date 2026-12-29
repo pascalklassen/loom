@@ -3,8 +3,8 @@
 // what changes elsewhere shows as it happens. Its history opens beside it. A Database
 // has its rows in the text's place, and a row its Properties under the title.
 
-import type { Page, PageSnapshot } from "@loom/contract";
-import { PageSync, type StoppedBecause } from "@loom/pages";
+import { pageTitle, type Page, type PageSnapshot } from "@loom/contract";
+import type { PageSync, StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,8 +33,11 @@ import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
-import { movePageTo, usePages, wasJustNamed } from "./pages-query.ts";
+import { movePageTo, showIcon, usePages, wasJustNamed } from "./pages-query.ts";
 import { ReloadNote } from "./reload-note.tsx";
+import { openCopy } from "./unsent.ts";
+import { useUnsent } from "./unsent-store.ts";
+import { UnsentWords } from "./unsent-words.tsx";
 import { WithSide } from "./with-side.tsx";
 
 export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
@@ -51,9 +54,22 @@ export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
     if (entry) return <InTheTrash entry={entry} pageId={pageId} wasOpen={wasOpen} />;
   }
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
-    return <Gone note="This Page is no longer in Loom." />;
+    return <GonePage pageId={pageId} />;
   }
   return <WithHistory page={page} history={history} />;
+}
+
+/** A Page that isn't in Loom any more. What was typed in it and not sent still knows its name. */
+function GonePage({ pageId }: { pageId: string }) {
+  const called = useUnsent(
+    ({ undelivered }) => Object.values(undelivered).find((kept) => kept.pageId === pageId)?.called,
+  );
+  if (called === undefined) return <Gone note="This Page is no longer in Loom." />;
+  return (
+    <Gone title={pageTitle({ title: called })} note="This Page was deleted for good.">
+      <UnsentWords pageId={pageId} />
+    </Gone>
+  );
 }
 
 /** The Page, and once its history is open that beside it, or an old Version over it. */
@@ -91,25 +107,36 @@ interface Copy {
 
 function Writing({ page }: { page: Page }) {
   const serverOf = useContext(PageServerContext);
+  const queryClient = useQueryClient();
   const [sync, setSync] = useState<PageSync | null>(null);
   const [copy, setCopy] = useState<Copy | null>(null);
   const [title, setTitle] = useState(page.title);
+  /** The icon picked here, until the server has it. */
+  const [picked, setPicked] = useState<{ icon: string | null } | null>(null);
   const [stopped, setStopped] = useState<StoppedBecause | null>(null);
+  // What can't be kept isn't taken.
+  const noRoom = useUnsent(({ trouble }) => trouble?.why === "full");
+  const readOnly = stopped !== null || noRoom;
   const titleField = useRef<HTMLTextAreaElement>(null);
   const text = useRef<PageTextHandle>(null);
 
   useEffect(() => {
-    const made = new PageSync(serverOf(page.id), {
+    const made = openCopy(page.id, serverOf(page.id), {
       opened: (opened) => {
         setTitle(opened.title);
         setCopy((before) => ({ sync: made, page: opened, taken: (before?.taken ?? 0) + 1 }));
       },
       titled: setTitle,
+      iconSent: (icon) => {
+        // The list may have come without it meanwhile.
+        showIcon(queryClient, page.id, icon);
+        setPicked(null);
+      },
       stopped: setStopped,
     });
     setSync(made);
     return () => made.close();
-  }, [page.id, serverOf]);
+  }, [page.id, serverOf, queryClient]);
 
   // A new Page starts at its title.
   const isNew = copy?.taken === 1 && copy.page.title === "" && isEmpty(copy.page);
@@ -145,13 +172,22 @@ function Writing({ page }: { page: Page }) {
         page.database ? "max-w-288" : "max-w-200",
       )}
     >
+      <UnsentWords pageId={page.id} />
       {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
       <InAClosedWorkspace page={page} />
-      <PageHeadIcon page={page} />
+      <PageHeadIcon
+        icon={picked ? picked.icon : page.icon}
+        database={page.database}
+        onPick={(icon) => {
+          setPicked({ icon });
+          showIcon(queryClient, page.id, icon);
+          sync?.pickIcon(icon);
+        }}
+      />
       <PageTitle
         title={title}
         field={titleField}
-        readOnly={stopped !== null}
+        readOnly={readOnly}
         onType={(typed) => {
           setTitle(typed);
           sync?.retitle(typed);
@@ -165,13 +201,14 @@ function Writing({ page }: { page: Page }) {
           key={copy.taken}
           ref={text}
           page={copy.page}
+          pageId={page.id}
           sync={copy.sync}
-          readOnly={stopped !== null}
+          readOnly={readOnly}
           onLeave={toTitle}
           offers={!closed && <MakeItADatabase page={page} />}
         />
       )}
-      {opened && !page.database && <PageEnd page={page} />}
+      {opened && <PageEnd page={page} />}
     </article>
   );
 }
@@ -209,4 +246,5 @@ const whyStopped: Record<StoppedBecause, string> = {
   outdated: "A newer Loom wrote on this Page. Reload to go on.",
   refused:
     "Loom couldn't keep the last words you typed here. Copy them if you need them, then reload.",
+  gone: "This Page was deleted for good, so what you typed last wasn't sent.",
 };

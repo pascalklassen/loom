@@ -24,6 +24,7 @@ import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
+import { copyLinkItem } from "../pages/copy-link.ts";
 import { movePageTo, newPage, usePages } from "../pages/pages-query.ts";
 import { useProjectMenu } from "../projects/project-menu.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -217,7 +218,7 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
         down: beside(page, pages[index + 1], "after"),
         to: () => askWhereTo(page.id),
       },
-      menu: [deletePageItem(router, page)],
+      menu: [copyLinkItem(page), deletePageItem(router, page)],
       takesPage: (key, spot) => {
         const dragged = known.pages.find(({ id }) => step.page(id) === key);
         // Not into itself, nor into anything in it.

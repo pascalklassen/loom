@@ -25,6 +25,7 @@ import { create } from "zustand";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
+import { whyFailed } from "../rpc/connection.ts";
 
 export const databaseQuery = (databaseId: string) =>
   liveQueryOptions<DatabaseSnapshot, DatabaseDelta>({
@@ -52,6 +53,9 @@ function withDelta({ setup, rows }: DatabaseSnapshot, delta: DatabaseDelta): Dat
     rows: delta.rows ? [...rows.filter(({ page }) => !changed.has(page)), ...delta.rows] : rows,
   };
 }
+
+/** Without a connection a call fails now, and doesn't wait for one without a word. */
+const atOnce = { networkMode: "always" } as const;
 
 /** What this window changed and the server hasn't confirmed. */
 interface Ahead {
@@ -118,7 +122,7 @@ async function aheadOf(
     await call();
   } catch (error) {
     over();
-    toast.error(`Couldn't ${attempt}`, { description: `${lost}${(error as Error).message}` });
+    toast.error(`Couldn't ${attempt}`, { description: `${lost}${whyFailed(error)}` });
     return;
   }
   const { databaseId, row, renamed } = ahead;
@@ -159,7 +163,10 @@ export function setValue(
   value: StoredValue | null,
 ): Promise<void> {
   const values = { [property.id]: value };
-  const setting = new MutationObserver(queryClient, orpc.database.setValues.mutationOptions());
+  const setting = new MutationObserver(
+    queryClient,
+    orpc.database.setValues.mutationOptions(atOnce),
+  );
   return aheadOf(
     queryClient,
     { databaseId: row.parentId!, row: { page: row.id, values } },
@@ -177,7 +184,7 @@ export function renameProperty(
 ): Promise<void> {
   const renaming = new MutationObserver(
     queryClient,
-    orpc.database.changeProperty.mutationOptions(),
+    orpc.database.changeProperty.mutationOptions(atOnce),
   );
   return aheadOf(
     queryClient,
@@ -193,7 +200,10 @@ export async function addProperty(
   databaseId: string,
   { name, type, view }: { name: string; type: PropertyType; view: View | undefined },
 ): Promise<Property | null> {
-  const adding = new MutationObserver(queryClient, orpc.database.addProperty.mutationOptions());
+  const adding = new MutationObserver(
+    queryClient,
+    orpc.database.addProperty.mutationOptions(atOnce),
+  );
   let property: Property;
   try {
     ({ property } = await adding.mutate({
@@ -203,7 +213,7 @@ export async function addProperty(
       ...(view ? { view: view.id } : {}),
     }));
   } catch (error) {
-    toast.error("Couldn't add the Property", { description: (error as Error).message });
+    toast.error("Couldn't add the Property", { description: whyFailed(error) });
     return null;
   }
   // The server's own word of it may have come first.
@@ -227,25 +237,25 @@ export async function makeRow(
   database: Page,
   title: string,
 ): Promise<Page | null> {
-  const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions());
+  const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
   try {
     const row = await making.mutate({ ...insideOf(database), title });
     addMade(queryClient, pagesQuery, row);
     return row;
   } catch (error) {
-    toast.error("Couldn't make the row", { description: (error as Error).message });
+    toast.error("Couldn't make the row", { description: whyFailed(error) });
     return null;
   }
 }
 
 /** Turns a Page without text into a Database; a line says so and offers Undo. */
 export async function makeDatabase(queryClient: QueryClient, page: Page): Promise<void> {
-  const making = new MutationObserver(queryClient, orpc.database.make.mutationOptions());
+  const making = new MutationObserver(queryClient, orpc.database.make.mutationOptions(atOnce));
   let changes: number[];
   try {
     ({ changes } = await making.mutate({ pageId: page.id }));
   } catch (error) {
-    toast.error("Couldn't make it a Database", { description: (error as Error).message });
+    toast.error("Couldn't make it a Database", { description: whyFailed(error) });
     return;
   }
   showAs(queryClient, page.id, true);
@@ -259,7 +269,7 @@ async function takeBackMaking(
   pageId: string,
   changes: number[],
 ): Promise<void> {
-  const taking = new MutationObserver(queryClient, orpc.database.takeBack.mutationOptions());
+  const taking = new MutationObserver(queryClient, orpc.database.takeBack.mutationOptions(atOnce));
   try {
     const { left } = await taking.mutate({ changes });
     if (left.length > 0) {
@@ -267,7 +277,7 @@ async function takeBackMaking(
       return;
     }
   } catch (error) {
-    toast.error("Couldn't undo it", { description: (error as Error).message });
+    toast.error("Couldn't undo it", { description: whyFailed(error) });
     return;
   }
   showAs(queryClient, pageId, false);

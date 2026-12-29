@@ -42,6 +42,7 @@ function gardenJobs({
   at = databasePage,
   known = true,
   workspaceId = null,
+  linked = false,
 }: {
   rows?: SampleRow[];
   properties?: readonly Property[];
@@ -50,6 +51,8 @@ function gardenJobs({
   known?: boolean;
   /** Where the Database is, if in a Workspace. */
   workspaceId?: string | null;
+  /** Whether another Page links to the Database. */
+  linked?: boolean;
 } = {}) {
   return {
     ...appAt(`/pages/${at.id}`),
@@ -57,7 +60,7 @@ function gardenJobs({
       const queryClient = loaded.queryClient as QueryClient;
       const undo = seedSidebar(queryClient);
       queryClient.setQueryData(pagesQuery.queryKey, [
-        readingList,
+        { ...readingList, linksTo: linked ? [databasePage.id] : [] },
         ...[databasePage, ...rows.map(({ page }) => page)].map((page) => ({
           ...page,
           workspaceId,
@@ -155,6 +158,17 @@ export const InAClosedWorkspace = meta.story({
     await expect(canvas.queryByRole("button", { name: "New row" })).not.toBeInTheDocument();
     await expect(await nameIn(canvas, "Add a Property")).toBeVisible();
     await expect(await value(canvas, "Who of Mend the fence")).toBeEnabled();
+  },
+});
+
+/** Under its rows a Database says which Pages link to it, and doesn't count its rows again. */
+export const LinkedFromAPage = meta.story({
+  ...gardenJobs({ rows: tenRows.slice(0, 3), linked: true }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByText("Linked from 1 Page"));
+    const linking = within(await canvas.findByRole("list", { name: "Linked from 1 Page" }));
+    await expect(linking.getByRole("link", { name: "Reading list" })).toBeVisible();
+    await expect(canvas.queryByText(/inside$/)).not.toBeInTheDocument();
   },
 });
 

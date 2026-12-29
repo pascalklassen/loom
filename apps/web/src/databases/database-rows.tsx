@@ -15,7 +15,7 @@ export function DatabaseRows({ page, mayAdd }: { page: Page; mayAdd: boolean }) 
     return <div aria-busy>{slow && <Note>Loading the rows…</Note>}</div>;
   }
   return (
-    <div className="pb-32">
+    <div className="last:pb-32">
       <ViewFrame page={page} database={database} view={view} today={today} mayAdd={mayAdd} />
     </div>
   );

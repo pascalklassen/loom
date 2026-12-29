@@ -7,8 +7,11 @@ import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { drawnBlocks } from "./editor-extensions.ts";
+import { LinkCard } from "./link-card.tsx";
+import { pagesLinked } from "./linked-pages.ts";
 
 /** Blocks, as a Page draws them. What it says is fixed: another text is another one. */
 export function MarkedText({
@@ -21,7 +24,11 @@ export function MarkedText({
   /** In a message's size, as high as its words. */
   inChat?: boolean;
 }) {
-  const [extensions] = useState(() => [...drawnBlocks(), marking(text, inChat)]);
+  const queryClient = useQueryClient();
+  const [extensions] = useState(() => [
+    ...drawnBlocks(pagesLinked(queryClient)),
+    marking(text, inChat),
+  ]);
   const editor = useEditor({
     extensions,
     content: text.doc.toJSON(),
@@ -34,7 +41,13 @@ export function MarkedText({
       },
     },
   });
-  return <EditorContent editor={editor} className="w-full min-w-0" />;
+  const frame = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={frame} className="relative w-full min-w-0">
+      <EditorContent editor={editor} />
+      {!inChat && <LinkCard editor={editor} frame={frame} />}
+    </div>
+  );
 }
 
 /** A line of words, such as a title. */

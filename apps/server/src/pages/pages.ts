@@ -7,6 +7,9 @@
 // A deleted Page keeps its row, in the Trash (`src/trash`): it is in no list
 // and can't be changed, but for what a window that had it open still sends, so
 // that no typing is lost.
+//
+// What a window sends has a number of its own, so that it is made once, however
+// often it is sent (`page_copies`).
 
 import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
@@ -15,6 +18,7 @@ import {
   movePage,
   pagesAbove,
   pagesByHolder,
+  pageTitle,
   pagesUnder,
   placeOfTarget,
   positionOnTop,
@@ -40,6 +44,7 @@ import {
   migratePage,
   pageMigrations,
   pageSchema,
+  pagesLinkedIn,
   readPage,
   stepsBetween,
   type PageDoc,
@@ -90,6 +95,8 @@ interface PageRow {
   version: number;
   created_at: number;
   updated_at: number;
+  /** The ids of the Pages it links to, as JSON. */
+  links_to: string;
   /** The entry of the Trash it went with; null for one that is there with its Project alone. */
   trashed_with: string | null;
   /** 1 for a Database. */
@@ -104,8 +111,10 @@ type KeptChange = { id: number; turn: string | null };
 
 type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 
-const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at, trashed_with,
-  ${pageIsDatabase} AS database`;
+const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
+  WHERE from_page = pages.id) AS links_to`;
+const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
+  trashed_with, ${linkedIds}, ${pageIsDatabase} AS database`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -116,6 +125,7 @@ const fromRow = (row: ListedRow): Page => ({
   title: row.title,
   icon: row.icon,
   database: row.database === 1,
+  linksTo: JSON.parse(row.links_to) as string[],
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -123,6 +133,8 @@ const fromRow = (row: ListedRow): Page => ({
 /** Who hands a change in, and from which open copy. */
 export interface ChangedBy extends MadeBy {
   client: string | null;
+  /** The how manieth change of that copy it is, when it may be sent again. */
+  nth?: number | undefined;
 }
 
 /** What to change: the text by steps on its newest version, or what is beside it. */
@@ -143,8 +155,18 @@ interface Saved {
   change: PageChange;
   /** Whether the history lists other Versions with it. */
   startsVersion: boolean;
+  /** Whether it links to other Pages than before. */
+  relinked: boolean;
   /** Other Pages whose place it changed. */
   along: readonly Page[];
+}
+
+/** What was taken from an open copy, as its row keeps it (`page_copies`). */
+interface CopyRow {
+  page_id: string;
+  taken: number;
+  change_id: number | null;
+  ended: number;
 }
 
 /** Makes one change inside the transaction of `#change`. */
@@ -340,6 +362,13 @@ export class Pages {
     let moves: [pageId: string, move: Edit][] = [];
     for (const [pageId, { from, isOurs }] of this.#oursByPage(ours)) {
       const back = pageTakenBack(this.#history.since(this.#readableRow(pageId), from, isOurs), {
+        titleOf: (id) => {
+          const linked = this.#db.get<{ title: string }>(
+            "SELECT title FROM pages WHERE id = ?",
+            id,
+          );
+          return linked ? pageTitle(linked) : "Deleted Page";
+        },
         nameOf: (id) => propertyOf(this.#db, id)?.property.name ?? "",
         properties: () => setupOf(this.#db, pageId)?.properties.map(({ id }) => id) ?? [],
         othersFilledIn: (id) => this.#othersFilledIn(id, from, ours),
@@ -456,6 +485,7 @@ export class Pages {
       title,
       icon,
       database: setup !== undefined,
+      linksTo: pagesLinkedIn(doc),
       createdAt: at,
       updatedAt: at,
     };
@@ -488,7 +518,8 @@ export class Pages {
       content: { title, icon, doc: kept, ...besides(held, setup) },
     } as const;
     const after = this.#afterSave(tx, null, page, doc, made, by, at);
-    return { page, doc, version: 0, ...after, along: [] };
+    const relinked = page.linksTo.length > 0;
+    return { page, doc, version: 0, ...after, relinked, along: [] };
   }
 
   /** A Page's text and title, then every change to it. */
@@ -521,7 +552,9 @@ export class Pages {
     by: ChangedBy,
   ): { accepted: boolean } {
     return this.#change((change) => {
-      if (this.#row(pageId).version !== version) return { accepted: false };
+      const { version: newest } = this.#row(pageId);
+      if (this.#takenBefore(by)) return { accepted: true };
+      if (newest !== version) return { accepted: false };
       let read: Step[];
       try {
         read = steps.map((step) => Step.fromJSON(pageSchema, step));
@@ -534,13 +567,50 @@ export class Pages {
   }
 
   retitle(pageId: string, title: string, by: ChangedBy): { changeId: number } {
-    return this.#change((change) => ({
-      changeId: change(pageId, { type: "title", title }, by).change.id,
-    }));
+    return this.#change((change) => {
+      this.#row(pageId);
+      const before = this.#takenBefore(by);
+      return {
+        changeId: before?.change_id ?? change(pageId, { type: "title", title }, by).change.id,
+      };
+    });
   }
 
   setIcon(pageId: string, icon: string | null, by: ChangedBy): Page {
-    return this.#change((change) => change(pageId, { type: "icon", icon }, by).page);
+    return this.#change((change) => {
+      const row = this.#row(pageId);
+      return this.#takenBefore(by) ? fromRow(row) : change(pageId, { type: "icon", icon }, by).page;
+    });
+  }
+
+  /**
+   * Ends an open copy: nothing more is taken from it. Answers how many of its
+   * changes were.
+   */
+  endCopy(pageId: string, client: string): { taken: number } {
+    this.#row(pageId);
+    return this.#db.write((tx) => {
+      tx.run(
+        `INSERT INTO page_copies (client, page_id, taken, ended) VALUES (?, ?, 0, 1)
+         ON CONFLICT (client) DO UPDATE SET ended = 1`,
+        client,
+        pageId,
+      );
+      return { taken: this.#copy(client)!.taken };
+    });
+  }
+
+  #copy(client: string): CopyRow | undefined {
+    return this.#db.get<CopyRow>("SELECT * FROM page_copies WHERE client = ?", client);
+  }
+
+  /** What was taken from this copy when this change of it is among that; throws once it has ended. */
+  #takenBefore({ client, nth }: ChangedBy): CopyRow | undefined {
+    const copy = client === null ? undefined : this.#copy(client);
+    if (copy?.ended) {
+      throw new PageError("conflict", "What this window had was carried on by another one.");
+    }
+    return copy && nth !== undefined && nth <= copy.taken ? copy : undefined;
   }
 
   /** Moves a Page, with everything inside it. */
@@ -756,7 +826,8 @@ export class Pages {
     const { page } = saved.at(-1)!;
     const told = this.#toldAt.get(page.id) ?? 0;
     const showsMore = saved.some(
-      ({ change: { edit }, startsVersion }) => startsVersion || showsInLists(edit),
+      ({ change: { edit }, startsVersion, relinked }) =>
+        startsVersion || relinked || showsInLists(edit),
     );
     if (showsMore || page.updatedAt - told >= listEveryMs) this.#tellLists(page);
     for (const { along } of saved) for (const each of along) this.#tellLists(each);
@@ -764,10 +835,12 @@ export class Pages {
 
   #save(tx: WriteTransaction, pageId: string, edit: Edit, by: ChangedBy): Saved {
     const row = this.#asKept(this.#row(pageId));
-    // A window that had it open may still send what was typed there.
-    if (by.by.kind !== "person" || (edit.type !== "steps" && edit.type !== "title")) {
-      this.#refuseInTrash(row);
-    }
+    // A window that had it open may still send what was typed or picked there.
+    const stillTaken =
+      edit.type === "steps" ||
+      edit.type === "title" ||
+      (edit.type === "icon" && by.client !== null);
+    if (by.by.kind !== "person" || !stillTaken) this.#refuseInTrash(row);
     if (edit.type === "moved") return this.#saveMove(tx, row, edit.to, by);
     if (row.format !== this.#format) throw fromNewerLoom();
     const page: Page = { ...fromRow(row), updatedAt: this.#now() };
@@ -811,6 +884,9 @@ export class Pages {
         if (edit.of === "database") page.database = edit.to !== null;
         break;
     }
+    const linkedBefore = page.linksTo.join();
+    if (edit.type === "steps" && doc) page.linksTo = pagesLinkedIn(doc);
+    const relinked = page.linksTo.join() !== linkedBefore;
     tx.run(
       "UPDATE pages SET title = ?, icon = ?, updated_at = ? WHERE id = ?",
       page.title,
@@ -819,7 +895,7 @@ export class Pages {
       pageId,
     );
     const after = this.#afterSave(tx, row, page, doc, kept, by, page.updatedAt);
-    return { page, ...(doc ? { doc } : {}), version, ...after, along: [] };
+    return { page, ...(doc ? { doc } : {}), version, ...after, relinked, along: [] };
   }
 
   /** A Page's new place, and that of all in it. What it says stays, so its `updatedAt` does. */
@@ -828,7 +904,7 @@ export class Pages {
     const [page, ...along] = this.#putInPlace(tx, row.id, to) as [Page, ...Page[]];
     const kept: PageEdit = { type: "moved", to: spotOf(page), before: spotOf(fromRow(row)) };
     const after = this.#afterSave(tx, row, page, undefined, kept, by, this.#now());
-    return { page, version: row.version, ...after, along };
+    return { page, version: row.version, ...after, relinked: false, along };
   }
 
   /**
@@ -888,7 +964,7 @@ export class Pages {
     page: Page,
     doc: Node | undefined,
     edit: PageEdit,
-    { by, client, turn, reason }: ChangedBy,
+    { by, client, nth, turn, reason }: ChangedBy,
     at: number,
   ): Pick<Saved, "change" | "startsVersion"> {
     const change = { at, by, client, edit };
@@ -903,7 +979,18 @@ export class Pages {
         ...(turn === undefined ? {} : { turn }),
         ...(reason === undefined ? {} : { reason }),
       });
-    return { change: { id: this.#history.newestChange(page.id), ...change }, startsVersion };
+    const id = this.#history.newestChange(page.id);
+    if (client !== null && nth !== undefined) {
+      tx.run(
+        `INSERT INTO page_copies (client, page_id, taken, change_id) VALUES (?, ?, ?, ?)
+         ON CONFLICT (client) DO UPDATE SET taken = excluded.taken, change_id = excluded.change_id`,
+        client,
+        page.id,
+        nth,
+        id,
+      );
+    }
+    return { change: { id, ...change }, startsVersion };
   }
 
   #tellLists(page: Page): void {
@@ -923,7 +1010,7 @@ export class Pages {
 
   #row(pageId: string): PageRow {
     const row = this.#db.get<PageRow>(
-      `SELECT *, ${pageIsDatabase} AS database FROM pages WHERE id = ?`,
+      `SELECT *, ${linkedIds}, ${pageIsDatabase} AS database FROM pages WHERE id = ?`,
       pageId,
     );
     if (!row) throw new PageError("not-found", `There's no Page ${pageId}`);

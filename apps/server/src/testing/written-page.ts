@@ -14,6 +14,21 @@ export const line = (text: string): Block => ({
   ...(text === "" ? {} : { content: [{ type: "text", text }] }),
 });
 
+const looking = (marks: string[]) =>
+  marks.length === 0 ? {} : { marks: marks.map((type) => ({ type })) };
+/** Words that look some way, "bold" say, and a link to a Page: what `lineOf` takes. */
+export const styled = (text: string, ...marks: string[]): Block => ({
+  type: "text",
+  ...looking(marks),
+  text,
+});
+export const linkTo = (id: string, ...marks: string[]): Block => ({
+  type: "pageLink",
+  attrs: { id },
+  ...looking(marks),
+});
+export const lineOf = (...content: Block[]): Block => ({ type: "paragraph", content });
+
 /** Makes a Page directly in a Project unless `place` says otherwise; a line of text is a paragraph. */
 export async function writtenPage(
   { client }: WsClient,

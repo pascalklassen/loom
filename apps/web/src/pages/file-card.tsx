@@ -5,20 +5,25 @@
 import { linesInWords, type FileNow, type LinkedFile } from "@loom/contract";
 import { linkTargetOf } from "@loom/pages";
 import type { Editor } from "@tiptap/react";
-import { useRef, type RefObject } from "react";
+import { Fragment, useRef, type ReactNode, type RefObject } from "react";
 import { commitAge } from "../git/commit-age.ts";
 import { checkoutOfFile, onlyIn, useLinkable, useLinked, usePageOfText } from "./linked.ts";
 import { usePlaceBeside, useRestedLink, type RestedLink } from "./rested-link.ts";
 
 /** What became of a file since it was linked, a line for each. */
-function newsOf(file: FileNow): string[] {
+function newsOf(file: FileNow): ReactNode[] {
   switch (file.state) {
     case "there":
       return file.rewritten ? ["These lines have changed"] : [];
     case "deleted": {
       const { by } = file;
       if (!by) return ["Deleted, but not committed yet"];
-      return [`Deleted ${commitAge(by.at)} by ${by.hash.slice(0, 7)}`, `“${by.subject}”`];
+      return [
+        <Fragment key="by">
+          Deleted {commitAge(by.at)} by <span className="font-mono">{by.hash.slice(0, 7)}</span>
+        </Fragment>,
+        `“${by.subject}”`,
+      ];
     }
     case "not-here":
       return [
@@ -103,8 +108,8 @@ function AboutFile({
       {[
         ...(file ? newsOf(file) : []),
         ...(work ? [`Only in “${work.title}” until it lands`] : []),
-      ].map((each) => (
-        <span key={each} className="text-xs wrap-anywhere">
+      ].map((each, at) => (
+        <span key={at} className="text-xs wrap-anywhere">
           {each}
         </span>
       ))}

@@ -30,8 +30,9 @@ export function linesAgain(text: string, old: LinkedLines, words: string | null)
     return { from: first, to: Math.min(first + count - 1, now.length) };
   };
   const said = words === null ? [] : linesOf(words);
-  // The last one of many may be cut in the middle.
-  if (words && words.length >= mostWordsOfLines && said.length > 1) said.pop();
+  // The last one may be cut in the middle, of an emoji too: then its start is all there is.
+  const isCut = words !== null && words.length >= mostWordsOfLines;
+  if (isCut) said.push(said.pop()!.replace(/\uFFFD$/, ""));
   // Without words, or with none that say anything, there are only the numbers.
   if (!said.some((line) => line.trim() !== "")) {
     return { lines: from(old.from), rewritten: old.to > now.length };
@@ -50,7 +51,13 @@ export function linesAgain(text: string, old: LinkedLines, words: string | null)
     [trimmed, saidTrimmed],
   ] as const) {
     const starts = lines.flatMap((_, at) =>
-      wanted.every((line, index) => lines[at + index] === line) ? [skipped + at + 1] : [],
+      wanted.every((line, index) =>
+        isCut && index === wanted.length - 1
+          ? lines[at + index]?.startsWith(line)
+          : lines[at + index] === line,
+      )
+        ? [skipped + at + 1]
+        : [],
     );
     const start = nearest(starts);
     if (start !== undefined) return { lines: from(start), rewritten: false };
@@ -68,7 +75,8 @@ export function linesAgain(text: string, old: LinkedLines, words: string | null)
       left.set(start, (left.get(start) ?? 0) + 1);
     }
   });
-  const most = Math.max(0, ...left.values());
+  // As arguments of one call they could be too many.
+  const most = [...left.values()].reduce((one, other) => Math.max(one, other), 0);
   const starts = [...left].flatMap(([start, lines]) => (lines === most ? [start] : []));
   return { lines: from(nearest(starts) ?? old.from), rewritten: true };
 }

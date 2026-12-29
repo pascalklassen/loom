@@ -235,8 +235,8 @@ export interface PagesAround {
   nameOf: NameOf;
   /** What the lines say now that a link leads to, or null when that can't be known. */
   wordsOf: (to: LinkedFile) => Promise<string | null>;
-  /** Its address for other programs, of a file that of the copy this Page is about. */
-  addressOf: (to: LinkTarget) => string;
+  /** Its address for other programs, of a file that of the copy this Page is about. `words` as in `NameOf`. */
+  addressOf: NameOf;
   /** Whether Loom has it, in the Trash too. */
   has: (to: LinkTarget) => boolean;
   choices: (words: string) => readonly LinkChoice[];
@@ -250,10 +250,11 @@ export function pagesLinked(
   router: AnyRouter,
   pageId: string | null,
 ): Pick<PagesAround, "nameOf" | "addressOf" | "has"> {
-  const linked = (to: LinkTarget) => linkedOf(to, linkableNow(queryClient), pageId);
+  const linked = (to: LinkTarget, words?: string | null) =>
+    linkedOf(to, linkableNow(queryClient, words ?? null), pageId);
   return {
-    nameOf: (to) => nameOfLinked(to, linkableNow(queryClient), pageId),
-    addressOf: (to) => addressOfLinked(router, to, linked(to)),
+    nameOf: (to, words) => nameOfLinked(to, linkableNow(queryClient, words ?? null), pageId),
+    addressOf: (to, words) => addressOfLinked(router, to, linked(to, words)),
     has: (to) => linked(to).isThere,
   };
 }

@@ -191,7 +191,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 - Code shows Files, Changes or Search as a list, then one file or one diff, and Back
   (`apps/web/src/workbench/phone-workbench.tsx`). No tabs, splits, groups or
   focus mode; lines wrap, a diff has one column, and the top bar names the
-  file. The layout the server keeps is left untouched, so the wide layout
+  file, without the "Read only" beside it. The layout the server keeps is left untouched, so the wide layout
   comes back on a wide screen.
 - What opens beside a page covers it here, and Back returns to the page at the
   same place. So it does everywhere: Back and Forward find a page where it was

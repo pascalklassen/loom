@@ -4,7 +4,7 @@
 // already is never touched: its lines may say something else by now.
 
 import type { LinkedFile } from "@loom/contract";
-import { arrivedRanges, linkTargetOf } from "@loom/pages";
+import { arrivedRanges, linkTargetOf, wordsOfLines } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -51,7 +51,9 @@ export function linesSaid(
     const now = key.getState(view.state)!.find(({ to }) => to === asked.to);
     if (!now || !unsaidAt(view.state.doc, now.at)) return;
     view.dispatch(
-      view.state.tr.setNodeAttribute(now.at, "words", words).setMeta("addToHistory", false),
+      view.state.tr
+        .setNodeAttribute(now.at, "words", wordsOfLines(words))
+        .setMeta("addToHistory", false),
     );
   };
   return new Plugin<readonly Asked[]>({

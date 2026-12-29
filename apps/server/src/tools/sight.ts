@@ -22,7 +22,7 @@ import {
   type Session,
   type Workspace,
 } from "@loom/contract";
-import type { FileLinkIn } from "@loom/pages";
+import type { FileLinkIn, NameOf } from "@loom/pages";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { asContent, linkTo, oneLine } from "./content.ts";
 
@@ -42,8 +42,12 @@ export interface SightOptions {
   fileNow: (link: FileNowInput) => Promise<FileNow>;
 }
 
-/** Where linked files are, by the address of the link. */
+/** Where linked files are, by the link (`linkKey`). */
 export type FilesNow = ReadonlyMap<string, Extract<FileNow, { state: "there" }>>;
+
+/** Links to the same lines may have been made at different times, and mean others today. */
+export const linkKey = (to: LinkTarget, words: string | null = null): string =>
+  JSON.stringify([linkAddressOf(to), words]);
 
 /** So long a tool waits for git to find files that were moved. */
 const findsFilesForMs = 5_000;
@@ -120,7 +124,7 @@ export class Sight {
         const file = await this.#has.fileNow({ checkout, path: to.path, lines: to.lines, words });
         // Elsewhere than in its own copy of the code it couldn't read it.
         if (file.state !== "there" || !isDeepStrictEqual(file.checkout, checkout)) return;
-        found.set(linkAddressOf(to), file);
+        found.set(linkKey(to, words), file);
       });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const longEnough = new Promise((resolve) => (timer = setTimeout(resolve, findsFilesForMs)));
@@ -135,15 +139,15 @@ export class Sight {
    * Workspace and a chat the name, whatever Project they are in. Of a file it is the
    * path, with the Project's name if it is another's: today's, where `files` has it.
    */
-  linkNames(files: FilesNow = new Map()): (to: LinkTarget) => string | null {
+  linkNames(files: FilesNow = new Map()): (to: LinkTarget, words?: string | null) => string | null {
     const own = this.#has.session()?.projectId;
     const projects = new Map(this.#has.projects().map((project) => [project.id, project]));
     const pages = this.linked();
     const things = { workspace: this.#has.workspaces(), chat: this.#has.sessions() };
-    return (to) => {
+    return (to, words) => {
       if (to.kind === "page") return pages.get(to.id)?.title.trim() ?? null;
       if (to.kind === "file") {
-        const { path, lines } = files.get(linkAddressOf(to)) ?? to;
+        const { path, lines } = files.get(linkKey(to, words)) ?? to;
         const file = path + (lines ? `:${linesInWords(lines)}` : "");
         const project = to.projectId === own ? undefined : projects.get(to.projectId);
         return project ? `${file} in ${project.name}` : file;
@@ -154,10 +158,10 @@ export class Sight {
   }
 
   /** The same as words in Markdown: one line, and of what is deleted only that. */
-  linkWords(files?: FilesNow): (to: LinkTarget) => string {
+  linkWords(files?: FilesNow): NameOf {
     const nameOf = this.linkNames(files);
-    return (to) => {
-      const name = nameOf(to);
+    return (to, words) => {
+      const name = nameOf(to, words);
       if (name === null) return to.kind === "file" ? "" : deletedName[to.kind];
       return oneLine(name) || "Untitled";
     };

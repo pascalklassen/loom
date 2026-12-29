@@ -15,6 +15,7 @@ import {
   type FileNowInput,
   type LinkedLines,
 } from "@loom/contract";
+import { wordsOfLines } from "@loom/pages";
 import {
   followed,
   goneUncommitted,
@@ -288,7 +289,8 @@ export class LinkedFiles {
     const content = lines && (await this.#files.read(checkout, path)).content;
     if (!lines || content === null) return { lines, rewritten: false, words: null };
     const again = linesAgain(content, lines, words);
-    const said = words === null && !again.rewritten ? wordsAt(content, again.lines) : null;
+    const said =
+      words === null && !again.rewritten ? wordsOfLines(wordsAt(content, again.lines)) : null;
     return { ...again, words: said };
   }
 

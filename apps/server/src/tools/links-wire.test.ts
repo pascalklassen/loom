@@ -408,6 +408,54 @@ test("a link Claude writes to lines remembers what they say, and it is never tol
   expect(await wordsKept(pageId)).toEqual(["line 4\nline 5", null, "new"]);
 });
 
+test("lines too long to be remembered whole don't make Claude's change look failed", async () => {
+  const [projectId, path] = await projectWithLines("Barn");
+  const long = Array.from({ length: 400 }, (_, index) => `${index + 1} ${"hay ".repeat(20)}`);
+  writeFileSync(join(path, "hay.txt"), long.join("\n"));
+  const chat = await AgentChat.start(loom, projectId);
+  const text = `See [it](/projects/${projectId}/files/hay.txt#L1-L400)`;
+  const created = await chat.calls("create", { pages: [{ title: "Notes", text }] });
+  expect(created).toMatchObject({ isError: false, text: expect.stringContaining("Made.") });
+  const pageId = created.pages![0]!.id;
+  const edited = await chat.calls("edit", {
+    edits: [{ page: pageId, passages: [{ new: text.replace("L400", "L399") }] }],
+  });
+  expect(edited).toMatchObject({ isError: false, text: expect.stringContaining("Changed.") });
+  const start = long.join("\n").slice(0, 10_000);
+  expect(await wordsKept(pageId)).toEqual([start, start]);
+});
+
+test("a new link to an address the Page has already remembers what is there today", async () => {
+  const [projectId, path] = await projectWithLines("Hive");
+  const chat = await AgentChat.start(loom, projectId);
+  const address = `/projects/${projectId}/files/pots.txt#L4`;
+  const link = `[it](${address})`;
+  const { pages: made } = await chat.calls("create", {
+    pages: [{ title: "Notes", text: `See ${link}.\n\nMore` }],
+  });
+  const pageId = made![0]!.id;
+  const above = "new 1\nnew 2\nnew 3\nnew 4\n";
+  writeFileSync(join(path, "pots.txt"), above + readFileSync(join(path, "pots.txt"), "utf8"));
+  const edit = async (old: string, words: string) => {
+    const passages = [{ old, new: words }];
+    const { isError } = await chat.calls("edit", { edits: [{ page: pageId, passages }] });
+    expect(isError).toBe(false);
+  };
+  // Elsewhere in the Page, and right beside the other one.
+  await edit("More", `More in ${link}`);
+  expect(await wordsKept(pageId)).toEqual(["line 4", "new 4"]);
+  await edit(`See ${link}.`, `See ${link}, and ${link}.`);
+  expect(await wordsKept(pageId)).toEqual(["line 4", "new 4", "new 4"]);
+  // Claude is told each by where its line is today.
+  const { text } = await chat.calls("read", { page: pageId });
+  expect(text).toContain(
+    `See [pots.txt:8](${address}), and [pots.txt:4](${address}).\n\nMore in [pots.txt:4](${address})`,
+  );
+  // Written anew together, each is still the one it was.
+  await edit(`See ${link}, and ${link}.`, `- Look at ${link}\n- And at ${link}`);
+  expect(await wordsKept(pageId)).toEqual(["line 4", "new 4", "new 4"]);
+});
+
 /** A refusal as it reads whatever the link was. */
 const withoutAddress = (refusal: string, to: LinkTarget): string =>
   refusal

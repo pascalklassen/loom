@@ -127,10 +127,11 @@ function replaced(doc: Node, run: Run, words: string, instead: string): Replaced
   const at = text.indexOf(words);
   const put = words.endsWith("\n") ? instead : instead.replace(/\n+$/, "");
   // Both with what Markdown has no place for, so that only what the agent changed differs.
-  const said = saidByLinks(blocks);
-  const read = (markdown: string) => readMarkdown(markdown).map((block) => withSaid(block, said));
-  const before = docOf(read(text));
-  const target = read(text.slice(0, at) + put + text.slice(at + words.length));
+  const [before, target] = withSaid(
+    blocks,
+    docOf(readMarkdown(text)),
+    readMarkdown(text.slice(0, at) + put + text.slice(at + words.length)),
+  );
   // What Markdown can't say of these blocks, the steps between the two leave alone;
   // but only if it says the blocks themselves.
   if (!sameShape(before, docOf(blocks))) throw new PassageError("unsayable");
@@ -151,26 +152,53 @@ function replaced(doc: Node, run: Run, words: string, instead: string): Replaced
   return { steps, after, shown: changedPart(blocks, target.length === 0 ? [] : came) };
 }
 
-/** What the lines said that the links in these blocks lead to, by the link's address. */
-function saidByLinks(blocks: readonly Node[]): Map<string, string> {
-  const said = new Map<string, string>();
+/**
+ * The blocks as they were read from Markdown, before a change and after it, with what
+ * the lines said that their links lead to: a link that is written elsewhere is still the
+ * person's. Where a change brings one more to the same address, nothing says which one is
+ * new. Then neither has the words, and those of the links it leaves alone stay as they are.
+ */
+function withSaid(
+  blocks: readonly Node[],
+  before: Node,
+  target: readonly Node[],
+): [before: Node, target: Node[]] {
+  const said = saidByLinks(blocks);
+  const after = saidByLinks(target);
+  for (const [address, { length }] of after) {
+    if (length > (said.get(address)?.length ?? 0)) said.delete(address);
+  }
+  const fill = (nodes: readonly Node[]): Node[] => {
+    const left = new Map([...said].map(([address, words]) => [address, words.values()]));
+    const filled = (node: Node): Node => {
+      const address = addressOfLines(node);
+      const words = address === null ? null : left.get(address)?.next().value;
+      if (words) return node.type.create({ ...node.attrs, words }, null, node.marks);
+      return node.isLeaf ? node : node.copy(Fragment.from(node.children.map(filled)));
+    };
+    return nodes.map(filled);
+  };
+  return [docOf(fill(before.children)), fill(target)];
+}
+
+/** The address of a link to lines of a file; null for any other node. */
+function addressOfLines(node: Node): string | null {
+  const to = linkTargetOf(node);
+  return to?.kind === "file" && to.lines ? linkAddressOf(to) : null;
+}
+
+/** What each link to lines in these blocks keeps of what they said, in order, by its address. */
+function saidByLinks(blocks: readonly Node[]): Map<string, (string | null)[]> {
+  const said = new Map<string, (string | null)[]>();
   const look = (node: Node) => {
-    const words = node.attrs["words"] as string | null | undefined;
-    const to = words ? linkTargetOf(node) : null;
-    if (to && !said.has(linkAddressOf(to))) said.set(linkAddressOf(to), words!);
+    const address = addressOfLines(node);
+    if (address !== null) {
+      said.set(address, [...(said.get(address) ?? []), node.attrs["words"] as string | null]);
+    }
     node.children.forEach(look);
   };
   blocks.forEach(look);
   return said;
-}
-
-/** The block with that in its links: a link that is written elsewhere is still the person's. */
-function withSaid(node: Node, said: Map<string, string>): Node {
-  if (said.size === 0 || node.isText) return node;
-  const to = linkTargetOf(node);
-  const words = to?.kind === "file" ? said.get(linkAddressOf(to)) : undefined;
-  if (words !== undefined) return node.type.create({ ...node.attrs, words }, null, node.marks);
-  return node.copy(Fragment.from(node.children.map((child) => withSaid(child, said))));
 }
 
 /** Two runs of blocks without those at either end that stayed the same; of a list, its changed items. */

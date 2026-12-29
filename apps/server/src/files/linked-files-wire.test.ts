@@ -298,6 +298,51 @@ describe("lines", () => {
   });
 });
 
+describe("very long", () => {
+  const line = `const all = [${"1, ".repeat(5_000)}];`;
+
+  test("lines say only as much as a link keeps, and are found again by that", async () => {
+    const { repo, projectId } = await project("long");
+    const at = (about: Partial<FileNowInput>) => now({ projectId }, "a.ts", about);
+    for (const [lines, linked] of [
+      [{ from: 1, to: 1 }, [line]],
+      [{ from: 1, to: 2 }, ["// all of them", line]],
+    ] as const) {
+      repo.write("a.ts", `${linked.join("\n")}\n`);
+      const found = { ...there({ projectId }, "a.ts"), lines };
+      const words = linked.join("\n").slice(0, 10_000);
+      expect(await at({ lines })).toEqual({ ...found, words });
+      expect(await at({ lines, words })).toEqual(found);
+      repo.write("a.ts", `new\n  ${linked.join("\n  ")}\n`);
+      const further = { from: lines.from + 1, to: lines.to + 1 };
+      expect(await at({ lines, words })).toEqual({ ...found, lines: further });
+      repo.write("a.ts", `new\n${linked.join("\n").replace("[1, 1", "[1, 2")}\n`);
+      expect(await at({ lines, words })).toMatchObject({ rewritten: true });
+    }
+  });
+
+  test("a line cut inside an emoji is found again", async () => {
+    const { repo, projectId } = await project("emoji");
+    repo.write("a.ts", `x${"🙂".repeat(6_000)}\n`);
+    const lines = { from: 1, to: 1 };
+    const linked = await now({ projectId }, "a.ts", { lines });
+    const { words } = linked as Extract<FileNow, { state: "there" }>;
+    expect(words).toHaveLength(10_000);
+    expect(await now({ projectId }, "a.ts", { lines, words })).toMatchObject({ rewritten: false });
+  });
+
+  test("a file of lines that are all alike is looked through", async () => {
+    const { repo, projectId } = await project("alike");
+    repo.write("a.ts", "the same\n".repeat(180_000));
+    const lines = { from: 90_000, to: 90_001 };
+    expect(await now({ projectId }, "a.ts", { lines, words: "the same\nanother one" })).toEqual({
+      ...there({ projectId }, "a.ts"),
+      lines,
+      rewritten: true,
+    });
+  });
+});
+
 describe("a file only an open Workspace has", () => {
   test("is that Workspace's, until it lands", async () => {
     const { projectId } = await project("lands");

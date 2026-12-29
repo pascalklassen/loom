@@ -33,10 +33,11 @@ export function CodeActions({
   return (
     <>
       <TopBarEnd>
+        {/* A phone's bar has the room for the file's name only. */}
         {params?.path && !place.workspaceId && (
           <span
             title="Files are edited in a Workspace"
-            className="inline-flex h-5.5 items-center rounded-md bg-muted px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground"
+            className="inline-flex h-5.5 items-center rounded-md bg-muted px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground @max-md/bar:sr-only"
           >
             Read only
           </span>

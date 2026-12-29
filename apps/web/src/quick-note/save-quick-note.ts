@@ -13,7 +13,7 @@ import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { whyFailed } from "../rpc/connection.ts";
-import { hasSomething, useQuickNote, writtenNow } from "./quick-note-store.ts";
+import { hasSomething, takeKept, useQuickNote, writtenNow } from "./quick-note-store.ts";
 
 /** Writes one, once however often it is sent. Throws when that failed. */
 export type WriteQuickNote = (note: QuickNote) => Promise<QuickNoteAnswer>;
@@ -24,7 +24,7 @@ export async function saveQuickNote(
   write: WriteQuickNote,
   database: TaskDatabase | null,
 ): Promise<void> {
-  const { saving, due } = useQuickNote.getState();
+  const { saving, databaseId, due } = useQuickNote.getState();
   const written = writtenNow();
   if (saving || !hasSomething(written)) return;
   if (written.text.length > maxQuickNoteWords) {
@@ -46,15 +46,17 @@ export async function saveQuickNote(
     }
     const { page, day } = answer;
     handOver(server, note.files, page);
+    // What was written in another window or added meanwhile is the next one's.
+    takeKept();
     const { setWords, removeChip } = useComposerStore.getState();
-    setWords(quickNoteKey, "");
-    // A file that was added meanwhile is the next one's.
+    setWords(quickNoteKey, without(note.text, writtenNow().text));
     for (const file of note.files) removeChip(quickNoteKey, { kind: "attachment", ...file });
+    const now = useQuickNote.getState();
     useQuickNote.setState({
-      // It is the last one now.
-      databaseId: null,
-      due: null,
-      tried: null,
+      // Its Database is the last one now.
+      databaseId: now.databaseId === databaseId ? null : now.databaseId,
+      due: now.due === due ? null : now.due,
+      tried: now.tried?.id === note.id ? null : now.tried,
       outcome: { kind: "saved", page, day, database: title },
     });
   } catch (error) {
@@ -62,6 +64,14 @@ export async function saveQuickNote(
   } finally {
     useQuickNote.setState({ saving: false });
   }
+}
+
+/** What stands before or after the words that were sent; all of it where they were changed. */
+function without(sent: string, now: string): string {
+  const [before, after] = [now.slice(0, now.length - sent.length), now.slice(sent.length)];
+  if (now.startsWith(sent) && /^(\s|$)/.test(after)) return after.trimStart();
+  if (now.endsWith(sent) && /\s$/.test(before)) return before.trimEnd();
+  return now;
 }
 
 /** The same one as the last time, where nothing in it has changed since. */

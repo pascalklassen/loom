@@ -101,24 +101,31 @@ export function startAnew(): void {
 const storageName = "loom.quick-note";
 /** While another window's is taken in, a part at a time: half of it mustn't go back there. */
 let isTaking = false;
+/** What was kept there when this window last kept or took it. */
+let known: string | null = null;
 
 function keep(): void {
   if (isTaking) return;
   const { isTask, databaseId, due, tried } = useQuickNote.getState();
   const { text, files } = writtenNow();
   const now = JSON.stringify({ words: text, files, isTask, databaseId, due, tried });
-  if (now === localStorage.getItem(storageName)) return;
+  if (now === known) return;
   try {
     localStorage.setItem(storageName, now);
+    known = now;
   } catch {
     // No room is left there: it stays in this window.
   }
 }
 
-function takeKept(): void {
+/** Takes in what another window kept since, also before this one is told of it. */
+export function takeKept(): void {
+  const there = localStorage.getItem(storageName);
+  if (there === known) return;
+  known = there;
   let draft: z.infer<typeof kept>;
   try {
-    draft = kept.parse(JSON.parse(localStorage.getItem(storageName) ?? "null"));
+    draft = kept.parse(JSON.parse(there ?? "null"));
   } catch {
     return;
   }

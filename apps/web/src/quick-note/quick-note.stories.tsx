@@ -394,14 +394,53 @@ export const FromSearch = meta.story({
   },
 });
 
+/** What another window keeps of the note both of them have; `heard` once this one was told. */
+function writtenElsewhere(words: string, heard = true): void {
+  const key = "loom.quick-note";
+  const kept = JSON.parse(localStorage.getItem(key)!) as object;
+  localStorage.setItem(key, JSON.stringify({ ...kept, words }));
+  if (heard) dispatchEvent(new StorageEvent("storage", { key }));
+}
+
 /** What another window writes, or saves, shows in this one. */
 export const WrittenInAnotherWindow = meta.story({
   play: async () => {
     const field = (await box()).getByRole("textbox");
-    const [key, kept] = ["loom.quick-note", localStorage.getItem("loom.quick-note")!];
-    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(kept), words: "From there" }));
-    dispatchEvent(new StorageEvent("storage", { key }));
+    writtenElsewhere("From there");
     await waitFor(() => expect(field).toHaveValue("From there"));
+  },
+});
+
+/** What is written there while this one saves is no part of what was sent, and stays. */
+export const WrittenThereWhileItIsSaved = meta.story({
+  beforeEach: words("Milk"),
+  play: async ({ userEvent, loaded }) => {
+    const at = await box();
+    const saves = async (meanwhile: () => void) => {
+      const answer = Promise.withResolvers<void>();
+      write.mockImplementationOnce(async (note) => {
+        await answer.promise;
+        return writeQuickNote(clientOf(loaded), note);
+      });
+      await userEvent.click(await at.findByRole("button", { name: "Save" }));
+      meanwhile();
+      answer.resolve();
+      await waitFor(() => expect(useQuickNote.getState().saving).toBe(false));
+    };
+    const field = at.getByRole("textbox", { name: "Note" });
+    await saves(() => writtenElsewhere("Milk\nThe spare key"));
+    await expect(field).toHaveValue("The spare key");
+    // Its answer may be here before this window has heard of those words.
+    await saves(() => writtenElsewhere("The spare key is with Ana", false));
+    await expect(field).toHaveValue("is with Ana");
+    // Words that were changed in the middle all stay.
+    await saves(() => writtenElsewhere("is it with Ana?"));
+    await expect(field).toHaveValue("is it with Ana?");
+    await expect(sentNotes().map(({ text }) => text)).toEqual([
+      "Milk",
+      "The spare key",
+      "is with Ana",
+    ]);
   },
 });
 

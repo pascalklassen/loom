@@ -9,6 +9,7 @@
   "exclude": ["src/**/*.stories.tsx"],
   "references": [
     { "path": "../../packages/contract" },
+    { "path": "../../packages/databases" },
     { "path": "../../packages/pages" },
     { "path": "../../packages/ui" }
   ]

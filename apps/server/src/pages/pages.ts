@@ -30,6 +30,7 @@ import {
   type PageSnapshot,
   type PageTarget,
   type PageVersion,
+  type Property,
   type Workspace,
 } from "@loom/contract";
 import {
@@ -44,6 +45,7 @@ import {
   type PageMigration,
 } from "@loom/pages";
 import type { Database, WriteTransaction } from "../db/database.ts";
+import { Databases } from "../databases/databases.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import { pageInTrash, putInTrash, takeFromTrash, type Deletion } from "../trash/trash-table.ts";
@@ -77,12 +79,14 @@ interface PageRow {
   updated_at: number;
   /** The entry of the Trash it went with; null for one that is there with its Project alone. */
   trashed_with: string | null;
+  /** 1 for a Database. */
+  database: number;
 }
 
 type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 
 const listed =
-  "id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at, trashed_with";
+  "id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at, trashed_with, 0 AS database";
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -92,6 +96,7 @@ const fromRow = (row: ListedRow): Page => ({
   position: row.position,
   title: row.title,
   icon: row.icon,
+  database: row.database === 1,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -165,6 +170,7 @@ interface Watched {
 
 export class Pages {
   readonly live: LiveList<Page>;
+  readonly databases: Databases;
   readonly #db: Database;
   readonly #hasProject: PagesOptions["hasProject"];
   readonly #workspace: PagesOptions["workspace"];
@@ -185,6 +191,7 @@ export class Pages {
     this.#format = formatAfter(migrations);
     this.#history = new PageHistory(this.#db, migrations);
     this.live = new LiveList(() => this.list());
+    this.databases = new Databases(this.#db);
     if (this.#db.readOnly) return;
     this.#migrate(migrations);
     this.#history.keepFormat();
@@ -328,6 +335,7 @@ export class Pages {
       id: randomUUID(),
       title,
       icon,
+      database: false,
       createdAt: at,
       updatedAt: at,
     };
@@ -543,6 +551,25 @@ export class Pages {
       if (otherIcon) change(pageId, { type: "icon", icon }, made);
       return { restored: retitled || otherIcon || steps.length > 0 };
     });
+  }
+
+  makeDatabase(_pageId: string, _by: ChangedBy): { changes: number[] } {
+    throw new Error("Not built yet");
+  }
+  addProperty(_new: unknown, _by: ChangedBy): { changes: number[]; property: Property } {
+    throw new Error("Not built yet");
+  }
+  changeProperty(_change: unknown, _by: ChangedBy): { changes: number[] } {
+    throw new Error("Not built yet");
+  }
+  setValues(_rows: unknown, _by: ChangedBy): { changes: number[] } {
+    throw new Error("Not built yet");
+  }
+  takeBack(
+    _changes: readonly number[],
+    _by: ChangedBy,
+  ): { changes: number[]; left: { page: string; left: LeftAlone[] }[] } {
+    throw new Error("Not built yet");
   }
 
   /** Lets go of what the history no longer keeps. */

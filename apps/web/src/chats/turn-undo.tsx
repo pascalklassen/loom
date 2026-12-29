@@ -134,13 +134,23 @@ export function LeftAsItIs({ undone = [] }: { undone: readonly UndonePage[] | un
   );
 }
 
-const parts: Record<Exclude<LeftAlone["what"], "text">, string> = {
+/** The parts of a Page that go by a Property's name. */
+type OfProperty = Extract<LeftAlone, { property: string }>;
+
+const parts: Record<Exclude<LeftAlone["what"], "text" | OfProperty["what"]>, string> = {
   title: "its title",
   icon: "its icon",
   place: "where it is",
+  database: "that it is a Database",
   page: "the whole Page",
   holds: "the whole Page, for one inside it",
   trash: "the whole Page, which is in the Trash",
+};
+
+const ofProperty: Record<OfProperty["what"], (name: string) => string> = {
+  value: (name) => name,
+  name: (name) => `the name of ${name}`,
+  property: (name) => `the Property ${name}`,
 };
 
 const listed = new Intl.ListFormat("en-GB");
@@ -153,7 +163,11 @@ function leftInWords(left: readonly LeftAlone[]): string {
   const all = [
     ...said,
     ...(more > 0 ? [`${more} more ${more === 1 ? "passage" : "passages"}`] : []),
-    ...left.flatMap((each) => (each.what === "text" ? [] : [parts[each.what]])),
+    ...left.flatMap((each) =>
+      each.what === "text"
+        ? []
+        : ["property" in each ? ofProperty[each.what](each.property) : parts[each.what]],
+    ),
   ];
   return listed.format(all);
 }

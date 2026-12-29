@@ -29,6 +29,23 @@ export function pagesIn(pages: readonly Page[], place: PagePlace): Page[] {
     .toSorted((a, b) => a.position - b.position);
 }
 
+/** The rows of a Database, in the order they were put in by hand. */
+export function rowsIn(pages: readonly Page[], database: Pick<Page, "id">): Page[] {
+  return pages
+    .filter(({ parentId }) => parentId === database.id)
+    .toSorted((a, b) => a.position - b.position);
+}
+
+/** The Database a Page is a row of; undefined for any other Page. */
+export function databaseOf(
+  pages: readonly Page[],
+  { parentId }: Pick<Page, "parentId">,
+): Page | undefined {
+  if (parentId === null) return undefined;
+  const parent = pages.find(({ id }) => id === parentId);
+  return parent?.database ? parent : undefined;
+}
+
 /** The Pages a Page is in, the outermost first. */
 export function pagesAbove(pages: readonly Page[], page: Page): Page[] {
   const above: Page[] = [];

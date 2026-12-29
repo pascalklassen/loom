@@ -118,6 +118,8 @@ function valueIn(edit: PageEdit): (Omit<ValueChange, "ours"> & { key: string }) 
       };
     case "made":
     case "steps":
+    case "value":
+    case "setup":
       return null;
   }
 }

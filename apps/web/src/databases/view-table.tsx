@@ -31,9 +31,9 @@ import type { ShownRows } from "./view-frame.tsx";
 /** What stays at the left. A line sets it off once the table goes on under it. */
 const atLeft =
   "sticky left-0 z-10 bg-background after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border after:opacity-0 group-data-aside/table:after:opacity-100";
-/** What stays at the right; the table fades out under it. */
+/** What stays at the right. The table fades out under it while it goes on there. */
 const atRight =
-  "sticky right-0 z-10 bg-background before:absolute before:inset-y-0 before:right-full before:w-3 before:bg-linear-to-l before:from-background before:to-transparent";
+  "sticky right-0 z-10 bg-background before:absolute before:inset-y-0 before:right-full before:w-3 before:bg-linear-to-l before:from-background before:to-transparent before:opacity-0 group-data-more/table:before:opacity-100";
 /** What is brought into sight isn't left under them. */
 const clearOfBoth = "scroll-pr-12 scroll-pl-56";
 
@@ -48,7 +48,6 @@ export function ViewTable({
   database,
   view,
 }: ShownRows & { databaseId: string; database: OpenDatabase; view: View }) {
-  const frame = useRef<HTMLDivElement>(null);
   const names = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const panels = usePropertyPanel({ databaseId, database, view, side: "right" });
@@ -63,12 +62,12 @@ export function ViewTable({
   }, [view.id]);
   const follow = (from: HTMLElement, to: HTMLElement | null) => {
     if (to && to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
-    frame.current?.toggleAttribute("data-aside", from.scrollLeft > 0);
+    showWhatGoesOn(from);
     scrolled(view.id, from.scrollLeft);
   };
 
   return (
-    <div ref={frame} className="group/table">
+    <div className="group/table">
       <div
         ref={names}
         role="group"
@@ -219,12 +218,19 @@ function useSameWidths(
       grid.style.gridTemplateColumns = widths.map((width) => `${width}px`).join(" ");
       grid.style.width = `${widths.reduce((sum, width) => sum + width, 0)}px`;
       names.current!.scrollLeft = table.current!.scrollLeft;
+      showWhatGoesOn(table.current!);
     };
     fit();
     const observer = new ResizeObserver(fit);
     for (const each of cells) observer.observe(each);
     return () => observer.disconnect();
   }, [table, names, columns]);
+}
+
+/** Marks the table where it goes on under what stays: at its left, at its right. */
+function showWhatGoesOn({ scrollLeft, scrollWidth, clientWidth, parentElement }: HTMLElement) {
+  parentElement!.toggleAttribute("data-aside", scrollLeft > 0);
+  parentElement!.toggleAttribute("data-more", scrollWidth - clientWidth - scrollLeft > 1);
 }
 
 function RowMenu({ row }: { row: Page }) {

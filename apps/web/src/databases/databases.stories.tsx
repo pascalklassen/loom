@@ -384,6 +384,44 @@ export const ValueNotKept = meta.story({
   },
 });
 
+/** What is searched for in the page is found in the rows' titles and values too. */
+export const FoundInTheRows = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.keyboard("{Control>}f{/Control}");
+    const search = within(await body().findByRole("search", { name: "Find in Page" }));
+    await userEvent.type(search.getByRole("textbox"), "robin");
+    // Not the names of columns, nor what a screen reader alone is told.
+    await waitFor(() => expect(search.getByText("1 of 5")).toBeVisible());
+  },
+});
+
+/** A row's own menu, with what there is to do with a Page. */
+export const ARowsMenu = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    const more = await canvas.findByRole("button", { name: "More for Mend the fence" });
+    await userEvent.click(more);
+    for (const name of ["Open", "Move to…", "Delete"]) {
+      await expect(await body().findByRole("menuitem", { name })).toBeVisible();
+    }
+  },
+});
+
+/** Its rows go with it, and are called that. */
+export const ADatabaseDeleted = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    const tree = within(await canvas.findByRole("list", { name: "Projects" }));
+    tree.getByRole("link", { name: "Jobs in the garden" }).focus();
+    await userEvent.click(tree.getByRole("button", { name: "Jobs in the garden actions" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
+    const said = await body().findByText("It's in the Trash, with its 10 rows.");
+    await waitFor(() => expect(said).toBeVisible());
+  },
+});
+
 const fence = tenRows[1]!;
 /** "+" on a Database's row in the tree makes a row, and opens it. */
 export const RowFromTheTree = meta.story({

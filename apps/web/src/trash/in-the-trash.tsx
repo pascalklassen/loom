@@ -5,7 +5,7 @@ import type { TrashEntry } from "@loom/contract";
 import { pageTitle } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileText } from "lucide-react";
+import { Database, FileText } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { backupDay } from "../backups/backup-words.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
@@ -40,12 +40,13 @@ export function InTheTrash({
   const page = entry.pages.find(({ id }) => id === pageId);
   const itsProject = entry.kind === "page" && entryOfProject(trash, entry.pages[0]!.projectId);
   const along = wentAlong(entry, known);
+  const Sign = page?.database ? Database : FileText;
   return (
     <Page>
       <div className="flex flex-col gap-2">
         {page ? (
           <span aria-hidden className="flex text-page-title leading-none [&>svg]:size-8">
-            {page.icon ?? <FileText className="text-muted-foreground" />}
+            {page.icon ?? <Sign className="text-muted-foreground" />}
           </span>
         ) : (
           entry.kind === "project" && <ProjectMark project={entry.project} size="page" />

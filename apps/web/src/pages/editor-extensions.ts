@@ -2,7 +2,15 @@
 // (`pageBlocks` in @loom/pages): how it draws some of them, and what helps the
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
-import { linkAttributes, linkBlocks, linkTargetOf, pageBlocks, pageCollab } from "@loom/pages";
+import {
+  linkAttributes,
+  linkBlocks,
+  linkTargetOf,
+  pageBlocks,
+  pageCollab,
+  viewAsHtml,
+  viewIn,
+} from "@loom/pages";
 import {
   Extension,
   type AnyExtension,
@@ -33,6 +41,8 @@ import { PhonePanel } from "./phone-panel.ts";
 import { StillUnderPointer } from "./still-under-pointer.ts";
 import { PictureView } from "./picture-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
+import type { DatabasesAround } from "./view-choices.ts";
+import { ViewBlockView } from "./view-block.tsx";
 
 /**
  * A checklist's item as Tiptap draws it, but for two things.
@@ -72,6 +82,13 @@ const stopEvent = ({ event }: { event: Event }): boolean =>
   event.type !== "drop" &&
   (event.target as Element).closest?.("a, button, textarea, [data-edge]") != null;
 
+/**
+ * All that is done in a View is its own: rows are dragged in it, and its keys are its
+ * controls'. Only files dropped on it are the Page's.
+ */
+const stopsInView = ({ event }: { event: Event }): boolean =>
+  !(event instanceof DragEvent && event.dataTransfer?.types.includes("Files"));
+
 /** By the name of the block. */
 const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   taskItem: checklistItem,
@@ -88,6 +105,27 @@ const linkNames = new Set(linkBlocks.map(({ name }) => name));
 const wordsIn = (node: PageNode) => node.attrs["words"] as string | null | undefined;
 
 type AroundLinks = Pick<PagesAround, "nameOf" | "addressOf">;
+
+/** What a View of a Database is drawn as, and what it says where only words count. */
+const namedView =
+  ({ nameOf, addressOf }: AroundLinks) =>
+  (view: AnyExtension): AnyExtension =>
+    (view as Node).extend({
+      addNodeView: () =>
+        ReactNodeViewRenderer(ViewBlockView, { className: "view-block", stopEvent: stopsInView }),
+      extendNodeSchema: ({ name }) =>
+        name === view.name
+          ? {
+              leafText: (node: PageNode) =>
+                `View of ${nameOf({ kind: "page", id: viewIn(node)!.database })}`,
+            }
+          : {},
+      // Other programs get a link to its Database.
+      renderHTML({ node }) {
+        const to = { kind: "page" as const, id: viewIn(node)!.database };
+        return ["div", viewAsHtml(node), ["a", { href: addressOf(to) }, nameOf(to)]];
+      },
+    });
 
 /** What a link to something in Loom is drawn as, and what it says where only words count. */
 const namedLink =
@@ -115,9 +153,11 @@ const namedLink =
 
 /** The kinds of block as the editor draws them, and nothing that helps to write. */
 export const drawnBlocks = (around: AroundLinks): Extensions => [
-  ...pageBlocks.map((block) =>
-    linkNames.has(block.name) ? namedLink(around)(block) : (drawn[block.name]?.(block) ?? block),
-  ),
+  ...pageBlocks.map((block) => {
+    if (linkNames.has(block.name)) return namedLink(around)(block);
+    if (block.name === "view") return namedView(around)(block);
+    return drawn[block.name]?.(block) ?? block;
+  }),
   CodeColours,
 ];
 
@@ -128,15 +168,21 @@ export function editorExtensions(
   {
     pageId,
     around,
+    databases,
     attachments,
-  }: { pageId: string; around: PagesAround; attachments: AttachmentServer },
+  }: {
+    pageId: string;
+    around: PagesAround;
+    databases: DatabasesAround;
+    attachments: AttachmentServer;
+  },
 ): Extensions {
   return [
     ...drawnBlocks(around),
     // Takes back what was typed here alone: steps from elsewhere aren't its own.
     UndoRedo,
     ListKeymap,
-    BlockEditing,
+    BlockEditing.configure({ databases }),
     LinkEditing.configure({ around }),
     PhonePanel,
     Clipboard.configure({ around }),

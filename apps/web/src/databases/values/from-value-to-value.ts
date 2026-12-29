@@ -1,13 +1,15 @@
 // The values of a View or of a row's page, one after the other, as Tab goes through
 // them while one is being changed.
 
+import { inView } from "../at-view.ts";
+
 /** Marks a value's place: on the button that changes it, or around the control. */
 export const valueSpot = (rowId: string, propertyId: string) => `${rowId}:${propertyId}`;
 
 /** Around all the values Tab goes through. */
 export const valuesTogether = { "data-values": "" };
 
-const placeOf = (spot: string) => document.querySelector<HTMLElement>(`[data-value="${spot}"]`);
+const placeOf = (spot: string) => inView(`[data-value="${spot}"]`);
 const controlIn = (place: HTMLElement) =>
   place.matches("button") ? place : place.querySelector<HTMLElement>("button, input");
 

@@ -161,6 +161,7 @@ function clean(body: HTMLElement, has: Has, pictures: PastedPicture[]): void {
     for (const each of body.querySelectorAll("[data-attachment]")) {
       each.removeAttribute("data-attachment");
     }
+    for (const each of body.querySelectorAll("[data-view]")) each.removeAttribute("data-view");
   }
   for (const picture of body.querySelectorAll("img:not([data-attachment])")) {
     const linked = toLink(picture as HTMLImageElement);

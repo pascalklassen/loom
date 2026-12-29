@@ -137,6 +137,12 @@ export default definePreview({
           styles: { width: "1024px", height: "768px" },
           type: "desktop",
         },
+        // One where a Page's text has room for a table beside its history.
+        wide: {
+          name: "Wide window",
+          styles: { width: "1600px", height: "900px" },
+          type: "desktop",
+        },
         // The phone Loom is made to fit (docs/STYLEGUIDE.md, Small screens), as e2e/phone.spec.ts sizes it.
         phone: { name: "Phone", styles: { width: "360px", height: "780px" }, type: "mobile" },
       },

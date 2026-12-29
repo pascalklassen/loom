@@ -7,14 +7,16 @@ import type { Day, Page, Property, PropertyType, StoredValue } from "@loom/contr
 import { pageTitle } from "@loom/contract";
 import { sameValue } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ComponentType } from "react";
+import { use, type ComponentType } from "react";
 import { setValue } from "../database-query.ts";
+import { OnlyToRead } from "../only-to-read.ts";
 import { DateValue } from "./date-value.tsx";
 import { valueSpot } from "./from-value-to-value.ts";
 import { PagesValue } from "./pages-value.tsx";
 import { PickedValue } from "./picked-value.tsx";
 import { TickedValue } from "./ticked-value.tsx";
 import { TypedValue } from "./typed-value.tsx";
+import { WordsOfValue } from "./words-of-value.tsx";
 
 export interface ValueProps {
   row: Page;
@@ -65,6 +67,7 @@ export function RowValue({
   const queryClient = useQueryClient();
   const Way = ways[property.type];
   const now = value ?? null;
+  if (use(OnlyToRead)) return <WordsOfValue property={property} value={now} today={today} />;
   return (
     <Way
       row={row}

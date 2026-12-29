@@ -165,8 +165,14 @@ export const FilesForANewChat = meta.story({
     await waitFor(() => expect(chipsIn(form)).toEqual(["seeds.csv", "bed-rules.pdf"]));
     const refusal = await body().findByText(/^Claude can't read plan\.docx/);
     await waitFor(() => expect(refusal).toBeVisible());
+    // It leaves the message box free, Send included.
+    const box = form.getBoundingClientRect();
+    await waitFor(() => expect(refusal.getBoundingClientRect().bottom).toBeLessThan(box.top));
   },
 });
+
+/** What the chat that opens starts with, so that it shows the message that was sent. */
+const asked = "What can I sow in March, from what I have left?";
 
 /** A file goes with what is in it, since the chat can't open one. */
 export const SendingFiles = meta.story({
@@ -182,16 +188,18 @@ export const SendingFiles = meta.story({
       new File(["%PDF-1.7\n"], "bed-rules.pdf", { type: "application/pdf" }),
     );
     await waitFor(() => expect(chipsIn(form)).toHaveLength(2));
-    await userEvent.type(message, "What is left?{Enter}");
+    await userEvent.type(message, `${asked}{Enter}`);
     await waitFor(() => expect(started).toHaveBeenCalledOnce());
     await expect(started.mock.calls[0]![0]).toMatchObject({
       projectId: "garden",
-      text: "What is left?",
+      text: asked,
       files: [
         { kind: "text", name: "seeds.csv", text: "kale,12" },
         { kind: "pdf", name: "bed-rules.pdf" },
       ],
     });
+    const transcript = within(await main.findByRole("log", { name: "Transcript" }));
+    await expect(await transcript.findByText(asked)).toBeVisible();
   },
 });
 

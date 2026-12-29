@@ -118,8 +118,19 @@ export class TurnUndo {
       const last = did.get(id)!.undos.slice(-1);
       return [id, again ? new Set(last) : allTurns(id)] as const;
     });
-    const leftIn = pages.together(by, (all) => all.takeBack({ turns: new Map(turns) }));
-    for (const [id, stayed] of leftIn) left.get(id)!.push(...stayed);
+    // Taking a value away took it from rows that weren't undone themselves.
+    const along = there
+      .filter((id) => again && did.get(id)!.setUp)
+      .flatMap((id) => did.get(id)!.undos.slice(-1))
+      .flatMap((last) =>
+        pages
+          .changedBy(last)
+          .filter((id) => !did.get(id)?.undos.includes(last) && !trash.entryOf(id))
+          .map((id) => [id, new Set([last])] as const),
+      );
+    const all = new Map([...along, ...turns]);
+    const leftIn = pages.together(by, (together) => together.takeBack({ turns: all }));
+    for (const [id, stayed] of leftIn) left.get(id)?.push(...stayed);
 
     const going = this.#going(
       about.filter((id) => !stays(id) && !trash.entryOf(id)),

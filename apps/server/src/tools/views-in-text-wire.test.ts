@@ -654,7 +654,7 @@ describe("a View in the Page of another Project that a Workspace was started fro
     await did(maker, "edit", {
       edits: [
         { page: hull, values: { After: [address({ id: ropes })] } },
-        { page: ropes, values: { Cost: 36 } },
+        { page: ropes, values: { Cost: 36.25 } },
       ],
     });
     const { setup } = await DatabaseWindow.open(loom, database);
@@ -670,12 +670,12 @@ describe("a View in the Page of another Project that a Workspace was started fro
       by("Waits"),
       linked,
     ]);
-    expect(await readBy(maker, spec)).toMatch(/\| 12 \| 36 \|/);
+    expect(await readBy(maker, spec)).toMatch(/\| 12 \| 36\.25 \|/);
 
     const text = await readBy(await startedFrom(spec), spec);
     expect(text).toMatch(/\| 12 \| reads another Project \|/);
     expect(text).toContain("goes by a Formula that reads Pages this chat doesn't see");
-    expect(text).not.toMatch(/splice|\| 36 \|/i);
+    expect(text).not.toMatch(/splice|36\.25/i);
   });
 
   test("lets nothing be changed of a Database that is there to be read alone", async () => {

@@ -1,4 +1,12 @@
-import { Columns2, Files, GitBranch, Plus, Search as SearchIcon, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  Columns2,
+  Files,
+  GitBranch,
+  Plus,
+  Search as SearchIcon,
+  Trash2,
+} from "lucide-react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
@@ -230,6 +238,18 @@ export const Sizes = meta.story({
         ))}
       </div>
     </div>
+  ),
+});
+
+/** What it does, and beside it what else it can do: the two halves of one button. */
+export const Split = meta.story({
+  render: () => (
+    <span className="flex gap-px">
+      <Button size="sm-split">New</Button>
+      <Button size="icon-split" aria-label="Templates">
+        <ChevronDown />
+      </Button>
+    </span>
   ),
 });
 

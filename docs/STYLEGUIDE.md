@@ -275,7 +275,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   (`apps/web/src/shell/side-place.tsx`): a card, 25rem wide and at most 42% of
   the page, with its name, its own buttons and Close in one line. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
-  back, as they were, when it closes or when the person asks for them. The button
+  back, as they were, when it closes or when the person asks for them. Beside a
+  Page it is its history, or the chat Ask Claude opens there. The button
   that opened it is pressed while it shows, and closes it too.
 
 ## A chat
@@ -304,6 +305,14 @@ message box, in `text-chat` (15 px at 1.6).
   bar: what goes with the message at its start, Send at its end. Send and Stop
   are round (`size="send"`) and share one place; Stop moves beside Send once
   there are words to send.
+- `@` in it lists Pages, then at most three files under a hairline
+  (`mention-list.tsx`): in `CaretList`'s look, at the caret, and on a phone on top
+  of the message box and as wide. A Page stands in the sentence as a link to one
+  does in a text; a file becomes a chip.
+- Where a mentioned Page is another Project's, a quiet line under the words says
+  "Claude can read and change this Page and everything in it".
+- A sent message shows its Pages in the sentence, and under it in quiet lines
+  what went beside it: a Page, words of it in quotes, images.
 - What Ask Claude attaches is a chip like any other, and can be removed. It is
   attached once, on opening; the next time, what shows then takes its place.
 - Following a chat down stops when the person scrolls up or folds something
@@ -363,8 +372,8 @@ no Save button and nothing that says "saved".
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, code and link, each with its shortcut in
-  its tooltip. It waits until the pointer lets go, goes below where there is no
-  room above, and never shows over code.
+  its tooltip, and last Ask Claude. It waits until the pointer lets go, goes
+  below where there is no room above, and never shows over code.
 - `@` opens the Pages under the caret (`link-list.tsx`), in the look of "/"
   (`CaretList`): this Project's first, one of another with its Project's name,
   and last "New Page", which goes inside the open one. That line is always there.
@@ -399,6 +408,10 @@ no Save button and nothing that says "saved".
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
   Version. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
+- Ask Claude (`page-chat.ts`) is in its top bar, over selected words, in the grip's
+  menu, and under the first line of a Page without text as "Ask Claude to write
+  it". It opens a chat beside the Page, with the Page and what it was asked about
+  as chips. Where a Project has no chats, none of them is there.
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one.

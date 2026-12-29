@@ -686,6 +686,15 @@ export class Pages {
     return this.#history.newestChange(pageId);
   }
 
+  /**
+   * Whether anyone gave a row a value for a Property after its change `after`, as far as
+   * the changes are kept. One that only followed from the setup nobody gave.
+   */
+  wasGivenSince(pageId: string, propertyId: string, after: number): boolean {
+    const changes = this.#history.valueChanges(propertyId, [pageId]).get(pageId) ?? [];
+    return changes.some(({ id, settled: follows }) => id > after && !follows);
+  }
+
   /** Whether anyone but these turns changed what a Page says, after its change `after`. */
   othersWrote(pageId: string, turns: ReadonlySet<string>, after = 0): boolean {
     const isOurs = ({ turn }: KeptChange) => turn !== null && turns.has(turn);

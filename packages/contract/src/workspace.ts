@@ -155,6 +155,11 @@ export const workspace = z.object({
   landing: workspaceLanding.nullable(),
   /** Absent while there is none: a landed one then shows its commit's title (`commitTitle`). */
   result: workspaceResult.optional(),
+  /**
+   * Set while closing it without landing puts its Task's status back, unless someone
+   * changed that meanwhile.
+   */
+  putsTaskBack: z.literal(true).optional(),
   /** Why the last step failed, in words for the person. */
   lastError: z.string().nullable(),
   /** Milliseconds since the epoch. */

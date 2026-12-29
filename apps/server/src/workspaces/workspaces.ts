@@ -67,6 +67,7 @@ import { checkoutRelative } from "../files/checkout-path.ts";
 import { GitStatusFeed } from "./git-status-feed.ts";
 import { pullRequestBranches } from "./create-from-search.ts";
 import { writeResult, type LandedCommit } from "./result.ts";
+import type { Moved, SourceTasks } from "./source-task.ts";
 import { WorkspaceError, refused } from "./workspace-error.ts";
 import { changedFiles, fileDiff, forkPoint } from "./workspace-changes.ts";
 import {
@@ -155,6 +156,8 @@ export interface WorkspacesOptions {
   agent?: Pick<AgentAdapter, "complete">;
   /** A Page that isn't in the Trash, for one to start from. Default: none. */
   page?: (id: string) => Page | undefined;
+  /** What moves the Task one was started from. Asked for late: Pages need Workspaces first. */
+  tasks?: () => SourceTasks;
   now?: () => number;
 }
 
@@ -187,6 +190,8 @@ interface WorkspaceRow {
   source: string | null;
   /** The Result's words. */
   result: string | null;
+  /** JSON: how to put its Task back (`Moved`), while closing it without landing would. */
+  moved_task: string | null;
 }
 
 const attachmentsOf = (row: WorkspaceRow): SentAttachment[] =>
@@ -235,6 +240,7 @@ export class Workspaces {
   readonly #watch: WatchCheckout;
   readonly #agent: Pick<AgentAdapter, "complete"> | undefined;
   readonly #page: (id: string) => Page | undefined;
+  readonly #tasks: (() => SourceTasks) | undefined;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
   /** The landed workspaces Claude is writing a Result for. */
@@ -248,6 +254,7 @@ export class Workspaces {
     this.#watch = options.watch ?? watchCheckout;
     this.#agent = options.agent;
     this.#page = options.page ?? (() => undefined);
+    this.#tasks = options.tasks;
     this.#now = options.now ?? Date.now;
     this.live = new LiveList(() => this.list());
     this.#sessions.onChange((session) => {
@@ -300,7 +307,7 @@ export class Workspaces {
     }
     const id = randomUUID();
     const now = this.#now();
-    const insert = (tx: WriteTransaction) =>
+    const insert = (tx: WriteTransaction) => {
       tx.run(
         `INSERT INTO workspaces (id, project_id, title, prompt, prompt_attachments, prompt_from_pages,
            permission_mode, model, state, source, created_at, updated_at)
@@ -319,6 +326,11 @@ export class Workspaces {
         now,
         now,
       );
+      this.#withTask(id, (tasks, pageId) => {
+        const moved = tasks.started(pageId, id);
+        if (moved) this.#noteMoved(tx, id, moved);
+      });
+    };
     try {
       this.#db.write(insert);
     } catch (error) {
@@ -1116,6 +1128,38 @@ export class Workspaces {
     this.live.upserted(workspace);
   }
 
+  /**
+   * Does something to the Task a workspace was started from, in the transaction under way.
+   * Whatever goes wrong there takes back that alone: it stops no start, landing or close.
+   */
+  #withTask(id: string, move: (tasks: SourceTasks, pageId: string) => void): void {
+    const pageId = this.sourcePage(id);
+    const tasks = this.#tasks?.();
+    if (!tasks || pageId === null) return;
+    try {
+      this.#db.write(() => move(tasks, pageId));
+    } catch (error) {
+      console.error(`[workspaces] moving the Task of workspace ${id}:`, error);
+    }
+  }
+
+  #noteMoved(tx: WriteTransaction, id: string, moved: Moved | null): void {
+    const kept = moved && JSON.stringify(moved);
+    tx.run("UPDATE workspaces SET moved_task = ? WHERE id = ?", kept, id);
+  }
+
+  /** Moves the Task on as its workspace has landed, or back as it ends without that. */
+  #moveTask(tx: WriteTransaction, id: string, now: Partial<WorkspaceRow>): void {
+    const isOver = now.state !== undefined && workspaceStateFacts[now.state].ended;
+    if (!now.landing && !isOver) return;
+    this.#withTask(id, (tasks, pageId) => {
+      const { moved_task: moved, landing } = this.#requireRow(id);
+      if (now.landing) tasks.landed(pageId, id);
+      else if (moved && !landing) tasks.putBack(pageId, id, JSON.parse(moved) as Moved);
+      if (moved) this.#noteMoved(tx, id, null);
+    });
+  }
+
   #set(
     id: string,
     fields: Partial<
@@ -1123,14 +1167,15 @@ export class Workspaces {
     >,
   ): Workspace {
     const entries = Object.entries(fields);
-    this.#db.write((tx) =>
+    this.#db.write((tx) => {
       tx.run(
         `UPDATE workspaces SET ${entries.map(([key]) => `${key} = ?`).join(", ")}, updated_at = ? WHERE id = ?`,
         ...entries.map(([, value]) => value as string | null),
         this.#now(),
         id,
-      ),
-    );
+      );
+      this.#moveTask(tx, id, fields);
+    });
     const workspace = this.#require(id);
     this.#runtimes.get(id)?.stream.publish({ type: "workspace", workspace });
     this.live.upserted(workspace);
@@ -1307,6 +1352,7 @@ export class Workspaces {
       check: check ? contractRun(check) : null,
       landing: row.landing ? (JSON.parse(row.landing) as WorkspaceLanding) : null,
       ...this.#resultOf(row),
+      ...(row.moved_task === null ? {} : { putsTaskBack: true }),
       lastError: row.last_error,
       createdAt: row.created_at,
       updatedAt: row.updated_at,

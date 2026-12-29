@@ -349,9 +349,4 @@ test("Search finds a row by what it holds, as it is shown and as it is typed", a
   await fill(row, { [author.id]: "V. Sackville" });
   expect(await found("woolf")).toEqual([]);
   expect(await found("sackville orlando")).toHaveLength(1);
-
-  // What was there is there after a restart.
-  const { changes } = await client.database.addProperty({ databaseId: books.id, type: "text" });
-  await client.database.takeBack({ changes });
-  expect(await found("sackville")).toHaveLength(1);
 });

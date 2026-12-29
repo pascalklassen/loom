@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
+import { attachmentUrl } from "@loom/contract";
 import { expect, test } from "vitest";
 import { markdownText } from "./chats/message-text.ts";
-import { outsideAddress } from "./outside-address.ts";
+import { isLoomsPicture, outsideAddress } from "./outside-address.ts";
 
 const { origin } = window.location;
 
@@ -29,4 +30,13 @@ test("a picture from elsewhere reads as the words that stand for it", () => {
   expect(markdownText("See ![a map](https://example.com/map.png) and ![](//example.com/b)")).toBe(
     "See [a map] and [image]",
   );
+});
+
+test("a message shows only a picture that Loom has", () => {
+  const picture = attachmentUrl("ab".repeat(32), "gauge.png");
+  expect([picture, origin + picture].map(isLoomsPicture)).toEqual([true, true]);
+  for (const other of [`//example.com${picture}`, `https://example.com${picture}`, "logo.png"]) {
+    expect([other, isLoomsPicture(other)]).toEqual([other, false]);
+  }
+  expect(markdownText(`![Gauge](${picture}) and ![Logo](docs/logo.png)`)).toBe("and [Logo]");
 });

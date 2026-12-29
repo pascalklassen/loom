@@ -87,6 +87,8 @@ interface Row {
   closed?: boolean;
   /** For a match in the text, the words around it. */
   passage?: string | null;
+  /** The file in the Page that says it. */
+  inFile?: string | undefined;
   /** It isn't something found, so what was typed isn't marked in it. */
   said?: boolean;
   /** It stands back behind what was found. */
@@ -312,8 +314,9 @@ function useRows() {
       return {
         ...line,
         passage: result.passage,
+        inFile: result.file?.name,
         run: () => {
-          showPassage(textOf(result), text);
+          showPassage(textOf(result), text, result.file?.id);
           line.run();
         },
       };
@@ -333,7 +336,7 @@ function usePicked(rows: readonly Row[], answered: string) {
 }
 
 function ResultRow({
-  row: { key, icon, title, where, closed, quiet, passage, withheld, shortcutOf },
+  row: { key, icon, title, where, closed, quiet, passage, inFile, withheld, shortcutOf },
   words,
   onChoose,
 }: {
@@ -370,12 +373,29 @@ function ResultRow({
           </CommandShortcut>
         </span>
         {passage && (
-          <span className="truncate text-muted-foreground">
-            <Marked text={passage} marks={marksIn(passage, words)} />
+          <span className="flex min-w-0 gap-1 text-muted-foreground">
+            {inFile && <InFile name={inFile} />}
+            <span className="min-w-0 truncate">
+              <Marked text={passage} marks={marksIn(passage, words)} />
+            </span>
           </span>
         )}
       </span>
     </CommandItem>
+  );
+}
+
+/**
+ * The file that says what follows. A long name gives way, so that the words it is about
+ * stay in sight, but for its ending, which says that it is a file.
+ */
+function InFile({ name }: { name: string }) {
+  const [, stem = name, ending = ""] = /^(.+)(\.\w{1,8})$/.exec(name) ?? [];
+  return (
+    <span className="flex max-w-2/5 shrink-0">
+      <span className="truncate">{`in ${stem}`}</span>
+      <span className="shrink-0">{`${ending}: `}</span>
+    </span>
   );
 }
 

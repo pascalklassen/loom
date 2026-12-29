@@ -11,7 +11,6 @@ import {
   type AgentEvent,
   type LoomToolName,
   type PermissionMode,
-  type PromptFile,
   type ToolEdit,
   type ToolSet,
   type WaitingAnswer,
@@ -25,6 +24,7 @@ import {
   type AgentImage,
   type AgentOption,
   type AgentSession,
+  type PromptFile,
   type AnswerOutcome,
   type SendOutcome,
   type StartSpec,
@@ -320,7 +320,8 @@ class FakeSession implements AgentSession {
     const tool = this.#tools.find((candidate) => candidate.name === name);
     const {
       isError,
-      text: output,
+      text,
+      images = [],
       ...about
     } = tool
       ? await callTool(tool, input)
@@ -329,7 +330,8 @@ class FakeSession implements AgentSession {
       type: "tool-result",
       toolCallId,
       isError,
-      output,
+      // A picture as the Claude adapter notes one.
+      output: [text, ...images.map(() => "[image]")].join("\n"),
       ...about,
     });
   }

@@ -215,7 +215,7 @@ export const SendingSelectedWords = WithSelectedWords.extend({
       sessionId: idle.id,
       text: "Which peas?",
       images: [],
-      files: [],
+      attachments: [],
       mentions: [{ pageId: page.id }],
       passages: [{ pageId: page.id, words: "where the peas were" }],
     });

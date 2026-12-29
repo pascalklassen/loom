@@ -20,11 +20,13 @@ const forget = () => {
  * person: the box that goes and the one in its place change in one step. The box of
  * a chat that has just started may take a moment longer, and gets the caret unless
  * the person has put it elsewhere; on a touch screen that would bring the keyboard up
- * again, so there it is the same step or none.
+ * again, so there it is the same step or none. A box without a key of its own keeps it
+ * for none.
  */
-export function useCaretKept(ownKey: string, editor: Editor): void {
+export function useCaretKept(ownKey: string | undefined, editor: Editor): void {
   const { showBox, hideBox } = useComposerStore.getState();
   useLayoutEffect(() => {
+    if (ownKey === undefined) return;
     showBox(ownKey);
     if (left?.key === ownKey) {
       const { anchor, head } = left;

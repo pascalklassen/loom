@@ -95,8 +95,8 @@ export interface CreateFromProps {
   /** Switches New Workspace to another Project, keeping what is typed. */
   onSwitchProject: (projectId: string) => void;
   projectNames: ReadonlyMap<string, string>;
-  /** Where Enter goes when there is nothing to pick. */
-  next: RefObject<HTMLElement | null>;
+  /** Enter was pressed with nothing to pick: the person goes on to the message. */
+  onNext: () => void;
   inputRef: RefObject<HTMLInputElement | null>;
 }
 
@@ -152,7 +152,7 @@ export function CreateFrom(props: CreateFromProps) {
     }
     if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && rows === 0) {
       event.preventDefault();
-      props.next.current?.focus();
+      props.onNext();
     }
   };
 

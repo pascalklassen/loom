@@ -8,7 +8,7 @@ test("chips go first as mentions, one a line, then the person's words", () => {
     { kind: "lines", path: "README.md", start: 12, end: 12 },
     { kind: "diff", path: "src/app.ts", side: "staged" },
     { kind: "diff", path: "notes.txt", side: "unstaged" },
-    { kind: "attached", name: "spec.pdf", path: "C:\\Users\\me\\Desktop\\spec.pdf" },
+    { kind: "outside", name: "scans", path: "C:\\Users\\me\\Desktop\\scans" },
   ];
   expect(contextMessage(chips, "Why is this slow?")).toEqual({
     text: [
@@ -17,12 +17,12 @@ test("chips go first as mentions, one a line, then the person's words", () => {
       "@README.md#L12",
       "@src/app.ts (the staged changes)",
       "@notes.txt (the unstaged changes)",
-      "@C:\\Users\\me\\Desktop\\spec.pdf",
+      "@C:\\Users\\me\\Desktop\\scans",
       "",
       "Why is this slow?",
     ].join("\n"),
     images: [],
-    files: [],
+    attachments: [],
   });
 });
 
@@ -32,30 +32,17 @@ test("a path with a space is quoted", () => {
   );
 });
 
-test("images are sent as images, not mentions", () => {
+test("an image of the checkout is sent as an image, and a file of the person's by its id", () => {
+  const id = "ab".repeat(32);
   const chips: ContextChip[] = [
     { kind: "image", path: "assets/logo.png" },
-    { kind: "picture", name: "shot.png", mediaType: "image/png", data: "iVBORw0KGgo=" },
+    { kind: "attachment", id, name: "shot.png", size: 1200, width: 40, height: 30 },
   ];
   expect(contextMessage(chips, "Compare these")).toEqual({
     text: "Compare these",
-    images: [
-      { name: "logo.png", path: "assets/logo.png" },
-      { name: "shot.png", mediaType: "image/png", data: "iVBORw0KGgo=" },
-    ],
-    files: [],
+    images: [{ name: "logo.png", path: "assets/logo.png" }],
+    attachments: [{ id, name: "shot.png" }],
   });
-});
-
-test("a file that goes with its content is no mention", () => {
-  const seeds = { kind: "text", name: "seeds.csv", text: "kale,12" } as const;
-  const chips: ContextChip[] = [{ kind: "content", file: seeds }];
-  expect(contextMessage(chips, "What is left?")).toEqual({
-    text: "What is left?",
-    images: [],
-    files: [seeds],
-  });
-  expect(chipLabel(chips[0]!)).toBe("seeds.csv");
 });
 
 test("a chip's label is its file's name, with what of it is meant", () => {
@@ -65,9 +52,7 @@ test("a chip's label is its file's name, with what of it is meant", () => {
   expect(chipLabel({ kind: "diff", path: "src/app.ts", side: "staged" })).toBe(
     "app.ts · staged changes",
   );
-  expect(chipLabel({ kind: "attached", name: "spec.pdf", path: "/tmp/x/spec.pdf" })).toBe(
-    "spec.pdf",
-  );
+  expect(chipLabel({ kind: "outside", name: "scans", path: "/tmp/x/scans" })).toBe("scans");
 });
 
 const landing = "9a000000-0000-4000-8000-0000000000b1";
@@ -99,7 +84,7 @@ test("a Page and words of it go beside the text, which stays the person's own", 
   expect(contextMessage(chips, "Is this true?")).toEqual({
     text: "Is this true?",
     images: [],
-    files: [],
+    attachments: [],
     mentions: [{ pageId: landing }],
     passages: [{ pageId: landing, words: "The quay is on the east side." }],
   });

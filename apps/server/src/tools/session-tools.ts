@@ -12,6 +12,8 @@ import {
 import { pagesLinkedIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
+import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
+import type { Attachments } from "../attachments/attachments.ts";
 import type { Databases } from "../databases/databases.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
@@ -21,6 +23,7 @@ import { asContent, linkTo } from "./content.ts";
 import type { Known } from "./known-pages.ts";
 import type { Places } from "./place.ts";
 import { rowOf } from "./row-values.ts";
+import type { MessageFiles, SessionFiles } from "./session-files.ts";
 import type { Sight } from "./sight.ts";
 
 export interface SessionTools {
@@ -32,6 +35,12 @@ export interface SessionTools {
   databases: Databases;
   search: Search;
   trash: Trash;
+  texts: AttachmentTexts;
+  attachments: Pick<Attachments, "open" | "states">;
+  /** Where files come from that the agent puts into a Page. */
+  files: SessionFiles;
+  /** What came with the person's messages. */
+  message: MessageFiles;
   /** The day it is where Loom runs. */
   today: () => Day;
   /** The Session's agent, in the turn it is in. */
@@ -56,12 +65,15 @@ export function part<T>(about: string, work: () => T): T {
   try {
     return work();
   } catch (error) {
-    if (error instanceof ToolRefusal || error instanceof PageError) {
-      throw new ToolRefusal(`Nothing was changed, in no Page. ${about}: ${error.message}`);
-    }
-    throw error;
+    throw nothingChanged(about, error);
   }
 }
+
+/** What a call's part about one Page says when it is refused, and with it all of the call. */
+export const nothingChanged = (about: string, error: unknown): unknown =>
+  error instanceof ToolRefusal || error instanceof PageError
+    ? new ToolRefusal(`Nothing was changed, in no Page. ${about}: ${error.message}`)
+    : error;
 
 /**
  * Refuses a text with a link to a Page the Session doesn't see, or the link would tell

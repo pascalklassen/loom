@@ -1,8 +1,7 @@
-// What the composer sends besides its words: images, which reach the agent as
-// images, from the person's computer or from the checkout; and files a browser
-// uploads from the person's computer, which the agent then reads by their path.
+// Images of the checkout that go with a message: read from it, and kept with the
+// message like the person's own (message-attachments-wire.test.ts).
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -15,6 +14,7 @@ import {
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
+import { idOf } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient } from "../testing/ws-client.ts";
 
@@ -75,30 +75,7 @@ async function untilAnswer(
   }
 }
 
-test("an image from the person's computer reaches the agent as an image", async () => {
-  const { client, close } = await connectClient(server);
-  try {
-    const session = await client.session.create({
-      projectId,
-      text: "Does this look right?",
-      images: [{ name: "shot.png", mediaType: "image/png", data: png.toString("base64") }],
-    });
-    const events = await client.session.subscribe({ sessionId: session.id });
-    const seen = await untilAnswer(events);
-    await events.return?.();
-    expect(seen).toContainEqual({
-      type: "user-message",
-      text: "Does this look right?",
-      images: ["shot.png"],
-    });
-    // The fake agent says how many images it was given.
-    expect(seen.at(-1)).toMatchObject({ text: "You said: Does this look right? [1 image]" });
-  } finally {
-    close();
-  }
-});
-
-test("an image of the checkout is read from it and sent as an image", async () => {
+test("an image of the checkout is read from it, kept with the message, and shown to the agent", async () => {
   const { client, close } = await connectClient(server);
   try {
     const session = await client.session.create({ projectId, text: "first" });
@@ -114,9 +91,10 @@ test("an image of the checkout is read from it and sent as an image", async () =
     expect(seen).toContainEqual({
       type: "user-message",
       text: "And this one?",
-      images: ["logo.png"],
+      attachments: [{ id: idOf(png), name: "logo.png", size: png.length, width: 1, height: 1 }],
     });
-    expect(seen.at(-1)).toMatchObject({ text: "You said: And this one? [1 image]" });
+    const { text } = seen.at(-1) as { text: string };
+    expect(text).toMatch(/^You said: And this one\?[^]* \[1 image\]$/);
   } finally {
     close();
   }
@@ -143,32 +121,6 @@ test("an image outside the checkout, or a file that isn't an image, is refused",
         images: [{ name: "notes.md", path: "notes.md" }],
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  } finally {
-    close();
-  }
-});
-
-test("a file uploaded from a browser is kept in Loom's data folder, by its name", async () => {
-  const { client, close } = await connectClient(server);
-  try {
-    const bytes = Buffer.from("name,size\nlogo,1\n");
-    const { path } = await client.files.upload({
-      name: "sizes.csv",
-      data: bytes.toString("base64"),
-    });
-    expect(path.startsWith(server.dataDir)).toBe(true);
-    expect(path.endsWith("sizes.csv")).toBe(true);
-    expect(readFileSync(path)).toEqual(bytes);
-
-    // Two uploads of one name don't overwrite each other.
-    const again = await client.files.upload({ name: "sizes.csv", data: "" });
-    expect(again.path).not.toBe(path);
-    expect(readFileSync(path)).toEqual(bytes);
-
-    // A name is a name: folders in it are refused.
-    await expect(client.files.upload({ name: "../escape.csv", data: "" })).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
   } finally {
     close();
   }

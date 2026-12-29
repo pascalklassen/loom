@@ -34,6 +34,8 @@ export interface SightOptions {
   pageById: (id: string) => Page | undefined;
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
+  /** The Pages that hold an Attachment now, by their ids. */
+  holding: (attachmentId: string) => readonly string[];
 }
 
 interface NamedPlace {
@@ -147,6 +149,12 @@ export class Sight {
       );
     }
     return page;
+  }
+
+  /** Whether a Page the Session sees holds this Attachment. */
+  holdsAttachment(attachmentId: string): boolean {
+    const holding = new Set(this.#has.holding(attachmentId));
+    return holding.size > 0 && this.pages().some(({ id }) => holding.has(id));
   }
 
   /**

@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import {
+  counted,
   databaseOf,
   pageIdFrom,
   pageTitle,
@@ -181,7 +182,7 @@ export function setupGiven(properties: readonly GivenProperty[], sight: Sight): 
 
 /** A new Property as an agent asks for it, beside those that are there. */
 export function propertyGiven(
-  { name: words, type, choices, statuses, linksTo, single }: GivenProperty,
+  { name: words, type, choices, statuses, linksTo, single, look, decimals }: GivenProperty,
   which: string,
   beside: readonly NewProperty[],
   sight: Sight,
@@ -202,7 +203,10 @@ export function propertyGiven(
     (statuses && type !== "status" && "`statuses` is for a Status") ||
     ((linksTo !== undefined || single !== undefined) &&
       type !== "pages" &&
-      "`linksTo` and `single` are for Pages");
+      "`linksTo` and `single` are for Pages") ||
+    ((look !== undefined || decimals !== undefined) &&
+      type !== "number" &&
+      "`look` and `decimals` are for a Number");
   if (odd) throw new ToolRefusal(`${which}: ${odd}.`);
   return {
     name,
@@ -210,6 +214,8 @@ export function propertyGiven(
     ...optionsGiven({ type, choices, statuses }, which),
     ...(linksTo === undefined ? {} : { linksTo: databaseSeen(linksTo, sight).id }),
     ...(single ? { single } : {}),
+    ...(look === undefined ? {} : { look }),
+    ...(decimals === undefined ? {} : { decimals }),
   };
 }
 
@@ -274,7 +280,7 @@ function optionsInWords(property: Property): string {
 /** A Database's Properties: each with its type, and what its values can be. */
 export function propertiesForAgent(setup: DatabaseSetup, seen: readonly Page[]): string {
   const each = propertiesOf(setup).map((property) => {
-    const { name, type, linksTo, single } = property;
+    const { name, type, linksTo, single, look, decimals } = property;
     const about: string[] = [typeNames[type]];
     if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
     if (linksTo !== undefined) {
@@ -282,6 +288,8 @@ export function propertiesForAgent(setup: DatabaseSetup, seen: readonly Page[]):
       about.push(`only from ${home ? linkTo(home) : "a Database this chat doesn't see"}`);
     }
     if (single) about.push("one at most");
+    if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
+    if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
     return `${name} (${about.join("; ")})`;
   });
   return `Properties: ${each.join(", ") || "none yet"}`;
@@ -396,7 +404,7 @@ export const valuesForChat = (given: readonly Given[], titleOf: TitleOf) =>
           {
             property: property.name,
             type: property.type,
-            value: valueInWords(property, value, { titleOf }),
+            value: valueInWords(property, value, { titleOf, whole: true }),
           },
         ],
   );
@@ -409,8 +417,8 @@ export const changeForChat = (
 ): NonNullable<Edited["values"]>[number] => ({
   property: property.name,
   type: property.type,
-  from: valueInWords(property, from, { titleOf }),
-  to: valueInWords(property, to, { titleOf }),
+  from: valueInWords(property, from, { titleOf, whole: true }),
+  to: valueInWords(property, to, { titleOf, whole: true }),
 });
 
 /** The Database a Page is a row of, for the chat; none for any other Page. */

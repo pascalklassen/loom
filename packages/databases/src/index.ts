@@ -4,6 +4,17 @@
 // clock: whoever asks says what day it is.
 
 export {
+  anotherType,
+  broughtBack,
+  converted,
+  fitOf,
+  heldNow,
+  kindAgain,
+  kindTrouble,
+  refitted,
+  type Fit,
+} from "./another-type.ts";
+export {
   columnName,
   columnOfNew,
   columnProperties,
@@ -15,9 +26,12 @@ export {
   type BoardColumn,
 } from "./boards.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
+export { sameName } from "./names.ts";
 export { addDays, dayInWords, readDay } from "./days.ts";
 export {
   freeName,
+  kindOf,
+  nameOfOld,
   nameTrouble,
   newProperty,
   newSetup,
@@ -46,10 +60,21 @@ export {
   startOf,
   statusOf,
 } from "./options.ts";
-export { setupInWords, type SetupNames, type SetupTold } from "./setup-words.ts";
+export { setupChanges, withSetupEdit } from "./setup-changes.ts";
+export {
+  heldInWords,
+  layoutNames,
+  setupChangesInWords,
+  setupInWords,
+  viewInALine,
+  viewInWords,
+  type SetupNames,
+  type SetupTold,
+} from "./setup-words.ts";
 export {
   fittingValue,
   listIn,
+  lookNames,
   readValue,
   valueInWords,
   valueToEdit,

@@ -1227,6 +1227,41 @@ export const AskedToSetUpADatabase = meta.story({
   },
 });
 
+/** Another type and a deleted Property say what is kept, and a row that left what stayed behind. */
+export const DatabaseGivenTypesByClaude = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.changingTypes.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: /^Jobs in the garden/ }));
+    const did = within(summary).getByRole("list", { name: "Setup of Jobs in the garden" });
+    await expect(did).toHaveTextContent("Changed Hours to Checkbox");
+    await expect(did).toHaveTextContent("Kept the old values in the Trash, as Hours (Number)");
+    await userEvent.click(within(summary).getByRole("button", { name: /^Order seed potatoes/ }));
+    await expect(within(summary).getByText(/^Without its values for/)).toHaveTextContent(
+      "Without its values for Due and Size, which it has again once it is back",
+    );
+  },
+});
+
+/** Before it does, how many values it would empty. */
+export const AskedToChangeTypes = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToChangeTypes.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    for (const line of [
+      "Add Cost (Number, shown as Euro, with no decimals)",
+      "Change Hours to Checkbox. Up to 6 values would be empty; the old ones go to the Trash.",
+      "Delete Who, into the Trash",
+      "Share: shown as Percent",
+      "Share: with decimals as needed",
+    ]) {
+      await expect(within(card).getByText(line)).toBeVisible();
+    }
+  },
+});
+
 /** Views Claude made and changed, by name, with one Undo. */
 export const DatabaseGivenViewsByClaude = meta.story({
   ...withRows(tenRows),

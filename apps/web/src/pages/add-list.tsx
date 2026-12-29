@@ -8,7 +8,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { Plus, SquareKanban, Table2 } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { databaseQuery } from "../databases/database-query.ts";
-import { layoutNames } from "../databases/layout-names.ts";
+import { layoutNames } from "@loom/databases";
 import { useProjects } from "../projects/projects-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {

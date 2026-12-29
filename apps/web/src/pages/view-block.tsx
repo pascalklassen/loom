@@ -6,6 +6,7 @@
 // Esc from within it, or by the caret, which stops at it; from there Tab goes into it.
 
 import type { Page, ViewPatch } from "@loom/contract";
+import { viewInALine } from "@loom/databases";
 import { viewIn, type ViewAttrs } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
@@ -19,7 +20,6 @@ import { use, useState, type ReactNode } from "react";
 import { useDatabase, useToday } from "../databases/database-query.ts";
 import { OnlyToRead } from "../databases/only-to-read.ts";
 import { ViewFrame } from "../databases/view-frame.tsx";
-import { viewInWords } from "../databases/view-in-words.ts";
 import { notText } from "../find/drawn-text.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -103,7 +103,7 @@ function InWords({ database, view }: { database: Page; view: ViewAttrs }) {
   return (
     <div className="flex flex-col items-start gap-0.5">
       <Name database={database} />
-      {setup && <Said>{viewInWords(setup, view)}</Said>}
+      {setup && <Said>{viewInALine(setup, view)}</Said>}
     </div>
   );
 }
@@ -258,7 +258,7 @@ function Shown({
           name: (
             <div className="flex min-w-0 flex-col items-start">
               <Name database={page} />
-              {!editable && <Said>{viewInWords(database.setup, view)}</Said>}
+              {!editable && <Said>{viewInALine(database.setup, view)}</Said>}
             </div>
           ),
           items,

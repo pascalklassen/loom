@@ -5,6 +5,7 @@ import {
   maxTextValue,
   typedAddress,
   type Day,
+  type NumberLook,
   type Property,
   type PropertyType,
   type StoredValue,
@@ -15,7 +16,7 @@ import { dayInWords, readDay } from "./days.ts";
 import { hasOptions, heldValue, optionNamed, optionOf } from "./options.ts";
 
 /** What of a Property its values go by; `options` for one that has them. */
-type OfType = Pick<Property, "type" | "options" | "single">;
+type OfType = Pick<Property, "type" | "options" | "single" | "look" | "decimals">;
 
 /** The value, null for none; or why the words can't be read, in a sentence to show beside them. */
 export type ReadValue = { value: StoredValue | null } | { trouble: string };
@@ -37,7 +38,7 @@ const readers: Record<
   (text: string, today: Day, property: OfType) => StoredValue | null | undefined
 > = {
   text: (text) => (text.length > maxTextValue ? undefined : text),
-  number: readNumber,
+  number: (text, _, { look }) => readNumber(text, look),
   checkbox: (text) =>
     /^(?:yes|true|x|1)$/i.test(text) ? true : /^(?:no|false|0)$/i.test(text) ? null : undefined,
   date: (text, today) => readDay(text, today) ?? undefined,
@@ -73,15 +74,21 @@ function addressIn(text: string): string | undefined {
   return address === null || address.length > maxTextValue ? undefined : address;
 }
 
-/** "1,200.50", "-3", "15%", "€ 9". A comma stands only between thousands: "1,5" could be either. */
-function readNumber(text: string): number | undefined {
-  const bare = text.replaceAll("−", "-").replaceAll(/^[€$£]\s*|\s*[€$£]$/g, "");
+/**
+ * "1,200.50", "-3", "15%", "€ 9", "-US$3". A comma stands only between thousands: "1,5"
+ * could be either. Where numbers show as percent, "15" is 15% too.
+ */
+function readNumber(text: string, look?: NumberLook): number | undefined {
+  const bare = text
+    .replaceAll("−", "-")
+    .replaceAll(/^(-?)(?:[€£]|(?:US)?\$)\s*|\s*(?:[€£]|(?:US)?\$)$/g, "$1");
   const found = /^([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?(?:e[+-]?\d+)?)\s*(%?)$/i.exec(bare);
   if (!found || !/\d/.test(found[1]!.replace(/e.*$/i, ""))) return undefined;
   const number = Number(found[1]!.replaceAll(",", ""));
   if (!Number.isFinite(number)) return undefined;
   // Not -0, which is kept as 0 and would look changed.
-  return (found[2] === "%" ? Number((number / 100).toPrecision(15)) : number) + 0;
+  const isPercent = found[2] === "%" || look === "percent";
+  return (isPercent ? Number((number / 100).toPrecision(15)) : number) + 0;
 }
 
 /**
@@ -135,20 +142,19 @@ export interface Around {
   today?: Day | undefined;
   /** What a Page is called; without it a Page has no words. */
   titleOf?: ((pageId: string) => string) | undefined;
+  /** Whether a number says all its decimals, however many its Property shows. */
+  whole?: boolean | undefined;
 }
 
 /** A value as it is shown. Empty is "", a ticked Checkbox "Yes". */
 export function valueInWords(
   property: OfType,
   value: StoredValue | null,
-  { today, titleOf }: Around = {},
+  { today, titleOf, whole }: Around = {},
 ): string {
   if (value === null || value === false) return "";
   if (value === true) return "Yes";
-  if (typeof value === "number") {
-    // Whole, as every figure may be what was changed; the default ends after three decimals.
-    return value.toLocaleString("en-GB", { maximumSignificantDigits: 21 });
-  }
+  if (typeof value === "number") return numberInWords(value, property, whole);
   switch (property.type) {
     case "date":
       return dayInWords(String(value), today);
@@ -170,6 +176,31 @@ export function valueInWords(
   }
 }
 
+/** What a look is called where the person picks one. */
+export const lookNames: Record<NumberLook, string> = {
+  percent: "Percent",
+  euro: "Euro",
+  dollar: "Dollar",
+  pound: "Pound",
+};
+const styles: Record<NumberLook, Intl.NumberFormatOptions> = {
+  percent: { style: "percent" },
+  euro: { style: "currency", currency: "EUR" },
+  dollar: { style: "currency", currency: "USD" },
+  pound: { style: "currency", currency: "GBP" },
+};
+
+/** "1,200.5", "15%", "€6.50". Without a number of decimals it has all it needs, money two at least. */
+function numberInWords(value: number, { look, decimals }: OfType, whole = false): string {
+  const isMoney = look !== undefined && look !== "percent";
+  const exactly = whole ? undefined : decimals;
+  return value.toLocaleString("en-GB", {
+    ...(look ? styles[look] : {}),
+    minimumFractionDigits: exactly ?? (isMoney ? 2 : 0),
+    maximumFractionDigits: exactly ?? 20,
+  });
+}
+
 /** The ids in a value that is a list; none in any other. */
 export const listIn = (value: StoredValue | null | undefined): readonly string[] =>
   Array.isArray(value) ? value : [];
@@ -187,6 +218,9 @@ export function valueToEdit(property: OfType, value: StoredValue | null): string
   if (value === true) return "Yes";
   if (property.type === "date" || hasOptions(property.type) || property.type === "pages") {
     return valueInWords(property, value);
+  }
+  if (typeof value === "number" && property.look === "percent") {
+    return `${Number((value * 100).toPrecision(15))}%`;
   }
   return String(value);
 }

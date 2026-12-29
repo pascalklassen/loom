@@ -1,0 +1,277 @@
+// A Property as another type: what it is set up with then, what each of its values
+// becomes, and which don't fit. The window asks and the server changes by the same
+// rules; so does whoever goes back to an old setup, whose kind is known already.
+
+import {
+  maxOptionName,
+  maxOptions,
+  type Day,
+  type Option,
+  type Property,
+  type PropertyKind,
+  type PropertyType,
+  type StoredValue,
+} from "@loom/contract";
+import { asLine } from "./conditions.ts";
+import {
+  freeOptionName,
+  hasOptions,
+  optionNamed,
+  optionOf,
+  optionsOf,
+  partNames,
+  positionAtEnd,
+  settled,
+  settledSince,
+  startOf,
+} from "./options.ts";
+import { typeTrouble } from "./properties.ts";
+import { fittingValue, readValue, valueInWords } from "./values.ts";
+
+/** Why a Property can't get this type, beside its name; null when it can, or has it. */
+export function kindTrouble(
+  property: Property,
+  to: PropertyType,
+  properties: readonly Property[],
+): string | null {
+  if (property.type === to) return null;
+  // What a link leads to is no word, and no word says which Page it means.
+  if (property.type === "pages" || to === "pages") return "Only for a new Property";
+  return typeTrouble(
+    to,
+    properties.filter(({ id }) => id !== property.id),
+  );
+}
+
+/** A value in words, whole, so that nothing is lost on the way to another type. */
+const wordsOf = (kind: PropertyKind, value: StoredValue): string =>
+  kind.type === "web" ? String(value) : valueInWords(kind, value, { whole: true });
+
+/** What a Choice's, Tags' or a Status's value would be called; several, each once, for Tags. */
+function namesFor(from: PropertyKind, to: PropertyType, value: StoredValue): string[] {
+  const words = asLine(wordsOf(from, value));
+  if (to !== "tags" || from.type !== "text") return words ? [words] : [];
+  return words.split(",").flatMap((each) => asLine(each) || []);
+}
+
+const isName = (name: string) => name.length <= maxOptionName;
+
+/**
+ * What a Property is set up with as another type: a value for each different one that
+ * `held`, all that its rows hold, needs. Those that it had stay the ones they are, a
+ * Choice's under To do when it becomes a Status, since nobody knows yet which mean more.
+ */
+export function anotherType(
+  from: PropertyKind,
+  type: PropertyType,
+  held: readonly StoredValue[],
+  newId: () => string,
+): PropertyKind {
+  const had = from.options ?? [];
+  if (!hasOptions(type)) {
+    if (had.length === 0) return { type };
+    return { type, options: had.map((each) => ({ ...withoutPart(each), deleted: true })) };
+  }
+  const part = type === "status" ? ({ part: "todo" } as const) : {};
+  const kind = { type, options: had.map((each): Option => ({ ...withoutPart(each), ...part })) };
+  if (!hasOptions(from.type)) {
+    const named = new Set<string>();
+    for (const name of held.flatMap((value) => namesFor(from, type, value))) {
+      // The same text again needs no look at all that there are.
+      if (named.has(name) || !isName(name)) continue;
+      named.add(name);
+      if (optionNamed(kind, name)) continue;
+      if (optionsOf(kind).length >= maxOptions) break;
+      const again = optionNamed({ options: undeleted(kind.options) }, name);
+      if (again) kind.options = kind.options.map((each) => (each.id === again.id ? again : each));
+      else kind.options.push(newOption(kind, name, newId));
+    }
+  }
+  if (type !== "status") return kind;
+  if (optionsOf(kind).length === 0) {
+    return { type, options: [...kind.options, ...startOf("status", newId).options!] };
+  }
+  for (const other of ["doing", "done"] as const) {
+    const name = freeOptionName(partNames[other], kind);
+    kind.options.push({ ...newOption(kind, name, newId), part: other });
+  }
+  return kind;
+}
+
+const withoutPart = ({ part: _part, ...option }: Option): Option => option;
+const undeleted = (options: readonly Option[] = []): Option[] =>
+  options.map((each) => ({ ...each, deleted: false }));
+
+const newOption = (
+  kind: Pick<PropertyKind, "type" | "options">,
+  name: string,
+  newId: () => string,
+): Option => ({
+  id: newId(),
+  position: positionAtEnd(kind),
+  name,
+  ...(kind.type === "status" ? { part: "todo" } : {}),
+  deleted: false,
+});
+
+/**
+ * What a value becomes when its Property goes from one kind to another: null when it
+ * is empty then, as "No" is for a Checkbox, and undefined when it doesn't fit.
+ */
+export function converted(
+  from: PropertyKind,
+  to: PropertyKind,
+  value: StoredValue | null,
+  today: Day,
+): StoredValue | null | undefined {
+  if (value === null) return null;
+  if (hasOptions(to.type)) return pickedIn(from, to, value);
+  if (from.type === to.type) return fittingValue(to, value);
+  const words = wordsOf(from, value);
+  switch (to.type) {
+    case "number":
+      if (from.type === "checkbox") return 1;
+      // Words are read alike whatever the number looks like then.
+      return from.type === "date" ? undefined : read({ type: "number" }, words, today);
+    case "date":
+      return from.type === "number" ? undefined : read(to, words, today);
+    case "pages":
+      return undefined;
+    default:
+      return read(to, words, today);
+  }
+}
+
+const read = (kind: PropertyKind, words: string, today: Day) => {
+  const found = readValue(kind, words, today);
+  return "value" in found ? found.value : undefined;
+};
+
+/** The values of a Choice, Tags or a Status that say the same: by id, or by name. */
+function pickedIn(
+  from: PropertyKind,
+  to: PropertyKind,
+  value: StoredValue,
+): StoredValue | undefined {
+  const has = [value].flat().map(String);
+  const asked = hasOptions(from.type)
+    ? optionsOf(from).filter(({ id }) => has.includes(id))
+    : namesFor(from, to.type, value).map((name) => ({ id: "", name }));
+  if (asked.length === 0) return undefined;
+  const found = asked.map(({ id, name }) => (optionOf(to, id) ?? optionNamed(to, name))?.id);
+  if (found.includes(undefined)) return undefined;
+  const ids = [...new Set(found as string[])];
+  return to.type === "tags" ? ids : ids.length === 1 ? ids[0] : undefined;
+}
+
+/**
+ * What a Property is set up with to be again what it once was. Values it got since stay
+ * known, as deleted ones, so that a status that goes leaves its Tasks in the same part.
+ */
+export function kindAgain(then: PropertyKind, now: PropertyKind): PropertyKind {
+  const known = new Set(then.options?.map(({ id }) => id));
+  const since = (now.options ?? []).flatMap((each) => {
+    if (known.has(each.id)) return [];
+    const { part = "todo", ...option } = each;
+    return [{ ...option, ...(then.type === "status" ? { part } : {}), deleted: true }];
+  });
+  const options = [...(then.options ?? []), ...since];
+  return { ...then, ...(options.length > 0 ? { options } : {}) };
+}
+
+/**
+ * What a row gets back of a value it once held, for a Property that may be another kind
+ * by now; not `whole` when some of it, or all, has no place there.
+ */
+export function broughtBack(
+  then: PropertyKind,
+  now: PropertyKind,
+  value: StoredValue,
+  today: Day,
+): { value: StoredValue | null; whole: boolean } {
+  const all = converted(then, now, value, today);
+  if (all !== undefined) return { value: all, whole: true };
+  if (now.type !== "tags" || !Array.isArray(value)) return { value: null, whole: false };
+  const some = value.flatMap((id) => converted(then, now, [id], today) ?? []) as string[];
+  return { value: some.length > 0 ? some : null, whole: false };
+}
+
+/** How many of a Property's values another kind can't hold. */
+export interface Fit {
+  /** How many there are. */
+  values: number;
+  misfits: number;
+  /** Two of those that don't fit, as they are shown; fewer when no more differ. */
+  examples: string[];
+}
+
+/** What a Property would lose, before it gets another kind: `held` are its rows' values. */
+export function fitOf(
+  from: PropertyKind,
+  to: PropertyKind,
+  held: readonly StoredValue[],
+  today: Day,
+): Fit {
+  const misfits = held.filter((value) => converted(from, to, value, today) === undefined);
+  const different = new Set(misfits.map((value) => valueInWords(from, value)));
+  return { values: held.length, misfits: misfits.length, examples: [...different].slice(0, 2) };
+}
+
+/**
+ * What a row holds for a Property that may have become another kind while the row was
+ * away, in the Trash or elsewhere: what it held then, as far as that fits, and for a
+ * Task always a status. Nothing says any more which kind it was kept for.
+ */
+export function refitted(
+  property: PropertyKind,
+  value: StoredValue | null,
+  today: Day,
+): StoredValue | null {
+  if (value === null || property.type === "pages") return settled(property, value);
+  const known = property.options?.filter(({ id }) => [value].flat().includes(id)) ?? [];
+  if (known.length > 0) {
+    if (hasOptions(property.type)) {
+      return settled(property, shaped(property, value));
+    }
+    const type = Array.isArray(value) ? "tags" : "choice";
+    return converted({ type, options: undeleted(known) }, property, value, today) ?? null;
+  }
+  if (!hasOptions(property.type)) {
+    const fitting = fittingValue(property, value);
+    if (fitting !== undefined) return fitting;
+  }
+  const type = Array.isArray(value) ? "tags" : typeByValue[typeof value as "string"];
+  return settled(property, converted({ type }, property, value, today) ?? null);
+}
+const typeByValue = { string: "text", number: "number", boolean: "checkbox" } as const;
+
+/**
+ * What a row holds for a Property now, by all it held since someone gave it a value, the
+ * oldest first and what it holds last. What the Property has again is held again: a value
+ * that is back (`settledSince`), or what another type had left out.
+ */
+export function heldNow(
+  property: PropertyKind,
+  held: readonly (StoredValue | null)[],
+  today: Day,
+): StoredValue | null {
+  const last = held.at(-1) ?? null;
+  // Where nobody gave one, what it held in between was a Task's first status.
+  if (property.type !== "status" && held[0] === null) return refitted(property, last, today);
+  if (hasOptions(property.type)) {
+    const isAnyThere = held.some((value) => [value].flat().some((id) => optionOf(property, id)));
+    return isAnyThere ? settledSince(property, held) : refitted(property, last, today);
+  }
+  if (last !== null) return refitted(property, last, today);
+  const isOption = (value: StoredValue) =>
+    [value].flat().some((id) => property.options?.some((each) => each.id === id));
+  const fitting = held.map((value) =>
+    value === null || isOption(value) ? null : (fittingValue(property, value) ?? null),
+  );
+  return fitting.find((value) => value !== null) ?? null;
+}
+/** A list for Tags alone. */
+const shaped = ({ type }: PropertyKind, value: StoredValue): StoredValue | null => {
+  if (type === "tags") return [value].flat() as string[];
+  return Array.isArray(value) ? (value.length === 1 ? value[0]! : null) : value;
+};

@@ -24,6 +24,7 @@ import {
   sortsOf,
   valuesOfNew,
   valuesOfNewIn,
+  layoutNames,
   type ThisPage,
 } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
@@ -37,7 +38,6 @@ import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
-import { layoutNames } from "./layout-names.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { NoColumns } from "./no-columns.tsx";
 import { OneColumn } from "./one-column.tsx";

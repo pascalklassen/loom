@@ -68,6 +68,9 @@ function putLinks(
   );
 }
 
+/** What of a Property changes what its rows hold, or the words for it. */
+const changesHeld: ReadonlySet<string> = new Set(["there", "deleted", "type", "look", "decimals"]);
+
 /** The Pages that hold something else as rows after a change, or show it otherwise. */
 function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): string[] {
   switch (edit.type) {
@@ -76,7 +79,7 @@ function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): strin
     case "moved":
       return [pageId];
     case "setup":
-      if (edit.of === "property" && edit.field === "there") return pagesWithValue(tx, edit.id);
+      if (edit.of === "property" && changesHeld.has(edit.field)) return pagesWithValue(tx, edit.id);
       // What it is called, and whether it is there at all.
       if (edit.of === "option" && (edit.field === "name" || edit.field === "there")) {
         return pagesWithValue(tx, edit.in, edit.id);

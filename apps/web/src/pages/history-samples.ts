@@ -7,8 +7,12 @@ import {
   type PageAuthor,
   type PageContent,
   type PageVersion,
+  type Property,
+  type RestoreAsks,
+  type LeftAlone,
   type VersionReason,
 } from "@loom/contract";
+import { setupChangesInWords } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
@@ -22,6 +26,19 @@ export interface SampleVersion {
   by?: PageAuthor;
   reason?: VersionReason;
   content: PageContent;
+  /** Of a row: the Properties its Database had then. */
+  properties?: Property[];
+}
+
+/** What the server says to a restore, beside doing it. */
+export interface SampleRestore {
+  /** What it asks first. */
+  asks?: RestoreAsks[];
+  left?: LeftAlone[];
+  /** What the Page holds afterwards, when that isn't all the Version had. */
+  becomes?: PageContent;
+  /** Does what follows from it. */
+  after?: (content: PageContent) => void;
 }
 
 /** Puts the history of a Page in the cache, the oldest first, and lets the story go back in it. */
@@ -30,7 +47,13 @@ export function seedHistory(
   page: Page,
   server: SamplePageServer,
   samples: readonly SampleVersion[],
+  { asks = [], left = [], becomes, after }: SampleRestore = {},
 ): void {
+  const didIn = (all: readonly SampleVersion[], index: number) => {
+    const [now, before] = [all[index]!.content.setup, all[index - 1]?.content.setup];
+    if (!now) return {};
+    return { did: before ? setupChangesInWords(before, now, () => "People") : [] };
+  };
   const say = (now: Page, all: readonly SampleVersion[]) => {
     const versions = all.map(
       ({ at, by = { kind: "person" }, reason = null }, index): PageVersion => ({
@@ -38,6 +61,7 @@ export function seedHistory(
         at: at.getTime(),
         by,
         reason,
+        ...didIn(all, index),
       }),
     );
     queryClient.setQueryData(versionsQuery(now).queryKey, versions.toReversed());
@@ -47,6 +71,8 @@ export function seedHistory(
         format: pageFormat,
         content: all[index]!.content,
         before: all[index - 1]?.content ?? null,
+        ...(all[index]!.properties ? { properties: all[index]!.properties } : {}),
+        ...(all[index - 1]?.properties ? { propertiesBefore: all[index - 1]!.properties } : {}),
       };
       queryClient.setQueryData(versionQuery(now, version.id).queryKey, opened);
     }
@@ -54,8 +80,15 @@ export function seedHistory(
   say(page, samples);
   queryClient.setMutationDefaults(orpc.page.restore.mutationKey(), {
     mutationFn: async (input: unknown) => {
-      const { versionId } = input as { versionId: number };
-      const { at, content } = samples[versionId - 1]!;
+      const { versionId, emptying = {} } = input as {
+        versionId: number;
+        emptying?: Record<string, number>;
+      };
+      if (asks.some(({ propertyId, misfits }) => misfits > (emptying[propertyId] ?? 0))) {
+        return { restored: false, asks, left: [], changes: [] };
+      }
+      const { at, content: then } = samples[versionId - 1]!;
+      const content = becomes ?? then;
       const now = {
         ...page,
         title: content.title,
@@ -74,7 +107,8 @@ export function seedHistory(
       queryClient.setQueryData(pagesQuery.queryKey, (pages) =>
         pages?.map((each) => (each.id === page.id ? now : each)),
       );
-      return { restored: true };
+      after?.(content);
+      return { restored: true, asks: [], left, changes: [1] };
     },
   });
 }

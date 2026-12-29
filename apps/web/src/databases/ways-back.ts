@@ -1,0 +1,206 @@
+// The way back from what the person did in each Database, the last thing first: for
+// Ctrl+Z, for its Redo, and for the "Undo" of a line that says what was done. It holds
+// what this window did since it opened. What was changed again since stays as it is.
+
+import type { LeftAlone } from "@loom/contract";
+import { toast } from "@loom/ui/components/sonner";
+import { MutationObserver, type QueryClient } from "@tanstack/react-query";
+import { orpc } from "../rpc/client.ts";
+import { isCutOff, whyFailed } from "../rpc/connection.ts";
+
+/** Takes an act back, and answers with the way to do it again; null when that can't be. */
+export type Way = () => Promise<Way | null>;
+
+interface Act {
+  /** It may still be on its way to the server; null when it failed or changed nothing. */
+  way: Promise<Way | null>;
+  /** The line that says it was done, which goes with it. */
+  line?: string | number;
+}
+
+interface Done {
+  back: Act[];
+  again: Act[];
+  /** One at a time, in the order they were asked for. */
+  turn: Promise<void>;
+}
+/** By Database, in each window. */
+const doneIn = new WeakMap<QueryClient, Map<string, Done>>();
+const doneOf = (queryClient: QueryClient, databaseId: string) =>
+  doneIn.get(queryClient)?.get(databaseId);
+const mostKept = 200;
+
+/** An act, for the line that says it was done. */
+export interface Remembered {
+  /** Takes it back, unless Ctrl+Z did before. */
+  undo: () => void;
+  /** Names that line, which goes once the act is taken back. */
+  saidBy: (line: string | number) => void;
+}
+/** By the changes each made. */
+const remembered = new WeakMap<readonly number[], Remembered>();
+
+/** Keeps the way back from what the person does in a Database, from the moment they do it. */
+export function remember(
+  queryClient: QueryClient,
+  databaseId: string,
+  way: Promise<Way | null>,
+): Remembered {
+  const all = doneIn.get(queryClient) ?? new Map<string, Done>();
+  doneIn.set(queryClient, all);
+  const done = all.get(databaseId) ?? { back: [], again: [], turn: Promise.resolve() };
+  all.set(databaseId, done);
+  const act = keep(done.back, way);
+  done.again = [];
+  return {
+    undo: () => {
+      if (!done.back.includes(act)) return;
+      done.turn = done.turn.then(() => void take(done, act, false));
+    },
+    saidBy: (line) => (act.line = line),
+  };
+}
+
+function keep(acts: Act[], way: Promise<Way | null>): Act {
+  const act: Act = { way };
+  acts.push(act);
+  if (acts.length > mostKept) acts.shift();
+  void way.then((found) => found ?? drop(acts, act));
+  return act;
+}
+
+function drop(acts: Act[], act: Act): void {
+  const at = acts.indexOf(act);
+  if (at !== -1) acts.splice(at, 1);
+}
+
+/** The same for a call that answers with the single changes it made. */
+export function rememberChanges(
+  queryClient: QueryClient,
+  databaseId: string,
+  call: Promise<unknown>,
+): void {
+  const act = remember(
+    queryClient,
+    databaseId,
+    call.then(
+      (answer) => {
+        const { changes = [] } = (answer ?? {}) as { changes?: number[] };
+        remembered.set(changes, act);
+        return changes.length > 0 ? backFrom(queryClient, changes) : null;
+      },
+      () => null,
+    ),
+  );
+}
+
+const backFrom =
+  (queryClient: QueryClient, changes: readonly number[]): Way =>
+  async () => {
+    const taken = await takenBack(queryClient, changes);
+    if (!taken) return null;
+    const renamed = taken.left.find((each) => each.what === "renamed");
+    if (renamed) {
+      toast(`${renamed.name} is back as ${renamed.now}`, {
+        description: "Another one has its name by now.",
+      });
+    }
+    if (taken.left.some((each) => each.what !== "renamed")) {
+      toast("Not all of it is undone", { description: "Some of it was changed again since." });
+    }
+    return taken.changes.length > 0 ? backFrom(queryClient, taken.changes) : null;
+  };
+
+/** Whether there is something to take back in a Database, or to do again. */
+export const mayGoBack = (queryClient: QueryClient, databaseId: string, again: boolean): boolean =>
+  (doneOf(queryClient, databaseId)?.[again ? "again" : "back"].length ?? 0) > 0;
+
+/** Takes back the last thing the person did in a Database, or does the last one again. */
+export function goBack(queryClient: QueryClient, databaseId: string, again: boolean): void {
+  const done = doneOf(queryClient, databaseId);
+  if (!done) return;
+  done.turn = done.turn.then(async () => {
+    const from = again ? done.again : done.back;
+    // One that failed was never done, so it is the one before it that is meant.
+    while (from.length > 0 && !(await take(done, from.at(-1)!, again))) {
+      // Goes on.
+    }
+  });
+}
+
+/** Whether it was there to be taken back. */
+async function take(done: Done, act: Act, again: boolean): Promise<boolean> {
+  const [from, to] = again ? [done.again, done.back] : [done.back, done.again];
+  drop(from, act);
+  const way = await act.way;
+  if (!way) return false;
+  toast.dismiss(act.line);
+  try {
+    const next = await way();
+    if (next) keep(to, Promise.resolve(next));
+  } catch {
+    // Without a connection nothing was tried, so it is still the last one.
+    from.push(act);
+  }
+  return true;
+}
+
+/** The lines that say something went into the Trash, by its id. */
+const saidOf = new Map<string, string | number>();
+
+/** Names the line that says something went into the Trash, for `isBack`. */
+export const saidGone = (id: string, line: string | number) => void saidOf.set(id, line);
+
+/** Something is out of the Trash again, so the line that said it went there is over. */
+export function isBack(id: string): void {
+  const line = saidOf.get(id);
+  if (line !== undefined) toast.dismiss(line);
+  saidOf.delete(id);
+}
+
+/** Says what an act did, with its Undo. */
+export function did(
+  queryClient: QueryClient,
+  words: string,
+  changes: number[],
+  { description, inTrash }: { description?: string | undefined; inTrash?: string | null } = {},
+): void {
+  const act = remembered.get(changes);
+  const undo = act?.undo ?? (() => void backFrom(queryClient, changes)().catch(() => {}));
+  const line = toast(words, { description, action: { label: "Undo", onClick: undo } });
+  act?.saidBy(line);
+  if (inTrash) saidGone(inTrash, line);
+}
+
+/** Null when it was refused; throws without a connection. It says either. */
+async function takenBack(
+  queryClient: QueryClient,
+  changes: readonly number[],
+): Promise<{ changes: number[]; left: LeftAlone[] } | null> {
+  // Without a connection a call fails now, and doesn't wait for one without a word.
+  const taking = new MutationObserver(
+    queryClient,
+    orpc.database.takeBack.mutationOptions({ networkMode: "always" }),
+  );
+  try {
+    const back = await taking.mutate({ changes: [...changes] });
+    return { changes: back.changes, left: back.left.flatMap((each) => each.left) };
+  } catch (error) {
+    toast.error("Couldn't undo it", { description: whyFailed(error) });
+    if (isCutOff(error)) throw error;
+    return null;
+  }
+}
+
+/**
+ * Takes back what an act changed. Answers with what of it stays, as it was changed
+ * again since; null when it failed, which it says.
+ */
+export const takeBack = (
+  queryClient: QueryClient,
+  changes: number[],
+): Promise<LeftAlone[] | null> =>
+  takenBack(queryClient, changes).then(
+    (back) => back && back.left,
+    () => null,
+  );

@@ -11,9 +11,12 @@ export const useConnection = create<{ open: boolean }>(() => ({ open: true }));
  * browser's own words.
  */
 export function whyFailed(error: unknown): string {
-  const isCutOff = error instanceof TypeError || !useConnection.getState().open;
-  return isCutOff ? "Loom can't be reached" : (error as Error).message;
+  return isCutOff(error) ? "Loom can't be reached" : (error as Error).message;
 }
+
+/** Whether a call failed because the server wasn't there. */
+export const isCutOff = (error: unknown): boolean =>
+  error instanceof TypeError || !useConnection.getState().open;
 
 /** Follows a socket that has yet to open, for as long as it lives. */
 export function followConnection(socket: EventTarget): void {

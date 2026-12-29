@@ -1,17 +1,27 @@
-// What the person changes about a Database's Properties: they come, get another name
-// or limit, and so do the values of a Choice, Tags or a Status. Each shows at once
+// What the person changes about a Database's Properties: they come and go, get another
+// name, type, limit or look, and so do the values of a Choice, Tags or a Status. Each shows at once
 // where this window can tell what it does, and is kept at once.
 
 import {
   rowsIn,
   type DatabaseSnapshot,
+  type NumberLook,
   type Option,
   type Property,
+  type PropertyFit,
   type PropertyType,
   type StatusPart,
   type View,
 } from "@loom/contract";
-import { hasOptions, insteadOf, optionOf, placed, positionAtEnd, settled } from "@loom/databases";
+import {
+  hasOptions,
+  insteadOf,
+  optionOf,
+  placed,
+  positionAtEnd,
+  settled,
+  typeNames,
+} from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { pagesQuery } from "../pages/pages-query.ts";
@@ -26,6 +36,7 @@ import {
   withProperty,
   withRow,
 } from "./database-query.ts";
+import { rememberChanges } from "./ways-back.ts";
 
 /** Adds a Property, which shows in `view`, if there is one. Null when that failed, which it says. */
 export async function addProperty(
@@ -39,13 +50,15 @@ export async function addProperty(
   );
   let property: Property;
   let changes: number[];
+  const call = adding.mutate({
+    databaseId,
+    type,
+    ...(name.trim() ? { name: name.trim() } : {}),
+    ...(view ? { view: view.id } : {}),
+  });
+  rememberChanges(queryClient, databaseId, call);
   try {
-    ({ property, changes } = await adding.mutate({
-      databaseId,
-      type,
-      ...(name.trim() ? { name: name.trim() } : {}),
-      ...(view ? { view: view.id } : {}),
-    }));
+    ({ property, changes } = await call);
   } catch (error) {
     toast.error("Couldn't add the Property", { description: whyFailed(error) });
     return null;
@@ -71,39 +84,110 @@ export async function addProperty(
       rows: rows.map(({ id }) => ({ page: id, values: { ...held.get(id), [property.id]: first } })),
     });
   });
-  if (type === "status" && rows.length > 0) {
-    const words =
-      rows.length === 1 ? "Its row is a Task now." : `Its ${rows.length} rows are Tasks now.`;
-    did(queryClient, words, changes);
-  }
+  if (type === "status" && rows.length > 0) did(queryClient, tasksNow(rows.length), changes);
   return property;
 }
 
-/** Another name, or what a Pages Property may link to. */
+const tasksNow = (rows: number) =>
+  rows === 1 ? "Its row is a Task now." : `Its ${rows} rows are Tasks now.`;
+const noTasks = (rows: number) =>
+  rows === 1 ? "Its row is no longer a Task." : `Its ${rows} rows are no longer Tasks.`;
+
+/** Another name, what a Pages Property may link to, or how a Number looks. */
 export async function changeProperty(
   queryClient: QueryClient,
   databaseId: string,
   property: Property,
-  to: { name?: string; linksTo?: string | null; single?: boolean },
+  to: {
+    name?: string;
+    linksTo?: string | null;
+    single?: boolean;
+    look?: NumberLook | null;
+    decimals?: number | null;
+  },
 ): Promise<void> {
   const changing = new MutationObserver(
     queryClient,
     orpc.database.changeProperty.mutationOptions(atOnce),
   );
-  const { linksTo, ...others } = to;
+  // What is null isn't set any more.
+  const settings = Object.fromEntries(
+    Object.entries(to).map(([field, value]) => [field, value ?? undefined]),
+  );
   await aheadOf(
     queryClient,
     {
       databaseId,
-      apply: (known) =>
-        withProperty(known, property.id, ({ linksTo: before, ...each }) => {
-          const now = linksTo === undefined ? before : (linksTo ?? undefined);
-          return { ...each, ...others, ...(now === undefined ? {} : { linksTo: now }) };
-        }),
+      apply: (known) => withProperty(known, property.id, (each) => ({ ...each, ...settings })),
     },
     () => changing.mutate({ databaseId, propertyId: property.id, ...to }),
-    to.name === undefined ? `change what ${property.name} links to` : `rename ${property.name}`,
+    to.name !== undefined
+      ? `rename ${property.name}`
+      : property.type === "number"
+        ? `change how ${property.name} looks`
+        : `change what ${property.name} links to`,
   );
+}
+
+/**
+ * Gives a Property another type; a line says so and offers Undo. Where more values than
+ * `emptying` don't fit it changes nothing and answers how many: that is asked first.
+ */
+export async function changeType(
+  queryClient: QueryClient,
+  databaseId: string,
+  property: Property,
+  { type, emptying = 0 }: { type: PropertyType; emptying?: number },
+): Promise<PropertyFit | null> {
+  const { id, name, type: was } = property;
+  const changing = new MutationObserver(
+    queryClient,
+    orpc.database.changeType.mutationOptions(atOnce),
+  );
+  const call = changing.mutate({ databaseId, propertyId: id, type, emptying });
+  rememberChanges(queryClient, databaseId, call);
+  try {
+    const { asks, kept, changes } = await call;
+    if (asks || changes.length === 0) return asks;
+    const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
+    const about = [
+      ...(type === "status" && rows.length > 0 ? [tasksNow(rows.length)] : []),
+      ...(was === "status" ? [noTasks(rows.length)] : []),
+      ...(kept ? ["The old one is in the Trash."] : []),
+    ].join(" ");
+    did(queryClient, `Changed ${name} to ${typeNames[type]}.`, changes, {
+      description: about || undefined,
+      inTrash: kept,
+    });
+  } catch (error) {
+    toast.error(`Couldn't change ${name} to ${typeNames[type]}`, { description: whyFailed(error) });
+  }
+  return null;
+}
+
+/** Puts a Property into the Trash with its values; a line says so and offers Undo. */
+export async function removeProperty(
+  queryClient: QueryClient,
+  databaseId: string,
+  { id, name, type }: Property,
+): Promise<void> {
+  const removing = new MutationObserver(
+    queryClient,
+    orpc.database.removeProperty.mutationOptions(atOnce),
+  );
+  const answer = await aheadOf(
+    queryClient,
+    {
+      databaseId,
+      apply: (known) => withProperty(known, id, (each) => ({ ...each, deleted: true })),
+    },
+    () => removing.mutate({ databaseId, propertyId: id }),
+    `delete ${name}`,
+  );
+  if (!answer) return;
+  const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
+  const description = type === "status" && rows.length > 0 ? noTasks(rows.length) : undefined;
+  did(queryClient, `${name} is in the Trash.`, answer.changes, { description, inTrash: id });
 }
 
 // -- the values of a Choice, Tags or a Status
@@ -122,14 +206,16 @@ export async function addOption(
 ): Promise<Option | null> {
   const adding = new MutationObserver(queryClient, orpc.database.addOption.mutationOptions(atOnce));
   let option: Option;
+  const call = adding.mutate({
+    databaseId,
+    propertyId: property.id,
+    name,
+    ...(part ? { part } : {}),
+    ...(row ? { row } : {}),
+  });
+  rememberChanges(queryClient, databaseId, call);
   try {
-    ({ option } = await adding.mutate({
-      databaseId,
-      propertyId: property.id,
-      name,
-      ...(part ? { part } : {}),
-      ...(row ? { row } : {}),
-    }));
+    ({ option } = await call);
   } catch (error) {
     toast.error(`Couldn't make “${name}”`, { description: whyFailed(error) });
     return null;

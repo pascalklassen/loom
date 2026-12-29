@@ -15,7 +15,7 @@ import { capitalized } from "../words.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { closeHistory, showVersion } from "./history-place.ts";
 import { versionsQuery } from "./history-query.ts";
-import { authorInWords, chatOf, reasonInWords } from "./version-words.ts";
+import { authorInWords, chatOf, didInWords, reasonInWords } from "./version-words.ts";
 
 export function PageHistory({
   page,
@@ -139,7 +139,14 @@ function VersionRow({
         <span className="min-w-0 flex-1">
           {authorInWords(version)}
           {isNow && <span className="text-muted-foreground">, as it is now</span>}
-          {reason && <span className="block text-muted-foreground">{reason}</span>}
+          {[reason, ...didInWords(version)].map(
+            (line) =>
+              line && (
+                <span key={line} className="block wrap-anywhere text-muted-foreground">
+                  {line}
+                </span>
+              ),
+          )}
         </span>
       </button>
       {chat && (

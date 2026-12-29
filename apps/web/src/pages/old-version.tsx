@@ -4,13 +4,14 @@
 import type { OpenedVersion, Page } from "@loom/contract";
 import { markedChanges, pageFormat, readPage, type MarkedDoc } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
-import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { FileText, X } from "lucide-react";
+import { Database, FileText, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
-import { orpc } from "../rpc/client.ts";
+import { flushSync } from "react-dom";
+import { SetupThen } from "../databases/setup-then.tsx";
+import { ValuesThen } from "../databases/values-then.tsx";
 import { Note } from "../shell/note.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
@@ -18,6 +19,7 @@ import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
 import { ReloadNote } from "./reload-note.tsx";
+import { AskToRestore, useRestoring } from "./restore-version.tsx";
 import { TextOf } from "./text-of.ts";
 import { versionInWords } from "./version-words.ts";
 
@@ -69,12 +71,9 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
   const newest = useQuery(versionsQuery(page)).data?.[0]?.id;
   const isNow = version?.id === newest;
   const toNow = () => (wide ? backToList(router, page) : closeHistory(router, page));
-  const restore = useMutation(
-    orpc.page.restore.mutationOptions({
-      onSuccess: toNow,
-      onError: (error) => toast.error(`Couldn't restore this Version: ${error.message}`),
-    }),
-  );
+  const restoring = useRestoring(page, version, toNow);
+  const asks = restoring.asks.length > 0;
+  const button = useRef<HTMLButtonElement>(null);
   return (
     <div className="sticky top-0 z-10 bg-background px-3 pt-1 pb-2">
       <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-1.5 py-1">
@@ -104,45 +103,68 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
           {version && !isNow && version.format === pageFormat && (
             <Button
               size="sm"
-              disabled={restore.isPending}
-              onClick={() => restore.mutate({ pageId: page.id, versionId: version.id })}
+              ref={button}
+              disabled={restoring.waiting || asks}
+              onClick={restoring.restore}
             >
               Restore this Version
             </Button>
           )}
         </div>
       </div>
+      {asks && (
+        <div className="mt-2 text-row">
+          <AskToRestore
+            {...restoring}
+            cancel={() => {
+              flushSync(restoring.cancel);
+              button.current?.focus();
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-/** The icon, the title and the text, with what the Version changed in them. */
-function AsItStood({ version: { content, before } }: { version: OpenedVersion }) {
+/** The icon, the title and the text, or how a Database was set up and what a row held, with what the Version changed in them. */
+function AsItStood({ version }: { version: OpenedVersion }) {
+  const { content, before, did } = version;
   const text = useMemo((): MarkedDoc => {
     const doc = readPage(content.doc);
     return before ? markedChanges(readPage(before.doc), doc) : { doc, marks: [] };
   }, [content, before]);
   return (
     <article className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 sm:px-14">
-      <Icon was={(before ?? content).icon ?? null} is={content.icon ?? null} />
+      <Icon
+        was={(before ?? content).icon ?? null}
+        is={content.icon ?? null}
+        database={!!content.setup}
+      />
       <h1 className="font-page text-page-title wrap-break-word text-strong">
         {!content.title && !before?.title && (
           <span className="text-muted-foreground">Untitled</span>
         )}
         <MarkedWords was={before?.title ?? content.title} is={content.title} />
       </h1>
-      <MarkedText text={text} />
+      <ValuesThen version={version} />
+      {content.setup ? (
+        <SetupThen did={did} setup={content.setup} before={before?.setup} />
+      ) : (
+        <MarkedText text={text} />
+      )}
     </article>
   );
 }
 
 /** As large as over the Page itself (page-head-icon.tsx), a plain sign while there was none. */
-function Icon({ was, is }: { was: string | null; is: string | null }) {
+function Icon({ was, is, database }: { was: string | null; is: string | null; database: boolean }) {
+  const Sign = database ? Database : FileText;
   const place = "flex size-15 items-center justify-center rounded-lg";
   if (was === is) {
     return (
       <p className={cn("-ml-2 text-page-icon text-muted-foreground", place)}>
-        {is ?? <FileText aria-hidden className="size-11 stroke-1" />}
+        {is ?? <Sign aria-hidden className="size-11 stroke-1" />}
       </p>
     );
   }

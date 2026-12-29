@@ -12,6 +12,8 @@ import {
   maxPropertyName,
   maxTextValue,
   maxViewName,
+  mostDecimals,
+  numberLook,
   propertyType,
   statusPart,
   viewCondition,
@@ -59,6 +61,14 @@ const optionName = z.string().max(maxOptionName);
 const optionNames = z.array(optionName).max(200);
 const onlyFrom = pageAddress("For Pages: links lead only to the rows of this Database");
 const single = z.boolean().describe("For Pages: a row links to one Page at most.");
+const look = numberLook.describe(
+  "For a Number: how it is shown. It is kept as the plain number: 15% is 0.15, or “15%” in words.",
+);
+const decimals = z
+  .int()
+  .min(0)
+  .max(mostDecimals)
+  .describe("For a Number: how many decimals it shows. Left out, all that it has.");
 const newProperty = z.object({
   name: propertyName,
   type: propertyType.describe(
@@ -78,6 +88,8 @@ const newProperty = z.object({
     ),
   linksTo: onlyFrom.optional(),
   single: single.optional(),
+  look: look.optional(),
+  decimals: decimals.optional(),
 });
 const viewName = z.string().max(maxViewName);
 const changedView = z.object({
@@ -322,6 +334,27 @@ export const loomToolInputs = {
         z.object({
           property: propertyName.describe("The Property to change, by its name now."),
           name: propertyName.optional().describe("Its new name."),
+          type: propertyType
+            .optional()
+            .describe(
+              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages can't become another type, nor another type Pages.",
+            ),
+          emptying: whole
+            .optional()
+            .describe(
+              "With `type`: how many values may be empty after it. Leave it out at first: when some don't fit, nothing is changed and you are told how many, to call again with that number if it is right to go on. The old values are kept in the Trash then.",
+            ),
+          delete: z
+            .literal(true)
+            .optional()
+            .describe(
+              "Puts the Property into the Trash with its values, from where the person can restore it.",
+            ),
+          look: look.nullable().optional().describe(`${look.description} Null for a plain number.`),
+          decimals: decimals
+            .nullable()
+            .optional()
+            .describe(`${decimals.description} Null for that.`),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
           choices: z
@@ -418,7 +451,12 @@ export const toolPageChange = z.discriminatedUnion("type", [
   }),
   /** A Database's Properties and their values, a line in words for each thing done. */
   z.object({ type: z.literal("setup"), did: z.array(z.string()) }),
-  z.object({ type: z.literal("moved"), ...changed(z.string()).shape }),
+  z.object({
+    type: z.literal("moved"),
+    ...changed(z.string()).shape,
+    /** Of a row: the Properties whose values its new place has no room for. */
+    left: z.array(z.string()).optional(),
+  }),
   /** With everything inside it: `along` Pages. */
   z.object({ type: z.literal("deleted"), along: z.int().nonnegative() }),
 ]);

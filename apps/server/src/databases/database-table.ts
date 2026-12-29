@@ -8,6 +8,7 @@ import {
   type DatabaseSetup,
   type Option,
   type Property,
+  type PropertyKind,
   type RowValues,
   type SetupEdit,
   type StoredValue,
@@ -21,12 +22,13 @@ import {
   freeViewName,
   hasOptions,
   isLastOfPart,
+  kindOf,
+  kindTrouble,
   limitTrouble,
   listIn,
   nameTrouble,
   optionTrouble,
   plainView,
-  propertiesOf,
   typeTrouble,
   viewNameTrouble,
   viewTrouble,
@@ -35,9 +37,15 @@ import {
 } from "@loom/databases";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
-import { pageInTrash } from "../trash/trash-table.ts";
+import {
+  pageInTrash,
+  propertyInTrash,
+  putInTrash,
+  takeFromTrash,
+  type Deletion,
+} from "../trash/trash-table.ts";
 
-type Reader = Pick<WriteTransaction, "all" | "get">;
+export type Reader = Pick<WriteTransaction, "all" | "get">;
 
 /** Whether a row of `pages` is a Database; the query calls the table by that name. */
 export const pageIsDatabase = "pages.id IN (SELECT page_id FROM databases)";
@@ -50,15 +58,18 @@ interface PropertyRow {
   type: Property["type"];
   setup: string;
   taken_back: number;
+  /** 1 while it is in the Trash. */
+  deleted: number;
 }
+const propertyColumns = `properties.*, ${propertyInTrash} AS deleted`;
 
-const propertyFrom = ({ id, position, name, type, setup }: PropertyRow): Property => ({
+const propertyFrom = ({ id, position, name, type, setup, deleted }: PropertyRow): Property => ({
   ...(JSON.parse(setup) as object),
   id,
   position,
   name,
   type,
-  deleted: false,
+  deleted: deleted === 1,
 });
 
 interface ViewRow {
@@ -80,12 +91,13 @@ const viewFrom = ({ id, position, name, setup }: ViewRow): View => ({
 
 // -- reading
 
-/** How a Database is set up; null for any other Page. */
+/** How a Database is set up, with its Properties in the Trash; null for any other Page. */
 export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
   if (!db.get("SELECT 1 FROM databases WHERE page_id = ?", databaseId)) return null;
   const properties = db
     .all<PropertyRow>(
-      "SELECT * FROM properties WHERE database_id = ? AND taken_back = 0 ORDER BY position, id",
+      `SELECT ${propertyColumns} FROM properties
+       WHERE database_id = ? AND taken_back = 0 ORDER BY position, id`,
       databaseId,
     )
     .map(propertyFrom);
@@ -109,7 +121,10 @@ export function propertyOf(
   db: Reader,
   propertyId: string,
 ): { property: Property; databaseId: string; takenBack: boolean } | undefined {
-  const row = db.get<PropertyRow>("SELECT * FROM properties WHERE id = ?", propertyId);
+  const row = db.get<PropertyRow>(
+    `SELECT ${propertyColumns} FROM properties WHERE id = ?`,
+    propertyId,
+  );
   return (
     row && {
       property: propertyFrom(row),
@@ -119,11 +134,12 @@ export function propertyOf(
   );
 }
 
-/** What Pages hold for the Properties of the Database they are in now. */
+/** What Pages hold for the Properties of the Database they are in now, but for those in the Trash. */
 const held = `property_values
   JOIN pages ON pages.id = property_values.page_id
   JOIN properties ON properties.id = property_values.property_id
-    AND properties.database_id = pages.parent_id AND properties.taken_back = 0`;
+    AND properties.database_id = pages.parent_id AND properties.taken_back = 0
+    AND NOT ${propertyInTrash}`;
 
 /** What a row holds; nothing for a Page that is none. */
 export function valuesOf(db: Reader, pageId: string): RowValues {
@@ -152,6 +168,44 @@ export function valuesOfRows(db: Reader, databaseId: string): ValuesOfRow[] {
       databaseId,
     )
     .map((row) => ({ page: row.page, values: JSON.parse(row.held) as RowValues }));
+}
+
+/** All that a Page has values for, also where they aren't shown, by the Property's id. */
+export function valuesKept(db: Reader, pageId: string): Map<string, StoredValue> {
+  return new Map(
+    db
+      .all<{ property_id: string; value: string }>(
+        "SELECT property_id, value FROM property_values WHERE page_id = ?",
+        pageId,
+      )
+      .map((row) => [row.property_id, JSON.parse(row.value) as StoredValue]),
+  );
+}
+
+/** Every value kept for a Property, those of Pages in the Trash and elsewhere too. */
+export function valuesKeptFor(db: Reader, propertyId: string): StoredValue[] {
+  return db
+    .all<{ value: string }>("SELECT value FROM property_values WHERE property_id = ?", propertyId)
+    .map(({ value }) => JSON.parse(value) as StoredValue);
+}
+
+/** The Properties in the Trash, each with how many rows hold something for it. */
+export function propertiesInTrash(
+  db: Reader,
+): Map<string, { name: string; type: Property["type"]; databaseId: string; values: number }> {
+  const rows = db.all<{
+    id: string;
+    name: string;
+    type: Property["type"];
+    databaseId: string;
+    held: number;
+  }>(
+    `SELECT id, name, type, database_id AS databaseId,
+       (SELECT count(*) FROM property_values JOIN pages ON pages.id = page_id
+        WHERE property_id = properties.id AND pages.parent_id = database_id) AS held
+     FROM properties WHERE ${propertyInTrash}`,
+  );
+  return new Map(rows.map(({ id, held: values, ...row }) => [id, { ...row, values }]));
 }
 
 /** The value itself, also where it isn't shown: of a Page that was moved out, or for a Property taken back. */
@@ -259,14 +313,20 @@ export type SetupChange = SetupEdit extends infer Edit
 /**
  * Changes one setting of the Database `pageId`, and answers with the change as it
  * is kept. A name that is taken, or that a name can't be, is refused here,
- * whoever gives it.
+ * whoever gives it. `deletion` says who changes it, for the Trash.
  */
-export function changeSetup(tx: WriteTransaction, pageId: string, change: SetupChange): SetupEdit {
+export function changeSetup(
+  tx: WriteTransaction,
+  pageId: string,
+  change: SetupChange,
+  deletion: Deletion,
+): SetupEdit {
   const setup = setupOf(tx, pageId);
   if (change.of === "database") {
     if (change.to === null) {
       if (!setup) throw notADatabase();
-      if (propertiesOf(setup).length > 0) {
+      // One in the Trash would go for good.
+      if (setup.properties.length > 0) {
         throw new PageError("conflict", "This Database has Properties by now, so it stays one.");
       }
       tx.run("DELETE FROM databases WHERE page_id = ?", pageId);
@@ -279,38 +339,116 @@ export function changeSetup(tx: WriteTransaction, pageId: string, change: SetupC
   if (!setup) throw notADatabase();
   if (change.of === "view") return changeView(tx, pageId, setup, change);
   if (change.of === "option") return changeOption(tx, setup, change);
-  const before = setup.properties.find(({ id }) => id === change.id) ?? null;
+  return changeProperty(tx, pageId, setup, change, deletion);
+}
+
+/** The same for one of the Database's Properties. */
+function changeProperty(
+  tx: WriteTransaction,
+  databaseId: string,
+  setup: DatabaseSetup,
+  change: Extract<SetupChange, { of: "property" }>,
+  deletion: Deletion,
+): SetupEdit {
+  const { properties } = setup;
+  const before = properties.find(({ id }) => id === change.id) ?? null;
+  const entry = { kind: "property", id: change.id } as const;
+  const refuseSecondStatus = (type: Property["type"]) => {
+    if (typeTrouble(type, properties) !== null) throw new PageError("conflict", oneStatus);
+  };
   if (change.field === "there") {
-    const to = change.to && { ...change.to, name: freeName(change.to.name, setup.properties) };
-    if (to) {
-      const trouble = typeTrouble(to.type, setup.properties);
-      if (trouble !== null) throw new PageError("conflict", oneStatus);
-      putProperty(tx, pageId, to);
-    } else tx.run("UPDATE properties SET taken_back = 1 WHERE id = ?", change.id);
+    if (!change.to) {
+      takeFromTrash(tx, change.id);
+      tx.run("UPDATE properties SET taken_back = 1 WHERE id = ?", change.id);
+      return { ...change, before };
+    }
+    // One that goes into the Trash at once takes no name from others, nor is it their Status.
+    const { deleted } = change.to;
+    if (!deleted) refuseSecondStatus(change.to.type);
+    const name = deleted ? change.to.name : freeName(change.to.name, properties);
+    const to = { ...change.to, name };
+    putProperty(tx, databaseId, to);
+    if (change.copies) copyValues(tx, change.copies, change.id);
+    if (deleted) putInTrash(tx, entry, deletion);
     return { ...change, to, before };
   }
   if (!before) throw noSuchProperty();
-  if (change.field === "name") {
-    const trouble = nameTrouble(change.to, setup.properties, change.id);
-    if (trouble !== null) throw new PageError("conflict", trouble);
-    tx.run("UPDATE properties SET name = ? WHERE id = ?", change.to, change.id);
-    return { ...change, before: before.name };
+  if (change.field === "deleted") {
+    if (change.to === before.deleted) return { ...change, before: before.deleted };
+    if (change.to) putInTrash(tx, entry, deletion);
+    else {
+      refuseSecondStatus(before.type);
+      takeFromTrash(tx, change.id);
+      const name = freeName(before.name, properties);
+      tx.run("UPDATE properties SET name = ? WHERE id = ?", name, change.id);
+    }
+    return { ...change, before: before.deleted };
+  }
+  if (before.deleted) throw noSuchProperty();
+  switch (change.field) {
+    case "name": {
+      const trouble = nameTrouble(change.to, properties, change.id);
+      if (trouble !== null) throw new PageError("conflict", trouble);
+      tx.run("UPDATE properties SET name = ? WHERE id = ?", change.to, change.id);
+      return { ...change, before: before.name };
+    }
+    case "type": {
+      if (kindTrouble(before, change.to.type, properties) !== null) {
+        throw change.to.type === "status"
+          ? new PageError("conflict", oneStatus)
+          : new PageError("invalid", staysPages);
+      }
+      const { type, ...rest } = change.to;
+      tx.run(
+        "UPDATE properties SET type = ?, setup = ? WHERE id = ?",
+        type,
+        JSON.stringify(rest satisfies Omit<PropertyKind, "type">),
+        change.id,
+      );
+      return { ...change, before: kindOf(before) };
+    }
+    case "look":
+      refuseLook(before);
+      writeSetup(tx, { ...before, look: change.to ?? undefined });
+      return { ...change, before: before.look ?? null };
+    case "decimals":
+      refuseLook(before);
+      writeSetup(tx, { ...before, decimals: change.to ?? undefined });
+      return { ...change, before: before.decimals ?? null };
   }
   if (before.type !== "pages") {
     throw new PageError("invalid", "Only a Property for Pages can be limited.");
   }
   if (change.field === "linksTo") {
     const linksTo = change.to ?? undefined;
-    if (linksTo) refuseLimit(tx, pageId, before, { linksTo });
+    if (linksTo) refuseLimit(tx, databaseId, before, { linksTo });
     writeSetup(tx, { ...before, linksTo });
     return { ...change, before: before.linksTo ?? null };
   }
-  if (change.to) refuseLimit(tx, pageId, before, { single: true });
+  if (change.to) refuseLimit(tx, databaseId, before, { single: true });
   writeSetup(tx, { ...before, single: change.to || undefined });
   return { ...change, before: before.single ?? false };
 }
 
-const oneStatus = "A Database has only one Status, and this one has it already.";
+export const staysPages = "Pages can't become another type, nor the other way round.";
+
+/** Only a number has a look. */
+function refuseLook({ type }: Property): void {
+  if (type !== "number") throw new PageError("invalid", "Only a Number has a look and decimals.");
+}
+
+/** Has a Property hold what another one does, in every Page. */
+function copyValues(tx: WriteTransaction, from: string, to: string): void {
+  tx.run("DELETE FROM property_values WHERE property_id = ?", to);
+  tx.run(
+    `INSERT INTO property_values (page_id, property_id, value)
+     SELECT page_id, ?, value FROM property_values WHERE property_id = ?`,
+    to,
+    from,
+  );
+}
+
+export const oneStatus = "A Database has only one Status, and this one has it already.";
 
 /** Throws when a link that is there doesn't fit a limit. */
 function refuseLimit(
@@ -381,6 +519,16 @@ export function refuseLinks(db: Reader, propertyId: string, value: StoredValue |
   if (trouble !== null) throw new PageError("conflict", "This Property is limited to other Pages.");
 }
 
+/** Those of these links that a Property may hold; one to a Page that is gone may stay in any. */
+export const linksWithin = (
+  db: Reader,
+  { linksTo }: Pick<Property, "linksTo">,
+  links: readonly string[],
+): string[] =>
+  links.filter(
+    (id) => limitTrouble({ linksTo }, [[id]], { title: "", homeOf: homeIn(db) }) === null,
+  );
+
 /** What a Page is directly in; undefined for one that isn't there. */
 const homeIn = (db: Reader) => (pageId: string) =>
   db.get<{ home: string | null }>(
@@ -395,7 +543,7 @@ function changeOption(
   change: Extract<SetupChange, { of: "option" }>,
 ): SetupEdit {
   const property = setup.properties.find(({ id }) => id === change.in);
-  if (!property || !hasOptions(property.type)) throw noSuchProperty();
+  if (!property || property.deleted || !hasOptions(property.type)) throw noSuchProperty();
   const { options = [] } = property;
   const known = options.find(({ id }) => id === change.id);
   const before = known && !known.deleted ? known : null;
@@ -471,6 +619,12 @@ function putView(tx: WriteTransaction, databaseId: string, view: View): void {
 /** What of a Property is JSON. */
 const restOf = ({ id: _id, position: _p, name: _n, type: _t, deleted: _d, ...rest }: Property) =>
   JSON.stringify(rest);
+
+/** Lets go of a Property for good, with its values. */
+export function forgetProperty(tx: WriteTransaction, propertyId: string): void {
+  tx.run("DELETE FROM properties WHERE id = ?", propertyId);
+  takeFromTrash(tx, propertyId);
+}
 
 const writeSetup = (tx: WriteTransaction, property: Property): void =>
   void tx.run("UPDATE properties SET setup = ? WHERE id = ?", restOf(property), property.id);

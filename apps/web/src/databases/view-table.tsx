@@ -111,6 +111,7 @@ export function ViewTable({
           {properties.map((property) => (
             <ColumnName
               key={property.id}
+              databaseId={databaseId}
               view={view}
               change={change}
               property={property}

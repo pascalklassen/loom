@@ -6,7 +6,7 @@
 
 import { maxMessageAttachments } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useEffectEvent } from "react";
 import {
   AttachmentServerContext,
   type AttachmentServer,
@@ -14,7 +14,7 @@ import {
 import { NotAddedError, prepareFile } from "../attachments/prepare-file.ts";
 import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
 import { host } from "../host.ts";
-import { useComposerStore } from "./composer-store.ts";
+import { useComposerStore, type SendsTo } from "./composer-store.ts";
 import { attachmentsOf, chipLabel, isOnDisk, type ContextChip } from "./context-chips.ts";
 
 /** At the top, since the message box the file was for is where the others show. */
@@ -69,7 +69,10 @@ async function addInTurn(
 
 /** Takes a chip off a composer. A file that no message has any more is sent no further. */
 export function takeOff(key: string, chip: ContextChip): void {
-  useComposerStore.getState().removeChip(key, chip);
+  const { removeChip, words, notLater } = useComposerStore.getState();
+  removeChip(key, chip);
+  // Nothing is left to send, so what comes next doesn't go by itself.
+  if (!words[key]?.trim() && heldBy(key).length === 0) notLater(key);
   if (chip.kind !== "attachment") return;
   const isHeld = Object.values(useComposerStore.getState().chips).some((chips) =>
     attachmentsOf(chips).some(({ id }) => id === chip.id),
@@ -107,25 +110,37 @@ export interface OnceThere {
   send: () => void;
   /** Not by itself any more: the person goes on writing. */
   hold: () => void;
-  /** What a message that was sent waits for, in words, or null. */
+  /** What a message that was sent waits for, in words, or null; "" when its files are there and something else is in its way. */
   waitsFor: string | null;
 }
 
-/** Sends a composer's message once all its files are there. `send` is called with what it holds then. */
-export function useOnceThere(key: string, send: () => void): OnceThere {
+/**
+ * Sends a composer's message once all its files are there and nothing else is in its
+ * way (`canSend`). That it waits is kept with its words (composer-store.ts), so it goes
+ * also when the person has gone elsewhere: `to` says where.
+ */
+export function useOnceThere(
+  key: string,
+  { to, canSend, send }: { to: SendsTo | null; canSend: boolean; send: () => void },
+): OnceThere {
   const onTheirWay = useOnTheirWay(key);
-  // Not for the chat that shows next in the same place.
-  const [waitsAs, setWaitsAs] = useState<string | null>(null);
-  const waits = waitsAs === key;
-  const goes = waits && onTheirWay === "";
+  const waits = useComposerStore((state) => state.sendsLater[key] !== undefined);
+  const { sendLater, notLater } = useComposerStore.getState();
+  const goes = waits && onTheirWay === "" && canSend;
+  const go = useEffectEvent(() => {
+    if (notLater(key)) send();
+  });
   useEffect(() => {
-    if (!goes) return;
-    setWaitsAs(null);
-    send();
-  }, [goes, send]);
+    if (goes) go();
+  }, [goes]);
+  // Another Project may be picked for it meanwhile.
+  const where = JSON.stringify(to);
+  useEffect(() => {
+    if (waits) sendLater(key, JSON.parse(where) as SendsTo | null);
+  }, [waits, key, where, sendLater]);
   return {
-    send: () => (onTheirWay === "" ? send() : setWaitsAs(key)),
-    hold: () => setWaitsAs(null),
-    waitsFor: waits && onTheirWay !== "" ? onTheirWay : null,
+    send: () => (onTheirWay === "" ? send() : sendLater(key, to)),
+    hold: () => void notLater(key),
+    waitsFor: waits && !goes ? onTheirWay : null,
   };
 }

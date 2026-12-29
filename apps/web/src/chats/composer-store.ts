@@ -15,6 +15,12 @@ export interface Sent {
   chips: ContextChip[];
 }
 
+/**
+ * What a composer's message goes to: a chat, a new one in a Project (null for one across
+ * all of them), or another one in a Workspace.
+ */
+export type SendsTo = { chat: string } | { project: string | null } | { workspace: string };
+
 interface ComposerState {
   /** The words typed into each composer, by its key. */
   words: Record<string, string>;
@@ -24,6 +30,12 @@ interface ComposerState {
   chips: Record<string, ContextChip[]>;
   /** The files being made ready for each composer (message-files.ts), a large photo for a moment. */
   adding: Record<string, readonly File[]>;
+  /**
+   * The composers whose message was sent before its files were there, and what each goes
+   * to: it goes by itself, wherever the person is by then (waiting-messages.tsx). Null for
+   * one that goes only from where it stands.
+   */
+  sendsLater: Record<string, SendsTo | null>;
   /** How the agent of a chat not started yet will work, as far as the person picked it. */
   ways: Record<string, Partial<AgentWay>>;
   /** The Project a chat not started yet goes to, where the person picks one; null for all of them. */
@@ -49,6 +61,10 @@ interface ComposerState {
   startAdding(key: string, files: readonly File[]): void;
   /** One is ready, or can't be added; returns the composer it is for now. */
   doneAdding(file: File): string | undefined;
+  /** The message goes by itself once it can. */
+  sendLater(key: string, to: SendsTo | null): void;
+  /** It doesn't any more: it goes now, or the person writes on. Says whether it did until now. */
+  notLater(key: string): boolean;
   /**
    * Puts what the person looks at on a composer, in place of what was put there
    * the last time, on this composer or another; nothing only takes that away.
@@ -87,6 +103,7 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   mentions: {},
   chips: {},
   adding: {},
+  sendsLater: {},
   ways: {},
   projects: {},
   agentComposer: null,
@@ -113,6 +130,13 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     set(({ adding }) => ({ adding: { ...adding, [key]: rest } }));
     return key;
   },
+  sendLater: (key, to) => set(({ sendsLater }) => ({ sendsLater: { ...sendsLater, [key]: to } })),
+  notLater: (key) => {
+    const { [key]: to, ...sendsLater } = get().sendsLater;
+    if (to === undefined) return false;
+    set({ sendsLater });
+    return true;
+  },
   offer: (key, chips) => {
     const { offered, removeChip } = get();
     for (const chip of offered?.chips ?? []) removeChip(offered!.key, chip);
@@ -138,7 +162,8 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     if (!touchSized()) get().askForFocus(homeComposerKey);
   },
   askForFocus: (key) => set({ focusAsked: key }),
-  clearComposer: (key) =>
+  clearComposer: (key) => {
+    get().notLater(key);
     set((state) => {
       const { [key]: _words, ...words } = state.words;
       const { [key]: _mentions, ...mentions } = state.mentions;
@@ -153,8 +178,10 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         projects,
         ...(state.offered?.key === key ? { offered: null } : {}),
       };
-    }),
+    });
+  },
   take: (key) => {
+    get().notLater(key);
     const { words, mentions, chips } = get();
     set((state) => ({
       ...written(state, key, "", none),

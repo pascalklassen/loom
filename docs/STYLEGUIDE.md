@@ -312,7 +312,9 @@ message box, in `text-chat` (15 px at 1.6).
   One that is gone says so, as in a Page.
 - On the message box each is a chip, with how far it is once that takes over a
   second. A message sent too early says "Sends once Loom has survey.pdf." and then
-  goes by itself, unless the person writes on.
+  goes by itself, unless the person writes on, also from another page or after a
+  reload. With its files there and something else in its way, such as another chat at
+  work in the Worktree, it says "Sends as soon as it can."
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
   icon before it and opens it in Loom.
 - A chat across all Projects says "All Projects" where others name their Project, and

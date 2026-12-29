@@ -1,7 +1,7 @@
 // The Attachments this device is still sending. They stand in their Page at once, by
 // the hash of their content, and are sent a part at a time while the person goes on,
 // also on another Page. What the connection cuts off goes on from where it was. Those in
-// a Page are kept on this device until they are there (kept-files.ts), so that closing
+// a Page, or of a message that waits for them, are kept on this device until they are there (kept-files.ts), so that closing
 // Loom doesn't end it either: any window of it goes on.
 
 import { create } from "zustand";
@@ -46,11 +46,24 @@ export function sendAttachment(
   file: Blob,
   { keepAs }: { keepAs?: string } = {},
 ): void {
-  if (keepAs !== undefined) keeping.set(id, keep({ id, name: keepAs, file }));
+  if (keepAs !== undefined) {
+    ofMessages.delete(id);
+    keeping.set(id, keep({ id, name: keepAs, file }));
+  }
   start(server, id, file);
 }
 
-/** Those that are a Page's, by id, each until this device has it, so that it can let go of it later. */
+/** Keeps one of a message that waits for it, until it is there, or taken off the message. */
+export function keepForMessage(id: string, name: string): void {
+  const sending = useSending.getState().files[id];
+  if (!sending || keeping.has(id)) return;
+  ofMessages.add(id);
+  keeping.set(id, keep({ id, name, file: sending.file }));
+}
+
+/** Those that are kept only for a message of this window, by id. */
+const ofMessages = new Set<string>();
+/** Those that are kept, a Page's or a message's, by id, each until this device has it, so that it can let go of it later. */
 const keeping = new Map<string, Promise<void>>();
 
 async function keep(kept: KeptFile): Promise<void> {
@@ -77,6 +90,7 @@ function start(server: AttachmentServer, id: string, file: Blob): void {
     await isKept;
     if (useSending.getState().files[id]) return;
     keeping.delete(id);
+    ofMessages.delete(id);
     await letGoOf(id);
   });
 }
@@ -86,20 +100,28 @@ function start(server: AttachmentServer, id: string, file: Blob): void {
  * soon as they add something.
  */
 export function sendKeptFiles(server: AttachmentServer): () => void {
-  const goOn = async () => {
-    for (const { id, file } of await keptFiles()) {
-      if (!keeping.has(id)) keeping.set(id, Promise.resolve());
-      start(server, id, file);
-    }
-  };
+  const goOn = () => sendKeptNow(server);
   void goOn();
   const hear = () => void goOn();
   windows.addEventListener("message", hear);
   return () => windows.removeEventListener("message", hear);
 }
 
+/** The same once, with all that it keeps now. */
+export async function sendKeptNow(server: AttachmentServer): Promise<void> {
+  for (const { id, file } of await keptFiles()) {
+    if (!keeping.has(id)) keeping.set(id, Promise.resolve());
+    start(server, id, file);
+  }
+}
+
 /** No longer sends one that was taken off a message, unless a Page has it too. */
 export function stopSending(id: string): void {
+  if (ofMessages.delete(id)) {
+    const kept = keeping.get(id);
+    keeping.delete(id);
+    void kept?.then(() => letGoOf(id));
+  }
   if (!keeping.has(id)) done(id);
 }
 

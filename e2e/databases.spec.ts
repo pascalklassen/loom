@@ -26,6 +26,12 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
     await main.getByRole("button", { name: "Add a Property" }).click();
     await window.keyboard.type(name);
     await window.getByRole("dialog").getByRole("button", { name: type }).click();
+    if (type === "Number") {
+      // It goes on to how the number looks, which can stay as it is.
+      const setup = window.getByRole("dialog", { name: "Property" });
+      await expect(setup.getByRole("button", { name: "Looks like: Plain number" })).toBeVisible();
+      await window.keyboard.press("Escape");
+    }
     await expect(main.getByRole("button", { name, exact: true })).toBeFocused();
   }
   // From New over the title to its values, by the keyboard alone.

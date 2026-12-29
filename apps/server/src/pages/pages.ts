@@ -476,7 +476,7 @@ export class Pages {
     const inTurn = edits.toSorted(([, a], [, b]) => turnOf(a) - turnOf(b));
     for (const each of [inTurn, moves]) {
       for (const [pageId, edit, about] of this.#takenOneByOne(each, change)) {
-        if (edit.type !== "steps") left.get(pageId)!.push(leftOf(edit, about));
+        left.get(pageId)!.push(leftOf(edit, about));
       }
     }
     // What a row gets back may be gone since.
@@ -486,7 +486,8 @@ export class Pages {
 
   /**
    * Makes the changes of an Undo, and answers with those that what came since rules
-   * out: a name that is taken, a link that doesn't fit, a Page that is inside this one.
+   * out: a name that is taken, a link that doesn't fit, a Page that is inside this one,
+   * the text of one that is a Database now.
    * One may only wait for another, so it is tried again for as long as that helps.
    */
   #takenOneByOne(
@@ -503,8 +504,7 @@ export class Pages {
         change(pageId, edit);
         return false;
       } catch (error) {
-        const mayBe = edit.type === "value" || edit.type === "setup" || edit.type === "moved";
-        if (mayBe && error instanceof PageError) return true;
+        if (error instanceof PageError) return true;
         throw error;
       }
     };

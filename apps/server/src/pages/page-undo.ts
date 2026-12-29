@@ -223,10 +223,12 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
 
 /** How something is named that stays as it is. */
 export function leftOf(
-  back: ValueChange["back"],
+  back: Edit,
   { nameOf, optionNameOf }: Pick<AboutPage, "nameOf" | "optionNameOf">,
 ): LeftAlone {
   switch (back.type) {
+    case "steps":
+      return { what: "text", words: "" };
     case "title":
     case "icon":
       return { what: back.type };

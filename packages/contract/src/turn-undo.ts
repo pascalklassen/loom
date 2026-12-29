@@ -7,7 +7,10 @@ import { z } from "zod";
 
 /** Something of a turn's that an Undo or a Redo left as it is, because it was changed since. */
 export const leftAlone = z.discriminatedUnion("what", [
-  /** A passage, by what it says now; empty when the text can't be compared any more. */
+  /**
+   * A passage, by what it says now; empty for the whole text, when that can't be
+   * compared any more, or the Page is a Database by now and has none.
+   */
   z.object({ what: z.literal("text"), words: z.string() }),
   z.object({ what: z.literal("title") }),
   z.object({ what: z.literal("icon") }),

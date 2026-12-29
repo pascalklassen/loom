@@ -135,6 +135,10 @@ export function propertyOf(
   );
 }
 
+/** What a View is called; "" for one that is gone. */
+export const viewNamed = (db: Reader, viewId: string): string =>
+  db.get<{ name: string }>("SELECT name FROM views WHERE id = ?", viewId)?.name ?? "";
+
 /** What Pages hold for the Properties of the Database they are in now, but for those in the Trash. */
 const held = `property_values
   JOIN pages ON pages.id = property_values.page_id

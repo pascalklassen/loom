@@ -90,6 +90,7 @@ import {
   valueOf,
   valuesKept,
   valuesOf,
+  viewNamed,
   type SetupChange,
 } from "../databases/database-table.ts";
 import { LiveList } from "../live-list.ts";
@@ -666,9 +667,11 @@ export class Pages {
     /** What of a Database is back, and the name it got. */
     const isBack: CameBack[] = [];
     const change: Settling = (pageId, edit, passOver) => {
-      const kept = make(pageId, edit, passOver);
-      if (!comesBack(edit) || !comesBack(kept)) return;
-      isBack.push({ databaseId: pageId, edit, name: kept.to.name });
+      // One in the Trash goes by the name it has there.
+      const name = comesBack(edit) && (edit.to === false ? this.#nameOf(edit) : edit.to.name);
+      make(pageId, edit, passOver);
+      if (!comesBack(edit) || !name) return;
+      isBack.push({ databaseId: pageId, edit, name, now: this.#nameOf(edit) });
     };
     const edits: Back[] = [];
     const moves: Back[] = [];
@@ -685,11 +688,8 @@ export class Pages {
       const about = {
         titleOf: (id) => this.#titleOf(id),
         nameOf: (id) => propertyOf(this.#db, id)?.property.name ?? this.#lastNameOf(id),
-        optionNameOf: (propertyId, id) =>
-          propertyOf(this.#db, propertyId)?.property.options?.find((each) => each.id === id)
-            ?.name ?? "",
-        viewNameOf: (id) =>
-          setupOf(this.#db, pageId)?.views.find((each) => each.id === id)?.name ?? "",
+        optionNameOf: (propertyId, id) => this.#nameOf({ of: "option", id, in: propertyId }),
+        viewNameOf: (id) => this.#nameOf({ of: "view", id }),
         views: () => setupOf(this.#db, pageId)?.views ?? [],
         properties: () => setupOf(this.#db, pageId)?.properties.map(({ id }) => id) ?? [],
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, first, ours, optionId),
@@ -761,22 +761,30 @@ export class Pages {
     left: ReadonlyMap<string, LeftAlone[]>,
     change: (pageId: string, edit: Edit) => void,
   ): void {
-    for (const { databaseId, edit, name: now } of isBack) {
-      const { name } = edit.to;
-      const { views = [], properties = [] } = setupOf(this.#db, databaseId) ?? {};
-      const property = edit.of === "option" && properties.find(({ id }) => id === edit.in);
-      const all = edit.of === "view" ? views : property ? (property.options ?? []) : properties;
+    for (const { databaseId, edit, name, now } of isBack) {
       // It may have gone on to a third name with what else is taken back.
-      if (name === now || all.find(({ id }) => id === edit.id)?.name !== now) continue;
+      if (name === now || this.#nameOf(edit) !== now) continue;
       try {
-        const { to: _it, ...setting } = edit;
-        change(databaseId, { ...setting, field: "name", to: name });
+        const { of, id } = edit;
+        const setting = { type: "setup", field: "name", id, to: name } as const;
+        change(databaseId, of === "option" ? { ...setting, of, in: edit.in } : { ...setting, of });
       } catch (error) {
         if (!(error instanceof PageError)) throw error;
-        const of = property ? { property: property.name } : {};
+        const of =
+          edit.of === "option" ? { property: this.#nameOf({ of: "property", id: edit.in }) } : {};
         left.get(databaseId)!.push({ what: "renamed", name, now, ...of });
       }
     }
+  }
+
+  /** What a View, a Property or one of its options is called now; "" for one that is gone. */
+  #nameOf(
+    it: { of: "view" | "property"; id: string } | { of: "option"; id: string; in: string },
+  ): string {
+    if (it.of === "view") return viewNamed(this.#db, it.id);
+    const property = propertyOf(this.#db, it.of === "option" ? it.in : it.id)?.property;
+    const named = it.of === "option" ? property?.options?.find(({ id }) => id === it.id) : property;
+    return named?.name ?? "";
   }
 
   /**
@@ -1684,15 +1692,22 @@ export const comesOrGoes = (edit: Edit | PageEdit): edit is SetupEdit & { of: "p
 const showsInLists = ({ type, ...edit }: PageEdit): boolean =>
   type === "setup" ? "of" in edit && edit.of === "database" : type !== "steps" && type !== "value";
 
-type ComesBack = Extract<SetupChange, { field: "there"; of: "property" | "option" | "view" }>;
-/** Something that an Undo brought back into a Database, and what it is called there. */
+type ComesOrGoes = Extract<
+  SetupChange,
+  { field: "there"; of: "property" | "option" | "view" } | { field: "deleted" }
+>;
+type ComesBack = ComesOrGoes & { to: { name: string } | false };
+/** Something that an Undo brought back into a Database, its own name, and what it is called there. */
 interface CameBack {
   databaseId: string;
-  edit: ComesBack & { to: { name: string } };
+  edit: ComesBack;
   name: string;
+  now: string;
 }
-const comesBack = (edit: Edit | PageEdit): edit is CameBack["edit"] =>
-  edit.type === "setup" && edit.field === "there" && edit.of !== "database" && edit.to !== null;
+const comesBack = (edit: Edit): edit is ComesBack =>
+  edit.type === "setup" &&
+  ((edit.field === "there" && edit.of !== "database" && edit.to !== null) ||
+    (edit.field === "deleted" && !edit.to));
 
 /** Whether a change is one of those to take back, in whichever Page. */
 function inAnyOf(ours: Ours): (change: KeptChange) => boolean {

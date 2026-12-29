@@ -136,7 +136,7 @@ export function completions(
       }
     }
     const values = words && around.kindOf(line.slice(words.from, words.to))?.values;
-    if (values === undefined) return [];
+    if (values === undefined || around.names.unseen(values) !== undefined) return [];
     const about = `a value of ${around.names.property(values)!.property.name}`;
     return fitting(around.names.valuesOf(values), asked).map(({ name }) => {
       const text = inQuotes(asWanted(name, written));

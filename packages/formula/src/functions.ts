@@ -6,6 +6,7 @@ import type { Names } from "./names.ts";
 import {
   kindInWords,
   oneKind,
+  perPageToo,
   severalOf,
   sharedRows,
   wants,
@@ -54,7 +55,7 @@ interface Call {
   names: Names;
   line: string;
 }
-type Given = Pick<Part, "kind" | "run" | "ways">;
+type Given = Pick<Part, "kind" | "run" | "ways" | "perPage">;
 interface LoomFunction extends FunctionHelp {
   give: (call: Call) => Given;
 }
@@ -79,18 +80,20 @@ function single<Values extends unknown[]>(
 ): LoomFunction["give"] {
   return ({ name, args }) => {
     args.forEach((part, index) => wants(name, [wanted[index]!], part));
-    const runs = args.map(({ run }) => run);
     const work = one as unknown as (values: Filled[]) => One;
     const each = bare ? work : (all: Filled[]) => (all.includes(null) ? null : work(all));
-    return {
-      kind: { of: gives, many: sharedRows(args) },
-      run: (at, page) =>
-        together(
-          at,
-          runs.map((run) => run(at, page)),
-          each,
-        ),
-    };
+    return perPageToo(args, (parts) => {
+      const runs = parts.map(({ run }) => run);
+      return {
+        kind: { of: gives, many: sharedRows(parts) },
+        run: (at, page) =>
+          together(
+            at,
+            runs.map((run) => run(at, page)),
+            each,
+          ),
+      };
+    });
   };
 }
 
@@ -453,7 +456,11 @@ const all: LoomFunction[] = [
     give: (call) => {
       const { args, line } = call;
       const list = needsList(call);
-      const [, condition, otherwise] = args as [Part, Part, Part?];
+      const [, asked, otherwise] = args as [Part, Part, Part?];
+      // Pages are picked by whether they have a tag, and Tags by which one they are.
+      const { perPage } = asked;
+      const isOfPages = perPage && perPage.kind.many === list.kind.many;
+      const condition = isOfPages ? { ...asked, ...perPage } : asked;
       const { of, many } = condition.kind;
       if (many === undefined || (of !== "checkbox" && of !== "number")) {
         throw new Wrong(

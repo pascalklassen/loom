@@ -365,7 +365,7 @@ async function heldBy(row: Pick<Page, "id">, named: Record<string, string>) {
   for (const { id } of await client.page.versions({ pageId: row.id })) {
     const { content } = await client.page.version({ pageId: row.id, versionId: id });
     const values = Object.entries(content.values ?? {});
-    held.push(Object.fromEntries(values.map(([property, value]) => [named[property], value])));
+    held.push(Object.fromEntries(values.map(([of, value]) => [named[of], value])));
   }
   return held;
 }
@@ -424,4 +424,18 @@ test("a row's Version keeps the value of a Property whose making was undone sinc
   expect(await heldBy(emma, named)).toEqual([{}]);
   await retitle(emma, "Persuasion");
   expect(await heldBy(emma, named)).toEqual([{}, { Shelf: "Top" }]);
+});
+
+test("a row's Version keeps what it held, also once its Database is deleted for good", async () => {
+  const { database, rows, window } = await library("Kiosk");
+  const { client } = loom;
+  const row = rows[1]!;
+  const named = namedIn(window);
+  const values = window.holds(row);
+  await client.page.remove({ pageId: row.id });
+  await client.page.remove({ pageId: database.id });
+  await client.trash.deleteForGood({ ids: [database.id] });
+  await client.trash.restore({ id: row.id });
+  await retitle(row, "Alone");
+  expect(await heldBy(row, named)).toEqual([{}, values]);
 });

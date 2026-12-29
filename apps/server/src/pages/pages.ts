@@ -838,6 +838,8 @@ export class Pages {
       pageId,
     );
     const moved = left.flatMap(({ id, project_id: projectId }) => {
+      // What it held in there goes, but for its Versions.
+      this.#history.keepNewest(tx, this.#asKept(this.#row(id)));
       return this.#putInPlace(tx, id, { in: directlyIn(projectId) });
     });
     tx.run("DELETE FROM pages WHERE trashed_with = ?", pageId);

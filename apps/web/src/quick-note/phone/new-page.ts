@@ -30,6 +30,11 @@ export function keepThisPage(): void {
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker has none
     kept.waiting.postMessage("take over");
   };
+  /** For a newer one, now: the browser by itself takes its time. */
+  const look = () => {
+    // Without Loom, or signed out, the page that is kept stays.
+    if (kept?.active) kept.update().catch(() => {});
+  };
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     // The first one takes over a page that is new already.
     if (isGivingWay) location.reload();
@@ -49,8 +54,7 @@ export function keepThisPage(): void {
     if (document.visibilityState !== "visible") return;
     isTouched = false;
     giveWay();
-    // Without Loom, or signed out, the page that is kept stays.
-    kept?.update().catch(() => {});
+    look();
   });
 
   void navigator.serviceWorker.register(worker, { scope }).then(
@@ -62,6 +66,7 @@ export function keepThisPage(): void {
       onceInstalled();
       registration.addEventListener("updatefound", onceInstalled);
       giveWay();
+      look();
     },
     () => {
       // The page works without it, as long as Loom is there; the page says so by itself.

@@ -2,6 +2,7 @@
 // from `base`, whose middleware enforces the procedure's caller kinds and
 // turns domain errors into the wire's.
 
+import { randomUUID } from "node:crypto";
 import { implement, ORPCError, type Router } from "@orpc/server";
 import {
   callerAllowed,
@@ -10,6 +11,7 @@ import {
   type CallerKind,
   type Contract,
 } from "@loom/contract";
+import { newSetup } from "@loom/databases";
 import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
 import type { Credentials } from "./credentials.ts";
 import { wireError } from "./domain-errors.ts";
@@ -17,6 +19,7 @@ import type { Devices } from "./devices/devices.ts";
 import type { Notifier } from "./notifications/notifier.ts";
 import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
+import type { Databases } from "./databases/databases.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { Uploads } from "./files/uploads.ts";
@@ -59,6 +62,7 @@ export interface RouterDeps {
   sources: CreateFromSearch;
   layouts: Layouts;
   pages: Pages;
+  databases: Databases;
   search: Search;
   trash: Trash;
   undo: TurnUndo;
@@ -136,6 +140,7 @@ export function createRouter({
   sources,
   layouts,
   pages,
+  databases,
   search,
   trash,
   undo,
@@ -279,8 +284,11 @@ export function createRouter({
       list: base.page.list.handler(({ lastEventId, signal }) =>
         pages.live.follow(lastEventId, signal),
       ),
-      create: base.page.create.handler(({ input, context }) =>
-        pages.create(input, personOf(context)),
+      create: base.page.create.handler(({ input: { database, ...page }, context }) =>
+        pages.create(
+          { ...page, ...(database ? { setup: newSetup([], randomUUID) } : {}) },
+          personOf(context),
+        ),
       ),
       subscribe: base.page.subscribe.handler(({ input, lastEventId, signal }) =>
         pages.follow(input.pageId, lastEventId, signal),
@@ -314,22 +322,22 @@ export function createRouter({
     },
     database: {
       subscribe: base.database.subscribe.handler(({ input, lastEventId, signal }) =>
-        pages.databases.follow(input.databaseId, lastEventId, signal),
+        databases.follow(input.databaseId, lastEventId, signal),
       ),
       make: base.database.make.handler(({ input, context }) =>
-        pages.makeDatabase(input.pageId, personOf(context)),
+        databases.make(input.pageId, personOf(context)),
       ),
       addProperty: base.database.addProperty.handler(({ input, context }) =>
-        pages.addProperty(input, personOf(context)),
+        databases.addProperty(input, personOf(context)),
       ),
       changeProperty: base.database.changeProperty.handler(({ input, context }) =>
-        pages.changeProperty(input, personOf(context)),
+        databases.changeProperty(input, personOf(context)),
       ),
       setValues: base.database.setValues.handler(({ input, context }) =>
-        pages.setValues(input.rows, personOf(context)),
+        databases.setValues(input.rows, personOf(context)),
       ),
       takeBack: base.database.takeBack.handler(({ input, context }) =>
-        pages.takeBack(input.changes, personOf(context)),
+        databases.takeBack(input.changes, personOf(context)),
       ),
     },
     trash: {

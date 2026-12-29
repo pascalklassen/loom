@@ -98,7 +98,7 @@ export function placeOfTarget(pages: readonly Page[], to: MoveTarget): PagePlace
 }
 
 /** Where a new thing goes among its like: on top. */
-export function positionOnTop(like: readonly Page[]): number {
+export function positionOnTop(like: readonly Pick<Page, "position">[]): number {
   return Math.min(1, ...like.map(({ position }) => position)) - 1;
 }
 

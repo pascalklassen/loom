@@ -12,17 +12,21 @@ const lookEveryMs = 10_000;
 export class Today {
   readonly stream: LiveStream<Day, Day>;
   readonly close: () => void;
+  readonly #clock: Clock;
 
   constructor(clock: Clock) {
-    let day = dayAt(clock.now());
-    const look = () => {
-      const now = dayAt(clock.now());
-      if (now === day) return;
-      day = now;
-      this.stream.publish(day);
-    };
-    this.stream = new LiveStream<Day, Day>({ snapshot: () => dayAt(clock.now()) });
-    this.close = clock.every(lookEveryMs, look);
+    this.#clock = clock;
+    let told = this.day;
+    this.stream = new LiveStream<Day, Day>({ snapshot: () => this.day });
+    this.close = clock.every(lookEveryMs, () => {
+      if (told === this.day) return;
+      told = this.day;
+      this.stream.publish(told);
+    });
+  }
+
+  get day(): Day {
+    return dayAt(this.#clock.now());
   }
 }
 

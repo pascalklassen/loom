@@ -23,6 +23,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { pageText } from "@loom/pages";
+import { valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { readable, SearchIndex } from "./search-index.ts";
 
@@ -103,6 +104,7 @@ export class Search {
   #pageTexts(pageId: string): string[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
-    return doc ? [pageText(doc)] : [];
+    const values = valuesToFind(this.#db, pageId, { typed: false });
+    return [...(doc ? [pageText(doc)] : []), ...values];
   }
 }

@@ -22,7 +22,7 @@ import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { useShownRows } from "./shown-rows.ts";
-import { inFrontOf, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
+import { useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
 import type { ViewHandle } from "./view-changes.ts";
@@ -64,8 +64,7 @@ export function ViewTable({
   const ids = properties.map(({ id }) => id);
   useSameWidths(table, names, ids.join(" "));
   const focusAfter = useFocusAfter(ids);
-  const place = (id: string, before: string | null) =>
-    change({ shown: inFrontOf(view.shown, id, before) });
+  const place = (id: string, before: string | null) => change({ column: { id, before } });
   const columns = useDragOrder({ ids, across: true, place });
 
   /** The column whose edge is held: its width is on its own cell until it is let go. */
@@ -77,7 +76,7 @@ export function ViewTable({
     started: setResized,
     ended: (column, width) => {
       setResized(null);
-      if (width !== null) change({ widths: { ...view.widths, [column]: width } });
+      if (width !== null) change({ column: { id: column, width } });
       else if (view.widths[column] === undefined) {
         const { style } = cellOf(column)!;
         style.width = style.minWidth = style.maxWidth = "";

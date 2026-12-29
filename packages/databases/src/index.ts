@@ -28,7 +28,7 @@ export {
 } from "./boards.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { sameName } from "./names.ts";
-export { addDays, dayInWords, readDay } from "./days.ts";
+export { addDays, dayInWords, longDay, readDay } from "./days.ts";
 export {
   formulasAmong,
   formulasPutRight,
@@ -43,6 +43,7 @@ export {
   type WorkedOut,
 } from "./formulas.ts";
 export {
+  dueDateOf,
   freeName,
   kindOf,
   nameOfOld,
@@ -122,6 +123,7 @@ export {
   viewPositionAtEnd,
   viewsOf,
   viewTrouble,
+  withColumn,
   withStaying,
   type Staying,
   type ThisPage,

@@ -191,7 +191,10 @@ function deniedBy({ permissions }: PermissionSettings): RegExp[] {
     const wild = { "**": ".*", "*": "[^/]*", "?": "[^/]" } as Record<string, string>;
     const pattern = content
       .replace(/\\([\\()])/g, "$1")
-      .replace(/\*\*|[*?]|[\\^$.|+()[\]{}]/g, (sign) => wild[sign] ?? `\\${sign}`);
+      // `[0-9a]` is one of these signs. The CLI takes no `[!a]` for any other than `a`.
+      .replace(/\[[0-9a-z-]+\]|\*\*|[*?]|[\\^$.|+()[\]{}]/g, (sign) =>
+        /^\[.+\]$/.test(sign) ? sign : (wild[sign] ?? `\\${sign}`),
+      );
     return [new RegExp(`^${pattern}$`, process.platform === "win32" ? "i" : "")];
   });
 }

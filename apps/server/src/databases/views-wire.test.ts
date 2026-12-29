@@ -97,6 +97,44 @@ test("a View keeps its filter, sorting, columns and widths, in one act", async (
   );
 });
 
+test("two devices that each change another column both count", async () => {
+  const { page, window, ids, change, view } = await books(
+    ["Author", "text"],
+    ["Read", "checkbox"],
+    ["Due", "date"],
+    ["Copies", "number"],
+  );
+  const [first] = window.setup!.views as [View];
+  await change(first, { shown: Object.values(ids) });
+  const phone = await connectClient(server);
+  // Neither has heard of what the other one does.
+  const both = (mine: object, theirs: object) =>
+    Promise.all([
+      change(first, { column: mine }),
+      phone.client.database.changeView({
+        databaseId: page.id,
+        viewId: first.id,
+        column: theirs as { id: string },
+      }),
+    ]);
+  await both({ id: ids["Author"], width: 176 }, { id: "title", width: 304 });
+  await both({ id: ids["Author"], width: null }, { id: ids["Due"], width: 80 });
+  await vi.waitFor(() => expect(view(first.id)!.widths).toEqual({ title: 304, [ids["Due"]!]: 80 }));
+  await both({ id: ids["Author"], shown: false }, { id: ids["Read"], shown: false });
+  await vi.waitFor(() => expect(view(first.id)!.shown).toEqual([ids["Due"], ids["Copies"]]));
+  await both({ id: ids["Author"], shown: true }, { id: ids["Copies"], before: ids["Due"] });
+  await vi.waitFor(() =>
+    expect(view(first.id)!.shown).toEqual([ids["Copies"], ids["Due"], ids["Author"]]),
+  );
+  // One that was hidden meanwhile isn't shown again for having been moved, nor in front of nothing.
+  await change(first, { column: { id: ids["Read"], before: ids["Copies"] } });
+  await change(first, { column: { id: ids["Copies"], before: ids["Read"] } });
+  await vi.waitFor(() =>
+    expect(view(first.id)!.shown).toEqual([ids["Due"], ids["Author"], ids["Copies"]]),
+  );
+  phone.close();
+});
+
 test("a filter or a sorting that can't be is refused, whoever asks for it", async () => {
   const { window, ids, change } = await books(["Due", "date"], ["Plans", "pages"]);
   const [view] = window.setup!.views as [View];
@@ -128,7 +166,7 @@ test("a deleted View comes back as it was, by the Undo of its line", async () =>
   );
 });
 
-test("a Property that is taken back leaves the filter until it is there again", async () => {
+test("a Property that is taken back stays while a View asks for it, and goes with the filter", async () => {
   const { page, window, change, view } = await books();
   const [first] = window.setup!.views as [View];
   const { client } = loom;
@@ -137,10 +175,15 @@ test("a Property that is taken back leaves the filter until it is there again", 
     name: "Read",
     type: "checkbox",
   });
-  await change(first, { filters: [{ property: property.id, test: "ticked" }] });
+  const filtered = await change(first, { filters: [{ property: property.id, test: "ticked" }] });
   await vi.waitFor(() => expect(view(first.id)!.filters).toHaveLength(1));
-  const back = await client.database.takeBack({ changes });
+  const { left } = await client.database.takeBack({ changes });
+  expect(left).toEqual([{ page: page.id, left: [{ what: "property", property: "Read" }] }]);
+  const all = [...changes, ...filtered.changes];
+  const back = await client.database.takeBack({ changes: all });
+  expect(back.left).toEqual([]);
   await vi.waitFor(() => expect(view(first.id)!.filters).toEqual([]));
+  expect(window.names).toEqual([]);
   await client.database.takeBack({ changes: back.changes });
   await vi.waitFor(() => expect(view(first.id)!.filters).toHaveLength(1));
 });
@@ -179,7 +222,7 @@ test("a View is a board, with its columns and those that are folded, in every wi
   expect((await add()).layout).toBe("table");
 });
 
-test("a board loses its columns while their Property is taken back", async () => {
+test("a Property that is taken back stays while a board has its columns from it", async () => {
   const { page, window, change, view } = await books();
   const [first] = window.setup!.views as [View];
   const { client } = loom;
@@ -187,12 +230,18 @@ test("a board loses its columns while their Property is taken back", async () =>
     databaseId: page.id,
     type: "choice",
   });
-  await change(first, { layout: "board", by: property.id });
+  const board = await change(first, { layout: "board", by: property.id });
   await vi.waitFor(() => expect(view(first.id)!.by).toBe(property.id));
-  const back = await client.database.takeBack({ changes });
-  await vi.waitFor(() => expect(view(first.id)).toMatchObject({ layout: "board", by: null }));
+  const { left } = await client.database.takeBack({ changes });
+  expect(left).toEqual([{ page: page.id, left: [{ what: "property", property: "Choice" }] }]);
+  const back = await client.database.takeBack({ changes: [...changes, ...board.changes] });
+  expect(back.left).toEqual([]);
+  await vi.waitFor(() => expect(view(first.id)).toMatchObject({ layout: "table", by: null }));
+  expect(window.names).toEqual([]);
   await client.database.takeBack({ changes: back.changes });
-  await vi.waitFor(() => expect(view(first.id)!.by).toBe(property.id));
+  await vi.waitFor(() =>
+    expect(view(first.id)).toMatchObject({ layout: "board", by: property.id }),
+  );
 });
 
 test("a board has its columns and its cards back once their Property is restored", async () => {

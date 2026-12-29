@@ -3,8 +3,9 @@
 // also on another Page. What the connection cuts off goes on from where it was; any
 // other trouble ends it until the person tries again, and lets the next one go. So does
 // taking it out of the last Page and message that show it, until it is back. Those in a
-// Page are kept on this device until they are there (kept-files.ts), so that closing
-// Loom doesn't end it either: any window of it goes on.
+// Page, or of a message that waits for them, are kept on this device until they are
+// there (kept-files.ts), so that closing Loom doesn't end it either: any window of it
+// goes on.
 
 import { create } from "zustand";
 import { useConnection } from "../rpc/connection.ts";
@@ -48,7 +49,9 @@ const stopped = new Set<string>();
 /** What shows one, as far as this window knows: Pages by their id, and messages being written. */
 const shownIn = new Map<string, Set<string>>();
 const messages = "messages";
-/** Those that were in a Page, by id, each until what this device keeps of it is settled. */
+/** Those that are kept for a message of this window. */
+const ofMessages = new Set<string>();
+/** Those that were in a Page, or of a message that waits, by id, each until what this device keeps of it is settled. */
 const keeping = new Map<string, Promise<void>>();
 /** Tells the other windows of a file that is kept, so that one goes on when this is closed. */
 const windows = new BroadcastChannel("loom.files-to-send");
@@ -102,8 +105,19 @@ export function blockGoes(id: string, pageId: string): void {
   hides(id, pageId);
 }
 
-/** No message that is being written has it any more. */
-export const stopSending = (id: string): void => hides(id, messages);
+/** Keeps one of a message that waits for it, as if that were a Page. */
+export function keepForMessage(id: string, name: string): void {
+  if (!useSending.getState().files[id] || ofMessages.has(id)) return;
+  ofMessages.add(id);
+  shows(id, messages);
+  keep(id, name, messages);
+}
+
+/** No message that is being written, or waits, has it any more. */
+export function stopSending(id: string): void {
+  if (ofMessages.delete(id)) settle(id, () => goneFrom(id, messages));
+  hides(id, messages);
+}
 
 function shows(id: string, where: string): void {
   shownIn.set(id, (shownIn.get(id) ?? new Set()).add(where));
@@ -152,23 +166,25 @@ function isSettled(id: string): void {
  * soon as they add something.
  */
 export function sendKeptFiles(server: AttachmentServer): () => void {
-  const goOn = async () => {
-    for (const { id, file, pageIds } of await keptFiles()) {
-      if (stopped.has(id)) continue;
-      const isHere = useSending.getState().files[id] !== undefined;
-      if (!isHere) shownIn.set(id, new Set());
-      for (const pageId of pageIds) shows(id, pageId);
-      if (!keeping.has(id)) keeping.set(id, Promise.resolve());
-      if (isHere) continue;
-      begins(id, file);
-      // By the time it is its turn, another window may have sent it, or let go of it.
-      takeTurn(server, id, async () => (await keptFile(id)) !== undefined);
-    }
-  };
-  void goOn();
-  const hear = () => void goOn();
-  windows.addEventListener("message", hear);
-  return () => windows.removeEventListener("message", hear);
+  const goOn = () => void sendKeptNow(server);
+  goOn();
+  windows.addEventListener("message", goOn);
+  return () => windows.removeEventListener("message", goOn);
+}
+
+/** The same once, with all that it keeps now. */
+export async function sendKeptNow(server: AttachmentServer): Promise<void> {
+  for (const { id, file, pageIds } of await keptFiles()) {
+    if (stopped.has(id)) continue;
+    const isHere = useSending.getState().files[id] !== undefined;
+    if (!isHere) shownIn.set(id, new Set());
+    for (const pageId of pageIds) shows(id, pageId);
+    if (!keeping.has(id)) keeping.set(id, Promise.resolve());
+    if (isHere) continue;
+    begins(id, file);
+    // By the time it is its turn, another window may have sent it, or let go of it.
+    takeTurn(server, id, async () => (await keptFile(id)) !== undefined);
+  }
 }
 
 // ---------------------------------------------------------------- sending them
@@ -196,7 +212,7 @@ function takeTurn(
     if (isHere()) return;
     if (keeping.has(id)) settle(id, () => letGoOf(id));
     await keeping.get(id);
-    if (!isHere()) for (const known of [stopped, shownIn, keeping]) known.delete(id);
+    if (!isHere()) for (const known of [stopped, shownIn, keeping, ofMessages]) known.delete(id);
   });
 }
 

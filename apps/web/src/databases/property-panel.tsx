@@ -304,7 +304,7 @@ function NewProperty({
     });
     setMaking(false);
     if (!made) return;
-    if (view && !isItsOwn) change?.({ shown: [...view.shown, made.property.id] });
+    if (view && !isItsOwn) change?.({ column: { id: made.property.id, shown: true } });
     if (by === "leaving") did(queryClient, `Added ${made.property.name}.`, made.changes);
     else onMade(made.property);
   };

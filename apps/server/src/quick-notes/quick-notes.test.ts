@@ -1,0 +1,92 @@
+// The due date of a Task, which no window can mark in a Database yet: it is given as the
+// Database is made. The rest of Quick note is in quick-notes-wire.test.ts.
+
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { directlyIn } from "@loom/contract";
+import { newSetup } from "@loom/databases";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { Clock } from "../clock.ts";
+import { DailyNotes } from "../daily-notes/daily-notes.ts";
+import { valuesOf } from "../databases/database-table.ts";
+import { openStores, type Stores } from "../db/stores.ts";
+import { Pages } from "../pages/pages.ts";
+import { Projects } from "../projects/projects.ts";
+import { Today } from "../today.ts";
+import { Trash } from "../trash/trash.ts";
+import { QuickNotes } from "./quick-notes.ts";
+
+const now = () => new Date(2026, 11, 28, 14, 5).getTime();
+
+let dataDir: string;
+let stores: Stores;
+let pages: Pages;
+let dailyNotes: DailyNotes;
+let quickNotes: QuickNotes;
+let projectId: string;
+beforeEach(async () => {
+  dataDir = mkdtempSync(join(tmpdir(), "loom-quick-"));
+  stores = openStores(dataDir);
+  const { db } = stores;
+  const clock: Clock = { now, every: () => () => {} };
+  const projects = new Projects(db);
+  projectId = (await projects.add({ name: "Moving" })).id;
+  pages = new Pages({ db, hasProject: () => true, workspace: () => undefined, now });
+  const trash = new Trash({
+    db,
+    projects,
+    pages,
+    workspaces: { stopIn: () => Promise.resolve(), forgetProject: () => () => {} },
+    layouts: { forgetProject: () => {} },
+    now,
+  });
+  dailyNotes = new DailyNotes({ db, pages, trash, today: new Today(clock) });
+  quickNotes = new QuickNotes({ db, pages, projects, trash, dailyNotes, now });
+});
+afterEach(() => {
+  quickNotes.close();
+  dailyNotes.close();
+  stores.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+const person = { by: { kind: "person" }, client: null } as const;
+
+test("a Task's day goes into the Date that is marked as the due date, and into no other", () => {
+  const setup = newSetup(
+    [
+      { name: "Status", type: "status" },
+      { name: "Started", type: "date" },
+      { name: "Due", type: "date" },
+    ],
+    randomUUID,
+  );
+  const due = setup.properties[2]!.id;
+  const database = pages.create(
+    { ...directlyIn(projectId), title: "Tasks", setup: { ...setup, dueDate: due } },
+    person,
+  );
+  expect(quickNotes.taskDatabases()).toEqual({
+    databases: [
+      { id: database.id, title: "Tasks", projectId, projectName: "Moving", hasDueDate: true },
+    ],
+    last: null,
+  });
+  const answer = quickNotes.write(
+    {
+      id: randomUUID(),
+      writtenAt: now(),
+      text: "Hand over the keys",
+      files: [],
+      task: { databaseId: database.id, due: "2026-12-29" },
+    },
+    person,
+  );
+  const { page } = answer as Extract<typeof answer, { outcome: "written" }>;
+  expect(valuesOf(stores.db, page!.id)).toEqual({
+    [setup.properties[0]!.id]: setup.properties[0]!.options![0]!.id,
+    [due]: "2026-12-29",
+  });
+});

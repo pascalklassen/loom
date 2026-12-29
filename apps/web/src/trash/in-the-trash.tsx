@@ -6,7 +6,7 @@ import { pageTitle } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { Database, FileText } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { backupDay } from "../backups/backup-words.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { Page } from "../shell/page.tsx";
@@ -20,12 +20,15 @@ export function InTheTrash({
   entry,
   pageId,
   wasOpen,
+  others,
 }: {
   entry: TrashEntry;
   /** The Page at the address, which may have gone with another or with its Project. */
   pageId?: string;
   /** Whether it was deleted while it showed: the focus was in what is gone. */
   wasOpen?: boolean;
+  /** What there is to do besides. */
+  others?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const known = useKnown();
@@ -70,13 +73,12 @@ export function InTheTrash({
           {itsProject && ` Its Project “${entryTitle(itsProject)}” comes back with it.`}
         </p>
       </div>
-      <Button
-        className="self-start"
-        disabled={restoring}
-        onClick={() => void restoreAndSay(queryClient, entry.id)}
-      >
-        Restore{page?.id !== entry.id && page && ` “${entryTitle(entry)}”`}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={restoring} onClick={() => void restoreAndSay(queryClient, entry.id)}>
+          Restore{page?.id !== entry.id && page && ` “${entryTitle(entry)}”`}
+        </Button>
+        {others}
+      </div>
     </Page>
   );
 }

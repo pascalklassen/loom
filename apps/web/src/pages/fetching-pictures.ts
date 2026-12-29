@@ -2,7 +2,8 @@
 // each (attachments/attachment-server.ts); this window never asks the website. Until it
 // is there, an empty box of its size stands in its place, over the link that is in the
 // text already: a link stays when the picture can't be had, when Loom is closed before
-// that, and on every other device in between.
+// that, and on every other device in between. The person can go on to another Page
+// meanwhile, as this window's copy of the text stays until the last one is there.
 
 import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
@@ -11,6 +12,7 @@ import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from
 import { canSplit, type Mappable } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { FetchedPicture } from "@loom/contract";
+import type { PageSync, PageText } from "@loom/pages";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import type { PastedPicture } from "./pasted-html.ts";
 
@@ -22,6 +24,7 @@ interface Fetching extends PastedPicture {
 }
 interface Fetches {
   server: AttachmentServer;
+  sync: PageSync;
   fetching: readonly Fetching[];
   /** Whether the last step Ctrl+Z takes back is the paste, or a picture that came of it. */
   isLast: boolean;
@@ -49,7 +52,8 @@ export function fetchPictures(
   const next = async (): Promise<void> => {
     for (let one = left.shift(); one; one = left.shift()) await fetchOne(view, one);
   };
-  for (let lane = 0; lane < atOnce; lane += 1) void next();
+  const letGo = pluginKey.getState(view.state)!.sync.hold();
+  void Promise.all(Array.from({ length: atOnce }, next)).finally(letGo);
 }
 
 /** The links the pictures became, in the part of the text that isn't as it was `before`. */
@@ -105,22 +109,28 @@ function goOnBelow(tr: Transaction, added: readonly Fetching[]): Transaction {
 const asOneStep = (tr: Transaction): Transaction => tr.setMeta("appendedTransaction", tr);
 
 async function fetchOne(view: EditorView, { key, href }: Fetching): Promise<void> {
-  const wanted = () =>
-    view.isDestroyed
-      ? undefined
-      : pluginKey.getState(view.state)!.fetching.find((each) => each.key === key);
+  const { server, sync } = pluginKey.getState(view.state)!;
+  /** The text, in its editor or without one, for as long as the picture has its place there. */
+  const wanted = () => {
+    const text = sync.text ?? (view.isDestroyed ? null : viewed(view));
+    const fetches = text && pluginKey.getState(text.state());
+    const place = fetches?.fetching.find((each) => each.key === key);
+    return text && fetches && place ? { text, place, isLast: fetches.isLast } : null;
+  };
   if (!wanted()) return;
-  const picture = await pluginKey
-    .getState(view.state)!
-    .server.fetchPicture(href)
-    .catch(() => null);
-  const place = wanted();
-  if (!place) return;
-  const tr = view.state.tr.setMeta(pluginKey, { over: key } satisfies Told);
-  if (picture && view.editable) replaceLink(tr, place, picture);
+  const picture = await server.fetchPicture(href).catch(() => null);
+  const now = wanted();
+  if (!now) return;
+  const tr = now.text.state().tr.setMeta(pluginKey, { over: key } satisfies Told);
+  if (picture && (view.isDestroyed || view.editable)) replaceLink(tr, now.place, picture);
   // What the person did since stays a step of its own.
-  view.dispatch(pluginKey.getState(view.state)!.isLast ? asOneStep(tr) : closeHistory(tr));
+  now.text.dispatch(now.isLast ? asOneStep(tr) : closeHistory(tr));
 }
+
+const viewed = (view: EditorView): PageText => ({
+  state: () => view.state,
+  dispatch: (tr) => view.dispatch(tr),
+});
 
 /** Puts the picture where the link is. The words before it and after it are lines of their own. */
 function replaceLink(tr: Transaction, place: Fetching, picture: FetchedPicture): void {
@@ -183,14 +193,14 @@ function drawn({ doc }: EditorState, fetching: readonly Fetching[]): DecorationS
 }
 
 /** Pictures from websites, which `server` fetches. */
-export const fetchingPictures = (server: AttachmentServer) =>
+export const fetchingPictures = (server: AttachmentServer, sync: PageSync) =>
   Extension.create({
     name: "fetchingPictures",
     addProseMirrorPlugins: () => [
       new Plugin<Fetches>({
         key: pluginKey,
         state: {
-          init: () => ({ server, fetching: [], isLast: false }),
+          init: () => ({ server, sync, fetching: [], isLast: false }),
           apply(tr, before) {
             const told = tr.getMeta(pluginKey) as Told | undefined;
             let { fetching } = before;

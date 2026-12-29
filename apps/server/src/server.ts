@@ -35,6 +35,7 @@ import { removeStaged } from "./backups/restore.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
+import { DailyNotes } from "./daily-notes/daily-notes.ts";
 import { Databases } from "./databases/databases.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
@@ -55,6 +56,7 @@ import { acceptableEndpoint, sendPush } from "./notifications/web-push.ts";
 import { Pages } from "./pages/pages.ts";
 import { Restoring } from "./pages/restoring.ts";
 import { Projects } from "./projects/projects.ts";
+import { QuickNotes } from "./quick-notes/quick-notes.ts";
 import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
 import { pagesHolding } from "./search/search-index.ts";
@@ -473,6 +475,8 @@ async function startLoom(
   });
   sourceNews.start();
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
+  const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
+  const quickNotes = new QuickNotes({ db: stores.db, pages, projects, trash, dailyNotes, now });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
     db: stores.db,
@@ -526,6 +530,8 @@ async function startLoom(
     pages,
     restoring,
     databases,
+    dailyNotes,
+    quickNotes,
     search,
     trash,
     undo,
@@ -614,6 +620,8 @@ async function startLoom(
       notifier.close();
       presence.close();
       ticker.close();
+      quickNotes.close();
+      dailyNotes.close();
       today.close();
       themes.close();
       await exports.close();
@@ -630,8 +638,8 @@ async function startLoom(
 /**
  * What no agent may open, so that it sees only its own Project's Pages
  * (docs/adr/0007-agents-see-one-project.md): the database, a damaged one that
- * is kept, the Attachments, the owner's credential, and the backups in every folder that
- * got copies.
+ * is kept, the Attachments, the owner's credential, the backups in every folder that
+ * got copies, and what goes with the messages of any chat but its own.
  */
 function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
   return [
@@ -643,6 +651,7 @@ function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
         serverFileName,
         `${attachmentsDir}/**`,
         `${backupsDir}/**`,
+        `${agentCopiesDir}/**`,
       ],
     },
     ...copies.map((folder) => ({

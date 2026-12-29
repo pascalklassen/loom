@@ -42,6 +42,20 @@
   }
 }
 
+/*
+ * A computer's type size for what is typed. Tailwind's `md` tells a phone by its width
+ * alone, and the desktop app's small windows (`data-small-window` on their page) are
+ * narrow without being one.
+ */
+@custom-variant computer {
+  @media (width >= 48rem) {
+    @slot;
+  }
+  :root[data-small-window] & {
+    @slot;
+  }
+}
+
 /* Layer 2: the raw tokens as utilities. */
 @theme inline {
   --font-sans: var(--interface-font);

@@ -40,6 +40,7 @@ import {
   withGives,
   type NamedDatabase,
 } from "@loom/databases";
+import { refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
 import {
@@ -98,7 +99,11 @@ const viewFrom = ({ id, position, name, setup }: ViewRow): View => ({
 
 /** How a Database is set up, with its Properties in the Trash; null for any other Page. */
 export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
-  if (!db.get("SELECT 1 FROM databases WHERE page_id = ?", databaseId)) return null;
+  const database = db.get<{ setup: string }>(
+    "SELECT setup FROM databases WHERE page_id = ?",
+    databaseId,
+  );
+  if (!database) return null;
   const properties = db
     .all<PropertyRow>(
       `SELECT ${propertyColumns} FROM properties
@@ -118,7 +123,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
       sorts: view.sorts.filter(({ property }) => there.has(property)),
       by: view.by !== null && there.has(view.by) ? view.by : null,
     }));
-  return { properties, views };
+  return { ...(JSON.parse(database.setup) as Pick<DatabaseSetup, "dueDate">), properties, views };
 }
 
 /** These Properties as those of a Database, for the Formulas that name them. */
@@ -152,6 +157,10 @@ export function propertyOf(
     }
   );
 }
+
+/** What a View is called; "" for one that is gone. */
+export const viewNamed = (db: Reader, viewId: string): string =>
+  db.get<{ name: string }>("SELECT name FROM views WHERE id = ?", viewId)?.name ?? "";
 
 /** What Pages hold for the Properties of the Database they are in now, but for those in the Trash. */
 const held = `property_values
@@ -268,6 +277,21 @@ export function rowsHolding(
     }));
 }
 
+/** The same of the Pages that hold something for it unseen: rows in the Trash, and those moved elsewhere. */
+export const rowsAway = (
+  db: Reader,
+  databaseId: string,
+  propertyId: string,
+): { page: string; value: StoredValue }[] =>
+  db
+    .all<{ page: string; value: string }>(
+      `SELECT page_id AS page, value FROM property_values JOIN pages ON pages.id = page_id
+       WHERE property_id = ? AND (parent_id IS NOT ? OR ${pageInTrash}) ORDER BY position`,
+      propertyId,
+      databaseId,
+    )
+    .map(({ page, value }) => ({ page, value: JSON.parse(value) as StoredValue }));
+
 /** The Pages a row links to by its Properties, each once. */
 export function pagesHeld(db: Reader, pageId: string): string[] {
   const lists = db.all<{ value: string }>(
@@ -372,6 +396,11 @@ function changeProperty(
   const { properties } = setup;
   const before = properties.find(({ id }) => id === change.id) ?? null;
   const entry = { kind: "property", id: change.id } as const;
+  const goes =
+    (change.field === "deleted" && change.to) ||
+    (change.field === "there" && !change.to) ||
+    (change.field === "type" && change.to.type !== "date");
+  if (goes) refuseNotesDay(tx, change.id);
   const refuseSecondStatus = (type: Property["type"]) => {
     if (typeTrouble(type, properties) !== null) throw new PageError("conflict", oneStatus);
   };
@@ -652,11 +681,12 @@ function changeOption(
 
 /** Makes a Page a Database that is set up like this. */
 export function putSetup(tx: WriteTransaction, pageId: string, setup: DatabaseSetup): void {
-  tx.run("INSERT INTO databases (page_id, setup) VALUES (?, '{}')", pageId);
-  for (const property of setup.properties) {
+  const { properties, views, ...rest } = setup;
+  tx.run("INSERT INTO databases (page_id, setup) VALUES (?, ?)", pageId, JSON.stringify(rest));
+  for (const property of properties) {
     putProperty(tx, pageId, { ...property, ...lineToKeep(tx, pageId, setup, property) });
   }
-  for (const view of setup.views) putView(tx, pageId, view);
+  for (const view of views) putView(tx, pageId, view);
 }
 
 /** Keeps a View as it is now, a new one too. */

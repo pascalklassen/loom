@@ -326,6 +326,14 @@ export class Sight {
     return this.#isOwn(page) || this.changeable().some(({ id }) => id === page.id);
   }
 
+  /**
+   * What is said behind a number of Pages in one the Session sees: nothing where it sees
+   * all that is in there. Elsewhere it is the same whether or not there are more.
+   */
+  asFarAsSeen(within: Page): "" | " that this chat sees" {
+    return this.mayChange(within) ? "" : " that this chat sees";
+  }
+
   /** The same as `page`, for one the Session wants to change, or to put something into. */
   pageToChange(address: string): Page {
     const page = this.page(address);

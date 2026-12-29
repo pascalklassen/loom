@@ -11,6 +11,7 @@ import {
   pageCollab,
   viewAsHtml,
   viewIn,
+  type PageSync,
 } from "@loom/pages";
 import {
   Extension,
@@ -171,11 +172,13 @@ export function editorExtensions(
     around,
     databases,
     attachments,
+    sync,
   }: {
     pageId: string;
     around: PagesAround;
     databases: DatabasesAround;
     attachments: AttachmentServer;
+    sync: PageSync;
   },
 ): Extensions {
   return [
@@ -188,7 +191,7 @@ export function editorExtensions(
     PhonePanel,
     Clipboard.configure({ around }),
     addingFiles(attachments, pageId),
-    fetchingPictures(attachments),
+    fetchingPictures(attachments, sync),
     CodeEditing,
     TableEditing,
     StillUnderPointer,

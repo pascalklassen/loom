@@ -10,6 +10,7 @@ import { sampleId } from "../attachments/attachment-samples.ts";
 import { allProjectsChats } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { earlier, seedDailyNotes, today } from "../daily-notes/daily-notes-samples.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { useRecent } from "../shell/recent-things.ts";
@@ -78,6 +79,42 @@ export const WithEverything = meta.story({
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     // Home is no thing to keep.
     await expect(canvas.queryByRole("button", { name: "Favourite" })).toBeNull();
+  },
+});
+
+/** The day's note stands over what the person had open, once a Project keeps them. */
+export const WithTodaysNote = meta.story({
+  ...appAt("/"),
+  beforeEach: seeded((queryClient) => seedDailyNotes(queryClient, [today, ...earlier])),
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    await expect(sections(main)).toEqual(["Waiting for you", "Today", "Recent", "Latest chats"]);
+    await expect(main.getByText("Tuesday, 15 December 2026")).toBeVisible();
+    const link = main.getByRole("link", { name: "Today's note" });
+    await expect(link).toHaveAttribute("href", `/pages/${today.page.id}`);
+  },
+});
+
+export const OpeningTodaysNote = meta.story({
+  ...WithTodaysNote.input,
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.click(main.getByRole("link", { name: "Today's note" }));
+    await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+      "Tuesday, 15 December 2026",
+    );
+  },
+});
+
+/** The same on a phone, before there is one: a press makes it. */
+export const WithTodaysNoteOnAPhone = meta.story({
+  ...appAt("/"),
+  globals: { viewport: { value: "phone" } },
+  beforeEach: seeded((queryClient) => seedDailyNotes(queryClient)),
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    const link = main.getByRole("link", { name: "Today's note" });
+    await expect(link).toHaveAttribute("href", "/today");
   },
 });
 

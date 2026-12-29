@@ -1,6 +1,8 @@
 // What the page's host offers beyond a browser tab. The desktop preload sets
 // `window.loomHost`; in a browser it is missing and every capability is absent.
 
+import type { QuickNoteShortcut } from "@loom/contract";
+
 export type Capability = "folderPicker" | "systemPresence" | "filePaths" | "titleBar";
 
 interface SystemPresence {
@@ -26,6 +28,10 @@ interface LoomHost {
   setTitleBar?(look: TitleBarLook): Promise<void>;
   startsAtSignIn?(): Promise<boolean | null>;
   setStartsAtSignIn?(on: boolean): Promise<boolean>;
+  quickNoteShortcut?(): Promise<QuickNoteShortcut>;
+  setQuickNoteShortcut?(chord: string): Promise<QuickNoteShortcut>;
+  quickNotePainted?(background: string): Promise<void>;
+  closeQuickNote?(): Promise<void>;
   systemPresence?(): Promise<SystemPresence>;
   onSystemPresenceChange?(listener: (presence: SystemPresence) => void): () => void;
 }
@@ -74,6 +80,25 @@ export const host = {
           set: (on: boolean) => loomHost.setStartsAtSignIn!(on),
         }
       : undefined,
+  /**
+   * The shortcut that opens the Quick note box from any program (the desktop app), which
+   * the system hands out. Undefined in a browser.
+   */
+  quickNoteShortcut:
+    loomHost?.quickNoteShortcut && loomHost.setQuickNoteShortcut
+      ? {
+          read: () => loomHost.quickNoteShortcut!(),
+          /** Answers whether the new one works. */
+          set: (chord: string) => loomHost.setQuickNoteShortcut!(chord),
+        }
+      : undefined,
+  /** The small window that shortcut opens, for its own page (quick-note/quick-note-window.tsx). */
+  quickNoteWindow: {
+    /** It can show now. Again whenever its background, `#rrggbb`, is another. */
+    painted: (background: string) => void loomHost?.quickNotePainted?.(background),
+    /** The program from before has the focus again. */
+    close: () => void loomHost?.closeQuickNote?.(),
+  },
   /**
    * Where a file dropped from the computer lies on it (the desktop window);
    * null in a browser. Only what can be no Attachment is named by it.

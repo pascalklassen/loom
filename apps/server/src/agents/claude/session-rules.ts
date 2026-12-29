@@ -5,6 +5,7 @@
 // live in memory only: nothing is written to disk, and a restart of Loom
 // forgets them.
 
+import { basename, dirname, join } from "node:path";
 import type {
   Options,
   PermissionMode,
@@ -14,6 +15,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { ToolSet } from "@loom/contract";
 import type { OffLimits } from "../agent.ts";
+import { pathKey } from "../../paths.ts";
 import { deniedIn, settingsOf } from "./tool-sets.ts";
 
 export class SessionRules {
@@ -149,6 +151,32 @@ function denyRules(offLimits: readonly OffLimits[]): string[] {
       return ["Read", "Edit"].map((toolName) => ruleText({ toolName, ruleContent }));
     }),
   );
+}
+
+/**
+ * The same, but for the folder `open`, which `offLimits` closes with all beside it
+ * (`<folder of folders>/**`). A deny rule beats every rule that allows, so what lies
+ * beside it is named instead, what isn't there yet too: the folders whose name differs
+ * in the first letter, in the second, and so on. Tried on CLI 2.1.358, which doesn't
+ * know `[!a]`. Their names are Sessions' ids: digits, small letters and dashes.
+ */
+export function leavingOpen(
+  offLimits: readonly OffLimits[],
+  open: string | undefined,
+): readonly OffLimits[] {
+  if (open === undefined) return offLimits;
+  const beside = [...basename(open)].map((letter, at, name) => {
+    const others = [..."0123456789abcdefghijklmnopqrstuvwxyz"].filter((each) => each !== letter);
+    return `${name.slice(0, at).join("")}[${others.join("")}]*`;
+  });
+  return offLimits.map(({ folder, files }) => ({
+    folder,
+    files: files.flatMap((file) => {
+      const all = basename(dirname(open));
+      const holdsIt = file === `${all}/**` && pathKey(join(folder, all)) === pathKey(dirname(open));
+      return holdsIt ? beside.map((name) => `${all}/${name}/**`) : [file];
+    }),
+  }));
 }
 
 /** `//` starts an absolute path. */

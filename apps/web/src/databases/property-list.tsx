@@ -9,7 +9,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { TypeSign } from "./property-types.tsx";
-import { DropLine, inFrontOf, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
+import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
 export function PropertyList({
@@ -38,8 +38,7 @@ export function PropertyList({
   const hidden = properties.filter((each) => !shown.includes(each));
   const ids = shown.map(({ id }) => id);
   const focusAfter = useFocusAfter(ids);
-  const place = (id: string, before: string | null) =>
-    change({ shown: inFrontOf(view.shown, id, before) });
+  const place = (id: string, before: string | null) => change({ column: { id, before } });
   const order = useDragOrder({ ids, place });
   const step = (id: string, by: 1 | -1) => {
     const before = stepped(ids, id, by);
@@ -110,9 +109,7 @@ export function PropertyList({
           checked={isShown}
           onCheckedChange={(on) => {
             focusAfter(() => lists.current?.querySelector<HTMLElement>(`[data-shows="${id}"]`));
-            change({
-              shown: on ? [...view.shown, id] : view.shown.filter((each) => each !== id),
-            });
+            change({ column: { id, shown: on } });
           }}
         />
       </li>

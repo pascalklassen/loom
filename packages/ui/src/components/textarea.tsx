@@ -7,7 +7,7 @@ const textareaVariants = cva(
   {
     variants: {
       variant: {
-        default: "rounded-lg px-2.5 py-2 md:text-row",
+        default: "rounded-lg px-2.5 py-2 computer:text-row",
         // A Page's title (apps/web/src/pages/page-title.tsx): the title itself, typed
         // where it stands. The caret says where the person is, so it takes no ring.
         title:
@@ -15,12 +15,16 @@ const textareaVariants = cva(
         // A picture's caption in a Page (apps/web/src/pages/picture-view.tsx), as
         // it stands there when it isn't typed.
         caption:
-          "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground focus-visible:ring-0 md:text-row touch:min-h-11",
+          "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground focus-visible:ring-0 computer:text-row touch:min-h-11",
         // What a landed Workspace changed, on its line in a Page
         // (apps/web/src/pages/workspace-result.tsx). Under the pointer
         // a fill says that it can be typed in, and the ring where the person is.
         result:
-          "min-h-0 resize-none rounded-lg border-0 px-2 py-1 hover:bg-accent focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring md:text-row touch:min-h-11 touch:py-2.5",
+          "min-h-0 resize-none rounded-lg border-0 px-2 py-1 hover:bg-accent focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring computer:text-row touch:min-h-11 touch:py-2.5",
+        // The words of a quick note (apps/web/src/quick-note/quick-note-box.tsx), in a
+        // MessageBox, which is its outline and takes the ring.
+        message:
+          "max-h-60 min-h-24 resize-none rounded-none border-0 px-4 pt-3 pb-1.5 focus-visible:ring-0 computer:text-chat",
       },
     },
     defaultVariants: { variant: "default" },

@@ -18,6 +18,17 @@ export function stepsBetween(before: Node, after: Node): Step[] {
 }
 
 /**
+ * The step that adds blocks at the end, but before an empty last line: whoever is in that
+ * may be typing in it, and would type in one of these if it took the line's place.
+ */
+export function stepAtEnd(doc: Node, added: readonly Node[]): Step {
+  const last = doc.lastChild!;
+  const isEmpty = last.isTextblock && last.content.size === 0;
+  const at = doc.content.size - (isEmpty ? last.nodeSize : 0);
+  return new ReplaceStep(at, at, new Slice(Fragment.from(added), 0, 0));
+}
+
+/**
  * What differs, by whole words and blocks, in the order it stands there: for whoever
  * follows a place through the changes, as the smallest steps may cut across two blocks.
  * Every place is one in `before`.

@@ -13,6 +13,8 @@ export interface Checkout {
 
 /** Where Loom opens. */
 export const homeLink = { to: "/" } as const;
+/** Today's note: it makes that, or asks first where to. */
+export const todayLink = { to: "/today" } as const;
 export const inboxLink = { to: "/inbox" } as const;
 /** What was deleted, until it is restored or deleted for good. */
 export const trashLink = { to: "/trash" } as const;

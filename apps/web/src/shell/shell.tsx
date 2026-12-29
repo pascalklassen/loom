@@ -1,13 +1,15 @@
 // Loom's frame: the sidebar, and one page at a time beside it under the top
 // bar (docs/adr/0004-one-page-at-a-time.md). The route renders the page. What
 // opens over any page lives here too: the palette, the dialogs that make
-// something new, move a Page, export or take a Project out of Loom, and the toasts.
+// something new, move a Page, export or take a Project out of Loom, the quick note,
+// and the toasts.
 
 import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
 import { Toaster } from "@loom/ui/components/sonner";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
+import { WaitingMessages } from "../chats/waiting-messages.tsx";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
 import { ExportDialog } from "../export/export-dialog.tsx";
 import { useExport } from "../export/export-store.ts";
@@ -18,6 +20,8 @@ import { RemoveProjectDialog } from "../projects/remove-project-dialog.tsx";
 import { useRemoveProject } from "../projects/remove-project-store.ts";
 import { CommandPalette } from "../palette/command-palette.tsx";
 import { usePaletteStore } from "../palette/palette-store.ts";
+import { QuickNoteDialog } from "../quick-note/quick-note-dialog.tsx";
+import { useQuickNote } from "../quick-note/quick-note-store.ts";
 import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
 import { FootContext } from "./foot.tsx";
 import { NewDialogs } from "./new-dialogs.tsx";
@@ -82,8 +86,10 @@ export function Shell({ children }: { children: ReactNode }) {
       <MovePageDialog />
       <RemoveProjectDialog />
       <ExportDialog />
+      <QuickNoteDialog />
       <Toaster />
       <NewWorkspaceReady />
+      <WaitingMessages />
     </div>
   );
 }
@@ -101,7 +107,8 @@ function useDrawerMakesWay(): void {
   const moving = useMovePage((state) => state.open);
   const removing = useRemoveProject((state) => state.open);
   const exporting = useExport((state) => state.open);
-  const covered = searching || making || moving || removing || exporting;
+  const noting = useQuickNote((state) => state.open);
+  const covered = searching || making || moving || removing || exporting || noting;
   useEffect(
     () => router.subscribe("onBeforeNavigate", () => useSidebar.getState().setDrawer(false)),
     [router],

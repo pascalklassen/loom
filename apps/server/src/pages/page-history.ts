@@ -4,8 +4,9 @@
 // The newest Version is the Page as it is now, so it holds no content. As
 // someone else's change comes in, what the Page said before it is put into that
 // Version, and the next one starts. A save therefore costs one small row, and
-// nothing anyone wrote goes by without a Version. What changes a Page without a
-// Version of its own (a row moved to another Database) puts it in before (`keepNewest`).
+// nothing anyone wrote goes by without a Version. What changes a Page without a Version
+// of its own (a row moved to another Database, or a Property that comes or goes) puts it
+// in before (`keepNewest`); it is still the Page as it is now until the next.
 
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Schema } from "@tiptap/pm/model";
@@ -392,42 +393,17 @@ export class PageHistory {
     return Map.groupBy(read, ({ row }) => row);
   }
 
-  /** The same of one row for all its Properties, by those. */
-  valueChangesOf(rowId: string): Map<string, ValueChanged[]> {
-    const changes = this.#db.all<Pick<ChangeRow, "id" | "edit"> & { turn: string | null }>(
-      `SELECT id, turn, edit FROM page_changes
-       WHERE page_id = ? AND edit ->> 'type' = 'value' ORDER BY id`,
-      rowId,
-    );
-    const read = changes.map(({ id, turn, edit }) => ({
-      ...(JSON.parse(edit) as Extract<PageEdit, { type: "value" }>),
-      id,
-      turn,
-    }));
-    return Map.groupBy(read, ({ property }) => property);
-  }
-
-  /**
-   * The change that gave a Property the type that is taken back: the first of ours after
-   * the last that anyone else gave it, from the change `from` on.
-   */
-  typeGiven(
-    databaseId: string,
-    propertyId: string,
-    from: number,
-    isOurs: (change: { id: number; turn: string | null }) => boolean,
-  ): number {
-    const changes = this.#db.all<{ id: number; turn: string | null }>(
-      `SELECT id, turn FROM page_changes
-       WHERE page_id = ? AND id >= ? AND edit ->> 'type' = 'setup'
-         AND edit ->> 'id' = ? AND edit ->> 'field' = 'type' ORDER BY id`,
-      databaseId,
-      from,
-      propertyId,
-    );
-    // The last one is the Undo itself.
-    const before = changes.slice(0, -1);
-    return before[before.findLastIndex((each) => !isOurs(each)) + 1]?.id ?? from;
+  /** The Pages whose value for a Property followed from its setup at the change `from` or later. */
+  settledSince(propertyId: string, from: number): string[] {
+    return this.#db
+      .all<{ page_id: string }>(
+        `SELECT DISTINCT page_id FROM page_changes
+         WHERE id >= ? AND edit ->> 'type' = 'value' AND edit ->> 'property' = ?
+           AND edit ->> 'settled' IS NOT NULL`,
+        from,
+        propertyId,
+      )
+      .map(({ page_id: row }) => row);
   }
 
   /**

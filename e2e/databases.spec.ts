@@ -9,6 +9,7 @@ import {
   sidebar,
   startChat,
   test,
+  topBar,
   treeRow,
 } from "./fixtures.ts";
 
@@ -447,7 +448,9 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
 
   // Going back to Claude's Version empties what doesn't fit, as by hand: it asks.
   const claudes = async (of: string) => {
-    await window.getByRole("button", { name: `More for ${of}`, exact: true }).click();
+    await topBar(window)
+      .getByRole("button", { name: `More for ${of}`, exact: true })
+      .click();
     await window.getByRole("menuitem", { name: "History" }).click();
     await window
       .getByRole("complementary", { name: "History" })

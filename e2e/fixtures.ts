@@ -233,7 +233,7 @@ export function treeRow(nav: Locator, name: string): Locator {
 export async function pickInRow(page: Page, name: string, item: string): Promise<void> {
   const nav = await sidebar(page);
   await treeRow(nav, name).hover();
-  await nav.getByRole("button", { name: `${name} actions`, exact: true }).click();
+  await nav.getByRole("button", { name: `More for ${name}`, exact: true }).click();
   await page.getByRole("menuitem", { name: item }).click();
 }
 

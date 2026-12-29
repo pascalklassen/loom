@@ -1,7 +1,7 @@
 import type { ExportOf, ExportStarted, ExportStatus } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { beds, seedTrash } from "../../.storybook/trash-data.ts";
 import { host } from "../host.ts";
@@ -105,7 +105,7 @@ interface Play {
 }
 
 async function openMenu({ canvas, userEvent }: Play) {
-  await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
+  await userEvent.click(await cornerMore(canvas));
   return within(await body().findByRole("menu"));
 }
 /** Opens it from the "…" of the page that shows. */
@@ -134,7 +134,7 @@ export const ItsPlaceInTheMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     const nav = within(await canvas.findByRole("list", { name: "Projects" }));
     nav.getByRole("link", { name: "Beds" }).focus();
-    await userEvent.click(nav.getByRole("button", { name: "Beds actions" }));
+    await userEvent.click(nav.getByRole("button", { name: "More for Beds" }));
     await expect(await body().findByRole("menuitem", { name: "Export…" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     const menu = await openMenu({ canvas, userEvent });
@@ -178,9 +178,8 @@ export const AProject = meta.story({
     await waitFor(() => expect(picked).toHaveBeenCalledOnce());
     await expect(asked).not.toHaveBeenCalled();
     await play.userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-    await waitFor(() =>
-      expect(play.canvas.getByRole("button", { name: "More for Garden" })).toHaveFocus(),
-    );
+    const more = await cornerMore(play.canvas);
+    await waitFor(() => expect(more).toHaveFocus());
     await open(play);
   },
 });

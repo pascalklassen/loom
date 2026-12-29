@@ -182,7 +182,7 @@ test("a deleted Page waits in the Trash, comes back as it was, and goes for good
 
     await pickInRow(window, "Beds", "Delete");
     await nav.getByRole("link", { name: "Trash" }).click();
-    await window.getByRole("button", { name: "More for Beds" }).click();
+    await window.getByRole("main").getByRole("button", { name: "More for Beds" }).click();
     await window.getByRole("menuitem", { name: "Delete for good" }).click();
     await window
       .getByRole("dialog", { name: "Delete “Beds” for good?" })

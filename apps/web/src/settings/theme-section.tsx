@@ -56,7 +56,7 @@ export function ThemeSection() {
         ))}
       </div>
       {(gone !== null || listed.length > 0) && (
-        <ul aria-label="Your themes" className="flex flex-col divide-y rounded-xl shadow-card">
+        <ul aria-label="Your Themes" className="flex flex-col divide-y rounded-xl shadow-card">
           {gone && (
             <li className="px-4 py-3">
               <Trouble>
@@ -89,7 +89,7 @@ function NewThemeButton() {
       disabled={create.isPending}
       onClick={() => create.mutate(newThemeFrom(themeOf(picked, file)))}
     >
-      New theme
+      New Theme
     </Button>
   );
 }

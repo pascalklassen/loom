@@ -243,7 +243,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name (heavier for the current Project), and at its
   end a `StatusMark` or a count.
-  "…" and "+" show under the pointer and while the row has the focus. The row
+  "…" and "+" show under the pointer and while the row has the focus. To a screen reader
+  every "…" is "More for" and what it is about: "More for Beds". The row
   of the place that shows is a `chosen-row`; a place without a row marks the
   nearest one above it.
 - The top bar holds the sidebar's button, Back, Forward and the way to the

@@ -1,7 +1,7 @@
 import type { Project, ProjectAddInput } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { garden, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { sampleBackups, sampleKeptBackups } from "../../.storybook/story-data.ts";
@@ -371,7 +371,7 @@ export const HomeWithoutRepositories = meta.story({
 
 /** Opens "Add a repository…" from the Project's "…" over its page. */
 const askForRepository = async (canvas: Canvas, click: (element: Element) => Promise<void>) => {
-  await click(await canvas.findByRole("button", { name: "More for Garden" }));
+  await click(await cornerMore(canvas));
   await click(await body().findByRole("menuitem", { name: "Add a repository…" }));
   return within(await body().findByRole("dialog", { name: "Add a repository to Garden" }));
 };
@@ -411,7 +411,7 @@ export const ARepositoryAdded = meta.story({
     await expect(main.getByRole("button", { name: "New Workspace" })).toBeVisible();
     const inGarden = within((await tree(canvas)).getByRole("list", { name: "In Garden" }));
     await expect(inGarden.getByRole("link", { name: "Code" })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "More for Garden" }));
+    await userEvent.click(await cornerMore(canvas));
     const items = await body().findAllByRole("menuitem");
     await expect(items.map((item) => item.textContent)).toEqual([
       "Project settings",

@@ -1,6 +1,7 @@
 // The whole app at an address, for stories: the route tree in the framework's
 // story router, started from a seeded cache.
 
+import { within } from "storybook/test";
 import type { QueryClient } from "@tanstack/react-query";
 import { joinPaths, type AnyRoute } from "@tanstack/react-router";
 import { routeTree } from "../src/routeTree.gen.ts";
@@ -89,4 +90,10 @@ export function seeded(seed: (queryClient: QueryClient) => unknown) {
     // An arrow that only sets a query returns what it set.
     return typeof undo === "function" ? (undo as () => void) : undefined;
   };
+}
+
+/** The "…" of the page that shows, in the top bar's corner. Each row of the sidebar has one too. */
+export async function cornerMore(canvas: ReturnType<typeof within>): Promise<HTMLElement> {
+  const [topBar] = await canvas.findAllByRole("banner");
+  return within(topBar!).findByRole("button", { name: /^More for/ });
 }

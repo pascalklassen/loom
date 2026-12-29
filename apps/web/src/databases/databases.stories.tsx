@@ -538,7 +538,7 @@ export const ADatabaseDeleted = meta.story({
   play: async ({ canvas, userEvent }) => {
     const tree = within(await canvas.findByRole("list", { name: "Projects" }));
     tree.getByRole("link", { name: "Jobs in the garden" }).focus();
-    await userEvent.click(tree.getByRole("button", { name: "Jobs in the garden actions" }));
+    await userEvent.click(tree.getByRole("button", { name: "More for Jobs in the garden" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     const said = await body().findByText("It's in the Trash, with its 10 rows.");
     await waitFor(() => expect(said).toBeVisible());

@@ -212,10 +212,10 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.startAnyway",
-    title: "Start without the setup",
-    keywords: ["setup", "skip", "start anyway"],
+    title: "Start anyway",
+    keywords: ["setup", "skip", "without"],
     action: "startAnyway",
-    doing: "Starting without the setup",
+    doing: "Starting anyway",
     run: (router, workspace) =>
       call(
         router,

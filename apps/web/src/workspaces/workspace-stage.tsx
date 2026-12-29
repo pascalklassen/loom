@@ -93,7 +93,7 @@ function SetupFailed({ workspace, setupOutput }: { workspace: Workspace; setupOu
           onClick={() => retry.mutate(input)}
         >
           <RotateCcw />
-          Try again
+          Run the setup again
         </Button>
         <Button
           size="sm"

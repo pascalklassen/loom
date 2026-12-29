@@ -52,7 +52,7 @@ export const FromTheMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     const nav = within(await canvas.findByRole("navigation", { name: "Sidebar" }));
     nav.getByRole("link", { name: "loom-reimagined" }).focus();
-    await userEvent.click(nav.getByRole("button", { name: "loom-reimagined actions" }));
+    await userEvent.click(nav.getByRole("button", { name: "More for loom-reimagined" }));
     await userEvent.click(
       await within(document.body).findByRole("menuitem", { name: "Project settings" }),
     );

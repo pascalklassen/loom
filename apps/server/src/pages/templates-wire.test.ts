@@ -1,0 +1,457 @@
+// Templates over the wire: Pages that others are copied from. What each has to be left out
+// of is a promise, so every list and count there is gets asked. What Claude does with them
+// is in src/tools/templates-wire.test.ts.
+
+import {
+  everyTemplateOf,
+  outsideTemplates,
+  pagesUnder,
+  rowsIn,
+  templatesOf,
+  viewSettings,
+  type Page,
+  type PropertyType,
+  type StoredValue,
+} from "@loom/contract";
+import { pagesLinkedIn, readPage, stepsBetween, viewsIn, type PageDoc } from "@loom/pages";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { DatabaseWindow } from "../testing/database-window.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { line, lineOf, linkTo, styled, type Block } from "../testing/written-page.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+let server: SpawnedServer;
+let loom: WsClient;
+let projectId: string;
+beforeAll(async () => {
+  server = await spawnServer();
+  loom = await connectClient(server);
+  projectId = (await loom.client.project.add({ name: "House" })).id;
+});
+afterAll(async () => {
+  loom?.close();
+  await server?.stop();
+});
+
+async function now<T>(stream: AsyncIterable<{ type: string; data: unknown }>): Promise<T> {
+  for await (const event of stream) if (event.type === "snapshot") return event.data as T;
+  throw new Error("The stream ended");
+}
+const pages = async () => now<Page[]>(await loom.client.page.list());
+const pageOf = async (id: string) => (await pages()).find((page) => page.id === id);
+const inside = async ({ id }: Page) => pagesUnder(await pages(), id);
+
+const directly = () => ({ projectId, workspaceId: null, parentId: null });
+const within = ({ id }: Page) => ({ projectId, workspaceId: null, parentId: id });
+const create = (input: Parameters<typeof loom.client.page.create>[0]) =>
+  loom.client.page.create(input);
+const newDatabase = (title: string) => create({ ...directly(), title, database: true });
+const newTemplate = (database: Page, title: string) =>
+  create({ ...within(database), title, template: true });
+const add = async (database: Page, name: string, type: PropertyType) =>
+  (await loom.client.database.addProperty({ databaseId: database.id, name, type })).property;
+const option = async (database: Page, propertyId: string, name: string) =>
+  (await loom.client.database.addOption({ databaseId: database.id, propertyId, name })).option.id;
+const fill = (row: Page, values: Record<string, StoredValue | null>) =>
+  loom.client.database.setValues({ rows: [{ page: row.id, values }] });
+const opened = async ({ id }: Page) =>
+  now<{ doc: PageDoc; version: number }>(await loom.client.page.subscribe({ pageId: id }));
+const docOf = async (page: Page) => readPage((await opened(page)).doc);
+const saysOf = async (page: Page) => (await docOf(page)).textContent;
+const holds = async (row: Page) => (await DatabaseWindow.open(loom, row.parentId!)).holds(row);
+/** Has a Page say this, whatever it said. */
+async function write(page: Page, ...blocks: (string | Block)[]) {
+  const { doc, version } = await opened(page);
+  const content = blocks.map((each) => (typeof each === "string" ? line(each) : each));
+  const steps = stepsBetween(readPage(doc), readPage({ type: "doc", content }));
+  const { accepted } = await loom.client.page.write({
+    pageId: page.id,
+    client: "test",
+    version,
+    steps: steps.map((step) => step.toJSON() as { stepType: string }),
+  });
+  expect(accepted).toBe(true);
+}
+
+/** A Database of errands with a Template that says something, and a row beside it. */
+async function errands() {
+  const tasks = await newDatabase("Errands");
+  const status = await add(tasks, "Status", "status");
+  const size = await add(tasks, "Size", "choice");
+  const due = await add(tasks, "Due", "date");
+  const small = await option(tasks, size.id, "Small");
+  const bug = await newTemplate(tasks, "Bug");
+  await write(bug, "What happens?");
+  await fill(bug, { [size.id]: small });
+  return { tasks, status, size, due, small, bug };
+}
+
+test("a Template is directly in a Database or a Project, and nowhere else", async () => {
+  const tasks = await newDatabase("Tasks");
+  const note = await create({ ...directly(), title: "Note" });
+  const bug = await newTemplate(tasks, "Bug");
+  const minutes = await create({ ...directly(), title: "Minutes", template: true });
+  expect(bug.template).toBe(bug.id);
+  const all = await pages();
+  expect(templatesOf(all, { databaseId: tasks.id }).map(({ id }) => id)).toEqual([bug.id]);
+  expect(templatesOf(all, { projectId }).map(({ id }) => id)).toEqual([minutes.id]);
+
+  const only = "A Template is for a Project or a Database";
+  await expect(create({ ...within(note), template: true })).rejects.toThrow(only);
+  const move = (page: Page, to: Page) =>
+    loom.client.page.move({ pageId: page.id, to: { in: within(to) } });
+  await expect(move(bug, note)).rejects.toThrow(only);
+  // Its Pages can go anywhere, and are in a Template for as long as they are in one.
+  const steps = await create({ ...within(bug), title: "Steps" });
+  const first = await create({ ...within(steps), title: "First" });
+  expect([steps.template, first.template]).toEqual([bug.id, bug.id]);
+  expect(await move(steps, note)).not.toHaveProperty("template");
+  expect(await pageOf(first.id)).not.toHaveProperty("template");
+  await move(note, bug);
+  expect((await inside(bug)).map(({ template }) => template)).toEqual([bug.id, bug.id, bug.id]);
+  // From one Database to another it goes along whole.
+  const others = await newDatabase("Other tasks");
+  await move(bug, others);
+  expect(templatesOf(await pages(), { databaseId: others.id })).toHaveLength(1);
+});
+
+test("a row from a Template has an empty title, and what the Template says and holds", async () => {
+  const { tasks, status, small, bug } = await errands();
+  await loom.client.page.setIcon({ pageId: bug.id, icon: "🐞" });
+  const row = await create({ ...within(tasks), from: bug.id });
+  expect(row).toMatchObject({ title: "", icon: "🐞", parentId: tasks.id });
+  expect(row).not.toHaveProperty("template");
+  expect(await saysOf(row)).toBe("What happens?");
+  const todo = status.options!.find(({ part }) => part === "todo")!.id;
+  expect(await holds(row)).toMatchObject({ Status: todo, Size: small });
+  // It is a Page of its own from then on.
+  await write(bug, "What now?");
+  expect(await saysOf(row)).toBe("What happens?");
+});
+
+test("everything in a Template is copied along, and the copies name each other", async () => {
+  const project = await create({ ...directly(), title: "New trip", template: true });
+  const packing = await create({ ...within(project), title: "Packing", database: true });
+  const bag = await add(packing, "Bag", "choice");
+  const blue = await option(packing, bag.id, "Blue");
+  const goesWith = await add(packing, "Goes with", "pages");
+  await loom.client.database.changeProperty({
+    databaseId: packing.id,
+    propertyId: goesWith.id,
+    linksTo: packing.id,
+  });
+  const socks = await create({ ...within(packing), title: "Socks", values: { [bag.id]: blue } });
+  await create({
+    ...within(packing),
+    title: "Shoes",
+    values: { [goesWith.id]: [socks.id] },
+  });
+  const spare = await newTemplate(packing, "Spare part");
+  await loom.client.database.setEveryTemplate({ databaseId: packing.id, template: spare.id });
+  const elsewhere = await create({ ...directly(), title: "Passport" });
+  const [first] = (await DatabaseWindow.open(loom, packing.id)).setup!.views;
+  await loom.client.database.changeView({
+    databaseId: packing.id,
+    viewId: first!.id,
+    filters: [{ property: bag.id, test: "is", value: blue }],
+    sorts: [{ property: bag.id, down: true }],
+    widths: { title: 200, [bag.id]: 100 },
+  });
+  const inText = {
+    ...viewSettings.parse({ shown: [bag.id] }),
+    database: packing.id,
+    layout: "board" as const,
+    by: bag.id,
+    folded: [blue, "none"],
+    filters: [{ property: bag.id, test: "is", value: blue }],
+    widths: { title: 200, [bag.id]: 100 },
+  };
+  await write(
+    project,
+    lineOf(styled("See "), linkTo(packing.id), styled(" and "), linkTo(elsewhere.id)),
+    { type: "view", attrs: inText },
+  );
+
+  const trip = await create({ ...directly(), from: project.id });
+  const copies = await inside(trip);
+  const copyOf = (title: string) => copies.find((page) => page.title === title)!;
+  const list = copyOf("Packing");
+  expect(copies.map(({ title }) => title).toSorted()).toEqual([
+    "Packing",
+    "Shoes",
+    "Socks",
+    "Spare part",
+  ]);
+  expect(rowsIn(copies, list).map(({ title }) => title)).toEqual(["Shoes", "Socks"]);
+  const originals = (await inside(project)).map(({ id }) => id);
+  expect(copies.some(({ id }) => originals.includes(id))).toBe(false);
+
+  const copied = await DatabaseWindow.open(loom, list.id);
+  const setup = copied.setup!;
+  const [bagThen, goesThen] = setup.properties;
+  const blueThen = bagThen!.options![0]!.id;
+  expect(bagThen!.id).not.toBe(bag.id);
+  expect(blueThen).not.toBe(blue);
+  expect(goesThen).toMatchObject({ name: "Goes with", linksTo: list.id });
+  expect(copied.holds(copyOf("Socks"))).toEqual({ Bag: blueThen });
+  expect(copied.holds(copyOf("Shoes"))).toEqual({ "Goes with": [copyOf("Socks").id] });
+  expect(setup.views).toMatchObject([
+    {
+      name: "Table",
+      filters: [{ property: bagThen!.id, test: "is", value: blueThen }],
+      sorts: [{ property: bagThen!.id, down: true }],
+      widths: { title: 200, [bagThen!.id]: 100 },
+    },
+  ]);
+  expect(everyTemplateOf(copies, list.id, setup)!.title).toBe("Spare part");
+
+  // A link and a View in the text show the copy; what is elsewhere stays.
+  const text = await docOf(trip);
+  expect(pagesLinkedIn(text).toSorted()).toEqual([elsewhere.id, list.id].toSorted());
+  expect(viewsIn(text)).toEqual([
+    {
+      ...inText,
+      database: list.id,
+      by: bagThen!.id,
+      folded: [blueThen, "none"],
+      shown: [bagThen!.id],
+      filters: [{ property: bagThen!.id, test: "is", value: blueThen }],
+      widths: { title: 200, [bagThen!.id]: 100 },
+    },
+  ]);
+  // All of it is a Page like others now, but the Template of the Database in it.
+  expect(
+    outsideTemplates([trip, ...copies])
+      .map(({ title }) => title)
+      .toSorted(),
+  ).toEqual(["", "Packing", "Shoes", "Socks"]);
+});
+
+test("a row saved as a Template leaves its Status and its days, and a Database in it its rows", async () => {
+  const { tasks, status, size, due, small } = await errands();
+  const done = status.options!.find(({ part }) => part === "done")!.id;
+  const row = await create({
+    ...within(tasks),
+    title: "Paint the fence",
+    values: { [status.id]: done, [size.id]: small, [due.id]: "2027-01-05" },
+  });
+  await write(row, "Buy paint.");
+  const colours = await create({ ...within(row), title: "Colours", database: true });
+  await add(colours, "Code", "text");
+  await create({ ...within(colours), title: "Red" });
+  await newTemplate(colours, "Colour");
+  await create({ ...within(row), title: "Tools" });
+
+  const template = await loom.client.page.saveAsTemplate({ pageId: row.id });
+  expect(template).toMatchObject({ title: "Paint the fence", parentId: tasks.id });
+  expect(template.template).toBe(template.id);
+  expect(await saysOf(template)).toBe("Buy paint.");
+  expect(await holds(template)).toEqual({ Size: small });
+  expect((await inside(template)).map(({ title }) => title).toSorted()).toEqual([
+    "Colour",
+    "Colours",
+    "Tools",
+  ]);
+  // The row stays as it was.
+  expect(await holds(row)).toEqual({ Status: done, Size: small, Due: "2027-01-05" });
+  expect(await inside(row)).toHaveLength(4);
+
+  // Any other Page's Template is its Project's, a Database's too, wherever the Page was.
+  const colourTemplate = await loom.client.page.saveAsTemplate({ pageId: colours.id });
+  expect(colourTemplate).toMatchObject({ parentId: null, workspaceId: null, database: true });
+  expect(rowsIn(await pages(), colourTemplate)).toEqual([]);
+  expect((await DatabaseWindow.open(loom, colourTemplate.id)).names).toEqual(["Code"]);
+});
+
+describe("the Template for every new row", () => {
+  test("is one of the Database's, and gives way to whoever says otherwise", async () => {
+    const { tasks, size, due, small, bug } = await errands();
+    const other = await newTemplate(tasks, "Chore");
+    const { client } = loom;
+    const every = (template: string | null) =>
+      client.database.setEveryTemplate({ databaseId: tasks.id, template });
+    await every(bug.id);
+    await every(other.id);
+    const { changes } = await every(bug.id);
+    expect((await every(bug.id)).changes).toEqual([]);
+    const window = await DatabaseWindow.open(loom, tasks.id);
+    expect(window.setup!.everyTemplate).toBe(bug.id);
+
+    const row = await create({ ...within(tasks), title: "Fence" });
+    expect(await saysOf(row)).toBe("What happens?");
+    expect(row.title).toBe("Fence");
+    const empty = await create({ ...within(tasks), from: null });
+    expect(await saysOf(empty)).toBe("");
+    expect(await holds(empty)).not.toHaveProperty("Size");
+    const asked = await create({
+      ...within(tasks),
+      values: { [size.id]: null, [due.id]: "2027-01-05" },
+    });
+    expect(await saysOf(asked)).toBe("What happens?");
+    expect(await holds(asked)).toMatchObject({ Due: "2027-01-05" });
+    expect(await holds(asked)).not.toHaveProperty("Size");
+    // A new Template isn't made from it.
+    expect(await saysOf(await newTemplate(tasks, "Idea"))).toBe("");
+
+    // Undo gives back the one before.
+    await client.database.takeBack({ changes });
+    await vi.waitFor(() => expect(window.setup!.everyTemplate).toBe(other.id));
+    await every(null);
+    await vi.waitFor(() => expect(window.setup).not.toHaveProperty("everyTemplate"));
+    expect(await holds(await create(within(tasks)))).not.toEqual(
+      expect.objectContaining({ Size: small }),
+    );
+  });
+
+  test("counts for nothing once it is deleted or elsewhere, and is one again when it is back", async () => {
+    const { tasks, bug } = await errands();
+    const { client } = loom;
+    await client.database.setEveryTemplate({ databaseId: tasks.id, template: bug.id });
+    await client.page.remove({ pageId: bug.id });
+    expect(await saysOf(await create(within(tasks)))).toBe("");
+    await client.trash.restore({ id: bug.id });
+    expect(await saysOf(await create(within(tasks)))).toBe("What happens?");
+    const others = await newDatabase("Others");
+    await client.page.move({ pageId: bug.id, to: { in: within(others) } });
+    expect(await saysOf(await create(within(tasks)))).toBe("");
+
+    const refused = "There's no such Template in this Database any more.";
+    const every = (template: string) =>
+      client.database.setEveryTemplate({ databaseId: tasks.id, template });
+    await client.database.setEveryTemplate({ databaseId: tasks.id, template: null });
+    await expect(every(bug.id)).rejects.toThrow(refused);
+    await expect(every((await create(within(tasks))).id)).rejects.toThrow(refused);
+  });
+});
+
+test("a Template holds no Status that nobody gave it, whatever is set up meanwhile", async () => {
+  const { tasks, status, bug } = await errands();
+  const { client } = loom;
+  const row = await create({ ...within(tasks), title: "Fence" });
+  expect(await holds(bug)).not.toHaveProperty("Status");
+  const inDatabase = { databaseId: tasks.id, propertyId: status.id };
+  const { changes } = await client.database.removeProperty(inDatabase);
+  await client.database.takeBack({ changes });
+  const later = await client.database.addOption({ ...inDatabase, name: "Later", part: "todo" });
+  await client.database.takeBack({ changes: later.changes });
+  expect(await holds(bug)).not.toHaveProperty("Status");
+  expect(await holds(row)).toHaveProperty("Status");
+  // It may have one, and be without one again.
+  const doing = status.options!.find(({ part }) => part === "doing")!.id;
+  await fill(bug, { [status.id]: doing });
+  expect(await holds(await create({ ...within(tasks), from: bug.id }))).toMatchObject({
+    Status: doing,
+  });
+  await fill(bug, { [status.id]: null });
+  expect(await holds(bug)).not.toHaveProperty("Status");
+});
+
+describe("a Template is left out", () => {
+  test("of the rows, and of whatever counts or limits them", async () => {
+    const { tasks, size, small, bug } = await errands();
+    const { client } = loom;
+    const row = await create({ ...within(tasks), title: "Fence", values: { [size.id]: small } });
+    expect(rowsIn(await pages(), tasks).map(({ id }) => id)).toEqual([row.id]);
+
+    // How many rows a value had, and how many a deleted Property still has.
+    const removed = await client.database.removeOption({
+      databaseId: tasks.id,
+      propertyId: size.id,
+      optionId: small,
+    });
+    expect(removed.rows).toBe(1);
+    // The Template lost it all the same, and has it again too.
+    expect(await holds(bug)).toEqual({});
+    await client.database.takeBack({ changes: removed.changes });
+    expect(await holds(bug)).toEqual({ Size: small });
+    await client.database.removeProperty({ databaseId: tasks.id, propertyId: size.id });
+    const trash = await now<{ id: string; values?: number }[]>(await client.trash.list());
+    expect(trash.find(({ id }) => id === size.id)).toMatchObject({ values: 1 });
+
+    // What another type would lose is asked for the rows' sake only, but nothing is lost.
+    const cost = await add(tasks, "Cost", "text");
+    await fill(bug, { [cost.id]: "a lot" });
+    const asked = await client.database.changeType({
+      databaseId: tasks.id,
+      propertyId: cost.id,
+      type: "number",
+      emptying: 0,
+    });
+    expect(asked).toMatchObject({ asks: null, kept: expect.any(String) as string });
+
+    // A link in a Template is no reason against a limit.
+    const plans = await newDatabase("Plans");
+    const note = await create({ ...directly(), title: "Note" });
+    const plan = await add(tasks, "Plan", "pages");
+    await fill(bug, { [plan.id]: [note.id] });
+    await client.database.changeProperty({
+      databaseId: tasks.id,
+      propertyId: plan.id,
+      linksTo: plans.id,
+    });
+    expect(await holds(await create({ ...within(tasks), from: bug.id }))).not.toHaveProperty(
+      "Plan",
+    );
+  });
+
+  test("of Search, with all that is in it, but not of the Trash", async () => {
+    const tasks = await newDatabase("Garden");
+    const template = await newTemplate(tasks, "Quince jelly");
+    await write(template, "Boil the quinces.");
+    await create({ ...within(template), title: "Quince shopping" });
+    const find = () => loom.client.search.find({ text: "quince", projectId: null, recent: [] });
+    expect((await find()).results).toEqual([]);
+    const row = await create({ ...within(tasks), from: template.id });
+    const found = (await find()).results.map(({ id }) => id);
+    expect(found).toHaveLength(2);
+    expect(found).toContain(row.id);
+    // There it is listed like any other thing that was deleted.
+    await loom.client.page.remove({ pageId: template.id });
+    expect((await find()).inTrash).toEqual([template.id]);
+  });
+});
+
+test("an empty Page is filled from a Template, and keeps its title and what it holds", async () => {
+  const { tasks, due, small, bug } = await errands();
+  const { client } = loom;
+  await client.page.setIcon({ pageId: bug.id, icon: "🐞" });
+  await fill(bug, { [due.id]: "2027-02-01" });
+  await create({ ...within(bug), title: "Steps" });
+  const row = await create({
+    ...within(tasks),
+    title: "Fence",
+    values: { [due.id]: "2027-01-05" },
+  });
+  const { changes } = await client.page.startFrom({ pageId: row.id, template: bug.id });
+  expect(await pageOf(row.id)).toMatchObject({ title: "Fence", icon: "🐞" });
+  expect(await saysOf(row)).toBe("What happens?");
+  expect(await holds(row)).toMatchObject({ Size: small, Due: "2027-01-05" });
+  expect((await inside(row)).map(({ title }) => title)).toEqual(["Steps"]);
+  await expect(client.page.startFrom({ pageId: row.id, template: bug.id })).rejects.toThrow(
+    "This Page isn't empty any more.",
+  );
+  await client.database.takeBack({ changes });
+  expect(await saysOf(row)).toBe("");
+  expect(await holds(row)).not.toHaveProperty("Size");
+
+  const lists = await create({ ...directly(), title: "List", database: true, template: true });
+  await add(lists, "Shop", "text");
+  const page = await create({ ...directly(), title: "Weekend" });
+  await client.page.startFrom({ pageId: page.id, template: lists.id });
+  expect(await pageOf(page.id)).toMatchObject({ title: "Weekend", database: true });
+  expect((await DatabaseWindow.open(loom, page.id)).names).toEqual(["Shop"]);
+});
+
+test("a Database with Templates stays one, and a Template without its Database is the Project's", async () => {
+  const { client } = loom;
+  const page = await create({ ...directly(), title: "Books" });
+  const { changes } = await client.database.make({ pageId: page.id });
+  const template = await newTemplate(page, "Novel");
+  const { left } = await client.database.takeBack({ changes });
+  expect(left).toEqual([{ page: page.id, left: [{ what: "database" }] }]);
+
+  await client.page.remove({ pageId: template.id });
+  await client.page.remove({ pageId: page.id });
+  await client.trash.restore({ id: template.id });
+  expect(await pageOf(template.id)).toMatchObject({ parentId: null, template: template.id });
+});

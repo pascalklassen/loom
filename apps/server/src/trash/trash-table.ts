@@ -15,6 +15,13 @@ export const projectInTrash = (projectId: string): string =>
 /** Whether a row of `pages` is in the Trash; the query calls the table by that name. */
 export const pageInTrash = `(pages.trashed_with IS NOT NULL OR ${projectInTrash("pages.project_id")})`;
 
+/**
+ * Whether a row of `pages` is a Template or in one; the query calls the table by that name.
+ * What lists Pages, counts them or reckons with them leaves these out, as
+ * `outsideTemplates` of the contract does for a list of them.
+ */
+export const pageInTemplate = "pages.template IS NOT NULL";
+
 /** Whether a row of `properties` is in the Trash; the query calls the table by that name. */
 export const propertyInTrash = "properties.id IN (SELECT id FROM trash WHERE kind = 'property')";
 

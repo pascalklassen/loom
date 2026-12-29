@@ -145,6 +145,7 @@ const parts: Record<
   icon: "its icon",
   place: "where it is",
   database: "that it is a Database",
+  "every-template": "which Template every new row starts from",
   page: "the whole Page",
   holds: "the whole Page, for one inside it",
   trash: "the whole Page, which is in the Trash",

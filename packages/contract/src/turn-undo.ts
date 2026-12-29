@@ -46,6 +46,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("view"), view: z.string() }),
   /** That the Page is a Database: it has Properties by now. */
   z.object({ what: z.literal("database") }),
+  /** Which Template every new row of a Database starts from. */
+  z.object({ what: z.literal("every-template") }),
   /** The Page itself, which would have gone into the Trash: someone wrote in it. */
   z.object({ what: z.literal("page") }),
   /** The same for one that nobody wrote in, but that holds a Page which stays. */

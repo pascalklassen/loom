@@ -211,6 +211,11 @@ export const databaseSetup = z.object({
   properties: z.array(property),
   /** At least one. */
   views: z.array(view),
+  /**
+   * The Template every new row starts from, by its Page's id. It may be in the Trash or
+   * elsewhere by now, and counts for nothing then (`everyTemplateOf`).
+   */
+  everyTemplate: z.uuid().optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -242,7 +247,10 @@ const viewSetting = <Field extends keyof ViewSettings>(field: Field) =>
  * windows that change different ones don't disturb each other.
  */
 export const setupEdit = z.discriminatedUnion("of", [
-  setting("database", "there", databaseSetup.nullable()),
+  z.discriminatedUnion("field", [
+    setting("database", "there", databaseSetup.nullable()),
+    setting("database", "everyTemplate", z.uuid().nullable()),
+  ]),
   z.discriminatedUnion("field", [
     setting("property", "there", property.nullable()).extend({
       /** What it starts with: what the rows hold for this other one as it is made. */

@@ -5,6 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { isTemplate } from "@loom/contract";
 import type {
   databaseContract,
   DatabaseDelta,
@@ -159,6 +160,24 @@ export class Databases {
     });
   }
 
+  /** Has every new row start from this Template, or with null from none. */
+  setEveryTemplate({ databaseId, template }: Asked<"setEveryTemplate">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      this.startEveryRowFrom(pages, databaseId, template);
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** The same as one of several changes. */
+  startEveryRowFrom(pages: TogetherPages, databaseId: string, template: string | null): void {
+    if (template === (pages.setup(databaseId).everyTemplate ?? null)) return;
+    const page = template === null ? null : this.#pages.find(template);
+    if (page && !(isTemplate(page) && page.parentId === databaseId)) throw noSuchTemplate();
+    if (page === undefined) throw noSuchTemplate();
+    const setting = { type: "setup", of: "database", id: databaseId } as const;
+    pages.setUp(databaseId, { ...setting, field: "everyTemplate", to: template });
+  }
+
   /** Adds a Property after the others, and at the end of a View when one is named. */
   addProperty(
     { databaseId, name = "", type, view }: Asked<"addProperty">,
@@ -259,8 +278,7 @@ export class Databases {
     return this.#pages.together(by, (pages) => {
       const to = insteadOf(propertyIn(pages, databaseId, propertyId), optionId);
       removeOptionOf(pages, databaseId, propertyId, optionId);
-      const changes = pages.changes();
-      return { changes, rows: changes.length - 1, to };
+      return { changes: pages.changes(), rows: pages.rowsChanged(), to };
     });
   }
 
@@ -345,6 +363,9 @@ export class Databases {
 /** Whether a Property isn't shown any more after this, or not yet. */
 const isGone = (edit: SetupEdit & { of: "property" }): boolean =>
   edit.field === "deleted" ? edit.to : edit.field === "there" && edit.to?.deleted !== false;
+
+const noSuchTemplate = () =>
+  new PageError("not-found", "There's no such Template in this Database any more.");
 
 /** The changes after which a row holds something else than before, as its Database shows it. */
 const bringsValues: ReadonlySet<string> = new Set(["made", "moved", "value"]);

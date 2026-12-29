@@ -36,6 +36,7 @@ import type {
 } from "@loom/contract";
 import {
   openWorkspaceFrom,
+  isTemplate,
   pageTitle,
   workspaceActions,
   workspaceSession,
@@ -323,7 +324,7 @@ export class Workspaces {
     return workspace;
   }
 
-  /** What the Page to start from is called. Refuses one that is gone, or a Database. */
+  /** What the Page to start from is called. Refuses one that is gone, a Database, or a Template. */
   #startsFrom({ pageId }: PageSource): string {
     const page = this.#page(pageId);
     if (!page) {
@@ -336,6 +337,12 @@ export class Workspaces {
       throw new WorkspaceError(
         "invalid",
         `“${pageTitle(page)}” is a Database. A Workspace starts from a Page, such as one of its rows.`,
+      );
+    }
+    if (page.template !== undefined) {
+      throw new WorkspaceError(
+        "invalid",
+        `“${pageTitle(page)}” ${isTemplate(page) ? "is a" : "is in a"} Template. Start the Workspace from a Page made from it.`,
       );
     }
     return pageTitle(page);

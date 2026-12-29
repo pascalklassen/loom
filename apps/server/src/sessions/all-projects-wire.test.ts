@@ -419,6 +419,8 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
         { database: list, change: [{ property: "Kind", choices: [{ name: out }] }] },
         { database: list, change: [{ property: "Beds", linksTo: out }] },
         { database: list, change: [{ property: "From", name: out }] },
+        { database: list, change: [{ property: "Kind", type: "text" }] },
+        { database: list, change: [{ property: "Kind", delete: true }] },
       ],
       views: [{ database: list, views: [{ name: out }] }],
     },

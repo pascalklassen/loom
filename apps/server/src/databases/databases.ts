@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import type {
   databaseContract,
   DatabaseDelta,
+  DatabaseSetup,
   DatabaseSnapshot,
   Day,
   LeftAlone,
@@ -57,8 +58,10 @@ import {
   noSuchOption,
   noSuchProperty,
   noSuchView,
+  oneStatus,
   pagesWithValue,
   setupOf,
+  staysPages,
   valueOf,
   valuesOf,
   valuesOfRows,
@@ -206,8 +209,10 @@ export class Databases {
   ): KindGiven {
     const property = propertyIn(pages, asked.databaseId, asked.propertyId);
     if (property.type === type) return { asks: null, kept: null };
-    const trouble = kindTrouble(property, type, pages.setup(asked.databaseId).properties);
-    if (trouble !== null) throw new PageError("conflict", `${typeNames[type]}: ${trouble}.`);
+    if (kindTrouble(property, type, pages.setup(asked.databaseId).properties) !== null) {
+      const isAboutPages = [property.type, type].includes("pages");
+      throw new PageError("conflict", isAboutPages ? staysPages : oneStatus);
+    }
     return giveKind(this.#db, pages, { ...asked, to: asType(type), today: this.#today() });
   }
 
@@ -496,7 +501,7 @@ export function changeViewOf(
   pages: TogetherPages,
   databaseId: string,
   id: string,
-  { name = "", before, ...settings }: Omit<Asked<"changeView">, "databaseId" | "viewId">,
+  { name = "", before, shown, ...others }: Omit<Asked<"changeView">, "databaseId" | "viewId">,
 ): void {
   const setup = pages.setup(databaseId);
   const view = setup.views.find((each) => each.id === id);
@@ -504,6 +509,7 @@ export function changeViewOf(
   const setting = { type: "setup", of: "view", id } as const;
   const to = asLine(name);
   if (to !== "" && to !== view.name) pages.setUp(databaseId, { ...setting, field: "name", to });
+  const settings = shown ? { ...others, shown: withDeleted(setup, view.shown, shown) } : others;
   for (const [field, value] of Object.entries(settings)) {
     if (value === undefined || isDeepStrictEqual(value, view[field as keyof View])) continue;
     pages.setUp(databaseId, { ...setting, field, to: value } as SetupChange);
@@ -512,6 +518,21 @@ export function changeViewOf(
   for (const [each, position] of viewPlaced(setup, id, before)) {
     pages.setUp(databaseId, { ...setting, id: each, field: "position", to: position });
   }
+}
+
+/** These, with the Properties in the Trash that the View showed: they come back where they were. */
+function withDeleted(
+  { properties }: Pick<DatabaseSetup, "properties">,
+  was: readonly string[],
+  shown: readonly string[],
+): string[] {
+  const all = [...shown];
+  for (const [at, id] of was.entries()) {
+    if (all.includes(id) || !properties.some((each) => each.id === id && each.deleted)) continue;
+    const before = was.slice(0, at).findLast((each) => all.includes(each));
+    all.splice(before === undefined ? 0 : all.indexOf(before) + 1, 0, id);
+  }
+  return all;
 }
 
 export function removeViewOf(pages: TogetherPages, databaseId: string, id: string): void {

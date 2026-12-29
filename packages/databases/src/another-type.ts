@@ -25,7 +25,7 @@ import {
   startOf,
 } from "./options.ts";
 import { typeTrouble } from "./properties.ts";
-import { fittingValue, listIn, readValue, valueInWords } from "./values.ts";
+import { fittingValue, readValue, valueInWords } from "./values.ts";
 
 /** Why a Property can't get this type, beside its name; null when it can, or has it. */
 export function kindTrouble(

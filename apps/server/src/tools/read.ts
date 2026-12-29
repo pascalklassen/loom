@@ -9,6 +9,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
+import { propertiesOf } from "@loom/databases";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -101,7 +102,9 @@ export function readTool({
       ];
       const title = [
         `# ${titleIn(page)}\nIn ${places().of(page, seen)}`,
-        ...(around && around.properties.length > 0 ? [valuesAsList(around, values, linkOf)] : []),
+        ...(around && propertiesOf(around).length > 0
+          ? [valuesAsList(around, values, linkOf)]
+          : []),
       ].join("\n\n");
       const more =
         part < parts.length

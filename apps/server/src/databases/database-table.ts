@@ -388,7 +388,7 @@ function changeProperty(
       if (kindTrouble(before, change.to.type, properties) !== null) {
         throw change.to.type === "status"
           ? new PageError("conflict", oneStatus)
-          : new PageError("invalid", "Pages can't become another type, nor the other way round.");
+          : new PageError("invalid", staysPages);
       }
       const { type, ...rest } = change.to;
       tx.run(
@@ -422,6 +422,8 @@ function changeProperty(
   return { ...change, before: before.single ?? false };
 }
 
+export const staysPages = "Pages can't become another type, nor the other way round.";
+
 /** Only a number has a look. */
 function refuseLook({ type }: Property): void {
   if (type !== "number") throw new PageError("invalid", "Only a Number has a look and decimals.");
@@ -438,7 +440,7 @@ function copyValues(tx: WriteTransaction, from: string, to: string): void {
   );
 }
 
-const oneStatus = "A Database has only one Status, and this one has it already.";
+export const oneStatus = "A Database has only one Status, and this one has it already.";
 
 /** Throws when a link that is there doesn't fit a limit. */
 function refuseLimit(

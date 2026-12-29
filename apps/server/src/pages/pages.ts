@@ -552,13 +552,15 @@ export class Pages {
     );
     for (const { edit: json } of edits) {
       const edit = JSON.parse(json) as PageEdit;
-      if (edit.type !== "setup") continue;
-      if (edit.of === "property" && edit.id === propertyId && edit.field === "name") return edit.to;
-      const setup = edit.of === "database" ? edit.to : null;
-      const property =
-        edit.of === "property" && edit.field === "there" && edit.id === propertyId
-          ? (edit.to ?? edit.before)
-          : setup?.properties.find(({ id }) => id === propertyId);
+      let setup: DatabaseSetup | null | undefined;
+      if (edit.type === "made") setup = edit.content?.setup;
+      else if (edit.type !== "setup") continue;
+      else if (edit.of === "database") setup = edit.to;
+      else if (edit.of === "property" && edit.id === propertyId) {
+        if (edit.field === "name") return edit.to;
+        if (edit.field === "there") return (edit.to ?? edit.before)?.name ?? "";
+      }
+      const property = setup?.properties.find(({ id }) => id === propertyId);
       if (property) return property.name;
     }
     return "";

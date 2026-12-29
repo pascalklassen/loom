@@ -92,15 +92,6 @@ interface NamedPlace {
 }
 
 /**
-<<<<<<< HEAD
- * Whether a Page, a Workspace or a chat is the Session's without a Mention: those of its
- * Project, or in a chat across all Projects those of all, but only where nothing else is
- * in its reach, whatever else may go wrong. It sees and may change such a Page, a Workspace's
- * included, and may know how such a Workspace is doing.
- */
-const isOwnOf = (session: Session, { projectId }: { projectId: string | null }): boolean =>
-  session.projectId === null ? session.toolSet === "pages" : projectId === session.projectId;
-=======
  * Whether a Page, a Workspace or a chat is a Session's own, which it sees without a
  * Mention, and may change if it is a Page: those of its Project, its Workspaces'
  * included. One in no Project has those of all, but only where nothing else is in its
@@ -108,7 +99,6 @@ const isOwnOf = (session: Session, { projectId }: { projectId: string | null }):
  */
 const isOwnOf = (session: Session, thing: { projectId: string | null }): boolean =>
   session.projectId === null ? session.toolSet === "pages" : thing.projectId === session.projectId;
->>>>>>> origin/dev
 
 export class Sight {
   readonly #has: SightOptions;

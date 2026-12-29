@@ -18,10 +18,6 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { inParts, partLength } from "../text-parts.ts";
-<<<<<<< HEAD
-import { dayAt } from "../today.ts";
-=======
->>>>>>> origin/dev
 import { asContent, titleIn } from "./content.ts";
 import { readAttachment } from "./read-attachment.ts";
 import {

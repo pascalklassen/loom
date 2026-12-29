@@ -2,11 +2,7 @@
 // them: in a list and on a board's cards.
 
 import type { Day, Property, RowValues, StoredValue } from "@loom/contract";
-<<<<<<< HEAD
 import { shownType, valueInWords } from "@loom/databases";
-=======
-import { valueInWords } from "@loom/databases";
->>>>>>> origin/dev
 import { usePageNames } from "../pages/linked.ts";
 
 /** Answers with a row's values in words, those that say anything, in the View's order. */

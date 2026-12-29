@@ -157,6 +157,11 @@ const answers = new Map<string, Answer>(
             settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
           ),
       ],
+      // What this changes shows before it is answered.
+      [
+        orpc.settings.setFavourite.mutationKey(),
+        (client) => client.getQueryData<Settings>(settingsQuery.queryKey),
+      ],
       [
         orpc.page.create.mutationKey(),
         (client, input) => {

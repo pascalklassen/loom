@@ -435,6 +435,7 @@ export function createRouter({
         settings.live.follow(lastEventId, signal),
       ),
       update: base.settings.update.handler(({ input }) => settings.update(input)),
+      setFavourite: base.settings.setFavourite.handler(({ input }) => settings.setFavourite(input)),
     },
     theme: {
       list: base.theme.list.handler(({ lastEventId, signal }) =>

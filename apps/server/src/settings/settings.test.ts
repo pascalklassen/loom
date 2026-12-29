@@ -43,6 +43,17 @@ test("favourites keep the order they were added in, and one of a kind this build
   expect(new SettingsStore(stores.db).read().favourites).toEqual(favourites);
 });
 
+test("a favourite is added or taken away by itself, and once", () => {
+  const store = new SettingsStore(stores.db);
+  store.setFavourite({ key: "project:loom", is: true });
+  store.setFavourite({ key: "page:plan", is: true });
+  store.setFavourite({ key: "project:loom", is: true });
+  expect(store.read().favourites).toEqual(["project:loom", "page:plan"]);
+  store.setFavourite({ key: "project:loom", is: false });
+  store.setFavourite({ key: "project:gone", is: false });
+  expect(store.read().favourites).toEqual(["page:plan"]);
+});
+
 test("a stored value this build can't read counts as the default, and unknown keys are ignored", () => {
   stores.db.write((tx) => {
     tx.run("INSERT INTO settings (key, value) VALUES ('appearance', '\"mono\"')");

@@ -124,6 +124,19 @@ export const defaultSettings: Settings = {
   publicOrigins: [],
 };
 
+/** One thing to keep on top of the sidebar, or no longer. */
+export const favouriteInput = z.object({ key: z.string().min(1), is: z.boolean() });
+export type FavouriteInput = z.infer<typeof favouriteInput>;
+
+/** The favourites after that: a new one goes below the others. */
+export function withFavourite(
+  favourites: readonly string[],
+  { key, is }: FavouriteInput,
+): string[] {
+  if (!is) return favourites.filter((each) => each !== key);
+  return favourites.includes(key) ? [...favourites] : [...favourites, key];
+}
+
 export const settingsContract = defineContract({
   /** Every setting, kept live: a snapshot, then each change as a patch. */
   get: procedure({ permission: "read", callers: ["person", "agent"] }).output(
@@ -131,5 +144,9 @@ export const settingsContract = defineContract({
   ),
   update: procedure({ permission: "admin", callers: ["person"] })
     .input(settingsPatch)
+    .output(settings),
+  /** Adds one favourite or takes it away; the others stay, also those another window just added. */
+  setFavourite: procedure({ permission: "admin", callers: ["person"] })
+    .input(favouriteInput)
     .output(settings),
 });

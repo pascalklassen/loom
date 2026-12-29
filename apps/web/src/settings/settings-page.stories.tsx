@@ -4,6 +4,7 @@ import {
   type Device,
   type DoctorCheck,
   type OwnTheme,
+  type Settings,
 } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
@@ -21,12 +22,16 @@ import { DevicesSection } from "./devices-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { ownThemesQuery } from "./own-themes.ts";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
-import { settingsQuery } from "./settings-query.ts";
+import { saveSettingsKey } from "./save-settings.ts";
+import { registerSettingsMutation, settingsQuery } from "./settings-query.ts";
 import { ThemeSection } from "./theme-section.tsx";
 import { WorktreesSection } from "./worktrees-section.tsx";
 
 // Each section of Settings by itself, then the page. The branch prefix and
 // "Start Loom when I sign in" have stories of their own.
+
+/** Settles the call `Refused` has the server refuse. */
+let refusing: PromiseWithResolvers<never>;
 
 const mod = detectPlatform() === "mac" ? "Meta" : "Control";
 
@@ -77,6 +82,43 @@ export const Appearance = meta.story({
     await expect(
       (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.appearance,
     ).toBe("dark");
+  },
+});
+
+/**
+ * The server refuses a pick while another window picks a theme: the one goes back to
+ * what it was, and the other stays.
+ */
+export const Refused = meta.story({
+  ...appAt("/settings"),
+  beforeEach: ({ loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    registerSettingsMutation(queryClient);
+    queryClient.setMutationDefaults(saveSettingsKey, {
+      ...queryClient.getMutationDefaults(saveSettingsKey),
+      mutationFn: () => refusing.promise,
+    });
+    refusing = Promise.withResolvers();
+  },
+  play: async ({ canvas, loaded, userEvent }) => {
+    const pressed = async (group: string, name: string) =>
+      within(await canvas.findByRole("group", { name: group })).findByRole("button", {
+        name,
+        pressed: true,
+      });
+    const choices = within(await canvas.findByRole("group", { name: "Appearance" }));
+    await userEvent.click(choices.getByRole("button", { name: "Dark" }));
+    await expect(await pressed("Appearance", "Dark")).toBeVisible();
+    (loaded.queryClient as QueryClient).setQueryData<Settings>(settingsQuery.queryKey, (now) => ({
+      ...now!,
+      theme: "github",
+    }));
+    await expect(await pressed("Theme", "GitHub")).toBeVisible();
+    refusing.reject(new Error("The database is locked"));
+    const toast = await screen.findByText("Couldn't save the setting: The database is locked");
+    await waitFor(() => expect(toast).toBeVisible());
+    await expect(await pressed("Appearance", "System")).toBeVisible();
+    await expect(await pressed("Theme", "GitHub")).toBeVisible();
   },
 });
 

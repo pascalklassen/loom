@@ -410,9 +410,16 @@ async function keepLast(dataDir: string, store: BackupStore, now: number): Promi
   try {
     await store.add(now, (to) => copyDatabase(path, to), { onlyIfChanged: true });
     carryLastSignIns(dataDir);
-    return true;
   } catch (error) {
     if (isDamage(error)) return false;
     throw new Error(`Loom couldn't back up the present first. ${inWords(error)}`, { cause: error });
   }
+  try {
+    // Now, as the restored Loom may not know that something holds them, and remove them.
+    await store.keepAttachments(store.dir, now, () => {});
+  } catch (error) {
+    // As with any backup, its Pages and chats are there without them.
+    console.error("[backups] Not every Attachment of the present could be copied:", error);
+  }
+  return true;
 }

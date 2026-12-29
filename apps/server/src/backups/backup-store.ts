@@ -43,7 +43,9 @@ export class BackupStore {
   #backups: BackupFile[];
   #closed = false;
   /** Earlier folders being thinned out: a drive that hangs keeps only its own waiting. */
-  readonly #thinning = new Set<string>();
+  readonly #thinning = new Map<string, Promise<void>>();
+  /** For each earlier folder the day its Attachments were last thinned out. */
+  readonly #thinnedOn = new Map<string, string>();
   /** Each change of the notes writes them whole, so it starts from what the one before it left. */
   #changing: Promise<void> = Promise.resolve();
 
@@ -68,7 +70,10 @@ export class BackupStore {
     return this.#state;
   }
 
-  /** Where copies lie: the picked folder, and those picked before that still hold some Loom made. */
+  /**
+   * Where copies lie: the picked folder, and those picked before that still hold
+   * backups Loom made, or Attachments of theirs.
+   */
   get folders(): string[] {
     const { folder, copied } = this.#state;
     return [...new Set([...(folder ? [folder] : []), ...Object.keys(copied)])];
@@ -178,7 +183,8 @@ export class BackupStore {
 
   /**
    * Removes the copies in folders picked before that would be gone by now had
-   * the copies gone on there: a deleted Page isn't to stay in them for good. A
+   * the copies gone on there, and the Attachments that no backup there names
+   * then: a deleted Page isn't to stay in them for good, nor its pictures. A
    * folder that can't be reached is tried again the next time. Unlike the rest
    * here, it may run while something else does.
    */
@@ -188,14 +194,11 @@ export class BackupStore {
     );
     await Promise.all(
       earlier.map(async (folder) => {
-        this.#thinning.add(folder);
-        try {
-          await this.#thinOutEarlier(folder, now);
-        } catch {
-          // Its disk is away, or doesn't let Loom write there.
-        } finally {
-          this.#thinning.delete(folder);
-        }
+        // Its disk may be away, or not let Loom write there.
+        const thinning = this.#thinOutEarlier(folder, now).catch(() => {});
+        this.#thinning.set(folder, thinning);
+        await thinning;
+        this.#thinning.delete(folder);
       }),
     );
   }
@@ -205,16 +208,34 @@ export class BackupStore {
     const keep = backupsToKeep(allOf([...copies, ...this.#backups.map(({ name }) => name)]), now);
     const keptNames = new Set([...keep].map(({ name }) => name));
     const old = copies.filter((name) => !keptNames.has(name));
-    if (old.length === 0) return;
+    const today = dayOf(now);
+    const isThinned = this.#thinnedOn.get(folder) === today;
+    if (old.length === 0 && isThinned) return;
     // One that isn't there is only away, as in `thinOut`.
-    const there = new Set((await readBackups(folder)).map(({ name }) => name));
-    const gone = new Set(old.filter((name) => there.has(name)));
-    if (this.#closed) return;
-    await removeBackupFiles(folder, old);
-    if (gone.size === 0) return;
-    await this.#change(({ copied: { [folder]: noted = [], ...others } }) => {
-      const left = noted.filter((name) => !gone.has(name));
-      return { copied: left.length > 0 ? { ...others, [folder]: left } : others };
+    const backups = await readBackups(folder);
+    const gone = new Set(old.filter((name) => backups.some((backup) => backup.name === name)));
+    if (this.#closed || (gone.size === 0 && isThinned)) return;
+    if (gone.size > 0) {
+      await removeBackupFiles(folder, old);
+      // The folder stays noted until its Attachments are gone too.
+      await this.#change(({ copied }) => ({
+        copied: {
+          ...copied,
+          [folder]: (copied[folder] ?? []).filter((name) => !gone.has(name)),
+        },
+      }));
+    }
+    const left = backups.filter(({ name }) => !gone.has(name));
+    const { named, all } = attachmentsNamed(folder, left);
+    this.#thinnedOn.set(folder, today);
+    // One that can't be read may name any of them.
+    if (this.#closed || !all) return;
+    // Without them, the disk itself may be away, and only where it is mounted be there.
+    const isThere = gone.size > 0 || existsSync(join(folder, sharedAttachmentsDir));
+    if (!(await thinOutAttachments(folder, named, now)) || !isThere) return;
+    await this.#change(({ folder: picked, copied }) => {
+      const { [folder]: noted = [], ...others } = copied;
+      return { copied: noted.length > 0 || folder === picked ? copied : others };
     });
   }
 
@@ -233,6 +254,8 @@ export class BackupStore {
    * or can't take them.
    */
   async keepAttachments(place: string, now: number, working: () => void): Promise<void> {
+    // Picked again just now, it may still lose some that the newest backup names.
+    await this.#thinning.get(place);
     const backups = await readBackups(place);
     const newest = backups[0];
     // Without a backup it is no place of theirs, or its disk isn't there.

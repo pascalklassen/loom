@@ -107,6 +107,11 @@ export const NothingInAnAnswerLeadsOut = meta.story({
     await transcript.findByRole("region", { name: "What changed in Landing" });
     await transcript.findByText("[A chart of the tides]");
     const elsewhere = [...canvasElement.querySelectorAll("[href], [src], [srcset], [ping]")].filter(
+    // One that is a link looks like one.
+    const picture = transcript.getByText("[A map]");
+    await expect(getComputedStyle(picture).color).toBe(
+      getComputedStyle(picture.closest("a")!).color,
+    );
       (each) =>
         ["href", "src", "srcset", "ping"].some((name) => {
           const address = each.getAttribute(name);

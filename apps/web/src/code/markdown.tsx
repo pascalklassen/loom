@@ -103,7 +103,7 @@ const messageComponents: Components = {
     outsideAddress(src) === null ? (
       <img src={src} alt={alt ?? ""} className="max-w-full" />
     ) : (
-      <span className="text-muted-foreground">{wordsForPicture(alt)}</span>
+      <span className="text-muted-foreground in-[a]:text-inherit">{wordsForPicture(alt)}</span>
     ),
   h1: messageHeading,
   h2: messageHeading,

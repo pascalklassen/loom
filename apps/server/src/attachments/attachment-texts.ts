@@ -1,8 +1,7 @@
 // What the PDFs among the Attachments say, taken out once, for Claude's Read and
 // for Search. Each new Attachment is looked at as it comes in, one at a time, and
 // what was here before as the server starts. What came of it is noted, a failure
-// too, so none is tried twice; all of it goes with the Attachment
-// (migration 0026-attachment-texts.sql).
+// too, so none is tried twice; all of it goes with the Attachment.
 
 import { open } from "node:fs/promises";
 import { setImmediate } from "node:timers/promises";

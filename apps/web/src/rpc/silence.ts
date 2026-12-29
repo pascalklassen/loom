@@ -39,4 +39,5 @@ export function noticeSilence(socket: ReconnectingSocket, ask: () => void): void
   });
   socket.addEventListener("close", () => clearTimeout(timer));
   window.addEventListener("offline", () => socket.drop());
+  window.addEventListener("online", () => socket.tryNow());
 }

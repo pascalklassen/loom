@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 /** A socket whose other end is the test. As in a browser, `close` waits for the other end to agree. */
 class FakeSocket extends EventTarget {
   static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
   static all: FakeSocket[] = [];
   readyState = 0;
   binaryType = "blob";
@@ -33,11 +34,13 @@ class FakeSocket extends EventTarget {
 
 let asked: number;
 let heard: string[];
+let close: () => void;
 let isOpen: () => boolean;
 /** Whether the server answers when asked. */
 let answers: boolean;
 
 const now = () => FakeSocket.all.at(-1)!;
+const online = () => window.dispatchEvent(new Event("online"));
 const seconds = (count: number) => vi.advanceTimersByTime(count * 1000);
 
 beforeEach(async () => {
@@ -57,12 +60,13 @@ beforeEach(async () => {
     if (answers) now().says("answer");
   });
   socket.addEventListener("message", (event) => heard.push((event as MessageEvent).data));
+  close = () => socket.close();
   isOpen = () => useConnection.getState().open;
   now().open();
 });
 afterEach(() => {
-  // A test's own socket hears nothing more.
-  now().goodbye();
+  // A test's own socket hears nothing more, and opens none.
+  close();
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -139,4 +143,35 @@ test("an answer behind a long message gets more time each time, so a slow connec
   now().says("a long chat");
   expect(FakeSocket.all.length).toBeLessThan(5);
   expect(heard).toContain("a long chat");
+});
+
+test("a new one that hangs while it connects is given up too, and another tried", () => {
+  now().goodbye();
+  seconds(1);
+  const hanging = now();
+  seconds(12);
+  expect(now()).not.toBe(hanging);
+  // It gets there after all: too late, its place is taken.
+  hanging.open();
+  expect(isOpen()).toBe(false);
+  now().open();
+  expect(isOpen()).toBe(true);
+  seconds(60);
+  expect(isOpen()).toBe(true);
+  expect(FakeSocket.all).toHaveLength(3);
+});
+
+test("back online, a new one is tried at once, whatever the last try is at", () => {
+  now().goodbye();
+  online();
+  expect(FakeSocket.all).toHaveLength(2);
+  // This one was sent into the dead network.
+  online();
+  expect(FakeSocket.all).toHaveLength(3);
+  now().open();
+  expect(isOpen()).toBe(true);
+  // One that is open is left alone, and no earlier wait opens another.
+  online();
+  seconds(60);
+  expect(FakeSocket.all).toHaveLength(3);
 });

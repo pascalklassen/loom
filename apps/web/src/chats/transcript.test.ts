@@ -18,6 +18,7 @@ const session: Session = {
   agent: "fake",
   state: "working",
   permissionMode: "ask",
+  toolSet: "everything",
   lastTurn: null,
   createdAt: 0,
   updatedAt: 0,

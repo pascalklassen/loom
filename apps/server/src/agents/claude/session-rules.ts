@@ -12,7 +12,9 @@ import type {
   PermissionUpdate,
   Settings,
 } from "@anthropic-ai/claude-agent-sdk";
+import type { ToolSet } from "@loom/contract";
 import type { OffLimits } from "../agent.ts";
+import { deniedIn, settingsOf } from "./tool-sets.ts";
 
 export class SessionRules {
   readonly #allowed = new Set<string>();
@@ -74,6 +76,11 @@ export class SessionRules {
     return this.#allowed.has(toolName);
   }
 
+  /** Whether the person allowed what a rule allows, by that rule or the whole tool. */
+  allowsRule(rule: PermissionRuleValue): boolean {
+    return this.allowsTool(rule.toolName) || this.#allowed.has(ruleText(rule));
+  }
+
   deny(toolName: string): void {
     this.#deniedTools.add(toolName);
   }
@@ -89,10 +96,11 @@ export class SessionRules {
 
   /** These rules as settings hold them, with `offLimits` closed and `loomTools` allowed. */
   permissions(
+    toolSet: ToolSet,
     offLimits: readonly OffLimits[],
     loomTools: readonly string[],
   ): NonNullable<Settings["permissions"]> {
-    const deny = denyRules(offLimits);
+    const deny = [...deniedIn(toolSet), ...denyRules(offLimits)];
     const allow = [...loomTools, ...this.#allowed];
     return {
       ...(allow.length > 0 ? { allow } : {}),
@@ -103,21 +111,25 @@ export class SessionRules {
 
   /**
    * The options that start Claude Code with these rules, in a Session whose
-   * own mode is `mode`, `offLimits` closed to it and `loomTools` allowed. They go in `settings`, not `allowedTools`: that joins
+   * own mode is `mode` and whose tools are `toolSet`, `offLimits` closed to it and
+   * `loomTools` allowed. They go in `settings`, not `allowedTools`: that joins
    * its rules with commas, so a rule for `echo "),Bash"` would allow every
    * command.
    */
   startOptions(
     mode: PermissionMode | undefined,
+    toolSet: ToolSet,
     offLimits: readonly OffLimits[],
     loomTools: readonly string[],
   ): Pick<Options, "permissionMode" | "settings"> {
     // An allowed mode widens asking. It never replaces a mode that asks less.
     const permissionMode = mode === undefined || mode === "default" ? (this.#mode ?? mode) : mode;
-    const permissions = this.permissions(offLimits, loomTools);
+    const settings: Settings = settingsOf(toolSet);
+    const permissions = this.permissions(toolSet, offLimits, loomTools);
+    if (Object.keys(permissions).length > 0) settings.permissions = permissions;
     return {
       ...(permissionMode ? { permissionMode } : {}),
-      ...(Object.keys(permissions).length > 0 ? { settings: { permissions } } : {}),
+      ...(Object.keys(settings).length > 0 ? { settings } : {}),
     };
   }
 }
@@ -162,7 +174,7 @@ function commandKey(toolName: string, input: Record<string, unknown>): string {
 }
 
 /** A rule as settings write it: its content's `\`, `(` and `)` are escaped. */
-function ruleText({ toolName, ruleContent }: PermissionRuleValue): string {
+export function ruleText({ toolName, ruleContent }: PermissionRuleValue): string {
   return ruleContent === undefined
     ? toolName
     : `${toolName}(${ruleContent.replace(/[\\()]/g, "\\$&")})`;

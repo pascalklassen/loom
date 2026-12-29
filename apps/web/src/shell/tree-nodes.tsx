@@ -93,13 +93,13 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
         label: `New in ${project.name}`,
         items: [
           newPageItem(router, place),
-          // Chats and Workspaces work on a repository.
+          {
+            label: "New chat",
+            run: () => void router.navigate(newChatLink({ projectId: project.id })),
+          },
+          // A Workspace works on a repository.
           ...(hasRepository(project)
             ? [
-                {
-                  label: "New chat",
-                  run: () => void router.navigate(newChatLink({ projectId: project.id })),
-                },
                 {
                   label: "New Workspace",
                   run: () => useNew.getState().setWorkspaceIn(project.id),

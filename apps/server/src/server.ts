@@ -347,6 +347,7 @@ async function startLoom(
     db: stores.db,
     projects,
     adapter: agent,
+    emptyFolder: join(absolute(options.dataDir), "no-files"),
     tools: (sessionId) =>
       loomTools(sessionId, {
         session: (id) => sessions.get(id),

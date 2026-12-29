@@ -15,19 +15,24 @@ import { useRouter } from "@tanstack/react-router";
 import { FileText, FolderPlus, GitPullRequestArrow, MessageCircle, SquarePen } from "lucide-react";
 import { newPage } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
-import { pagePlaceHere, projectHere } from "./here.ts";
+import { chatPlaceHere, pagePlaceHere, projectHere } from "./here.ts";
 import { newChatLink } from "./links.ts";
 import { useNew } from "./new-store.ts";
 
 export function NewMenu() {
   const router = useRouter();
   const projects = useProjects();
-  // Chats and Workspaces work on a repository.
+  const some = projects !== undefined && projects.length > 0;
+  // A Workspace works on a repository.
   const none = projects !== undefined && !projects.some(hasRepository);
   const { setAddingProject, setWorkspaceIn } = useNew.getState();
-  const inProject = (run: (projectId: string) => void) => () => {
+  const startChat = () => {
+    const place = chatPlaceHere(router);
+    if (place) void router.navigate(newChatLink({ projectId: place.projectId }));
+  };
+  const makeWorkspace = () => {
     const projectId = projectHere(router);
-    if (projectId) run(projectId);
+    if (projectId) setWorkspaceIn(projectId);
   };
   const makePage = () => {
     const place = pagePlaceHere(router);
@@ -41,25 +46,23 @@ export function NewMenu() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="New">
-        {projects !== undefined && projects.length > 0 && (
-          <DropdownMenuItem onSelect={makePage}>
-            <FileText />
-            Page
-          </DropdownMenuItem>
-        )}
-        {!none && (
+        {some && (
           <>
-            <DropdownMenuItem
-              onSelect={inProject((projectId) => void router.navigate(newChatLink({ projectId })))}
-            >
+            <DropdownMenuItem onSelect={makePage}>
+              <FileText />
+              Page
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={startChat}>
               <MessageCircle />
               Chat
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={inProject(setWorkspaceIn)}>
-              <GitPullRequestArrow />
-              Workspace
-            </DropdownMenuItem>
           </>
+        )}
+        {!none && (
+          <DropdownMenuItem onSelect={makeWorkspace}>
+            <GitPullRequestArrow />
+            Workspace
+          </DropdownMenuItem>
         )}
         {(projects === undefined || projects.length > 0) && <DropdownMenuSeparator />}
         <DropdownMenuItem onSelect={() => setAddingProject(true)}>

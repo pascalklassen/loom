@@ -7,7 +7,12 @@
 // `.mcp.json` offers under the name "loom": Claude Code puts the tools of both
 // under it (tried on CLI 2.1.358).
 
-import { createSdkMcpServer, tool, type Options } from "@anthropic-ai/claude-agent-sdk";
+import {
+  createSdkMcpServer,
+  tool,
+  type HookCallbackMatcher,
+  type Options,
+} from "@anthropic-ai/claude-agent-sdk";
 import { loomServerName, loomToolId, loomToolOf, toolPage, type ToolPage } from "@loom/contract";
 import { z } from "zod";
 import { callTool, type AgentTools } from "../agent-tool.ts";
@@ -20,11 +25,11 @@ export const allowed = ({ tools }: AgentTools): string[] =>
 const pagesKey = "loom/pages";
 const foundKey = "loom/found";
 
-/** The options that hand the tools to Claude Code. */
-export function loomServer({
-  instructions,
-  tools,
-}: AgentTools): Pick<Options, "mcpServers" | "hooks"> {
+/** The server that hands the tools to Claude Code, and the hooks that go with it. */
+export function loomServer({ instructions, tools }: AgentTools): {
+  mcpServers: NonNullable<Options["mcpServers"]>;
+  hooks: HookCallbackMatcher[];
+} {
   const server = createSdkMcpServer({
     name: loomServerName,
     version: "1.0.0",
@@ -65,7 +70,7 @@ export function loomServer({
   });
   return {
     mcpServers: { [loomServerName]: server },
-    hooks: { PreToolUse: [{ matcher: `mcp__${loomServerName}__.*`, hooks: [refuseImpostor] }] },
+    hooks: [{ matcher: `mcp__${loomServerName}__.*`, hooks: [refuseImpostor] }],
   };
 }
 
@@ -73,9 +78,7 @@ export function loomServer({
  * Loom's tool ran when a repository had one of the same name, but nothing promises
  * that, and the name is allowed: another server's tool is refused under it.
  */
-const refuseImpostor: NonNullable<
-  NonNullable<Options["hooks"]>["PreToolUse"]
->[number]["hooks"][number] = async (input) => {
+const refuseImpostor: HookCallbackMatcher["hooks"][number] = async (input) => {
   if (input.hook_event_name !== "PreToolUse") return {};
   if (input.mcp_server?.source === "sdk" || !loomToolOf(input.tool_name)) return {};
   return {

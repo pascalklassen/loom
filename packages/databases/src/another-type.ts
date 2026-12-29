@@ -22,7 +22,6 @@ import {
   partNames,
   positionAtEnd,
   settled,
-  settledSince,
   startOf,
 } from "./options.ts";
 import { typeTrouble } from "./properties.ts";
@@ -218,9 +217,9 @@ export function fitOf(
 }
 
 /**
- * What a row holds for a Property that may have become another kind while the row was
- * away, in the Trash or elsewhere: what it held then, as far as that fits, and for a
- * Task always a status. Nothing says any more which kind it was kept for.
+ * What a row holds that gets a value back from before its Property may have become
+ * another kind: that, as far as it fits, and for a Task always a status. Nothing says
+ * any more which kind it was given for.
  */
 export function refitted(
   property: PropertyKind,
@@ -245,31 +244,6 @@ export function refitted(
 }
 const typeByValue = { string: "text", number: "number", boolean: "checkbox" } as const;
 
-/**
- * What a row holds for a Property now, by all it held since someone gave it a value, the
- * oldest first and what it holds last. What the Property has again is held again: a value
- * that is back (`settledSince`), or what another type had left out.
- */
-export function heldNow(
-  property: PropertyKind,
-  held: readonly (StoredValue | null)[],
-  today: Day,
-): StoredValue | null {
-  const last = held.at(-1) ?? null;
-  // Where nobody gave one, what it held in between was a Task's first status.
-  if (property.type !== "status" && held[0] === null) return refitted(property, last, today);
-  if (hasOptions(property.type)) {
-    const isAnyThere = held.some((value) => [value].flat().some((id) => optionOf(property, id)));
-    return isAnyThere ? settledSince(property, held) : refitted(property, last, today);
-  }
-  if (last !== null) return refitted(property, last, today);
-  const isOption = (value: StoredValue) =>
-    [value].flat().some((id) => property.options?.some((each) => each.id === id));
-  const fitting = held.map((value) =>
-    value === null || isOption(value) ? null : (fittingValue(property, value) ?? null),
-  );
-  return fitting.find((value) => value !== null) ?? null;
-}
 /** A list for Tags alone. */
 const shaped = ({ type }: PropertyKind, value: StoredValue): StoredValue | null => {
   if (type === "tags") return [value].flat() as string[];

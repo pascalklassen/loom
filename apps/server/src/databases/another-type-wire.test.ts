@@ -520,7 +520,7 @@ test.each(ways)(
   "a Property out of the Trash holds only its own type, also for a row that was %s",
   async (_, awayFrom) => {
     const { client } = loom;
-    const { of, now, column, database, rows, ids } = await databaseOf(
+    const { of, column, database, rows, ids } = await databaseOf(
       { Length: "text", Size: "text" },
       { Ark: { Length: "12", Size: "S" }, Bee: { Length: "about 300", Size: "M" } },
     );
@@ -580,3 +580,39 @@ test.each(ways)(
     );
   },
 );
+
+test("an act that deletes a value and then gives another type is taken back whole", async () => {
+  const { client } = loom;
+  const { of, column, now, rows } = await databaseOf(
+    { Size: "text" },
+    { Ark: { Size: "S" }, Bee: { Size: "M" }, Cog: { Size: "M" } },
+  );
+  await client.database.changeType({ ...of("Size"), type: "choice" });
+  await vi.waitFor(() => expect(now("Size").type).toBe("choice"));
+  const m = optionsOf(now("Size")).find(({ name }) => name === "M")!;
+  await client.page.remove({ pageId: rows.Cog!.id });
+  const one = await client.database.removeOption({ ...of("Size"), optionId: m.id });
+  const two = await client.database.changeType({ ...of("Size"), type: "text" });
+  await vi.waitFor(() => expect(column("Size")).toMatchObject({ Ark: "S", Bee: null }));
+  const undone = await client.database.takeBack({ changes: [...one.changes, ...two.changes] });
+  await client.trash.restore({ id: rows.Cog!.id });
+  await vi.waitFor(() => expect(now("Size").type).toBe("choice"));
+  expect(optionsOf(now("Size")).map(({ name }) => name)).toEqual(["M", "S"]);
+  await vi.waitFor(() => expect(column("Size")).toEqual({ Ark: "S", Bee: "M", Cog: "M" }));
+  expect(undone.left.filter(({ page }) => page !== rows.Cog!.id)).toEqual([]);
+});
+
+test("two types in one act", async () => {
+  const { client } = loom;
+  const { of, column, now, rows } = await databaseOf({ Length: "text" }, lengths);
+  await client.page.remove({ pageId: rows.Bee!.id });
+  const one = await client.database.changeType({ ...of("Length"), type: "number", emptying: 9 });
+  const two = await client.database.changeType({ ...of("Length"), type: "checkbox", emptying: 9 });
+  const undone = await client.database.takeBack({ changes: [...one.changes, ...two.changes] });
+  expect(undone.left).toEqual([]);
+  await client.trash.restore({ id: rows.Bee!.id });
+  await vi.waitFor(() => expect(now("Length").type).toBe("text"));
+  await vi.waitFor(() =>
+    expect(column("Length")).toEqual({ Ark: "12", Bee: "about 300", Cog: "1,200.5", Dory: null }),
+  );
+});

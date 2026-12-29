@@ -8,7 +8,6 @@ export {
   broughtBack,
   converted,
   fitOf,
-  heldNow,
   kindAgain,
   kindTrouble,
   refitted,

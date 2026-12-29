@@ -15,7 +15,7 @@ import type { Edit } from "./pages.ts";
 export interface PageSince {
   /** What the text said before it; null when that isn't kept any more. */
   text: Node | null;
-  changes: { edit: PageEdit; steps: readonly Step[]; ours: boolean }[];
+  changes: { id: number; edit: PageEdit; steps: readonly Step[]; ours: boolean }[];
 }
 
 export interface PageTakenBack {
@@ -23,6 +23,8 @@ export interface PageTakenBack {
   /** Where it goes back to: last, once the other Pages are where they belong. */
   move: Extract<Edit, { type: "moved" }> | null;
   left: LeftAlone[];
+  /** The change that each setting goes back to before, by its id: what the rows held then is theirs again. */
+  from: Map<string, number>;
 }
 
 /** What else has to be known to take back what was done to a Page, and to name what is left. */
@@ -44,7 +46,7 @@ export interface AboutPage {
 }
 
 export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): PageTakenBack {
-  const did: PageTakenBack = { edits: [], move: null, left: [] };
+  const did: PageTakenBack = { edits: [], move: null, left: [], from: new Map() };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {
       const { steps, left } = takenBack(text, runsOf(text, changes), about.titleOf);
@@ -77,6 +79,7 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
     else if (back.type === "moved") did.move = back;
     else {
       did.edits.push(back);
+      if (back.type === "setup") did.from.set(keyOf(back), undone.id);
       if (back.type === "setup" && back.of === "property" && takesAway(back)) goes.add(back.id);
     }
   }
@@ -206,7 +209,7 @@ function withoutThoseOfLaterTypes(changes: PageSince["changes"], edits: readonly
   });
 }
 const ofItsType: ReadonlySet<string> = new Set(["linksTo", "single", "look", "decimals"]);
-const keyOf = ({ of, id, field }: SetupChange) => `${of}:${id}:${field}`;
+export const keyOf = ({ of, id, field }: SetupChange) => `${of}:${id}:${field}`;
 
 /** Each thing once, whatever of it stays. */
 export const eachOnce = (left: readonly LeftAlone[]): LeftAlone[] => [
@@ -254,6 +257,7 @@ function runsOf(text: Node, changes: PageSince["changes"]): WrittenRun[] {
 
 /** One change of something a Page has beside its text. */
 interface ValueChange {
+  id: number;
   ours: boolean;
   /** The value before it and after it, to be compared. */
   was: string;
@@ -294,7 +298,7 @@ const isOfFilter = (
   edit.field === "match" || edit.field === "filters";
 
 /** What a change did to one of the values a Page has beside its text; null for the text. */
-function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
+function valueIn(edit: PageEdit): Omit<ValueChange, "id" | "ours"> | null {
   switch (edit.type) {
     case "title":
       return {
@@ -402,12 +406,12 @@ function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {
     if (edit.type !== "setup" || !isOfFilter(edit)) continue;
     filters.set(edit.id, { [edit.field]: edit.before, ...filters.get(edit.id) });
   }
-  for (const { edit, ours } of changes) {
+  for (const { id, edit, ours } of changes) {
     const value = valueIn(edit);
     // What only followed from someone else's change to the Database is nobody's word.
     if (!value || (!ours && isSettled(edit))) continue;
     const key = partOf(edit);
-    let change: ValueChange = { ...value, ours };
+    let change: ValueChange = { ...value, id, ours };
     if (edit.type === "setup" && isOfFilter(edit)) {
       const filter = filters.get(edit.id)!;
       const to = { ...filter, [edit.field]: edit.to };

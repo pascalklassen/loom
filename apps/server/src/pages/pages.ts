@@ -61,10 +61,11 @@ import {
   optionNamed,
   optionOf,
   propertiesOf,
-  heldNow,
+  refitted,
   sameName,
   sameValue,
   settled,
+  settledSince,
   statusOf,
   typeNames,
 } from "@loom/databases";
@@ -104,7 +105,14 @@ import {
 import { changeFrom, type ChangeRow } from "./change-row.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept, type ValueChanged } from "./page-history.ts";
-import { eachOnce, leftOf, othersWrote, pageTakenBack, type AboutPage } from "./page-undo.ts";
+import {
+  eachOnce,
+  keyOf,
+  leftOf,
+  othersWrote,
+  pageTakenBack,
+  type AboutPage,
+} from "./page-undo.ts";
 import { keepHeld, saveSteps } from "./save-steps.ts";
 
 export interface PagesOptions {
@@ -446,18 +454,14 @@ export class Pages {
   }
 
   /**
-   * Has a row hold only what its Database still has: a value that was deleted goes, one
-   * that is back comes back, one of a Property that is of another type now becomes that,
-   * and a Task gets a status. For a row that a change is about, or that `cameIn`: moved
-   * there, or out of the Trash.
+   * Has a row hold only what its Database still has: a value that was deleted goes, one of
+   * a Property that is of another type now becomes that, and a Task gets a status. For a
+   * row that came in, or got back what it held once.
    */
   #settle(
     pageId: string,
     change: Settling,
-    {
-      cameIn = false,
-      setups = new Map<string, DatabaseSetup | null>(),
-    }: { cameIn?: boolean; setups?: Map<string, DatabaseSetup | null> } = {},
+    setups = new Map<string, DatabaseSetup | null>(),
   ): void {
     const { parent_id: databaseId } = this.#row(pageId);
     if (databaseId === null || this.#isInTrash(pageId)) return;
@@ -468,12 +472,7 @@ export class Pages {
     const today = dayAt(this.#now());
     for (const property of propertiesOf(setup)) {
       const held = kept.get(property.id) ?? null;
-      // Another type is only gone back to by an Undo, which a row that was away missed.
-      const looksBack = hasOptions(property.type) || (cameIn && held === null);
-      const all = looksBack
-        ? heldSinceGiven(held, this.#history.valueChanges(property.id, [pageId]).get(pageId))
-        : [held];
-      const now = heldNow(property, all, today);
+      const now = refitted(property, held, today);
       // A day whose daily note was made meanwhile keeps that one.
       const value = isTakenDay(this.#db, databaseId, property.id, now, pageId) ? null : now;
       if (!sameValue(held, value)) change(pageId, settling(property, value));
@@ -491,10 +490,7 @@ export class Pages {
     change: Settling,
     passOver?: ReadonlySet<string>,
   ): void {
-    if (edit.type === "moved") {
-      const cameIn = edit.to.parentId !== edit.before.parentId;
-      return this.#settle(databaseOrRow, change, { cameIn });
-    }
+    if (edit.type === "moved") return this.#settle(databaseOrRow, change);
     if (edit.type !== "setup" || (edit.of !== "property" && edit.of !== "option")) return;
     const propertyId = edit.of === "option" ? edit.in : edit.id;
     const { property, takenBack = true } = propertyOf(this.#db, propertyId) ?? {};
@@ -528,65 +524,64 @@ export class Pages {
   }
 
   /**
-   * Gives values that are back to the rows of a Database that lost them, those that
-   * were in the Trash or elsewhere meanwhile too. Answers with the rows that someone
-   * else filled in since, `from` being the first change that is taken back.
+   * Gives values that are back to the rows that lost them, wherever those are: `options`
+   * has the change that took each away. A value that is there again without that, as with
+   * an old Version, isn't given to any. Answers with the rows someone else filled in since.
    */
   #giveBack(
-    databaseId: string,
-    { property: propertyId, options, from }: { property: string; options: string[]; from: number },
+    propertyId: string,
+    options: ReadonlyMap<string, number>,
     isOurs: (change: ValueChanged) => boolean,
-    change: (pageId: string, edit: Edit) => void,
+    change: Settling,
   ): string[] {
     const { property } = propertyOf(this.#db, propertyId)!;
-    const rows = rowsHolding(this.#db, databaseId, propertyId);
-    const changed = this.#history.valueChanges(
-      propertyId,
-      rows.map(({ page }) => page),
-    );
-    const today = dayAt(this.#now());
-    return rows.flatMap(({ page, value: held }) => {
-      const changes = changed.get(page) ?? [];
-      const value = heldNow(property, heldSinceGiven(held, changes), today);
-      if (!sameValue(held, value)) change(page, settling(property, value));
-      const lost = changes.findIndex(
-        (each) =>
-          each.settled &&
-          each.id >= from &&
-          options.some((id) => has(each.before, id) && !has(each.value, id) && !has(value, id)),
+    const lostIn = ({ id, settled: followed, before, value }: ValueChanged) =>
+      [...options].flatMap(([option, from]) =>
+        followed && id >= from && has(before, option) && !has(value, option) ? [option] : [],
       );
+    const filledIn: string[] = [];
+    for (const [page, changes] of this.#settledFrom(propertyId, Math.min(...options.values()))) {
+      const held = valueOf(this.#db, page, propertyId);
+      const since = changes.slice(changes.findLastIndex((each) => !each.settled) + 1);
+      const back = since.flatMap(lostIn);
+      const mayHold = property.options!.filter(({ id }) => back.includes(id) || has(held, id));
+      const all = [...since.map(({ before }) => before), held];
+      const value = back.length > 0 ? settledSince({ ...property, options: mayHold }, all) : held;
+      if (!sameValue(held, value)) change(page, settling(property, value));
+      const lost = changes.findIndex((each) => lostIn(each).some((id) => !has(value, id)));
       const isFilledIn =
         lost !== -1 && changes.slice(lost).some((each) => !each.settled && !isOurs(each));
-      return isFilledIn ? [page] : [];
-    });
+      if (isFilledIn) filledIn.push(page);
+    }
+    return filledIn;
   }
 
   /**
-   * The same for a Property that is of the type again it had before: each row that nobody
-   * gave a value since holds what it held then, but for those in `passOver`.
+   * The same for a Property that is again of the type it had before its change `from`:
+   * each row that nobody gave a value since holds what it held then, but for those in
+   * `passOver`.
    */
   #giveBackOfType(
-    databaseId: string,
-    { property: propertyId, from }: { property: string; from: number },
+    propertyId: string,
+    from: number,
     change: Settling,
     passOver?: ReadonlySet<string>,
   ): void {
-    const { property, takenBack = true } = propertyOf(this.#db, propertyId) ?? {};
-    if (!property || takenBack || property.deleted) return;
-    const rows = rowsHolding(this.#db, databaseId, propertyId).filter(
-      ({ page }) => !passOver?.has(page),
-    );
-    const changed = this.#history.valueChanges(
-      propertyId,
-      rows.map(({ page }) => page),
-    );
-    const today = dayAt(this.#now());
-    for (const { page, value: held } of rows) {
-      const lost = sinceGiven(changed.get(page)).find(({ id }) => id >= from);
-      if (!lost) continue;
-      const value = heldNow(property, [lost.before], today);
-      if (!sameValue(held, value)) change(page, settling(property, value));
+    const { property } = propertyOf(this.#db, propertyId)!;
+    for (const [page, changes] of this.#settledFrom(propertyId, from)) {
+      const since = changes.filter(({ id }) => id >= from);
+      if (passOver?.has(page) || since.some((each) => !each.settled)) continue;
+      const value = settled(property, since[0]!.before);
+      if (!sameValue(valueOf(this.#db, page, propertyId), value)) {
+        change(page, settling(property, value));
+      }
     }
+  }
+
+  /** The changes of each row whose value followed from the setup of a Property from its change `from` on. */
+  #settledFrom(propertyId: string, from: number): Map<string, ValueChanged[]> {
+    const rows = this.#history.settledSince(propertyId, from);
+    return this.#history.valueChanges(propertyId, rows);
   }
 
   /**
@@ -677,10 +672,12 @@ export class Pages {
     };
     const edits: Back[] = [];
     const moves: Back[] = [];
+    /** The change that each setting goes back to before. */
+    const from = new Map<string, number>();
     const pages = [...this.#oursByPage(ours)];
     const there = pages.filter(([pageId]) => !this.#isInTrash(pageId));
     if (there.length === 0) for (const [pageId] of pages) this.#refuseInTrash(this.#row(pageId));
-    for (const [pageId, { from, isOurs }] of pages) {
+    for (const [pageId, { from: first, isOurs }] of pages) {
       if (this.#isInTrash(pageId)) {
         left.set(pageId, [{ what: "trash" }]);
         continue;
@@ -695,13 +692,14 @@ export class Pages {
           setupOf(this.#db, pageId)?.views.find((each) => each.id === id)?.name ?? "",
         views: () => setupOf(this.#db, pageId)?.views ?? [],
         properties: () => setupOf(this.#db, pageId)?.properties.map(({ id }) => id) ?? [],
-        othersFilledIn: (id, optionId) => this.#othersFilledIn(id, from, ours, optionId),
+        othersFilledIn: (id, optionId) => this.#othersFilledIn(id, first, ours, optionId),
       } satisfies AboutPage;
-      const since = this.#history.since(this.#readableRow(pageId), from, isOurs);
+      const since = this.#history.since(this.#readableRow(pageId), first, isOurs);
       const back = pageTakenBack(since, about);
       for (const edit of back.edits) edits.push([pageId, edit, about]);
       if (back.move) moves.push([pageId, back.move, about]);
       left.set(pageId, back.left);
+      for (const [setting, id] of back.from) from.set(setting, id);
     }
     // A value needs its Property, and a Property its Database.
     const inTurn = edits.toSorted(([, a], [, b]) => turnOf(a) - turnOf(b));
@@ -717,24 +715,18 @@ export class Pages {
     for (const each of [inTurn, moves]) stayed.push(...this.#takenOneByOne(each, back));
     for (const [pageId, edit, about] of stayed) left.get(pageId)!.push(leftOf(edit, about));
     this.#nameAgain(isBack, left, change);
-    const fromOf = (databaseId: string) => pages.find(([pageId]) => pageId === databaseId)![1].from;
-    for (const [databaseId, edit] of edits) {
-      if (edit.type !== "setup" || edit.of !== "property" || edit.field !== "type") continue;
-      const { id: property } = edit;
-      const from = fromOf(databaseId);
-      this.#giveBackOfType(databaseId, { property, from }, change, getBack.get(property));
+    const refused = new Set(stayed.map(([, edit]) => edit));
+    for (const [, edit] of edits) {
+      if (edit.type !== "setup" || edit.field !== "type" || refused.has(edit)) continue;
+      this.#giveBackOfType(edit.id, from.get(keyOf(edit))!, change, getBack.get(edit.id));
     }
     const options = isBack.flatMap(({ databaseId, edit }) =>
-      edit.of === "option" ? [{ databaseId, property: edit.in, option: edit.id }] : [],
+      edit.of === "option" ? [{ databaseId, property: edit.in, edit }] : [],
     );
     for (const some of Map.groupBy(options, ({ property }) => property).values()) {
       const { databaseId, property } = some[0]!;
-      const filledIn = this.#giveBack(
-        databaseId,
-        { property, options: some.map(({ option }) => option), from: fromOf(databaseId) },
-        inAnyOf(ours),
-        change,
-      );
+      const lost = new Map(some.map(({ edit }) => [edit.id, from.get(keyOf(edit))!]));
+      const filledIn = this.#giveBack(property, lost, inAnyOf(ours), change);
       for (const row of filledIn.filter((id) => !left.has(id))) {
         left.get(databaseId)!.push({
           what: "held",
@@ -745,7 +737,7 @@ export class Pages {
     }
     // What a row gets back may be gone since.
     const setups = new Map<string, DatabaseSetup | null>();
-    for (const pageId of left.keys()) this.#settle(pageId, change, { setups });
+    for (const pageId of left.keys()) this.#settle(pageId, change, setups);
     return new Map([...left].map(([pageId, each]) => [pageId, eachOnce(each)]));
   }
 
@@ -1096,7 +1088,7 @@ export class Pages {
       takeFromTrash(tx, pageId);
       const { project_id: projectId, parent_id: parentId } = this.#row(pageId);
       // What its Database has may have changed while it was away.
-      this.#settle(pageId, (id, edit) => void change(id, edit, by), { cameIn: true });
+      this.#settle(pageId, (id, edit) => void change(id, edit, by));
       if (parentId === null || this.#there(parentId).length > 0) return;
       change(pageId, { type: "moved", to: { in: directlyIn(projectId) } }, by);
     });
@@ -1706,18 +1698,6 @@ const settling = ({ id }: Property, value: StoredValue | null): Edit => ({
   value,
   settled: true,
 });
-
-/** All that a row held since someone gave it a value, that one first; `held` is what it holds now. */
-function heldSinceGiven(
-  held: StoredValue | null,
-  changes?: readonly ValueChanged[],
-): (StoredValue | null)[] {
-  return [...sinceGiven(changes).map(({ before }) => before), held];
-}
-
-/** What followed from the setup since someone gave a row a value. */
-const sinceGiven = (changes: readonly ValueChanged[] = []) =>
-  changes.slice(changes.findLastIndex((each) => !each.settled) + 1);
 
 /** What makes a thing comes before what needs it, and what takes one away after. */
 function turnOf(edit: Edit): number {

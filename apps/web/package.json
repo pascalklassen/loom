@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@loom/contract": "workspace:*",
+    "@loom/databases": "workspace:*",
     "@loom/pages": "workspace:*",
     "@loom/ui": "workspace:*",
     "@monaco-editor/react": "^4.7.0",

@@ -1,0 +1,231 @@
+// The rules of a Database's values, as tables of input and answer. Today is
+// Monday, 28 December 2026, as in the prototype.
+
+import type { Property, PropertyType, StoredValue } from "@loom/contract";
+import { describe, expect, test } from "vitest";
+import {
+  addDays,
+  dayInWords,
+  fits,
+  fittingValue,
+  freeName,
+  nameTrouble,
+  newSetup,
+  propertiesOf,
+  readDay,
+  readValue,
+  shownIn,
+  valueInWords,
+  valueToEdit,
+  type Condition,
+} from "./index.ts";
+
+const today = "2026-12-28";
+const property = (type: PropertyType) => ({ type });
+
+describe("a day is read", () => {
+  test.each([
+    ["2027-01-05", "2027-01-05"],
+    ["2027-1-5", "2027-01-05"],
+    // The next such day, today included.
+    ["5 Jan", "2027-01-05"],
+    ["28 Dec", "2026-12-28"],
+    ["27 Dec", "2027-12-27"],
+    ["31 december", "2026-12-31"],
+    ["5. Jan", "2027-01-05"],
+    ["5th January", "2027-01-05"],
+    ["1 Sept", "2027-09-01"],
+    ["Jan 5", "2027-01-05"],
+    ["January 5, 2030", "2030-01-05"],
+    ["  5   jan   2020 ", "2020-01-05"],
+    ["29 Feb", "2028-02-29"],
+    // The day comes first.
+    ["5/1", "2027-01-05"],
+    ["5.1.", "2027-01-05"],
+    ["5.1.2025", "2025-01-05"],
+    ["today", "2026-12-28"],
+    ["Tomorrow", "2026-12-29"],
+    ["yesterday", "2026-12-27"],
+  ])("%s", (words, day) => expect(readDay(words, today)).toBe(day));
+
+  test.each([
+    "31 Feb",
+    "29 Feb 2027",
+    "5 Foo",
+    "5 junk",
+    "2027-13-01",
+    "0/1",
+    "32/1",
+    "5",
+    "Jan",
+    "soon",
+    "5 Jan 27",
+  ])("not from %s", (words) => expect(readDay(words, today)).toBeNull());
+});
+
+describe("a day is shown", () => {
+  test.each([
+    ["2026-12-28", "Today"],
+    ["2026-12-29", "Tomorrow"],
+    ["2026-12-27", "Yesterday"],
+    ["2026-12-30", "Wednesday"],
+    ["2027-01-03", "Sunday"],
+    ["2027-01-04", "4 Jan 2027"],
+    ["2026-12-26", "26 Dec"],
+    ["2026-09-01", "1 Sep"],
+    ["1969-07-20", "20 Jul 1969"],
+  ])("%s as %s", (day, words) => expect(dayInWords(day, today)).toBe(words));
+
+  test("whole where today is no help", () => {
+    expect(dayInWords("2026-12-28")).toBe("28 Dec 2026");
+  });
+
+  test("a week from it", () => {
+    expect(addDays(today, 7)).toBe("2027-01-04");
+    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
+  });
+});
+
+describe("a value is read as its Property's type", () => {
+  test.each<[PropertyType, string, StoredValue | null]>([
+    ["text", "  Le\nGuin ", "Le Guin"],
+    ["text", "   ", null],
+    ["number", "300", 300],
+    ["number", "1,200.50", 1200.5],
+    ["number", "-3", -3],
+    ["number", "−3", -3],
+    ["number", ".5", 0.5],
+    ["number", "15%", 0.15],
+    ["number", "€ 9", 9],
+    ["number", "9 €", 9],
+    ["number", "1e21", 1e21],
+    ["number", "-0", 0],
+    ["number", "", null],
+    ["checkbox", "yes", true],
+    ["checkbox", "No", null],
+    ["date", "5 Jan", "2027-01-05"],
+    ["date", " ", null],
+  ])("%s %j", (type, words, value) =>
+    expect(readValue(property(type), words, today)).toEqual({ value }),
+  );
+
+  test.each<[PropertyType, string, string]>([
+    ["number", "about 300", "This isn't a number."],
+    ["number", "1,5", "This isn't a number."],
+    ["number", "1e999", "This isn't a number."],
+    ["number", "e5", "This isn't a number."],
+    ["number", ",", "This isn't a number."],
+    ["date", "soon", "This isn't a day. Write it like 5 Jan."],
+    ["checkbox", "maybe", "This is neither yes nor no."],
+    ["text", "x".repeat(10_001), "This is longer than 10,000 characters."],
+  ])("%s says why it can't read %j", (type, words, trouble) =>
+    expect(readValue(property(type), words, today)).toEqual({ trouble }),
+  );
+});
+
+test.each<[PropertyType, StoredValue, string, string]>([
+  ["text", "Le Guin", "Le Guin", "Le Guin"],
+  ["number", 1200.5, "1,200.5", "1200.5"],
+  ["number", 0.123456, "0.1235", "0.123456"],
+  ["number", 1e21, "1,000,000,000,000,000,000,000", "1e+21"],
+  ["checkbox", true, "Yes", "Yes"],
+  ["date", "2026-12-29", "Tomorrow", "29 Dec 2026"],
+])("%s %j is shown as %s, and changed from %s", (type, value, shown, edited) => {
+  expect(valueInWords(property(type), value, today)).toBe(shown);
+  expect(valueToEdit(property(type), value)).toBe(edited);
+  // Nothing is lost when a field is left as it is.
+  expect(readValue(property(type), edited, today)).toEqual({ value });
+});
+
+test.each<[PropertyType, StoredValue | null, StoredValue | null | undefined]>([
+  ["text", " Le  Guin ", "Le Guin"],
+  ["text", "", null],
+  ["text", 5, undefined],
+  ["number", 5, 5],
+  ["number", "5", undefined],
+  ["checkbox", true, true],
+  ["checkbox", false, null],
+  ["checkbox", "true", undefined],
+  ["date", "2026-12-28", "2026-12-28"],
+  ["date", "2026-02-30", undefined],
+  ["date", "Today", undefined],
+  ["date", null, null],
+])("a %s holds %j as %j", (type, value, kept) =>
+  expect(fittingValue(property(type), value)).toBe(kept),
+);
+
+const named = (id: string, name: string, deleted = false): Property => ({
+  id,
+  position: Number(id),
+  name,
+  type: "text",
+  deleted,
+});
+const there = [named("2", "Length"), named("1", "Author"), named("3", "Shelf", true)];
+
+test.each([
+  ["Pages", null],
+  ["", null],
+  ["length", "There is a length already."],
+  [" Author ", "There is a Author already."],
+  ["Title", "There is a Title already."],
+  // What is in the Trash keeps no name from others.
+  ["Shelf", null],
+  ["a[b", "A name can't hold [ ] or \"."],
+  ['5"', "A name can't hold [ ] or \"."],
+  ["x".repeat(101), "A name has at most 100 characters."],
+])("a Property named %j", (name, trouble) => expect(nameTrouble(name, there)).toBe(trouble));
+
+test("a Property may keep its own name, in other capitals too", () => {
+  expect(nameTrouble("LENGTH", there, "2")).toBeNull();
+  expect(nameTrouble("Author", there, "2")).toBe("There is a Author already.");
+});
+
+test("one without a name is called after its type, with the next free number", () => {
+  expect(freeName("Text", there)).toBe("Text");
+  expect(freeName("Author", there)).toBe("Author 2");
+  expect(freeName("Author", [...there, named("4", "author 2")])).toBe("Author 3");
+});
+
+test("a new Database has one table that shows its Properties", () => {
+  let count = 0;
+  const setup = newSetup([{ name: "Pages", type: "number" }], () => String((count += 1)));
+  expect(setup).toEqual({
+    properties: [{ id: "1", position: 0, name: "Pages", type: "number", deleted: false }],
+    views: [{ id: "2", position: 0, name: "Table", layout: "table", shown: ["1"] }],
+  });
+});
+
+test("Properties come in their order, a View's in its own, and none from the Trash", () => {
+  const setup = { properties: there };
+  expect(propertiesOf(setup).map(({ name }) => name)).toEqual(["Author", "Length"]);
+  expect(shownIn(setup, { shown: ["2", "3", "gone", "1"] }).map(({ name }) => name)).toEqual([
+    "Length",
+    "Author",
+  ]);
+});
+
+test.each<[StoredValue | null, Condition, boolean]>([
+  [5, { is: 5 }, true],
+  [5, { is: 6 }, false],
+  [0, { is: null }, false],
+  [null, { is: null }, true],
+  [null, { is: false }, true],
+  [true, { is: false }, false],
+  [true, { is: true }, true],
+  ["Le Guin", { is: "le  guin" }, true],
+  ["Übergabe", { is: "ubergabe" }, true],
+  // "Is not" takes in the empty ones.
+  [null, { not: 5 }, true],
+  [5, { not: 5 }, false],
+  [5, { not: null }, true],
+  [null, { not: null }, false],
+  [5, { from: 5, to: 9 }, true],
+  [10, { from: 5, to: 9 }, false],
+  ["2026-12-28", { from: "2026-12-01" }, true],
+  ["2026-12-28", { to: "2026-12-27" }, false],
+  // Without a due date it is never late.
+  [null, { to: "2026-12-27" }, false],
+  [null, { from: 0 }, false],
+  [5, {}, true],
+])("%j fits %j: %s", (value, condition, answer) => expect(fits(value, condition)).toBe(answer));

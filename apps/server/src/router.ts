@@ -2,8 +2,14 @@
 // from `base`, whose middleware enforces the procedure's caller kinds and
 // turns domain errors into the wire's.
 
-import { implement, ORPCError } from "@orpc/server";
-import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
+import { implement, ORPCError, type Router } from "@orpc/server";
+import {
+  callerAllowed,
+  contract,
+  contractVersion,
+  type CallerKind,
+  type Contract,
+} from "@loom/contract";
 import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
 import type { Credentials } from "./credentials.ts";
 import { wireError } from "./domain-errors.ts";
@@ -24,6 +30,7 @@ import type { Themes } from "./themes/themes.ts";
 import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
+import type { Today } from "./today.ts";
 import type { Trash } from "./trash/trash.ts";
 import type { TurnUndo } from "./undo/turn-undo.ts";
 
@@ -42,6 +49,7 @@ export interface RpcContext {
 
 export interface RouterDeps {
   ticker: Ticker;
+  today: Today;
   projects: Projects;
   sessions: Sessions;
   settings: SettingsStore;
@@ -119,6 +127,7 @@ const personOf = ({ caller }: RpcContext, client: string | null = null): Changed
 
 export function createRouter({
   ticker,
+  today,
   projects,
   sessions,
   settings,
@@ -141,10 +150,13 @@ export function createRouter({
   credentials,
   linkOrigin,
   startedAt,
-}: RouterDeps) {
+}: RouterDeps): Router<Contract, RpcContext> {
   return base.router({
     system: {
       health: health(startedAt),
+      today: base.system.today.handler(({ lastEventId, signal }) =>
+        today.stream.follow(lastEventId, signal),
+      ),
       ticks: base.system.ticks.handler(({ input, lastEventId, signal }) =>
         ticker.stream(input.rate).follow(lastEventId, signal),
       ),
@@ -300,6 +312,26 @@ export function createRouter({
         pages.restore(input.pageId, input.versionId, personOf(context)),
       ),
     },
+    database: {
+      subscribe: base.database.subscribe.handler(({ input, lastEventId, signal }) =>
+        pages.databases.follow(input.databaseId, lastEventId, signal),
+      ),
+      make: base.database.make.handler(({ input, context }) =>
+        pages.makeDatabase(input.pageId, personOf(context)),
+      ),
+      addProperty: base.database.addProperty.handler(({ input, context }) =>
+        pages.addProperty(input, personOf(context)),
+      ),
+      changeProperty: base.database.changeProperty.handler(({ input, context }) =>
+        pages.changeProperty(input, personOf(context)),
+      ),
+      setValues: base.database.setValues.handler(({ input, context }) =>
+        pages.setValues(input.rows, personOf(context)),
+      ),
+      takeBack: base.database.takeBack.handler(({ input, context }) =>
+        pages.takeBack(input.changes, personOf(context)),
+      ),
+    },
     trash: {
       list: base.trash.list.handler(({ lastEventId, signal }) =>
         trash.live.follow(lastEventId, signal),
@@ -439,5 +471,3 @@ export function createRouter({
     },
   });
 }
-
-export type LoomRouter = ReturnType<typeof createRouter>;

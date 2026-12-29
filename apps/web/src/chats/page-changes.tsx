@@ -139,6 +139,19 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
           <p className={quiet}>
             In <span className="text-foreground">{change.in}</span>
           </p>
+          {change.properties && change.properties.length > 0 && (
+            <p className={quiet}>
+              Properties:{" "}
+              <span className="text-foreground">
+                {change.properties.map(({ name }) => name).join(", ")}
+              </span>
+            </p>
+          )}
+          {change.values?.map(({ property, value }) => (
+            <p key={property} className={quiet}>
+              {property}: <span className="text-foreground">{value}</span>
+            </p>
+          ))}
           <Said label={`What ${title} said`}>
             <Passage before={[]} after={change.text} format={change.format} marked={false} />
             {change.cut && <p className={quiet}>It goes on in the Page.</p>}
@@ -155,6 +168,13 @@ function PageChange({ change, title }: { change: ToolPageChange; title: string }
             </p>
           )}
           {change.icon && <ChangedIcon was={change.icon.from} is={change.icon.to} />}
+          {change.values?.map(({ property, from, to }) => (
+            <p key={property} className="text-chat wrap-anywhere text-strong">
+              <span className="text-muted-foreground">{property}: </span>
+              {from && <del className="page-change">{from}</del>}
+              {to && <ins className="page-change">{to}</ins>}
+            </p>
+          ))}
           {change.passages.map((passage, at) => (
             <Passage key={at} {...passage} format={change.format} />
           ))}

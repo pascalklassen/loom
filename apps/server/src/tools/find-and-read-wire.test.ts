@@ -438,6 +438,7 @@ describe("a Session sees nothing of another Project", () => {
             { in: address, words: "a" },
           ]),
       after: () => [0, 1, 5, 1_000_000].map((after) => ({ words: "marzipan", after })),
+      where: () => [],
     },
     read: {
       page: () =>

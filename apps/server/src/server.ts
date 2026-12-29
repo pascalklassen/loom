@@ -47,6 +47,7 @@ import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
+import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
 import { loomTools } from "./tools/loom-tools.ts";
 import { Trash } from "./trash/trash.ts";
@@ -278,6 +279,7 @@ async function startLoom(
   const credentials = new Credentials({ devices, now, secret });
   const presence = new Presence();
   const ticker = new Ticker();
+  const today = new Today(clock);
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
   const themes = new Themes(defaultThemesDir());
@@ -399,6 +401,7 @@ async function startLoom(
   }
   const router = createRouter({
     ticker,
+    today,
     projects,
     sessions,
     settings,
@@ -470,6 +473,7 @@ async function startLoom(
       notifier.close();
       presence.close();
       ticker.close();
+      today.close();
       themes.close();
       await sessions.close();
       if (stopWork) await workspaces.stopCommands();

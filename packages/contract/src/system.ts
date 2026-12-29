@@ -1,6 +1,7 @@
-// Demo procedures for the tracer bullet: a query and a live subscription.
+// The server itself: how it is, what day it has, and a demo of a live subscription.
 
 import { z } from "zod";
+import { day } from "./database-setup.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 
@@ -23,6 +24,11 @@ export type Tick = z.infer<typeof tick>;
 
 export const system = defineContract({
   health: procedure({ permission: "read", callers: ["person", "agent"] }).output(health),
+  /**
+   * The day it is where Loom runs, then each new one as it begins. Whatever in a
+   * Database depends on today goes by this, never by a window's own clock.
+   */
+  today: procedure({ permission: "read", callers: ["person"] }).output(liveOutput(day, day)),
   /** Counts up `rate` times a second. */
   ticks: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(ticksInput)

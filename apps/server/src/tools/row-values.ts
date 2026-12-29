@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import {
   databaseOf,
+  deletedName,
   pageIdFrom,
   pageTitle,
   statusParts,
@@ -40,7 +41,7 @@ import {
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
-import { asContent, linkTo } from "./content.ts";
+import { asContent, linkToPage } from "./content.ts";
 import type { KnownValues } from "./known-pages.ts";
 import type { Sight } from "./sight.ts";
 
@@ -279,7 +280,7 @@ export function propertiesForAgent(setup: DatabaseSetup, seen: readonly Page[]):
     if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
     if (linksTo !== undefined) {
       const home = seen.find(({ id }) => id === linksTo);
-      about.push(`only from ${home ? linkTo(home) : "a Database this chat doesn't see"}`);
+      about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
     }
     if (single) about.push("one at most");
     return `${name} (${about.join("; ")})`;
@@ -294,7 +295,7 @@ export function linksSeen(sight: Sight): LinkOf {
   const linked = sight.linked();
   return (id) => {
     const page = linked.get(id);
-    return page ? linkTo(page) : "Deleted Page";
+    return page ? linkToPage(page) : deletedName.page;
   };
 }
 
@@ -356,7 +357,7 @@ export function rowsAsTable(
     lines: rows.map((row) => {
       const values = valuesOf(row);
       return line([
-        linkTo(row),
+        linkToPage(row),
         ...properties.map((property) => inList(property, values[property.id], linkOf)),
       ]);
     }),

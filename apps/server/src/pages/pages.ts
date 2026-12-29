@@ -15,17 +15,19 @@ import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
+  deletedName,
   directlyIn,
   movePage,
   pagesAbove,
   pagesFromTheTop,
-  pageTitle,
   pagesUnder,
+  pageTitle,
   placeOfTarget,
   positionOnTop,
   workspaceStateFacts,
   type DatabaseSetup,
   type LeftAlone,
+  type LinkTarget,
   type MoveTarget,
   type OpenedVersion,
   type Page,
@@ -87,6 +89,7 @@ import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import { pageInTrash, putInTrash, takeFromTrash, type Deletion } from "../trash/trash-table.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
+import { linkNameIn } from "./link-names.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept, type ValueChanged } from "./page-history.ts";
 import { eachOnce, leftOf, othersWrote, pageTakenBack, type AboutPage } from "./page-undo.ts";
@@ -485,6 +488,8 @@ export class Pages {
 
   #takeBack(ours: Ours, make: (pageId: string, edit: Edit) => PageEdit): Map<string, LeftAlone[]> {
     const left = new Map<string, LeftAlone[]>();
+    const linkName = (to: LinkTarget) =>
+      linkNameIn(this.#db, to) ?? (to.kind === "file" ? "" : deletedName[to.kind]);
     /** What of a Database is back, and the name it got. */
     const isBack: CameBack[] = [];
     const change = (pageId: string, edit: Edit) => {
@@ -503,13 +508,7 @@ export class Pages {
         continue;
       }
       const about = {
-        titleOf: (id) => {
-          const linked = this.#db.get<{ title: string }>(
-            "SELECT title FROM pages WHERE id = ?",
-            id,
-          );
-          return linked ? pageTitle(linked) : "Deleted Page";
-        },
+        linkName,
         nameOf: (id) => propertyOf(this.#db, id)?.property.name ?? "",
         optionNameOf: (propertyId, id) =>
           propertyOf(this.#db, propertyId)?.property.options?.find((each) => each.id === id)

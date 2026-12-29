@@ -3,7 +3,7 @@
 // (docs/adr/0007-agents-see-one-project.md). Titles are such words too.
 
 import { randomBytes } from "node:crypto";
-import { pageAddressOf, pageTitle, type Page } from "@loom/contract";
+import { linkAddressOf, pageTitle, type LinkTarget, type Page } from "@loom/contract";
 
 /** Says what the marks mean; each tool's agent is told once, from the start. */
 export const contentRule =
@@ -28,16 +28,18 @@ function marked(kind: string, text: string): { mark: string; text: string } {
 
 const longestTitle = 200;
 
-/** A title as an agent gets it: one line, and not too long. */
-export function titleLine(page: Pick<Page, "title">): string {
-  const title = pageTitle(page).replaceAll(/\s+/g, " ");
-  return title.length > longestTitle ? `${title.slice(0, longestTitle)}…` : title;
+/** A name as an agent gets it: one line, and not too long. */
+export function oneLine(name: string): string {
+  const line = name.trim().replaceAll(/\s+/g, " ");
+  return line.length > longestTitle ? `${line.slice(0, longestTitle)}…` : line;
 }
 
-/** A title as it stands in a list: no sign of Markdown's ends its link. */
-export const titleIn = (page: Pick<Page, "title">): string =>
-  titleLine(page).replaceAll(/[\\[\]]/g, "\\$&");
+/** A name as it stands in a list: no sign of Markdown's ends its link. */
+const nameIn = (name: string): string => oneLine(name).replaceAll(/[\\[\]]/g, "\\$&");
+export const titleIn = (page: Pick<Page, "title">): string => nameIn(pageTitle(page));
 
-/** A link to a Page, as an agent writes one too. */
-export const linkTo = (page: Pick<Page, "id" | "title">): string =>
-  `[${titleIn(page)}](${pageAddressOf(page.id)})`;
+/** A link, as an agent writes one too. */
+export const linkTo = (to: LinkTarget, name: string): string =>
+  `[${nameIn(name)}](${linkAddressOf(to)})`;
+export const linkToPage = (page: Pick<Page, "id" | "title">): string =>
+  linkTo({ kind: "page", id: page.id }, pageTitle(page));

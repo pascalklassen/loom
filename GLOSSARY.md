@@ -73,7 +73,7 @@ A picture or another file in a Page's body or in a message of a chat. Loom keeps
 _Avoid_: file (that is one in a repository), upload, media
 
 **Link**:
-A place in a Page's body that leads to another Page, a Workspace, a Chat or a file, or to some lines of one, and always shows its current name. A file is meant as it is today, not as it was when it was linked.
+A place in a Page's body that leads to another Page, a Workspace, a Chat or a file, or to some lines of one, and always shows its current name. A file is meant as it is today, not as it was when it was linked: the Link follows one that is moved.
 _Avoid_: reference, link (for a website: that is a web link)
 
 **Mention**:
@@ -142,7 +142,11 @@ _Avoid_: revert, rollback (an old Version is restored; a turn is undone)
 
 **Backup**:
 A copy of everything in Loom on one day, chats, Workspaces and Attachments included but no code. Restoring one takes all of Loom back to that day.
-_Avoid_: export (that is Pages written out as files, which Loom doesn't read back), snapshot
+_Avoid_: export, snapshot
+
+**Export**:
+A Page, a Project or all Pages, written out as Markdown files that read without Loom. Loom doesn't read them back.
+_Avoid_: backup, download, sync
 
 ## Look
 

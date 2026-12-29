@@ -125,7 +125,7 @@ export const TheBar = meta.story({
     const shown = await bar(canvas);
     await expect(labels(shown)).toEqual([
       "Add a block",
-      "Link a Page",
+      "Link to",
       "Add a photo or a file",
       "This block",
       "Undo",
@@ -572,8 +572,8 @@ export const LinkingAPage = meta.story({
   ...withKeyboard(),
   play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "Beans need something to climb");
-    await userEvent.click(await tool(canvas, "Link a Page"));
-    const list = await screen.findByRole("listbox", { name: "Link a Page" });
+    await userEvent.click(await tool(canvas, "Link to"));
+    const list = await screen.findByRole("listbox", { name: "Link to" });
     const { top } = (await bar(canvas)).getBoundingClientRect();
     await expect(list.getBoundingClientRect().bottom).toBeLessThanOrEqual(top);
     await expect(canvas.getByRole("button", { name: "Close" })).toBeVisible();
@@ -588,7 +588,7 @@ export const APageLinked = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     const doc = () => serverOf(loaded, page.id).doc;
     await caretAfter(canvas, "See");
-    await userEvent.click(await tool(canvas, "Link a Page"));
+    await userEvent.click(await tool(canvas, "Link to"));
     await userEvent.keyboard("rea");
     await waitFor(() => expect(doc().textContent).toBe("See @rea"));
     await userEvent.click(await canvas.findByRole("button", { name: "Close" }));
@@ -596,7 +596,7 @@ export const APageLinked = meta.story({
     // The words stay a word on from what stands there.
     await waitFor(() => expect(doc().textContent).toBe("See rea"));
     await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}");
-    await userEvent.click(await tool(canvas, "Link a Page"));
+    await userEvent.click(await tool(canvas, "Link to"));
     await waitFor(() => expect(doc().textContent).toBe("See @"));
     await userEvent.click(await canvas.findByRole("button", { name: "Close" }));
     await waitFor(() => expect(doc().textContent).toBe("See"));
@@ -604,7 +604,7 @@ export const APageLinked = meta.story({
     await userEvent.click(await canvas.findByRole("button", { name: "Close" }));
     await waitFor(() => expect(doc().textContent).toBe("See @rea"));
     await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}");
-    await userEvent.click(await tool(canvas, "Link a Page"));
+    await userEvent.click(await tool(canvas, "Link to"));
     await userEvent.click(await screen.findByRole("option", { name: "Reading list" }));
     await expect(
       await within(await textOf(canvas)).findByRole("link", { name: "Reading list" }),
@@ -690,7 +690,7 @@ export const CodeWithTheBar = meta.story({
     const pre = (await textOf(canvas)).querySelector("pre")!;
     (await textOf(canvas)).focus();
     document.getSelection()!.collapse(pre.querySelector("code") ?? pre, 0);
-    await expect(await tool(canvas, "Link a Page")).toBeDisabled();
+    await expect(await tool(canvas, "Link to")).toBeDisabled();
     await userEvent.click(await tool(canvas, "Add a block"));
     await userEvent.click(
       (await panel(canvas, "Add a block")).getByRole("button", { name: "Text" }),
@@ -700,7 +700,7 @@ export const CodeWithTheBar = meta.story({
       expect(outline(serverOf(loaded, page.id).doc)).toMatch(/sow\(beans\);\nThen water\.$/),
     );
     document.getSelection()!.collapse(pre.querySelector("code") ?? pre, 0);
-    await expect(await tool(canvas, "Link a Page")).toBeDisabled();
+    await expect(await tool(canvas, "Link to")).toBeDisabled();
   },
 });
 

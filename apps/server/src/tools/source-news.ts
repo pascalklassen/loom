@@ -12,19 +12,28 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Node } from "@tiptap/pm/model";
 import { Mapping, Step } from "@tiptap/pm/transform";
 import {
+  linkAddressOf,
   pageAddressOf,
   pageTitle,
   type Page,
   type PageContent,
   type RowValues,
 } from "@loom/contract";
-import { migratePage, pageFormat, pageSchema, readPage, stepsBetween } from "@loom/pages";
+import {
+  linksIn,
+  migratePage,
+  pageFormat,
+  pageSchema,
+  readPage,
+  stepsBetween,
+  type NameOf,
+} from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Database } from "../db/database.ts";
 import type { Databases } from "../databases/databases.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
 import { changedLines } from "./changed-lines.ts";
-import { asContent, linkTo, titleIn, titleLine } from "./content.ts";
+import { asContent, linkToPage, titleIn } from "./content.ts";
 import { setupAround, valuesAsList } from "./row-values.ts";
 import type { Sight } from "./sight.ts";
 
@@ -61,6 +70,8 @@ export interface TakenNews {
 
 /** While the person types, this often it is looked whether there is news. */
 const lookEveryMs = 500;
+
+const kindInWords = { page: "Page", workspace: "Workspace", chat: "chat" } as const;
 
 export class SourceNews {
   readonly #options: SourceNewsOptions;
@@ -240,13 +251,19 @@ export class SourceNews {
     const { databases, sight } = this.#options;
     const page = this.#page(now.pageId)!;
     const linked = sight(sessionId).linked();
-    const nameOf = (id: string): string => {
-      const to = linked.get(id);
-      if (to) return titleLine(to);
-      // What only stood there before may be a Page that this chat has no right to any more.
-      return page.linksTo.includes(id) ? "Deleted Page" : "another Page";
+    const wordsOf = sight(sessionId).linkWords();
+    const standsNow = new Set(linksIn(now.text).map(linkAddressOf));
+    const nameOf: NameOf = (to, words) => {
+      if (to.kind === "file") return wordsOf(to, words);
+      const isNamed =
+        to.kind === "page"
+          ? linked.has(to.id) || page.linksTo.includes(to.id)
+          : standsNow.has(linkAddressOf(to));
+      // What only stood there before may be something this chat has no right to any more.
+      return isNamed ? wordsOf(to, words) : `another ${kindInWords[to.kind]}`;
     };
-    const linkOf = (id: string) => (linked.has(id) ? linkTo(linked.get(id)!) : nameOf(id));
+    const linkOf = (id: string) =>
+      linked.has(id) ? linkToPage(linked.get(id)!) : nameOf({ kind: "page", id });
     const setup = setupAround(databases, page);
     const asRead = ({ title, text, values }: Said): string =>
       [

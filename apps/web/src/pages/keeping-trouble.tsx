@@ -6,7 +6,7 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { copyText } from "../shell/copy-text.ts";
-import { useLinkNames } from "./linked-pages.ts";
+import { useLinkNames } from "./linked.ts";
 import { useShallow } from "zustand/react/shallow";
 import { useSending } from "../attachments/sending.ts";
 import { useUnsent } from "./unsent-store.ts";

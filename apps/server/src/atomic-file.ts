@@ -127,6 +127,17 @@ export async function moveFile(from: string, to: string): Promise<void> {
   await syncDirectory(dirname(to));
 }
 
+/**
+ * The same for what is done once it has its name: a folder that can't be synced, as on
+ * some network drives, doesn't make a failure of it.
+ */
+export async function moveFinished(from: string, to: string): Promise<void> {
+  await renameWithRetry(from, to);
+  await syncDirectory(dirname(to)).catch((error: unknown) => {
+    console.warn(`${to} has its name, but its folder can't be synced:`, error);
+  });
+}
+
 async function renameWithRetry(from: string, to: string): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     try {

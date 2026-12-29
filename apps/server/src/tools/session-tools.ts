@@ -2,6 +2,7 @@
 // Pages share: who makes the change, and that a call is done whole or not at all.
 
 import {
+  linkAddressOf,
   type Day,
   pageAddressOf,
   pageTitle,
@@ -9,7 +10,7 @@ import {
   type ToolPage,
   type ToolPageChange,
 } from "@loom/contract";
-import { pagesLinkedIn } from "@loom/pages";
+import { linksIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
@@ -19,7 +20,7 @@ import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
 import type { Trash } from "../trash/trash.ts";
-import { asContent, linkTo } from "./content.ts";
+import { asContent, linkToPage } from "./content.ts";
 import type { Known } from "./known-pages.ts";
 import type { Places } from "./place.ts";
 import { rowOf } from "./row-values.ts";
@@ -78,12 +79,12 @@ export const nothingChanged = (about: string, error: unknown): unknown =>
     : error;
 
 /**
- * Refuses a text with a link to a Page the Session doesn't see, or the link would tell
- * it that Page's title. One the Page had before the change stays.
+ * Refuses a text with a link to what the Session doesn't see, or the link would tell it
+ * the name of that. One the Page had before the change stays.
  */
 export function refuseUnseenLinks(sight: Sight, text: Node, before?: Node): void {
-  const had = before ? pagesLinkedIn(before) : [];
-  for (const id of pagesLinkedIn(text)) if (!had.includes(id)) sight.page(id);
+  const had = new Set(before ? linksIn(before).map(linkAddressOf) : []);
+  for (const to of linksIn(text)) if (!had.has(linkAddressOf(to))) sight.mayLink(to);
 }
 
 /**
@@ -91,7 +92,7 @@ export function refuseUnseenLinks(sight: Sight, text: Node, before?: Node): void
  * `seen` are those the Session sees, with the Databases that rows are in.
  */
 export function answered(did: string, done: readonly Done[], seen: readonly Page[]): ToolAnswer {
-  const lines = done.map(({ page }) => `- ${linkTo(page)}`);
+  const lines = done.map(({ page }) => `- ${linkToPage(page)}`);
   return {
     text: `${did}\n${asContent(lines.join("\n"))}`,
     pages: done.map(({ page, change }): ToolPage => ({

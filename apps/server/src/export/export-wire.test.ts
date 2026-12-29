@@ -1,0 +1,940 @@
+// Exports over the wire: a window asks for one, and what lies in the folder, or came as
+// a zip file, is looked at as the person would find it.
+
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import {
+  exportFileUrl,
+  type ExportOf,
+  type ExportStatus,
+  type Page,
+  type PropertyType,
+  type StoredValue,
+} from "@loom/contract";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { runGit } from "../git/git-runner.ts";
+import { makeRepo } from "../testing/git-repo.ts";
+import { file, idOf, picture, send } from "../testing/send-attachment.ts";
+import { rawRequest, spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { readZip } from "../testing/read-zip.ts";
+import {
+  lineOf,
+  linkOf,
+  linkTo,
+  styled,
+  writtenPage,
+  type Block,
+} from "../testing/written-page.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+
+let server: SpawnedServer;
+let loom: WsClient;
+let outside: string;
+beforeAll(async () => {
+  outside = mkdtempSync(join(tmpdir(), "loom-export-"));
+  server = await spawnServer(["--agent", "fake"]);
+  loom = await connectClient(server);
+});
+afterAll(async () => {
+  loom?.close();
+  await server?.stop();
+  rmSync(outside, { recursive: true, force: true });
+});
+
+const newProject = async (name: string): Promise<string> =>
+  (await loom.client.project.add({ name })).id;
+/** The id of a Page or chat that never was. */
+const nobody = "00000000-0000-4000-8000-000000000000";
+const inside = ({ id, projectId }: Page) => ({ projectId, parentId: id });
+
+/** What the last one is doing right now. */
+async function statusNow(): Promise<ExportStatus | null> {
+  for await (const { data } of await loom.client.export.status()) return data;
+  throw new Error("The stream ended");
+}
+
+/** A new empty folder for a test's exports. */
+let count = 0;
+const newFolder = (): string => {
+  count += 1;
+  const folder = join(outside, String(count));
+  mkdirSync(folder);
+  return folder;
+};
+
+/** Follows the export until it is over. */
+async function over(id: string): Promise<ExportStatus> {
+  for await (const { data } of await loom.client.export.status()) {
+    if (data?.id === id && data.state !== "running") return data;
+  }
+  throw new Error("The stream ended");
+}
+
+/** Writes it into a folder, and answers with what became of it. */
+async function exported(of: ExportOf, folder = newFolder()): Promise<ExportStatus> {
+  const started = await loom.client.export.start({ of, folder });
+  if (!started.began) throw new Error(`${started.folder} is there already`);
+  return over(started.status.id);
+}
+
+/** All files below a folder, their paths with `/`. */
+const filesIn = (folder: string): string[] =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(folder.length + 1))
+    .map((path) => path.replaceAll("\\", "/"))
+    .toSorted();
+
+async function read(of: ExportOf): Promise<{ files: string[]; text: (path: string) => string }> {
+  const { state, folder, why } = await exported(of);
+  expect({ state, why }).toEqual({ state: "done", why: null });
+  return {
+    files: filesIn(folder!),
+    text: (path) => readFileSync(join(folder!, path), "utf8"),
+  };
+}
+
+test("a Page goes out with everything in it, laid out like the tree, and its links lead to the files", async () => {
+  const projectId = await newProject("Garden");
+  const beside = await writtenPage(loom, { projectId }, "Shed");
+  const garden = await writtenPage(loom, { projectId }, "Garden");
+  const beds = await writtenPage(loom, inside(garden), "Beds & paths");
+  const north = await writtenPage(loom, inside(beds), "North bed (shade)", [
+    lineOf(styled("Up: "), linkTo(garden.id, "bold"), styled(", and "), linkTo(beside.id)),
+  ]);
+  const plan = await writtenPage(loom, inside(garden), "Plan", [
+    { type: "heading", attrs: { level: 1 }, content: [styled("This *year*")] },
+    lineOf(styled("First "), linkTo(north.id), linkTo(nobody)),
+    { type: "callout", attrs: { icon: "🌱" }, content: [lineOf(styled("Slowly"))] },
+  ]);
+  await loom.client.page.setIcon({ pageId: plan.id, icon: "🌻" });
+
+  const { files, text } = await read({ kind: "page", id: garden.id });
+  expect(files).toEqual([
+    "Beds & paths.md",
+    "Beds & paths/North bed (shade).md",
+    "Garden.md",
+    "Plan.md",
+  ]);
+  expect(text("Garden.md")).toBe("# Garden\n");
+  // The title is the one heading of the first level.
+  expect(text("Plan.md")).toBe(
+    [
+      "# 🌻 Plan",
+      "## This \\*year\\*",
+      "First [North bed (shade)](Beds%20%26%20paths/North%20bed%20%28shade%29.md)Deleted Page",
+      "> 🌱 Slowly\n",
+    ].join("\n\n"),
+  );
+  // A Page that isn't in the export stays readable words.
+  expect(text("Beds & paths/North bed (shade).md")).toBe(
+    "# North bed (shade)\n\nUp: [**Garden**](../Garden.md), and Shed\n",
+  );
+});
+
+test("what is in the Trash stays there, and a link to it is its name", async () => {
+  const projectId = await newProject("Cellar");
+  const gone = await writtenPage(loom, { projectId }, "Old shelves");
+  await writtenPage(loom, inside(gone), "Screws");
+  await writtenPage(loom, { projectId }, "Cellar", [lineOf(styled("Was: "), linkTo(gone.id))]);
+  await loom.client.page.remove({ pageId: gone.id });
+  const { files, text } = await read({ kind: "project", id: projectId });
+  expect(files).toEqual(["Cellar.md"]);
+  expect(text("Cellar.md")).toBe("# Cellar\n\nWas: Old shelves\n");
+});
+
+test("a web address in plain words leads where it says, and words in code stay as they are", async () => {
+  const projectId = await newProject("Sailing");
+  const address = "https://example.com/Mast_(sailing)?a_b=1";
+  const lines = await writtenPage(loom, { projectId }, "Lines", [
+    lineOf(styled(`See ${address}, or (http://example.org/a_b). Not http:// alone`)),
+    lineOf(styled("Both "), styled(`${address}!`, "bold")),
+    lineOf(styled(address, "code"), styled(" "), {
+      ...styled(address),
+      marks: [{ type: "link", attrs: { href: "https://example.com/" } }],
+    }),
+    { type: "codeBlock", attrs: { language: null }, content: [styled(address)] },
+  ]);
+  const books = await newDatabase(projectId, "Books");
+  const ids = await withProperties(books, { Where: "text" });
+  await newRow(books, "One", { [ids["Where"]!]: address });
+  const { text } = await read({ kind: "project", id: projectId });
+  const led = String.raw`[https://example.com/Mast\_(sailing)?a\_b=1](https://example.com/Mast_\(sailing\)?a_b=1)`;
+  expect(text(`${lines.title}.md`).split("\n\n")).toEqual([
+    "# Lines",
+    String.raw`See ${led}, or ([http://example.org/a\_b](http://example.org/a_b)). Not http:// alone`,
+    `Both **${led}!**`,
+    `\`${address}\` ${led.replace(/\(https.*\)$/, "(https://example.com/)")}`,
+    `\`\`\`\n${address}\n\`\`\`\n`,
+  ]);
+  expect(text("Books/One.md")).toContain(`- **Where:** ${led}\n`);
+  expect(text("Books.md")).toContain(`| ${led} |`);
+});
+
+const listOf = (type: "bulletList" | "orderedList", start: number, ...items: Block[][]): Block => ({
+  type,
+  ...(type === "orderedList" ? { attrs: { start } } : {}),
+  content: items.map((content) => ({ type: "listItem", content })),
+});
+const says = (text: string): Block => lineOf(styled(text));
+const quote = (text: string): Block => ({ type: "blockquote", content: [says(text)] });
+
+test("what any reader of Markdown would take for something else is written so that it can't", async () => {
+  const projectId = await newProject("Signs");
+  await writtenPage(loom, { projectId }, "In C #", [
+    { type: "heading", attrs: { level: 1 }, content: [styled("Do it ##")] },
+    { type: "heading", attrs: { level: 1 }, content: [styled("C#")] },
+    // A list that doesn't start at 1 is none right under words.
+    listOf("bulletList", 1, [says("Dig"), listOf("orderedList", 5, [says("Rake")], [says("Sow")])]),
+    // Two quotes are two, and so are two lists, with an empty line of the Page between them too.
+    listOf("bulletList", 1, [
+      says("Said"),
+      quote("One"),
+      quote("Two"),
+      { type: "callout", attrs: { icon: "🌱" }, content: [says("Three")] },
+    ]),
+    listOf("orderedList", 1, [says("a")], [says("b")]),
+    listOf("orderedList", 1, [says("a")]),
+    { type: "paragraph" },
+    listOf("orderedList", 1, [
+      says("a"),
+      listOf("orderedList", 1, [says("x")]),
+      listOf("orderedList", 1, [says("y")]),
+    ]),
+    // The end of bold words is none between a sign and a letter.
+    lineOf(styled("Note:", "bold"), styled("text, so"), styled("(x)", "italic"), styled("text")),
+    lineOf(styled("Note:", "bold"), styled(" text "), styled("(x)", "bold", "italic"), styled(".")),
+  ]);
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("In C #.md").trimEnd().replaceAll(/ +$/gm, "")).toBe(
+    String.raw`# In C \#
+
+## Do it \##
+
+## C#
+
+- Dig
+
+  5. Rake
+  6. Sow
+
+- Said
+  > One
+
+  > Two
+
+  > 🌱 Three
+
+1. a
+2. b
+
+1) a
+
+1. a
+   1. x
+   1) y
+
+**Note**:text, so(*x*)text
+
+**Note:** text ***(x)***.`,
+  );
+});
+
+const newDatabase = (projectId: string, title: string) =>
+  loom.client.page.create({ projectId, workspaceId: null, parentId: null, title, database: true });
+async function withProperties(
+  database: Page,
+  names: Record<string, PropertyType>,
+): Promise<Record<string, string>> {
+  const ids: Record<string, string> = {};
+  for await (const { data } of await loom.client.database.subscribe({ databaseId: database.id })) {
+    const view = data.setup!.views[0]!.id;
+    for (const [name, type] of Object.entries(names)) {
+      const added = await loom.client.database.addProperty({
+        databaseId: database.id,
+        name,
+        type,
+        ...(name === "Hidden" ? {} : { view }),
+      });
+      ids[name] = added.property.id;
+    }
+    break;
+  }
+  return ids;
+}
+const newRow = (database: Page, title: string, values: Record<string, StoredValue> = {}) =>
+  loom.client.page.create({
+    projectId: database.projectId,
+    workspaceId: null,
+    parentId: database.id,
+    title,
+    values,
+  });
+
+test("a Database is a table of its rows and a CSV, and a row's Properties are at the top of its file", async () => {
+  const projectId = await newProject("Library");
+  const books = await newDatabase(projectId, "Books");
+  const ids = await withProperties(books, {
+    Author: "text",
+    Pages: "number",
+    Read: "checkbox",
+    Due: "date",
+    Hidden: "text",
+  });
+  await newRow(books, "Empty | one");
+  await newRow(books, "Übergabe", {
+    [ids["Author"]!]: 'Le Guin, "Ursula"',
+    [ids["Pages"]!]: -1200.5,
+    [ids["Read"]!]: true,
+    [ids["Due"]!]: "2027-01-05",
+    [ids["Hidden"]!]: "a *note*",
+  });
+
+  const { files, text } = await read({ kind: "project", id: projectId });
+  expect(files).toEqual(["Books.csv", "Books.md", "Books/Empty - one.md", "Books/Übergabe.md"]);
+  expect(text("Books.md")).toBe(
+    `# Books
+
+For a spreadsheet: [Books.csv](Books.csv)
+
+| Title | Author | Pages | Read | Due |
+| --- | --- | --- | --- | --- |
+| [Übergabe](Books/Übergabe.md) | Le Guin, "Ursula" | -1,200.5 | Yes | 5 Jan 2027 |
+| [Empty \\| one](Books/Empty%20-%20one.md) |  |  |  |  |
+`,
+  );
+  expect(text("Books.csv")).toBe(
+    [
+      "\ufeffTitle,Author,Pages,Read,Due,Hidden",
+      'Übergabe,"Le Guin, ""Ursula""",-1200.5,Yes,2027-01-05,a *note*',
+      "Empty | one,,,,,",
+      "",
+    ].join("\r\n"),
+  );
+  expect(text("Books/Übergabe.md")).toBe(
+    `# Übergabe
+
+- **Author:** Le Guin, "Ursula"
+- **Pages:** -1,200.5
+- **Read:** Yes
+- **Due:** 5 Jan 2027
+- **Hidden:** a \\*note\\*
+`,
+  );
+  expect(text("Books/Empty - one.md")).toBe("# Empty | one\n");
+});
+
+test("what is picked for a row is its name, and what it links to leads there", async () => {
+  const projectId = await newProject("Books and people");
+  const people = await newDatabase(projectId, "People");
+  const ursula = await newRow(people, "Le Guin, Ursula");
+  const gone = await newRow(people, "Nobody");
+  const elsewhere = await writtenPage(loom, { projectId: await newProject("Afar") }, "Far away");
+  const books = await newDatabase(projectId, "Novels");
+  const ids = await withProperties(books, {
+    State: "status",
+    Size: "choice",
+    About: "tags",
+    By: "pages",
+    Site: "web",
+  });
+  const option = async (name: string, value: string) => {
+    const of = { databaseId: books.id, propertyId: ids[name]! };
+    return (await loom.client.database.addOption({ ...of, name: value })).option.id;
+  };
+  const [small, sea, sky] = [
+    await option("Size", "Small | thin"),
+    await option("About", "Sea"),
+    await option("About", "Sky"),
+  ];
+  await newRow(books, "Empty");
+  await newRow(books, "Earthsea", {
+    [ids["Size"]!]: small,
+    [ids["About"]!]: [sky, sea],
+    [ids["By"]!]: [ursula.id, gone.id, elsewhere.id],
+    [ids["Site"]!]: "https://www.example.com/a_(b)",
+  });
+  await loom.client.page.remove({ pageId: gone.id });
+
+  const { text } = await read({ kind: "project", id: projectId });
+  const site = String.raw`[example.com/a\_(b)](https://www.example.com/a_\(b\))`;
+  expect(text("Novels/Earthsea.md")).toBe(
+    `# Earthsea
+
+- **State:** To do
+- **Size:** Small | thin
+- **About:** Sea, Sky
+- **By:** [Le Guin, Ursula](../People/Le%20Guin%2C%20Ursula.md), Nobody, Far away
+- **Site:** ${site}
+`,
+  );
+  expect(text("Novels.md").split("\n").slice(-4)).toEqual([
+    "| --- | --- | --- | --- | --- | --- |",
+    `| [Earthsea](Novels/Earthsea.md) | To do | Small \\| thin | Sea, Sky | [Le Guin, Ursula](People/Le%20Guin%2C%20Ursula.md), Nobody, Far away | ${site} |`,
+    "| [Empty](Novels/Empty.md) | To do |  |  |  |  |",
+    "",
+  ]);
+  expect(text("Novels.csv").split("\r\n").slice(1)).toEqual([
+    'Earthsea,To do,Small | thin,"Sea, Sky","Le Guin, Ursula, Nobody, Far away",https://www.example.com/a_(b)',
+    "Empty,To do,,,,",
+    "",
+  ]);
+});
+
+test("each View is the rows that fit it, in its order, and the CSV has them all", async () => {
+  const projectId = await newProject("Errands");
+  const jobs = await newDatabase(projectId, "Jobs");
+  const databaseId = jobs.id;
+  const ids = await withProperties(jobs, { Hours: "number", Due: "date" });
+  const due = { property: ids["Due"]!, test: "before-today" } as const;
+  await newRow(jobs, "Paint", { [ids["Hours"]!]: 3, [ids["Due"]!]: "2020-01-02" });
+  await newRow(jobs, "Sweep", { [ids["Hours"]!]: 1, [ids["Due"]!]: "2999-01-01" });
+  await newRow(jobs, "Mow", { [ids["Hours"]!]: 5, [ids["Due"]!]: "2020-01-01" });
+  const late = await loom.client.database.addView({ databaseId, name: "Late" });
+  const longest = { sorts: [{ property: ids["Hours"]!, down: true }], shown: [ids["Hours"]!] };
+  const none = await loom.client.database.addView({ databaseId, name: "Without a day" });
+  await loom.client.database.changeView({
+    databaseId,
+    viewId: late.view.id,
+    filters: [due],
+    ...longest,
+    // After the others, though it was made before.
+    before: null,
+  });
+  await loom.client.database.changeView({
+    databaseId,
+    viewId: none.view.id,
+    filters: [{ property: due.property, test: "empty" }],
+  });
+
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("Jobs.md")).toBe(
+    `# Jobs
+
+For a spreadsheet: [Jobs.csv](Jobs.csv)
+
+## Table
+
+| Title | Hours | Due |
+| --- | --- | --- |
+| [Mow](Jobs/Mow.md) | 5 | 1 Jan 2020 |
+| [Sweep](Jobs/Sweep.md) | 1 | 1 Jan 2999 |
+| [Paint](Jobs/Paint.md) | 3 | 2 Jan 2020 |
+
+## Without a day
+
+No row fits this filter.
+
+## Late
+
+| Title | Hours |
+| --- | --- |
+| [Mow](Jobs/Mow.md) | 5 |
+| [Paint](Jobs/Paint.md) | 3 |
+`,
+  );
+  expect(text("Jobs.csv").match(/^\w+/gm)).toEqual(["Mow", "Sweep", "Paint"]);
+});
+
+test("no cell of a CSV is a formula, and a Database without rows says so", async () => {
+  const projectId = await newProject("Formulas");
+  const sums = await newDatabase(projectId, "Sums");
+  const ids = await withProperties(sums, { "=1+1": "text", Note: "text" });
+  const titles = ["=HYPERLINK(1)", "+49 170", "-3", "@home", "a;b", "=1,2", "plain"];
+  for (const title of titles.toReversed()) await newRow(sums, title, { [ids["Note"]!]: title });
+  await newDatabase(projectId, "Empty");
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("Sums.csv").split("\r\n")).toEqual([
+    "\ufeffTitle,'=1+1,Note",
+    "'=HYPERLINK(1),,'=HYPERLINK(1)",
+    "'+49 170,,'+49 170",
+    "'-3,,'-3",
+    "'@home,,'@home",
+    '"a;b",,"a;b"',
+    `"'=1,2",,"'=1,2"`,
+    "plain,,plain",
+    "",
+  ]);
+  expect(text("Empty.md")).toContain("No rows.");
+});
+
+test("names no system takes, and two that would be one, are changed, and the links with them", async () => {
+  const projectId = await newProject("..");
+  const named = [
+    ["", "Untitled"],
+    ["..", "Untitled 2"],
+    ["../../outside", "outside"],
+    ["C:\\temp\\x", "C--temp-x"],
+    ["CON", "CON_"],
+    ["nul.txt", "nul_.txt"],
+    ["What <now>? *Really*. ", "What now Really"],
+    ['The "plan" 1/2 | b', "The 'plan' 1-2 - b"],
+    ["Tasks", "Tasks"],
+    ["tasks", "tasks 2"],
+    ["TASKS", "TASKS 3"],
+    ["Tasks 2", "Tasks 2 2"],
+    // Its folder, had it one, would be the file of "Tasks".
+    ["Tasks.md", "Tasks.md 2"],
+    ["files", "files 2"],
+    ["Straße", "Straße"],
+    ["STRASSE", "STRASSE 2"],
+    // One letter, and a letter with its sign after it.
+    ["Caf\u00e9", "Caf\u00e9"],
+    ["Cafe\u0301", "Caf\u00e9 2"],
+    ["Bill\u202egnp.exe", "Billgnp.exe"],
+    ["tab\there", "tab here"],
+    [`${"x".repeat(68)}👩‍👩‍👧‍👦 and more`, "x".repeat(68)],
+    ["👩‍👩‍👧‍👦 Family", "👩‍👩‍👧‍👦 Family"],
+  ] as const;
+  const pages: Page[] = [];
+  // The newest is on top, and the first one keeps its name.
+  for (const [title] of named.toReversed()) {
+    pages.unshift(await writtenPage(loom, { projectId }, title.replace("\t", " ")));
+  }
+  const list = await writtenPage(
+    loom,
+    { projectId },
+    "The list",
+    pages.map(({ id }) => lineOf(linkTo(id))),
+  );
+  const folder = newFolder();
+  const status = await exported({ kind: "project", id: projectId }, folder);
+  // A Project called ".." is one more title: nothing it says leads out of the folder.
+  expect(status.folder).toBe(join(folder, "Untitled"));
+  expect(readdirSync(folder)).toEqual(["Untitled"]);
+  expect(readdirSync(status.folder!).toSorted()).toEqual(
+    [...named.map(([, name]) => `${name}.md`), `${list.title}.md`].toSorted(),
+  );
+  const links = readFileSync(join(status.folder!, "The list.md"), "utf8").matchAll(/\]\((.*)\)$/gm);
+  expect([...links].map(([, address]) => decodeURIComponent(address!))).toEqual(
+    named.map(([, name]) => `${name}.md`),
+  );
+});
+
+test("Pages deep in others stay within what a path may be, and are named where they were", async () => {
+  const projectId = await newProject("Deep");
+  let page = await writtenPage(loom, { projectId }, `0 ${"long ".repeat(12)}`);
+  const all = [page];
+  for (let depth = 1; depth < 8; depth += 1) {
+    page = await writtenPage(loom, inside(page), `${depth} ${"long ".repeat(12)}`);
+    all.push(page);
+  }
+  const { files, text } = await read({ kind: "project", id: projectId });
+  expect(files).toHaveLength(all.length);
+  expect(Math.max(...files.map(({ length }) => length))).toBeLessThan(200);
+  const moved = files.filter((path) => text(path).includes("Pages inside:"));
+  expect(moved.length).toBeGreaterThan(0);
+  for (const path of moved) {
+    const [, address] = /Pages inside: \[.*\]\((.*)\)/.exec(text(path))!;
+    const to = join(dirname(path), decodeURIComponent(address!)).replaceAll("\\", "/");
+    expect(files).toContain(to);
+  }
+});
+
+test("pictures and files lie in one folder by their own names, and one that is missing is named", async () => {
+  const projectId = await newProject("Kitchen");
+  const [one, two] = [
+    await send(server, loom, "first picture"),
+    await send(server, loom, "second picture"),
+  ];
+  const lost = await send(server, loom, "lost for good");
+  const page = await writtenPage(loom, { projectId }, "Kitchen", [
+    picture(one, "photo 1.jpg", "The [old] sink") as Block,
+    picture(two, "Photo 1.JPG") as Block,
+    file(one, "photo 1.jpg") as Block,
+    file(two, "../../plan.pdf") as Block,
+    picture(lost, "gate.jpg", "The gate") as Block,
+  ]);
+  await writtenPage(loom, inside(page), "Inside", [picture(one, "photo 1.jpg") as Block]);
+  rmSync(join(server.dataDir, "attachments", lost));
+
+  const { folder, missing } = await exported({ kind: "project", id: projectId });
+  expect(missing).toBe(1);
+  expect(filesIn(folder!)).toEqual([
+    "Kitchen.md",
+    "Kitchen/Inside.md",
+    "files/Photo 1 2.JPG",
+    "files/photo 1.jpg",
+    "files/plan.pdf",
+  ]);
+  const text = (path: string) => readFileSync(join(folder!, path), "utf8");
+  expect(text("files/photo 1.jpg")).toBe("first picture");
+  expect(text("files/Photo 1 2.JPG")).toBe("second picture");
+  expect(text("Kitchen.md").split("\n\n")).toEqual([
+    "# Kitchen",
+    "![The \\[old\\] sink](files/photo%201.jpg)",
+    "*The \\[old\\] sink*",
+    "![Photo 1.JPG](files/Photo%201%202.JPG)",
+    "[photo 1.jpg](files/photo%201.jpg) (1 KB)",
+    "[../../plan.pdf](files/plan.pdf) (1 KB)",
+    "*gate.jpg is missing from Loom.*",
+    "*The gate*\n",
+  ]);
+  expect(text("Kitchen/Inside.md")).toContain("(../files/photo%201.jpg)");
+});
+
+test("a picture whose name is as long as a name can be is there too", async () => {
+  const projectId = await newProject("Long names");
+  const photo = await send(server, loom, "a photo");
+  // Three bytes for each letter, in the ending too.
+  const name = `${"語".repeat(80)}.${"語".repeat(16)}`;
+  await writtenPage(loom, { projectId }, "Page", [
+    picture(photo, name) as Block,
+    picture(photo, `${"語".repeat(81)}.${"語".repeat(16)}`) as Block,
+  ]);
+  const { files } = await read({ kind: "project", id: projectId });
+  expect(files).toHaveLength(3);
+  for (const path of files.slice(1)) expect(path).toMatch(/^files\/語+( 2)?\.語{16}$/);
+});
+
+test("a link to a Workspace or a chat is its name, one to a file its path of today", async () => {
+  const repo = await makeRepo("sail", "main", outside);
+  mkdirSync(join(repo, "src"));
+  writeFileSync(join(repo, "src", "mast.ts"), "one\ntwo\nthree\nfour\n".repeat(5));
+  const git = (...args: string[]) =>
+    runGit(["-c", "user.name=Loom Test", "-c", "user.email=test@loom.invalid", ...args], {
+      cwd: repo,
+      kind: "write",
+    });
+  await git("add", "-A");
+  await git("commit", "-m", "Mast");
+  const { id: projectId } = await loom.client.project.add({ name: "Sail", path: repo });
+  const work = await loom.client.workspace.create({ projectId, name: "Rigging" });
+  const chat = await loom.client.session.create({ projectId, text: "Which rope" });
+  const wide = await loom.client.session.create({ projectId: null, text: "What is due" });
+  const mast = { kind: "file", projectId, path: "src/mast.ts" } as const;
+  await writtenPage(loom, { projectId }, "Sail", [
+    lineOf(
+      linkOf({ kind: "workspace", id: work.id }),
+      styled(" and "),
+      linkOf({ kind: "chat", id: chat.id }),
+    ),
+    lineOf(linkOf({ ...mast, lines: null })),
+    lineOf(linkOf({ ...mast, lines: { from: 2, to: 3 } })),
+    lineOf(
+      linkOf({ kind: "chat", id: nobody }),
+      styled(", "),
+      linkOf({ kind: "chat", id: wide.id }),
+    ),
+  ]);
+  await writtenPage(loom, { projectId, workspaceId: work.id }, "Notes");
+  await git("mv", "src/mast.ts", "src/main mast.ts");
+  await git("commit", "-m", "Rename it");
+
+  const { files, text } = await read({ kind: "project", id: projectId });
+  expect(files).toEqual(["Rigging/Notes.md", "Sail.md"]);
+  expect(text("Sail.md").split("\n\n")).toEqual([
+    "# Sail",
+    "Rigging and Which rope",
+    "src/main mast.ts",
+    "src/main mast.ts:2–3",
+    "Deleted chat, What is due\n",
+  ]);
+});
+
+test("everything is a folder for each Project with Pages, and links lead from one to another", async () => {
+  const own = await spawnServer(["--agent", "fake"]);
+  const { client, ...mine } = await connectClient(own);
+  try {
+    const at = { client, ...mine };
+    const [one, two] = [
+      (await client.project.add({ name: "House" })).id,
+      (await client.project.add({ name: "house" })).id,
+    ];
+    await client.project.add({ name: "Without Pages" });
+    const roof = await writtenPage(at, { projectId: one }, "Roof");
+    await writtenPage(at, { projectId: two }, "Tiles", [lineOf(linkTo(roof.id))]);
+    const folder = newFolder();
+    const started = await client.export.start({ of: { kind: "everything" }, folder });
+    if (!started.began) throw new Error("There is nothing yet");
+    for await (const { data } of await client.export.status()) if (data?.state === "done") break;
+    const files = filesIn(folder);
+    expect(files).toHaveLength(2);
+    expect(files.map((path) => path.toLowerCase())).toEqual([
+      expect.stringMatching(/^loom\/house( 2)?\/(roof|tiles)\.md$/),
+      expect.stringMatching(/^loom\/house( 2)?\/(roof|tiles)\.md$/),
+    ]);
+    const tiles = files.find((path) => path.endsWith("Tiles.md"))!;
+    const [, address] = /\]\((.*)\)/.exec(readFileSync(join(folder, tiles), "utf8"))!;
+    const to = join(dirname(tiles), decodeURIComponent(address!)).replaceAll("\\", "/");
+    expect(to).toBe(files.find((path) => path.endsWith("Roof.md")));
+  } finally {
+    mine.close();
+    await own.stop();
+  }
+});
+
+test("it is of Loom as it was when it began, whatever changes meanwhile", async () => {
+  const projectId = await newProject("Orchard");
+  const pages: Page[] = [];
+  for (let index = 0; index < 150; index += 1) {
+    pages.push(await writtenPage(loom, { projectId }, `Tree ${index}`, [`Says ${index}`]));
+  }
+  const folder = newFolder();
+  const started = await loom.client.export.start({
+    of: { kind: "project", id: projectId },
+    folder,
+  });
+  if (!started.began) throw new Error("There is nothing yet");
+  expect(started.status.pages).toEqual({ done: 0, all: 150 });
+  await Promise.all([
+    ...pages.slice(0, 75).map(({ id }) => loom.client.page.remove({ pageId: id })),
+    ...pages.slice(75).map(({ id }) => loom.client.page.setIcon({ pageId: id, icon: "🌲" })),
+  ]);
+  const status = await over(started.status.id);
+  expect(status).toMatchObject({ state: "done", pages: { done: 150, all: 150 } });
+  expect(filesIn(status.folder!)).toEqual(pages.map(({ title }) => `${title}.md`).toSorted());
+  expect(readFileSync(join(status.folder!, "Tree 3.md"), "utf8")).toBe("# Tree 3\n\nSays 3\n");
+});
+
+test("a folder that is there stays as it is, and the export takes another name only when told to", async () => {
+  const projectId = await newProject("Attic");
+  await writtenPage(loom, { projectId }, "Attic");
+  const of = { kind: "project", id: projectId } as const;
+  const folder = newFolder();
+  mkdirSync(join(folder, "Attic"));
+  // An empty one too, and one whose name only looks taken by its case.
+  mkdirSync(join(folder, "Attic 2"));
+  const asked = await loom.client.export.start({ of, folder });
+  expect(asked).toEqual({ began: false, folder: join(folder, "Attic"), free: "Attic 3" });
+  expect(readdirSync(folder).toSorted()).toEqual(["Attic", "Attic 2"]);
+
+  const again = await loom.client.export.start({ of, folder, anyName: true });
+  if (!again.began) throw new Error("It has a free name");
+  expect((await over(again.status.id)).folder).toBe(join(folder, "Attic 3"));
+  expect(readdirSync(folder).toSorted()).toEqual(["Attic", "Attic 2", "Attic 3"]);
+  expect(readdirSync(join(folder, "Attic"))).toEqual([]);
+  expect(readdirSync(join(folder, "Attic 2"))).toEqual([]);
+});
+
+/** A Project whose export takes a while: a large file is in it by a hundred names. */
+async function large(name: string): Promise<ExportOf> {
+  const projectId = await newProject(name);
+  const film = Buffer.alloc(50_000_000);
+  const id = idOf(film);
+  mkdirSync(join(server.dataDir, "attachments"), { recursive: true });
+  writeFileSync(join(server.dataDir, "attachments", id), film);
+  const files = Array.from({ length: 100 }, (_, index) => file(id, `film ${index}.mp4`) as Block);
+  await writtenPage(loom, { projectId }, name, files);
+  return { kind: "project", id: projectId };
+}
+
+test("one that is stopped leaves nothing, says so in every window, and makes room for the next", async () => {
+  const of = await large("Films");
+  const folder = newFolder();
+  const started = await loom.client.export.start({ of, folder });
+  if (!started.began) throw new Error("There is nothing yet");
+  const { id } = started.status;
+  // It shows how far it is, under a name that says it isn't whole.
+  for await (const { data } of await loom.client.export.status()) if (data!.size > 0) break;
+  expect(readdirSync(folder)).toEqual(["Films (unfinished)"]);
+  const small = await newProject("Small");
+  await writtenPage(loom, { projectId: small }, "Small");
+  const next = { of: { kind: "project", id: small } as const, folder };
+  await expect(loom.client.export.start(next)).rejects.toMatchObject({ code: "CONFLICT" });
+
+  const other = await connectClient(server);
+  // The window that began it may be closed: it goes on, and any other can stop it.
+  expect(await other.client.export.stop({ id })).toMatchObject({ state: "stopped", left: null });
+  other.close();
+  expect(await over(id)).toMatchObject({ state: "stopped", folder: null });
+  expect(readdirSync(folder)).toEqual([]);
+  expect((await exported(next.of, folder)).state).toBe("done");
+});
+
+/** Fetches the zip file as a browser does. */
+const fetchZip = (id: string, signal?: AbortSignal) =>
+  fetch(`http://127.0.0.1:${server.port}${exportFileUrl(id)}`, {
+    headers: { cookie: server.cookie },
+    ...(signal ? { signal } : {}),
+  });
+async function began(of: ExportOf): Promise<string> {
+  const started = await loom.client.export.start({ of });
+  if (!started.began) throw new Error("A zip file has no folder in its way");
+  return started.status.id;
+}
+
+test("one that is stopped has no say in the next, however late it ends", async () => {
+  const of = await large("Spools");
+  const small = await newProject("Next");
+  await writtenPage(loom, { projectId: small }, "Next");
+  const first = await began(of);
+  await (await fetchZip(first)).body!.getReader().read();
+  const stopped = loom.client.export.stop({ id: first });
+  const next = await began({ kind: "project", id: small });
+  await stopped;
+  expect(await statusNow()).toMatchObject({ id: next, state: "running", size: 0 });
+  expect((await fetchZip(next)).status).toBe(200);
+  expect((await over(next)).state).toBe("done");
+});
+
+test("what became of it is known only while its folder can be reached", async () => {
+  const of = await large("Slides");
+  const folder = newFolder();
+  const started = await loom.client.export.start({ of, folder });
+  if (!started.began) throw new Error("There is nothing yet");
+  for await (const { data } of await loom.client.export.status()) if (data!.size > 0) break;
+  // As if the drive was pulled out.
+  renameSync(folder, `${folder} elsewhere`);
+  expect(await over(started.status.id)).toMatchObject({
+    state: "failed",
+    why: "The folder isn't there.",
+    left: { folder: join(folder, "Slides (unfinished)"), seen: false },
+  });
+});
+
+/** Windows and root look into any folder, so that syncing one doesn't fail there. */
+const looksAnywhere = (() => {
+  const folder = mkdtempSync(join(tmpdir(), "loom-export-"));
+  try {
+    chmodSync(folder, 0o300);
+    readdirSync(folder);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmdirSync(folder);
+  }
+})();
+test.skipIf(looksAnywhere)(
+  "one that has its name is done, also where a folder can't be synced",
+  async () => {
+    const projectId = await newProject("Drop box");
+    await writtenPage(loom, { projectId }, "Drop box");
+    const folder = newFolder();
+    chmodSync(folder, 0o300);
+    const status = await exported({ kind: "project", id: projectId }, folder);
+    chmodSync(folder, 0o700);
+    expect(status).toMatchObject({ state: "done", folder: join(folder, "Drop box"), left: null });
+    expect(filesIn(folder)).toEqual(["Drop box/Drop box.md"]);
+  },
+);
+
+test("one that waits for git is stopped at once", async () => {
+  const bin = newFolder();
+  const held = join(bin, "held");
+  const real = (await runGit(["--exec-path"], { cwd: bin, kind: "read" })).stdout.trim();
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh
+case "$*" in *" log "*) : > "${held}"; while [ -e "${held}" ]; do sleep 0.05; done;; esac
+exec "${real}/git" "$@"
+`,
+    { mode: 0o755 },
+  );
+  const own = await spawnServer(["--agent", "fake"], {
+    env: { PATH: `${bin}${delimiter}${process.env["PATH"]}` },
+  });
+  const mine = await connectClient(own);
+  try {
+    const repo = await makeRepo("ropes", "main", outside);
+    const { id: projectId } = await mine.client.project.add({ name: "Ropes", path: repo });
+    const gone = { kind: "file", projectId, path: "gone.ts", lines: null } as const;
+    await writtenPage(mine, { projectId }, "Ropes", [lineOf(linkOf(gone))]);
+    const of = { kind: "project", id: projectId } as const;
+    const started = await mine.client.export.start({ of, folder: newFolder() });
+    if (!started.began) throw new Error("There is nothing yet");
+    await vi.waitFor(() => expect(existsSync(held)).toBe(true), 5_000);
+    const asked = performance.now();
+    const status = await mine.client.export.stop({ id: started.status.id });
+    expect(status).toMatchObject({ state: "stopped", left: null });
+    expect(performance.now() - asked).toBeLessThan(3_000);
+  } finally {
+    rmSync(held, { force: true });
+    mine.close();
+    await own.stop();
+  }
+});
+
+test("a folder that can't be written to, or is Loom's own, is refused with why", async () => {
+  const projectId = await newProject("Porch");
+  const of = { kind: "project", id: projectId } as const;
+  await expect(loom.client.export.start({ of, folder: newFolder() })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  await writtenPage(loom, { projectId }, "Porch");
+  const inLoom = join(server.dataDir, "attachments");
+  mkdirSync(inLoom, { recursive: true });
+  const link = join(newFolder(), "link");
+  symlinkSync(server.dataDir, link, "junction");
+  const linked = [link, join(link, "attachments")];
+  for (const folder of [server.dataDir, inLoom, ...linked, join(outside, "nowhere"), "relative"]) {
+    await expect(loom.client.export.start({ of, folder })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  }
+});
+
+test("a browser gets one zip file with the same in it, and once", async () => {
+  const projectId = await newProject("Übung");
+  const photo = await send(server, loom, "a photo");
+  const page = await writtenPage(loom, { projectId }, "Plan", [picture(photo, "a.jpg") as Block]);
+  await writtenPage(loom, inside(page), "Später");
+  const id = await began({ kind: "project", id: projectId });
+
+  const path = exportFileUrl(id);
+  expect((await rawRequest(server.port, { path })).status).toBe(401);
+  const head = await rawRequest(server.port, {
+    path,
+    method: "HEAD",
+    headers: { cookie: server.cookie },
+  });
+  expect(head.status).toBe(200);
+  const response = await fetchZip(id);
+  expect(response.headers.get("content-type")).toBe("application/zip");
+  expect(response.headers.get("content-disposition")).toContain("filename*=UTF-8''%C3%9Cbung.zip");
+  const files = readZip(Buffer.from(await response.arrayBuffer()));
+  expect([...files.keys()]).toEqual(["Übung/files/a.jpg", "Übung/Plan.md", "Übung/Plan/Später.md"]);
+  expect(files.get("Übung/files/a.jpg")!.toString()).toBe("a photo");
+  expect(files.get("Übung/Plan/Später.md")!.toString()).toBe("# Später\n");
+  expect(await over(id)).toMatchObject({ state: "done", into: null, folder: null });
+  expect((await fetchZip(id)).status).toBe(404);
+});
+
+test("a zip file that is stopped or cut off never looks whole", async () => {
+  const of = await large("Tapes");
+  const stopped = await began(of);
+  const body = (await fetchZip(stopped)).body!.getReader();
+  await body.read();
+  await loom.client.export.stop({ id: stopped });
+  const toItsEnd = async () => {
+    while (!(await body.read()).done);
+  };
+  await expect(toItsEnd()).rejects.toThrow("terminated");
+  expect(await over(stopped)).toMatchObject({ state: "stopped" });
+
+  // The person cancels the download in the browser instead.
+  const cut = await began(of);
+  const browser = new AbortController();
+  await (await fetchZip(cut, browser.signal)).body!.getReader().read();
+  browser.abort();
+  expect(await over(cut)).toMatchObject({ state: "failed", why: "The download was cut off." });
+  // Nothing of it is in the way of the next.
+  await loom.client.export.stop({ id: await began(of) });
+});
+
+/** Last, as it closes the server all of these share. */
+test("one under way as Loom closes leaves nothing", async () => {
+  const folder = newFolder();
+  await loom.client.export.start({ of: await large("Reels"), folder });
+  for await (const { data } of await loom.client.export.status()) if (data!.size > 0) break;
+  expect(readdirSync(folder)).toEqual(["Reels (unfinished)"]);
+  loom.close();
+  await server.stop();
+  expect(readdirSync(folder)).toEqual([]);
+});

@@ -240,6 +240,16 @@ export const messageParts = (choices: (words: string) => readonly MentionChoice[
     addProseMirrorPlugins: () => [
       new Plugin<Mentioning | null>({
         key,
+        view(view) {
+          // Not through the editor, which leaves alone what a dialog around it has claimed.
+          const shut = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.isComposing || !mentioningIn(view.state)) return;
+            event.preventDefault();
+            closeList(view);
+          };
+          view.dom.addEventListener("keydown", shut);
+          return { destroy: () => view.dom.removeEventListener("keydown", shut) };
+        },
         state: {
           init: () => null,
           apply(tr, before) {

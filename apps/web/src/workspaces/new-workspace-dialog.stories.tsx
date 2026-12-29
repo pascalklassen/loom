@@ -460,7 +460,8 @@ export const RemovingThePick = meta.story({
 
     await userEvent.type(search, "login");
     await userEvent.click(await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }));
-    await userEvent.type(message, "{End}{Enter}It fails on iOS too.");
+    await waitFor(() => expect(message).toHaveFocus());
+    await userEvent.keyboard("{Enter}It fails on iOS too.");
     await userEvent.click(search);
     await userEvent.keyboard("{Backspace}");
     await expect(

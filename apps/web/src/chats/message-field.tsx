@@ -28,7 +28,6 @@ import { mentionChoices, type MentionChoice } from "./mention-choices.ts";
 import { MentionList } from "./mention-list.tsx";
 import { filesIn } from "./message-files.ts";
 import {
-  closeList,
   docOf,
   finish,
   mentioningIn,
@@ -158,16 +157,9 @@ export function MessageField({
         return true;
       },
       handleDOMEvents: {
-        // Esc shuts the list. Otherwise it is for what this stands in, such as a chat
-        // beside a Page: the editor would claim it without a use for it.
-        keydown: (view, event) => {
-          if (event.key !== "Escape" || event.isComposing) return false;
-          if (mentioningIn(view.state)) {
-            event.preventDefault();
-            closeList(view);
-          }
-          return true;
-        },
+        // Esc shuts the list (message-editing.ts), or else is for what this stands in, such as a
+        // chat beside a Page: the editor would claim it without a use for it.
+        keydown: (_view, { key, isComposing }) => key === "Escape" && !isComposing,
       },
       handlePaste: (view, event) => {
         const files = event.clipboardData ? filesIn(event.clipboardData) : [];

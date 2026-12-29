@@ -281,7 +281,7 @@ export function createRouter({
         const session = sessions.get(input.sessionId);
         // A Session that isn't there is refused by `send` itself.
         const brought = await broughtBy(input, session ? checkoutOf(session) : null);
-        return sessions.send(input.sessionId, input.text, brought);
+        return sessions.send(input.sessionId, input.text, brought, input);
       }),
       answer: base.session.answer.handler(({ input }) =>
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
@@ -448,6 +448,8 @@ export function createRouter({
         workspaces.startSession(input.workspaceId, {
           text: input.text,
           attachments: await broughtBy(input, { workspaceId: input.workspaceId }),
+          ...(input.mentions ? { mentions: input.mentions } : {}),
+          ...(input.passages ? { passages: input.passages } : {}),
           ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
           ...(input.model === undefined ? {} : { model: input.model }),
         }),

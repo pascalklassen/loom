@@ -12,6 +12,7 @@ import {
 } from "./agent.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
+import { mentionsDontFit, mentionsFit, sentMention, sentPassage } from "./mention.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import {
@@ -89,6 +90,9 @@ export const transcriptEvent = z.discriminatedUnion("type", [
     /** Only their names, as messages had them before Loom kept them. */
     images: z.array(z.string()).optional(),
     files: z.array(z.string()).optional(),
+    /** The Pages mentioned in it, and the words of Pages that went along. */
+    mentions: z.array(sentMention).optional(),
+    passages: z.array(sentPassage).optional(),
   }),
   /** Loom couldn't start or reach the agent. */
   z.object({ type: z.literal("agent-error"), text: z.string().min(1) }),
@@ -134,12 +138,15 @@ export const sessionCreateInput = z
     permissionMode: permissionMode.optional(),
     model: z.string().min(1).optional(),
   })
-  .refine(saysSomething, emptyMessage);
+  .refine(saysSomething, emptyMessage)
+  .refine(mentionsFit, { error: mentionsDontFit });
 
 export const sessionSendInput = z
   .object({ sessionId, ...messageFields })
-  .refine(saysSomething, emptyMessage);
+  .refine(saysSomething, emptyMessage)
+  .refine(mentionsFit, { error: mentionsDontFit });
 export type SessionSendInput = z.infer<typeof sessionSendInput>;
+
 export const sessionRef = z.object({ sessionId });
 
 export const sessionAnswerInput = z.object({
@@ -179,6 +186,10 @@ export const sessionContract = defineContract({
    * Starts a Chat in a Project with its first message. An image naming a file
    * refuses as `files.read` does (`outside-checkout`), and with BAD_REQUEST
    * when the file isn't an image an agent takes.
+   *
+   * The Pages in `mentions` are the ones the person picked: from then on the
+   * Session may read and change each of them and everything in it, whatever Project it
+   * is in. Only a person can call this, and nothing else gives that right.
    */
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionCreateInput)
@@ -187,7 +198,8 @@ export const sessionContract = defineContract({
    * Sends the person's message. While a turn runs it waits for it. A
    * workspace's Session refuses with CONFLICT, and the code
    * `another-session-working`, while another Session works in its Worktree.
-   * Its images are read as `create`'s are, from the Session's checkout.
+   * Its images are read as `create`'s are, from the Session's checkout, and its
+   * Mentions give the same right.
    */
   send: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionSendInput)

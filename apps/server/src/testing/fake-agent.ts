@@ -5,6 +5,7 @@
 
 import { setTimeout as sleep } from "node:timers/promises";
 import type {
+  FromPages,
   LoomToolName,
   MessageAttachment,
   PermissionMode,
@@ -93,9 +94,15 @@ export class AgentChat {
     throw new Error("The chat's stream ended before it asked");
   }
 
-  /** Sends a message and answers with what happened in its turn, once it has ended. */
-  async say(text: string, attachments: MessageAttachment[] = []): Promise<TranscriptEvent[]> {
-    await this.#loom.client.session.send({ sessionId: this.#id, text, attachments });
+  /**
+   * Sends a message and answers with what happened in its turn, once it has ended.
+   * `along` are the Pages and Attachments the person picked for it.
+   */
+  async say(
+    text: string,
+    along: FromPages & { attachments?: MessageAttachment[] } = {},
+  ): Promise<TranscriptEvent[]> {
+    await this.#loom.client.session.send({ sessionId: this.#id, text, ...along });
     return this.#turn();
   }
 

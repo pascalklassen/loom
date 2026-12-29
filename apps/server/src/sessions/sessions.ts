@@ -16,6 +16,9 @@ import {
   waitingPoint,
   type AgentEvent,
   type AnsweringClient,
+  type FromPages,
+  type Mention,
+  type Page,
   type PermissionMode,
   type Project,
   type ProviderHandle,
@@ -46,6 +49,7 @@ import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
+import { heardWith, withNames } from "./from-pages.ts";
 import type { ForAgent, MessageAttachments } from "./message-attachments.ts";
 import { TranscriptStore } from "./transcript-store.ts";
 
@@ -78,6 +82,8 @@ export interface SessionsOptions {
   messages: MessageAttachments;
   /** Loom's own tools for a Session's agent, asked for each time one starts. Default: none. */
   tools?: (sessionId: string) => AgentTools;
+  /** Every Page but those in the Trash, which a message can mention. Default: none. */
+  pages?: () => readonly Page[];
   /** How long an idle Session keeps its agent process. Default 10 minutes. */
   idleCloseMs?: number;
   /** How soon buffered Transcript entries are written. Default 100 ms. */
@@ -166,6 +172,7 @@ export class Sessions {
   readonly #emptyFolder: string;
   readonly #messages: MessageAttachments;
   readonly #tools: SessionsOptions["tools"];
+  readonly #pages: () => readonly Page[];
   readonly #transcripts: TranscriptStore;
   readonly #idleCloseMs: number;
   readonly #now: () => number;
@@ -181,6 +188,7 @@ export class Sessions {
     this.#emptyFolder = options.emptyFolder;
     this.#messages = options.messages;
     this.#tools = options.tools;
+    this.#pages = options.pages ?? (() => []);
     this.#transcripts = new TranscriptStore(options.db, { flushMs: options.flushMs ?? 100 });
     this.#idleCloseMs = options.idleCloseMs ?? 10 * 60_000;
     this.#now = options.now ?? Date.now;
@@ -310,14 +318,25 @@ export class Sessions {
 
   /** Starts a Chat in a Project, working on its first message. */
   async create(
-    input: NewSession & {
-      text: string;
-      attachments?: readonly SentAttachment[];
-    },
+    input: NewSession &
+      FromPages & {
+        text: string;
+        attachments?: readonly SentAttachment[];
+      },
   ): Promise<Session> {
     const { text, attachments = [], ...rest } = input;
     const session = this.add({ ...rest, title: titleOf(text, attachments) });
-    return this.send(session.id, text, attachments);
+    return this.send(session.id, text, attachments, input);
+  }
+
+  /**
+   * The Pages the person mentioned in the Session, by their ids. It may read and
+   * change each and what is in it: `tools/sight.ts` works out what that is.
+   */
+  mentionedIn(id: string): string[] {
+    return this.#db
+      .all<{ page_id: string }>("SELECT page_id FROM session_mentions WHERE session_id = ?", id)
+      .map((row) => row.page_id);
   }
 
   /** A closed Workspace's chats stay to be read; nothing more is said in them. */
@@ -364,21 +383,31 @@ export class Sessions {
   /**
    * Sends the person's message, starting or resuming the agent when needed. A
    * workspace's Session refuses to start a turn while another works there.
+   *
+   * The last argument is what the person put in from their Pages. This is the one place that
+   * gives a Session the right to a Page it mentions; the words of a message, or of
+   * anything the agent reads, never do.
    */
   async send(
     id: string,
     text: string,
     attachments: readonly SentAttachment[] = [],
+    { mentions = [], passages = [] }: FromPages = {},
   ): Promise<Session> {
     const session = this.#require(id);
     this.#refuseOnceClosed(id);
     const startsTurn = session.state === "idle" || session.state === "interrupted";
     if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
     const runtime = this.#runtime(id);
+    const pages = mentions.length > 0 || passages.length > 0 ? this.#pages() : [];
+    const brought = withNames({ mentions, passages }, pages);
+    this.#mention(id, mentions, pages);
     this.#record(id, {
       type: "user-message",
       text,
       ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+      ...(mentions.length > 0 ? { mentions: brought.mentions } : {}),
+      ...(passages.length > 0 ? { passages: brought.passages } : {}),
     });
     if (startsTurn) this.#update(id, { state: "working" });
     this.#clearIdleTimer(runtime);
@@ -392,7 +421,9 @@ export class Sessions {
       await before;
       agent = await this.#ensureAgent(id, runtime);
       const { imagePrompts: takesImages } = this.#adapter.definition.capabilities;
-      message = await this.#messages.forAgent(session, text, attachments, { takesImages });
+      // The Mentions' places count from the person's first word, so theirs are put in first.
+      const heard = heardWith(text, brought);
+      message = await this.#messages.forAgent(session, heard, attachments, { takesImages });
     } catch (error) {
       const why =
         error instanceof AgentStartError || error instanceof SessionError
@@ -412,6 +443,22 @@ export class Sessions {
       this.#finishTurn(id, "failure", why);
     }
     return this.#require(id);
+  }
+
+  /** Gives the Session its right to the Pages the person picked. One that is gone gives none. */
+  #mention(id: string, mentions: readonly Mention[], pages: readonly Page[]): void {
+    const there = new Set(pages.map((page) => page.id));
+    const ids = mentions.map(({ pageId }) => pageId).filter((pageId) => there.has(pageId));
+    if (ids.length === 0) return;
+    this.#db.write((tx) => {
+      for (const pageId of ids) {
+        tx.run(
+          "INSERT INTO session_mentions (session_id, page_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+          id,
+          pageId,
+        );
+      }
+    });
   }
 
   /**

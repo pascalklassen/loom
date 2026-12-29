@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { attachmentId } from "./attachment.ts";
+import { fromPages } from "./mention.ts";
 import { fileName, promptImages } from "./prompt-image.ts";
 
 /** One that goes with a message, by the name the person knows it by. */
@@ -30,6 +31,7 @@ export const messageFields = {
   images: promptImages.optional(),
   /** Pictures and files of the person's that go with it. */
   attachments: messageAttachments.optional(),
+  ...fromPages,
 };
 
 /** Whether a message says something, or brings something along. */

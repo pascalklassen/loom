@@ -28,6 +28,7 @@ import { fetchingPictures } from "./fetching-pictures.ts";
 import { LinkEditing } from "./link-editing.ts";
 import { pageAddress, type PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
+import { PhonePanel } from "./phone-panel.ts";
 import { StillUnderPointer } from "./still-under-pointer.ts";
 import { PictureView } from "./picture-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
@@ -123,6 +124,7 @@ export function editorExtensions(
     ListKeymap,
     BlockEditing,
     LinkEditing.configure({ around }),
+    PhonePanel,
     Clipboard.configure({ around }),
     addingFiles(attachments),
     fetchingPictures(attachments),

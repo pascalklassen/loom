@@ -7,6 +7,7 @@ import { fileChange } from "./file-change.ts";
 import { gitStatus } from "./git-status.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
+import { fromPages, mentionsDontFit, mentionsFit } from "./mention.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import {
@@ -191,6 +192,8 @@ export const workspaceCreateInput = z
     images: promptImages.optional(),
     /** Pictures and files of the person's that go with it. */
     attachments: messageAttachments.optional(),
+    /** The Pages the person mentions in it, as in `session.create`. */
+    ...fromPages,
     /** The issue or PR it is made from. A PR's Workspace works on the PR's own branch. */
     source: workspaceSource.optional(),
     /** The branch it starts from and lands on; the Project's when absent. A PR's is the PR's base. */
@@ -209,7 +212,13 @@ export const workspaceCreateInput = z
   })
   .refine((input) => !(input.branch && input.branchName), {
     error: "Check out an existing branch, or name a new one, not both",
-  });
+  })
+  .refine(({ text = "", ...along }) => mentionsFit({ text, ...along }), { error: mentionsDontFit })
+  .refine(
+    ({ text = "", ...along }) =>
+      !(along.mentions ?? along.passages) || saysSomething({ text, ...along }),
+    emptyMessage,
+  );
 export type WorkspaceCreateInput = z.infer<typeof workspaceCreateInput>;
 
 export const workspaceRef = z.object({ workspaceId });
@@ -293,7 +302,8 @@ export const workspaceStartSessionInput = z
     /** The workspace's own when absent; null for the agent's default. */
     model: z.string().min(1).nullable().optional(),
   })
-  .refine(saysSomething, emptyMessage);
+  .refine(saysSomething, emptyMessage)
+  .refine(mentionsFit, { error: mentionsDontFit });
 
 export const workspaceLandInput = z.object({
   workspaceId,

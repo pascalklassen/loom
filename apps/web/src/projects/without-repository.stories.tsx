@@ -8,6 +8,8 @@ import type { SampleAttachmentServer } from "../attachments/attachment-samples.t
 import { gardenChats } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { pageIds, samplePage } from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { projectsQuery } from "./projects-query.ts";
 
@@ -34,7 +36,7 @@ const withChats = (repository: Partial<Project> = {}) =>
   });
 
 function resetComposers() {
-  useComposerStore.setState({ words: {}, chips: {}, projects: {}, waiting: [] });
+  useComposerStore.setState(useComposerStore.getInitialState());
 }
 
 const meta = preview.meta({
@@ -209,6 +211,33 @@ export const SendingFiles = meta.story({
     await expect(await arrived.get(attachments[0]!.id)?.text()).toBe("kale,12");
     const transcript = within(await main.findByRole("log", { name: "Transcript" }));
     await expect(await transcript.findByText(asked)).toBeVisible();
+  },
+});
+
+/** "@" lists Pages alone, as such a chat opens no files. */
+export const MentioningAPage = meta.story({
+  ...appAt("/projects/garden/chats/new"),
+  beforeEach: [
+    withChats(),
+    seeded((queryClient: QueryClient) => {
+      queryClient.setQueryData(pagesQuery.queryKey, [
+        samplePage(pageIds.plan, "Seeds I have left", 5, { projectId: garden.id, icon: "🌱" }),
+        samplePage(pageIds.workspace, "Reading list", 50),
+      ]);
+    }),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const main = await mainOf(canvas);
+    const form = await main.findByRole("form", { name: "Start a Chat" });
+    const message = within(form).getByRole("textbox", { name: "Message" });
+    await userEvent.type(message, "Read @zebra");
+    await expect(await within(form).findByText("No Page has this in its name.")).toBeVisible();
+    await userEvent.keyboard("{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}");
+    const list = within(await within(form).findByRole("listbox", { name: "Mention a Page" }));
+    await expect(list.getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+      "🌱Seeds I have left",
+      "Reading listloom-reimagined",
+    ]);
   },
 });
 

@@ -453,7 +453,7 @@ describe("Create and Edit", () => {
       (await plain.calls("create", { pages: [{ title: "x", text: "![](README.md)" }] })).text,
     ).toContain("This chat has no Worktree");
 
-    await plain.say("Keep this", attachments);
+    await plain.say("Keep this", { attachments });
     expect((await chat.calls("create", { pages })).text).toContain("sees no picture or file");
     const made = await plain.calls("create", { pages });
     expect(made).toMatchObject({ isError: false });

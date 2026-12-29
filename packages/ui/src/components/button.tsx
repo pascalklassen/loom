@@ -65,6 +65,9 @@ const buttonVariants = cva(
         "icon-lg": "size-9 touch:min-w-11",
         // An emoji to pick (apps/web/src/pages/emoji-panel.tsx): it fills its place in the grid.
         emoji: "h-9 w-full text-section",
+        // A row of what opens in place of a phone's keyboard (apps/web/src/pages/phone-bar.tsx).
+        "panel-row":
+          "min-h-12 w-full justify-start gap-2.5 px-3 text-left font-normal whitespace-normal touch:min-h-12",
         // A Page's icon over its title (apps/web/src/pages/page-head-icon.tsx).
         "page-icon":
           "size-15 text-page-icon text-muted-foreground [&_svg]:stroke-1 [&_svg:not([class*='size-'])]:size-11",

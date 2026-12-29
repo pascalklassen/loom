@@ -15,7 +15,7 @@ export interface Sending {
   file: Blob;
   /** How many bytes have arrived. */
   sent: number;
-  /** Whether the last try failed, so that it waits for the next. */
+  /** Whether Loom couldn't be reached with it, or with those it waits its turn behind. */
   waits: boolean;
 }
 
@@ -30,6 +30,8 @@ const [firstWaitMs, longestWaitMs] = [1000, 30_000];
 /** So many go at a time; the others wait their turn. */
 const lanes: Promise<void>[] = [Promise.resolve(), Promise.resolve()];
 let nextLane = 0;
+/** Those whose turn it is, by id. */
+const underWay = new Set<string>();
 
 /** Holds a file's lock, once no other window does, for as long as `work` takes: one of them sends it. */
 const withLock = (id: string, work: () => Promise<void>) =>
@@ -64,11 +66,12 @@ function start(server: AttachmentServer, id: string, file: Blob): void {
   if (useSending.getState().files[id]) return;
   const sending = { url: URL.createObjectURL(file), file, sent: 0, waits: false };
   useSending.setState(({ files }) => ({ files: { ...files, [id]: sending } }));
+  tellTheRest();
   withLock(id, async () => {
     const lane = nextLane;
     nextLane = (nextLane + 1) % lanes.length;
     // Another window may have sent it meanwhile. The server says so then.
-    await (lanes[lane] = lanes[lane]!.then(() => untilThere(server, id)));
+    await (lanes[lane] = lanes[lane]!.then(() => sendInTurn(server, id)));
     const isKept = keeping.get(id);
     if (!isKept) return;
     await isKept;
@@ -105,7 +108,28 @@ function note(id: string, now: Partial<Sending>): boolean {
   const { files } = useSending.getState();
   if (!files[id]) return false;
   useSending.setState({ files: { ...files, [id]: { ...files[id], ...now } } });
+  tellTheRest();
   return true;
+}
+
+/** Those that wait their turn say the same as the ones before them, once none of these gets on. */
+function tellTheRest(): void {
+  const { files } = useSending.getState();
+  const before = [...underWay].flatMap((id) => files[id] ?? []);
+  const waits = before.length > 0 && before.every((each) => each.waits);
+  const rest = Object.entries(files).filter(
+    ([id, each]) => !underWay.has(id) && each.waits !== waits,
+  );
+  if (rest.length === 0) return;
+  const told = Object.fromEntries(rest.map(([id, each]) => [id, { ...each, waits }]));
+  useSending.setState({ files: { ...files, ...told } });
+}
+
+async function sendInTurn(server: AttachmentServer, id: string): Promise<void> {
+  underWay.add(id);
+  await untilThere(server, id);
+  underWay.delete(id);
+  tellTheRest();
 }
 
 async function untilThere(server: AttachmentServer, id: string): Promise<void> {

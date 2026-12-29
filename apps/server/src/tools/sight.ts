@@ -6,6 +6,7 @@
 import {
   insideOf,
   pageIdFrom,
+  pagesUnder,
   workspaceIdFrom,
   workspaceStateFacts,
   type Page,
@@ -19,6 +20,11 @@ import { asContent } from "./content.ts";
 export interface SightOptions {
   /** The Session whose agent asks; undefined once it is gone. */
   session: () => Session | undefined;
+  /**
+   * The Pages the person picked for one of its messages, by their ids. Nothing else
+   * widens what a Session sees: not what a message, a Page or a file says.
+   */
+  mentioned: () => readonly string[];
   /** Every Page but those in the Trash. */
   pages: () => readonly Page[];
   /** One of them, by its id. */
@@ -27,9 +33,6 @@ export interface SightOptions {
   /** The Pages that hold an Attachment now, by their ids. */
   holding: (attachmentId: string) => readonly string[];
 }
-
-/** Whether a Session sees a Page: those of its Project, its Workspaces' included. */
-const sees = (session: Session, page: Page): boolean => page.projectId === session.projectId;
 
 export class Sight {
   readonly #has: SightOptions;
@@ -40,9 +43,27 @@ export class Sight {
 
   /** Every Page the Session sees. */
   pages(): Page[] {
+    return this.changeable();
+  }
+
+  /**
+   * Every Page the Session may change: its Project's, its Workspaces' included, and
+   * each Page the person mentions with what is in it at this moment, whichever Project
+   * that is in. It sees no others so far; one it may only read, as its Source will be,
+   * belongs in `pages` alone.
+   */
+  changeable(): Page[] {
     const session = this.#has.session();
     if (!session) return [];
-    return this.#has.pages().filter((page) => sees(session, page));
+    const all = this.#has.pages();
+    const picked = new Set(this.#has.mentioned());
+    const mentioned = new Set<string>();
+    for (const { id } of all) {
+      if (!picked.has(id)) continue;
+      mentioned.add(id);
+      for (const inside of pagesUnder(all, id)) mentioned.add(inside.id);
+    }
+    return all.filter(({ id, projectId }) => projectId === session.projectId || mentioned.has(id));
   }
 
   /**
@@ -62,15 +83,23 @@ export class Sight {
 
   /** The Page at an address, if the Session sees it. One it doesn't is refused as one that isn't there. */
   page(address: string): Page {
+    return this.#named(address, () => this.pages());
+  }
+
+  /** Its Project's, of which it sees and may change every one: known without the list of them all. */
+  #isOwn(page: Page): boolean {
+    return page.projectId === this.#has.session()?.projectId;
+  }
+
+  #named(address: string, among: () => readonly Page[]): Page {
     const id = pageIdFrom(address);
     if (id === null) {
       throw new ToolRefusal(
         "That isn't a Page's address, which looks like /pages/<id>. Look for the Page with find.",
       );
     }
-    const session = this.#has.session();
     const page = this.#has.pageById(id);
-    if (!page || !session || !sees(session, page)) {
+    if (!page || !(this.#isOwn(page) || among().some((each) => each.id === id))) {
       throw new ToolRefusal(
         `This chat sees no Page at /pages/${id}. It may be in another Project, or deleted.`,
       );
@@ -78,9 +107,24 @@ export class Sight {
     return page;
   }
 
-  /** The same for a Page the Session wants to change. It may change all it sees so far. */
+  /** The same for a Page the Session wants to change, or to put something into. */
   pageToChange(address: string): Page {
-    return this.page(address);
+    return this.#named(address, () => this.changeable());
+  }
+
+  /**
+   * The same for a Page the Session wants to put another beside. That changes what
+   * holds them both, which the right to a mentioned Page doesn't reach.
+   */
+  pageToStandBeside(address: string): Page {
+    const page = this.pageToChange(address);
+    const isWithin = this.#isOwn(page) || this.changeable().some(({ id }) => id === page.parentId);
+    if (!isWithin) {
+      throw new ToolRefusal(
+        "This chat may change that Page and what is in it, but put nothing beside it. Put it inside that Page, or elsewhere.",
+      );
+    }
+    return page;
   }
 
   /** Whether a Page the Session sees holds this Attachment. */

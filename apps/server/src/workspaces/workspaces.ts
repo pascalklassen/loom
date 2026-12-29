@@ -15,6 +15,7 @@ import type {
   GitCommit,
   GitFileDiff,
   GitStatus,
+  FromPages,
   PermissionMode,
   Session,
   WorkspaceChanges,
@@ -160,6 +161,8 @@ interface WorkspaceRow {
   prompt: string;
   /** JSON: what goes with the first message, in the contract's `sentAttachment` shape. */
   prompt_attachments: string | null;
+  /** JSON: the Pages it mentions and words of Pages that go along, as the contract's `FromPages`. */
+  prompt_from_pages: string | null;
   permission_mode: PermissionMode;
   model: string | null;
   state: WorkspaceState;
@@ -270,14 +273,17 @@ export class Workspaces {
     const now = this.#now();
     this.#db.write((tx) =>
       tx.run(
-        `INSERT INTO workspaces (id, project_id, title, prompt, prompt_attachments, permission_mode,
-           model, state, source, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'creating', ?, ?, ?)`,
+        `INSERT INTO workspaces (id, project_id, title, prompt, prompt_attachments, prompt_from_pages,
+           permission_mode, model, state, source, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'creating', ?, ?, ?)`,
         id,
         input.projectId,
         title,
         input.text ?? "",
         input.attachments?.length ? JSON.stringify(input.attachments) : null,
+        input.mentions?.length || input.passages?.length
+          ? JSON.stringify({ mentions: input.mentions, passages: input.passages })
+          : null,
         input.permissionMode ?? "ask",
         input.model ?? null,
         input.source ? JSON.stringify(input.source) : null,
@@ -310,7 +316,7 @@ export class Workspaces {
    */
   async startSession(
     id: string,
-    input: {
+    input: FromPages & {
       text: string;
       attachments?: readonly SentAttachment[];
       permissionMode?: PermissionMode;
@@ -331,7 +337,7 @@ export class Workspaces {
       workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { session_id: session.id });
-    return this.#sessions.send(session.id, input.text, input.attachments);
+    return this.#sessions.send(session.id, input.text, input.attachments, input);
   }
 
   /**
@@ -866,7 +872,8 @@ export class Workspaces {
     });
     this.#set(id, { state: "open", session_id: session.id, last_error: null });
     // The agent's progress is the Session's to report.
-    await this.#sessions.send(session.id, row.prompt, attachmentsOf(row));
+    const fromPages = JSON.parse(row.prompt_from_pages ?? "{}") as FromPages;
+    await this.#sessions.send(session.id, row.prompt, attachmentsOf(row), fromPages);
   }
 
   #resetOutput(runtime: Runtime, command: WorkspaceCommand): void {

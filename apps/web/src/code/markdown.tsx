@@ -3,7 +3,7 @@
 // document (a markdown tab) set lists, quotes and tables alike; a message's
 // headings are small, all of one kind.
 
-import { pageIdFrom } from "@loom/contract";
+import { attachmentIdFrom, pageIdFrom } from "@loom/contract";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { cn } from "@loom/ui/lib/class-names";
 import { Children, isValidElement, type ReactNode } from "react";
@@ -77,11 +77,11 @@ const shared = {
   ),
 } satisfies Components;
 
+const isLooms = (address: string): boolean =>
+  address.startsWith("/") || address.startsWith(`${window.location.origin}/`);
+
 /** The Page a link leads to, if it leads to one of this Loom's. */
-function linkedPage(href = ""): string | null {
-  const { origin } = window.location;
-  return href.startsWith("/") || href.startsWith(`${origin}/`) ? pageIdFrom(href) : null;
-}
+const linkedPage = (href = ""): string | null => (isLooms(href) ? pageIdFrom(href) : null);
 
 // However deep a message starts, its headings come right under the chat's title.
 const messageHeading: Components["h2"] = ({ children }) => (
@@ -95,6 +95,16 @@ const messageComponents: Components = {
     const pageId = linkedPage(link.href);
     if (pageId === null) return shared.a(link);
     return <PageLink id={pageId}>{link.children}</PageLink>;
+  },
+  // Only Loom's own can show (the CSP allows no other). A website's is a link, as it is
+  // in a Page; a file of a repository has no address here.
+  img: ({ src, alt }) => {
+    const address = typeof src === "string" ? src : "";
+    if (isLooms(address) && attachmentIdFrom(address)) {
+      return <img src={address} alt={alt} className="max-w-full" />;
+    }
+    if (/^https?:/i.test(address)) return shared.a({ href: address, children: alt || address });
+    return <span className="text-muted-foreground">[{alt || address || "image"}]</span>;
   },
   h1: messageHeading,
   h2: messageHeading,

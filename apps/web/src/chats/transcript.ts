@@ -8,6 +8,8 @@
 import type {
   AnsweringClient,
   SentAttachment,
+  SentMention,
+  SentPassage,
   Session,
   ToolEdit,
   ToolPage,
@@ -51,6 +53,9 @@ export type TranscriptRow =
       images: string[];
       /** The names of files of such a message. */
       files: string[];
+      /** The Pages it mentions, and the words of Pages that went along. */
+      mentions?: SentMention[];
+      passages?: SentPassage[];
     }
   | { kind: "text"; id: string; text: string; thinking: boolean; streaming: boolean }
   | {
@@ -140,6 +145,8 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
         attachments: event.attachments ?? [],
         images: event.images ?? [],
         files: event.files ?? [],
+        ...(event.mentions ? { mentions: event.mentions } : {}),
+        ...(event.passages ? { passages: event.passages } : {}),
       });
     case "text-delta": {
       const row = state.rows.get(event.blockId);

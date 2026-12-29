@@ -125,13 +125,20 @@ test("typing around a picture and a PDF is kept and sent, and so is one that was
       other.state.doc.children.map(({ attrs, textContent }) => attrs["name"] ?? textContent),
     ).toEqual(["loaf.jpg", "Recipe.pdf", "Two: Bread, milk", "milk.jpg"]),
   );
-  // Search has the PDF through the text as it is now.
-  const { results } = await loom.client.search.find({
-    text: "rye barley milk",
-    projectId: null,
-    recent: [],
-  });
-  expect(results).toMatchObject([{ id: page.id, file: { name: "Recipe.pdf" } }]);
+  // Search has the PDF through the text as it is now, once a process of its own has read it.
+  await vi.waitFor(
+    async () => {
+      const { results } = await loom.client.search.find({
+        text: "rye barley milk",
+        projectId: null,
+        recent: [],
+      });
+      expect(results.filter(({ id }) => id === page.id)).toMatchObject([
+        { file: { name: "Recipe.pdf" } },
+      ]);
+    },
+    { timeout: 20_000 },
+  );
 });
 
 test("what is waiting is kept after a second, and no longer once it is sent", async () => {

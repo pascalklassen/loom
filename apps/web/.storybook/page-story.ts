@@ -3,6 +3,7 @@
 
 import type { Page } from "@loom/contract";
 import type { PageDoc } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "./app-at.ts";
@@ -66,4 +67,38 @@ export async function paste(
   text.focus();
   text.dispatchEvent(event);
   return event;
+}
+
+/** A Page's text as an outline: a line for each line, with the sign of its kind before it. */
+export function outline(doc: Node): string {
+  const lines: string[] = [];
+  const add = (node: Node, sign: string, indent: string) => {
+    if (node.isTextblock) {
+      const own = node.type.name === "heading" ? `${"#".repeat(node.attrs["level"])} ` : "";
+      lines.push(`${indent}${sign}${own}${node.textContent}`.trimEnd());
+      return;
+    }
+    if (node.isLeaf) {
+      lines.push(`${indent}---`);
+      return;
+    }
+    // Nobody sees such a list, so none may be left.
+    if (node.childCount === 0) lines.push(`${indent}(an empty ${node.type.name})`);
+    node.forEach((child, _offset, index) => {
+      switch (node.type.name) {
+        case "bulletList":
+          return add(child, "- ", indent);
+        case "orderedList":
+          return add(child, `${index + 1}. `, indent);
+        case "taskList":
+          return add(child, child.attrs["checked"] ? "[x] " : "[ ] ", indent);
+        case "blockquote":
+          return add(child, "> ", indent);
+        default:
+          return add(child, index === 0 ? sign : "", index === 0 ? indent : `${indent}  `);
+      }
+    });
+  };
+  doc.forEach((node) => add(node, "", ""));
+  return lines.join("\n");
 }

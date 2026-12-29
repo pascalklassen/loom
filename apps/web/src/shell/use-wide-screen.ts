@@ -24,6 +24,15 @@ export function useWideScreen(): boolean {
 
 export const isWideScreen = (): boolean => matchMedia(wide).matches;
 
+/**
+ * Whether what goes with writing stands in a bar at the foot, over the keyboard: on
+ * a phone, and wherever the main pointer is a finger, which reaches nothing that
+ * shows beside a block or drags it.
+ */
+export function useWritingAtFoot(): boolean {
+  return useMedia("(max-width: 47.99rem), (pointer: coarse)");
+}
+
 /** Whether the main pointer is a finger: a phone's or a tablet's touch screen. */
 export function useTouchScreen(): boolean {
   return useMedia("(pointer: coarse)");

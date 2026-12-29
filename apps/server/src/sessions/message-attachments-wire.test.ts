@@ -13,7 +13,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { attachmentUrl, fileMention, type Session, type TranscriptEvent } from "@loom/contract";
+import {
+  attachmentUrl,
+  fileMention,
+  pageAddressOf,
+  type Session,
+  type TranscriptEvent,
+} from "@loom/contract";
 import { readPage } from "@loom/pages";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
@@ -22,6 +28,7 @@ import { photo } from "../testing/message-attachments.ts";
 import { pdfOf } from "../testing/pdf.ts";
 import { idOf, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
@@ -263,6 +270,35 @@ test("a message can be a picture alone, and one Loom doesn't have is refused bef
   await sessions.return();
 });
 
+test("one message brings a Page in its words, words of a Page, a picture and a file", async () => {
+  const [server, loom] = await start();
+  const projectId = await projectWithFiles(loom);
+  const elsewhere = await writtenPage(loom, { projectId: await projectOfPages(loom) }, "Mooring");
+  const attachments = [
+    { id: await send(server, loom, photo), name: "gauge 1.png" },
+    { id: await send(server, loom, "High at 4"), name: "tides.txt" },
+  ];
+  const text = "Compare Mooring with these";
+  const mentions = [{ pageId: elsewhere.id, at: { from: 8, to: 15 } }];
+  const passages = [{ pageId: elsewhere.id, words: "Two lines at the stern" }];
+  const along = { attachments, mentions, passages };
+  const chat = await AgentChat.start(loom, projectId);
+  await chat.say(text, along);
+  const created = await loom.client.session.create({ projectId, text, ...along });
+  for (const made of [chat, created]) {
+    const events = await wholeOf(loom, made);
+    expect(saidIn(events).at(-1)).toMatchObject({ text, ...along });
+    const said = heard(events);
+    // The Page's address stands where its name did, whatever comes before the words.
+    expect(said).toContain(`Compare ${pageAddressOf(elsewhere.id)} with these`);
+    expect(said).toContain("Two lines at the stern");
+    expect(said).toContain("tides.txt");
+    expect(said).toContain("[1 image]");
+    const reads = await (await AgentChat.of(loom, made)).calls("read", { page: elsewhere.id });
+    expect(reads.isError).toBe(false);
+  }
+});
+
 test("one in a message from long ago stays, and goes once nothing holds it", async () => {
   const [server, loom] = await start(day(3, 1));
   const { client } = loom;
@@ -297,7 +333,14 @@ test("one of a Workspace's first message waits with it, over a restart and for a
   await client.project.update({ id: projectId, setupCommand: "exit 3" });
   const id = await send(server, loom, photo);
   const attachments = [{ id, name: "gauge.png" }];
-  const made = await client.workspace.create({ projectId, text: "Draw this", attachments });
+  const elsewhere = await writtenPage(loom, { projectId: await projectOfPages(loom) }, "Mooring");
+  const mentions = [{ pageId: elsewhere.id, at: { from: 14, to: 21 } }];
+  const passages = [{ pageId: elsewhere.id, words: "Two lines at the stern" }];
+  const text = "Draw this for Mooring";
+  const made = await client.workspace.create({ projectId, text, attachments, mentions, passages });
+  await expect(
+    client.workspace.create({ projectId, name: "No message", passages }),
+  ).rejects.toThrow("Input validation failed");
   const failed = async ({ client: at }: WsClient) => {
     for await (const event of await at.workspace.subscribe({ workspaceId: made.id })) {
       const { state } = event.type === "snapshot" ? event.data.workspace : { state: "" };
@@ -317,8 +360,17 @@ test("one of a Workspace's first message waits with it, over a restart and for a
   await back.client.workspace.startAnyway({ workspaceId: made.id });
   const chat = await AgentChat.inWorkspace(back, made.id);
   const events = await wholeOf(back, chat);
-  expect(saidIn(events)).toMatchObject([{ text: "Draw this", attachments: [{ id }] }]);
+  expect(saidIn(events)).toMatchObject([
+    {
+      text,
+      attachments: [{ id }],
+      mentions: [{ ...mentions[0], title: "Mooring" }],
+      passages: [{ ...passages[0], title: "Mooring" }],
+    },
+  ]);
   expect(heard(events)).toContain("[1 image]");
+  // The right came with the message, though that waited.
+  expect((await chat.calls("read", { page: elsewhere.id })).isError).toBe(false);
 });
 
 test("a file from before messages had Attachments shows in its message, and stays where it is", async () => {

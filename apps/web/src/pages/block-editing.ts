@@ -18,7 +18,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { editorKeys } from "../keyboard/chords.ts";
 import { kindKeys } from "../keyboard/text-keys.ts";
 import { pickFiles } from "./adding-files.ts";
-import { kindsFor, turnsInto, type BlockKind } from "./block-kinds.ts";
+import { kindsFor, turnsInto, type BlockKind, type LineKind, type OwnKind } from "./block-kinds.ts";
 import {
   addBelow,
   blockAt,
@@ -134,10 +134,34 @@ export function pick(view: EditorView, kind: BlockKind): void {
   const adding = addingIn(view.state);
   if (!adding) return;
   tr.delete(adding.from, adding.to);
-  if ("make" in kind) turnInto(tr, held(tr)!, kind.make);
-  else if ("put" in kind) put(tr, held(tr)!, kind.put(tr.doc.type.schema));
+  if (!("accept" in kind)) change(tr, held(tr)!, kind);
   view.dispatch(set(closeHistory(tr), { adding: null }).scrollIntoView());
   if ("accept" in kind) pickFiles(view, kind.accept);
+}
+
+function change(
+  tr: Transaction,
+  blocks: { from: number; to: number },
+  kind: LineKind | OwnKind,
+): void {
+  if ("make" in kind) turnInto(tr, blocks, kind.make);
+  else put(tr, blocks, kind.put(tr.doc.type.schema));
+}
+
+/** Makes a block of this kind below the one the caret is in, or in its place while that has no words. */
+export function addHere(view: EditorView, kind: BlockKind): void {
+  if ("accept" in kind) {
+    // Files find their own place once they are picked, and none may be.
+    pickFiles(view, kind.accept);
+    return;
+  }
+  const { tr } = view.state;
+  const { from, to } = tr.selection;
+  const at = blockAt(tr.doc, Math.max(from, to - 1));
+  if (at === null) return;
+  addBelow(tr, at);
+  change(tr, held(tr)!, kind);
+  view.dispatch(closeHistory(tr).scrollIntoView());
 }
 
 /** A new line below the block at `at`, with the list open on it. */
@@ -181,11 +205,16 @@ export function grip(view: EditorView, gripped: Gripped | null): void {
   view.dispatch(set(view.state.tr, { gripped, adding: null }));
 }
 
-/** The menu is shut. One block that was marked for it gives the caret back. */
-export function closeMenu(view: EditorView): void {
-  const { tr } = view.state;
+/** One block that was marked for its menu gives the caret back; several stay marked. */
+export function giveCaretBack(tr: Transaction): void {
   const { selection } = tr;
   if (selection instanceof MarkedBlocks && isOne(selection)) unmark(tr);
+}
+
+/** The menu is shut. */
+export function closeMenu(view: EditorView): void {
+  const { tr } = view.state;
+  giveCaretBack(tr);
   // What the menu was left for goes on.
   const stays = grippedIn(view.state)?.by === "caption";
   view.dispatch(stays ? tr : set(tr, { gripped: null }));

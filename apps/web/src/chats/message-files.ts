@@ -15,7 +15,7 @@ import { NotAddedError, prepareFile } from "../attachments/prepare-file.ts";
 import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
 import { host } from "../host.ts";
 import { useComposerStore } from "./composer-store.ts";
-import { attachmentsOf, chipLabel, type ContextChip } from "./context-chips.ts";
+import { attachmentsOf, chipLabel, isOnDisk, type ContextChip } from "./context-chips.ts";
 
 /** At the top, since the message box the file was for is where the others show. */
 const sayRefused = (why: string) => toast.error(why, { position: "top-right" });
@@ -81,9 +81,6 @@ export function leaveFilesOut(key: string): void {
     takeOff(key, chip);
   }
 }
-
-/** Whether Claude has to open a file on this computer for it. */
-export const isOnDisk = (chip: ContextChip): boolean => chip.kind !== "attachment";
 
 /** The names of a composer's files that Loom doesn't have yet. */
 function useOnTheirWay(key: string): string {

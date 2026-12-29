@@ -259,6 +259,13 @@ export interface TogetherPages {
   setUp(databaseId: string, change: SetupChange): SetupEdit;
   /** How a Database is set up by now. */
   setup(databaseId: string): DatabaseSetup;
+  /** The rows that someone gave a value for a Property since its change `from`. */
+  givenSince(propertyId: string, from: number): ReadonlySet<string>;
+  /**
+   * Has every other row hold what it did before that change, wherever it is: for a Property
+   * that is again of the type it had then.
+   */
+  giveBackOfType(propertyId: string, from: number): void;
   /**
    * Takes back what these turns changed in each Page, or these single changes, and
    * nothing anyone else did: its text and all it has beside it. Whether the Page
@@ -425,6 +432,14 @@ export class Pages {
           if (!setup) throw new PageError("not-found", `There's no Database ${databaseId}`);
           return setup;
         },
+        givenSince: (propertyId, from) =>
+          new Set(
+            [...this.#history.heldBefore(propertyId, from)].flatMap(([row, held]) =>
+              held === null ? row : [],
+            ),
+          ),
+        giveBackOfType: (propertyId, from) =>
+          this.#giveBackOfType(propertyId, from, (pageId, edit) => void change(pageId, edit, by)),
         takeBack: (ours) =>
           this.#takeBack(
             ours,
@@ -586,10 +601,9 @@ export class Pages {
     passOver?: ReadonlySet<string>,
   ): void {
     const { property } = propertyOf(this.#db, propertyId)!;
-    for (const [page, changes] of this.#settledFrom(propertyId, from)) {
-      const since = changes.filter(({ id }) => id >= from);
-      if (passOver?.has(page) || since.some((each) => !each.settled)) continue;
-      const value = settled(property, since[0]!.before);
+    for (const [page, held] of this.#history.heldBefore(propertyId, from)) {
+      if (held === null || passOver?.has(page)) continue;
+      const value = settled(property, held.value);
       if (!sameValue(valueOf(this.#db, page, propertyId), value)) {
         change(page, settling(property, value));
       }

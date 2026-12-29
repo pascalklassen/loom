@@ -251,13 +251,6 @@ export function valuesKept(db: Reader, pageId: string): Map<string, StoredValue>
   );
 }
 
-/** Every value kept for a Property, those of Pages in the Trash and elsewhere too. */
-export function valuesKeptFor(db: Reader, propertyId: string): StoredValue[] {
-  return db
-    .all<{ value: string }>("SELECT value FROM property_values WHERE property_id = ?", propertyId)
-    .map(({ value }) => JSON.parse(value) as StoredValue);
-}
-
 /** The Properties in the Trash, each with how many rows hold something for it. */
 export function propertiesInTrash(
   db: Reader,

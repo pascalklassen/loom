@@ -22,6 +22,7 @@ import {
   type PageEdit,
   type PageVersion,
   type RowValues,
+  type StoredValue,
   type VersionReason,
 } from "@loom/contract";
 import {
@@ -37,7 +38,7 @@ import {
   type PageDoc,
   type PageMigration,
 } from "@loom/pages";
-import { setupChangesInWords, withSetupEdit } from "@loom/databases";
+import { sameValue, setupChangesInWords, withSetupEdit } from "@loom/databases";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { authorColumns, authorOf, type AuthorColumns } from "./author-columns.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
@@ -391,6 +392,39 @@ export class PageHistory {
       turn,
     }));
     return Map.groupBy(read, ({ row }) => row);
+  }
+
+  /**
+   * What each row held for a Property before the change `from`, or null where someone gave
+   * it a value since that wasn't taken back again. A row that isn't among them holds what
+   * it did; one that was made since held nothing.
+   */
+  heldBefore(propertyId: string, from: number): Map<string, { value: StoredValue | null } | null> {
+    const changes = this.#db.all<{ row: string; edit: string }>(
+      `SELECT page_id AS row, iif(edit ->> 'type' = 'value', edit, json_object(
+           'value', edit -> ('$.content.values."' || ?1 || '"'),
+           'before', NULL,
+           'settled', iif(edit ->> 'settled' = ?1, json('true'), NULL))) AS edit
+       FROM page_changes
+       WHERE id >= ?2 AND CASE edit ->> 'type'
+         WHEN 'value' THEN edit ->> 'property' = ?1
+         WHEN 'made' THEN edit -> ('$.content.values."' || ?1 || '"') IS NOT NULL
+         ELSE 0 END
+       ORDER BY id`,
+      propertyId,
+      from,
+    );
+    const read = changes.map(({ row, edit }) => ({
+      row,
+      ...(JSON.parse(edit) as Pick<ValueChanged, "before" | "value" | "settled">),
+    }));
+    return new Map(
+      [...Map.groupBy(read, ({ row }) => row)].map(([row, all]) => {
+        const given = all.filter(({ settled }) => !settled);
+        const isGiven = given.length > 0 && !sameValue(given[0]!.before, given.at(-1)!.value);
+        return [row, isGiven ? null : { value: all[0]!.before }];
+      }),
+    );
   }
 
   /** The Pages whose value for a Property followed from its setup at the change `from` or later. */

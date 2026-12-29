@@ -92,8 +92,7 @@ test("what is typed without a connection outlives its tab, and gets into the Pag
   await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
-  await treeRow(nav, "Garden").focus();
-  await nav.getByRole("button", { name: "New in Garden" }).click();
+  await pickInRow(window, "Garden", "New Page");
   await expect(titleOf(window)).toBeFocused();
   await window.keyboard.type("Beds\nBeans");
   await expect(treeRow(nav, "Beds")).toBeVisible();

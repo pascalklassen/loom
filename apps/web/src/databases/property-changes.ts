@@ -9,18 +9,9 @@ import {
   type Property,
   type PropertyType,
   type StatusPart,
-  type StoredValue,
   type View,
 } from "@loom/contract";
-import {
-  hasOptions,
-  insteadOf,
-  listIn,
-  optionOf,
-  placed,
-  positionAtEnd,
-  settled,
-} from "@loom/databases";
+import { hasOptions, insteadOf, optionOf, placed, positionAtEnd, settled } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { pagesQuery } from "../pages/pages-query.ts";
@@ -123,7 +114,7 @@ interface Which {
   property: Property;
 }
 
-/** Makes a new value, and has a row pick it with `row`. Null when that failed, which it says. */
+/** Makes a new value, and with `row` gives it to a row as its Choice. Null when that failed, which it says. */
 export async function addOption(
   queryClient: QueryClient,
   { databaseId, property }: Which,
@@ -147,11 +138,7 @@ export async function addOption(
     const added = withProperty(known, property.id, (each) =>
       optionOf(each, option.id) ? each : { ...each, options: [...(each.options ?? []), option] },
     );
-    if (!row) return added;
-    const held = listIn(known.rows.find(({ page }) => page === row)?.values[property.id]);
-    const value: StoredValue =
-      property.type === "tags" ? [...new Set([...held, option.id])] : option.id;
-    return withRow(added, row, { [property.id]: value });
+    return row ? withRow(added, row, { [property.id]: option.id }) : added;
   });
   return option;
 }

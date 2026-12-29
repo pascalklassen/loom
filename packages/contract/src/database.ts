@@ -7,11 +7,14 @@
 import { z } from "zod";
 import {
   databaseSetup,
+  maxOptionName,
   maxPropertyName,
+  option,
   property,
   propertyId,
   propertyType,
   rowValues,
+  statusPart,
   storedValue,
   viewId,
 } from "./database-setup.ts";
@@ -39,10 +42,14 @@ export type DatabaseDelta = z.infer<typeof databaseDelta>;
 /** How many rows one call sets values in. */
 export const rowsAtOnce = 1000;
 
+const oneLine = /^[^\n\r]*$/;
 const propertyName = z
   .string()
   .max(maxPropertyName)
-  .regex(/^[^\n\r]*$/, { error: "A name is one line" });
+  .regex(oneLine, { error: "A name is one line" });
+const optionName = z.string().max(maxOptionName).regex(oneLine, { error: "A name is one line" });
+/** An option of a Property's. */
+const oneOption = z.object({ databaseId: pageId, propertyId, optionId: option.shape.id });
 
 /** The single changes an act made, for `takeBack`. None where everything was so already. */
 const changes = z.array(z.int().positive());
@@ -63,7 +70,8 @@ export const databaseContract = defineContract({
     .output(did),
   /**
    * Adds a Property after the others: called after its type without a name. It
-   * shows in `view`, last, and in no View without one.
+   * shows in `view`, last, and in no View without one. A Status comes with a
+   * value for each part, and every row has the first one from then on.
    */
   addProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -75,10 +83,57 @@ export const databaseContract = defineContract({
       }),
     )
     .output(did.extend({ property })),
-  /** Changes what is given. */
+  /**
+   * Changes what is given. `linksTo` and `single` are for Pages, and are refused
+   * while a row has a link that doesn't fit; null lets it link to any Page again.
+   */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
-    .input(z.object({ databaseId: pageId, propertyId, name: propertyName.optional() }))
+    .input(
+      z.object({
+        databaseId: pageId,
+        propertyId,
+        name: propertyName.optional(),
+        linksTo: pageId.nullable().optional(),
+        single: z.boolean().optional(),
+      }),
+    )
     .output(did),
+  /**
+   * Adds a value to a Choice, Tags or a Status, after the others; one of a Status
+   * needs its `part`. The one that has this name already is given back instead.
+   * With `row` that row has it at once, Tags beside those it has.
+   */
+  addOption: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      z.object({
+        databaseId: pageId,
+        propertyId,
+        name: optionName,
+        part: statusPart.optional(),
+        row: pageId.optional(),
+      }),
+    )
+    .output(did.extend({ option })),
+  /**
+   * Changes what is given. `before` puts it in front of another one, or with null
+   * last; of a Status within its part, which `part` changes.
+   */
+  changeOption: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      oneOption.extend({
+        name: optionName.optional(),
+        part: statusPart.optional(),
+        before: option.shape.id.nullable().optional(),
+      }),
+    )
+    .output(did),
+  /**
+   * Deletes a value: `rows` rows had it. They lose it; those of a Status have `to`
+   * instead, the first one left in its part. The last one of a part stays.
+   */
+  removeOption: procedure({ permission: "operate", callers: ["person"] })
+    .input(oneOption)
+    .output(did.extend({ rows: z.int().nonnegative(), to: option.shape.id.nullable() })),
   /** Gives rows values, all or none. Null empties one; what isn't named stays. */
   setValues: procedure({ permission: "operate", callers: ["person"] })
     .input(

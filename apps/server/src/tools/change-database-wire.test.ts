@@ -1,0 +1,427 @@
+// Claude, and Databases with Choices, Tags, a Status, links to Pages and web
+// addresses, over the wire: it sets them up with Create and Change a Database, fills
+// them in, is told which values there are, and all of a turn is undone.
+
+import {
+  rowsIn,
+  type LoomToolInput,
+  type LoomToolName,
+  type Page,
+  type StoredValue,
+} from "@loom/contract";
+import { optionsOf } from "@loom/databases";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { did, refused, turnOf } from "../testing/claude-calls.ts";
+import { DatabaseWindow } from "../testing/database-window.ts";
+import { AgentChat } from "../testing/fake-agent.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { writtenPage } from "../testing/written-page.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+let server: SpawnedServer;
+let loom: WsClient;
+beforeAll(async () => {
+  server = await spawnServer(["--agent", "fake"]);
+  loom = await connectClient(server);
+});
+afterAll(async () => {
+  loom?.close();
+  await server?.stop();
+});
+
+async function pages(): Promise<Page[]> {
+  for await (const { type, data } of await loom.client.page.list()) {
+    if (type === "snapshot") return data;
+  }
+  throw new Error("The stream ended");
+}
+
+type Changes = Omit<LoomToolInput<"change_database">, "database">;
+
+const setUp: LoomToolInput<"create">["pages"][number]["database"] = {
+  properties: [
+    { name: "Wood", type: "choice", choices: ["Oak", "Ash"] },
+    { name: "Needs", type: "tags", choices: ["Varnish", "Screws", "Rope"] },
+    { name: "State", type: "status", statuses: { doing: ["Sawing", "Drying"] } },
+    { name: "Plans", type: "pages" },
+    { name: "Shop", type: "web" },
+  ],
+};
+
+/** A Project with a chat that made a Database of all five types, a Page to link to, and a window. */
+async function yard(name: string, rows: readonly { title: string; values?: object }[] = []) {
+  const { id: projectId } = await loom.client.project.add({ name });
+  const chat = await AgentChat.start(loom, projectId, "full-access");
+  const plan = await writtenPage(loom, { projectId }, "Plan");
+  const { pages: made } = await did(chat, "create", {
+    pages: [{ title: "Boats", database: setUp }],
+  });
+  const database = made![0]!;
+  if (rows.length > 0) {
+    await did(chat, "create", { pages: rows.map((row) => ({ ...row, in: database.id })) });
+  }
+  const window = await DatabaseWindow.open(loom, database.id);
+  const property = (called: string) =>
+    window.setup!.properties.find((each) => each.name === called)!;
+  return {
+    projectId,
+    chat,
+    plan,
+    database,
+    made: made![0]!,
+    window,
+    rows: rowsIn(await pages(), database),
+    property,
+    /** What a Property's values are called, in order. */
+    values: (called: string) => optionsOf(property(called)).map((option) => option.name),
+    /** What a row holds, with the values of Choices, Tags and Statuses by name. */
+    holds: (row: Pick<Page, "id">) =>
+      Object.fromEntries(
+        Object.entries(window.holds(row)).map(([called, value]) => {
+          const options = property(called).options;
+          const nameOf = (id: unknown) => options?.find((each) => each.id === id)?.name ?? id;
+          return [called, Array.isArray(value) ? value.map(nameOf) : nameOf(value)];
+        }),
+      ),
+    call: (changes: Changes) => ["change_database", { database: database.id, ...changes }] as const,
+    person: (row: Pick<Page, "id">, called: string, value: StoredValue | null) =>
+      loom.client.database.setValues({
+        rows: [{ page: row.id, values: { [property(called).id]: value } }],
+      }),
+  };
+}
+
+test("Claude sets up all five types, fills them in, and reads and finds what they hold", async () => {
+  const { chat, plan, database, made, values, window, holds } = await yard("Hull");
+  expect(made.change).toMatchObject({
+    properties: [
+      { name: "Wood", type: "choice" },
+      { name: "Needs", type: "tags" },
+      { name: "State", type: "status" },
+      { name: "Plans", type: "pages" },
+      { name: "Shop", type: "web" },
+    ],
+  });
+  expect(values("Needs")).toEqual(["Varnish", "Screws", "Rope"]);
+  expect(values("State")).toEqual(["To do", "Sawing", "Drying", "Done"]);
+
+  const filled = await did(chat, "create", {
+    pages: [
+      {
+        title: "Skiff",
+        in: database.id,
+        values: {
+          Wood: "oak",
+          Needs: ["Rope", "varnish"],
+          State: "Sawing",
+          Plans: `/pages/${plan.id}`,
+          Shop: "boats.example/oak",
+        },
+      },
+      { title: "Punt", in: database.id, values: { Needs: "Screws", Plans: [plan.id] } },
+      { title: "Raft", in: database.id },
+    ],
+  });
+  expect(filled.pages![0]!.change).toMatchObject({
+    values: [
+      { property: "Wood", type: "choice", value: "Oak" },
+      { property: "Needs", type: "tags", value: "Varnish, Rope" },
+      { property: "State", type: "status", value: "Sawing" },
+      { property: "Plans", type: "pages", value: "Plan" },
+      { property: "Shop", type: "web", value: "boats.example/oak" },
+    ],
+  });
+  const [skiff, punt, raft] = rowsIn(await pages(), database) as [Page, Page, Page];
+  await vi.waitFor(() => expect(holds(raft)).toEqual({ State: "To do" }));
+  expect(holds(skiff)).toMatchObject({ Wood: "Oak", Needs: ["Rope", "Varnish"], State: "Sawing" });
+  expect(window.holds(punt)).toMatchObject({ Plans: [plan.id] });
+
+  const table = await did(chat, "read", { page: database.id });
+  expect(table.text).toContain(
+    "Properties: Wood (Choice; Oak, Ash), Needs (Tags; Varnish, Screws, Rope), State (Status; todo: To do; doing: Sawing, Drying; done: Done), Plans (Pages), Shop (Web address)",
+  );
+  expect(table.text).toContain(
+    `| [Skiff](/pages/${skiff.id}) | Oak | Varnish, Rope | Sawing | [Plan](/pages/${plan.id}) | https://boats.example/oak |`,
+  );
+  const row = await did(chat, "read", { page: raft.id });
+  expect(row.text).toContain("- Wood (Choice): (empty)");
+  expect(row.text).toContain("- State (Status): To do");
+
+  const found = async (...where: object[]) =>
+    (await did(chat, "find", { in: database.id, where })).pages!.map(({ title }) => title);
+  expect(await found({ property: "Wood", is: "Oak" })).toEqual(["Skiff"]);
+  expect(await found({ property: "Wood", not: "Oak" })).toEqual(["Punt", "Raft"]);
+  expect(await found({ property: "Needs", is: "Rope" })).toEqual(["Skiff"]);
+  expect(await found({ property: "Needs", is: ["Rope", "Screws"] })).toEqual([]);
+  expect(await found({ property: "Plans", is: plan.id })).toEqual(["Skiff", "Punt"]);
+  expect(await found({ property: "State", not: "To do" })).toEqual(["Skiff"]);
+  // A row is found by the words of its values too.
+  const words = await did(chat, "find", { words: "varnish" });
+  expect(words.pages!.map(({ title }) => title)).toEqual(["Skiff"]);
+});
+
+test("a value that isn't there is answered with those that are, and a Task keeps a status", async () => {
+  const { chat, plan, rows, window, person, holds } = await yard("Keel", [
+    { title: "Skiff", values: { Wood: "Oak", Needs: ["Rope"] } },
+  ]);
+  const skiff = rows[0]!;
+  const edit = (values: object): [LoomToolName, Record<string, unknown>] => [
+    "edit",
+    { edits: [{ page: skiff.id, values }] },
+  ];
+  expect(await refused(chat, ...edit({ Wood: "Teak" }))).toMatch(
+    /no such value\. It has these; change_database adds others\.\n<page-content-.*>\nWood: Oak, Ash\n/,
+  );
+  expect(await refused(chat, ...edit({ Needs: ["Rope", "Glue"] }))).toContain(
+    "Needs: Varnish, Screws, Rope",
+  );
+  expect(await refused(chat, ...edit({ State: "Later" }))).toContain(
+    "State: todo: To do; doing: Sawing, Drying; done: Done",
+  );
+  expect(await refused(chat, ...edit({ State: null }))).toContain("A Task always has a status");
+  expect(await refused(chat, ...edit({ Shop: "the shop" }))).toContain("This isn't a web address.");
+  expect(await refused(chat, ...edit({ Plans: "Plan" }))).toContain("That isn't a Page's address");
+  expect(holds(skiff)).toEqual({ Wood: "Oak", Needs: ["Rope"], State: "To do" });
+
+  // Tags are given whole, and null empties them.
+  await did(chat, ...edit({ Needs: ["Screws", "Rope"], Wood: null, State: "done" }));
+  await vi.waitFor(() =>
+    expect(holds(skiff)).toEqual({ Needs: ["Screws", "Rope"], State: "Done" }),
+  );
+
+  // A link the person made to a Page of another Project stays when Claude adds one.
+  const other = await loom.client.project.add({ name: "Keel's other" });
+  const theirs = await writtenPage(loom, { projectId: other.id }, "Theirs");
+  await person(skiff, "Plans", [theirs.id]);
+  const read = await did(chat, "read", { page: skiff.id });
+  expect(read.text).toContain(`- Plans (Pages): [Theirs](/pages/${theirs.id})`);
+  await did(chat, ...edit({ Plans: [theirs.id, plan.id] }));
+  await vi.waitFor(() =>
+    expect(window.holds(skiff)).toMatchObject({ Plans: [theirs.id, plan.id] }),
+  );
+  await did(chat, ...edit({ Plans: null }));
+  expect(await refused(chat, ...edit({ Plans: [theirs.id] }))).toContain("sees no Page");
+});
+
+test("Change a Database adds and renames Properties and values, and the chat is told each", async () => {
+  const { chat, database, rows, window, values, holds, call } = await yard("Mast", [
+    { title: "Skiff", values: { Wood: "Oak", State: "Drying" } },
+    { title: "Punt", values: { State: "Drying" } },
+  ]);
+  const [skiff, punt] = rows as [Page, Page];
+  // The last value of a part stays, and then nothing of the call is done.
+  const tooFar = call({
+    change: [
+      { property: "wood", name: "Timber" },
+      {
+        property: "State",
+        choices: [
+          { choice: "Sawing", part: "todo" },
+          { choice: "Drying", delete: true },
+        ],
+      },
+    ],
+  });
+  expect(await refused(chat, ...tooFar)).toContain("Each part of a Status keeps at least one.");
+  expect(values("State")).toEqual(["To do", "Sawing", "Drying", "Done"]);
+  expect(window.names[0]).toBe("Wood");
+
+  const answer = await did(
+    chat,
+    ...call({
+      change: [
+        {
+          property: "wood",
+          name: "Timber",
+          choices: [
+            { name: "Larch", before: "Ash" },
+            { choice: "Oak", name: "Old oak" },
+          ],
+        },
+        {
+          property: "State",
+          choices: [
+            { name: "Waiting", part: "todo" },
+            { choice: "Waiting", before: "To do" },
+            { choice: "Drying", delete: true },
+          ],
+        },
+      ],
+      add: [{ name: "Length", type: "number" }],
+    }),
+  );
+  await vi.waitFor(() => expect(values("Timber")).toEqual(["Old oak", "Larch", "Ash"]));
+  expect(values("State")).toEqual(["Waiting", "To do", "Sawing", "Done"]);
+  expect(holds(skiff)).toEqual({ Timber: "Old oak", State: "Sawing" });
+  expect(holds(punt)).toEqual({ State: "Sawing" });
+  expect(answer.pages).toEqual([
+    {
+      id: database.id,
+      title: "Boats",
+      change: {
+        type: "setup",
+        did: [
+          "Renamed Wood to Timber",
+          "Added Larch to Timber",
+          "Put the values of Timber in order",
+          "Renamed Oak to Old oak in Timber",
+          "Added Waiting to State",
+          "Put the values of State in order",
+          "Deleted Drying from State, which 2 rows had",
+          "Added Length",
+        ],
+      },
+    },
+  ]);
+  expect(answer.text).toContain("Timber (Choice; Old oak, Larch, Ash)");
+  // It knows what its call did, to the rows too.
+  await did(chat, "edit", {
+    edits: [{ page: punt.id, values: { Length: 4, State: "Waiting", Timber: "Larch" } }],
+  });
+  const again = await did(chat, ...call({ change: [{ property: "Timber", name: "Timber" }] }));
+  expect(again.text).toContain("It was so already.");
+});
+
+test("what a Pages Property links to can be limited once every link fits", async () => {
+  const { chat, plan, database, rows, property, call } = await yard("Rudder", [
+    { title: "Skiff" },
+    { title: "Punt" },
+  ]);
+  const [skiff, punt] = rows as [Page, Page];
+  const link = (values: object) =>
+    ["edit", { edits: [{ page: skiff.id, values }] }] as [LoomToolName, Record<string, unknown>];
+  await did(chat, ...link({ Plans: [plan.id, punt.id] }));
+  const limit = call({ change: [{ property: "Plans", linksTo: database.id, single: true }] });
+  expect(await refused(chat, ...limit)).toContain("Nothing was changed");
+  expect(property("Plans")).not.toHaveProperty("linksTo", database.id);
+  await did(chat, ...link({ Plans: punt.id }));
+  const limited = await did(chat, ...limit);
+  expect(limited.pages![0]!.change).toEqual({
+    type: "setup",
+    did: ["Plans links only to Boats", "Plans links to one Page"],
+  });
+  expect(limited.text).toContain(
+    `Plans (Pages; only from [Boats](/pages/${database.id}); one at most)`,
+  );
+  expect(await refused(chat, ...link({ Plans: plan.id }))).toContain("Nothing was changed");
+  expect(await refused(chat, ...link({ Plans: [punt.id, skiff.id] }))).toContain(
+    "links to one Page at most",
+  );
+  expect(
+    await refused(chat, ...call({ change: [{ property: "Plans", linksTo: plan.id }] })),
+  ).toContain("the address of a Database");
+});
+
+test("Change a Database is refused for what was changed since, and for what can't be", async () => {
+  const { chat, plan, database, property, window, call } = await yard("Tiller");
+  const refusal = async (changes: Changes) => refused(chat, ...call(changes));
+  await loom.client.database.changeProperty({
+    databaseId: database.id,
+    propertyId: property("Wood").id,
+    name: "Timber",
+  });
+  await vi.waitFor(() => expect(window.names[0]).toBe("Timber"));
+  expect(await refusal({ change: [{ property: "Timber", name: "Wood" }] })).toContain(
+    "changed since you read it",
+  );
+  await did(chat, "read", { page: database.id });
+  await did(chat, ...call({ change: [{ property: "Timber", name: "Wood" }] }));
+
+  expect(await refusal({ add: [{ name: "Stage", type: "status" }] })).toContain("one at most");
+  expect(await refusal({ add: [{ name: "wood", type: "text" }] })).toContain("can't be called");
+  expect(await refusal({ add: [{ name: "Size", type: "number", choices: ["L"] }] })).toContain(
+    "`choices` is for a Choice or Tags",
+  );
+  expect(await refusal({ change: [{ property: "Colour", name: "Paint" }] })).toContain(
+    "- Wood (Choice)",
+  );
+  const onWood = (choice: object) => refusal({ change: [{ property: "Wood", choices: [choice] }] });
+  expect(await onWood({ name: "OAK" })).toContain("a value of that name already");
+  expect(await onWood({ choice: "Teak", delete: true })).toContain("Wood: Oak, Ash");
+  expect(await onWood({ choice: "Oak", part: "done" })).toContain("Nothing was changed");
+  expect(await refusal({})).toContain("Say what to change");
+  expect(
+    await refused(chat, "change_database", {
+      database: plan.id,
+      add: [{ name: "A", type: "text" }],
+    }),
+  ).toContain("This Page is no Database.");
+});
+
+const undo = async (chat: AgentChat, turn: string, again = false, pageIds?: string[]) =>
+  (await loom.client.session.undoTurn({ sessionId: chat.id, turn, again, pageIds })).pages;
+
+test("Undo of a turn brings back values it deleted, with the rows that had them", async () => {
+  const { chat, database, rows, values, holds, call } = await yard("Boom", [
+    { title: "Skiff", values: { Wood: "Oak", State: "Drying" } },
+    { title: "Punt", values: { Wood: "Ash" } },
+  ]);
+  const [skiff, punt] = rows as [Page, Page];
+  const { turn } = await turnOf(chat, [
+    ...call({
+      change: [
+        { property: "Wood", choices: [{ choice: "Oak", delete: true }] },
+        { property: "State", choices: [{ choice: "Drying", delete: true }] },
+      ],
+    }),
+  ]);
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ State: "Sawing" }));
+  // Of the Database alone, and the row that lost its values comes with it.
+  const undone = await undo(chat, turn, false, [database.id]);
+  expect(undone.map(({ title, left }) => [title, left])).toEqual([
+    ["Boats", []],
+    ["Skiff", []],
+  ]);
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ Wood: "Oak", State: "Drying" }));
+  expect(values("Wood")).toEqual(["Oak", "Ash"]);
+  await undo(chat, turn, true);
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ State: "Sawing" }));
+  expect(holds(punt)).toEqual({ Wood: "Ash", State: "To do" });
+});
+
+test("Undo leaves a new value that the person picked since, and names it", async () => {
+  const { chat, rows, values, holds, person, property, call } = await yard("Oar", [
+    { title: "Skiff" },
+  ]);
+  const { turn } = await turnOf(chat, [
+    ...call({ change: [{ property: "Wood", choices: [{ name: "Teak" }, { name: "Elm" }] }] }),
+  ]);
+  await vi.waitFor(() => expect(values("Wood")).toHaveLength(4));
+  const teak = optionsOf(property("Wood")).find((option) => option.name === "Teak")!;
+  await person(rows[0]!, "Wood", teak.id);
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([{ what: "option", property: "Wood", option: "Teak" }]);
+  await vi.waitFor(() => expect(values("Wood")).toEqual(["Oak", "Ash", "Teak"]));
+  expect(holds(rows[0]!)).toMatchObject({ Wood: "Teak" });
+});
+
+test("a new Status makes every row a Task, and Undo makes them rows again", async () => {
+  const { id: projectId } = await loom.client.project.add({ name: "Dock" });
+  const chat = await AgentChat.start(loom, projectId, "full-access");
+  const { pages: made } = await did(chat, "create", {
+    pages: [{ title: "Jobs", database: { properties: [] } }],
+  });
+  const jobs = made![0]!;
+  await did(chat, "create", {
+    pages: ["Paint", "Sand"].map((title) => ({ title, in: jobs.id })),
+  });
+  const rows = rowsIn(await pages(), jobs);
+  const window = await DatabaseWindow.open(loom, jobs.id);
+  const { turn, made: changed } = await turnOf(chat, [
+    "change_database",
+    { database: jobs.id, add: [{ name: "State", type: "status" }] },
+  ]);
+  expect(changed[0]!.change).toEqual({
+    type: "setup",
+    did: ["Added State, so 2 rows are Tasks now"],
+  });
+  await vi.waitFor(() => {
+    const [first] = window.setup!.properties[0]!.options!;
+    expect(rows.map((row) => window.holds(row))).toEqual([
+      { State: first!.id },
+      { State: first!.id },
+    ]);
+  });
+  await undo(chat, turn);
+  await vi.waitFor(() => expect(window.names).toEqual([]));
+});

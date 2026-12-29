@@ -14,7 +14,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { Search } from "../search/search.ts";
 import { asContent, linkTo } from "./content.ts";
 import type { Places } from "./place.ts";
-import { knownValues, rowOf, rowsWhere, valuesInLine } from "./row-values.ts";
+import { knownValues, linksSeen, rowOf, rowsWhere, valuesInLine } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 /** How many lines a list of Pages has at once. */
@@ -43,11 +43,12 @@ export function findTool({
       const valuesOf = ({ id }: Page) => held.get(id) ?? {};
       let pages = parent ? pagesUnder(seen, parent.id) : seen;
       if (setup && where) {
-        const fits = rowsWhere(setup, where, today());
+        const fits = rowsWhere(setup, where, { today: today(), sight });
         pages = rowsIn(seen, parent).filter((row) => fits(valuesOf(row)));
       }
+      const linkOf = linksSeen(sight);
       const about = (page: Page) => {
-        const values = setup && valuesInLine(setup, valuesOf(page));
+        const values = setup && valuesInLine(setup, valuesOf(page), linkOf);
         return values ? ` (${values})` : "";
       };
       const looked: LookedThrough = { seen, pages, parent, after, about };

@@ -9,25 +9,43 @@ import type {
   DatabaseDelta,
   DatabaseSnapshot,
   LeftAlone,
+  Option,
   Property,
   RowValues,
+  StatusPart,
   StoredValue,
 } from "@loom/contract";
-import { freeName, nameTrouble, newSetup, typeNames } from "@loom/databases";
+import {
+  asLine,
+  freeName,
+  hasOptions,
+  insteadOf,
+  listIn,
+  nameTrouble,
+  newProperty,
+  newSetup,
+  optionNamed,
+  optionOf,
+  placed,
+  positionAtEnd,
+  typeNames,
+} from "@loom/databases";
 import type { z } from "zod";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import { PageError } from "../pages/page-error.ts";
-import type { ChangedBy, PageChanged, Pages } from "../pages/pages.ts";
+import type { ChangedBy, PageChanged, Pages, TogetherPages } from "../pages/pages.ts";
 import {
+  noSuchOption,
   noSuchProperty,
   pagesWithValue,
   setupOf,
+  valueOf,
   valuesOf,
   valuesOfRows,
 } from "./database-table.ts";
 
-type Asked<Call extends "addProperty" | "changeProperty"> = z.infer<
+type Asked<Call extends keyof typeof databaseContract> = z.infer<
   NonNullable<(typeof databaseContract)[Call]["~orpc"]["inputSchema"]>
 >;
 
@@ -120,19 +138,9 @@ export class Databases {
       const setup = pages.setup(databaseId);
       const trouble = nameTrouble(name, setup.properties);
       if (trouble !== null) throw new PageError("conflict", trouble);
-      const property: Property = {
-        id: randomUUID(),
-        position: Math.max(-1, ...setup.properties.map(({ position }) => position)) + 1,
+      const property = addTo(pages, databaseId, {
         name: name.trim() || freeName(typeNames[type], setup.properties),
         type,
-        deleted: false,
-      };
-      pages.setUp(databaseId, {
-        type: "setup",
-        of: "property",
-        id: property.id,
-        field: "there",
-        to: property,
       });
       if (view !== undefined) {
         const shown = setup.views.find(({ id }) => id === view)?.shown ?? [];
@@ -144,24 +152,62 @@ export class Databases {
   }
 
   changeProperty(
-    { databaseId, propertyId, name = "" }: Asked<"changeProperty">,
+    { databaseId, propertyId: id, name = "", linksTo, single }: Asked<"changeProperty">,
     by: ChangedBy,
   ): Did {
     return this.#pages.together(by, (pages) => {
-      const property = pages.setup(databaseId).properties.find(({ id }) => id === propertyId);
-      if (!property) throw noSuchProperty();
+      const property = propertyIn(pages, databaseId, id);
+      const setting = { type: "setup", of: "property", id } as const;
       const to = name.trim();
       if (to !== "" && to !== property.name) {
-        const change = {
-          type: "setup",
-          of: "property",
-          id: propertyId,
-          field: "name",
-          to,
-        } as const;
-        pages.setUp(databaseId, change);
+        pages.setUp(databaseId, { ...setting, field: "name", to });
+      }
+      if (linksTo !== undefined && linksTo !== (property.linksTo ?? null)) {
+        pages.setUp(databaseId, { ...setting, field: "linksTo", to: linksTo });
+      }
+      if (single !== undefined && single !== (property.single ?? false)) {
+        pages.setUp(databaseId, { ...setting, field: "single", to: single });
       }
       return { changes: pages.changes() };
+    });
+  }
+
+  /** Adds a value to those a Property can have, or finds the one of that name, and gives it to a row. */
+  addOption(
+    { databaseId, propertyId, name, part, row }: Asked<"addOption">,
+    by: ChangedBy,
+  ): Did & { option: Option } {
+    return this.#pages.together(by, (pages) => {
+      const option = addOptionTo(pages, databaseId, propertyId, { name, part });
+      if (row !== undefined) {
+        const { type } = propertyIn(pages, databaseId, propertyId);
+        const held = listIn(valueOf(this.#db, row, propertyId));
+        pages.setValue(row, propertyId, type === "tags" ? [...held, option.id] : option.id);
+      }
+      return { changes: pages.changes(), option };
+    });
+  }
+
+  changeOption(
+    { databaseId, propertyId, optionId, ...asked }: Asked<"changeOption">,
+    by: ChangedBy,
+  ): Did {
+    return this.#pages.together(by, (pages) => {
+      changeOptionOf(pages, databaseId, propertyId, optionId, asked);
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** Deletes a value, and says how many rows had it and what they have instead. */
+  removeOption(
+    { databaseId, propertyId, optionId }: Asked<"removeOption">,
+    by: ChangedBy,
+  ): Did & { rows: number; to: string | null } {
+    return this.#pages.together(by, (pages) => {
+      const to = insteadOf(propertyIn(pages, databaseId, propertyId), optionId);
+      removeOptionOf(pages, databaseId, propertyId, optionId);
+      const changes = pages.changes();
+      return { changes, rows: changes.length - 1, to };
     });
   }
 
@@ -211,3 +257,94 @@ export class Databases {
 
 /** The changes after which a row holds something else than before, as its Database shows it. */
 const bringsValues: ReadonlySet<string> = new Set(["made", "moved", "value"]);
+
+// -- one change each, which the person's calls and Claude's tool make alike
+
+function propertyIn(pages: TogetherPages, databaseId: string, propertyId: string): Property {
+  const property = pages.setup(databaseId).properties.find(({ id }) => id === propertyId);
+  if (!property) throw noSuchProperty();
+  return property;
+}
+
+/** Puts a new Property after the others. */
+export function addTo(
+  pages: TogetherPages,
+  databaseId: string,
+  asked: Parameters<typeof newProperty>[0],
+): Property {
+  const { properties } = pages.setup(databaseId);
+  const position = Math.max(-1, ...properties.map((each) => each.position)) + 1;
+  const property = newProperty(asked, position, randomUUID);
+  const { id } = property;
+  pages.setUp(databaseId, { type: "setup", of: "property", id, field: "there", to: property });
+  return property;
+}
+
+/** The value of this name, which is added after the others when there is none. */
+export function addOptionTo(
+  pages: TogetherPages,
+  databaseId: string,
+  propertyId: string,
+  { name: given, part }: { name: string; part?: StatusPart | undefined },
+): Option {
+  const property = propertyIn(pages, databaseId, propertyId);
+  const name = asLine(given);
+  if (!hasOptions(property.type)) throw noSuchProperty();
+  if (name === "") throw new PageError("invalid", "A value needs a name.");
+  const there = optionNamed(property, name);
+  if (there) return there;
+  const id = randomUUID();
+  const option: Option = {
+    id,
+    position: positionAtEnd(property),
+    name,
+    ...(part === undefined ? {} : { part }),
+    deleted: false,
+  };
+  pages.setUp(databaseId, {
+    type: "setup",
+    of: "option",
+    in: propertyId,
+    id,
+    field: "there",
+    to: option,
+  });
+  return option;
+}
+
+/** Changes what is given of a value. */
+export function changeOptionOf(
+  pages: TogetherPages,
+  databaseId: string,
+  propertyId: string,
+  id: string,
+  { name = "", part, before }: Pick<Asked<"changeOption">, "name" | "part" | "before">,
+): void {
+  const setting = { type: "setup", of: "option", in: propertyId, id } as const;
+  const property = propertyIn(pages, databaseId, propertyId);
+  const option = optionOf(property, id);
+  if (!option) throw noSuchOption();
+  const to = asLine(name);
+  if (to !== "" && to !== option.name) pages.setUp(databaseId, { ...setting, field: "name", to });
+  if (part !== undefined && part !== option.part) {
+    pages.setUp(databaseId, { ...setting, field: "part", to: part });
+    // Last in its new part, unless it is told where.
+    pages.setUp(databaseId, { ...setting, field: "position", to: positionAtEnd(property) });
+  }
+  if (before === undefined) return;
+  const now = propertyIn(pages, databaseId, propertyId);
+  for (const [each, position] of placed(now, id, before)) {
+    pages.setUp(databaseId, { ...setting, id: each, field: "position", to: position });
+  }
+}
+
+/** Takes a value away, also from the rows that have it. */
+export function removeOptionOf(
+  pages: TogetherPages,
+  databaseId: string,
+  propertyId: string,
+  id: string,
+): void {
+  const setting = { type: "setup", of: "option", in: propertyId, id, field: "there" } as const;
+  pages.setUp(databaseId, { ...setting, to: null });
+}

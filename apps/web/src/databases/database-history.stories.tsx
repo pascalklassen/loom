@@ -620,12 +620,12 @@ export const ARowRestored = meta.story({
   ...atRow("?history=2", rowHistory, (queryClient) => ({
     left: withoutAPlace,
     after: ({ values: then = {} }) => {
-      const known = [size, picked.needs, state];
-      const back = known.map(({ id }) => [id, then[id]!] as const);
+      const today = [size, picked.needs, state];
+      const back = today.map(({ id }) => [id, then[id]!] as const);
       seedDatabase(
         queryClient,
         databasePage.id,
-        setupOf(known),
+        setupOf(today),
         tenTasks.map((row) => (row === fence ? { ...row, values: Object.fromEntries(back) } : row)),
       );
     },

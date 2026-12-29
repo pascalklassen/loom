@@ -47,7 +47,7 @@ const says = (words: string | RegExp) =>
 /** That none of their words are cut off. */
 async function readsWhole(options: HTMLElement[]) {
   await expect(options.length).toBeGreaterThan(3);
-  for (const words of options.flatMap((each) => [...each.children])) {
+  for (const words of options.flatMap((option) => [...option.children])) {
     await expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
   }
 }
@@ -358,7 +358,7 @@ export const WhatItReadsIsGoneClosed = WhatItReadsIsGone.extend({
 
 /** The rows while a panel is open, which has all else hidden from a screen reader. */
 const titlesBeside = (canvas: Canvas) =>
-  canvas.getAllByRole("rowheader", { hidden: true }).map((each: HTMLElement) => each.textContent);
+  canvas.getAllByRole("rowheader", { hidden: true }).map((title: HTMLElement) => title.textContent);
 
 /** A View asks a Formula what it would ask a value of that kind, and sorts by it. */
 export const FilteredAndSorted = meta.story({

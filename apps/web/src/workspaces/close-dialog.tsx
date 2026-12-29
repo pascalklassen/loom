@@ -69,6 +69,8 @@ export function CloseDialog({
             {midTurn(session?.state) && "Claude will be stopped. "}
             The Worktree of “{workspace.title}” will be removed. What is committed stays on its
             branch, and its chat stays to read.
+            {workspace.putsTaskBack &&
+              " Its Task goes back to its earlier status, unless you or Claude changed it since."}
           </DialogDescription>
         </DialogHeader>
         {loses && (

@@ -224,8 +224,11 @@ export type MovedPage = z.infer<typeof movedPage>;
 export const versionReason = z.discriminatedUnion("type", [
   /** The person went back to the Version of `at`. */
   z.object({ type: z.literal("restored"), at: z.int().nonnegative() }),
-  /** Loom did something, in the words the history shows: "Moved to Done". */
-  z.object({ type: z.literal("did"), what: z.string() }),
+  /**
+   * Loom did something, in the words the history shows: "Moved to Done". The Workspace
+   * is the one it did that for.
+   */
+  z.object({ type: z.literal("did"), what: z.string(), workspaceId: z.string().optional() }),
   /** The person typed on it too, while the Session's turn went on. */
   z.object({ type: z.literal("together") }),
   /** The person took back what the Session's turn had changed, or had it done `again`. */

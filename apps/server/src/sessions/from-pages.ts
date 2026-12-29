@@ -79,7 +79,7 @@ function addressed(text: string, mentions: readonly SentMention[]): string {
 export function aboutSource(page: Page | undefined, mayChange: boolean): string {
   if (!page) return "[Loom: the Page this Workspace was started from is deleted now.]";
   const right = mayChange
-    ? "Leave its text alone unless the person asks you to change it."
+    ? "Leave its text alone, and its status if it is a Task, unless the person asks you to change them: Loom moves the status itself as this Workspace starts and lands."
     : "It is in another Project, so you can only read it.";
   return `[Loom: this Workspace was started from this Page, and the person may just say “this Page”. Read it with Loom's tools, and the Pages it links to, before you begin. ${right} The person's Pages are private and a repository may not be: no branch, commit or PR says that the work came from a Page, links to it or quotes it.]\n${asContent(`- ${linkToPage(page)}`)}`;
 }

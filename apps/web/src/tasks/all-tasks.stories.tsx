@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { inTheMorning } from "../../.storybook/clock.ts";
 import { body, phone } from "../../.storybook/database-story.ts";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -15,6 +16,7 @@ import { garden, seedTasks, someTasks, task, tellTasks, type SampleTask } from "
 const meta = preview.meta({
   parameters: { layout: "fullscreen" },
   beforeEach: [
+    inTheMorning,
     seeded(seedSidebar),
     () => {
       useShownRows.setState({ most: {} });
@@ -129,6 +131,9 @@ export const DoneAndLeft = meta.story({
     await expect(isStruck(main, "Mend the fence")).toBe(false);
     const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
     await userEvent.click(nav.getByRole("link", { name: "Home" }));
+    await expect(
+      await canvas.findByRole("heading", { name: "Good morning", level: 1 }),
+    ).toBeVisible();
     await userEvent.click(nav.getByRole("link", { name: "All tasks" }));
     main = await page(canvas);
     await waitFor(() => expect(main.queryByText("Order seed potatoes")).not.toBeInTheDocument());

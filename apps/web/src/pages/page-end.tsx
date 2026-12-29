@@ -1,5 +1,5 @@
-// The very end of a Page, after its text: what is inside it, folded shut. Nothing
-// while nothing is.
+// The very end of a Page, after its text: the Pages inside it and those that link to
+// it, each folded shut. Nothing while there are none.
 
 import { counted, insideOf, pagesIn, pageTitle, type Page } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
@@ -9,12 +9,21 @@ import { PageIcon } from "./page-icon.tsx";
 import { usePages } from "./pages-query.ts";
 
 export function PageEnd({ page }: { page: Page }) {
-  const inside = pagesIn(usePages() ?? [], insideOf(page));
-  if (inside.length === 0) return null;
+  const pages = usePages() ?? [];
+  const inside = pagesIn(pages, insideOf(page));
+  const linking = pages
+    .filter(({ id, linksTo }) => id !== page.id && linksTo.includes(page.id))
+    .toSorted((a, b) => pageTitle(a).localeCompare(pageTitle(b)));
+  if (inside.length === 0 && linking.length === 0) return null;
   return (
     // `page-end` takes the empty room below the text to below itself (page.css).
     <footer className="page-end border-t pt-3 pb-32">
-      <PagesList title={`${counted(inside.length, "Page")} inside`} pages={inside} />
+      {inside.length > 0 && (
+        <PagesList title={`${counted(inside.length, "Page")} inside`} pages={inside} />
+      )}
+      {linking.length > 0 && (
+        <PagesList title={`Linked from ${counted(linking.length, "Page")}`} pages={linking} />
+      )}
     </footer>
   );
 }

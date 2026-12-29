@@ -24,11 +24,15 @@ export interface PageTakenBack {
   left: LeftAlone[];
 }
 
-export function pageTakenBack({ text, changes }: PageSince): PageTakenBack {
+/** `nameOf` says what a link to a Page shows, to name what is left. */
+export function pageTakenBack(
+  { text, changes }: PageSince,
+  nameOf: (pageId: string) => string,
+): PageTakenBack {
   const did: PageTakenBack = { edits: [], move: null, left: [] };
   if (changes.some(({ edit, ours }) => ours && edit.type === "steps")) {
     if (text) {
-      const { steps, left } = takenBack(text, runsOf(text, changes));
+      const { steps, left } = takenBack(text, runsOf(text, changes), nameOf);
       if (steps.length > 0) did.edits.push({ type: "steps", steps });
       did.left.push(...left.map((words) => ({ what: "text", words }) as const));
     } else did.left.push({ what: "text", words: "" });

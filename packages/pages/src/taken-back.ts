@@ -7,6 +7,7 @@
 import { Slice, type Fragment, type Node } from "@tiptap/pm/model";
 import { ReplaceStep, StepMap, Transform, type Step } from "@tiptap/pm/transform";
 import { align } from "./align.ts";
+import { linkedPage } from "./page-link.ts";
 import { differences, stepsBetween } from "./steps-between.ts";
 import { tokensOf } from "./words.ts";
 
@@ -38,15 +39,25 @@ interface Place {
   touched: boolean;
 }
 
-/** `start` is what the text said before the first run, and the last run ends with what it says now. */
-export function takenBack(start: Node, runs: readonly WrittenRun[]): TakenBack {
+/** What a link to a Page says. */
+type NameOf = (pageId: string) => string;
+
+/**
+ * `start` is what the text said before the first run, and the last run ends with what
+ * it says now. `nameOf` says what a link to a Page shows, in the words of what is left.
+ */
+export function takenBack(
+  start: Node,
+  runs: readonly WrittenRun[],
+  nameOf: NameOf = () => "",
+): TakenBack {
   let places: Place[] = [];
   let doc = start;
   for (const { ours, after } of runs) {
     places = ours ? written(places, doc, after) : rewritten(places, doc, after);
     doc = after;
   }
-  return putBack(doc, places);
+  return putBack(doc, places, nameOf);
 }
 
 // -- following the places
@@ -127,7 +138,7 @@ function written(places: readonly Place[], before: Node, after: Node): Place[] {
 
 // -- putting back what was there
 
-function putBack(now: Node, places: readonly Place[]): TakenBack {
+function putBack(now: Node, places: readonly Place[], nameOf: NameOf): TakenBack {
   const standing = places.filter((place) => stands(now, place));
   const isLeft = heldTogether(now, standing);
   const back = new Transform(now);
@@ -143,7 +154,7 @@ function putBack(now: Node, places: readonly Place[]): TakenBack {
     for (const span of going.toReversed()) replace(back, span, Slice.empty);
     if (before.size > 0) replace(back, { from, to: from }, before);
   }
-  const names = left.map(({ place, going }) => wordsAt(now, back, place, going));
+  const names = left.map(({ place, going }) => wordsAt(now, back, place, going, nameOf));
   names.push(...places.flatMap((place) => movedAway(now, place)).map(inShort));
   return { steps: stepsBetween(now, back.doc), left: [...new Set(names)] };
 }
@@ -283,7 +294,13 @@ function isValid(doc: Node): boolean {
 const longest = 80;
 
 /** What stays at a place: its sentence, or the first line that doesn't go. */
-function wordsAt(now: Node, back: Transform, place: Place, going: readonly Span[]): string {
+function wordsAt(
+  now: Node,
+  back: Transform,
+  place: Place,
+  going: readonly Span[],
+  nameOf: NameOf,
+): string {
   const { from, to, wrote, before } = place;
   const $start = back.doc.resolve(back.mapping.map(from, -1));
   const { parent, parentOffset } = $start;
@@ -291,15 +308,16 @@ function wordsAt(now: Node, back: Transform, place: Place, going: readonly Span[
   if (parent.inlineContent) {
     const end = back.mapping.map(to, 1) - $start.start();
     const text = parent.textBetween(0, parent.content.size, "\n", " ");
-    words = sentenceAround(text, parentOffset, Math.min(end, text.length));
+    const [first, last] = sentenceAround(text, parentOffset, Math.min(end, text.length));
+    words = said(parent, nameOf, first, last);
   } else {
     now.nodesBetween(from, to, (node, at) => {
       if (going.some((span) => span.from <= at && at < span.to)) return false;
-      if (node.isTextblock) words ||= node.textContent.trim();
+      if (node.isTextblock) words ||= said(node, nameOf).trim();
       return words === "";
     });
   }
-  words ||= firstLine(wrote) || firstLine(before);
+  words ||= firstLine(wrote, nameOf) || firstLine(before, nameOf);
   return inShort(words);
 }
 
@@ -308,18 +326,28 @@ function inShort(words: string): string {
   return short.length > longest ? `${short.slice(0, longest).trimEnd()}…` : short;
 }
 
-function sentenceAround(text: string, from: number, to: number): string {
+/** What is written there, with the names of the Pages it links to. */
+const said = (node: Node, nameOf: NameOf, from = 0, to = node.content.size): string =>
+  node.isText
+    ? node.text!
+    : node.textBetween(from, to, "\n", (leaf) => {
+        const id = linkedPage(leaf);
+        return id === null ? "" : nameOf(id);
+      });
+
+/** Where the sentence starts and ends. */
+function sentenceAround(text: string, from: number, to: number): [number, number] {
   const ends = [...text.matchAll(new RegExp(sentenceEnd, "g"))].map(
     ({ index, 0: end }) => index + end.length,
   );
   const start = ends.findLast((end) => end <= from) ?? 0;
-  return text.slice(start, ends.find((end) => end >= to) ?? text.length);
+  return [start, ends.find((end) => end >= to) ?? text.length];
 }
 
-function firstLine({ content }: Slice): string {
+function firstLine({ content }: Slice, nameOf: NameOf = () => ""): string {
   let line = "";
   content.descendants((node) => {
-    if (line === "" && (node.isTextblock || node.isText)) line = node.textContent.trim();
+    if (line === "" && (node.isTextblock || node.isText)) line = said(node, nameOf).trim();
     return line === "";
   });
   return line;

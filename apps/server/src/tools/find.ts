@@ -36,7 +36,12 @@ export function findTool({
       const { shown, ...answered } =
         words.trim() === ""
           ? listed({ seen, pages, parent, after }, places())
-          : matched({ seen, pages, parent, after }, words, search, places());
+          : matched(
+              { seen, linked: sight.linked(), pages, parent, after },
+              words,
+              search,
+              places(),
+            );
       for (const page of shown) known.saw(page);
       return { ...answered, pages: shown.map(toolPage) };
     },
@@ -64,12 +69,21 @@ interface Looked {
 const toolPage = (page: Page): ToolPage => ({ id: page.id, title: pageTitle(page) });
 
 function matched(
-  { seen, pages, parent, after }: LookedThrough,
+  {
+    seen,
+    linked,
+    pages,
+    parent,
+    after,
+  }: LookedThrough & {
+    /** Those whose titles it may know from a link. */
+    linked: ReadonlyMap<string, Page>;
+  },
   words: string,
   search: Search,
   places: Places,
 ): Looked {
-  const results = search.findPages(words, pages);
+  const results = search.findPages(words, pages, linked);
   if (results.length === 0) {
     const where = parent ? "inside that Page" : "of those this chat sees";
     return { text: `No Page ${where} has all of these words.`, shown: [], found: 0 };

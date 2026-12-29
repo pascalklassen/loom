@@ -21,7 +21,7 @@ import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { PageWindow } from "../testing/page-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { writtenPage } from "../testing/written-page.ts";
+import { lineOf, linkTo, styled, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
@@ -109,6 +109,35 @@ const take =
     return undone;
   };
 const [undo, redo] = [take(false), take(true)];
+
+test("links to Pages go back too, and are named in what is left", async () => {
+  const { projectId, chat } = await chatIn("Chart");
+  const [winch, tar] = [
+    await writtenPage(loom, { projectId }, "Winch"),
+    await writtenPage(loom, { projectId }, "Tar"),
+  ];
+  const page = await writtenPage(loom, { projectId }, "Launch", [
+    lineOf(styled("Oil "), linkTo(winch.id), styled(" first.")),
+    "Then the boat.",
+  ]);
+  const { turn } = await turnOf(
+    chat,
+    read(page),
+    change(page, `[Winch](/pages/${winch.id})`, "it"),
+    change(page, "Then the boat", `Then [Tar](/pages/${tar.id}) and wax on the boat`),
+  );
+  expect((await pageOf(page.id))!.linksTo).toEqual([tar.id]);
+  // The person writes in the second of them, which then stays as it is.
+  const window = await open(page.id);
+  await says(window, "Oil it first.\nThen  and wax on the boat.");
+  window.erase("wax");
+  await serverSays(page.id, window.text);
+
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([{ what: "text", words: "Then Tar and on the boat." }]);
+  await says(window, "Oil  first.\nThen  and  on the boat.");
+  expect((await pageOf(page.id))!.linksTo.toSorted()).toEqual([winch.id, tar.id].toSorted());
+});
 
 test("Undo takes back a turn's text, titles, icons and moves, and Redo does them again", async () => {
   const { projectId, chat } = await chatIn("Boat");

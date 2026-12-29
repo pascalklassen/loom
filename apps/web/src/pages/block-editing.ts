@@ -3,7 +3,7 @@
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
 import { arrivedRanges } from "@loom/pages";
-import { Extension } from "@tiptap/core";
+import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import {
   NodeSelection,
@@ -15,13 +15,16 @@ import {
 } from "@tiptap/pm/state";
 import { cellAround } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { editorKeys } from "../keyboard/chords.ts";
+import { kindKeys } from "../keyboard/text-keys.ts";
 import { pickFiles } from "./adding-files.ts";
-import { kindsFor, type BlockKind } from "./block-kinds.ts";
+import { kindsFor, turnsInto, type BlockKind } from "./block-kinds.ts";
 import {
   addBelow,
   blockAt,
   held,
   isSolid,
+  kindsIn,
   mark,
   MarkedBlocks,
   markNext,
@@ -78,15 +81,15 @@ export const addOptionId = (kind: BlockKind): string => `add-${kind.id}`;
 
 // ---------------------------------------------------------------- the list
 
-/** Whether this is the person's "/" at the caret, at the start of a word. */
-function slashTyped(tr: Transaction, caret: number): boolean {
+/** Whether this is the person's "/", or another such sign, at the caret and the start of a word. */
+export function signTyped(tr: Transaction, caret: number, sign: "/" | "@"): boolean {
   if (tr.steps.length !== 1 || tr.getMeta("history$") || tr.getMeta("paste")) return false;
   if (tr.doc.content.size !== tr.before.content.size + 1 || arrivedRanges(tr).length > 0) {
     return false;
   }
   const { parent, parentOffset } = tr.doc.resolve(caret);
   const before = parent.textBetween(Math.max(0, parentOffset - 2), parentOffset, "", "\ufffc");
-  return /^[\s(\ufffc]?\/$/.test(before);
+  return before.endsWith(sign) && /^[\s(\ufffc]?$/.test(before.slice(0, -1));
 }
 
 function nextAdding(tr: Transaction, before: Adding | null): Adding | null {
@@ -100,7 +103,7 @@ function nextAdding(tr: Transaction, before: Adding | null): Adding | null {
   if (cellAround($from)) return null;
   const to = $from.pos;
   if (!before) {
-    return slashTyped(tr, to) ? { from: to - 1, to, slash: true, words: "", at: 0 } : null;
+    return signTyped(tr, to, "/") ? { from: to - 1, to, slash: true, words: "", at: 0 } : null;
   }
   const from = tr.mapping.map(before.from, -1);
   if (from < $from.start() || from > to) return null;
@@ -293,6 +296,22 @@ export const BlockEditing = Extension.create({
   name: "blockEditing",
   // Before the keys of the kinds of block.
   priority: 1000,
+  addKeyboardShortcuts: () =>
+    Object.fromEntries(
+      turnsInto.flatMap(({ id, is, make }) => {
+        const keys = kindKeys[id];
+        if (!keys) return [];
+        const turn = ({ editor: { state, view } }: { editor: Editor }) => {
+          const blocks = held(state);
+          if (!blocks) return false;
+          const now = kindsIn(state.doc, blocks).every(({ block, list }) => is(block, list));
+          // Once more makes it text again.
+          act(view, (tr, each) => turnInto(tr, each, now ? turnsInto[0]!.make : make));
+          return true;
+        };
+        return [[editorKeys(keys), turn]];
+      }),
+    ),
   addProseMirrorPlugins: () => [
     new Plugin<Editing>({
       key,

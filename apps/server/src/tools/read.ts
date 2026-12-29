@@ -6,7 +6,7 @@ import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
-import { asContent, titleIn } from "./content.ts";
+import { asContent, titleIn, titleLine } from "./content.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 /**
@@ -29,7 +29,13 @@ export function readTool({
     run: ({ page: address, part = 1 }) => {
       const page = sight.page(address);
       const doc = textOf(pages, page.id);
-      const parts = inParts(pageMarkdown(doc));
+      const linked = sight.linked();
+      const parts = inParts(
+        pageMarkdown(doc, (id) => {
+          const to = linked.get(id);
+          return to ? titleLine(to) : "Deleted Page";
+        }),
+      );
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(

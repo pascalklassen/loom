@@ -29,7 +29,7 @@ export function SidePlace({
     <aside
       aria-label={label}
       data-side-place
-      className="flex min-h-0 flex-col bg-background max-md:absolute max-md:inset-0 md:relative md:mr-3 md:mb-3 md:w-100 md:max-w-[42%] md:shrink-0 md:rounded-xl md:shadow-card"
+      className="below-notice flex min-h-0 flex-col bg-background max-md:absolute max-md:inset-0 md:relative md:mr-3 md:mb-3 md:w-100 md:max-w-[42%] md:shrink-0 md:rounded-xl md:shadow-card"
       onKeyDown={(event) => {
         // A menu opened from here takes its own Esc, though React passes it on.
         const own = event.target instanceof Node && event.currentTarget.contains(event.target);

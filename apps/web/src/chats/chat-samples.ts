@@ -13,7 +13,14 @@ import type {
 } from "@loom/contract";
 import { loomToolId, resultsAtOnce } from "@loom/contract";
 import { pageFormat } from "@loom/pages";
-import { checklist, heading, line as paragraph, pageIds } from "../pages/page-samples.ts";
+import {
+  checklist,
+  heading,
+  line as paragraph,
+  lineWith,
+  linkTo,
+  pageIds,
+} from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
 
 const base = {
@@ -396,8 +403,16 @@ const landingChanged = nowSays(landing, {
   format: pageFormat,
   passages: [
     {
-      before: [paragraph("Boats land at the east side, at high water.")],
-      after: [paragraph("Boats land at the west side, two hours before high water.")],
+      before: [
+        lineWith("Boats land at the east side of ", linkTo(quayWall.id), ", at high water."),
+      ],
+      after: [
+        lineWith(
+          "Boats land at the west side of ",
+          linkTo(quayWall.id),
+          ", two hours before high water.",
+        ),
+      ],
     },
     {
       before: [checklist(["Tell the harbour master", false])],

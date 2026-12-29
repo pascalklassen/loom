@@ -298,3 +298,91 @@ test("a Database is seen in several Views, which the person and Claude make", as
   await treeRow(nav, "Jobs").click();
   await expect(main.getByRole("tab")).toHaveText(["Table", "To do"]);
 });
+
+test("changing a Property loses nothing, whoever changes it", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Database" }).click();
+  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await window.keyboard.type("Jobs");
+  await expect(treeRow(nav, "Jobs")).toBeVisible();
+  const jobs = new URL(window.url()).pathname;
+  const main = window.getByRole("main");
+  await main.getByRole("button", { name: "Add a Property" }).click();
+  await window.keyboard.type("Takes");
+  await window.getByRole("dialog").getByRole("button", { name: "Text" }).click();
+  await expect(main.getByRole("button", { name: "Takes", exact: true })).toBeFocused();
+  const takes = (title: string) =>
+    main.getByRole("button", { name: new RegExp(`^Takes of ${title}: `) });
+  for (const [title, long] of [
+    ["Lay the path", "a day"],
+    ["Mend the fence", "3.5"],
+  ] as const) {
+    await main.getByRole("button", { name: "New row" }).click();
+    await window.keyboard.type(title);
+    await window.keyboard.press("Enter");
+    await takes(title).click();
+    await window.keyboard.type(long);
+    await window.keyboard.press("Enter");
+    await expect(takes(title)).toHaveText(long);
+  }
+
+  // A type that not every value fits asks first.
+  const column = (name: string) => main.getByRole("button", { name, exact: true });
+  await column("Takes").click();
+  await window.getByRole("menuitem", { name: "Edit" }).click();
+  const panel = window.getByRole("dialog", { name: "Property" });
+  await panel.getByRole("button", { name: "Type: Text" }).click();
+  await window.getByRole("menuitem", { name: "Number" }).click();
+  await expect(panel.getByRole("group", { name: "Change to Number?" })).toContainText(
+    "1 of 2 values doesn't fit: “a day”.",
+  );
+  await panel.getByRole("button", { name: "Change to Number" }).click();
+  await expect(panel.getByRole("button", { name: "Type: Number" })).toBeVisible();
+  await window.keyboard.press("Escape");
+  await expect(takes("Mend the fence")).toHaveText("3.5");
+  await expect(takes("Lay the path")).toHaveAccessibleName("Takes of Lay the path: empty");
+
+  // The old column is in the Trash whole, and comes back beside the new one.
+  await nav.getByRole("link", { name: "Trash" }).click();
+  await expect(main.getByRole("listitem")).toContainText("Property of Jobs, with 2 values");
+  await main.getByRole("button", { name: "Restore Takes (Text)" }).click();
+  await main.getByRole("link", { name: "Open" }).click();
+  await expect(main.getByRole("button", { name: /^Takes \(Text\) of Lay the path: / })).toHaveText(
+    "a day",
+  );
+
+  // Ctrl+Z takes back one thing after the other: that it was restored, then its type.
+  await column("Takes").focus();
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(column("Takes (Text)")).toBeHidden();
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(takes("Lay the path")).toHaveText("a day");
+
+  // Claude is told what would be emptied, and its turn is undone in one step.
+  const change = (how: object) =>
+    `loom change_database ${JSON.stringify({ database: jobs, change: [{ property: "Takes", ...how }] })}`;
+  await startChat(
+    window,
+    "Garden",
+    [
+      `loom read ${JSON.stringify({ page: jobs })}`,
+      change({ type: "number" }),
+      change({ type: "number", emptying: 1 }),
+      change({ delete: true }),
+    ].join("\n"),
+  );
+  const summary = window.getByRole("group", { name: "Changed in this turn" });
+  await expect(summary).toContainText("Jobs");
+  await treeRow(nav, "Jobs").click();
+  await expect(main.getByRole("link", { name: "Lay the path" })).toBeVisible();
+  await expect(column("Takes")).toBeHidden();
+  await window.goBack();
+  await summary.getByRole("button", { name: "Undo Page changes" }).click();
+  await treeRow(nav, "Jobs").click();
+  await expect(takes("Lay the path")).toHaveText("a day");
+  await expect(takes("Mend the fence")).toHaveText("3.5");
+});

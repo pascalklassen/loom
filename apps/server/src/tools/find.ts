@@ -2,6 +2,7 @@
 // they stand in the tree.
 
 import {
+  counted,
   pagesFromTheTop,
   pagesUnder,
   pageTitle,
@@ -61,7 +62,6 @@ interface Looked {
 }
 
 const toolPage = (page: Page): ToolPage => ({ id: page.id, title: pageTitle(page) });
-const count = (pages: number) => (pages === 1 ? "1 Page" : `${pages} Pages`);
 
 function matched(
   { seen, pages, parent, after }: LookedThrough,
@@ -123,7 +123,7 @@ function answer(
   { pages, found, next }: { pages: readonly Page[]; found: number; next: number },
 ): Looked {
   const left = found - next;
-  const text = [`${count(found)}, ${order}.`];
+  const text = [`${counted(found, "Page")}, ${order}.`];
   if (lines.length > 0) text.push(asContent(lines.join("\n")));
   if (left > 0) text.push(`${left} more: call find again with after: ${next}.`);
   return { text: text.join("\n"), shown: pages, found };

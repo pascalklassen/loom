@@ -84,7 +84,12 @@ export function ViewFrame({
   const { rows: listed, stayOnTop, placed } = useStayingRow(fitting, all, view.id);
   const most = useShownRows((state) => state.most[view.id]) ?? rowsAtOnce;
   const rows = listed.slice(0, most);
-  const order = useRowOrder({ rows, sorted: sortsOf(setup, view).length > 0, placed });
+  const order = useRowOrder({
+    rows,
+    next: listed[most]?.id ?? null,
+    sorted: sortsOf(setup, view).length > 0,
+    placed,
+  });
   const properties = shownIn(setup, view);
   const panels = usePropertyPanel({
     databaseId: page.id,
@@ -116,8 +121,9 @@ export function ViewFrame({
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
         {tabs?.pills}
         <div className="ml-auto flex items-center gap-0.5">
-          <FilterButton setup={setup} view={view} change={change} />
-          <SortButton setup={setup} view={view} change={change} />
+          {/* The panel of a View that goes meanwhile isn't the next one's. */}
+          <FilterButton key={`filter ${view.id}`} setup={setup} view={view} change={change} />
+          <SortButton key={`sort ${view.id}`} setup={setup} view={view} change={change} />
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button

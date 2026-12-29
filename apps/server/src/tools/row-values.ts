@@ -25,6 +25,7 @@ import {
 } from "@loom/contract";
 import {
   asLine,
+  dueDateOf,
   fits,
   fittingValue,
   hasOptions,
@@ -177,13 +178,28 @@ export function rowsWhere(
   return (values) => conditions.every(({ id, condition }) => fits(values[id] ?? null, condition));
 }
 
+/** The Date of this name, to be the due date. */
+export function dueDateNamed(properties: readonly Property[], name: string): Property {
+  const property = propertyNamed(properties, name);
+  if (property.type === "date") return property;
+  throw new ToolRefusal(
+    `Only a Date can be the due date, and this Property is a ${typeNames[property.type]}:\n${asContent(property.name)}`,
+  );
+}
+
 /** A new Database with these Properties, as an agent names them. */
-export function setupGiven(properties: readonly GivenProperty[], sight: Sight): DatabaseSetup {
+export function setupGiven(
+  { properties, dueDate }: { properties: readonly GivenProperty[]; dueDate?: string | undefined },
+  sight: Sight,
+): DatabaseSetup {
   const named: NewProperty[] = [];
   for (const [index, given] of properties.entries()) {
     named.push(propertyGiven(given, `Property ${index + 1}`, named, sight));
   }
-  return newSetup(named, randomUUID);
+  const setup = newSetup(named, randomUUID, { dueDate });
+  // Refuses the name of what can't be one.
+  if (dueDate !== undefined) dueDateNamed(setup.properties, dueDate);
+  return setup;
 }
 
 /** A new Property as an agent asks for it, beside those that are there. */
@@ -285,6 +301,7 @@ function optionsInWords(property: Property): string {
 
 /** A Database's Properties: each with its type, and what its values can be. */
 export function propertiesForAgent(setup: DatabaseSetup, seen: readonly Page[]): string {
+  const dueDate = dueDateOf(setup)?.id;
   const each = propertiesOf(setup).map((property) => {
     const { name, type, linksTo, single, look, decimals } = property;
     const about: string[] = [typeNames[type]];
@@ -296,6 +313,7 @@ export function propertiesForAgent(setup: DatabaseSetup, seen: readonly Page[]):
     if (single) about.push("one at most");
     if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
     if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
+    if (property.id === dueDate) about.push("the due date");
     return `${name} (${about.join("; ")})`;
   });
   return `Properties: ${each.join(", ") || "none yet"}`;

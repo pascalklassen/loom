@@ -9,6 +9,7 @@
 import { pageTitle, titleColumn } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { use, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
@@ -17,6 +18,7 @@ import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { ColumnName, columnMark, TitleName, widthStyle, type Resize } from "./column-name.tsx";
 import type { OpenDatabase } from "./database-query.ts";
+import { dueDateItems } from "./due-date.ts";
 import { FirstValue, NewRowTitle, titleMark } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
@@ -51,6 +53,7 @@ export function ViewTable({
   change,
 }: ShownRows & ViewHandle & { databaseId: string; database: OpenDatabase }) {
   const onlyToRead = use(OnlyToRead);
+  const queryClient = useQueryClient();
   const names = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const panels = usePropertyPanel({ databaseId, database, view, change, side: "right" });
@@ -122,6 +125,7 @@ export function ViewTable({
               edit={(at) => panels.open(property, at)}
               focusAfter={focusAfter}
               resize={resize}
+              due={dueDateItems(queryClient, { databaseId, setup: database.setup }, property)}
             />
           ))}
           <div className={cn(atRight, "flex items-center justify-end py-1")}>

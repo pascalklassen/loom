@@ -73,6 +73,15 @@ export {
   type SetupTold,
 } from "./setup-words.ts";
 export {
+  dueDateOf,
+  taskGroupNames,
+  taskGroupOf,
+  taskGroups,
+  tasksInOrder,
+  withTasksChanged,
+  type TaskGroup,
+} from "./tasks.ts";
+export {
   fittingValue,
   listIn,
   lookNames,

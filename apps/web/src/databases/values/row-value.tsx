@@ -30,8 +30,8 @@ export interface ValueProps {
   /** What stands there while it is empty. */
   empty: string | undefined;
   keep: (value: StoredValue | null) => void;
-  /** Opens the panel of its Property at the value, to set up what can be picked. */
-  setUp: (at: HTMLElement) => void;
+  /** Opens the panel of its Property at the value, to set up what can be picked; not everywhere. */
+  setUp?: ((at: HTMLElement) => void) | undefined;
 }
 
 const ways: Record<PropertyType, ComponentType<ValueProps>> = {
@@ -60,7 +60,7 @@ export function RowValue({
   value: StoredValue | undefined;
   today: Day;
   empty?: string;
-  setUp: ValueProps["setUp"];
+  setUp?: ValueProps["setUp"];
   /** It was changed. */
   onKept?: (value: StoredValue | null) => void;
 }) {

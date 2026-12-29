@@ -86,7 +86,7 @@ export function createTool(tools: SessionTools): AgentTool {
               const reading = { today: today(), sight, ofTemplate: template };
               const given = around ? valuesGiven(around, values, reading) : [];
               const ready = own && fromLooms(own, randomUUID);
-              const setup = ready?.setup ?? (database && setupGiven(database.properties, sight));
+              const setup = ready?.setup ?? (database && setupGiven(database, sight));
               const held = Object.fromEntries(
                 given.map(({ property, value }) => [property.id, value]),
               );

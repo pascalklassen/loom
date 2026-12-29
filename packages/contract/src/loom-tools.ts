@@ -53,6 +53,8 @@ const givenValue = z.union([
   z.boolean(),
   z.array(z.string().max(500)).max(100),
 ]);
+const saysWhenDue =
+  "says when each row is due. The person sees every row with a Status that isn't done under All tasks, by that day.";
 const howValues =
   "A Date is a day such as 2026-12-28, a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; null for empty.";
 const values = z.record(propertyName, givenValue.nullable());
@@ -256,6 +258,9 @@ export const loomToolInputs = {
                 .array(newProperty)
                 .max(50)
                 .describe("Its Properties, in order. A row's title is there anyway."),
+              dueDate: propertyName
+                .optional()
+                .describe(`The one of these, a Date, that ${saysWhenDue}`),
             })
             .optional()
             .describe(
@@ -401,6 +406,12 @@ export const loomToolInputs = {
       .max(50)
       .optional()
       .describe("What to change in Properties that are there."),
+    dueDate: propertyName
+      .nullable()
+      .optional()
+      .describe(
+        `The Property, a Date, that ${saysWhenDue} One at most; null for none. It may be one that \`add\` makes, and goes by the names after \`change\`.`,
+      ),
     views: z
       .array(changedView)
       .max(50)

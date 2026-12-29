@@ -1,4 +1,4 @@
-// The sidebar: what is always one press away (New, Search, Home, the Inbox), the
+// The sidebar: what is always one press away (New, Search, Home, All tasks, the Inbox), the
 // Favourites, the tree of Projects, and the Trash and Settings, which stay at the
 // bottom, under a hairline while more of the tree is below it. Beside the page in
 // a wide window, in a drawer in a narrow one (`shell.tsx`).
@@ -13,6 +13,7 @@ import {
   FolderPlus,
   House,
   Inbox,
+  ListTodo,
   Search,
   Settings,
   Trash2,
@@ -22,7 +23,7 @@ import { useInboxCount } from "../backups/backups-query.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { useSettings } from "../settings/settings-query.ts";
-import { homeLink, inboxLink, settingsLink, trashLink } from "./links.ts";
+import { allTasksLink, homeLink, inboxLink, settingsLink, trashLink } from "./links.ts";
 import { NewMenu } from "./new-menu.tsx";
 import { useNew } from "./new-store.ts";
 import { useSidebar } from "./sidebar-store.ts";
@@ -69,6 +70,9 @@ export function Sidebar() {
           icon={<House aria-hidden />}
         >
           Home
+        </SidebarLink>
+        <SidebarLink link={allTasksLink} step={step.allTasks} icon={<ListTodo aria-hidden />}>
+          All tasks
         </SidebarLink>
         <SidebarLink link={inboxLink} step={step.inbox} icon={<Inbox aria-hidden />}>
           Inbox

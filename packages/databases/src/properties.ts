@@ -117,12 +117,21 @@ export const newProperty = (
   deleted: false,
 });
 
-/** A new Database's setup: these Properties, and one table that shows them all. */
-export function newSetup(properties: readonly NewProperty[], newId: () => string): DatabaseSetup {
+/**
+ * A new Database's setup: these Properties, and one table that shows them all.
+ * `dueDate` is the name of the Date that is marked as the due date.
+ */
+export function newSetup(
+  properties: readonly NewProperty[],
+  newId: () => string,
+  { dueDate }: { dueDate?: string | undefined } = {},
+): DatabaseSetup {
   const made = properties.map((property, position) => newProperty(property, position, newId));
   const shown = made.map(({ id }) => id);
+  const due = dueDate !== undefined && made.find(({ name }) => sameName(name, dueDate));
   return {
     properties: made,
     views: [newView({ name: "Table", shown }, 0, newId())],
+    ...(due ? { dueDate: due.id } : {}),
   };
 }

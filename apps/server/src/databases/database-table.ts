@@ -61,7 +61,7 @@ interface PropertyRow {
   /** 1 while it is in the Trash. */
   deleted: number;
 }
-const propertyColumns = `properties.*, ${propertyInTrash} AS deleted`;
+const propertyColumns = `properties.*, ${propertyInTrash("properties.id")} AS deleted`;
 
 const propertyFrom = ({ id, position, name, type, setup, deleted }: PropertyRow): Property => ({
   ...(JSON.parse(setup) as object),
@@ -101,6 +101,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
     databaseId,
   );
   if (!own) return null;
+  const { dueDate, ...others } = JSON.parse(own.setup) as OwnSetup;
   const properties = db
     .all<PropertyRow>(
       `SELECT ${propertyColumns} FROM properties
@@ -120,8 +121,23 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
       sorts: view.sorts.filter(({ property }) => there.has(property)),
       by: view.by !== null && there.has(view.by) ? view.by : null,
     }));
-  return { ...(JSON.parse(own.setup) as OwnSetup), properties, views };
+  return {
+    ...others,
+    ...(dueDate !== undefined && there.has(dueDate) ? { dueDate } : {}),
+    properties,
+    views,
+  };
 }
+
+/** The Status of each Database that has one. */
+export const statusesOf = (db: Reader): { databaseId: string; status: Property }[] =>
+  db
+    .all<PropertyRow>(
+      `SELECT ${propertyColumns} FROM properties
+       WHERE type = 'status' AND taken_back = 0 AND NOT ${propertyInTrash("properties.id")}
+       ORDER BY database_id`,
+    )
+    .map((row) => ({ databaseId: row.database_id, status: propertyFrom(row) }));
 
 /** A Property, and the Database it is one of; also one that was taken back. */
 export function propertyOf(
@@ -146,7 +162,7 @@ const held = `property_values
   JOIN pages ON pages.id = property_values.page_id
   JOIN properties ON properties.id = property_values.property_id
     AND properties.database_id = pages.parent_id AND properties.taken_back = 0
-    AND NOT ${propertyInTrash}`;
+    AND NOT ${propertyInTrash("properties.id")}`;
 
 /** What a row holds; nothing for a Page that is none. */
 export function valuesOf(db: Reader, pageId: string): RowValues {
@@ -211,7 +227,7 @@ export function propertiesInTrash(
        (SELECT count(*) FROM property_values JOIN pages ON pages.id = page_id
         WHERE property_id = properties.id AND pages.parent_id = database_id
           AND ${isRow}) AS held
-     FROM properties WHERE ${propertyInTrash}`,
+     FROM properties WHERE ${propertyInTrash("properties.id")}`,
   );
   return new Map(rows.map(({ id, held: values, ...row }) => [id, { ...row, values }]));
 }
@@ -342,6 +358,19 @@ export function changeSetup(
     const { properties: _p, views: _v, everyTemplate = null, ...own } = setup;
     writeOwnSetup(tx, pageId, { ...own, everyTemplate: change.to ?? undefined });
     return { ...change, before: everyTemplate };
+  }
+  if (change.of === "database" && change.field === "dueDate") {
+    if (!setup) throw notADatabase();
+    if (change.to !== null) {
+      const date = setup.properties.find(({ id, deleted }) => id === change.to && !deleted);
+      if (!date) throw noSuchProperty();
+      if (date.type !== "date") {
+        throw new PageError("invalid", "Only a Date can be the due date.");
+      }
+    }
+    const { properties: _p, views: _v, dueDate = null, ...own } = setup;
+    writeOwnSetup(tx, pageId, { ...own, dueDate: change.to ?? undefined });
+    return { ...change, before: dueDate };
   }
   if (change.of === "database") {
     if (change.to === null) {

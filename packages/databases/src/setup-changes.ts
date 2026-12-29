@@ -36,6 +36,11 @@ const byId = <Each extends { id: string }>(all: readonly Each[]) =>
 export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
   const [had, has] = [byId(from.properties), byId(to.properties)];
   const [hadViews, hasViews] = [byId(from.views), byId(to.views)];
+  /** The Database's own id isn't in its setup. */
+  const change = (field: "everyTemplate" | "dueDate") => {
+    const [before, now] = [from[field] ?? null, to[field] ?? null];
+    return before === now ? [] : [setting({ of: "database", id: "", field, to: now, before })];
+  };
   return [
     ...to.properties.flatMap((now) => {
       const was = had.get(now.id);
@@ -49,13 +54,10 @@ export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[
       return was ? viewChanges(was, now) : there("view", now.id, null, now);
     }),
     ...from.views.flatMap((was) => (hasViews.has(was.id) ? [] : there("view", was.id, was, null))),
-    ...everyTemplateChanges(from.everyTemplate ?? null, to.everyTemplate ?? null),
+    ...change("everyTemplate"),
+    ...change("dueDate"),
   ];
 }
-
-/** The Database's own id isn't in its setup. */
-const everyTemplateChanges = (before: string | null, to: string | null): SetupEdit[] =>
-  before === to ? [] : [setting({ of: "database", id: "", field: "everyTemplate", to, before })];
 
 const there = (of: "property" | "view", id: string, before: unknown, to: unknown): SetupEdit[] => [
   setting({ of, id, field: "there", to, before }),
@@ -111,8 +113,8 @@ export function withSetupEdit(setup: DatabaseSetup | null, edit: SetupEdit): Dat
   if (edit.of === "database" && edit.field === "there") return edit.to;
   if (!setup) return null;
   if (edit.of === "database") {
-    const { everyTemplate: _was, ...rest } = setup;
-    return edit.to === null ? rest : { ...rest, everyTemplate: edit.to };
+    const { [edit.field]: _was, ...rest } = setup;
+    return edit.to === null ? rest : { ...rest, [edit.field]: edit.to };
   }
   if (edit.of === "view") return { ...setup, views: changed(setup.views, edit) };
   if (edit.of === "property") return { ...setup, properties: changed(setup.properties, edit) };

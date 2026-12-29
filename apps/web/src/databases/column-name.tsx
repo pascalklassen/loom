@@ -17,7 +17,14 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
-import { useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
+import {
+  use,
+  useRef,
+  useState,
+  type ComponentProps,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import {
@@ -27,6 +34,8 @@ import {
   type MenuOfChoices,
   type TreeMenuItem,
 } from "../shell/tree-menu.tsx";
+import { inView } from "./at-view.ts";
+import { OnlyToRead } from "./only-to-read.ts";
 import { nameOf } from "./property-panel.tsx";
 import { DueSign, TypeSign } from "./property-types.tsx";
 import type { DragOrder } from "./use-drag-order.tsx";
@@ -71,6 +80,9 @@ function MenuName({
 }: Omit<ComponentProps<"button">, "type"> & { menu: ReactNode }) {
   const [open, setOpen] = useState(false);
   const wasOpen = useRef(false);
+  if (use(OnlyToRead)) {
+    return <span className={cn(props.className, "hover:bg-transparent")}>{children}</span>;
+  }
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild disabled>
@@ -144,7 +156,7 @@ export function ColumnName({
   due: readonly TreeMenuItem[];
 }) {
   const { id, name, type } = property;
-  const button = () => document.querySelector<HTMLElement>(`[data-property-name="${id}"]`);
+  const button = () => inView(`[data-property-name="${id}"]`);
   const step = (by: 1 | -1) => {
     const before = stepped(ids, id, by);
     if (before === undefined) return;
@@ -184,9 +196,7 @@ export function ColumnName({
         const at = ids.indexOf(id);
         const beside = ids[at + 1] ?? ids[at - 1];
         focusAfter(() =>
-          document.querySelector<HTMLElement>(
-            beside ? `[data-property-name="${beside}"]` : "[data-add-property]",
-          ),
+          inView(beside ? `[data-property-name="${beside}"]` : "[data-add-property]"),
         );
         change({ shown: view.shown.filter((each) => each !== id) });
       },
@@ -231,6 +241,7 @@ export interface Resize {
 
 /** With a pointer alone: "Width" in the menu does the same for a thumb and the keyboard. */
 function ColumnEdge({ column, resize }: { column: string; resize: Resize }) {
+  if (use(OnlyToRead)) return null;
   const start = (event: PointerEvent<HTMLSpanElement>) => {
     const cell = resize.cellOf(column);
     if (!cell || event.button !== 0) return;

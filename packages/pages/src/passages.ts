@@ -9,7 +9,7 @@ import { Fragment, type Node } from "@tiptap/pm/model";
 import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
 import { linkTargetOf } from "./links.ts";
-import { blocksMarkdown as markdownOf, docOf, readMarkdown } from "./markdown.ts";
+import { blocksMarkdown as markdownOf, docOf, readMarkdown, type ViewWords } from "./markdown.ts";
 import { stepsBetween } from "./steps-between.ts";
 
 /**
@@ -17,7 +17,8 @@ import { stepsBetween } from "./steps-between.ts";
  * may have been changed since, and an agent may have written other words for it.
  */
 const linkWords = "Link";
-const blocksMarkdown = (blocks: readonly Node[]) => markdownOf(blocks, () => linkWords);
+const blocksMarkdown = (blocks: readonly Node[], views?: ViewWords) =>
+  markdownOf(blocks, () => linkWords, views);
 const withLinkWords = (text: string) =>
   text.replaceAll(/\[(?:\\.|[^\\[\]])*\]\((\/[^\s()\\]+)\)/g, (link, address: string) => {
     const to = linkTargetAt(address);
@@ -58,19 +59,20 @@ export function replacePassage(
   known: Node,
   now: Node,
   { old, new: text }: Passage & { old: string },
+  views?: ViewWords,
 ): { now: ReplacedPassage; known: Node } {
-  const place = placeOf(known, now, old);
-  const inKnown = replaced(known, place.known, place.words, text);
-  return { now: replaced(now, place.now, place.words, text), known: inKnown.after };
+  const place = placeOf(known, now, old, views);
+  const inKnown = replaced(known, place.known, place.words, text, views);
+  return { now: replaced(now, place.now, place.words, text, views), known: inKnown.after };
 }
 
 /** Adds blocks at the end, before an empty last line: someone may be about to write there. */
-export function addAtEnd(doc: Node, text: string): ReplacedPassage {
+export function addAtEnd(doc: Node, text: string, views?: ViewWords): ReplacedPassage {
   const blocks = [...doc.children];
   const last = blocks.at(-1)!;
   const endsEmpty = last.isTextblock && last.content.size === 0;
   const kept = endsEmpty ? blocks.slice(0, -1) : blocks;
-  const added = readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""));
+  const added = readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""), views);
   const after = docOf([...kept, ...added]);
   return { steps: stepsBetween(doc, after), after, shown: changedPart([], added) };
 }
@@ -79,26 +81,45 @@ export function addAtEnd(doc: Node, text: string): ReplacedPassage {
 type Run = readonly [number, number];
 
 /** Where the passage stands in both texts, and how it is written there. */
-function placeOf(known: Node, now: Node, old: string): { known: Run; now: Run; words: string } {
-  // An agent may write "Q&A" where it read "Q&amp;A": as Loom writes it, then.
-  const asWritten = blocksMarkdown(readMarkdown(old)).join("\n\n");
-  const tries = [old, withLinkWords(old), asWritten].filter(Boolean);
-  const words = tries.find((each) => runsOf(known, each).length > 0);
+function placeOf(
+  known: Node,
+  now: Node,
+  old: string,
+  views?: ViewWords,
+): { known: Run; now: Run; words: string } {
+  const has = (text: string) => runsOf(known, text, views).length > 0;
+  const words = [old, withLinkWords(old)].find(has) ?? [asWritten(old, views)].find(has);
   if (words === undefined) throw new PassageError("missing");
-  const [run, ...more] = runsOf(known, words);
+  const [run, ...more] = runsOf(known, words, views);
   if (more.length > 0) throw new PassageError("several");
   // The same blocks now, with whatever was put right beside them.
   const mapping = new Mapping(stepsBetween(known, now).map((step) => step.getMap()));
   const [start, end] = [placeAt(known, run![0]), placeAt(known, run![1])];
   const there = blocksFrom(now, mapping.map(start, -1), mapping.map(end, 1));
-  const runs = runsOf(now, words, there);
+  const runs = runsOf(now, words, views, there);
   if (runs.length !== 1) throw new PassageError("changed");
   return { known: run!, now: runs[0]!, words };
 }
 
+/** As Loom writes it: an agent may write "Q&A" where it read "Q&amp;A". Empty when it says no text. */
+function asWritten(old: string, views?: ViewWords): string {
+  try {
+    return blocksMarkdown(readMarkdown(old, views), views).join("\n\n");
+  } catch {
+    // Half of a View, for one.
+    return "";
+  }
+}
+
 /** The blocks each match of the words stands in, among those of `within`. */
-function runsOf(doc: Node, words: string, [first, last]: Run = [0, doc.childCount]): Run[] {
-  const { text, starts } = written(doc, [first, last]);
+function runsOf(
+  doc: Node,
+  words: string,
+  views?: ViewWords,
+  [first, last]: Run = [0, doc.childCount],
+): Run[] {
+  if (words === "") return [];
+  const { text, starts } = written(doc, [first, last], views);
   const runs: Run[] = [];
   for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
     const from = starts.findLastIndex((start) => start <= at);
@@ -110,8 +131,12 @@ function runsOf(doc: Node, words: string, [first, last]: Run = [0, doc.childCoun
 }
 
 /** These blocks as Markdown, and where in it each starts. */
-function written(doc: Node, [first, last]: Run): { text: string; starts: number[] } {
-  const parts = blocksMarkdown(doc.children.slice(first, last));
+function written(
+  doc: Node,
+  [first, last]: Run,
+  views?: ViewWords,
+): { text: string; starts: number[] } {
+  const parts = blocksMarkdown(doc.children.slice(first, last), views);
   let at = 0;
   const starts = parts.map((part) => {
     const start = at;
@@ -121,16 +146,22 @@ function written(doc: Node, [first, last]: Run): { text: string; starts: number[
   return { text: parts.join("\n\n"), starts };
 }
 
-function replaced(doc: Node, run: Run, words: string, instead: string): ReplacedPassage {
+function replaced(
+  doc: Node,
+  run: Run,
+  words: string,
+  instead: string,
+  views?: ViewWords,
+): ReplacedPassage {
   const blocks = doc.children.slice(...run);
-  const { text } = written(doc, run);
+  const { text } = written(doc, run, views);
   const at = text.indexOf(words);
   const put = words.endsWith("\n") ? instead : instead.replace(/\n+$/, "");
   // Both with what Markdown has no place for, so that only what the agent changed differs.
   const [before, target] = withSaid(
     blocks,
-    docOf(readMarkdown(text)),
-    readMarkdown(text.slice(0, at) + put + text.slice(at + words.length)),
+    docOf(readMarkdown(text, views)),
+    readMarkdown(text.slice(0, at) + put + text.slice(at + words.length), views),
   );
   // What Markdown can't say of these blocks, the steps between the two leave alone;
   // but only if it says the blocks themselves.

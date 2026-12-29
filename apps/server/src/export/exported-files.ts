@@ -9,6 +9,7 @@ import {
   deletedName,
   linesInWords,
   pageTitle,
+  rowsIn,
   type DatabaseSetup,
   type Day,
   type FileNow,
@@ -16,10 +17,16 @@ import {
   type LinkTarget,
   type Page,
   type RowValues,
-  type View,
+  type ViewSettings,
 } from "@loom/contract";
 import { conditionsOf, propertiesOf, rowsOf, shownIn, viewsOf } from "@loom/databases";
-import { attachmentOf, fileLinksIn, type FileAttrs, type FileLinkIn } from "@loom/pages";
+import {
+  attachmentOf,
+  fileLinksIn,
+  type FileAttrs,
+  type FileLinkIn,
+  type ViewAttrs,
+} from "@loom/pages";
 import {
   lineOf,
   listOf,
@@ -52,6 +59,8 @@ export interface ExportSource {
   db: Database;
   /** What a Page said then. */
   textOf: (pageId: string) => Node;
+  /** Every Page there was then but those in the Trash, also what isn't exported. */
+  pages: readonly Page[];
   layout: Layout;
   /** The day it began, which a View's filter goes by. */
   today: Day;
@@ -127,10 +136,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     if (around) blocks.push(...propertiesWritten(around, valuesOf(db, page.id), pageOf));
     if (table !== null) {
       const setup = setupOf(db, page.id)!;
-      const values = new Map(valuesOfRows(db, page.id).map((row) => [row.page, row.values]));
-      const rows = [...layout.pages.values()].flatMap(({ page: row }) =>
-        row.parentId === page.id ? [{ row, values: values.get(row.id) ?? {} }] : [],
-      );
+      const rows = rowsOfDatabase(source, page);
       yield { path: table, content: spreadsheet(setup, rows, pageOf) };
       blocks.push(
         lineOf("For a spreadsheet: ", { text: basename(table), address: addressFrom(file, table) }),
@@ -140,7 +146,20 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
         ]),
       );
     }
-    blocks.push(...writtenOut(doc, { link, attachment }));
+    const view = (shown: ViewAttrs): Block[] => {
+      const database = source.pages.find(({ id }) => id === shown.database);
+      const setup = database && setupOf(db, database.id);
+      if (!setup) {
+        const name = linkNameIn(db, { kind: "page", id: shown.database });
+        return [lineOf(`This View's Database${name === null ? "" : `, “${name}”,`} was deleted.`)];
+      }
+      const rows = rowsOfDatabase(source, database);
+      return [
+        lineOf(pageOf(database.id)),
+        viewWritten(shown, { setup, rows, pageOf, today: source.today, page }),
+      ];
+    };
+    blocks.push(...writtenOut(doc, { link, attachment, view }));
     if (elsewhere.length > 0) {
       const inside = elsewhere.flatMap((each) => [", ", pageOf(each.id)]).slice(1);
       blocks.push(lineOf("Pages inside: ", ...inside));
@@ -154,6 +173,12 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
 interface Row {
   row: Page;
   values: RowValues;
+}
+
+/** Those of a Database in the order they were put in by hand, whether they are exported or not. */
+function rowsOfDatabase({ db, pages }: ExportSource, database: Page): Row[] {
+  const values = new Map(valuesOfRows(db, database.id).map((row) => [row.page, row.values]));
+  return rowsIn(pages, database).map((row) => ({ row, values: values.get(row.id) ?? {} }));
 }
 
 /** The Properties of a row that aren't empty, under its title. */
@@ -179,22 +204,23 @@ const spreadsheet = (setup: DatabaseSetup, rows: readonly Row[], pageOf: PageOf)
 
 /**
  * A View as the table of the rows it shows, in its order, whichever way it shows them in
- * Loom. A View in a Page's text (#92) comes here too, from its case in `writtenOut`.
+ * Loom: a Database's own, or one in the text of `page`, which a filter by “this Page” means.
  */
 function viewWritten(
-  view: View,
+  view: ViewSettings,
   {
     setup,
     rows,
     pageOf,
     today,
-  }: { setup: DatabaseSetup; rows: readonly Row[]; pageOf: PageOf; today: Day },
+    page,
+  }: { setup: DatabaseSetup; rows: readonly Row[]; pageOf: PageOf; today: Day; page?: Page },
 ): Block {
   const values = new Map(rows.map((each) => [each.row.id, each.values]));
   const valuesOfRow = (id: string) => values.get(id) ?? {};
   const fitting = rowsOf(
     rows.map(({ row }) => row),
-    { setup, view, valuesOf: valuesOfRow, today },
+    { setup, view, valuesOf: valuesOfRow, today, page },
   );
   if (fitting.length === 0) {
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;

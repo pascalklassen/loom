@@ -20,11 +20,12 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
+import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(
@@ -33,6 +34,7 @@ export function createTool(tools: SessionTools): AgentTool {
       );
       const asked = wanted.map((each, index) => ({ ...each, text: texts[index]! }));
       const { all, done } = inOneGo(tools, (pages) => {
+        const views = viewWords(tools, () => []);
         const made = asked
           .map((each, index) => ({ ...each, about: `Page ${index + 1} of these` }))
           // Each goes on top, so the first comes last.
@@ -42,8 +44,9 @@ export function createTool(tools: SessionTools): AgentTool {
               if (database && text.trim() !== "") {
                 throw new ToolRefusal("A Database has no text of its own. Leave `text` out.");
               }
-              const doc = docOf(readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, "")));
+              const doc = docOf(readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""), views));
               refuseUnseenLinks(sight, doc);
+              refuseUnseenViews(tools, doc);
               const place = sight.place(where);
               const around = setupAround(databases, place);
               if (!around && Object.keys(values).length > 0) {

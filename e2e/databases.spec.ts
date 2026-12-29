@@ -1,8 +1,16 @@
 // A Database: made and filled by the person, then by Claude, whose turn can be undone.
 // Then one with Tasks, whose statuses and links the person and Claude set up, and one
-// seen in several Views, and one on a board.
+// seen in several Views, one on a board, and one in a Page's text.
 
-import { expect, newProject, sidebar, startChat, test, treeRow } from "./fixtures.ts";
+import {
+  expect,
+  newProject,
+  openBrowserTab,
+  sidebar,
+  startChat,
+  test,
+  treeRow,
+} from "./fixtures.ts";
 
 test("a Database takes rows from the person and from Claude, whose turn is undone", async ({
   window,
@@ -377,6 +385,72 @@ test("a board's cards go from column to column, by the person and by Claude", as
   await treeRow(nav, "Jobs").click();
   await main.getByRole("tab", { name: "Board" }).click();
   await expect(done).toContainText("3");
+});
+
+test("a View in a Page is set up from two windows, and each takes back its own", async ({
+  app,
+  window,
+}) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Page" }).click();
+  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await window.keyboard.type("Spec\nWhat there is to do\n");
+  await window.keyboard.type("/view");
+  await expect(window.getByRole("listbox", { name: "Add a block" })).toBeVisible();
+  await window.keyboard.press("Enter");
+  await window.keyboard.type("Jobs");
+  await window.getByRole("option", { name: /^New Database “Jobs”/ }).click();
+
+  const viewIn = (page: typeof window) => {
+    const text = page.getByRole("textbox", { name: "Text" });
+    const setTo = async (menu: string, choice: string) => {
+      await text.getByRole("button", { name: "More for the View Jobs" }).click();
+      await page.getByRole("menuitem", { name: menu }).hover();
+      await page.getByRole("menuitem", { name: choice }).click();
+    };
+    return { text, setTo, board: text.getByText("A board needs a Status or a Choice") };
+  };
+  const here = viewIn(window);
+  await here.text.getByRole("button", { name: "New row" }).click();
+  await window.keyboard.type("Mend the fence");
+  await window.keyboard.press("Enter");
+  await window.keyboard.press("Escape");
+  await expect(here.text.getByRole("link", { name: "Mend the fence" })).toBeVisible();
+  await here.text.getByRole("button", { name: "Add a Property" }).click();
+  await window.keyboard.type("Who");
+  await window.getByRole("dialog").getByRole("button", { name: "Text" }).click();
+  await expect(here.text.getByRole("button", { name: "Who", exact: true })).toBeFocused();
+
+  const { tab, browser } = await openBrowserTab(app);
+  try {
+    await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+    const there = viewIn(tab);
+    await expect(there.text.getByRole("link", { name: "Mend the fence" })).toBeVisible();
+    // One gives it another layout, the other a sorting.
+    await there.setTo("Layout", "Board");
+    await expect(here.board).toBeVisible();
+    await here.text.getByRole("button", { name: /^Sort/ }).click();
+    await window.getByRole("dialog").getByRole("button", { name: "Sort by" }).click();
+    await window.getByRole("menuitem", { name: "Who" }).click();
+    await window.keyboard.press("Escape");
+    await expect(there.text.getByRole("button", { name: /^Sort/ })).toContainText("1");
+
+    // The Undo of the text takes back the layout alone.
+    await there.text.getByText("What there is to do").click();
+    await tab.keyboard.press("ControlOrMeta+z");
+    await expect(here.board).toHaveCount(0);
+    await expect(here.text.getByRole("button", { name: /^Sort/ })).toContainText("1");
+    await expect(there.text.getByRole("button", { name: /^Sort/ })).toContainText("1");
+  } finally {
+    await browser.close();
+  }
+  await window.reload();
+  await expect(here.text.getByRole("link", { name: "Mend the fence" })).toBeVisible();
+  await expect(here.text.getByRole("button", { name: /^Sort/ })).toContainText("1");
 });
 
 test("what is due shows on Home and in All tasks until it is done", async ({ window }) => {

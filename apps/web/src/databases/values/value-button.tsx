@@ -28,7 +28,7 @@ export function ValueButton({
       type="button"
       {...isText}
       data-value={spot}
-      aria-label={`${label}: ${words || "empty"}`}
+      aria-label={`${label}: ${words || (empty?.toLowerCase() ?? "empty")}`}
       title={words || undefined}
       className={cn(
         "flex min-h-7.5 w-full min-w-10 items-center rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent touch:min-h-11",

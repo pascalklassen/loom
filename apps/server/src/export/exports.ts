@@ -203,6 +203,7 @@ export class Exports {
     const files = exportedFiles({
       db,
       textOf: held.textOf,
+      pages: held.pages,
       layout,
       today: this.#options.today(),
       attachments: this.#options.attachments,

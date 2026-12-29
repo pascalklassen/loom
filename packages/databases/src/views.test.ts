@@ -15,8 +15,10 @@ import {
   conditionInWords,
   freeViewName,
   newView,
+  newCondition,
   rowsOf,
   skippedBecause,
+  testsInPage,
   valuesOfNew,
   viewNameTrouble,
   viewPlaced,
@@ -338,4 +340,50 @@ test("a condition in words", () => {
   );
   expect(words({ property: "needs", test: "is", value: "Rope" })).toBe("Needs is Rope");
   expect(words({ property: "due", test: "next-7-days" })).toBe("Due is in the next 7 days");
+});
+
+describe("this Page", () => {
+  const page = { id: "tour", parentId: "tours" };
+  const rows = { Book: { plans: ["tour"] }, Pack: { plans: ["other", "tour"] }, Rest: {} };
+  const filters: ViewCondition[] = [{ property: "plans", test: "this-page" }];
+  const shows = (filter: Partial<Pick<View, "match" | "filters">>, at?: typeof page) =>
+    rowsOf(
+      Object.keys(rows).map((id) => ({ id })),
+      {
+        setup,
+        view: { match: "all", sorts: [], filters, ...filter },
+        valuesOf: (id) => rows[id as keyof typeof rows] as RowValues,
+        today,
+        page: at,
+      },
+    ).map(({ id }) => id);
+
+  test("leaves the rows that link to the Page the View stands in, and none without one", () => {
+    expect(shows({}, page)).toEqual(["Book", "Pack"]);
+    expect(shows({}, { ...page, id: "elsewhere" })).toEqual([]);
+    expect(shows({})).toEqual([]);
+  });
+
+  test("gives a new row that link, unless the Property links to other rows alone", () => {
+    const view = { match: "all" as const, filters };
+    expect(valuesOfNew(setup, view, today, page)).toEqual({ plans: ["tour"] });
+    expect(valuesOfNew(setup, view, today)).toEqual({});
+    const [tours, people] = ["tours", "people"].map((linksTo) => ({
+      properties: [property("plans", "pages", undefined, { linksTo })],
+    }));
+    expect(valuesOfNew(tours!, view, today, page)).toEqual({ plans: ["tour"] });
+    expect(valuesOfNew(people!, view, today, page)).toEqual({});
+  });
+
+  test("is asked of links alone, and only in a Page", () => {
+    const plans = setup.properties.find(({ id }) => id === "plans")!;
+    expect(newCondition(plans)).toEqual({ property: "plans", test: "empty" });
+    expect(newCondition(plans, true)).toEqual({ property: "plans", test: "this-page" });
+    expect(testsInPage("tags")).not.toContain("this-page");
+    expect(skippedBecause(setup, { property: "size", test: "this-page" })?.why).toMatch(/type/);
+    expect(viewTrouble(setup, { filters: [], sorts: [] }, { filters })).toBe(
+      "Only a View in a Page's text can ask for this Page.",
+    );
+    expect(conditionInWords(setup, filters[0]!)).toBe("Plans is this Page");
+  });
 });

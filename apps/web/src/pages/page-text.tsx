@@ -34,6 +34,8 @@ import { pagesAround } from "./linked-pages.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
 import { SelectionBar } from "./selection-bar.tsx";
+import { TextOf } from "./text-of.ts";
+import { databasesAround } from "./view-choices.ts";
 
 export interface PageTextHandle {
   /** Puts the caret at the start of the text, before the next key. */
@@ -64,8 +66,9 @@ export function PageText({
   const attachments = use(AttachmentServerContext);
   const router = useRouter();
   const [around] = useState(() => pagesAround(queryClient, router, pageId));
+  const [databases] = useState(() => databasesAround(queryClient, pageId));
   const [extensions] = useState(() =>
-    editorExtensions(page.version, sync.client, { pageId, around, attachments }),
+    editorExtensions(page.version, sync.client, { pageId, around, databases, attachments }),
   );
   const atFoot = useWritingAtFoot();
   const editor = useEditor({
@@ -132,7 +135,9 @@ export function PageText({
     // As wide as the column with the room beside it, where the grip is.
     <div ref={frame} className="relative sm:-mx-14 sm:px-14">
       <PageOfTextContext value={pageId}>
-        <EditorContent editor={editor} />
+        <TextOf value={pageId}>
+          <EditorContent editor={editor} />
+        </TextOf>
         <FileCard editor={editor} frame={frame} />
       </PageOfTextContext>
       {!readOnly && (
@@ -144,7 +149,13 @@ export function PageText({
               {offers}
             </div>
           )}
-          <AddList editor={editor} frame={frame} />
+          <AddList
+            editor={editor}
+            frame={frame}
+            pageId={pageId}
+            around={databases}
+            atFoot={atFoot}
+          />
           <LinkList editor={editor} frame={frame} pageId={pageId} around={around} atFoot={atFoot} />
           {atFoot ? (
             <PhoneBar editor={editor} around={around} />

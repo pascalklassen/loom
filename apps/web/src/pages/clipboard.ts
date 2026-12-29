@@ -139,6 +139,8 @@ function linesOf(node: Node): string[] {
       return [(attrs["caption"] as string) || (attrs["name"] as string)];
     case "file":
       return [attrs["name"] as string];
+    case "view":
+      return [textContent];
     case "blockquote":
       return inside().map((line) => `> ${line}`);
     case "callout":

@@ -1,0 +1,139 @@
+// The rows Claude's Read gives, as tables, in parts with what is around them: a
+// Database's own, and those of the Views in a Page's text, which come after that text
+// and are no part of it.
+
+import {
+  counted,
+  pageAddressOf,
+  rowsIn,
+  type DatabaseSetup,
+  type Page,
+  type RowValues,
+} from "@loom/contract";
+import { columnsFrom, rowsOf, shownIn } from "@loom/databases";
+import { viewsIn, type ViewAttrs } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
+import { inParts, partLength } from "../text-parts.ts";
+import { linkToPage } from "./content.ts";
+import type { KnownValues } from "./known-pages.ts";
+import { knownValues, rowsAsTable, type LinkOf } from "./row-values.ts";
+import type { SessionTools } from "./session-tools.ts";
+import { databasesSeen } from "./views-in-text.ts";
+
+/** A row that a part of an answer tells of, with what it says the row holds. */
+interface Told {
+  row: Page;
+  /** The Properties it tells of. */
+  of: DatabaseSetup["properties"];
+  /** Without those whose value was cut. */
+  values: KnownValues;
+}
+interface Parts {
+  parts: string[];
+  /** The rows each part tells of. */
+  shown: Told[][];
+}
+
+/** Rows under what is said about them. Without any, `about` stands alone. */
+export interface RowsTold {
+  about: string;
+  setup: DatabaseSetup;
+  rows: readonly Page[];
+  valuesOf: (row: Page) => RowValues;
+  linkOf: LinkOf;
+}
+
+/** Goes on in the last part as long as that has room; each further part has a table by itself. */
+function addRows(to: Parts, { about, setup, rows, valuesOf, linkOf }: RowsTold): void {
+  const start = (text: string) => {
+    to.parts.push(text);
+    to.shown.push([]);
+  };
+  const add = (text: string) => {
+    const last = to.parts.at(-1);
+    if (last === undefined || last.length + text.length > partLength) start(text);
+    else to.parts[to.parts.length - 1] = last === "" ? text : `${last}\n\n${text}`;
+  };
+  if (rows.length === 0) return add(about);
+  const { head, lines } = rowsAsTable(setup, rows, valuesOf, linkOf);
+  for (const [index, line] of lines.entries()) {
+    if (index === 0) add(`${about}\n\n${head}\n${line}`);
+    else if (to.parts.at(-1)!.length + line.length > partLength) start(`${head}\n${line}`);
+    else to.parts[to.parts.length - 1] += `\n${line}`;
+    const row = rows[index]!;
+    const of = setup.properties;
+    to.shown.at(-1)!.push({ row, of, values: knownValues(setup, valuesOf(row), { cut: true }) });
+  }
+}
+
+/** A Database's rows in parts, after what is said of it. */
+export function tableInParts(told: RowsTold): Parts {
+  const parts: Parts = { parts: [], shown: [] };
+  addRows(parts, told);
+  return parts;
+}
+
+/** A Page's text in parts, and after it the rows its Views show. */
+export function textInParts(text: string, views: readonly RowsTold[]): Parts {
+  const texts = inParts(text);
+  const parts: Parts = { parts: texts, shown: texts.map(() => []) };
+  for (const each of views) addRows(parts, each);
+  return parts;
+}
+
+/**
+ * What the Views in a Page's text show now, in the text's order: of each the rows and
+ * the Properties that the person sees there. Of one whose Database the Session doesn't
+ * see it says no more than of one whose Database is gone.
+ */
+export function rowsOfViews(
+  tools: Pick<SessionTools, "sight" | "databases" | "today">,
+  page: Page,
+  doc: Node,
+  linkOf: LinkOf,
+): RowsTold[] {
+  const views = viewsIn(doc);
+  if (views.length === 0) return [];
+  const databaseOf = databasesSeen(tools);
+  const seen = tools.sight.pages();
+  return views.map((view, index) => {
+    const which = views.length === 1 ? "The View in the text" : `View ${index + 1} in the text`;
+    const database = databaseOf(view.database);
+    if (!database) {
+      return {
+        about: `(${which}, of ${pageAddressOf(view.database)}: this chat sees no such Database. ${tools.sight.whyUnseen()})`,
+        setup: { properties: [], views: [] },
+        rows: [],
+        valuesOf: () => ({}),
+        linkOf,
+      };
+    }
+    const held = tools.databases.valuesOfRows(database.page.id);
+    const valuesOf = ({ id }: Pick<Page, "id">) => held.get(id) ?? {};
+    const rows = rowsOf(rowsIn(seen, database.page), {
+      setup: database.setup,
+      view,
+      valuesOf: (id) => valuesOf({ id }),
+      today: tools.today(),
+      page,
+    });
+    // Of one that it only sees by a link, most of its rows stay unseen, as they do by themselves.
+    const when = tools.sight.mayChange(database.page) ? "now" : "that this chat sees";
+    return {
+      about: `(${which}, of ${linkToPage(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")} ${when}. Rows are no part of the text: change one by its own address.)`,
+      setup: asShown(database.setup, view),
+      rows,
+      valuesOf,
+      linkOf,
+    };
+  });
+}
+
+/** The setup with the Properties alone that a View shows, in its order. */
+function asShown(setup: DatabaseSetup, view: ViewAttrs): DatabaseSetup {
+  const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
+  const shown = shownIn(setup, view);
+  // A card stands in the column of its value.
+  const all = by && !shown.includes(by) ? [by, ...shown] : shown;
+  return { ...setup, properties: all.map((property, position) => ({ ...property, position })) };
+}

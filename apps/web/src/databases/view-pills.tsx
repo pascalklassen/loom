@@ -18,7 +18,7 @@ import type { OpenDatabase } from "./database-query.ts";
 import { OtherName } from "./name-field.tsx";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import { addView, changeView, removeView } from "./view-changes.ts";
-import { layoutNames } from "./view-frame.tsx";
+import { layoutNames } from "./layout-names.ts";
 
 const platform = detectPlatform();
 

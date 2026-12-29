@@ -73,7 +73,9 @@ export function RowValue({
   const queryClient = useQueryClient();
   const Way = ways[property.type];
   const now = value ?? null;
-  if (use(OnlyToRead)) return <WordsOfValue property={property} value={now} today={today} />;
+  if (use(OnlyToRead)) {
+    return <WordsOfValue property={property} value={now} failure={failure} today={today} />;
+  }
   return (
     <Way
       row={row}

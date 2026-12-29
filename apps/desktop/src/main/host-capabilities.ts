@@ -30,7 +30,7 @@ export function installHostCapabilities(
     const window = trustedWindow(event, origin());
     if (!window) throw new Error("Not available to this page");
     const result = await dialog.showOpenDialog(window, {
-      title: "Choose a repository folder",
+      title: "Choose a folder",
       properties: ["openDirectory"],
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);

@@ -9,15 +9,17 @@ import {
   pageTitle,
   resultsAtOnce,
   rowsIn,
+  type LinkTarget,
   type Page,
   type RowValues,
 } from "@loom/contract";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { Search } from "../search/search.ts";
-import { asContent, linkTo } from "./content.ts";
+import { asContent, linkToPage } from "./content.ts";
 import type { Places } from "./place.ts";
 import { knownValues, linksSeen, rowOf, rowsWhere, valuesInLine } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
+import type { Sight } from "./sight.ts";
 
 /** How many lines a list of Pages has at once. */
 const listedAtOnce = 100;
@@ -60,7 +62,7 @@ export function findTool({
       const { shown, ...answered } =
         words.trim() === ""
           ? listed(looked, places())
-          : matched({ ...looked, linked: sight.linked() }, words, search, places());
+          : matched({ ...looked, isNamed: isNamedBy(sight) }, words, search, places());
       for (const page of shown) {
         const isRow = worked && page.parentId === parent.id;
         const values = isRow && knownValues(worked.setup, held.get(page.id) ?? {}, { cut: true });
@@ -76,6 +78,11 @@ export function findTool({
       };
     },
   });
+}
+
+function isNamedBy(sight: Sight) {
+  const nameOf = sight.linkNames();
+  return (to: LinkTarget) => nameOf(to) !== null;
 }
 
 interface LookedThrough {
@@ -101,27 +108,27 @@ interface Looked {
 function matched(
   {
     seen,
-    linked,
+    isNamed,
     pages,
     parent,
     after,
     about,
   }: LookedThrough & {
-    /** Those whose titles it may know from a link. */
-    linked: ReadonlyMap<string, Page>;
+    /** Whether a link says to it what it leads to. */
+    isNamed: (to: LinkTarget) => boolean;
   },
   words: string,
   search: Search,
   places: Places,
 ): Looked {
-  const results = search.findPages(words, pages, linked);
+  const results = search.findPages(words, pages, isNamed);
   if (results.length === 0) {
     const where = parent ? "inside that Page" : "of those this chat sees";
     return { text: `No Page ${where} has all of these words.`, shown: [], found: 0 };
   }
   const shown = results.slice(after, after + resultsAtOnce);
   const lines = shown.map(({ page, passage }) => {
-    const line = `- ${linkTo(page)}${about(page)}, in ${places.of(page, seen)}`;
+    const line = `- ${linkToPage(page)}${about(page)}, in ${places.of(page, seen)}`;
     const around = passage();
     return around === null ? line : `${line}\n  ${around}`;
   });
@@ -152,7 +159,7 @@ function listed({ pages, parent, after, about }: LookedThrough, places: Places):
       const rows = page.database
         ? `: a Database, ${counted(held.get(page.id)?.length ?? 0, "row")}`
         : "";
-      const line = `${"  ".repeat(depths.get(page)!)}- ${linkTo(page)}${rows}${about(page)}`;
+      const line = `${"  ".repeat(depths.get(page)!)}- ${linkToPage(page)}${rows}${about(page)}`;
       lines.push({ page, line });
     }
     if (!parent) lines[first]!.line = `${places.holder(together[0]!)}:\n${lines[first]!.line}`;

@@ -15,7 +15,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Node, Schema } from "@tiptap/pm/model";
 import { wordsOfAttachment } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
-import { linkedPage } from "./page-link.ts";
+import { linkTargetOf, type NameOf } from "./links.ts";
 
 /** A Page's document as it is kept and sent. */
 export type PageDoc = JSONContent & { type: string };
@@ -38,12 +38,12 @@ export const emptyPage = (): PageDoc => ({ type: "doc", content: [{ type: "parag
 
 /**
  * What a Page, or a block of it, says, a line for each block with text; a picture or a
- * file by its caption and name. `nameOf` says what a link to a Page shows.
+ * file by its caption and name. `nameOf` says what a link shows.
  */
-export function pageText(doc: Node, nameOf: (pageId: string) => string): string {
+export function pageText(doc: Node, nameOf: NameOf): string {
   return doc.textBetween(0, doc.content.size, "\n", (node) => {
-    const id = linkedPage(node);
-    return id === null ? wordsOfAttachment(node) : nameOf(id);
+    const to = linkTargetOf(node);
+    return to ? nameOf(to) : wordsOfAttachment(node);
   });
 }
 

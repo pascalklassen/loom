@@ -1,6 +1,6 @@
 // The one small panel for a Property, wherever its name shows: a new one gets a name
 // and then a type, one that is there gets another name. Changes are kept at once.
-// What a type has to set up is under its name, and a new one goes on with it. From a
+// What a type has to set up is under its name, and a new one goes on with it.
 // A Formula alone has a Save: its line counts once it works (formula-field.tsx). From a
 // View it starts at the list of all of them, and each step leads back there.
 
@@ -184,7 +184,13 @@ export function usePropertyPanel({
           ...(step.formula
             ? {
                 kind: "formula",
-                back: { label: "All types", go: unlessHeld(() => go({ is: "new" })) },
+                back: {
+                  label: "All types",
+                  // The line waits there, whether it works or not.
+                  go: (by) => {
+                    if (by === "leaving" || (guard.current?.(by) ?? true)) go({ is: "new" });
+                  },
+                },
               }
             : { back }),
           inside: (
@@ -195,6 +201,7 @@ export function usePropertyPanel({
               onMade={madeOne}
               isFormula={step.formula ?? false}
               toFormula={() => go({ is: "new", formula: true })}
+              drop={() => (opened?.fromList ? go({ is: "list" }) : close())}
               row={row}
               guard={guard}
             />
@@ -277,6 +284,7 @@ function NewProperty({
   onMade,
   isFormula,
   toFormula,
+  drop,
   row,
   guard,
 }: InPanel & {
@@ -286,6 +294,8 @@ function NewProperty({
   /** Its line is written now. */
   isFormula: boolean;
   toFormula: () => void;
+  /** Its line isn't wanted. */
+  drop: () => void;
 }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
@@ -343,6 +353,7 @@ function NewProperty({
           withheld={trouble !== null || making}
           guard={guard}
           save={(formula, by) => void make("formula", formula, by)}
+          drop={drop}
         />
       ) : (
         <div

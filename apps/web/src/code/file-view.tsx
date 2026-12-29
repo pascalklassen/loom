@@ -9,6 +9,7 @@ import { Suspense, use, useState } from "react";
 import { useEditorLayout } from "./editor-layout.ts";
 import { useReportEditorStatus } from "./editor-status.ts";
 import { useSelectionContext } from "./selection-context.ts";
+import { useSelectionLink } from "./selection-link.ts";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useLineShown } from "./line-to-show.ts";
 import { editorLook, editorTheme, monacoReady } from "./monaco.ts";
@@ -22,7 +23,8 @@ export interface FileViewProps {
   onChange?: (code: string) => void;
   /**
    * The file's path in its checkout: its selection can then be added to the
-   * agent's context, by the editor's menu or by dragging the grip at its end.
+   * agent's context, by the editor's menu or by dragging the grip at its end, and
+   * linked to.
    */
   contextPath?: string;
 }
@@ -48,6 +50,7 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
   const mounted = editor !== null;
   useEditorLayout(editor);
   useSelectionContext(editor, contextPath);
+  useSelectionLink(editor, contextPath, path);
   useLineShown(editor, path);
   // The status line shows where the cursor is, and how the file is set.
   useReportEditorStatus(editor, path);

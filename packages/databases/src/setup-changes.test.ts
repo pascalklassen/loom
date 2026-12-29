@@ -165,6 +165,14 @@ test.each(cases)("in words: %s", (_, now, words) => {
   expect(setupChangesInWords(plain, now, titleOf)).toEqual(words);
 });
 
+test("all that a Version changed has its widths too, whatever else it changed", () => {
+  const now = viewed({ widths: { title: 300 }, name: "Everything" });
+  expect(setupChangesInWords(plain, now, titleOf, { whole: true })).toEqual([
+    "Renamed the View “Table” to “Everything”",
+    "Changed how wide the columns of “Everything” are",
+  ]);
+});
+
 test("a Page that became a Database, or is a plain one again", () => {
   const made = { ...plain, properties: [price] };
   expect(setupChangesInWords(undefined, made, titleOf)).toEqual([
@@ -207,7 +215,7 @@ test.each<[Property, string]>([
   [size, "Small, Large"],
   [{ ...size, options: [small!, { ...large!, deleted: true }] }, "Small"],
   [{ ...size, options: [] }, "No values yet"],
-  [state, "To do; Under way; Done, Dropped"],
+  [state, "To do: To do; In progress: Under way; Done: Done, Dropped"],
   [price, ""],
   [{ ...price, look: "euro", decimals: 0 }, "Euro, no decimals"],
   [{ ...price, look: "percent" }, "Percent"],

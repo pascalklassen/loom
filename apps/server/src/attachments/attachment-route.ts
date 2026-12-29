@@ -55,7 +55,7 @@ async function serve(c: Context<GuardEnv>, attachments: Attachments) {
 }
 
 /** Its name for a file that is saved, whatever letters it has (RFC 6266). */
-function savedAs(name: string): string {
+export function savedAs(name: string): string {
   const escaped = encodeURIComponent(name).replace(
     /['()*]/g,
     (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,

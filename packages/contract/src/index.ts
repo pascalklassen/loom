@@ -3,6 +3,7 @@ import { backupContract } from "./backup.ts";
 import { databaseContract } from "./database.ts";
 import { deviceContract } from "./device.ts";
 import { doctorContract } from "./doctor.ts";
+import { exportContract } from "./export.ts";
 import { filesContract } from "./files.ts";
 import { gitContract } from "./git.ts";
 import { layoutContract } from "./layout.ts";
@@ -28,6 +29,7 @@ export const contract = defineContract({
   database: databaseContract,
   doctor: doctorContract,
   device: deviceContract,
+  export: exportContract,
   files: filesContract,
   git: gitContract,
   layout: layoutContract,
@@ -51,11 +53,13 @@ export * from "./database.ts";
 export * from "./database-setup.ts";
 export * from "./device.ts";
 export * from "./doctor.ts";
+export * from "./export.ts";
 export * from "./file-change.ts";
 export * from "./files.ts";
 export * from "./git.ts";
 export * from "./git-status.ts";
 export * from "./layout.ts";
+export * from "./link.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
 export * from "./loom-tools.ts";

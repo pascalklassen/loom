@@ -5,6 +5,7 @@ import { keptWholeSince, type Page, type PageVersion } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
+import { MessageCircle } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { dayInWords, timeInWords } from "../day-words.ts";
@@ -156,6 +157,7 @@ function VersionRow({
             {...chatLink(chat)}
             className="relative z-10 min-w-0 rounded-sm wrap-anywhere text-muted-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:py-3"
           >
+            <MessageCircle aria-hidden className="mr-1 inline size-3.5 align-[-0.15em]" />
             {chat.title}
           </Link>
         </p>

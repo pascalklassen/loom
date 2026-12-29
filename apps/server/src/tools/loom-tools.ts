@@ -2,7 +2,16 @@
 // made for that Session, so each knows who asks, and what the Session may see and
 // change is decided in one place (sight.ts).
 
-import type { Day, Project, SentAttachment, Session, Workspace } from "@loom/contract";
+import {
+  linkAddressOf,
+  type Day,
+  type FileNow,
+  type FileNowInput,
+  type Project,
+  type SentAttachment,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import type { OffLimits } from "../agents/agent.ts";
 import type { AgentTools } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
@@ -33,6 +42,8 @@ export interface LoomToolsOptions {
   mentionedIn: (sessionId: string) => readonly string[];
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
+  sessions: () => readonly Session[];
+  fileNow: (link: FileNowInput) => Promise<FileNow>;
   pages: Pages;
   databases: Databases;
   search: Search;
@@ -72,6 +83,20 @@ const instructions = (
 - ${whereToWrite}
 - ${contentRule}`;
 
+/** What else a link in a Page may lead to, for this Session. */
+const linkWords = (session: Session): string =>
+  session.projectId === null ? linksAcrossProjects(session) : linksInOneProject(session);
+
+const linksAcrossProjects = ({ id }: Session): string => `
+- A link in a Page may also lead to a Workspace or a chat of any Project, [its name](/workspaces/<id>) and [its name](/chats/<id>); this chat is at /chats/${id}. It always shows the name as it is now. Of a Workspace you get how it is too, of a chat only the name. Of a file you get only the path it was linked with and its Project's name: this chat opens none, and can't link to one.`;
+
+const linksInOneProject = ({ id, projectId, toolSet }: Session): string => `
+- A link in a Page may also lead to a Workspace or a chat of this Project, [its name](/workspaces/<id>) and [its name](/chats/<id>); this chat is at /chats/${id}. It always shows the name as it is now. Of a chat, and of a Workspace of another Project, you get only the name.${
+  toolSet === "everything"
+    ? ` To a file of this Project it is [its path](/projects/${projectId}/files/<path>), with #L40-L52 at the end for lines, and means the file as it is today: read it in your own copy of the code. Once it was moved, the words of the link have its path and lines of today, whatever its address says. Of a file of another Project you get only the path.`
+    : " Of a file you get only the path."
+}`;
+
 const inOneProject = instructions(
   "You see the Pages of this chat's Project, its Workspaces' included, and every Page the person mentions in a message, with all that is in it, whichever Project it is in; and you may change them. Of a Page elsewhere that one of them links to, you see only the title.",
   "Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.",
@@ -83,8 +108,8 @@ const acrossProjects = instructions(
 );
 
 /** What an agent at work in a Workspace is told besides. */
-const inWorkspace = `
-- This chat works in a Workspace. Pages you make go into the Workspace, unless the person names another place.
+const inWorkspace = (id: string): string => `
+- This chat works in a Workspace, which is at ${linkAddressOf({ kind: "workspace", id })}. Pages you make go into the Workspace, unless the person names another place.
 - Pages have no branch. What you change in the Project's own Pages applies at once and stays, even if this Workspace never lands. Change those only when the work calls for it.`;
 
 export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
@@ -98,6 +123,8 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     projects: options.projects,
     pageById: (id) => pages.find(id),
     workspaces: options.workspaces,
+    sessions: options.sessions,
+    fileNow: options.fileNow,
     holding: options.holding,
   });
   const message = messageFiles({
@@ -138,7 +165,8 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
   return {
     instructions:
       (chat?.projectId === null ? acrossProjects : inOneProject) +
-      (chat?.workspaceId ? inWorkspace : "") +
+      (chat ? linkWords(chat) : "") +
+      (chat?.workspaceId ? inWorkspace(chat.workspaceId) : "") +
       toolSetWords[chat?.toolSet ?? "everything"],
     tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool, changeDatabaseTool].map(
       (make) => make(tools),

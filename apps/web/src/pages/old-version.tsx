@@ -17,6 +17,7 @@ import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
+import { PageOfTextContext } from "./linked.ts";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
 import { ReloadNote } from "./reload-note.tsx";
 import { AskToRestore, useRestoring } from "./restore-version.tsx";
@@ -55,11 +56,16 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
           <ReloadNote>A newer Loom wrote on this Page. Reload to see its history.</ReloadNote>
         </div>
       ) : (
-        <AsItStood key={version.id} pageId={page.id} version={version} />
+        <PageOfTextContext value={page.id}>
+          <AsItStood key={version.id} pageId={page.id} version={version} />
+        </PageOfTextContext>
       )}
     </section>
   );
 }
+
+/** On a phone the bar's words start where those of the button below do. */
+const wordsInset = "pl-2 max-md:pl-2.75 max-md:touch:pl-3.75";
 
 function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined }) {
   const router = useRouter();
@@ -74,8 +80,7 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
   return (
     <div className="sticky top-0 z-10 bg-background px-3 pt-1 pb-2">
       <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-1.5 py-1">
-        {/* On a phone its words start where those of the button below do. */}
-        <p className="mr-auto min-w-0 pl-2 text-row font-medium text-strong max-md:pl-2.75 max-md:touch:pl-3.75">
+        <p className={cn("mr-auto min-w-0 text-row font-medium text-strong", wordsInset)}>
           {version && versionInWords(version, now)}
           {isNow && version && (
             <span className="font-normal text-muted-foreground">, as it is now</span>
@@ -112,7 +117,11 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
       {asks && (
         <div className="mt-2 text-row">
           <AskToRestore
-            {...restoring}
+            asks={restoring.asks}
+            waiting={restoring.waiting}
+            goOn={restoring.goOn}
+            inset="px-1.5 py-2.5"
+            wordsInset={cn("pr-2", wordsInset)}
             cancel={() => {
               flushSync(restoring.cancel);
               button.current?.focus();

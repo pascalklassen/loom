@@ -5,7 +5,7 @@ import { pageTitle, type Property, type StoredValue } from "@loom/contract";
 import { shownType, valueInWords } from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { NewRowTitle, titleMark } from "./new-row.tsx";
@@ -17,7 +17,7 @@ import type { ShownRows } from "./view-frame.tsx";
 const factsShown = 3;
 
 export function ViewList({ label, rows, properties, valuesOf, today, naming, order }: ShownRows) {
-  const titleOf = useLinkNames();
+  const titleOf = usePageNames();
   if (rows.length === 0 && !naming) return null;
   /** No column says here what a bare number is, nor what is ticked. */
   const fact = (property: Property, value: StoredValue) => {

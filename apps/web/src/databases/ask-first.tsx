@@ -4,6 +4,7 @@
 import type { PropertyFit } from "@loom/contract";
 import { counted } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /** "12 of 58 values of Length don't fit, such as “about 300”." */
@@ -21,6 +22,8 @@ export function AskFirst({
   waiting,
   cancel,
   change,
+  inset = "p-2.5",
+  wordsInset,
 }: {
   label: string;
   /** What it would do. */
@@ -30,6 +33,9 @@ export function AskFirst({
   waiting: boolean;
   cancel: () => void;
   change: () => void;
+  /** Where it stands under something filled as well, as that has it. */
+  inset?: string;
+  wordsInset?: string;
 }) {
   const words = useId();
   const question = useRef<HTMLDivElement>(null);
@@ -45,9 +51,9 @@ export function AskFirst({
       tabIndex={-1}
       aria-label={label}
       aria-describedby={words}
-      className="flex flex-col gap-2.5 rounded-lg bg-chip p-2.5 outline-none"
+      className={cn("flex flex-col gap-2.5 rounded-lg bg-chip outline-none", inset)}
     >
-      <div id={words} className="flex flex-col gap-1 wrap-anywhere">
+      <div id={words} className={cn("flex flex-col gap-1 wrap-anywhere", wordsInset)}>
         {children}
       </div>
       <div className="flex flex-wrap justify-end gap-1.5">

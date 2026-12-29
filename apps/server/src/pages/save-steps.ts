@@ -5,7 +5,7 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Page, PageAuthor, PageEdit } from "@loom/contract";
-import { pagesLinkedIn } from "@loom/pages";
+import { linksIn, pagesLinkedIn } from "@loom/pages";
 import { pagesHeld, pagesWithValue } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { indexPage, indexValues } from "../search/search-index.ts";
@@ -43,9 +43,23 @@ const keepChange: SaveStep = (tx, { page, format, turn, change: { at, by, client
   );
 };
 
-/** Keeps which Pages its text links to. */
+/** Keeps which Pages, Workspaces and chats its text links to. */
 const keepLinks: SaveStep = (tx, { page, doc }) => {
-  if (doc) putLinks(tx, page.id, "in_text", pagesLinkedIn(doc));
+  if (!doc) return;
+  putLinks(tx, page.id, "in_text", pagesLinkedIn(doc));
+  const work = JSON.stringify(
+    linksIn(doc).flatMap((to) => (to.kind === "workspace" || to.kind === "chat" ? [to.id] : [])),
+  );
+  tx.run(
+    "DELETE FROM page_work_links WHERE from_page = ? AND to_id NOT IN (SELECT value FROM json_each(?))",
+    page.id,
+    work,
+  );
+  tx.run(
+    "INSERT OR IGNORE INTO page_work_links (from_page, to_id) SELECT ?, value FROM json_each(?)",
+    page.id,
+    work,
+  );
 };
 
 function putLinks(

@@ -340,7 +340,7 @@ export class PageHistory {
     const isNewest = this.#isNewest(page.id, versionId);
     const content = isNewest ? contentOf(page) : this.#read(version, page);
     const saidBefore = before ? this.#read(before, page) : null;
-    const did = setupInWordsOf(saidBefore, content, titleOf);
+    const did = setupInWordsOf(saidBefore, content, titleOf, { whole: true });
     return {
       ...versionFrom(version),
       ...(did ? { did } : {}),
@@ -643,10 +643,11 @@ function setupInWordsOf(
   before: PageContent | null,
   { setup }: PageContent,
   titleOf: (pageId: string) => string,
+  told: { whole?: boolean } = {},
 ): string[] | undefined {
   if (!setup && !before?.setup) return undefined;
   // A Page's first Version changed nothing.
-  return before ? setupChangesInWords(before.setup, setup, titleOf) : [];
+  return before ? setupChangesInWords(before.setup, setup, titleOf, told) : [];
 }
 
 /** Whether a change still belongs to the newest Version. */

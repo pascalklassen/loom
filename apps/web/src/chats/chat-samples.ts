@@ -739,6 +739,14 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     ),
     { type: "turn-ended", verdict: "success" },
   ]),
+  linkedWork: sampleChat("c0000000-0000-4000-8000-00000000002f", "Where is it?", [
+    ...asked("Where do we count the lines, and who changed that last?"),
+    said(
+      "n4",
+      `In [count-lines.ts](/projects/loom/files/src/count-lines.ts#L4-L8). [The chat](/chats/${sampleWorkspaceChats[1]!.id}) of [the Workspace](/workspaces/${sampleWorkspaceId}) has why.`,
+    ),
+    { type: "turn-ended", verdict: "success" },
+  ]),
   foundNothing: sampleChat("c0000000-0000-4000-8000-000000000011", "What did we pay for rope?", [
     ...asked("What did we pay for rope?"),
     ...usedLoom("n-f3", "find", { words: "rope price" }, []),

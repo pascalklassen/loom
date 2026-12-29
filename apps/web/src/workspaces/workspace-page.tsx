@@ -25,8 +25,9 @@ import { useFindItem } from "../find/use-find-item.ts";
 import { useWholeChange } from "../git/git-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { CodeButton } from "../shell/code-button.tsx";
+import { copyLinkItem } from "../shell/copy-link.ts";
 import { CornerMenu } from "../shell/corner-menu.tsx";
-import { chatLink, newChatLink, type Checkout } from "../shell/links.ts";
+import { chatLink, newChatLink, workspaceLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { ChangeBar } from "./change-bar.tsx";
@@ -170,7 +171,10 @@ function WorkspaceMenu({
 }) {
   const router = useRouter();
   const findItem = useFindItem();
-  const items = workspaceMenu(router, workspace, session);
+  const items = [
+    copyLinkItem(router, workspaceLink(workspace)),
+    ...workspaceMenu(router, workspace, session),
+  ];
   return (
     <CornerMenu
       label="Workspace actions"

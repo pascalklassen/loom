@@ -3,7 +3,7 @@
 // and why on pointing and in what the press shows.
 
 import { shownType, valueInWords } from "@loom/databases";
-import { useLinkNames } from "../../pages/linked-pages.ts";
+import { usePageNames } from "../../pages/linked.ts";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
 
@@ -17,7 +17,7 @@ export function FormulaValue({
   empty,
   setUp,
 }: ValueProps) {
-  const titleOf = useLinkNames();
+  const titleOf = usePageNames();
   return (
     <ValueButton
       label={label}

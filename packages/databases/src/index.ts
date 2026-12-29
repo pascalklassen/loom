@@ -3,15 +3,44 @@
 // window and the server run the same ones. It knows no database, screen or
 // clock: whoever asks says what day it is.
 
-export { asLine, fits, type Condition } from "./conditions.ts";
+export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { addDays, dayInWords, readDay } from "./days.ts";
 export {
   freeName,
   nameTrouble,
+  newProperty,
   newSetup,
   propertiesOf,
   shownIn,
   typeNames,
+  typeTrouble,
   type NewProperty,
 } from "./properties.ts";
-export { fittingValue, readValue, valueInWords, valueToEdit, type ReadValue } from "./values.ts";
+export {
+  freeOptionName,
+  hasOptions,
+  heldValue,
+  insteadOf,
+  isLastOfPart,
+  limitTrouble,
+  optionNamed,
+  optionOf,
+  optionsOf,
+  optionTrouble,
+  partNames,
+  placed,
+  positionAtEnd,
+  settled,
+  startOf,
+  statusOf,
+} from "./options.ts";
+export { setupInWords, type SetupNames, type SetupTold } from "./setup-words.ts";
+export {
+  fittingValue,
+  listIn,
+  readValue,
+  valueInWords,
+  valueToEdit,
+  type Around,
+  type ReadValue,
+} from "./values.ts";

@@ -5,15 +5,19 @@
 
 import type { Day, Page, Property, PropertyType, StoredValue } from "@loom/contract";
 import { pageTitle } from "@loom/contract";
+import { sameValue } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 import { setValue } from "../database-query.ts";
 import { DateValue } from "./date-value.tsx";
 import { valueSpot } from "./from-value-to-value.ts";
+import { PagesValue } from "./pages-value.tsx";
+import { PickedValue } from "./picked-value.tsx";
 import { TickedValue } from "./ticked-value.tsx";
 import { TypedValue } from "./typed-value.tsx";
 
 export interface ValueProps {
+  row: Page;
   property: Property;
   value: StoredValue | null;
   today: Day;
@@ -24,6 +28,8 @@ export interface ValueProps {
   /** What stands there while it is empty. */
   empty: string | undefined;
   keep: (value: StoredValue | null) => void;
+  /** Opens the panel of its Property at the value, to set up what can be picked. */
+  setUp: (at: HTMLElement) => void;
 }
 
 const ways: Record<PropertyType, ComponentType<ValueProps>> = {
@@ -31,6 +37,11 @@ const ways: Record<PropertyType, ComponentType<ValueProps>> = {
   number: TypedValue,
   checkbox: TickedValue,
   date: DateValue,
+  web: TypedValue,
+  choice: PickedValue,
+  tags: PickedValue,
+  status: PickedValue,
+  pages: PagesValue,
 };
 
 export function RowValue({
@@ -39,18 +50,21 @@ export function RowValue({
   value,
   today,
   empty,
+  setUp,
 }: {
   row: Page;
   property: Property;
   value: StoredValue | undefined;
   today: Day;
   empty?: string;
+  setUp: ValueProps["setUp"];
 }) {
   const queryClient = useQueryClient();
   const Way = ways[property.type];
   const now = value ?? null;
   return (
     <Way
+      row={row}
       property={property}
       value={now}
       today={today}
@@ -58,8 +72,9 @@ export function RowValue({
       spot={valueSpot(row.id, property.id)}
       empty={empty}
       keep={(next) => {
-        if (next !== now) void setValue(queryClient, row, property, next);
+        if (!sameValue(next, now)) void setValue(queryClient, row, property, next);
       }}
+      setUp={setUp}
     />
   );
 }

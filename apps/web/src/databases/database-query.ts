@@ -1,7 +1,8 @@
 // A Database, live from the server: how it is set up and what its rows hold, with
 // what this window just changed shown before the server has answered. Which Pages
 // are its rows, their titles and their order are in the list of Pages
-// (`rowsIn`). Nothing here knows what day it is but by `useToday`.
+// (`rowsIn`). What the person changes about its Properties is in property-changes.ts.
+// Nothing here knows what day it is but by `useToday`.
 
 import {
   insideOf,
@@ -15,7 +16,6 @@ import {
   type PropertyType,
   type RowValues,
   type StoredValue,
-  type View,
 } from "@loom/contract";
 import { valueInWords } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
@@ -46,7 +46,10 @@ export const todayQuery = liveQueryOptions<Day, Day>({
 export const useToday = (): Day | undefined => useQuery(todayQuery).data;
 
 /** A Database after one act: the setup is replaced, and what the rows it names hold. */
-function withDelta({ setup, rows }: DatabaseSnapshot, delta: DatabaseDelta): DatabaseSnapshot {
+export function withDelta(
+  { setup, rows }: DatabaseSnapshot,
+  delta: DatabaseDelta,
+): DatabaseSnapshot {
   const changed = new Set(delta.rows?.map(({ page }) => page));
   return {
     setup: delta.setup ?? setup,
@@ -55,15 +58,13 @@ function withDelta({ setup, rows }: DatabaseSnapshot, delta: DatabaseDelta): Dat
 }
 
 /** Without a connection a call fails now, and doesn't wait for one without a word. */
-const atOnce = { networkMode: "always" } as const;
+export const atOnce = { networkMode: "always" } as const;
 
 /** What this window changed and the server hasn't confirmed. */
 interface Ahead {
   databaseId: string;
-  /** One row's new values. */
-  row?: { page: string; values: Record<string, StoredValue | null> };
-  /** A Property's new name. */
-  renamed?: { id: string; name: string };
+  /** Makes the change. Made to what has it already, it changes nothing. */
+  apply: (known: DatabaseSnapshot) => DatabaseSnapshot;
 }
 const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
@@ -79,12 +80,10 @@ export function useDatabase(databaseId: string): OpenDatabase | undefined {
   const { changes } = useAhead();
   return useMemo(() => {
     if (!data) return undefined;
-    const values = new Map(data.rows.map(({ page, values: held }) => [page, held]));
-    let { setup } = data;
-    for (const { row, renamed } of changes.filter((each) => each.databaseId === databaseId)) {
-      if (row) values.set(row.page, withValues(values.get(row.page), row.values));
-      if (renamed) setup = withName(setup, renamed);
-    }
+    const { setup, rows } = changes
+      .filter((each) => each.databaseId === databaseId)
+      .reduce((known, { apply }) => apply(known), data);
+    const values = new Map(rows.map(({ page, values: held }) => [page, held]));
     return { setup, valuesOf: (rowId) => values.get(rowId) ?? {} };
   }, [data, changes, databaseId]);
 }
@@ -97,9 +96,27 @@ function withValues(held: RowValues = {}, given: Record<string, StoredValue | nu
   );
 }
 
-const withName = (setup: DatabaseSetup, { id, name }: { id: string; name: string }) => ({
-  ...setup,
-  properties: setup.properties.map((each) => (each.id === id ? { ...each, name } : each)),
+/** A row that holds these values besides those it has. */
+export const withRow = (
+  known: DatabaseSnapshot,
+  page: string,
+  given: Record<string, StoredValue | null>,
+): DatabaseSnapshot => {
+  const held = known.rows.find((row) => row.page === page)?.values;
+  return withDelta(known, { rows: [{ page, values: withValues(held, given) }] });
+};
+
+/** A Property that was changed. */
+export const withProperty = (
+  known: DatabaseSnapshot,
+  id: string,
+  next: (property: Property) => Property,
+): DatabaseSnapshot => ({
+  ...known,
+  setup: {
+    ...known.setup,
+    properties: known.setup.properties.map((each) => (each.id === id ? next(each) : each)),
+  },
 });
 
 /**
@@ -107,45 +124,31 @@ const withName = (setup: DatabaseSetup, { id, name }: { id: string; name: string
  * after the answer, so the change goes into what is known then; when the call fails
  * it is taken back, and the person is told.
  */
-async function aheadOf(
+export async function aheadOf<Answer>(
   queryClient: QueryClient,
   ahead: Ahead,
-  call: () => Promise<unknown>,
+  call: () => Promise<Answer>,
   attempt: string,
   /** What the person loses with it, for them to type again. */
   lost = "",
-): Promise<void> {
+): Promise<Answer | null> {
   useAhead.setState(({ changes }) => ({ changes: [...changes, ahead] }));
   const over = () =>
     useAhead.setState(({ changes }) => ({ changes: changes.filter((each) => each !== ahead) }));
+  let answer: Answer;
   try {
-    await call();
+    answer = await call();
   } catch (error) {
     over();
     toast.error(`Couldn't ${attempt}`, { description: `${lost}${whyFailed(error)}` });
-    return;
+    return null;
   }
-  const { databaseId, row, renamed } = ahead;
-  change(queryClient, databaseId, (known) => ({
-    setup: renamed ? withName(known.setup, renamed) : known.setup,
-    rows: row
-      ? withDelta(known, {
-          rows: [
-            {
-              page: row.page,
-              values: withValues(
-                known.rows.find(({ page }) => page === row.page)?.values,
-                row.values,
-              ),
-            },
-          ],
-        }).rows
-      : known.rows,
-  }));
+  change(queryClient, ahead.databaseId, ahead.apply);
   over();
+  return answer;
 }
 
-const change = (
+export const change = (
   queryClient: QueryClient,
   databaseId: string,
   next: (known: DatabaseSnapshot) => DatabaseSnapshot,
@@ -156,7 +159,7 @@ const change = (
   );
 
 /** Gives a row a value, or with null empties it. */
-export function setValue(
+export async function setValue(
   queryClient: QueryClient,
   row: Page,
   property: Property,
@@ -167,69 +170,17 @@ export function setValue(
     queryClient,
     orpc.database.setValues.mutationOptions(atOnce),
   );
-  return aheadOf(
+  // What was picked is picked again as fast as it is read here.
+  const typed = value !== null && typedTypes.has(property.type);
+  await aheadOf(
     queryClient,
-    { databaseId: row.parentId!, row: { page: row.id, values } },
+    { databaseId: row.parentId!, apply: (known) => withRow(known, row.id, values) },
     () => setting.mutate({ rows: [{ page: row.id, values }] }),
     `change ${property.name} of “${pageTitle(row)}”`,
-    value === null || value === true ? "" : `“${valueInWords(property, value)}” wasn't kept. `,
+    typed ? `“${valueInWords(property, value)}” wasn't kept. ` : "",
   );
 }
-
-export function renameProperty(
-  queryClient: QueryClient,
-  databaseId: string,
-  property: Property,
-  name: string,
-): Promise<void> {
-  const renaming = new MutationObserver(
-    queryClient,
-    orpc.database.changeProperty.mutationOptions(atOnce),
-  );
-  return aheadOf(
-    queryClient,
-    { databaseId, renamed: { id: property.id, name } },
-    () => renaming.mutate({ databaseId, propertyId: property.id, name }),
-    `rename ${property.name}`,
-  );
-}
-
-/** Adds a Property, which shows in `view`, if there is one. Null when that failed, which it says. */
-export async function addProperty(
-  queryClient: QueryClient,
-  databaseId: string,
-  { name, type, view }: { name: string; type: PropertyType; view: View | undefined },
-): Promise<Property | null> {
-  const adding = new MutationObserver(
-    queryClient,
-    orpc.database.addProperty.mutationOptions(atOnce),
-  );
-  let property: Property;
-  try {
-    ({ property } = await adding.mutate({
-      databaseId,
-      type,
-      ...(name.trim() ? { name: name.trim() } : {}),
-      ...(view ? { view: view.id } : {}),
-    }));
-  } catch (error) {
-    toast.error("Couldn't add the Property", { description: whyFailed(error) });
-    return null;
-  }
-  // The server's own word of it may have come first.
-  change(queryClient, databaseId, ({ setup, rows }) => ({
-    setup: setup.properties.some(({ id }) => id === property.id)
-      ? setup
-      : {
-          properties: [...setup.properties, property],
-          views: setup.views.map((each) =>
-            each.id === view?.id ? { ...each, shown: [...each.shown, property.id] } : each,
-          ),
-        },
-    rows,
-  }));
-  return property;
-}
+const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 
 /** Makes a row of this title, on top of the others. Null when that failed, which it says. */
 export async function makeRow(
@@ -269,18 +220,28 @@ async function takeBackMaking(
   pageId: string,
   changes: number[],
 ): Promise<void> {
+  const back = await takeBack(queryClient, changes);
+  if (back === null) return;
+  if (back) showAs(queryClient, pageId, false);
+  else toast("It stays a Database", { description: "It has Properties by now." });
+}
+
+/**
+ * Takes back what an act changed, for the "Undo" of its line. False when some of it
+ * was changed again since and stays; null when it failed, which it says.
+ */
+export async function takeBack(
+  queryClient: QueryClient,
+  changes: number[],
+): Promise<boolean | null> {
   const taking = new MutationObserver(queryClient, orpc.database.takeBack.mutationOptions(atOnce));
   try {
     const { left } = await taking.mutate({ changes });
-    if (left.length > 0) {
-      toast("It stays a Database", { description: "It has Properties by now." });
-      return;
-    }
+    return left.length === 0;
   } catch (error) {
     toast.error("Couldn't undo it", { description: whyFailed(error) });
-    return;
+    return null;
   }
-  showAs(queryClient, pageId, false);
 }
 
 const showAs = (queryClient: QueryClient, pageId: string, database: boolean) =>

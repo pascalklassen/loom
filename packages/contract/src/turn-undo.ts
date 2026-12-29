@@ -19,6 +19,10 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("name"), property: z.string() }),
   /** A Property, which would have gone: someone filled it in, or renamed it. */
   z.object({ what: z.literal("property"), property: z.string() }),
+  /** What a Pages Property may link to, by the Property's name. */
+  z.object({ what: z.literal("limit"), property: z.string() }),
+  /** One of the values a Property can have, by its name and the Property's: it is used, or was changed. */
+  z.object({ what: z.literal("option"), property: z.string(), option: z.string() }),
   /** That the Page is a Database: it has Properties by now. */
   z.object({ what: z.literal("database") }),
   /** The Page itself, which would have gone into the Trash: someone wrote in it. */

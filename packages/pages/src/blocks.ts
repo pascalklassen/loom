@@ -5,6 +5,7 @@
 // One that changes what documents already kept look like also needs a migration
 // (format.ts).
 
+import { webAddress } from "@loom/contract";
 import { Mark, mergeAttributes, Node, textblockTypeInputRule, type Extensions } from "@tiptap/core";
 import { Blockquote } from "@tiptap/extension-blockquote";
 import { Bold } from "@tiptap/extension-bold";
@@ -20,7 +21,6 @@ import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
 import { PageLink } from "./page-link.ts";
 import { tableBlocks } from "./table-blocks.ts";
-import { webAddress } from "./web-address.ts";
 
 /** Three sizes. The Page's title is the one heading of the first level, so these start under it. */
 const PageHeading = Heading.extend({

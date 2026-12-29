@@ -79,6 +79,7 @@ export * from "./theme.ts";
 export * from "./title.ts";
 export * from "./trash.ts";
 export * from "./turn-undo.ts";
+export * from "./web-address.ts";
 export * from "./workspace.ts";
 export * from "./workspace-lifecycle.ts";
 export * from "./host.ts";

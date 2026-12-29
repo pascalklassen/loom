@@ -63,6 +63,11 @@ export function ViewTable({
     row: rows[0]?.id,
   });
   const broken = useBroken(databaseId, database);
+  /** One that is broken says why as its sign does. */
+  const failureOf = (rowId: string, propertyId: string) => {
+    const failure = database.failureOf(rowId, propertyId);
+    return failure && { ...failure, why: broken.get(propertyId)?.why ?? failure.why };
+  };
   const ids = properties.map(({ id }) => id);
   useSameWidths(table, names, ids.join(" "));
   const focusAfter = useFocusAfter(ids);
@@ -238,7 +243,7 @@ export function ViewTable({
                         row={row}
                         property={property}
                         value={values[property.id]}
-                        failure={database.failureOf(row.id, property.id)}
+                        failure={failureOf(row.id, property.id)}
                         today={today}
                         setUp={(at) => panels.open(property, at, { row: row.id })}
                       />

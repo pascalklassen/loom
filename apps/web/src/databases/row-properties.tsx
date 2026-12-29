@@ -7,7 +7,7 @@ import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { usePages } from "../pages/pages-query.ts";
-import { BrokenSign, useBroken } from "./broken-formula.tsx";
+import { BrokenSign, useBroken, withWhy } from "./broken-formula.tsx";
 import {
   databaseQuery,
   databasesQuery,
@@ -85,6 +85,7 @@ function Properties({
               <button
                 type="button"
                 {...nameOf(property.id)}
+                {...withWhy(property, broken.get(property.id))}
                 aria-expanded={panels.isOpen(property)}
                 onClick={(event) => panels.open(property, event.currentTarget)}
                 className="-ml-2 flex min-h-7.5 max-w-full items-center gap-1.5 rounded-md px-2 text-left text-row text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent touch:min-h-11"

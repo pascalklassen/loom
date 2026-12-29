@@ -206,7 +206,10 @@ export function FormulaField({
           className="min-w-40 flex-1 px-1 wrap-anywhere text-muted-foreground"
         >
           {wrong ? (
-            <span className="text-destructive">{wrong.message}</span>
+            <span className="text-destructive">
+              {/* What is kept says the same as its sign does. */}
+              {(typed === null && broken?.why) || wrong.message}
+            </span>
           ) : formula && !unfinished ? (
             <Tried databaseId={databaseId} rowId={rowId} formula={formula} property={property} />
           ) : call ? (
@@ -353,16 +356,16 @@ function Tried({
     type: "formula",
     gives: typeGiven(formula),
   };
-  const words =
-    !given || ("waits" in given && given.waits)
-      ? "…"
-      : "error" in given
-        ? given.error
-        : valueInWords(shownAs, given.value, { today, titleOf, whole: true });
+  if (given && "waits" in given && given.waits) return given.why;
+  const words = !given
+    ? "…"
+    : "error" in given
+      ? given.error
+      : valueInWords(shownAs, given.value, { today, titleOf, whole: true });
   return (
     <>
       “{pageTitle(row)}” gives <span className="font-medium text-strong">{words || "nothing"}</span>
-      {given && "error" in given && !given.waits && `. ${given.why}`}
+      {given && "error" in given && `. ${given.why}`}
     </>
   );
 }

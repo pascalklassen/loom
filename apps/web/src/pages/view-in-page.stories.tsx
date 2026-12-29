@@ -913,7 +913,7 @@ export const AFormulaBrokenElsewhere = meta.story({
   }),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const name = "Hours Hours of Tasks was deleted.";
+    const name = "Hours: Hours of Tasks was deleted.";
     await userEvent.click(await canvas.findByRole("button", { name }));
     await expect(await item("Restore Hours of Tasks")).toBeVisible();
   },

@@ -2,7 +2,7 @@
 // why, and the way back. What it reads comes out of the Trash, or gets the type again
 // that the line worked with, which the server knows for as long as single changes are kept.
 
-import type { PropertyFit, PropertyType, TypeBefore } from "@loom/contract";
+import type { Property, PropertyFit, PropertyType, TypeBefore } from "@loom/contract";
 import { typeNames } from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -131,6 +131,10 @@ const giveBack = (
   { emptying, at }: { emptying: number; at: string | undefined },
 ) => changeType(queryClient, databaseId, property, { type: was, emptying, again: true, at });
 
+/** What a button with a Property's name is called while that is a broken Formula: "Total: Price was deleted." */
+export const withWhy = ({ name }: Pick<Property, "name">, broken: Broken | undefined) =>
+  broken ? { "aria-label": `${name}: ${broken.why}` } : {};
+
 /** Beside a Formula's name: it doesn't work, and why. */
 export function BrokenSign({ broken }: { broken: Broken | undefined }) {
   return (
@@ -165,7 +169,7 @@ export function BrokenLines({
     <>
       <TriangleAlert aria-hidden className="mt-0.75 size-3.5 shrink-0 text-needs-you-foreground" />
       <span className="min-w-0 wrap-anywhere text-muted-foreground">
-        <span className="font-medium text-strong">{name}</span> {broken.get(id)!.why}
+        <span className="font-medium text-strong">{name}:</span> {broken.get(id)!.why}
       </span>
     </>
   );

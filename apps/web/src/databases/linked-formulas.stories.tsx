@@ -1,4 +1,4 @@
-import type { Property, TypeBefore } from "@loom/contract";
+import type { Property } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt } from "../../.storybook/app-at.ts";
@@ -18,7 +18,7 @@ import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { databaseQuery } from "./database-query.ts";
-import type { SampleRow, SampleView } from "./database-samples.ts";
+import { options, property, type SampleRow, type SampleView } from "./database-samples.ts";
 import {
   fourSpecs,
   linkedPages,
@@ -189,7 +189,17 @@ export const WhileTheTasksComeIn = meta.story({
     await expect(waiting).toHaveTextContent("…");
     await expect(waiting).toHaveAttribute("title", "The Pages it reads are still on their way.");
     await userEvent.click(waiting);
-    await says("“Dark reading” gives …");
+    await says("The Pages it reads are still on their way.");
+  },
+});
+
+/** A list says it beside each title, as nothing there may be taken for an empty value. */
+export const WhileTheTasksComeInOnAPhone = meta.story({
+  ...specs({ known: false }),
+  globals: phone,
+  play: async ({ canvas, loaded }) => {
+    await expect(await canvas.findAllByText("Finished …, Hours …")).toHaveLength(4);
+    await expect(isFollowed(loaded, tasksPage.id)).toBe(true);
   },
 });
 
@@ -223,6 +233,49 @@ export const AFilterThatWaits = meta.story({
   },
 });
 
+const stage = property(44, "Stage", "choice", options(44, ["Drawn", "Built"]));
+/** Nor does a board count what it doesn't know. */
+export const ABoardThatWaits = meta.story({
+  ...specs({
+    known: false,
+    properties: [stage, hours],
+    views: [
+      {
+        name: "Board",
+        layout: "board",
+        by: stage.id,
+        filters: [{ property: hours.id, test: "filled" }],
+      },
+    ],
+  }),
+  play: async ({ canvas }) => {
+    const drawn = await canvas.findByRole("region", { name: "Drawn" });
+    await canvas.findByText("Working out which rows fit this filter…");
+    await expect(drawn).not.toHaveTextContent("0");
+  },
+});
+
+export const ABoardThatWaitsOnAPhone = ABoardThatWaits.extend({
+  globals: phone,
+  play: async ({ canvas }) => {
+    const pills = within(await canvas.findByRole("group", { name: "Stage" }));
+    await expect(pills.getByRole("button", { name: "Drawn" })).toBeVisible();
+  },
+});
+
+/** Once it is known, the first column with cards shows. */
+export const ABoardOnceTheyAreThere = ABoardThatWaitsOnAPhone.extend({
+  play: async ({ canvas, loaded }) => {
+    const pills = within(await canvas.findByRole("group", { name: "Stage" }));
+    await expect(pills.getByRole("button", { name: "Drawn" })).toBeVisible();
+    seedTasks(loaded.queryClient as QueryClient, sevenTasks);
+    await expect(await pills.findByRole("button", { name: "No Stage 4" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+});
+
 /** Only a Database that a Formula reads is followed. */
 export const NothingToFollow = meta.story({
   ...specs({ known: false, properties: [notes] }),
@@ -234,7 +287,7 @@ export const NothingToFollow = meta.story({
     await userEvent.type(body().getByRole("textbox", { name: "Name" }), "How many");
     await userEvent.click(body().getByRole("button", { name: "Formula" }));
     await userEvent.type(field(), "SUM([[Tasks].[[Hours])");
-    await says("“Search in every Page” gives …");
+    await says("The Pages it reads are still on their way.");
     await expect(isFollowed(loaded, tasksPage.id)).toBe(true);
     seedTasks(loaded.queryClient as QueryClient, sevenTasks);
     await says("“Search in every Page” gives 15");
@@ -275,9 +328,7 @@ function withHours(now: Partial<Property>) {
         { id: specsPage.id, name: "Specs", properties: [hours] },
         { id: tasksPage.id, name: "Tasks", properties },
       ];
-      const { id, name, type } = other;
-      const before = { databaseId: tasksPage.id, property: { id, name, type }, was: "number" };
-      seedTypeBefore(queryClient, specsPage.id, all, isText ? (before as TypeBefore) : null);
+      seedTypeBefore(queryClient, specsPage.id, all, isText ? ofTasks.hours : null);
       return undo;
     },
   };
@@ -296,7 +347,7 @@ export const AnotherTypeElsewhere = meta.story({
   ...withHours({ type: "text" }),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const menu = await openMenu(canvas, userEvent, "Hours Hours of Tasks is a Text now.");
+    const menu = await openMenu(canvas, userEvent, "Hours: Hours of Tasks is a Text now.");
     await expect(menu.getAllByRole("menuitem")[0]).toHaveTextContent(
       "Make Hours of Tasks a Number again",
     );
@@ -345,9 +396,9 @@ export const AnotherTypeElsewhereOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     const lines = within(await canvas.findByRole("list", { name: "Formulas that don't work" }));
     await userEvent.click(
-      lines.getByRole("button", { name: "Hours Hours of Tasks is a Text now." }),
+      lines.getByRole("button", { name: "Hours: Hours of Tasks is a Text now." }),
     );
-    await says(/./);
+    await says("Hours of Tasks is a Text now.");
     await expect(
       body().getByRole("button", { name: "Make Hours of Tasks a Number again" }),
     ).toBeEnabled();

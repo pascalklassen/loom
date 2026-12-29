@@ -687,14 +687,16 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   says why on top, "Price was deleted." or "Price is a Text now.", and starts with the way
   back: "Restore Price", "Make Price a Number again". One of another Database is named with
   it, "Hours of Tasks was deleted.", as each can have its Hours. Its `Panel` has the same
-  button. One that reads it has a sign too and names the one at fault. What was deleted
-  for good says so and offers nothing. On a row's page the reason stands in the value's place; over a
-  list and a board, which have no names, a line for each says it (`BrokenLines`). An old
+  button, and the same reason under the line until that is changed. One that reads it has a
+  sign too and names the one at fault. What was deleted for good says so and offers
+  nothing. On a row's page the reason stands in the value's place; over a
+  list and a board, which have no names, a line for each says it, "Total: Price was deleted." (`BrokenLines`). An old
   Version says all of this too, with nothing to press.
 - A Formula that reads another Database shows "…" in secondary text until that has
   come, and never a number that would be wrong. The rows are there meanwhile, and are
   sorted by it once it is; a filter that asks for it says "Working out which rows fit
-  this filter…".
+  this filter…", and a board's columns have no count until then. A list and a card say
+  "Hours …", as there nothing would mean an empty value.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

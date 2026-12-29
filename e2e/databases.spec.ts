@@ -559,14 +559,14 @@ test("a Formula is worked out for each row, and kept once it works", async ({ wi
   };
   await inMenuOf("Price", "Delete");
   await expect(each("Gravel")).toHaveText("#REF!");
-  await inMenuOf("Each Price was deleted.", "Restore Price");
+  await inMenuOf("Each: Price was deleted.", "Restore Price");
   await expect(each("Gravel")).toHaveText("10.5");
   await inMenuOf("Price", "Edit");
   await window.getByRole("button", { name: "Type: Number" }).click();
   await window.getByRole("menuitem", { name: "Text" }).click();
   await window.keyboard.press("Escape");
   await expect(each("Gravel")).toHaveText("#VALUE!");
-  await inMenuOf("Each Price is a Text now.", "Make Price a Number again");
+  await inMenuOf("Each: Price is a Text now.", "Make Price a Number again");
   await expect(window.getByText("Changed Price to Number.")).toBeVisible();
   await expect(each("Gravel")).toHaveText("10.5");
 });

@@ -37,7 +37,7 @@ import {
   type TreeMenuItem,
 } from "../shell/tree-menu.tsx";
 import { inView } from "./at-view.ts";
-import { BrokenSign, useWayBack, type Broken } from "./broken-formula.tsx";
+import { BrokenSign, useWayBack, withWhy, type Broken } from "./broken-formula.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { removeProperty } from "./property-changes.ts";
 import { nameOf } from "./property-panel.tsx";
@@ -234,6 +234,7 @@ export function ColumnName({
       <DropLine across edge={order.lineAt(id)} />
       <MenuName
         {...nameOf(id)}
+        {...withWhy(property, broken)}
         {...order.source(id)}
         {...(isEdited ? { "aria-expanded": true } : {})}
         onKeyDown={(event) => {

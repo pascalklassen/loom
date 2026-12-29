@@ -41,6 +41,8 @@ export function ViewBoard({
   moves,
   properties,
   valuesOf,
+  waits,
+  unsure,
   today,
   naming,
   view,
@@ -50,7 +52,7 @@ export function ViewBoard({
   /** Starts a new card in this column; null where the Database takes no rows. */
   startIn: ((column: string, from: HTMLElement) => void) | null;
 }) {
-  const factsOf = useRowFacts(properties, valuesOf, today);
+  const factsOf = useRowFacts({ properties, valuesOf, waits, today });
   const board = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter(view.folded);
   const fold = (id: string, isFolded: boolean) => {
@@ -98,7 +100,7 @@ export function ViewBoard({
                 )}
               >
                 <span className="max-h-64 truncate">{name}</span>
-                <Count of={rows} />
+                {!unsure && <Count of={rows} />}
               </button>
             </div>
           );
@@ -118,7 +120,7 @@ export function ViewBoard({
                 ) : (
                   <span className="truncate px-1 text-xs font-medium">{name}</span>
                 )}
-                <Count of={rows} />
+                {!unsure && <Count of={rows} />}
                 <span className="ml-auto flex opacity-0 group-focus-within/column:opacity-100 group-hover/column:opacity-100 touch:opacity-100">
                   <Button
                     variant="ghost"

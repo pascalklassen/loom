@@ -15,6 +15,8 @@ import {
   converted,
   fitOf,
   formulasAmong,
+  kindAgain,
+  kindOf,
   settled,
   typeNames,
   type NamedDatabase,
@@ -44,13 +46,26 @@ const setIn = (
   );
 };
 
-/** What the server knows of why the Formulas of a Database stopped working, among all there are. */
+/** What a Property was before it got another type, which the server has from its changes. */
+const kindsBefore = new WeakMap<QueryClient, Property>();
+
+/**
+ * What the server knows of why the Formulas of a Database stopped working, among all there
+ * are: that `then` has another type now.
+ */
 export function seedTypeBefore(
   client: QueryClient,
   databaseId: string,
   all: readonly NamedDatabase[],
-  before: TypeBefore | null,
+  then: Property | null,
 ) {
+  let before: TypeBefore | null = null;
+  if (then) {
+    const home = all.find(({ properties }) => properties.some(({ id }) => id === then.id))!;
+    const { id, name, type } = home.properties.find((each) => each.id === then.id)!;
+    before = { databaseId: home.id, property: { id, name, type }, was: then.type };
+    kindsBefore.set(client, then);
+  }
   const formulas = formulasAmong(all);
   const { properties } = all.find(({ id }) => id === databaseId)!;
   for (const { id, type } of properties) {
@@ -136,6 +151,24 @@ export function changeType(client: QueryClient, input: unknown) {
   }));
   if (misfits > 0) intoTheTrash(client, databaseId, old);
   return { changes: [20], asks: null, kept: misfits > 0 ? old.id : null };
+}
+
+/** The type it had, set up as it was then. */
+export function giveTypeBack(client: QueryClient, input: unknown) {
+  const { databaseId, propertyId } = input as { databaseId: string; propertyId: string };
+  const given = changeType(client, input);
+  const then = kindsBefore.get(client);
+  if (given.asks || then?.id !== propertyId) return given;
+  setIn(client, databaseId, (known) => ({
+    ...known,
+    setup: {
+      ...known.setup,
+      properties: known.setup.properties.map((each) =>
+        each.id === propertyId ? { ...each, ...kindAgain(kindOf(then), kindOf(each)) } : each,
+      ),
+    },
+  }));
+  return given;
 }
 
 /** Which one is gone shows before it is answered. */

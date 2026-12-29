@@ -123,7 +123,8 @@ export const setupOf = (
 ): DatabaseSetup => ({
   properties: [...properties],
   views: views.map((asked, position) => {
-    const shown = properties.flatMap(({ id, deleted }) => (deleted ? [] : [id]));
+    // One in the Trash keeps its place, as on the server.
+    const shown = properties.map(({ id }) => id);
     return newView({ shown, ...asked }, position, idOf("1e", position + 1));
   }),
 });

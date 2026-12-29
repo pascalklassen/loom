@@ -1,4 +1,4 @@
-import type { Property, TypeBefore } from "@loom/contract";
+import type { Property } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within, type UserEventObject } from "storybook/test";
 import { intoTheTrash, seedTypeBefore } from "../../.storybook/database-answers.ts";
@@ -58,7 +58,7 @@ const withoutSign = async (canvas: Canvas, name: string) =>
 const seedBefore = (
   { queryClient }: Loaded,
   properties: readonly Property[],
-  before: TypeBefore | null,
+  before: Property | null,
 ) => {
   const all = [{ id: databasePage.id, name: "", properties: [...properties] }];
   seedTypeBefore(queryClient as QueryClient, databasePage.id, all, before);
@@ -99,11 +99,7 @@ function withPriceAsText({
     ...story,
     beforeEach: (context: { loaded: Loaded }) => {
       const undo = story.beforeEach(context);
-      seedBefore(context.loaded, properties, {
-        databaseId: databasePage.id,
-        property: { id: price.id, name: price.name, type: "text" },
-        was: "number",
-      });
+      seedBefore(context.loaded, properties, price);
       return undo;
     },
   };
@@ -114,7 +110,7 @@ export const InATable = meta.story({
   ...withoutPrice({ properties: [{ ...price, deleted: true }, amount, total] }),
   play: async ({ canvas, userEvent }) => {
     await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("#REF!");
-    await pressName(canvas, userEvent, "Total Price was deleted.");
+    await pressName(canvas, userEvent, "Total: Price was deleted.");
     const open = await menu();
     await expect(open.getByText("Price was deleted.")).toBeVisible();
     await expect(open.getAllByRole("menuitem")[0]).toHaveTextContent("Restore Price");
@@ -125,11 +121,18 @@ export const InATable = meta.story({
 export const Restored = InATable.extend({
   play: async (context) => {
     await InATable.input.play!(context as never);
-    const { canvas, userEvent, loaded } = context;
+    const { canvas, userEvent } = context;
     await userEvent.click((await menu()).getByRole("menuitem", { name: "Restore Price" }));
     await withoutSign(canvas, "Total");
     await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("€168.00");
-    await expect(known(loaded).setup.properties[0]!.deleted).toBe(false);
+    // It stands where it stood.
+    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("€42.00");
+    const columns = within(await names(canvas)).getAllByRole("button");
+    await expect(columns.slice(0, 3).map((each) => each.textContent)).toEqual([
+      "Title",
+      "Price",
+      "Amount",
+    ]);
   },
 });
 
@@ -138,7 +141,15 @@ export const OneThatReadsIt = meta.story({
   ...withoutPrice(),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    await pressName(canvas, userEvent, "Dear Total doesn't work: Price was deleted.");
+    await pressName(canvas, userEvent, "Dear: Total doesn't work: Price was deleted.");
+    await expect((await menu()).getByRole("menuitem", { name: "Restore Price" })).toBeVisible();
+  },
+});
+
+export const OneThatReadsItRestored = OneThatReadsIt.extend({
+  play: async (context) => {
+    await OneThatReadsIt.input.play!(context as never);
+    const { canvas, userEvent } = context;
     await userEvent.click((await menu()).getByRole("menuitem", { name: "Restore Price" }));
     await withoutSign(canvas, "Dear");
     await withoutSign(canvas, "Total");
@@ -156,7 +167,8 @@ export const GoneForGood = meta.story({
   },
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    await pressName(canvas, userEvent, "Total A Property it reads was deleted for good.");
+    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("#REF!");
+    await pressName(canvas, userEvent, "Total: A Property it reads was deleted for good.");
     const items = (await menu()).getAllByRole("menuitem");
     await expect(items[0]).toHaveTextContent("Edit");
     await userEvent.click(items[0]!);
@@ -170,7 +182,7 @@ export const AnotherType = meta.story({
   ...withPriceAsText(),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    await pressName(canvas, userEvent, "Total Price is a Text now.");
+    await pressName(canvas, userEvent, "Total: Price is a Text now.");
     await expect(
       (await menu()).getByRole("menuitem", { name: "Make Price a Number again" }),
     ).toBeVisible();
@@ -180,14 +192,14 @@ export const AnotherType = meta.story({
 export const AnotherTypeTakenBack = AnotherType.extend({
   play: async (context) => {
     await AnotherType.input.play!(context as never);
-    const { canvas, userEvent, loaded } = context;
+    const { canvas, userEvent } = context;
     await userEvent.click(
       (await menu()).getByRole("menuitem", { name: "Make Price a Number again" }),
     );
     await body().findByText("Changed Price to Number.");
     await withoutSign(canvas, "Total");
     await withoutSign(canvas, "Dear");
-    await expect(known(loaded).setup.properties[0]!.type).toBe("number");
+    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("€42.00");
     await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("€168.00");
   },
 });
@@ -197,12 +209,13 @@ export const AnotherTypeThatAsks = meta.story({
   ...withPriceAsText({ said: "about 5" }),
   play: async ({ canvas, userEvent, loaded }) => {
     await table(canvas);
-    await pressName(canvas, userEvent, "Total Price is a Text now.");
+    await pressName(canvas, userEvent, "Total: Price is a Text now.");
     await userEvent.click(
       (await menu()).getByRole("menuitem", { name: "Make Price a Number again" }),
     );
     const question = await body().findByRole("group", { name: "Make Price a Number again?" });
     await waitFor(() => expect(question).toHaveFocus());
+    await says("Price is a Text now.");
     await expect(question).toHaveTextContent("1 of 5 values of Price doesn't fit: “about 5”.");
     await expect(known(loaded).setup.properties[0]!.type).toBe("text");
   },
@@ -218,6 +231,7 @@ export const AnotherTypeAnyway = AnotherTypeThatAsks.extend({
     await userEvent.click(button("Close Formula"));
     await withoutSign(canvas, "Total");
     await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("€168.00");
+    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("€42.00");
   },
 });
 
@@ -226,7 +240,7 @@ export const OnARow = meta.story({
   ...withoutPrice({ at: fiveToBuy[4]!.page }),
   play: async ({ canvas, userEvent }) => {
     await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("Price was deleted.");
-    await userEvent.click(button("Total Price was deleted."));
+    await userEvent.click(button("Total: Price was deleted."));
     await says("Price was deleted.");
     await expect(button("Restore Price")).toBeEnabled();
   },
@@ -263,7 +277,7 @@ export const InAList = meta.story({
   play: async ({ canvas, userEvent }) => {
     const lines = within(await canvas.findByRole("list", { name: "Formulas that don't work" }));
     await expect(lines.getAllByRole("button")).toHaveLength(2);
-    await userEvent.click(lines.getByRole("button", { name: "Total Price was deleted." }));
+    await userEvent.click(lines.getByRole("button", { name: "Total: Price was deleted." }));
     await says("Price was deleted.");
     await expect(button("Restore Price")).toBeEnabled();
   },
@@ -282,7 +296,7 @@ export const OnABoard = meta.story({
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole("region", { name: "Not started" });
     const lines = within(canvas.getByRole("list", { name: "Formulas that don't work" }));
-    await userEvent.click(lines.getByRole("button", { name: "Total Price was deleted." }));
+    await userEvent.click(lines.getByRole("button", { name: "Total: Price was deleted." }));
     await says("Price was deleted.");
     await expect(button("Restore Price")).toBeEnabled();
   },
@@ -296,7 +310,14 @@ export const AmongTheProperties = meta.story({
     await userEvent.click(button("More for the View Table"));
     await userEvent.click(await body().findByRole("menuitem", { name: "Properties" }));
     const panel = within(await body().findByRole("dialog", { name: "Properties" }));
-    await userEvent.click(panel.getByRole("button", { name: "Total Price was deleted." }));
+    await expect(panel.getByRole("button", { name: "Total: Price was deleted." })).toBeVisible();
+  },
+});
+
+export const AmongThePropertiesOpened = AmongTheProperties.extend({
+  play: async (context) => {
+    await AmongTheProperties.input.play!(context as never);
+    await context.userEvent.click(button("Total: Price was deleted."));
     await says("Price was deleted.");
   },
 });

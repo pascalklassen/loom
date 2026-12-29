@@ -90,6 +90,10 @@ export interface ShownRows {
   /** The Properties the View shows, in its order. */
   properties: readonly Property[];
   valuesOf: (rowId: string) => RowValues;
+  /** Whether a Formula has no value yet, for any row. */
+  waits: (propertyId: string) => boolean;
+  /** Which rows fit isn't known yet, so none show and none are counted. */
+  unsure: boolean;
   today: Day;
   /** The new row on top, while it gets its title. */
   naming: Naming | null;
@@ -204,7 +208,17 @@ export function ViewFrame({
   const working = slow && "Working out which rows fit this filter…";
   const noRows = unsure ? working : filtered ? "No row fits this filter." : "No rows yet.";
 
-  const shown: ShownRows = { label: view.name, rows, properties, valuesOf, today, naming, order };
+  const shown: ShownRows = {
+    label: view.name,
+    rows,
+    properties,
+    valuesOf,
+    waits,
+    unsure,
+    today,
+    naming,
+    order,
+  };
   const layouts: MenuOfChoices = {
     label: "Layout",
     choices: viewLayouts.map((layout) => ({

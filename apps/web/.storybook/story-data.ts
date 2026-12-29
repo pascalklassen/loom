@@ -66,6 +66,7 @@ import { trashQuery } from "../src/trash/trash-query.ts";
 import {
   answered,
   changeType,
+  giveTypeBack,
   removeProperty,
   restoreProperty,
   takeBack,
@@ -222,7 +223,7 @@ const answers = new Map<string, Answer>(
       ],
       [orpc.database.takeBack.mutationKey(), takeBack],
       [orpc.database.changeType.mutationKey(), changeType],
-      [orpc.database.giveTypeBack.mutationKey(), changeType],
+      [orpc.database.giveTypeBack.mutationKey(), giveTypeBack],
       [orpc.database.removeProperty.mutationKey(), removeProperty],
       [
         orpc.database.addProperty.mutationKey(),

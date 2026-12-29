@@ -27,7 +27,7 @@ export {
   type BoardColumn,
 } from "./boards.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
-export { sameName } from "./names.ts";
+export { oneCalled, sameName } from "@loom/formula";
 export { addDays, dayInWords, longDay, readDay } from "./days.ts";
 export {
   databasesRead,
@@ -131,6 +131,7 @@ export {
   testWords,
   valuesOfNew,
   valuesOverTemplate,
+  viewFault,
   viewNamed,
   viewNameTrouble,
   viewPlaced,
@@ -142,4 +143,5 @@ export {
   type Staying,
   type GivenValues,
   type ThisPage,
+  type ViewFault,
 } from "./views.ts";

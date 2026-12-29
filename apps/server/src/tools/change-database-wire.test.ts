@@ -2,6 +2,8 @@
 // addresses, over the wire: it sets them up with Create and Change a Database, fills
 // them in, is told which values there are, and all of a turn is undone.
 
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
   rowsIn,
   type LoomToolInput,
@@ -1009,4 +1011,98 @@ test("Claude is told which values a row leaves behind where it moves", async () 
   expect(said.text).toMatch(/there is no place for these values.*Skiff\S*: Wood, State/s);
   const beside = await did(chat, "move", { moves: [{ page: punt.id, in: skiff.id }] });
   expect(beside.pages![0]!.change).toMatchObject({ left: ["State"] });
+});
+
+test("names a Database had before they counted as the same go on working, each by its own", async () => {
+  const { chat, database, person, call } = await yard("Strand", [{ title: "Skiff" }]);
+  await did(
+    chat,
+    ...call({
+      add: [
+        { name: "Straße", type: "text" },
+        { name: "Road", type: "text" },
+        { name: "Day", type: "text" },
+        { name: "Due date", type: "text" },
+        { name: "Maß", type: "text" },
+        { name: "Both", type: "formula", formula: '[Straße]&"/"&[Road]&"/"&[Due date]' },
+      ],
+      change: [
+        { property: "Wood", choices: [{ name: "Groß" }, { name: "Large" }, { name: "Weiß" }] },
+      ],
+      views: [{ name: "Süß" }, { name: "Sweet" }, { name: "Naß" }],
+    }),
+  );
+  // An older Loom took both.
+  const db = new DatabaseSync(join(server.dataDir, "loom.db"));
+  for (const change of [
+    "properties SET name = 'STRASSE' WHERE name = 'Road'",
+    "properties SET name = 'Due  date' WHERE name = 'Day'",
+    `properties SET setup = replace(setup, '"Large"', '"GROSS"') WHERE name = 'Wood'`,
+    "views SET name = 'SÜSS' WHERE name = 'Sweet'",
+  ]) {
+    db.prepare(`UPDATE ${change} AND database_id = ?`).run(database.id);
+  }
+  db.close();
+
+  const window = await DatabaseWindow.open(loom, database.id);
+  expect(window.names.slice(5)).toEqual([
+    "Straße",
+    "STRASSE",
+    "Due  date",
+    "Due date",
+    "Maß",
+    "Both",
+  ]);
+  const { text } = await did(chat, "read", { page: database.id });
+  expect(text).toContain('Both (Formula: [Straße]&"/"&[STRASSE]&"/"&[Due date]; gives a Text)');
+  const [row] = rowsIn(await pages(), database);
+  await did(chat, "read", { page: row!.id });
+  await did(chat, "edit", {
+    edits: [
+      {
+        page: row!.id,
+        values: { STRASSE: "two", Straße: "one", "Due date": "three", Wood: "GROSS" },
+      },
+    ],
+  });
+  const read = await did(chat, "read", { page: row!.id });
+  expect(read.text).toContain("- Straße (Text): one\n- STRASSE (Text): two\n");
+  expect(read.text).toContain("- Due  date (Text): (empty)\n- Due date (Text): three\n");
+  expect(read.text).toContain("- Both (Formula): one/two/three");
+  expect(read.text).toContain("- Wood (Choice): GROSS");
+  const wood = window.setup!.properties.find(({ name }) => name === "Wood")!;
+  const gross = optionsOf(wood).find(({ name }) => name === "GROSS")!;
+  await vi.waitFor(() => expect(window.holds(row!)["Wood"]).toBe(gross.id));
+
+  // What is set up otherwise with its own name is no new name.
+  await did(
+    chat,
+    ...call({
+      change: [
+        {
+          property: "STRASSE",
+          name: "STRASSE",
+          type: "choice",
+        },
+        { property: "Wood", choices: [{ choice: "GROSS", name: "GROSS", before: "Groß" }] },
+      ],
+      views: [{ view: "SÜSS", name: "SÜSS", filters: [{ property: "STRASSE", test: "filled" }] }],
+    }),
+  );
+  const street = window.setup!.properties.find(({ name }) => name === "Straße")!;
+  await person(row!, "Wood", null);
+  const rename = (name: string) =>
+    loom.client.database.changeProperty({ databaseId: database.id, propertyId: street.id, name });
+  await expect(rename("strasse")).rejects.toThrow("already a Property called “STRASSE”");
+  await rename("Straße");
+
+  // Nor does a new one come beside them, whoever asks.
+  const no = async (changes: Changes) => refused(chat, ...call(changes));
+  await did(chat, "read", { page: database.id });
+  expect(await no({ add: [{ name: "MASS", type: "text" }] })).toContain("No two share a name");
+  expect(await no({ change: [{ property: "Shop", name: "mass" }] })).toContain("already");
+  expect(await no({ change: [{ property: "Wood", choices: [{ name: "WEISS" }] }] })).toContain(
+    "a value of that name already",
+  );
+  expect(await no({ views: [{ name: "NASS" }] })).toContain("a View of that name already");
 });

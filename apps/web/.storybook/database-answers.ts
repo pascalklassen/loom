@@ -68,10 +68,11 @@ export function seedTypeBefore(
   }
   const formulas = formulasAmong(all);
   const { properties } = all.find(({ id }) => id === databaseId)!;
+  const everyOne = all.flatMap((each) => each.properties);
   for (const { id, type } of properties) {
     const { problem } = type === "formula" ? formulas.of(id) : {};
     if (!problem) continue;
-    const { queryKey } = typeBeforeQuery(databaseId, id, problem.message);
+    const { queryKey } = typeBeforeQuery(databaseId, id, problem, everyOne);
     client.setQueryDefaults(queryKey, { staleTime: Infinity });
     client.setQueryData(queryKey, before);
   }

@@ -551,6 +551,31 @@ test("a text that reads the same as a Date is that text again after an Undo", as
   expect(column("Due")).toEqual({ Ark: "2026-07-15", Bee: "15 Jul 2026" });
 });
 
+test("a row that came since another type keeps what it was given when that is taken back", async () => {
+  const { client } = loom;
+  const { of, ids, rows, now, column, database } = await databaseOf({ Length: "text" }, lengths);
+  const type = await client.database.changeType({ ...of("Length"), type: "number", emptying: 1 });
+  const values = { [ids.Length!]: 300 };
+  rows.Eel = await client.page.create({ ...place(database.id), title: "Eel", values });
+  await client.database.takeBack({ changes: type.changes });
+  await vi.waitFor(() => expect(now("Length").type).toBe("text"));
+  await vi.waitFor(() => expect(column("Length")).toMatchObject({ Ark: "12", Eel: "300" }));
+});
+
+test("a status that a row got by itself goes with the type it came with", async () => {
+  const { client } = loom;
+  const { of, rows, now, column, database } = await databaseOf(
+    { Stage: "text" },
+    { Ark: { Stage: "Built" } },
+  );
+  const type = await client.database.changeType({ ...of("Stage"), type: "status" });
+  rows.Bee = await client.page.create({ ...place(database.id), title: "Bee" });
+  await vi.waitFor(() => expect(column("Stage")).toEqual({ Ark: "Built", Bee: "Built" }));
+  await client.database.takeBack({ changes: type.changes });
+  await vi.waitFor(() => expect(now("Stage").type).toBe("text"));
+  await vi.waitFor(() => expect(column("Stage")).toEqual({ Ark: "Built", Bee: null }));
+});
+
 test.each(ways)(
   "another type, its Undo and that once more reach a row that is %s, and show nowhere else",
   async (_, awayFrom) => {

@@ -67,11 +67,11 @@ import {
   fittingValue,
   hasOptions,
   listIn,
+  oneCalled,
   optionNamed,
   optionOf,
   propertiesOf,
   refitted,
-  sameName,
   sameValue,
   settled,
   settledSince,
@@ -87,12 +87,14 @@ import {
 import type { Database, WriteTransaction } from "../db/database.ts";
 import {
   changeSetup,
+  everyDatabase,
   forgetProperty,
   linksWithin,
   linkTrouble,
   noSuchOption,
   noSuchProperty,
   pageIsDatabase,
+  pagesNaming,
   pagesWithValue,
   propertyOf,
   putSetup,
@@ -127,8 +129,10 @@ import {
   keyOf,
   leftOf,
   othersWrote,
-  pageTakenBack,
+  takenBackTogether,
   type AboutPage,
+  type Elsewhere,
+  type PageSince,
 } from "./page-undo.ts";
 import { keepHeld, saveSteps } from "./save-steps.ts";
 
@@ -295,6 +299,13 @@ export interface TogetherPages {
   setUp(databaseId: string, change: SetupChange): SetupEdit;
   /** How a Database is set up by now. */
   setup(databaseId: string): DatabaseSetup;
+  /** The rows that someone gave a value for a Property since its change `from`. */
+  givenSince(propertyId: string, from: number): ReadonlySet<string>;
+  /**
+   * Has every other row hold what it did before that change, wherever it is: for a Property
+   * that is again of the type it had then.
+   */
+  giveBackOfType(propertyId: string, from: number): void;
   /**
    * Takes back what these turns changed in each Page, or these single changes, and
    * nothing anyone else did: its text and all it has beside it. Whether the Page
@@ -308,8 +319,16 @@ export interface TogetherPages {
   rowsChanged(): number;
 }
 
-/** What is to be taken back: turns, by Page, or single changes. */
-type Ours = { turns: ReadonlyMap<string, ReadonlySet<string>> } | { changes: ReadonlySet<number> };
+/**
+ * What is to be taken back: turns, by Page, or single changes. `going` says which Pages go
+ * into the Trash right after, by how all that are there stand then.
+ */
+type Ours =
+  | {
+      turns: ReadonlyMap<string, ReadonlySet<string>>;
+      going: (there: readonly Page[]) => readonly string[];
+    }
+  | { changes: ReadonlySet<number> };
 
 /** One change that was made to a Page, and what the Page is after all of them. */
 export interface PageChanged {
@@ -616,6 +635,14 @@ export class Pages {
           if (!setup) throw new PageError("not-found", `There's no Database ${databaseId}`);
           return setup;
         },
+        givenSince: (propertyId, from) =>
+          new Set(
+            [...this.#history.heldBefore(propertyId, from)].flatMap(([row, held]) =>
+              held === null ? row : [],
+            ),
+          ),
+        giveBackOfType: (propertyId, from) =>
+          this.#giveBackOfType(propertyId, from, (pageId, edit) => void change(pageId, edit, by)),
         takeBack: (ours) =>
           this.#takeBack(
             ours,
@@ -786,10 +813,9 @@ export class Pages {
     passOver?: ReadonlySet<string>,
   ): void {
     const { property } = propertyOf(this.#db, propertyId)!;
-    for (const [page, changes] of this.#settledFrom(propertyId, from)) {
-      const since = changes.filter(({ id }) => id >= from);
-      if (passOver?.has(page) || since.some((each) => !each.settled)) continue;
-      const value = settledIn(fromRow(this.#row(page)), property, since[0]!.before);
+    for (const [page, held] of this.#history.heldBefore(propertyId, from)) {
+      if (held === null || passOver?.has(page)) continue;
+      const value = settledIn(fromRow(this.#row(page)), property, held.value);
       if (!sameValue(valueOf(this.#db, page, propertyId), value)) {
         change(page, settling(property, value));
       }
@@ -819,8 +845,9 @@ export class Pages {
       for (const property of propertiesOf(setup)) {
         const same =
           there &&
-          propertiesOf(there).find(
-            ({ name, type }) => type === property.type && sameName(name, property.name),
+          oneCalled(
+            propertiesOf(there).filter(({ type }) => type === property.type),
+            property.name,
           );
         const held = kept.get(property.id) ?? null;
         const along = same ? this.#along(property, same, held) : null;
@@ -899,6 +926,7 @@ export class Pages {
     const pages = [...this.#oursByPage(ours)];
     const there = pages.filter(([pageId]) => !this.#isInTrash(pageId));
     if (there.length === 0) for (const [pageId] of pages) this.#refuseInTrash(this.#row(pageId));
+    const toTakeBack = new Map<string, { since: PageSince; about: AboutPage }>();
     for (const [pageId, { from: first, isOurs }] of pages) {
       if (this.#isInTrash(pageId)) {
         left.set(pageId, [{ what: "trash" }]);
@@ -914,7 +942,10 @@ export class Pages {
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, first, ours, optionId),
       } satisfies AboutPage;
       const since = this.#history.since(this.#readableRow(pageId), first, isOurs);
-      const back = pageTakenBack(since, about);
+      toTakeBack.set(pageId, { since, about });
+    }
+    for (const [pageId, back] of takenBackTogether(toTakeBack, this.#elsewhere(ours))) {
+      const { about } = toTakeBack.get(pageId)!;
       for (const edit of back.edits) edits.push([pageId, edit, about]);
       if (back.move) moves.push([pageId, back.move, about]);
       left.set(pageId, back.left);
@@ -969,6 +1000,23 @@ export class Pages {
     const setups = new Map<string, DatabaseSetup | null>();
     for (const pageId of left.keys()) this.#settle(pageId, change, setups);
     return new Map([...left].map(([pageId, each]) => [pageId, eachOnce(each)]));
+  }
+
+  /** What can need a Property or a value that an Undo would take away. */
+  #elsewhere(ours: Ours): Elsewhere {
+    return {
+      databases: () => everyDatabase(this.#db).filter(({ deleted }) => !deleted),
+      textsNaming: (ids) =>
+        pagesNaming(this.#db, ids).map((id) => ({ id, text: this.#docOf(this.#row(id)) })),
+      going: (moves) => {
+        if ("changes" in ours) return new Set();
+        const there = this.list().map((page) => {
+          const to = moves.get(page.id);
+          return to && "at" in to ? { ...page, ...to.at } : page;
+        });
+        return new Set(ours.going(there));
+      },
+    };
   }
 
   /**

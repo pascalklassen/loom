@@ -5,7 +5,7 @@
 
 import type { DatabaseSetup, LoomTemplate, Option, Property } from "@loom/contract";
 import { asLine } from "./conditions.ts";
-import { sameName } from "./names.ts";
+import { sameName } from "@loom/formula";
 import { newSetup, type NewProperty } from "./properties.ts";
 import { newView } from "./views.ts";
 

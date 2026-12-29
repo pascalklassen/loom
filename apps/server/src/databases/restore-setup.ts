@@ -24,8 +24,8 @@ import {
   kindOf,
   kindTrouble,
   listIn,
+  oneCalled,
   propertiesOf,
-  sameName,
   setupChanges,
   viewTrouble,
 } from "@loom/databases";
@@ -319,11 +319,11 @@ export function restoreValues(
   for (const property of home ? propertiesOf(home) : []) {
     const was =
       byId(then, property.id) ??
-      then.find(
-        (each) =>
-          each.type === property.type &&
-          sameName(each.name, property.name) &&
-          propertyOf(db, each.id)?.databaseId !== parentId,
+      oneCalled(
+        then.filter(
+          (each) => each.type === property.type && propertyOf(db, each.id)?.databaseId !== parentId,
+        ),
+        property.name,
       );
     if (!was) continue;
     left.delete(was.id);

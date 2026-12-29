@@ -21,6 +21,7 @@ import {
   testsInPage,
   valuesOfNew,
   valuesOverTemplate,
+  viewNamed,
   viewNameTrouble,
   viewPlaced,
   viewsOf,
@@ -366,6 +367,32 @@ test("Views have a name of their own, and an order", () => {
   expect(freeViewName("Table", views)).toBe("Table 2");
   expect([...viewPlaced(views, "b", "a")]).toEqual([["b", -1]]);
   expect([...viewPlaced(views, "b", null)]).toEqual([]);
+});
+
+test("two Views from before their names counted as the same stay as they are", () => {
+  const views = { views: [viewAt("a", 0, "Straße"), viewAt("b", 1, "STRASSE")] };
+  expect(["Straße", "STRASSE", "strasse"].map((name) => viewNamed(name, views)?.id)).toEqual([
+    "a",
+    "b",
+    "b",
+  ]);
+  expect(viewNameTrouble("STRASSE", views, "b")).toBeNull();
+  expect(viewNameTrouble("strasse", views, "b")).toBe("There is already a View called “Straße”.");
+  expect(viewNameTrouble("Strasse", views)).toBe("There is already a View called “STRASSE”.");
+});
+
+test("a Formula that doesn't work is said to be that, and not Pages", () => {
+  const broken = { properties: [property("total", "formula")] };
+  const none = { filters: [], sorts: [] };
+  expect(viewTrouble(broken, none, { sorts: [{ property: "total", down: false }] })).toBe(
+    "Rows can't be sorted by Total, which doesn't work now.",
+  );
+  expect(viewTrouble(broken, none, { filters: [{ property: "total", test: "empty" }] })).toBe(
+    "Total doesn't work now, so nothing can be asked of it.",
+  );
+  expect(viewTrouble(setup, none, { sorts: [{ property: "plans", down: false }] })).toBe(
+    "Rows can't be sorted by Plans, which holds Pages.",
+  );
 });
 
 test("a View isn't set to what can't be, but keeps what became so", () => {

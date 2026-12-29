@@ -501,7 +501,8 @@ no Save button and nothing that says "saved".
   the Page, with the Page and what it was asked about as chips.
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
-  The icon before stands struck through beside the new one.
+  The icon before stands struck through beside the new one. A row's values stand in
+  their lines as on its page, marked the same way.
 
 ## A Database
 
@@ -527,6 +528,15 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   fits what is in it, and the titles take the room that is left.
 - A row that doesn't fit its View any more, or would be sorted elsewhere, stays while the
   person is at it, and goes once they press or focus something else on the page.
+- Its history says in words what each Version changed in the setup, by
+  `setupChangesInWords` of `packages/databases`: up to three lines, else two and "and 6
+  more changes". An old Version has all of them under the title, then its Properties and
+  its Views as two tables, marked as an old Version's words are, and says that the rows
+  are today's.
+- What empties values asks first, in place (`AskFirst`): how many don't fit, with one or
+  two of them, what becomes of them, and "Cancel" beside the button that does it. So do a
+  Property's new type and restoring a Version. What a Version couldn't bring back stands
+  under "Restored the Version of …", in the line that has Undo.
 - Where a filter leaves nothing it says "No row fits this filter.", and never "No rows
   yet."
 - A row is a hairline and `h-list-row`. Its title is the way to its page. The titles

@@ -8,12 +8,16 @@ import { valueInColumn } from "@loom/databases";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type DragEvent, type KeyboardEvent } from "react";
+import { formatChord } from "../keyboard/chords.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
 import { movePageTo } from "../pages/pages-query.ts";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import { setValue } from "./database-query.ts";
 import type { ShownColumn } from "./use-board-columns.ts";
 import { stepped, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
 import type { RowOrder } from "./use-row-order.ts";
+
+const platform = detectPlatform();
 
 /** Marks what stands for a column where its cards don't show: it is given the focus then. */
 export const columnMark = (column: string) => ({ "data-board-column": column });
@@ -219,6 +223,7 @@ export function useCardMoves({
     },
     into: (id) => ({
       label: `Change ${by?.name}`,
+      keys: [formatChord("Alt+ArrowLeft", platform), formatChord("Alt+ArrowRight", platform)],
       choices: [
         ...columns.map(({ id: column, name }) => ({ column, name })),
         // It shows only once there is a card in it.

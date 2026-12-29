@@ -528,19 +528,21 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped.
-- A board has a column for each value of a Status or a Choice, 13 to 20rem wide, on the
+- A board has a column for each value of a Status or a Choice, 13 to 20rem wide (from
+  18rem on a touch screen, so that its name has room beside the two buttons), on the
   sidebar's tone, with its cards lifted off it. Its head is the value's tag, the count, and
   under the pointer Fold and "+". Rows without a value stand in "No Size", first, only
   while there are any. A card is a title and the values the View shows, in words; all of it
   opens the row. Ten show, then "Show 10 more" in that column.
 - A folded column is its name and count on end. It takes cards all the same, and stays
   folded in the View, on every device.
-- A dragged card fills the column that would take it, and a line shows its place among the
-  cards there; in a sorted View there is no line, as its place follows. `Alt` and an arrow
+- A dragged card fills the column that would take it, which it does down to where the
+  longest one ends, and a line shows its place among the cards there; in a sorted View there is no line, as its place follows. `Alt` and an arrow
   does the same, up, down and to the next column, and so does the card's "…". One that
   goes where it isn't seen gives the focus to that column.
 - Under 560 px a board shows one column as a list, and the others are pills with their
-  counts over it. A press on a card's status moves it.
+  counts over it, with a line around the one that would take a dragged card. A press on a
+  card's status moves it.
 - A board without columns says why, and offers each Property that could make some, or
   "Add a Status" and "Add a Choice". It never picks another one by itself.
 - "Properties" lists all of them, those the View shows first, each with arrows and a

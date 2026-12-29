@@ -170,6 +170,22 @@ export const CardDroppedInItsColumn = meta.story({
   },
 });
 
+/** A short column takes a card also beside a longer one's end, where it is only empty. */
+export const DroppedUnderAShortColumn = meta.story({
+  ...onBoard(),
+  play: async ({ canvas }) => {
+    const { left, width } = (await column(canvas, "Done")).getBoundingClientRect();
+    const { bottom } = (await column(canvas, "Not started")).getBoundingClientRect();
+    const under = document.elementFromPoint(left + width / 2, bottom - 4)!;
+    const drag = dragging(cardOf(canvas, "Mend the fence"), under, {
+      y: bottom - 4 - under.getBoundingClientRect().top,
+    });
+    await drag.over();
+    drag.drop();
+    await waitFor(() => expect(cardsIn(canvas, "Done").at(-1)).toBe("Mend the fence"));
+  },
+});
+
 /** Where the View is sorted a card goes from column to column, and its place follows. */
 export const DragInASortedView = meta.story({
   ...onBoard({ ...byState, sorts: [byDue] }),
@@ -295,7 +311,7 @@ export const MenuOfACard = meta.story({
     await column(canvas, "Not started");
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
     await expect(await item(/^Move up/)).toHaveTextContent("It is the first one.");
-    (await item("Change State")).focus();
+    (await item(/^Change State/)).focus();
     await userEvent.keyboard("{ArrowRight}");
     await waitFor(async () => expect(await item("Waiting for parts")).toBeVisible());
     await expect(await item(/^Under way/)).toContainElement(await body().findByLabelText("Now"));
@@ -308,7 +324,7 @@ export const CardMovedFromItsMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     await column(canvas, "Not started");
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
-    (await item("Change State")).focus();
+    (await item(/^Change State/)).focus();
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.click(await item("Done"));
     await waitFor(() => expect(cardsIn(canvas, "Done")).toContain("Mend the fence"));
@@ -331,7 +347,7 @@ export const CardsWithoutAValue = meta.story({
     ]);
     // Out of its value again, by the menu.
     await userEvent.click(canvas.getByRole("button", { name: "More for Turn the compost" }));
-    (await item("Change Size")).focus();
+    (await item(/^Change Size/)).focus();
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.click(await item("No Size"));
     await waitFor(() => expect(cardsIn(canvas, "No Size")).toHaveLength(5));
@@ -592,6 +608,45 @@ export const NewOnAPhone = meta.story({
       expect(cardsIn(canvas, "Under way")).toEqual(["Oil the gate", "Mend the fence"]),
     );
     await expect(canvas.getByRole("button", { name: "Under way 2" })).toBeVisible();
+  },
+});
+
+const lyingDown = onBoard({ ...byState, folded: [idOf(state, "Given up")] });
+/** On a touch screen with room for columns, Fold and "+" are in sight and leave each name whole. */
+export const OnATablet = meta.story({
+  ...lyingDown,
+  parameters: {
+    ...lyingDown.parameters,
+    viewport: {
+      options: { tablet: { name: "Tablet", styles: { width: "1024px", height: "768px" } } },
+    },
+  },
+  globals: { viewport: { value: "tablet" } },
+  play: async ({ canvas }) => {
+    for (const name of ["Not started", "Waiting for parts", "Under way", "Done"]) {
+      const tag = within(await column(canvas, name)).getByText(name);
+      await expect(tag.scrollWidth).toBeLessThanOrEqual(tag.clientWidth);
+    }
+  },
+});
+
+/** Where one column shows, a dragged card goes onto another's pill, which has a line around it. */
+export const DragOntoAPill = meta.story({
+  ...atRest,
+  parameters: {
+    ...atRest.parameters,
+    viewport: {
+      options: { small: { name: "Small", styles: { width: "780px", height: "800px" } } },
+    },
+    a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
+  },
+  globals: { viewport: { value: "small" } },
+  play: async ({ canvas }) => {
+    const done = await canvas.findByRole("button", { name: "Done 2" });
+    const drag = dragging(cardOf(canvas, "Lay the new path"), done, {});
+    await drag.over();
+    await waitFor(() => expect(done).toHaveAttribute("data-over"));
+    await expect(getComputedStyle(done).boxShadow).toContain("inset");
   },
 });
 

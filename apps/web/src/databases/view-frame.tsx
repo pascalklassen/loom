@@ -255,6 +255,7 @@ export function ViewFrame({
             view={view}
             change={change}
             lost={from.lost}
+            narrow={narrow}
             onAdded={setUpColumns}
           />
         ) : by && narrow ? (

@@ -44,8 +44,7 @@ export async function makePage(
   title?: string,
   left?: string,
 ): Promise<Page | null> {
-  // Without a connection it fails now, and doesn't wait for one without a word.
-  const create = orpc.page.create.mutationOptions({ networkMode: "always" });
+  const create = orpc.page.create.mutationOptions();
   const making = new MutationObserver(queryClient, create);
   try {
     const page = await making.mutate(title ? { ...place, title } : place);

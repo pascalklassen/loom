@@ -506,14 +506,29 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - Under 560 px of its own width, wherever it stands, a table is a list: each row its
   title and up to three of its values, and a press opens the row (`useNarrow`). It
   has no names of columns, so "Properties" in the View's "…" leads to their setup.
-- The Views are pills over the rows (`Button`'s `pill`), with "+" after the last. The
-  first one opens first; which one shows is in the address, and Back doesn't go through
-  them. Filter, Sort, "…" and New stand at the right, and wrap under the pills where it
-  is narrow. A pill, a column's name and a row are dragged, or moved with `Alt` and an
-  arrow, or from their menu.
+- The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
+  which makes a table or a board. The first one opens first; which one shows is in the
+  address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
+  right, and wrap under the pills where it is narrow. A pill, a column's name and a row
+  are dragged, or moved with `Alt` and an arrow, or from their menu.
 - Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped.
+- A board has a column for each value of a Status or a Choice, 13 to 20rem wide, on the
+  sidebar's tone, with its cards lifted off it. Its head is the value's tag, the count, and
+  under the pointer Fold and "+". Rows without a value stand in "No Size", first, only
+  while there are any. A card is a title and the values the View shows, in words; all of it
+  opens the row. Ten show, then "Show 10 more" in that column.
+- A folded column is its name and count on end. It takes cards all the same, and stays
+  folded in the View, on every device.
+- A dragged card fills the column that would take it, and a line shows its place among the
+  cards there; in a sorted View there is no line, as its place follows. `Alt` and an arrow
+  does the same, up, down and to the next column, and so does the card's "…". One that
+  goes where it isn't seen gives the focus to that column.
+- Under 560 px a board shows one column as a list, and the others are pills with their
+  counts over it. A press on a card's status moves it.
+- A board without columns says why, and offers each Property that could make some, or
+  "Add a Status" and "Add a Choice". It never picks another one by itself.
 - "Properties" lists all of them, those the View shows first, each with arrows and a
   switch. A press goes on to one's setup in the same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its

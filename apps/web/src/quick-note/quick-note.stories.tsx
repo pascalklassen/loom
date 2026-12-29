@@ -329,6 +329,27 @@ export const DailyNotesInTheTrash = meta.story({
     await expect(
       within(says).getByRole("button", { name: `Restore “${notesDatabase.title}”` }),
     ).toBeVisible();
+    // Restoring them saves it, so that is the one main action now.
+    await expect(at.getByRole("button", { name: "Save" })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
+  },
+});
+
+/** A Task needs no daily notes: the question goes, and is there again with Note. */
+export const ATaskInstead = meta.story({
+  ...DailyNotesInTheTrash.input,
+  play: async (story) => {
+    await DailyNotesInTheTrash.input.play!(story);
+    const at = await box();
+    await story.userEvent.click(at.getByRole("button", { name: "Task" }));
+    await expect(at.queryByRole("region")).toBeNull();
+    await story.userEvent.click(at.getByRole("button", { name: "Note" }));
+    await expect(at.getByRole("region")).toBeVisible();
+    await story.userEvent.click(at.getByRole("button", { name: "Task" }));
+    await story.userEvent.click(at.getByRole("button", { name: "Save" }));
+    await expect(await at.findByRole("status")).toHaveTextContent("Saved to Tasks");
   },
 });
 

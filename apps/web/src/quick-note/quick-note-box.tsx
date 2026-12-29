@@ -79,6 +79,13 @@ export function QuickNoteBox({
   const isTask = wantsTask && (places === undefined || databases.length > 0);
   const at = (id: string | null) => databases.find((each) => each.id === id);
   const database = at(databaseId) ?? at(places?.last ?? null) ?? databases[0];
+  // What a note waits for; a Task doesn't.
+  const unsettled =
+    !isTask &&
+    outcome?.kind === "asks" &&
+    (outcome.asks === "project" || outcome.asks === "daily-notes")
+      ? outcome.asks
+      : null;
   const canSave = isWritten && !isAdding && !saving && (!isTask || database !== undefined);
   const spinner = useAfter(saving, spinnerAfterMs);
 
@@ -179,6 +186,8 @@ export function QuickNoteBox({
             <Button
               type="submit"
               size="sm"
+              // The main action is the answer, which saves it.
+              variant={unsettled ? "outline" : "default"}
               className="ml-auto"
               disabled={!canSave}
               aria-keyshortcuts={ariaShortcut("Mod+Enter", platform)}
@@ -214,16 +223,17 @@ export function QuickNoteBox({
         <Saved outcome={outcome} today={today} onOpen={onOpen} />
       )}
       {outcome?.kind === "failed" && <Trouble>Couldn't save it: {asSentence(outcome.why)}</Trouble>}
-      {outcome?.kind === "asks" &&
-        (outcome.asks === "database" || outcome.asks === "due-date" ? (
-          <Trouble>
-            {outcome.asks === "database"
-              ? `“${outcome.database}” takes no Tasks any more. ${isTask ? "Pick where it goes, and save it again." : "Without another Database for Tasks it can only be a note."}`
-              : `“${outcome.database}” has no due date any more. Save it again to leave the date out.`}
-          </Trouble>
-        ) : (
-          <FirstSettle asks={outcome.asks} onSettled={save} />
-        ))}
+      {outcome?.kind === "asks" && outcome.asks === "database" && (
+        <Trouble>
+          {`“${outcome.database}” takes no Tasks any more. ${isTask ? "Pick where it goes, and save it again." : "Without another Database for Tasks it can only be a note."}`}
+        </Trouble>
+      )}
+      {outcome?.kind === "asks" && outcome.asks === "due-date" && (
+        <Trouble>
+          {`“${outcome.database}” has no due date any more. Save it again to leave the date out.`}
+        </Trouble>
+      )}
+      {unsettled && <FirstSettle asks={unsettled} onSettled={save} />}
     </div>
   );
 }

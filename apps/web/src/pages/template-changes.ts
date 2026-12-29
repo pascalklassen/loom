@@ -20,6 +20,7 @@ import { whyFailed } from "../rpc/connection.ts";
 import { pageLink } from "../shell/links.ts";
 import { rowGoes } from "../trash/deleting.ts";
 import { newPage, pagesQuery } from "./pages-query.ts";
+import { allSent } from "./unsent-store.ts";
 
 /** Makes one and opens it, in a Database or directly in a Project. */
 export const newTemplate = (router: AnyRouter, place: PagePlace): Promise<void> =>
@@ -28,6 +29,13 @@ export const newTemplate = (router: AnyRouter, place: PagePlace): Promise<void> 
 /** Copies a Page as a Template of its Database, or else of its Project, and opens that. */
 export async function saveAsTemplate(router: AnyRouter, page: Page): Promise<void> {
   const queryClient: QueryClient = router.options.context.queryClient;
+  // The server copies what it has, so the last words have to be there.
+  if (!(await allSent(page.id))) {
+    toast.error("Couldn't save it as a Template", {
+      description: "What you typed last isn't sent yet.",
+    });
+    return;
+  }
   const saving = new MutationObserver(
     queryClient,
     orpc.page.saveAsTemplate.mutationOptions(atOnce),

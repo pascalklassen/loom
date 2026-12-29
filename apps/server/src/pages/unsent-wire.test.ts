@@ -155,6 +155,22 @@ test("what is waiting is kept after a second, and no longer once it is sent", as
   await nothingKept(device);
 });
 
+test("whoever needs the last words on the server can wait for them, or hears that they can't go", async () => {
+  const loom = await connect();
+  const page = await newPage(loom);
+  const window = await open(loom, page.id);
+  expect(await window.sync.sent()).toBe(true);
+  window.retitle("Shears");
+  window.type("Oil them");
+  expect(await window.sync.sent()).toBe(true);
+  expect(await said(loom, page.id)).toMatchObject({ title: "Shears", text: "Oil them" });
+  window.line = "cut";
+  window.type(" well");
+  expect(await window.sync.sent()).toBe(false);
+  window.line = "good";
+  await says(loom, page.id, "Oil them well");
+});
+
 test("a connection that says nothing more has words kept too, after hearing others", async () => {
   const loom = await connect();
   const page = await newPage(loom);

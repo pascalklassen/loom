@@ -650,6 +650,23 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
 - 50 rows show, then "Show 50 more". Back from a row returns to the same place.
 - Rows aren't in the tree nor in a Project's list of Pages.
 
+A View in a Page's text (`pages/view-block.tsx`) is the same frame, with the Database's
+name, a link to it, in the place of the Views.
+
+- "/view" and "+" lead to two lists in the look of "/": the Databases, one of another
+  Project with its name, and last "New Database", which goes inside this Page; then that
+  one's Views. A Database with a single View is placed at once. Esc goes a list back. On
+  a phone both stand over the bar.
+- Ten rows show, then "Show 10 more", as the text goes on under them.
+- Its "…" ends with Move up, Move down and Remove from this Page.
+- A press beside its rows and controls does nothing and marks nothing. The grip holds it,
+  the caret stops at it, Tab goes into it and Esc comes back out. Held, or with words
+  selected across it, it has a line in ink around it, as a picture has. In a list its item
+  is what is held.
+- Where its Database was deleted a line on the soft fill says so by name and holds Restore.
+- An old Version has its rows of today with nothing to change, and says in words what it
+  asks for. One that a change took away, and one in a chat, is its name and those words.
+
 ## Keyboard
 
 Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with

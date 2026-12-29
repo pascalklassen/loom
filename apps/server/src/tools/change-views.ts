@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   noValueColumn,
   titleColumn,
+  type ConditionTest,
   type DatabaseSetup,
   type LoomToolInput,
   type Property,
@@ -25,6 +26,7 @@ import {
   optionNamed,
   propertiesOf,
   testsFor,
+  testsInPage,
   typeNames,
   viewNamed,
   viewsOf,
@@ -36,7 +38,9 @@ import { noSuchOption, propertyNamed } from "./row-values.ts";
 import type { Told } from "./told.ts";
 
 type AskedOfView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
-type AskedCondition = NonNullable<AskedOfView["filters"]>[number];
+type AskedCondition = Omit<NonNullable<AskedOfView["filters"]>[number], "test"> & {
+  test: ConditionTest;
+};
 
 /** Does what is asked of one View. `knows` is the setup as the agent last read it. */
 export function changeView(told: Told, asked: AskedOfView, knows: DatabaseSetup): void {
@@ -96,10 +100,16 @@ export function changeView(told: Told, asked: AskedOfView, knows: DatabaseSetup)
   if (before !== undefined) for (const each of setup().views) told.changed.add(each.id);
 }
 
-function settingsGiven(
-  { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded }: AskedOfView,
+/** What an agent may ask of a View in a text, and more than of one with its Database. */
+type AskedSettings = Omit<AskedOfView, "view" | "name" | "before" | "delete" | "filters"> & {
+  filters?: readonly AskedCondition[] | undefined;
+};
+
+/** What this comes to, by ids. `view` is what it is set to until then. */
+export function settingsGiven(
+  { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded }: AskedSettings,
   setup: DatabaseSetup,
-  view: View,
+  view: Pick<View, "widths" | "layout" | "by">,
 ): ViewPatch {
   const properties = propertiesOf(setup);
   const idOf = (name: string) => propertyNamed(properties, name).id;
@@ -141,7 +151,7 @@ function settingsGiven(
     const [first] = columnProperties(setup);
     if (!first) {
       throw new ToolRefusal(
-        "A board needs a Status or a Choice for its columns. `add` one in the same call.",
+        "A board needs a Status or a Choice for its columns. change_database can `add` one, in the same call too.",
       );
     }
     given.by = first.id;
@@ -160,15 +170,17 @@ function settingsGiven(
   return given;
 }
 
-function conditionGiven(
+export function conditionGiven(
   properties: readonly Property[],
   { property: name, test, value, part }: AskedCondition,
+  inPage = false,
 ): ViewCondition {
   const property = propertyNamed(properties, name);
   const { id, type } = property;
-  if (!testsFor[type].includes(test)) {
+  const tests = inPage ? testsInPage(type) : testsFor[type];
+  if (!tests.includes(test)) {
     throw new ToolRefusal(
-      `A ${typeNames[type]} is asked one of: ${testsFor[type].join(", ")}. find with \`where\`, can ask more.`,
+      `A ${typeNames[type]} is asked one of: ${tests.join(", ")}. find with \`where\`, can ask more.`,
     );
   }
   if (!asksForValue(test)) {

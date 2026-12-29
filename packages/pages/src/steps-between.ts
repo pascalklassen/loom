@@ -4,6 +4,7 @@
 import { Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { ReplaceStep, type Step } from "@tiptap/pm/transform";
 import { align, gapsOf } from "./align.ts";
+import { isSameView, viewSteps } from "./view-block.ts";
 import { isAlike, wordsOf } from "./words.ts";
 
 /** Empty when they are the same. Applied in order, they lead from `before` to `after`. */
@@ -22,7 +23,7 @@ export function stepsBetween(before: Node, after: Node): Step[] {
  * Every place is one in `before`.
  */
 export function differences(before: Node, after: Node): ReplaceStep[] {
-  const steps = changesIn(before, after, 0, wholeChange);
+  const steps = changesIn(before, after, 0, wholeChange) as ReplaceStep[];
   if (leads(before, steps.toReversed(), after)) return steps;
   return before.eq(after) ? [] : [wholeChange(before, after, 0)];
 }
@@ -37,17 +38,12 @@ function leads(before: Node, steps: readonly Step[], after: Node): boolean {
  * What to change in a block's content, which starts at `at`, in the order it stands
  * there. Every place is one in the document before any of the changes.
  */
-function changesIn(
-  before: Node,
-  after: Node,
-  at: number,
-  change: Change = oneChange,
-): ReplaceStep[] {
+function changesIn(before: Node, after: Node, at: number, change: Change = oneChange): Step[] {
   const [old, next] = before.inlineContent
     ? [wordsOf(before), wordsOf(after)]
     : [[...before.children], [...after.children]];
   const equal = align(old, next, (one, other) => one.eq(other));
-  const steps: ReplaceStep[] = [];
+  const steps: Step[] = [];
   let [reached, from] = [0, at];
   for (const { a, b } of gapsOf(equal, [old.length, next.length])) {
     from += sizeOf(old.slice(reached, a[0]));
@@ -68,14 +64,16 @@ function changedApart(
   came: readonly Node[],
   at: number,
   change: Change,
-): ReplaceStep[] {
+): Step[] {
+  /** The smallest steps change a View setting by setting. */
+  const isView = (node: Node, other: Node) => change === oneChange && isSameView(node, other);
   const pairs =
     went.length === came.length
       ? went.flatMap((node, index): [number, number][] =>
-          goesOnAs(node, came[index]!) ? [[index, index]] : [],
+          goesOnAs(node, came[index]!) || isView(node, came[index]!) ? [[index, index]] : [],
         )
-      : align(went, came, isAlike);
-  const steps: ReplaceStep[] = [];
+      : align(went, came, (node, other) => isAlike(node, other) || isView(node, other));
+  const steps: Step[] = [];
   let [gone, come, from] = [0, 0, at];
   for (const [i, j] of [...pairs, [went.length, came.length] as const]) {
     const size = sizeOf(went.slice(gone, i));
@@ -85,7 +83,11 @@ function changedApart(
     }
     from += size;
     if (i < went.length) {
-      steps.push(...changesIn(went[i]!, came[j]!, from + 1, change));
+      const [node, other] = [went[i]!, came[j]!];
+      const isOne = isView(node, other);
+      steps.push(
+        ...(isOne ? viewSteps(node, other, from) : changesIn(node, other, from + 1, change)),
+      );
       from += went[i]!.nodeSize;
     }
     [gone, come] = [i + 1, j + 1];
@@ -118,5 +120,5 @@ const sizeOf = (nodes: readonly Node[]): number =>
   nodes.reduce((size, { nodeSize }) => size + nodeSize, 0);
 
 /** How much of what was there these take away. */
-const removes = (steps: readonly ReplaceStep[]): number =>
-  steps.reduce((sum, { from, to }) => sum + to - from, 0);
+const removes = (steps: readonly Step[]): number =>
+  steps.reduce((sum, step) => sum + (step instanceof ReplaceStep ? step.to - step.from : 0), 0);

@@ -3,8 +3,10 @@
 
 import type { Page } from "@loom/contract";
 import { useQueryClient } from "@tanstack/react-query";
-import type { KeyboardEvent, PointerEvent } from "react";
+import { use, type KeyboardEvent, type PointerEvent } from "react";
 import { movePageTo } from "../pages/pages-query.ts";
+import { inView } from "./at-view.ts";
+import { OnlyToRead } from "./only-to-read.ts";
 import { stepped, useDragOrder, useFocusAfter, type DragOrder } from "./use-drag-order.tsx";
 
 export interface RowOrder extends DragOrder {
@@ -34,6 +36,7 @@ export function useRowOrder({
   placed: (id: string, before: string | null) => void;
 }): RowOrder {
   const queryClient = useQueryClient();
+  const onlyToRead = use(OnlyToRead);
   const ids = rows.map(({ id }) => id);
   const focusAfter = useFocusAfter(ids);
   const place = (id: string, before: string | null) => {
@@ -52,7 +55,7 @@ export function useRowOrder({
   };
   const step = (id: string, by: 1 | -1) => {
     if (withheld(id, by) !== null) return;
-    const line = document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+    const line = inView(`[data-row="${id}"]`);
     const { activeElement } = document;
     focusAfter(() =>
       line?.contains(activeElement)
@@ -77,7 +80,7 @@ export function useRowOrder({
     onKeyDown: (id) => (event) => {
       const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
       // In a field the keys are the field's.
-      if (!event.altKey || !by || event.target instanceof HTMLInputElement) return;
+      if (onlyToRead || !event.altKey || !by || event.target instanceof HTMLInputElement) return;
       event.preventDefault();
       step(id, by);
     },

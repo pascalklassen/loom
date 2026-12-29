@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { LoomToolName, Page, TranscriptEvent, Workspace } from "@loom/contract";
+import { plainView } from "@loom/databases";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { did, turnOf } from "../testing/claude-calls.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
@@ -356,6 +357,24 @@ test("links to a chat and a file go by their words, and one to a chat that is go
   window.unlink(toChat);
   await lineComes(chat);
   expect((await brought(chat)).lines).toContain(`- Do See [another chat](/chats/${id})`);
+});
+
+test("another setting of a View in its text is news, in the words Read has for it", async () => {
+  const place = { projectId: shop, workspaceId: null, parentId: null };
+  const beds = await loom.client.page.create({ ...place, title: "Beds", database: true });
+  const viewOf = (settings: object) => ({
+    type: "view",
+    attrs: { ...plainView, shown: [], ...settings, database: beds.id },
+  });
+  const page = await writtenPage(loom, { projectId: shop }, "Spring", [viewOf({})]);
+  const chat = await chatThatRead(page);
+  const window = await open(page);
+  window.eraseBlock("view");
+  window.insert(viewOf({ widths: { title: 321 } }));
+  await lineComes(chat);
+  const { lines } = await brought(chat);
+  expect(lines).toContain('+ widths: {"Title":321}');
+  expect(lines?.filter((line) => line.startsWith("-"))).toEqual([]);
 });
 
 test("a message that didn't reach the agent leaves the news for the next one", async () => {

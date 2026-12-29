@@ -36,6 +36,7 @@ import { changedLines } from "./changed-lines.ts";
 import { asContent, linkToPage, titleIn } from "./content.ts";
 import { setupAround, valuesAsList } from "./row-values.ts";
 import type { Sight } from "./sight.ts";
+import { viewWords } from "./views-in-text.ts";
 
 export interface SourceNewsOptions {
   db: Database;
@@ -265,11 +266,12 @@ export class SourceNews {
     const linkOf = (id: string) =>
       linked.has(id) ? linkToPage(linked.get(id)!) : nameOf({ kind: "page", id });
     const setup = setupAround(databases, page);
+    const views = viewWords({ sight: sight(sessionId), databases }, () => []);
     const asRead = ({ title, text, values }: Said): string =>
       [
         `# ${titleIn({ title })}`,
         ...(setup ? [valuesAsList(setup, values, linkOf)] : []),
-        pageMarkdown(text, nameOf),
+        pageMarkdown(text, nameOf, views),
       ].join("\n\n");
     return [asRead(known), asRead(now)];
   }

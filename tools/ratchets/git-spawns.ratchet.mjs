@@ -27,6 +27,8 @@ const spawners = new Set([
   "apps/server/src/agents/agent-choice.ts",
   "apps/server/src/agents/claude/claude-adapter.test.ts",
   "apps/server/src/agents/claude/claude-spawn.test.ts",
+  // The stand-in for Claude Code runs the hooks in a test's settings, as Claude Code does.
+  "apps/server/src/agents/claude/testing/fake-claude.ts",
   // The person's own setup and check commands, in the platform shell.
   "apps/server/src/commands/shell-command.ts",
   // The Doctor's short host commands: claude, reg, PowerShell.

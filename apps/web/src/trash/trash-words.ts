@@ -1,6 +1,7 @@
 // The Trash in words: what went along, who deleted it, where something is back.
 
 import {
+  counted,
   hasRepository,
   pageTitle,
   type Page,
@@ -13,8 +14,6 @@ import { thingOf } from "../shell/things.tsx";
 import { step, type Known } from "../shell/trail.ts";
 
 const listed = new Intl.ListFormat("en-GB");
-
-const counted = (many: number, one: string) => `${many} ${one}${many === 1 ? "" : "s"}`;
 
 /** "5 Pages, 2 chats and 1 Workspace": what is there; empty when nothing is. */
 function amounts(things: { pages: number; chats?: number; workspaces?: number }): string {
@@ -45,15 +44,18 @@ export function wentAlong(entry: TrashEntry, known: Known): string {
     : projectHolds(entry.id, entry.pages.length, known);
 }
 
+/** "the 5 Pages inside it", which went with a Page; empty when none did. */
+export const pagesInside = (count: number): string =>
+  count > 1 ? `the ${counted(count, "Page")} inside it` : count === 1 ? "the Page inside it" : "";
+
 /**
- * "the 5 Pages in it", or "its 5 rows", which went with a Page; empty when none did. What
- * else is in the rows of a Database makes all of them Pages.
+ * The same for an entry, or "its 5 rows". What else is in the rows of a Database
+ * makes all of them Pages.
  */
 export function pagesInIt({ pages }: TrashEntry): string {
   const inside = pages.length - 1;
-  if (inside < 1) return "";
-  if (onlyRows(pages)) return inside === 1 ? "its row" : `its ${counted(inside, "row")}`;
-  return inside > 1 ? `the ${counted(inside, "Page")} in it` : "the Page in it";
+  if (inside < 1 || !onlyRows(pages)) return pagesInside(inside);
+  return inside === 1 ? "its row" : `its ${counted(inside, "row")}`;
 }
 const onlyRows = ([first, ...inside]: readonly Page[]) =>
   Boolean(first?.database) && inside.every(({ parentId }) => parentId === first!.id);

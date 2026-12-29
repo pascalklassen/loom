@@ -1,6 +1,7 @@
 // A backup in words: when it was made, and how large it is.
 
-import { capitalized, dayInWords, timeInWords } from "../day-words.ts";
+import { dayInWords, timeInWords } from "../day-words.ts";
+import { capitalized } from "../words.ts";
 
 /** Within a sentence: "today, 08:15", "yesterday, 08:15", "Tue, 1 Dec, 08:15", with the year in another one. */
 export const backupDay = (at: number, now: number): string =>

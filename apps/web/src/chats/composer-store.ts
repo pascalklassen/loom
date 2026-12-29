@@ -20,14 +20,16 @@ interface ComposerState {
   chips: Record<string, ContextChip[]>;
   /** How the agent of a chat not started yet will work, as far as the person picked it. */
   ways: Record<string, Partial<AgentWay>>;
-  /** The Project a chat not started yet goes to, where the person picks one. */
-  projects: Record<string, string>;
+  /** The Project a chat not started yet goes to, where the person picks one; null for all of them. */
+  projects: Record<string, string | null>;
   /** The chat composer shown now, which context from a menu goes to. */
   agentComposer: string | null;
   /** Context added by a menu while no chat composer shows: the next one takes it. */
   waiting: ContextChip[];
   /** What Ask Claude put on a composer by itself, until it is sent. */
   offered: { key: string; chip: ContextChip } | null;
+  /** The composer that takes the focus as soon as it shows, though it may show already. */
+  focusAsked: string | null;
   /**
    * The message boxes that show, by their key, each with the key it writes under: its
    * own, or once it has started a chat that chat's, until the chat shows in its place.
@@ -45,7 +47,10 @@ interface ComposerState {
    */
   offer(key: string, chip: ContextChip | null): void;
   setWay(key: string, change: Partial<AgentWay>): void;
-  setProject(key: string, projectId: string): void;
+  setProject(key: string, projectId: string | null): void;
+  /** Puts words from elsewhere on Home's composer, for a chat across all Projects, below what it holds. */
+  askAcrossProjects(words: string): void;
+  askForFocus(key: string | null): void;
   /** Clears a composer's words and chips, its Project, and how its agent would work. */
   clearComposer(key: string): void;
   /** Takes the words and chips off a composer, to send them: what comes after is the next message. */
@@ -74,6 +79,7 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   agentComposer: null,
   waiting: [],
   offered: null,
+  focusAsked: null,
   boxes: {},
   setWords: (key, text) => set((state) => ({ words: { ...state.words, [key]: text } })),
   addChips: (key, added) =>
@@ -109,6 +115,13 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     set((state) => ({ ways: { ...state.ways, [key]: { ...state.ways[key], ...change } } })),
   setProject: (key, projectId) =>
     set((state) => ({ projects: { ...state.projects, [key]: projectId } })),
+  askAcrossProjects: (words) => {
+    const held = get().words[homeComposerKey]?.trimEnd() ?? "";
+    if (held !== words) get().setWords(homeComposerKey, held ? `${held}\n${words}` : words);
+    get().setProject(homeComposerKey, null);
+    get().askForFocus(homeComposerKey);
+  },
+  askForFocus: (key) => set({ focusAsked: key }),
   clearComposer: (key) =>
     set((state) => {
       const { [key]: _words, ...words } = state.words;
@@ -186,7 +199,7 @@ function merged(chips: readonly ContextChip[], added: readonly ContextChip[]): C
 }
 
 export const newChatComposerKey = (projectId: string) => `new:${projectId}`;
-/** Home's message box, for a Chat in the Project picked there. */
+/** Home's message box, for a Chat in the Project picked there, or across all. */
 export const homeComposerKey = "home";
 /** The words of a Workspace's next chat. */
 export const newWorkspaceChatKey = (workspaceId: string) => `new-thread:${workspaceId}`;

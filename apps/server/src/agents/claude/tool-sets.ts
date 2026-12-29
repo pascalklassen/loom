@@ -25,6 +25,11 @@ interface Limits {
   tools: readonly string[];
   /** Whose MCP servers are, as Claude Code names where one comes from; `sdk` is Loom's. */
   servers: readonly string[];
+  /**
+   * Nothing of the person's runs beside it: no MCP server is started, and no hook, which
+   * would be handed all that the agent reads.
+   */
+  alone?: true;
 }
 
 const limitsOf: Record<ToolSet, Limits | null> = {
@@ -43,6 +48,9 @@ const limitsOf: Record<ToolSet, Limits | null> = {
     // Not a repository's, nor one Claude Code brings itself, such as for the browser.
     servers: ["sdk", "user", "plugin", "claudeai", "managed", "enterprise"],
   },
+  // It sees every Page, so nothing here may send anything out. A question goes to the
+  // person and nowhere else.
+  pages: { tools: ["AskUserQuestion"], servers: ["sdk"], alone: true },
 };
 
 /** Null for a set with nothing left out. Throws for one a newer Loom wrote down. */
@@ -58,18 +66,28 @@ export function deniedIn(toolSet: ToolSet): string[] {
 
 /** The settings of a set, but for its permissions. */
 export function settingsOf(toolSet: ToolSet): Settings {
-  if (!limitsIn(toolSet)) return {};
+  const limits = limitsIn(toolSet);
+  if (!limits) return {};
   return {
     disableSkillShellExecution: true,
     // It would be one memory for every such chat, whatever its Project.
     autoMemoryEnabled: false,
+    // Loom's own hooks aren't among them.
+    ...(limits.alone ? { disableAllHooks: true } : {}),
   };
 }
 
 /** The options that hold Claude Code to a set. */
-export function toolSetOptions(toolSet: ToolSet): Pick<Options, "tools" | "settingSources"> {
+export function toolSetOptions(
+  toolSet: ToolSet,
+): Pick<Options, "tools" | "settingSources" | "strictMcpConfig"> {
   const limits = limitsIn(toolSet);
-  return limits ? { tools: [...limits.tools], settingSources: ["user"] } : {};
+  if (!limits) return {};
+  return {
+    tools: [...limits.tools],
+    settingSources: ["user"],
+    ...(limits.alone ? { strictMcpConfig: true } : {}),
+  };
 }
 
 /** Refuses each call of a tool that isn't in the set, whatever let it through. */

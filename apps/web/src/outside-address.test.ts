@@ -1,0 +1,32 @@
+// @vitest-environment happy-dom
+import { expect, test } from "vitest";
+import { markdownText } from "./chats/message-text.ts";
+import { outsideAddress } from "./outside-address.ts";
+
+const { origin } = window.location;
+
+test.each([
+  ["another website", "https://example.com/a?b=c", "https://example.com/a?b=c"],
+  [
+    "another website without its scheme",
+    "//example.com/a",
+    expect.stringMatching(/example\.com\/a$/),
+  ],
+  ["the same after a backslash", "/\\example.com/a", expect.stringMatching(/example\.com\/a$/)],
+  ["this computer at another port", "http://localhost:1/a", "http://localhost:1/a"],
+  ["a mail", "mailto:someone@example.com", "mailto:someone@example.com"],
+  ["a sign-in before the host", `${origin}@example.com/`, expect.stringContaining("@example.com")],
+  ["what is no address", "https://", "https://"],
+  ["a place of Loom's", "/pages/1", null],
+  ["a place of Loom's in full", `${origin}/pages/1`, null],
+  ["part of what shows", "#top", null],
+  ["none", undefined, null],
+])("%s", (_what, address, leadsTo) => {
+  expect(outsideAddress(address)).toEqual(leadsTo);
+});
+
+test("a picture from elsewhere reads as the words that stand for it", () => {
+  expect(markdownText("See ![a map](https://example.com/map.png) and ![](//example.com/b)")).toBe(
+    "See [a map] and [image]",
+  );
+});

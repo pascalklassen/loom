@@ -1,6 +1,7 @@
 // Claude's Read: what one Page says, a long one in parts.
 
 import {
+  counted,
   pageAddressOf,
   pageTitle,
   rowsIn,
@@ -92,7 +93,9 @@ export function readTool({
           : []),
         ...(parts.length > 1 ? [`Part ${part} of ${parts.length}.`] : []),
         ...(inside > 0
-          ? [`${inside === 1 ? "1 Page is" : `${inside} Pages are`} inside it: find lists them.`]
+          ? [
+              `${counted(inside, "Page")} ${inside === 1 ? "is" : "are"} inside it: find lists them.`,
+            ]
           : []),
       ];
       const title = [

@@ -306,7 +306,10 @@ class FakeSession implements AgentSession {
 
   /** Whether a tool that isn't Loom's own is in the Session's set. */
   #has(name: string): boolean {
-    return this.#toolSet === "everything" || name === "WebFetch" || name.startsWith("mcp__notes__");
+    if (this.#toolSet === "pages-and-web") {
+      return name === "WebFetch" || name.startsWith("mcp__notes__");
+    }
+    return this.#toolSet === "everything";
   }
 
   /** Calls one of Loom's own tools, which never asks. */

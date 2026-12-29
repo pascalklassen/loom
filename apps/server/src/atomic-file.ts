@@ -59,7 +59,7 @@ export async function fillFileAtomic(
 export async function copyFileAtomic(
   from: string,
   to: string,
-  check: (tempPath: string) => void | Promise<void>,
+  check: (tempPath: string) => Promise<void>,
 ): Promise<void> {
   await fillFileAtomic(to, async (tempPath) => {
     await copyFile(from, tempPath);

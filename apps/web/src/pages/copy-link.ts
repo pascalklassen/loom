@@ -1,5 +1,5 @@
-// "Copy link", in the "…" of an open Page and of its row. Pasted into a Page, it is a
-// link to this one (pasted-html.ts).
+// "Copy link", in the "…" of an open Page; its row has it as every row does
+// (tree.tsx). Pasted into a Page, it is a link to this one (pasted-html.ts).
 
 import type { Page } from "@loom/contract";
 import { copyText } from "../shell/copy-text.ts";

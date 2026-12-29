@@ -322,8 +322,14 @@ export const NothingFound = meta.story({
 export const AskingClaudeInstead = meta.story({
   ...appAt("/projects/docs"),
   beforeEach: () => {
-    useComposerStore.setState({ words: { home: "Something else" }, projects: { home: "docs" } });
-    return () => useComposerStore.setState({ words: {}, projects: {}, focusAsked: null });
+    const mentions = { home: [{ pageId: plan.id, at: { from: 5, to: 16 } }] };
+    useComposerStore.setState({
+      words: { home: "Read Garden plan" },
+      mentions,
+      projects: { home: "docs" },
+    });
+    return () =>
+      useComposerStore.setState({ words: {}, mentions: {}, projects: {}, focusAsked: null });
   },
   play: async ({ canvas }) => {
     const box = await openSearch();
@@ -332,7 +338,7 @@ export const AskingClaudeInstead = meta.story({
     await userEvent.click(box.getByRole("option", { name: /^Ask Claude/ }));
     // The Project's page may still be there, with a message box of its own.
     const message = () => canvas.getByRole("textbox", { name: "Message" });
-    await waitFor(() => expect(writtenIn(message())).toBe("Something else\nWinter reading"));
+    await waitFor(() => expect(writtenIn(message())).toBe("Read 🌱Garden plan\nWinter reading"));
     await waitFor(() => expect(message()).toHaveFocus());
     await expect(canvas.getByRole("button", { name: "Project: All Projects" })).toBeVisible();
   },

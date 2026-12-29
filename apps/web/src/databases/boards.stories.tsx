@@ -508,6 +508,8 @@ export const ColumnsRestored = meta.story({
     await userEvent.click(list.getByRole("button", { name: "Size" }));
     const panel = within(await body().findByRole("dialog", { name: "Property" }));
     await userEvent.click(panel.getByRole("button", { name: "Delete" }));
+    await body().findByRole("dialog", { name: "Properties" });
+    await userEvent.keyboard("{Escape}");
     await userEvent.click(await canvas.findByRole("button", { name: "Restore Size" }));
     await column(canvas, "Half a day");
     await expect(cardsIn(canvas, "Half a day")).toEqual(before);

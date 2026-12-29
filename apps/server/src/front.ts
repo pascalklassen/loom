@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { createAdaptorServer, upgradeWebSocket } from "@hono/node-server";
@@ -153,6 +153,11 @@ export async function openFront(options: FrontOptions): Promise<Front> {
 
   const wss = new WebSocketServer({ noServer: true });
   const server = createAdaptorServer({ fetch: app.fetch, websocket: { server: wss } });
+  const connections = new Set<Socket>();
+  server.on("connection", (socket: Socket) => {
+    connections.add(socket);
+    socket.once("close", () => connections.delete(socket));
+  });
   const listen = (wanted: number) =>
     new Promise<void>((resolve, reject) => {
       server.once("error", reject);
@@ -185,8 +190,10 @@ export async function openFront(options: FrontOptions): Promise<Front> {
     close: async () => {
       for (const client of wss.clients) client.terminate();
       await new Promise<void>((resolve) => {
+        // One that was just becoming a WebSocket is neither among `wss.clients`
+        // yet nor among those `closeAllConnections` knows, and would hold this up.
         const enough = setTimeout(() => {
-          if ("closeAllConnections" in server) server.closeAllConnections();
+          for (const socket of connections) socket.destroy();
         }, answersMs);
         server.close(() => {
           clearTimeout(enough);

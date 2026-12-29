@@ -137,6 +137,11 @@ describe("credential", () => {
   });
 });
 
+test("responses keep a browser from looking up the hosts of links by itself", async () => {
+  const response = await rawRequest(server.port, { path: "/login" });
+  expect(response.headers["x-dns-prefetch-control"]).toBe("off");
+});
+
 test("responses carry the Content-Security-Policy", async () => {
   const response = await rawRequest(server.port, { path: "/login" });
   expect(response.status).toBe(200);

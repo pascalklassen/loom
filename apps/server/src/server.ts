@@ -339,7 +339,7 @@ async function startLoom(
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
   const agent = createAgentAdapter(options.agent ?? "claude", () =>
-    ownFiles(options.dataDir, backups.folder),
+    ownFiles(options.dataDir, backups.folders),
   );
   const known = new KnownPages();
   const sessions = new Sessions({
@@ -381,6 +381,7 @@ async function startLoom(
     hasProject: (id) => !!projects.get(id),
     workspace: (id) => workspaces.get(id),
     now,
+    restoredAt: backups.status().restoredAt,
   });
   const databases = new Databases({ db: stores.db, pages });
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
@@ -531,9 +532,10 @@ async function startLoom(
 /**
  * What no agent may open, so that it sees only its own Project's Pages
  * (docs/adr/0007-agents-see-one-project.md): the database, a damaged one that
- * is kept, the Attachments, the owner's credential, and the backups in both places.
+ * is kept, the Attachments, the owner's credential, and the backups in every folder that
+ * got copies.
  */
-function ownFiles(dataDir: string, secondCopy: string | null): OffLimits[] {
+function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
   return [
     {
       folder: absolute(dataDir),
@@ -545,8 +547,9 @@ function ownFiles(dataDir: string, secondCopy: string | null): OffLimits[] {
         `${backupsDir}/**`,
       ],
     },
-    ...(secondCopy
-      ? [{ folder: secondCopy, files: [...backupFilePatterns, `${sharedAttachmentsDir}/**`] }]
-      : []),
+    ...copies.map((folder) => ({
+      folder,
+      files: [...backupFilePatterns, `${sharedAttachmentsDir}/**`],
+    })),
   ];
 }

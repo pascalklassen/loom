@@ -136,14 +136,26 @@ test("at sign-in on a system without a tray, the window opens", async ({ userDat
 });
 
 test("signing out of the computer ends Loom from the tray", async ({ userData }) => {
-  test.skip(process.platform === "win32", "Windows tells windows, not processes, of a sign-out");
   const app = await launchApp(userData, { args: [inTray], env: withTray });
-  await expect.poll(() => serverPid(app).catch(() => 0)).toBeGreaterThan(0);
-  const pid = await serverPid(app);
-  const ended = app.waitForEvent("close");
-  process.kill(app.process().pid!, "SIGTERM");
-  await ended;
-  await expect.poll(() => alive(pid)).toBe(false);
+  try {
+    await expect.poll(() => serverPid(app).catch(() => 0)).toBeGreaterThan(0);
+    expect(await windows(app)).toEqual({ open: 0, shown: 0 });
+    const pid = await serverPid(app);
+    if (process.platform === "win32") {
+      // Windows tells windows, not processes, also those that don't show. It
+      // then ends the app itself, which nothing here can stand in for.
+      await app.evaluate(({ BaseWindow }) => {
+        for (const window of BaseWindow.getAllWindows()) window.emit("session-end");
+      });
+    } else {
+      const ended = app.waitForEvent("close");
+      process.kill(app.process().pid!, "SIGTERM");
+      await ended;
+    }
+    await expect.poll(() => alive(pid)).toBe(false);
+  } finally {
+    await app.close().catch(() => {});
+  }
 });
 
 test("Start Loom when I sign in is a switch in Settings, off at first", async ({ userData }) => {

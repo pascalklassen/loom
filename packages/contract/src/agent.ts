@@ -24,8 +24,10 @@ export type PermissionMode = z.infer<typeof permissionMode>;
  * - `everything`: Loom's own and all the agent brings, a shell and files among them.
  * - `pages-and-web`: Loom's own, the web and the person's MCP servers. Nothing that
  *   runs a command or opens a file.
+ * - `pages`: Loom's own and nothing else, for a chat across all Projects. It sees every
+ *   Page, so nothing in it may send anything out.
  */
-export const toolSet = z.enum(["everything", "pages-and-web"]);
+export const toolSet = z.enum(["everything", "pages-and-web", "pages"]);
 export type ToolSet = z.infer<typeof toolSet>;
 
 /** What choosing an approval option means. These are ACP's permission option

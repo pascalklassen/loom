@@ -8,6 +8,7 @@ import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, session, shell }
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
+import { onSessionEnd } from "./session-end.ts";
 import { installShellUi } from "./shell-ui.ts";
 import { inTrayFlag, startAtSignIn } from "./start-at-sign-in.ts";
 import { sayStillRunningOnce } from "./still-running-note.ts";
@@ -81,6 +82,11 @@ async function run(): Promise<void> {
     },
   });
   app.on("before-quit", () => server.stop());
+  // Not app.quit(), which would start installing an update.
+  onSessionEnd(() => {
+    quitting = true;
+    server.stop();
+  });
 
   try {
     await server.run();
@@ -101,12 +107,6 @@ async function run(): Promise<void> {
       if (quitting) return;
       event.preventDefault();
       void closeToTray(opened);
-    });
-    // Windows is signing the person out or shutting down, and ends Loom right
-    // after this. Not app.quit(), which would start installing an update.
-    opened.on("session-end", () => {
-      quitting = true;
-      server.stop();
     });
     loadWithRetry(opened, appOrigin).catch((error: unknown) => {
       if (!opened.isDestroyed()) throw error;

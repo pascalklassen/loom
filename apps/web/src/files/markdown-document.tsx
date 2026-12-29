@@ -7,6 +7,7 @@ import { shownImageTypeOf, type CheckoutRef } from "@loom/contract";
 import { useMemo } from "react";
 import type { Components } from "react-markdown";
 import { Markdown } from "../code/markdown.tsx";
+import { wordsForPicture } from "../outside-address.ts";
 import { fileTabOf } from "../workbench/panel-kinds.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
 import { useImageSource } from "./image-source.ts";
@@ -59,7 +60,7 @@ export function MarkdownDocument({
             <img src={imageSource(checkout, linked)} alt={alt ?? linked} className="max-w-full" />
           );
         }
-        return <span className="text-muted-foreground">[{alt || "image"}]</span>;
+        return <span className="text-muted-foreground">{wordsForPicture(alt)}</span>;
       },
     }),
     [checkout, path, openTab, imageSource],

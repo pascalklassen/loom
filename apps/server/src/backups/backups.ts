@@ -15,6 +15,7 @@ import { BackupError, inWords, isDamage } from "./backup-error.ts";
 import { madeAtOf, readBackupSizes } from "./backup-files.ts";
 import { BackupStore, noFolder } from "./backup-store.ts";
 import {
+  carryLastSignIns,
   putInPlace,
   removeStaged,
   stageBackup,
@@ -127,7 +128,11 @@ export class Backups implements BackupDesk {
 
   /** Looks now whether something is due, and every few minutes from then on. */
   start(): void {
-    const look = () => this.#inTurn(() => this.#look());
+    const look = async () => {
+      await this.#inTurn(() => this.#look());
+      // Not in turn: an old drive that hangs costs no backup.
+      await this.#store.thinOutEarlier(this.#clock.now());
+    };
     this.#stopLooking = this.#clock.every(lookEveryMs, look);
     void look();
   }
@@ -167,6 +172,11 @@ export class Backups implements BackupDesk {
   /** Where the backups' copies of the Attachments lie, the nearest first. */
   get attachmentCopies(): string[] {
     return this.#store.attachmentCopies;
+  }
+
+  /** Every folder outside Loom's own that holds copies Loom made. */
+  get folders(): readonly string[] {
+    return this.#store.folders;
   }
 
   /** Makes a backup and its second copy. The status says whether that worked. */
@@ -376,7 +386,11 @@ export async function pathsWanted(
   return folder === undefined ? store.pathsOf(name) : [join(resolve(folder), name)];
 }
 
-/** The last of a restore, with nothing open: the database changes places, and what came of it is noted. */
+/**
+ * The last of a restore, with nothing open: the present is backed up once more
+ * if it changed while Loom was stopping, the database changes places, and what
+ * came of it is noted.
+ */
 export async function finishRestore(
   dataDir: string,
   clock: Clock,
@@ -384,7 +398,28 @@ export async function finishRestore(
   { name, keepOld }: { name: string; keepOld: boolean },
 ): Promise<void> {
   const now = clock.now();
-  const damagedFile = await putInPlace(dataDir, keepOld ? new Date(now) : null);
   const store = await BackupStore.open(dataDir);
+  const damaged = keepOld || !(await keepLast(dataDir, store, now));
+  const damagedFile = await putInPlace(dataDir, damaged ? new Date(now) : null);
   await store.noteRestored({ madeAt: madeAtOf(name) ?? now, ...staged, damagedFile }, now);
+}
+
+/** What was accepted after the present was copied is kept too. False when the database turns out damaged. */
+async function keepLast(dataDir: string, store: BackupStore, now: number): Promise<boolean> {
+  const path = join(dataDir, databaseFile);
+  try {
+    await store.add(now, (to) => copyDatabase(path, to), { onlyIfChanged: true });
+    carryLastSignIns(dataDir);
+  } catch (error) {
+    if (isDamage(error)) return false;
+    throw new Error(`Loom couldn't back up the present first. ${inWords(error)}`, { cause: error });
+  }
+  try {
+    // Now, as the restored Loom may not know that something holds them, and remove them.
+    await store.keepAttachments(store.dir, now, () => {});
+  } catch (error) {
+    // As with any backup, its Pages and chats are there without them.
+    console.error("[backups] Not every Attachment of the present could be copied:", error);
+  }
+  return true;
 }

@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { maxPropertyName, maxTextValue, propertyType } from "./database-setup.ts";
+import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 
 /** Loom's MCP server, as an agent knows it. */
 export const loomServerName = "loom";
@@ -20,13 +21,14 @@ const whole = z.int().max(1_000_000);
 /** How many Pages one call changes, all of them or none. */
 export const pagesAtOnce = 50;
 const markdown = z.string().max(500_000);
-const newTitle = z.string().max(1000);
-const icon = z.string().max(64);
+const newTitle = z.string().max(maxPageTitle);
+/** Not `pageIcon`: that it is one emoji is said by the tool, in words for an agent. */
+const icon = z.string().max(maxPageIcon);
 const insideOf = z
   .string()
   .max(500)
   .describe(
-    "Where it goes, on top of what is there: a Page's address to put it inside that Page, “project” for directly in the Project, “workspace” for directly in this chat's Workspace, or an open Workspace's name or address.",
+    "Where it goes, on top of what is there: a Page's address to put it inside that Page, “project” for directly in the Project, “workspace” for directly in this chat's Workspace, or an open Workspace's name or address. A chat across all Projects has neither “project” nor “workspace”: there it is a Project's name or address (/projects/<id>).",
   );
 
 const propertyName = z.string().max(maxPropertyName);
@@ -89,7 +91,7 @@ export const loomToolInputs = {
           in: insideOf
             .optional()
             .describe(
-              `${insideOf.description} Leave it out unless the person named a place or the Page belongs inside another: it then goes into this chat's Workspace, or into the Project when the chat has none.`,
+              `${insideOf.description} Leave it out unless the person named a place or the Page belongs inside another: it then goes into this chat's Workspace, or into the Project when the chat has none. A chat across all Projects has to say it.`,
             ),
         }),
       )
@@ -221,6 +223,12 @@ const workspaceAddress =
 /** The id of the Workspace an address leads to; null for anything else. */
 export const workspaceIdFrom = (text: string): string | null =>
   workspaceAddress.exec(text.trim())?.[1]?.toLowerCase() ?? null;
+
+const projectAddress = /^(?:\S*\/)?projects\/([a-z\d][a-z\d-]*)\/?(?:[?#]\S*)?$/i;
+
+/** The id of the Project an address leads to; null for anything else, a place in one too. */
+export const projectIdFrom = (text: string): string | null =>
+  projectAddress.exec(text.trim())?.[1]?.toLowerCase() ?? null;
 
 /** The id of the Page an address leads to, or that is an id already; null for anything else. */
 export function pageIdFrom(text: string): string | null {

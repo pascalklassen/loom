@@ -3,6 +3,7 @@
 
 import {
   databaseOf,
+  directlyIn,
   hasRepository,
   workspaceStateFacts,
   type Page,
@@ -86,6 +87,6 @@ export function pagePlaceHere(router: AnyRouter): PagePlace | null {
   );
   const workspace = workspaces?.find(({ id }) => id === open?.workspaceId);
   const closed = workspace && workspaceStateFacts[workspace.state].ended;
-  if (!open || closed) return { projectId, workspaceId: null, parentId: null };
+  if (!open || closed) return directlyIn(projectId);
   return { projectId, workspaceId: open.workspaceId, parentId: open.parentId };
 }

@@ -4,6 +4,7 @@
 import { searchWords } from "@loom/contract";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
+import { pageScroller } from "../pages/page-find.tsx";
 import { markPassage } from "./found-marks.ts";
 
 interface PassageToShow {
@@ -29,7 +30,7 @@ export function passageShown(): void {
   usePassageToShow.setState({ asked: null });
 }
 
-/** Shows the passage asked for in what `root` finds, once `ready`. */
+/** Shows the passage asked for in the Page's text, which `root` finds, once `ready`. */
 export function useShownPassage(key: string, ready: boolean, root: () => Element | null): void {
   const words = usePassageAsked(key);
   const unmark = useRef<(() => void) | null>(null);
@@ -55,14 +56,15 @@ export function useShownPassage(key: string, ready: boolean, root: () => Element
  * person has scrolled on, nor when they clicked or typed the marks away.
  */
 function markAsDrawn(element: Element, words: readonly string[]): (() => void) | null {
-  let unmark = markPassage(element, words);
+  const scroller = pageScroller(element);
+  let unmark = markPassage(element, words, scroller);
   let marks = marksNow();
   if (!unmark || !marks) return unmark;
   const redrawn = new MutationObserver(() => {
     if (!marks || marks !== marksNow()) stop();
     else if ([...marks].some(({ collapsed }) => collapsed)) {
       unmark?.();
-      unmark = markPassage(element, words);
+      unmark = markPassage(element, words, scroller);
       marks = marksNow();
     }
   });

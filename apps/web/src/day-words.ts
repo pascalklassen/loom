@@ -26,7 +26,3 @@ export function dayInWords(at: number, now: number): string {
 
 /** "08:15" */
 export const timeInWords = (at: number): string => timeFormat.format(at);
-
-/** On its own: "Today". */
-export const capitalized = (words: string): string =>
-  words.charAt(0).toUpperCase() + words.slice(1);

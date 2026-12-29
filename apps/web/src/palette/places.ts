@@ -106,6 +106,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   "/projects/$projectId": none,
   "/projects/$projectId/chats/$chatId": none,
   "/projects/$projectId/workspaces/$workspaceId": none,
+  "/chats/$chatId": none,
   "/pages/$pageId": none,
   // Actions go to these, in the checkout the person is at: "New chat", "Show the files".
   "/projects/$projectId/chats/new": none,

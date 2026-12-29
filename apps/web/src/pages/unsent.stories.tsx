@@ -159,7 +159,8 @@ export const NotSentYetWhileClaudeIsEditingOnAPhone = meta.story({
     drop(loaded);
     await typeAtTheEnd(canvas, userEvent.keyboard);
     await saysNotSent(canvas);
-    await expect(claude).not.toBeVisible();
+    // Each of the two counts its three seconds by itself.
+    await waitFor(() => expect(claude).not.toBeVisible());
   },
 });
 

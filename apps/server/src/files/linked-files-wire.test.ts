@@ -344,7 +344,7 @@ test.skipIf(process.platform === "win32")("a path is never more than a path", as
   }
   expect((await repo.git("status", "--porcelain")).stdout).toBe("");
   for (const path of ["../secret.txt", "/etc/passwd", "a/../../b", "a\u0000b", ""]) {
-    await expect(now({ projectId }, path)).rejects.toThrow();
+    await expect(now({ projectId }, path)).rejects.toThrow("Input validation failed");
   }
   const outside = mkdtempSync(join(tmpdir(), "loom-outside-"));
   folders.push(outside);
@@ -354,38 +354,38 @@ test.skipIf(process.platform === "win32")("a path is never more than a path", as
   expect(await now({ projectId }, "out/secret.txt", { lines })).toEqual({ state: "unknown" });
 });
 
-describe.skipIf(process.platform === "win32")("git", () => {
-  /** A server whose git notes what it is asked, and takes its time over history while `slow` is there. */
-  async function withNotedGit(work: (asked: () => string[], slow: string) => Promise<void>) {
-    const folder = mkdtempSync(join(tmpdir(), "loom-noted-git-"));
-    folders.push(folder);
-    const [notes, slow] = [join(folder, "notes"), join(folder, "slow")];
-    writeFileSync(notes, "");
-    const real = (await runGit(["--exec-path"], { cwd: folder, kind: "read" })).stdout.trim();
-    const script = `#!/bin/sh
+/** A server whose git notes what it is asked, and takes its time over history while `slow` is there. */
+async function withNotedGit(work: (asked: () => string[], slow: string) => Promise<void>) {
+  const folder = mkdtempSync(join(tmpdir(), "loom-noted-git-"));
+  folders.push(folder);
+  const [notes, slow] = [join(folder, "notes"), join(folder, "slow")];
+  writeFileSync(notes, "");
+  const real = (await runGit(["--exec-path"], { cwd: folder, kind: "read" })).stdout.trim();
+  const script = `#!/bin/sh
 echo "$*" >> "${notes}"
 case "$*" in *" log "*) while [ -e "${slow}" ]; do sleep 0.05; done;; esac
 exec "${real}/git" "$@"
 `;
-    writeFileSync(join(folder, "git"), script, { mode: 0o755 });
-    const path = `${folder}${delimiter}${process.env["PATH"]}`;
-    const [hadServer, hadLoom] = [server, loom];
-    server = await spawnServer(["--agent", "fake"], { env: { PATH: path } });
-    loom = await connectClient(server);
-    try {
-      await work(() => {
-        const lines = readFileSync(notes, "utf8").split("\n").filter(Boolean);
-        writeFileSync(notes, "");
-        return lines;
-      }, slow);
-    } finally {
-      rmSync(slow, { force: true });
-      loom.close();
-      await server.stop();
-      [server, loom] = [hadServer, hadLoom];
-    }
+  writeFileSync(join(folder, "git"), script, { mode: 0o755 });
+  const path = `${folder}${delimiter}${process.env["PATH"]}`;
+  const [hadServer, hadLoom] = [server, loom];
+  server = await spawnServer(["--agent", "fake"], { env: { PATH: path } });
+  loom = await connectClient(server);
+  try {
+    await work(() => {
+      const lines = readFileSync(notes, "utf8").split("\n").filter(Boolean);
+      writeFileSync(notes, "");
+      return lines;
+    }, slow);
+  } finally {
+    rmSync(slow, { force: true });
+    loom.close();
+    await server.stop();
+    [server, loom] = [hadServer, hadLoom];
   }
+}
 
+describe.skipIf(process.platform === "win32")("git", () => {
   test("is asked once for what it found out, until the repository changes", async () => {
     await withNotedGit(async (asked) => {
       const { repo, projectId } = await project("kept");

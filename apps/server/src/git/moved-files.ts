@@ -97,17 +97,12 @@ async function removedBy(
   passed: readonly string[],
   limits: Limits,
 ): Promise<RemovingCommit | null> {
-  const found = await git(
-    repository,
-    [
-      // What the person set for their own `git log`.
-      ...["-c", "log.follow=false", "-c", "log.showSignature=false"],
-      ...["log", "-1", "--full-history", "--no-merges", "--diff-filter=D", "--no-renames"],
-      ...["--format=%H%x00%ct%x00%s", head, ...passed.map((commit) => `^${commit}`)],
-      ...["--", path],
-    ],
-    limits,
-  );
+  // What the person set for their own `git log` doesn't count.
+  const plain = ["-c", "log.follow=false", "-c", "log.showSignature=false", "log", "-1"];
+  const which = ["--full-history", "--no-merges", "--diff-filter=D", "--no-renames"];
+  const since = [head, ...passed.map((commit) => `^${commit}`)];
+  const args = [...plain, ...which, "--format=%H%x00%ct%x00%s", ...since, "--", path];
+  const found = await git(repository, args, limits);
   const [hash, seconds, subject = ""] = found.split("\0");
   if (!hash) return null;
   return { hash, subject: subject.split("\n")[0]!, at: Number(seconds) * 1000 };

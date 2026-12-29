@@ -301,16 +301,23 @@ message box, in `text-chat` (15 px at 1.6).
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
   to its diff, its command and output, or its plan; a link in it stays one.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
-  "Read Landing". A search says how many there are, "nothing found" included, and
-  folds open to its words in full and to the Pages Claude was given. One that changes Pages ("Made", "Edited", "Moved",
-  "Deleted") folds open to what it changed; of several it says "5 Pages", with a
-  row for each behind it.
+  "Read Landing", and a picture or a file in it first: "Looked at gauge.jpg in
+  Landing". One of a message stands alone: "Looked at gauge.jpg". A search says how
+  many there are, "nothing found" included, and folds open to its words in full and
+  to the Pages Claude was given. One that changes Pages ("Made", "Edited", "Moved", "Deleted") folds open to what it
+  changed; of several it says "5 Pages", with a row for each behind it.
+- What went with a message stands over its words (`MessageAttachments`): pictures
+  side by side, small, large at a click, then a line for each file with its size.
+  One that is gone says so, as in a Page.
+- On the message box each is a chip, with how far it is once that takes over a
+  second. A message sent too early says "Sends once Loom has survey.pdf." and then
+  goes by itself, unless the person writes on.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
   icon before it and opens it in Loom.
 - A chat across all Projects says "All Projects" where others name their Project, and
   the sidebar marks Home for it. A link in it that leads out of Loom shows its
   whole address and asks before it opens (`chats/all-projects.tsx`).
-- A picture from another website is never loaded: its words stand for it, "[A map]".
+- A picture from another website is never loaded: its words are a link to it, "[A map]".
 - A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
   Page, then three files and "Show N more". An edit that failed or was cut off
   keeps its line.
@@ -350,10 +357,13 @@ message box, in `text-chat` (15 px at 1.6).
 - `Esc` in a message box closes that list, or else what the box stands in: the chat beside
   a page, a Workspace's open bar. A paste, a pick from the list and a new line are each a
   step of their own to take back.
+- New Workspace has the same box for its first message. There `Enter` starts a line and
+  `Ctrl+Enter` creates.
 - Where a mentioned Page is another Project's, a quiet line under the words says
   "Claude can read and change this Page and everything in it".
 - A sent message shows its Pages in the sentence, and under it in quiet lines
-  what went beside it: a Page, words of it in quotes, images.
+  what went beside it: a Page, words of it in quotes, an image of the repository by
+  its name.
 - Send empties the box, and what is written from then on is the next message: it
   stays there, after the words of one that failed, or goes on to the chat that
   started, with the caret. New Workspace and the commit box do the same.
@@ -392,6 +402,8 @@ headings and no filters.
 - A line has an icon, the name, and at its end in secondary text the Project,
   then "Closed" for what a closed Workspace holds. A match in the text adds a
   second line with the words around it; what matched is marked (`Marked`).
+  In a PDF of the Page's they begin with its name: "in Contract.pdf: …". A long one is cut before its
+  ending.
 - What was found comes first, commands below it after a hairline. A command that
   can't run now stays in the list and says why, below its name where both don't
   fit on one line.
@@ -399,9 +411,9 @@ headings and no filters.
   words in Home's message box with All Projects picked.
 - What the Trash holds is one quiet last line, "2 more in the Trash", which opens
   the Trash with only those and the way to the rest.
-- A match in the text opens the page there. It is marked with the `found`
-  highlight (`markPassage`), which goes at the first click or key. It takes no
-  hue, as nothing that is only chosen does.
+- A match in the text opens the page there, one in a PDF at the PDF's line. It is
+  marked with the `found` highlight (`markPassage`), which goes at the first
+  click or key. It takes no hue, as nothing that is only chosen does.
 - On a phone it fills the screen, and Cancel stands beside the box.
 
 ## A Page
@@ -458,8 +470,10 @@ no Save button and nothing that says "saved".
 - When marked, they get a line in ink around them instead of the fill. "…" in
   their corner opens their menu under touch and from the keyboard.
 - What is pasted keeps its shape and takes the Page's look. A Page never shows
-  what lies on another website: a picture in what is pasted is a link to it
-  (`pasted-html.ts`).
+  what lies on another website: Loom gets its own copy of a picture in what is
+  pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
+  and a link to it if there is none. What is copied out of Loom, a picture in a
+  cell, a quote or a callout, and one in Markdown stay links.
 - A Page without a text offers "Ask Claude to write it" and "Make it a Database" beside
   each other under its first line, until something is written.
 - A menu gives the caret back where it was.

@@ -55,8 +55,9 @@ export function pageHolder(db: Database): AttachmentHolder {
 }
 
 /**
- * Chats: what Claude changed in Pages, which its chat goes on showing whatever becomes
- * of them. What it only read isn't shown there, so it holds nothing.
+ * Chats: what the person sent with their messages, for as long as the chat is there; and
+ * what Claude changed in Pages, which its chat goes on showing whatever becomes of
+ * them. What it only read isn't shown there, so it holds nothing.
  */
 export function chatHolder(db: Database): AttachmentHolder {
   return {
@@ -74,12 +75,28 @@ export function chatHolder(db: Database): AttachmentHolder {
            WHERE session_id = ? AND type = 'tool-result' AND instr(event, '"change":') > 0`,
           id,
         );
+        const sent = db.all<{ attachments: string }>(
+          `SELECT event -> 'attachments' AS attachments FROM transcript_entries
+           WHERE session_id = ? AND type = 'user-message' AND instr(event, '"attachments":') > 0`,
+          id,
+        );
         const changes = results.map(({ event }) => {
           const { pages = [] } = JSON.parse(event) as { pages?: { change?: unknown }[] };
           return pages.map(({ change }) => change);
         });
-        yield { key, text: JSON.stringify(changes) };
+        yield { key, text: JSON.stringify([sent, changes]) };
       }
+    },
+  };
+}
+
+/** Workspaces whose first message waits until their Worktree is there. */
+export function firstMessageHolder(db: Database): AttachmentHolder {
+  return {
+    *texts() {
+      yield* db.all<{ text: string }>(
+        "SELECT prompt_attachments AS text FROM workspaces WHERE prompt_attachments IS NOT NULL",
+      );
     },
   };
 }

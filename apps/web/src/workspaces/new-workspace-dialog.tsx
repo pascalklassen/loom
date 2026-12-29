@@ -33,9 +33,9 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Input } from "@loom/ui/components/input";
 import { Kbd } from "@loom/ui/components/kbd";
+import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
 import { Switch } from "@loom/ui/components/switch";
-import { Textarea } from "@loom/ui/components/textarea";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -51,7 +51,7 @@ import {
 } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { AgentChoice } from "../chats/agent-choice.tsx";
-import { AttachFiles, ChipList } from "../chats/composer.tsx";
+import { AttachFiles, ChipList, OpensOthers } from "../chats/composer.tsx";
 import {
   firstChatKey,
   isWritten,
@@ -59,7 +59,9 @@ import {
   newWorkspaceComposerKey,
   useComposerStore,
 } from "../chats/composer-store.ts";
-import { contextMessage, type ContextChip } from "../chats/context-chips.ts";
+import { contextMessage, type ContextChip, type PlacedMention } from "../chats/context-chips.ts";
+import { useAddFiles, useOnceThere } from "../chats/message-files.ts";
+import { MessageField } from "../chats/message-field.tsx";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
 import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -83,6 +85,7 @@ import {
 import { workspacesQuery } from "./workspaces-query.ts";
 
 const noChips: ContextChip[] = [];
+const noMentions: readonly PlacedMention[] = [];
 
 export function NewWorkspaceDialog({
   projectId,
@@ -99,7 +102,13 @@ export function NewWorkspaceDialog({
 }) {
   return (
     <Dialog open={projectId !== null} onOpenChange={(open) => open || onClose()}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-3xl max-md:h-svh max-md:max-h-svh max-md:max-w-none">
+      <DialogContent
+        onEscapeKeyDown={(event) => {
+          // It shuts the list that "@" opened first.
+          if (document.querySelector("[data-slot=mention-list]")) event.preventDefault();
+        }}
+        className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-3xl max-md:h-svh max-md:max-h-svh max-md:max-w-none"
+      >
         {projectId && (
           <NewWorkspaceForm
             key={projectId}
@@ -130,7 +139,9 @@ function NewWorkspaceForm({
   const update = (patch: Partial<NewWorkspaceDraft>) => updateDraft(projectId, patch);
   const composerKey = newWorkspaceComposerKey(projectId);
   const words = useComposerStore((state) => state.words[composerKey] ?? "");
+  const mentions = useComposerStore((state) => state.mentions[composerKey] ?? noMentions);
   const chips = useComposerStore((state) => state.chips[composerKey] ?? noChips);
+  const askForFocus = useComposerStore((state) => state.askForFocus);
   const setWords = useComposerStore((state) => state.setWords);
 
   const projects = useProjects() ?? [];
@@ -150,12 +161,13 @@ function NewWorkspaceForm({
   const [more, setMore] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const goToMessage = () => askForFocus(composerKey);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const picked = draft.picked;
-  const message = contextMessage(chips, words);
+  const message = contextMessage(chips, words, mentions);
   const title = workspaceTitle({
     name: draft.name,
     ...(picked?.kind === "source" ? { source: picked.source } : {}),
@@ -208,15 +220,17 @@ function NewWorkspaceForm({
       });
     },
   });
-  const spinner = useAfter(create.isPending, spinnerAfterMs);
 
-  const submit = () => {
+  const onceThere = useOnceThere(composerKey, () => {
     if (!canCreate || create.isPending) return;
     create.mutate({
       projectId,
       ...(draft.name.trim() ? { name: draft.name.trim() } : {}),
       ...(message.text ? { text: message.text } : {}),
       ...(message.images.length > 0 ? { images: message.images } : {}),
+      ...(message.attachments.length > 0 ? { attachments: message.attachments } : {}),
+      ...(message.mentions ? { mentions: message.mentions } : {}),
+      ...(message.passages ? { passages: message.passages } : {}),
       ...(picked?.kind === "source" ? { source: picked.source } : {}),
       ...(picked?.kind === "branch" ? { branch: picked.name } : {}),
       ...(draft.baseBranch && !isPullRequest(picked) ? { baseBranch: draft.baseBranch } : {}),
@@ -226,13 +240,19 @@ function NewWorkspaceForm({
       permissionMode: draft.permissionMode,
       ...(draft.model ? { model: draft.model } : {}),
     });
+  });
+  const submit = () => {
+    if (canCreate && !create.isPending) onceThere.send();
   };
+  const addFiles = useAddFiles(composerKey, true);
+  const waitsForFiles = onceThere.waitsFor !== null;
+  const spinner = useAfter(create.isPending || waitsForFiles, spinnerAfterMs);
 
   const pick = (next: Picked) => {
     update({ picked: next, query: "", name: pickedName(next), branchName: null });
     const written = pickedMessage(next);
     if (written && !words.trim()) setWords(composerKey, written);
-    messageRef.current?.focus();
+    goToMessage();
   };
   // A name or a first message the person typed after picking stays; what the pick wrote goes with it.
   const unpick = () => {
@@ -288,7 +308,7 @@ function NewWorkspaceForm({
             onProjectChange(other);
           }}
           projectNames={projectNames}
-          next={messageRef}
+          onNext={goToMessage}
           inputRef={searchRef}
         />
 
@@ -343,21 +363,29 @@ function NewWorkspaceForm({
             branchTaken={branchTaken}
           />
 
-          <div className="flex flex-col gap-1">
-            {chips.length > 0 && <ChipList composerKey={composerKey} chips={chips} />}
-            <Textarea
-              ref={messageRef}
-              aria-label="First message"
-              placeholder="First message (optional). Without one, it opens for you to work in."
-              value={words}
-              onChange={(event) => setWords(composerKey, event.target.value)}
-              className="max-h-48 min-h-20"
+          <MessageBox ref={box} className="relative">
+            <ChipList
+              composerKey={composerKey}
+              chips={chips}
+              onceThere={onceThere}
+              className="px-3 pt-3"
             />
-            <div className="flex items-center gap-1">
+            <MessageField
+              composerKey={composerKey}
+              label="First message"
+              placeholder="First message (optional). Without one, it opens for you to work in."
+              checkout={{ projectId }}
+              opensFiles
+              frame={box}
+              onWrite={onceThere.hold}
+              onFiles={addFiles}
+            />
+            <OpensOthers mentions={message.mentions} projectId={projectId} />
+            <MessageBoxBar>
               <AttachFiles composerKey={composerKey} />
               <AgentChoice choice={draft} onChange={update} />
-            </div>
-          </div>
+            </MessageBoxBar>
+          </MessageBox>
 
           {project?.setupCommand && (
             <Checkbox checked={draft.runSetup} onCheckedChange={(runSetup) => update({ runSetup })}>
@@ -385,7 +413,7 @@ function NewWorkspaceForm({
         )}
         <Button
           type="submit"
-          disabled={!canCreate || create.isPending}
+          disabled={!canCreate || create.isPending || waitsForFiles}
           aria-keyshortcuts={ariaShortcut("Mod+Enter", platform)}
         >
           {/* The spinner comes in over the label, in the room the label keeps, so Create keeps its width. */}

@@ -32,6 +32,11 @@ import { fakeFailure } from "../fake/scenarios.ts";
 /** A Page as Loom's tools name one. */
 export const foundPage = { id: "9a000000-0000-4000-8000-000000000001", title: "Landing" };
 
+const aPicture = {
+  mediaType: "image/png" as const,
+  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+};
+
 /** Loom's own tools as a Session is given them, with one that says what it was asked. */
 export function sampleTools(whose: string): AgentTools {
   return {
@@ -43,7 +48,8 @@ export function sampleTools(whose: string): AgentTools {
         run: ({ words }: LoomToolInput<"find">) => {
           if (words === "refused") throw new ToolRefusal("Not that word.");
           if (words === "broken") throw new Error("A secret of the server's");
-          return { text: `${whose} looked for ${words}`, pages: [foundPage], found: 21 };
+          const images = words === "photo" ? [aPicture] : [];
+          return { text: `${whose} looked for ${words}`, images, pages: [foundPage], found: 21 };
         },
       }),
     ],
@@ -428,6 +434,17 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
         ]);
       },
     );
+
+    test("the agent is given a picture that one of Loom's tools answers with", async () => {
+      const { session, log } = await open("ask", undefined, sampleTools("One"));
+      await session.send('loom find {"words":"photo"}');
+      expect(await log.until("tool-result")).toMatchObject({
+        isError: false,
+        output: "One looked for photo\n[image]",
+        pages: [foundPage],
+      });
+      await log.until("turn-ended");
+    });
 
     test.each([
       ["refused", "Not that word."],

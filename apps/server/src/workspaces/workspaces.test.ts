@@ -9,6 +9,7 @@ import { openStores, type Stores } from "../db/stores.ts";
 import { runGit } from "../git/git-runner.ts";
 import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
+import { messagesWith } from "../testing/message-attachments.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { Worktrees } from "../worktrees/worktrees.ts";
 import { WorkspaceError } from "./workspace-error.ts";
@@ -44,6 +45,7 @@ beforeEach(async () => {
     projects,
     adapter: fakeAdapter({ chunkDelayMs: 1 }),
     emptyFolder: dataDir,
+    messages: messagesWith(dataDir),
     flushMs: 5,
   });
   worktrees = new Worktrees({

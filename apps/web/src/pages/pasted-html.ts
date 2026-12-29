@@ -1,7 +1,8 @@
 // What is pasted, made ready for a Page: its shape stays, and what a Page has no
 // place for goes. All of it is read in documents that no window shows, where a
 // browser runs and fetches nothing, and no picture, frame or style leaves here, so
-// what is pasted never makes the browser ask another website for anything.
+// what is pasted never makes the browser ask another website for anything. A picture
+// becomes a link to it, which fetching-pictures.ts has Loom's server follow.
 
 import { pageAddressed, webAddress } from "@loom/pages";
 import { isValidElement, type ReactNode } from "react";
@@ -13,17 +14,32 @@ const read = (html: string): HTMLElement => new DOMParser().parseFromString(html
 /** Whether Loom has a Page with this id. */
 type IsPage = (id: string) => boolean;
 
-/** Pasted HTML as a Page can take it. The kinds of block themselves drop fonts and colours. */
-export function cleaned(html: string, isPage: IsPage): string {
+/** A picture on a website, and the link that stands for it in what is pasted. */
+export interface PastedPicture {
+  href: string;
+  /** What the link says: what the picture shows, or "Picture". */
+  words: string;
+  /** Whether the website says what it shows. */
+  isNamed: boolean;
+  /** How large it is there, in pixels, or a guess when that isn't said. */
+  width: number;
+  height: number;
+}
+
+/**
+ * Pasted HTML as a Page can take it. The kinds of block themselves drop fonts and
+ * colours. The pictures that became links are added to `pictures`, in their order.
+ */
+export function cleaned(html: string, isPage: IsPage, pictures: PastedPicture[] = []): string {
   const body = read(html);
-  clean(body, isPage);
+  clean(body, isPage, pictures);
   return body.innerHTML;
 }
 
 /** The same as lines alone, for a cell, a quote or a callout, which hold nothing else. */
 export function cleanedToLines(html: string, isPage: IsPage): string {
   const body = read(html);
-  clean(body, isPage);
+  clean(body, isPage, []);
   // No picture stands in a line, so its name does.
   for (const own of body.querySelectorAll("[data-attachment]")) {
     renamed(own, "p").textContent = own.getAttribute("alt") || own.getAttribute("data-name");
@@ -133,7 +149,7 @@ const blockTags = new Set(
 const isBlock = (node: Node): boolean => blockTags.has(node.nodeName.toLowerCase());
 const isEmpty = (element: Element): boolean => element.textContent.trim() === "";
 
-function clean(body: HTMLElement, isPage: IsPage): void {
+function clean(body: HTMLElement, isPage: IsPage, pictures: PastedPicture[]): void {
   const doc = body.ownerDocument;
   // Copied from a Page: it has its shape already, a cell by itself say.
   const isOwn = body.querySelector("[data-pm-slice]") !== null;
@@ -144,7 +160,8 @@ function clean(body: HTMLElement, isPage: IsPage): void {
     }
   }
   for (const picture of body.querySelectorAll("img:not([data-attachment])")) {
-    toLink(picture as HTMLImageElement);
+    const linked = toLink(picture as HTMLImageElement);
+    if (linked) pictures.push(linked);
   }
   // How heavy a heading is, is the Page's own.
   for (const heading of body.querySelectorAll(`${headings}, th`)) heading.removeAttribute("style");
@@ -194,13 +211,14 @@ function renamed(element: Element, tag: string): Element {
 }
 
 /** A picture becomes a link to it, beside the link it was in. An emoji drawn as one is that emoji. */
-function toLink(picture: HTMLImageElement): void {
+function toLink(picture: HTMLImageElement): PastedPicture | null {
   const doc = picture.ownerDocument;
   const words = picture.alt.trim();
   const around = picture.closest("a");
   // One that nobody sees only counts who opened a mail.
   const isSeen = ["width", "height"].every((side) => Number(picture.getAttribute(side) ?? 9) > 1);
   const href = webAddress(picture.getAttribute("src"));
+  let linked: PastedPicture | null = null;
   if (/^\p{Extended_Pictographic}/u.test(words) && [...words].length < 9) {
     picture.replaceWith(words);
   } else if (!isSeen || href === null) {
@@ -209,12 +227,28 @@ function toLink(picture: HTMLImageElement): void {
     const link = doc.createElement("a");
     link.setAttribute("href", href);
     link.append(words || "Picture");
+    linked = { href, words: words || "Picture", isNamed: words !== "", ...sizeOf(picture) };
     if (around) {
       around.before(link, " ");
       picture.remove();
     } else picture.replaceWith(" ", link, " ");
   }
   if (around && isEmpty(around)) around.remove();
+  return linked;
+}
+
+/** As the website draws it, by its attributes or its style. Most pictures lie on their side. */
+function sizeOf(picture: HTMLImageElement): Pick<PastedPicture, "width" | "height"> {
+  const [width, height] = (["width", "height"] as const).map((side) => {
+    const said = /^\s*([\d.]+)(?:px)?\s*$/.exec(
+      picture.style[side] || (picture.getAttribute(side) ?? ""),
+    );
+    return Math.min(Math.round(Number(said?.[1] ?? 0)), 10_000);
+  });
+  if (width && height) return { width, height };
+  if (height) return { width: Math.round((height * 3) / 2), height };
+  const wide = width || 640;
+  return { width: wide, height: Math.round((wide * 2) / 3) };
 }
 
 /** A link to a Page says the Page's name, whatever words it had. In one piece, as it is one thing. */

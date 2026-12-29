@@ -9,7 +9,7 @@ import { isValidElement, type ReactNode } from "react";
 import markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { inlineTags } from "../find/drawn-text.ts";
-import { outsideAddress, wordsForPicture } from "../outside-address.ts";
+import { isLoomsPicture, wordsForPicture } from "../outside-address.ts";
 import type { TranscriptRow } from "./transcript.ts";
 
 /** A row is replaced when it changes, so its words are worked out once. */
@@ -84,7 +84,7 @@ function textIn(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(textIn).join("");
   if (!isValidElement<{ children?: ReactNode; src?: string; alt?: string }>(node)) return "";
   if (node.type === "img") {
-    return outsideAddress(node.props.src) === null ? "" : wordsForPicture(node.props.alt);
+    return isLoomsPicture(node.props.src) ? "" : wordsForPicture(node.props.alt);
   }
   const inside = textIn(node.props.children);
   const inline = typeof node.type === "string" && inlineTags.has(node.type);

@@ -25,6 +25,7 @@ import type { FileRoutesByTo } from "../routeTree.gen.ts";
 import { entryOfPage, entryOfProject, trashQuery, withTrash } from "../trash/trash-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {
+  allTasksLink,
   chatLink,
   codeLink,
   homeLink,
@@ -48,6 +49,7 @@ export const step = {
   home: "home",
   /** Today's note while there is none yet. */
   today: "today",
+  allTasks: "all-tasks",
   inbox: "inbox",
   trash: "trash",
   settings: "settings",
@@ -84,6 +86,7 @@ const inWorkspace = ({ projectId, workspaceId }: Params) => [
 const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) | null } = {
   "/": () => [step.home],
   "/today": () => [step.today],
+  "/tasks": () => [step.allTasks],
   "/inbox": () => [step.inbox],
   "/trash": () => [step.trash],
   "/settings": () => [step.settings],
@@ -217,6 +220,7 @@ export function stepOf(
   // Its chats are on Home.
   if (key === step.allProjects) return { title: allProjects, link: homeLink };
   if (key === step.today) return { title: "Today", link: todayLink };
+  if (key === step.allTasks) return { title: "All tasks", link: allTasksLink };
   if (key === step.inbox) return { title: "Inbox", link: inboxLink };
   if (key === step.trash) return { title: "Trash", link: trashLink };
   if (key === step.settings) return { title: "Settings", link: settingsLink };

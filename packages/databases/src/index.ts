@@ -21,7 +21,7 @@ export {
   columnsFrom,
   columnsOf,
   makesColumns,
-  readIn,
+  toldIn,
   valueInColumn,
   valuesOfNewIn,
   type BoardColumn,
@@ -43,7 +43,6 @@ export {
   type WorkedOut,
 } from "./formulas.ts";
 export {
-  dueDateOf,
   freeName,
   kindOf,
   nameOfOld,
@@ -86,6 +85,15 @@ export {
   type SetupNames,
   type SetupTold,
 } from "./setup-words.ts";
+export {
+  dueDateOf,
+  taskGroupNames,
+  taskGroupOf,
+  taskGroups,
+  tasksInOrder,
+  withTasksChanged,
+  type TaskGroup,
+} from "./tasks.ts";
 export {
   fittingValue,
   listIn,

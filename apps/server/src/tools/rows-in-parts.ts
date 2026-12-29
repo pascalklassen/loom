@@ -10,7 +10,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { conditionsOf, readIn, rowsOf, sortsOf, type WorkedOut } from "@loom/databases";
+import { conditionsOf, rowsOf, sortsOf, toldIn, type WorkedOut } from "@loom/databases";
 import { viewsIn, type ViewAttrs } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { inParts, partLength } from "../text-parts.ts";
@@ -141,8 +141,8 @@ export function rowsOfViews(
   });
 }
 
-/** The setup with the Properties alone that a View's rows are read by. */
-function asShown(setup: DatabaseSetup, view: ViewAttrs): DatabaseSetup {
-  const properties = readIn(setup, view).map((property, position) => ({ ...property, position }));
-  return { ...setup, properties };
-}
+/** The setup with the Properties alone that a View shows, in its order. */
+const asShown = (setup: DatabaseSetup, view: ViewAttrs): DatabaseSetup => ({
+  ...setup,
+  properties: toldIn(setup, view).map((property, position) => ({ ...property, position })),
+});

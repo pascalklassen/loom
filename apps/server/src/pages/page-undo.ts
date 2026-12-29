@@ -414,7 +414,9 @@ export function leftOf(
         return { what: "option", property: nameOf(back.in), option };
       }
       if (back.of === "view") return { what: "view", view: viewNameOf(back.id) };
-      if (back.of !== "property") return { what: "database" };
+      if (back.of === "database") {
+        return { what: back.field === "dueDate" ? "due-date" : "database" };
+      }
       return { what: leftOfProperty[back.field], property: nameOf(back.id) };
   }
 }

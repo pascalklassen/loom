@@ -33,7 +33,7 @@ import { inView } from "./at-view.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { removeProperty } from "./property-changes.ts";
 import { nameOf } from "./property-panel.tsx";
-import { TypeSign } from "./property-types.tsx";
+import { DueSign, TypeSign } from "./property-types.tsx";
 import type { DragOrder } from "./use-drag-order.tsx";
 import { DropLine, stepped } from "./use-drag-order.tsx";
 import type { ViewHandle } from "./view-changes.ts";
@@ -129,6 +129,7 @@ export function ColumnName({
   edit,
   focusAfter,
   resize,
+  due,
   view,
   change,
 }: ViewHandle & {
@@ -144,6 +145,8 @@ export function ColumnName({
   edit: (at: HTMLElement) => void;
   focusAfter: (find: () => HTMLElement | null | undefined) => void;
   resize: Resize;
+  /** What its menu has about the due date (`dueDateItems`). */
+  due: readonly TreeMenuItem[];
 }) {
   const queryClient = useQueryClient();
   const { id, name, type } = property;
@@ -154,6 +157,7 @@ export function ColumnName({
     focusAfter(button);
     place(id, before);
   };
+  const isDue = due.some(({ picked }) => picked);
   /** Once it is gone. */
   const focusBeside = () => {
     const at = ids.indexOf(id);
@@ -171,6 +175,7 @@ export function ColumnName({
           run: () => change({ sorts: [{ property: id, down: index === 1 }] }),
         }))
       : []),
+    ...due,
     {
       label: "Move left",
       separated: true,
@@ -220,7 +225,7 @@ export function ColumnName({
         className={cn(nameClass, shownType(property) === "number" && "justify-end")}
         menu={<TreeDropdownItems align="start" items={items} />}
       >
-        <TypeSign type={type} />
+        {isDue ? <DueSign /> : <TypeSign type={type} />}
         <span className="truncate">{name}</span>
       </MenuName>
       <ColumnEdge column={id} resize={resize} />

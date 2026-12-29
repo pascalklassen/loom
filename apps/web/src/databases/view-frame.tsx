@@ -40,6 +40,7 @@ import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
+import { dueDateChoices } from "./due-date.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { NoColumns } from "./no-columns.tsx";
 import { OneColumn } from "./one-column.tsx";
@@ -247,6 +248,7 @@ export function ViewFrame({
             { label: "Properties", run: () => panels.openList(more.current!) },
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
+            ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
             ...(tabs?.items ?? []),
             ...(inPage?.items ?? []),
           ]}

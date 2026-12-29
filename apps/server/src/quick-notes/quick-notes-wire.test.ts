@@ -348,6 +348,25 @@ test("the box offers every Database whose rows are Tasks, and which got the last
   });
 });
 
+test("a Task gets its day in the Date that the person marked, once there is one", async () => {
+  const { client } = loom;
+  const tasks = await taskDatabase("Tasks");
+  const databaseId = tasks.id;
+  const sent = note("Hand over the keys", { task: { databaseId, due: "2026-12-29" } });
+  const { property } = await client.database.addProperty({ databaseId, type: "date" });
+  expect(await client.quickNote.write(sent)).toEqual({ outcome: "asks", asks: "due-date" });
+
+  await client.database.setDueDate({ databaseId, propertyId: property.id });
+  expect((await taskDatabases()).databases).toEqual([
+    expect.objectContaining({ id: databaseId, hasDueDate: true }),
+  ]);
+  const task = await written(sent);
+  for await (const event of await client.database.openTasks()) {
+    expect(event.data.tasks).toMatchObject([{ page: task.id, databaseId, due: "2026-12-29" }]);
+    break;
+  }
+});
+
 test("a Task whose Database is gone, or can't hold its day, isn't written and nothing of it is lost quietly", async () => {
   const { client } = loom;
   const tasks = await taskDatabase("Tasks");

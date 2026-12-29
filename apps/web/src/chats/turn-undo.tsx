@@ -145,6 +145,7 @@ const parts: Record<
   icon: "its icon",
   place: "where it is",
   database: "that it is a Database",
+  "due-date": "which Date is the due date",
   page: "the whole Page",
   holds: "the whole Page, for one inside it",
   trash: "the whole Page, which is in the Trash",

@@ -27,6 +27,7 @@ import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { DailyNotes } from "./daily-notes/daily-notes.ts";
 import type { Databases } from "./databases/databases.ts";
+import type { OpenTasks } from "./databases/open-tasks.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { Exports } from "./export/exports.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
@@ -77,6 +78,7 @@ export interface RouterDeps {
   databases: Databases;
   dailyNotes: DailyNotes;
   quickNotes: QuickNotes;
+  openTasks: OpenTasks;
   search: Search;
   trash: Trash;
   undo: TurnUndo;
@@ -166,6 +168,7 @@ export function createRouter({
   databases,
   dailyNotes,
   quickNotes,
+  openTasks,
   search,
   trash,
   undo,
@@ -375,6 +378,12 @@ export function createRouter({
       ),
       changeProperty: base.database.changeProperty.handler(({ input, context }) =>
         databases.changeProperty(input, personOf(context)),
+      ),
+      setDueDate: base.database.setDueDate.handler(({ input, context }) =>
+        databases.setDueDate(input, personOf(context)),
+      ),
+      openTasks: base.database.openTasks.handler(({ lastEventId, signal }) =>
+        openTasks.follow(lastEventId, signal),
       ),
       changeType: base.database.changeType.handler(({ input, context }) =>
         databases.changeType(input, personOf(context)),

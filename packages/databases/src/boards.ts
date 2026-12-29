@@ -42,14 +42,13 @@ export function columnsFrom(
 }
 
 /**
- * What a View's rows are read by where they are a table: the Properties it shows, in its
- * order, and first the one a board's columns come from, as a card stands in the column of
- * its value whether it shows that or not.
+ * Those a View says something of, where its rows stand in a table: what it shows, and
+ * of a board also what its columns come from, as a card stands in the column of its value.
  */
-export function readIn(setup: Properties, view: Pick<View, "layout" | "by" | "shown">): Property[] {
+export function toldIn(setup: Properties, view: Pick<View, "layout" | "by" | "shown">): Property[] {
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
   const shown = shownIn(setup, view);
-  return by && !shown.some(({ id }) => id === by.id) ? [by, ...shown] : shown;
+  return by && !shown.includes(by) ? [by, ...shown] : shown;
 }
 
 export interface BoardColumn<Row> {

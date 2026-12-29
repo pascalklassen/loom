@@ -1,5 +1,5 @@
 // Home, where Loom opens: a message box for any Project or all of them, what waits for
-// the person, what they had open, and the latest chats of every Project. A section
+// the person, what is due, what they had open, and the latest chats of every Project. A section
 // with nothing in it isn't shown. Without a Project, it asks for the first.
 
 import { allProjects, type Project } from "@loom/contract";

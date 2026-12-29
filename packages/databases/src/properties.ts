@@ -39,13 +39,6 @@ export function propertiesOf({ properties }: Pick<DatabaseSetup, "properties">):
   return properties.filter(({ deleted }) => !deleted).toSorted((a, b) => a.position - b.position);
 }
 
-/** The Date that says when a Database's Tasks are due; none is without being marked. */
-export const dueDateOf = ({
-  properties,
-  dueDate,
-}: Pick<DatabaseSetup, "properties" | "dueDate">): Property | undefined =>
-  properties.find(({ id, type, deleted }) => id === dueDate && type === "date" && !deleted);
-
 /** What a Property is set up with, apart from its name and place. */
 export function kindOf({
   id: _id,
@@ -125,12 +118,21 @@ export const newProperty = (
   deleted: false,
 });
 
-/** A new Database's setup: these Properties, and one table that shows them all. */
-export function newSetup(properties: readonly NewProperty[], newId: () => string): DatabaseSetup {
+/**
+ * A new Database's setup: these Properties, and one table that shows them all.
+ * `dueDate` is the name of the Date that is marked as the due date.
+ */
+export function newSetup(
+  properties: readonly NewProperty[],
+  newId: () => string,
+  { dueDate }: { dueDate?: string | undefined } = {},
+): DatabaseSetup {
   const made = properties.map((property, position) => newProperty(property, position, newId));
   const shown = made.map(({ id }) => id);
+  const due = dueDate !== undefined && made.find(({ name }) => sameName(name, dueDate));
   return {
     properties: made,
     views: [newView({ name: "Table", shown }, 0, newId())],
+    ...(due ? { dueDate: due.id } : {}),
   };
 }

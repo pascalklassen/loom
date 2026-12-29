@@ -615,6 +615,106 @@ test("a board says of each card which column it stands in, shown on it or not", 
   ]);
 });
 
+test("a board is the table of its cards, column by column, with what its columns say", async () => {
+  const projectId = await newProject("Boat");
+  const boat = await writtenPage(loom, { projectId }, "Boat");
+  const jobs = await loom.client.page.create({
+    ...inside(boat),
+    workspaceId: null,
+    title: "Boat jobs",
+    database: true,
+  });
+  const ids = await withProperties(jobs, { State: "status", Hours: "number", Hidden: "text" });
+  const databaseId = jobs.id;
+  const doing = await loom.client.database.addOption({
+    databaseId,
+    propertyId: ids["State"]!,
+    name: "Being done",
+    part: "doing",
+  });
+  const inDoing = { [ids["State"]!]: doing.option.id };
+  await newRow(jobs, "Oars", { [ids["Hours"]!]: 1 });
+  await newRow(jobs, "Sail", { ...inDoing, [ids["Hours"]!]: 2, [ids["Hidden"]!]: "Not here" });
+  await newRow(jobs, "Mast", { [ids["Hours"]!]: 3 });
+  const board: Partial<ViewSettings> = {
+    layout: "board",
+    by: ids["State"]!,
+    folded: [doing.option.id],
+    sorts: [{ property: ids["Hours"]!, down: true }],
+    shown: [ids["Hours"]!],
+  };
+  await writtenPage(loom, { projectId }, "Board", [view(databaseId, board)]);
+
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("Board.md")).toBe(`# Board
+
+[Boat jobs](Boat/Boat%20jobs.md)
+
+| Title | State | Hours |
+| --- | --- | --- |
+| [Mast](Boat/Boat%20jobs/Mast.md) | To do | 3 |
+| [Oars](Boat/Boat%20jobs/Oars.md) | To do | 1 |
+| [Sail](Boat/Boat%20jobs/Sail.md) | Being done | 2 |
+`);
+  expect(text("Boat/Boat jobs.csv").split("\r\n").slice(1, 4)).toEqual([
+    "Mast,To do,3,",
+    "Sail,Being done,2,Not here",
+    "Oars,To do,1,",
+  ]);
+});
+
+test("a View in a list, with any sign in its cells, stays one table of all its rows", async () => {
+  const projectId = await newProject("Signs");
+  const jobs = await newDatabase(projectId, "Jobs | all");
+  const ids = await withProperties(jobs, { Note: "text", Site: "web", By: "pages" });
+  const by = await writtenPage(loom, { projectId }, "Ann | Bo");
+  await newRow(jobs, "a | b", {
+    [ids["Note"]!]: "one\ntwo | `three | 3` \\| <br> *x*",
+    [ids["Site"]!]: "https://example.com/a|b?c=d|e",
+    [ids["By"]!]: [by.id],
+  });
+  for (let number = 11; number >= 1; number -= 1) await newRow(jobs, `Job ${number}`);
+  const all = view(jobs.id, {
+    // No Property has this id any more, so it counts for nothing.
+    filters: [
+      { property: nobody, test: "filled" },
+      { property: ids["Site"]!, test: "empty" },
+    ],
+    match: "any",
+    shown: [nobody],
+  });
+  const signs = view(jobs.id, {
+    filters: [{ property: ids["Site"]!, test: "filled" }],
+    shown: [ids["By"]!, ids["Site"]!, ids["Note"]!],
+  });
+  await writtenPage(loom, { projectId }, "Lists", [
+    {
+      type: "bulletList",
+      content: [{ type: "listItem", content: [lineOf(styled("Signs")), signs, all] }],
+    },
+    "After",
+  ]);
+
+  const { text } = await read({ kind: "project", id: projectId });
+  const lines = text("Lists.md").split("\n");
+  expect(lines.filter((written) => written.includes("example.com"))).toEqual([
+    String.raw`  | [a \| b](Jobs%20-%20all/a%20-%20b.md) | [Ann \| Bo](Ann%20-%20Bo.md) | [example.com/a\|b?c=d\|e](https://example.com/a\|b?c=d\|e) | one two \| \`three \| 3\` \\\| &lt;br&gt; \*x\* |`,
+  ]);
+  const second = lines.lastIndexOf("  [Jobs | all](Jobs%20-%20all.md)");
+  expect(lines.slice(second + 1).map((written) => written.trim())).toEqual([
+    "",
+    "| Title |",
+    "| --- |",
+    ...Array.from(
+      { length: 11 },
+      (_, index) => `| [Job ${index + 1}](Jobs%20-%20all/Job%20${index + 1}.md) |`,
+    ),
+    "",
+    "After",
+    "",
+  ]);
+});
+
 test("no cell of a CSV is a formula, and a Database without rows says so", async () => {
   const projectId = await newProject("Formulas");
   const sums = await newDatabase(projectId, "Sums");

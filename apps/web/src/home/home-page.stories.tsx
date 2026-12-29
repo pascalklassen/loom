@@ -15,6 +15,7 @@ import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { useRecent } from "../shell/recent-things.ts";
 import { step } from "../shell/trail.ts";
+import { seedTasks, sevenDue, tellTasks } from "../tasks/task-samples.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 
 // Home in the frame, where Loom opens.
@@ -126,6 +127,89 @@ export const NothingWaiting = meta.story({
   },
   play: async ({ canvas }) => {
     await expect(sections(await page(canvas))).toEqual(["Recent", "Latest chats"]);
+  },
+});
+
+const due = {
+  ...appAt("/"),
+  beforeEach: seeded((queryClient) => seedTasks(queryClient, sevenDue)),
+};
+const firstFive = [
+  "Write the release notes",
+  "Fix the water butt",
+  "Clean out the greenhouse, and wash the panes inside and out",
+  "🥔Order seed potatoes",
+  "Answer the first bug report",
+];
+
+/** Seven Tasks are due or late: the first five of them, and the way to all. */
+export const SevenDue = meta.story({
+  ...due,
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await expect(sections(main)).toEqual(["Waiting for you", "Today", "Recent", "Latest chats"]);
+    await expect(names(main, "Today")).toEqual(firstFive);
+    await userEvent.click(main.getByRole("link", { name: "All tasks" }));
+    await expect(await canvas.findByRole("heading", { name: "All tasks", level: 1 })).toBeVisible();
+    await userEvent.click(canvas.getByRole("link", { name: "Home" }));
+    await page(canvas);
+  },
+});
+
+/** The day's note and what is due share the one section, the note first. */
+export const NoteAndTasks = meta.story({
+  ...due,
+  beforeEach: [due.beforeEach, seeded((queryClient) => seedDailyNotes(queryClient, [today]))],
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    await expect(sections(main)).toEqual(["Waiting for you", "Today", "Recent", "Latest chats"]);
+    await expect(names(main, "Today's note")).toEqual(["Today's note"]);
+    await expect(names(main, "Today")).toEqual(firstFive);
+  },
+});
+
+/** One that is done keeps its place until the person leaves, and the next one comes up after the others. */
+export const DoneOnHome = meta.story({
+  ...due,
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    await userEvent.click(main.getByRole("button", { name: /^State of Fix the water butt: / }));
+    const panel = within(await within(document.body).findByRole("dialog"));
+    await userEvent.click(await panel.findByRole("option", { name: "Done" }));
+    await waitFor(() =>
+      expect(getComputedStyle(main.getByText("Fix the water butt")).textDecorationLine).toBe(
+        "line-through",
+      ),
+    );
+    await expect(names(main, "Today")).toEqual([...firstFive, "Mend the fence"]);
+  },
+});
+
+/** Those that another window or Claude did don't stand in the way of what is still late. */
+export const DoneElsewhere = meta.story({
+  ...due,
+  play: async ({ canvas, loaded }) => {
+    const main = await page(canvas);
+    await expect(names(main, "Today")).toEqual(firstFive);
+    tellTasks(
+      loaded.queryClient as QueryClient,
+      sevenDue
+        .filter(({ page: { title } }) => title !== "Mend the fence" && title !== "Turn the compost")
+        .map((task) => ({ ...task, status: "Done" })),
+    );
+    await waitFor(() =>
+      expect(names(main, "Today")).toEqual([...firstFive, "Mend the fence", "Turn the compost"]),
+    );
+  },
+});
+
+export const SevenDueOnAPhone = meta.story({
+  ...due,
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    const main = await page(canvas);
+    await expect(names(main, "Today")).toEqual(firstFive);
+    main.getByRole("heading", { name: "Today" }).scrollIntoView();
   },
 });
 

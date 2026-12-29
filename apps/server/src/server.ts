@@ -37,6 +37,7 @@ import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
 import { DailyNotes } from "./daily-notes/daily-notes.ts";
 import { Databases } from "./databases/databases.ts";
+import { OpenTasks } from "./databases/open-tasks.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
 import { Doctor } from "./doctor/doctor.ts";
@@ -477,6 +478,12 @@ async function startLoom(
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
   const quickNotes = new QuickNotes({ db: stores.db, pages, projects, trash, dailyNotes, now });
+  const openTasks = new OpenTasks({
+    db: stores.db,
+    pages,
+    // What goes into the Trash or comes out of it, and a Workspace that closes.
+    changesWith: [trash.live.stream, workspaces.live.stream],
+  });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({
     db: stores.db,
@@ -532,6 +539,7 @@ async function startLoom(
     databases,
     dailyNotes,
     quickNotes,
+    openTasks,
     search,
     trash,
     undo,
@@ -630,6 +638,7 @@ async function startLoom(
       await workspaces.stopWatching();
       await front.close();
       await backups.close();
+      openTasks.close();
       stores.close();
     },
   };

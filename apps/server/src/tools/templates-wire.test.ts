@@ -245,3 +245,50 @@ test("of Loom's own Templates it can only say where, how it is called and its ic
   );
   expect(await notMade({ from: "Chores" })).toContain("“Tasks”, “Daily notes” or “Reading list”");
 });
+
+test("a name always means Loom's own, whatever the person called theirs, which goes by its address", async () => {
+  const { client } = loom;
+  const place = { projectId, workspaceId: null, parentId: null };
+  const theirs = await client.page.create({ ...place, title: "Tasks", template: true });
+  const made = await did(chat, "create", {
+    pages: [
+      { title: "Loom's", in: "project", from: "Tasks" },
+      { title: "Theirs", in: "project", from: theirs.id },
+    ],
+  });
+  expect(await pageOf(made.pages![0]!.id)).toMatchObject({ database: true });
+  expect(made.text).toContain("from Loom's own Template “Tasks”");
+  expect(await pageOf(made.pages![1]!.id)).toMatchObject({ database: false });
+  await client.page.remove({ pageId: theirs.id });
+});
+
+/** The name of the Date that says when its Tasks are due. */
+async function dueIn(databaseId: string) {
+  const { setup } = await DatabaseWindow.open(loom, databaseId);
+  return setup!.properties.find(({ id }) => id === setup!.dueDate)?.name;
+}
+
+test("the due date of Loom's Tasks is there again after Undo and Redo, and in what is made from a copy", async () => {
+  const { client } = loom;
+  const { turn, made } = await turnOf(chat, [
+    "create",
+    { pages: [{ title: "Move house", in: "project", from: "Tasks" }] },
+  ]);
+  const { id } = made[0]!;
+  const undo = (again: boolean) => client.session.undoTurn({ sessionId: chat.id, turn, again });
+  await undo(false);
+  expect(await pageOf(id)).toBeUndefined();
+  await undo(true);
+  expect(await dueIn(id)).toBe("Due");
+
+  const template = await client.page.saveAsTemplate({ pageId: id });
+  const place = { projectId, workspaceId: null, parentId: null };
+  const copy = await client.page.create({ ...place, title: "Next move", from: template.id });
+  expect(await dueIn(copy.id)).toBe("Due");
+  // What the person did with it since stays, with the Database.
+  const row = await client.page.create({ ...place, parentId: id, title: "Boxes" });
+  await undo(false);
+  expect(await pageOf(row.id)).toBeDefined();
+  expect(await pageOf(id)).toBeDefined();
+  expect(await dueIn(id)).toBe("Due");
+});

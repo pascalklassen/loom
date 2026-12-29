@@ -275,8 +275,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   from one, and what is about the Template itself is in its "…". While there is none, "New
   Template" is in the Project's "…" alone.
 - Today opens today's note, made on the way, and is its row in the sidebar: the tree
-  marks nothing meanwhile. Until a Project was picked for the daily notes it is a page
-  that asks which. With their Database in the Trash it is that Database's page there,
+  marks nothing meanwhile. Until a Project was picked for the daily notes, or their
+  Database was made from Loom's own Template, it is a page that asks which. With their Database in the Trash it is that Database's page there,
   with "Pick another Project" beside Restore. Home's "Today" section leads to the same
   note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its

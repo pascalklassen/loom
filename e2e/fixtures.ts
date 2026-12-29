@@ -229,6 +229,13 @@ export function treeRow(nav: Locator, name: string): Locator {
   return nav.getByRole("list", { name: "Projects" }).getByRole("link", { name, exact: true });
 }
 
+/** Picks an empty Database in the menu of New, which is open. */
+export async function emptyDatabase(page: Page): Promise<void> {
+  // By its key: a mouse that jumps past the way to a menu's own menu closes that.
+  await page.getByRole("menuitem", { name: "Database" }).press("ArrowRight");
+  await page.getByRole("menuitem", { name: "Empty" }).click();
+}
+
 /** Picks one of a tree row's "…" menu: "Move up", "Remove from Loom". */
 export async function pickInRow(page: Page, name: string, item: string): Promise<void> {
   const nav = await sidebar(page);

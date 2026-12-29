@@ -2,8 +2,8 @@
 // Then one with Tasks, whose statuses and links the person and Claude set up, and one
 // seen in several Views, one on a board, and one in a Page's text.
 
-import type { Page } from "@playwright/test";
 import {
+  emptyDatabase,
   expect,
   newProject,
   openBrowserTab,
@@ -12,13 +12,6 @@ import {
   test,
   treeRow,
 } from "./fixtures.ts";
-
-/** Picks it in the menu of New, which is open. */
-async function emptyDatabase(window: Page) {
-  // By its key: a mouse that jumps past the way to a menu's own menu closes that.
-  await window.getByRole("menuitem", { name: "Database" }).press("ArrowRight");
-  await window.getByRole("menuitem", { name: "Empty" }).click();
-}
 
 test("a Database takes rows from the person and from Claude, whose turn is undone", async ({
   window,
@@ -494,7 +487,7 @@ test("a Formula is worked out for each row, and kept once it works", async ({ wi
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
   await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
+  await emptyDatabase(window);
   await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
   await window.keyboard.type("To buy");
   await expect(treeRow(nav, "To buy")).toBeVisible();
@@ -665,7 +658,7 @@ test("a Formula adds up the rows of another Database that link to its row", asyn
   await dialog.getByRole("button", { name: "Create Project" }).click();
   const nav = await sidebar(window);
   await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
+  await emptyDatabase(window);
   await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
   await window.keyboard.type("Plans");
   await expect(treeRow(nav, "Plans")).toBeVisible();

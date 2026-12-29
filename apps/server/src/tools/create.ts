@@ -96,6 +96,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 icon: iconIn(icon ?? null) ?? ready?.icon,
                 doc,
                 setup,
+                dayProperty: ready?.dayProperty,
                 values: held,
                 template,
                 // Loom's own are no Pages.
@@ -138,12 +139,12 @@ export function createTool(tools: SessionTools): AgentTool {
               ...(from ? { from: pageTitle(from) } : {}),
               ...(own ? { from: loomTemplates[own].name } : {}),
             };
-            const about =
-              own && setup
-                ? `, from Loom's own Template “${loomTemplates[own].name}”. ${propertiesForAgent(setup, seen)}`
-                : from
-                  ? `, from the Template ${linkToPage(from)}`
-                  : "";
+            const worked = own && databases.workedOut(page.id, { sees: sight.seeing() });
+            const about = worked
+              ? `, from Loom's own Template “${loomTemplates[own].name}”. ${propertiesForAgent(worked, seen)}`
+              : from
+                ? `, from the Template ${linkToPage(from)}`
+                : "";
             return { page, change, knows, about };
           }),
         };

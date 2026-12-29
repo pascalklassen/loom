@@ -328,6 +328,56 @@ test("their Database takes them along to another Project, and out of the Trash",
   await vi.waitFor(() => expect(window.now).toEqual({ databaseId: null, todaysId: null }));
 });
 
+test("the first Database from Loom's own Template keeps them, and any other is an ordinary one", async () => {
+  const { client } = loom;
+  const make = (more: Partial<Parameters<typeof client.page.create>[0]> = {}): Promise<Page> =>
+    client.page.create({
+      projectId,
+      workspaceId: null,
+      parentId: null,
+      database: "daily-notes",
+      ...more,
+    });
+  const window = await following(phone);
+  // A Template is no place for them, nor is what is in one.
+  await make({ template: true });
+  const template = await make({ database: undefined, title: "Move house", template: true });
+  await make({ parentId: template.id });
+  expect(await client.dailyNotes.openToday()).toBeNull();
+
+  const database = await make({ title: "Diary" });
+  await vi.waitFor(() => expect(window.now).toEqual({ databaseId: database.id, todaysId: null }));
+  const note = (await client.dailyNotes.openToday())!;
+  expect(note).toMatchObject({ parentId: database.id, title: "Monday, 28 December 2026" });
+  expect((await DatabaseWindow.open(loom, database.id)).holds(note)).toEqual({ Day: monday });
+  expect((await client.dailyNotes.keepIn({ projectId })).id).toBe(database.id);
+
+  const second = await make();
+  expect((await client.dailyNotes.openToday())!.id).toBe(note.id);
+  // One in the Trash gives way to the next that is made.
+  await client.page.remove({ pageId: database.id });
+  await client.dailyNotes.openToday();
+  const third = await make();
+  expect(await client.dailyNotes.openToday()).toMatchObject({ parentId: third.id });
+  expect(rowsIn(window.pages, second)).toEqual([]);
+});
+
+test("one that Claude made from it keeps them too, until its turn is undone", async () => {
+  const { client } = loom;
+  const chat = await AgentChat.start(loom, projectId, "full-access");
+  const { turn, made } = await turnOf(chat, [
+    "create",
+    { pages: [{ title: "Diary", in: "project", from: "Daily notes" }] },
+  ]);
+  const window = await following(phone);
+  expect(window.now).toEqual({ databaseId: made[0]!.id, todaysId: null });
+  const undo = (again: boolean) => client.session.undoTurn({ sessionId: chat.id, turn, again });
+  await undo(false);
+  expect(await client.dailyNotes.openToday()).toBeNull();
+  await undo(true);
+  expect(await client.dailyNotes.openToday()).toMatchObject({ parentId: made[0]!.id });
+});
+
 test("which Database keeps them is still known after a restart", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "loom-daily-"));
   const clock = new Date(2026, 11, 28, 9);

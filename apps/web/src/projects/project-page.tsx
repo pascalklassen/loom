@@ -1,7 +1,8 @@
 // A Project's page: a message box that starts a Chat in it, its open
 // Workspaces, its Pages, its Templates, every one of its Chats, and its Workspaces that
-// are closed. While it has none of these it offers what to start with. Without a repository it has no Workspaces. Its
-// name, base branch and commands are in "Project settings", in its "…".
+// are closed. While it has none of these, but maybe Templates, it offers what to start
+// with. Without a repository it has no Workspaces. Its name, base branch and commands are
+// in "Project settings", in its "…".
 
 import { hasRepository, outsideTemplates, type Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -10,7 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Ellipsis, FolderGit2, GitPullRequestArrow } from "lucide-react";
 import { ChatRows } from "../chats/chat-rows.tsx";
 import { NewChatComposer } from "../chats/composer.tsx";
-import { useProjectChats } from "../chats/sessions-query.ts";
+import { useProjectChats, useSessions } from "../chats/sessions-query.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { PagesSection } from "../pages/pages-section.tsx";
 import { ProjectTemplates } from "../pages/templates.tsx";
@@ -40,18 +41,19 @@ export function ProjectPage({ projectId }: { projectId: string }) {
 }
 
 function OpenProject({ project }: { project: Project }) {
-  const workspaces = useQuery(workspacesQuery).data ?? [];
+  const workspaces = useQuery(workspacesQuery).data;
   // The same order as in the tree.
   const { live, closed } = orderWorkspaces(
-    workspaces.filter((workspace) => workspace.projectId === project.id),
+    (workspaces ?? []).filter((workspace) => workspace.projectId === project.id),
     useSettings()?.workspaceOrder[project.id],
   );
   const chats = useProjectChats(project.id);
   const pages = usePages();
+  const known = useSessions() && workspaces && pages;
   const isEmpty =
-    pages !== undefined &&
+    known !== undefined &&
     [live, closed, chats].every((each) => each.length === 0) &&
-    !outsideTemplates(pages).some(({ projectId }) => projectId === project.id);
+    !outsideTemplates(known).some(({ projectId }) => projectId === project.id);
   return (
     <Page title={project.name} icon={<ProjectMark project={project} size="page" />}>
       <TopBarEnd>
@@ -81,7 +83,9 @@ function OpenProject({ project }: { project: Project }) {
           <WorkspaceRows workspaces={live} label="In progress" />
         </PageSection>
       )}
-      {isEmpty ? <StartWith projectId={project.id} /> : <PagesSection projectId={project.id} />}
+      {isEmpty && <StartWith projectId={project.id} />}
+      {/* Which of the two it is, isn't said before all of it is known. */}
+      {known && !isEmpty && <PagesSection projectId={project.id} />}
       <ProjectTemplates projectId={project.id} />
       {chats.length > 0 && (
         // Where "All chats" in the sidebar scrolls to.

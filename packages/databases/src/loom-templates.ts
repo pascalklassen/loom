@@ -18,6 +18,14 @@ interface FromLoom {
   setup: (newId: () => string) => DatabaseSetup;
 }
 
+interface MadeFromLoom {
+  title: string;
+  icon: string;
+  setup: DatabaseSetup;
+  /** Of the one for daily notes: the Date that says which day each is for. */
+  dayProperty?: string;
+}
+
 /** In the order they are offered. */
 export const loomTemplates: Readonly<Record<LoomTemplate, FromLoom>> = {
   tasks: {
@@ -97,12 +105,15 @@ const values = (names: readonly string[], newId: () => string): Option[] =>
   names.map((name, position) => ({ id: newId(), position, name, deleted: false }));
 
 /** The Database one makes, with ids of its own. */
-export function fromLooms(
-  template: LoomTemplate,
-  newId: () => string,
-): { title: string; icon: string; setup: DatabaseSetup } {
-  const { name, icon, setup } = loomTemplates[template];
-  return { title: name, icon, setup: setup(newId) };
+export function fromLooms(template: LoomTemplate, newId: () => string): MadeFromLoom {
+  const { name, icon, setup: setUp } = loomTemplates[template];
+  const setup = setUp(newId);
+  return {
+    title: name,
+    icon,
+    setup,
+    ...(template === "daily-notes" ? { dayProperty: setup.properties[0]!.id } : {}),
+  };
 }
 
 /** Which one goes by this name; undefined for any other. */

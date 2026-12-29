@@ -7,6 +7,7 @@ import {
   insideOf,
   pagesIn,
   positionOnTop,
+  type DailyNotes,
   type LoomTemplate,
   type Page,
   type PagePlace,
@@ -14,6 +15,7 @@ import {
 } from "@loom/contract";
 import { fromLooms, loomTemplates } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
+import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
 import { change, databaseQuery, withRow } from "../src/databases/database-query.ts";
 import { seedDatabase, seedNewDatabase } from "../src/databases/database-samples.ts";
 import {
@@ -65,7 +67,13 @@ export function createPage(client: QueryClient, input: unknown): Page {
   });
   if (database === true) seedNewDatabase(client, id);
   else if (database) {
-    seedDatabase(client, id, fromLooms(database, () => crypto.randomUUID()).setup);
+    const { setup, dayProperty } = fromLooms(database, () => crypto.randomUUID());
+    seedDatabase(client, id, setup);
+    if (dayProperty !== undefined && !template) {
+      client.setQueryData<DailyNotes>(dailyNotesQuery.queryKey, (now) =>
+        now?.databaseId === null ? { databaseId: id, todaysId: null } : now,
+      );
+    }
   }
   if (source) withTextOf(client, page, source);
   return page;

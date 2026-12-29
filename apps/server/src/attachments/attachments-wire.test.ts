@@ -125,6 +125,34 @@ test("what is too large, isn't what it says, or is more than it says is refused,
   expect(kept()).toEqual([id]);
 });
 
+test("what can't be written, as on a full disk, is answered, and not a lost connection", async () => {
+  const [server, { client }] = await start();
+  const bytes = Buffer.alloc(4 * 1024 * 1024, "beans ");
+  const size = bytes.length;
+  const id = idOf(bytes);
+  // Nothing can be written over a folder either.
+  mkdirSync(join(dataDir, "attachments", `.${id}.arriving`), { recursive: true });
+  const { have: at } = await client.attachment.begin({ id, size });
+  for (let count = 0; count < 5; count += 1) {
+    const answer = await sendPart(server, id, { size, at, bytes });
+    expect(answer.status).toBe(500);
+  }
+});
+
+test("a part that stops coming is told apart from what Loom can't take, and goes on later", async () => {
+  const [server, { client }] = await start();
+  const bytes = Buffer.from("the beans");
+  const id = idOf(bytes);
+  const cut = await rawRequest(server.port, {
+    method: "POST",
+    path: `/attachments/${id}?size=9&at=0`,
+    headers: { cookie: server.cookie, origin: server.origin, "content-length": "9" },
+    body: "the b",
+  });
+  expect(cut.status).toBe(408);
+  expect(await client.attachment.begin({ id, size: 9 })).toEqual({ have: 5, here: false });
+});
+
 test("after a crash in the middle there is no half file under a finished name, and it goes on", async () => {
   const [server, window] = await start();
   const bytes = Buffer.alloc(1_500_000, "peas ");

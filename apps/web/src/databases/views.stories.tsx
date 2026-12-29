@@ -109,6 +109,25 @@ export const ThreeViews = meta.story({
   },
 });
 
+/** A chat beside the Database opens and closes with the View that shows still there. */
+export const ViewBesideAChat = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await pill(canvas, "Small ones"));
+    const stillShows = async () =>
+      expect(await canvas.findByRole("tab", { name: "Small ones", selected: true })).toBeVisible();
+    await stillShows();
+    await userEvent.click(await canvas.findByRole("button", { name: "Ask Claude" }));
+    const chat = within(await canvas.findByRole("complementary", { name: "Chat" }));
+    await stillShows();
+    await userEvent.click(await pill(canvas, "Still to do"));
+    await userEvent.click(await pill(canvas, "Small ones"));
+    await userEvent.click(chat.getByRole("button", { name: "Close the chat" }));
+    await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+    await stillShows();
+  },
+});
+
 /** → goes to the next one, and Alt+→ puts the one that shows one further on. */
 export const ViewsByTheKeyboard = meta.story({
   ...inViews(),

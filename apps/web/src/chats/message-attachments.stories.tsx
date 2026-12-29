@@ -263,7 +263,9 @@ export const WaitingForAFile = meta.story({
     });
     const file = new Blob(["x".repeat(1000)]);
     useSending.setState({
-      files: { [sampleId(72)]: { url: "about:blank", file, sent: 420, waits: false } },
+      files: {
+        [sampleId(72)]: { url: "about:blank", file, sent: 420, waits: false, trouble: null },
+      },
     });
   },
   play: async ({ canvas, userEvent }) => sendsOnceThere(canvas, userEvent),
@@ -364,7 +366,7 @@ export const SentAfterAReload = meta.story({
     const files = await keptFiles();
     useComposerStore.setState({ words: {}, chips: {}, sendsLater: {} });
     await nothingOnItsWay();
-    for (const each of files) await keepFile(each);
+    for (const { pageIds, ...each } of files) await keepFile(each, pageIds[0]!);
     await waitFor(() => expect(canvas.queryByText(/^Sends once/)).toBeNull());
 
     const stopAgain = keepWaitingMessages(server);
@@ -428,6 +430,46 @@ export const HeldUpAsTheFileArrives = meta.story({
     await waitFor(() => expect(said).toHaveBeenCalledOnce());
     await expect(said.mock.calls[0]![0]).toMatchObject({ sessionId: olderChat.id });
     await expect(canvas.queryByText("Sends as soon as it can.")).toBeNull();
+  },
+});
+
+/** A file Loom can't take holds the message back and says so. "Try again" sends it, and the message goes. */
+export const FileNotSent = meta.story({
+  ...at({ session: idle }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const server = serverIn(loaded);
+    server.isFull = true;
+    const form = within(await formIn(canvas));
+    const message = form.getByRole("textbox", { name: "Message" });
+    await userEvent.type(message, "What does the survey say?");
+    pasteInto(message, [new File(["the survey"], "Survey 2026.pdf")]);
+    const again = await form.findByRole("button", { name: "Try again to send Survey 2026.pdf" });
+    await expect(form.getByText("Survey 2026.pdf: Not sent")).toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: "Send" }));
+    await expect(await form.findByText("Sends once Loom has Survey 2026.pdf.")).toBeVisible();
+    await expect(again).toBeVisible();
+    await expect(said).not.toHaveBeenCalled();
+  },
+});
+
+/** On a phone. */
+export const FileNotSentOnAPhone = FileNotSent.extend({
+  globals: phone,
+  play: async (context) => {
+    await FileNotSent.input.play!(context as never);
+    await fitsThePhone(context.canvasElement);
+  },
+});
+
+/** Tried again once there is room, it arrives, and the message goes. */
+export const FileSentAfterAll = FileNotSent.extend({
+  play: async (context) => {
+    await FileNotSent.input.play!(context as never);
+    const { canvas, loaded, userEvent } = context;
+    serverIn(loaded).isFull = false;
+    const form = within(await formIn(canvas));
+    await userEvent.click(form.getByRole("button", { name: "Try again to send Survey 2026.pdf" }));
+    await waitFor(() => expect(said).toHaveBeenCalledOnce());
   },
 });
 

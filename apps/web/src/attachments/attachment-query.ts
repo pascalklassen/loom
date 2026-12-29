@@ -1,11 +1,11 @@
 // How it stands with an Attachment, for what shows it: here, on its way from this
-// device, never arrived, or missing.
+// device, not sent, never arrived, or missing.
 
 import type { AttachmentState } from "@loom/contract";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { use } from "react";
 import { AttachmentServerContext, type AttachmentServer } from "./attachment-server.ts";
-import { useSending } from "./sending.ts";
+import { useSending, type SendingTrouble } from "./sending.ts";
 
 /** What is asked for at the same time goes as one question. */
 const asked = new WeakMap<AttachmentServer, { ids: string[]; answer: Promise<States> }>();
@@ -37,11 +37,13 @@ const attachmentQuery = (server: AttachmentServer, id: string) =>
   });
 
 export interface ShownAttachment {
-  state: "here" | "sending" | "unsent" | "missing";
+  state: "here" | "sending" | "unsent" | "failed" | "missing";
   /** Where it is shown from; null when it can't be. */
   url: string | null;
   /** How much of it has arrived, from 0 to 1. */
   share: number;
+  /** Why it `failed`: it isn't sent until the person tries again. */
+  trouble?: SendingTrouble;
 }
 
 export function useAttachment(id: string, name: string): ShownAttachment {
@@ -50,7 +52,9 @@ export function useAttachment(id: string, name: string): ShownAttachment {
   const { data } = useQuery({ ...attachmentQuery(server, id), enabled: !sending });
   if (sending) {
     const share = sending.file.size === 0 ? 1 : sending.sent / sending.file.size;
-    return { state: sending.waits ? "unsent" : "sending", url: sending.url, share };
+    const { url, waits, trouble } = sending;
+    if (trouble) return { state: "failed", url, share, trouble };
+    return { state: waits ? "unsent" : "sending", url, share };
   }
   // Until the server has answered it is taken to be there, as nearly every one is.
   const state = data ?? "here";

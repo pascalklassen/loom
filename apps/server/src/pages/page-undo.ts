@@ -213,6 +213,7 @@ export const eachOnce = (left: readonly LeftAlone[]): LeftAlone[] => [
   ...new Map(left.map((each) => [JSON.stringify(each), each])).values(),
 ];
 
+const isSettled = (edit: PageEdit) => edit.type === "value" && edit.settled === true;
 const isThere = (edit: Edit | PageEdit) => edit.type === "setup" && edit.field === "there";
 const takesAway = (edit: Edit | PageEdit) =>
   edit.type === "setup" && edit.field === "there" && edit.to === null;
@@ -317,7 +318,12 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
       return {
         was: JSON.stringify(edit.before),
         is: JSON.stringify(edit.value),
-        back: { type: "value", property: edit.property, value: edit.before },
+        back: {
+          type: "value",
+          property: edit.property,
+          value: edit.before,
+          ...(edit.settled ? { settled: true } : {}),
+        },
       };
     case "setup": {
       // Of a thing that came or went, only whether it is there.
@@ -338,10 +344,12 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "ours"> | null {
 
 /** How something is named that stays as it is. */
 export function leftOf(
-  back: ValueChange["back"],
+  back: Edit,
   { nameOf, optionNameOf, viewNameOf }: Pick<AboutPage, "nameOf" | "optionNameOf" | "viewNameOf">,
 ): LeftAlone {
   switch (back.type) {
+    case "steps":
+      return { what: "text", words: "" };
     case "title":
     case "icon":
       return { what: back.type };
@@ -396,7 +404,8 @@ function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {
   }
   for (const { edit, ours } of changes) {
     const value = valueIn(edit);
-    if (!value) continue;
+    // What only followed from someone else's change to the Database is nobody's word.
+    if (!value || (!ours && isSettled(edit))) continue;
     const key = partOf(edit);
     let change: ValueChange = { ...value, ours };
     if (edit.type === "setup" && isOfFilter(edit)) {
@@ -425,7 +434,12 @@ function valueBack(all: readonly ValueChange[]): ValueChange | "left" | null {
     now = change;
   }
   if (!first || !last || !now || first.was === last.is || first.was === now.is) return null;
-  return now === last || now.is === last.is ? first : "left";
+  if (now !== last && now.is !== last.is) return "left";
+  // What only followed goes back as no more than that, unless the turns gave a value themselves.
+  const theirs = all.slice(all.indexOf(first)).filter(({ ours }) => ours);
+  if (first.back.type !== "value" || theirs.every(({ back }) => "settled" in back)) return first;
+  const { type, property, value } = first.back;
+  return { ...first, back: { type, property, value } };
 }
 
 /**

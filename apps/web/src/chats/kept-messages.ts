@@ -86,6 +86,7 @@ export function keepWaitingMessages(server: AttachmentServer): () => void {
       const { promise, resolve } = Promise.withResolvers<void>();
       held.set(message.key, { name, kept, letGo: resolve });
       sendLater(message.key, message.to);
+      for (const { id, name: called } of attachmentsOf(message.chips)) keepForMessage(id, called);
       await promise;
     });
 

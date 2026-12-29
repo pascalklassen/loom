@@ -18,7 +18,7 @@ import { makePage, usePages } from "../../pages/pages-query.ts";
 import { useProjects } from "../../projects/projects-query.ts";
 import { pageLink } from "../../shell/links.ts";
 import { workspacesQuery } from "../../workspaces/workspaces-query.ts";
-import { databaseQuery } from "../database-query.ts";
+import { valueNow } from "../database-query.ts";
 import { goToValue } from "./from-value-to-value.ts";
 import { PickList, type PickLine } from "./pick-list.tsx";
 import type { ValueProps } from "./row-value.tsx";
@@ -133,9 +133,7 @@ function Pages({
     const made = await makePage(queryClient, insideOf(into!), { title });
     if (!made) return;
     // Another one may have been picked meanwhile.
-    const known = queryClient.getQueryData(databaseQuery(row.parentId!).queryKey);
-    const held = known?.rows.find(({ page }) => page === row.id)?.values[property.id];
-    link(made.id, listIn(held));
+    link(made.id, listIn(valueNow(queryClient, row, property)));
   };
   /** Of another Project it says which. */
   const projectOf = ({ projectId }: Page) =>

@@ -31,8 +31,9 @@ import {
   TextSelect,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
-import { useSending } from "../attachments/sending.ts";
+import { use, useEffect, useId, useRef, type ReactNode } from "react";
+import { AttachmentServerContext } from "../attachments/attachment-server.ts";
+import { tryAgain, useSending } from "../attachments/sending.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
@@ -45,11 +46,11 @@ import {
   useComposerStore,
   type SendsTo,
 } from "./composer-store.ts";
-import { chipKey, chipLabel, chipPlace, type ContextChip } from "./context-chips.ts";
+import { attachmentsOf, chipKey, chipLabel, chipPlace, type ContextChip } from "./context-chips.ts";
 import { useContextDrop } from "./context-drop.ts";
 import { takeOff, useAddFiles, useOnceThere, type OnceThere } from "./message-files.ts";
 import { useTakesLong } from "../pages/attached-file-view.tsx";
-import { unsentWords } from "../pages/attachment-words.ts";
+import { failedWords, unsentWords } from "../pages/attachment-words.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -280,6 +281,9 @@ export function ChipList({
           ))}
         </ul>
       )}
+      {attachmentsOf(chips).map(({ id, name }) => (
+        <NotSent key={id} id={id} name={name} />
+      ))}
       {(waitsFor !== null || adding.length > 0) && (
         <p role="status" className="text-2xs wrap-anywhere text-muted-foreground">
           {waitsFor === null
@@ -289,6 +293,29 @@ export function ChipList({
               : `Sends once Loom has ${waitsFor}.`}
         </p>
       )}
+    </div>
+  );
+}
+
+/** Under the chips, of one that isn't sent by itself: why, and the way to send it all the same. */
+function NotSent({ id, name }: { id: string; name: string }) {
+  const server = use(AttachmentServerContext);
+  const trouble = useSending(({ files }) => files[id]?.trouble);
+  if (!trouble) return null;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-1.5 text-2xs">
+      <span className="wrap-anywhere text-muted-foreground">
+        {name}: {failedWords[trouble]}
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        aria-label={`Try again to send ${name}`}
+        onClick={() => tryAgain(server, id)}
+      >
+        Try again
+      </Button>
     </div>
   );
 }
@@ -320,7 +347,7 @@ function Chip({ composerKey, chip }: { composerKey: string; chip: ContextChip })
 function HowFar({ id }: { id: string }) {
   const sending = useSending(({ files }) => files[id]);
   const takesLong = useTakesLong(sending !== undefined && !sending.waits);
-  if (!sending || !(sending.waits || takesLong)) return null;
+  if (!sending || sending.trouble || !(sending.waits || takesLong)) return null;
   const share = sending.file.size === 0 ? 1 : sending.sent / sending.file.size;
   return (
     <span className="shrink-0 text-muted-foreground tabular-nums">

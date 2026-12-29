@@ -9,6 +9,8 @@ import {
   everything,
   greenhouseGone,
   kitchenGone,
+  peasGone,
+  seedsGone,
   seedTrash,
   seedTrashWithAProperty,
 } from "../../.storybook/trash-data.ts";
@@ -107,6 +109,19 @@ export const DeletingAPageForGood = meta.story({
       ),
     ).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  },
+});
+
+/** With a Database go the values of a row that was deleted before it, and stays in the Trash. */
+export const DeletingADatabaseForGood = meta.story({
+  beforeEach: seeded(seedTrash([seedsGone, peasGone])),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askAbout(canvas, "Seeds", userEvent.click);
+    await expect(
+      dialog.getByText(
+        "This also deletes its 2 rows, with all history. A row deleted before it stays in the Trash, without its values. Backups keep it for up to 12 months.",
+      ),
+    ).toBeVisible();
   },
 });
 

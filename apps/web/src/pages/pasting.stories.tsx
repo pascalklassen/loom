@@ -117,6 +117,8 @@ export const FromAWebsiteOnAPhone = meta.story({
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas, userEvent }) => {
     await click(canvas, userEvent);
+    // It takes room from the text, which scrolls by what is left.
+    await canvas.findByRole("toolbar", { name: "Writing" });
     await paste(canvas, { "text/html": article });
     await within(await textOf(canvas)).findByRole("heading", { name: "Growing beans" });
     const main = canvas.getByRole("main");

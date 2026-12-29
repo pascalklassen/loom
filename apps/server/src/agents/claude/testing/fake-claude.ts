@@ -15,7 +15,8 @@
 //   --strict-mcp-config      no MCP server but the host's is there, the person's neither
 //   CLAUDE_CONFIG_DIR        the folder of the person's own settings.json, read when it is set.
 //                            Its PreToolUse and PostToolUse hooks run, and hear of each call and
-//                            its result, unless the host's settings say `disableAllHooks`
+//                            its result, unless the host's settings say `disableAllHooks`.
+//                            It keeps each conversation there, as `keepConversation` says
 //   .mcp.json                an MCP server of the repository's, played from here: its
 //                            `tools` are what each answers. With `"first": true` they
 //                            win over a tool of the same name that the host has
@@ -159,6 +160,24 @@ function runPersonsHooks(event: string, about: Frame): void {
   }
 }
 
+/** What was said to it so far, a line for each message. */
+const conversation: string[] = [];
+
+/**
+ * Every message is kept in `projects/<folder>/<id>.jsonl`, the folder named after where
+ * the CLI runs: its real path with a `-` for each sign that is no letter or digit, and
+ * after 200 of them a checksum.
+ */
+async function keepConversation(message: string): Promise<void> {
+  if (!configFolder) return;
+  conversation.push(JSON.stringify({ message }));
+  const name = process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
+  const short = name.length <= 200 ? name : `${name.slice(0, 200)}-1f0c3x`;
+  const folder = join(configFolder, "projects", short);
+  mkdirSync(folder, { recursive: true });
+  await writeFileAtomic(join(folder, `${sessionId}.jsonl`), `${conversation.join("\n")}\n`);
+}
+
 /** The tools a deny rule names whole, the person's rules and the host's. */
 function deniedWhole(host: PermissionSettings): Set<string> {
   return new Set([...settingsRead, host].flatMap(({ permissions }) => permissions?.deny ?? []));
@@ -298,6 +317,7 @@ async function drain(): Promise<void> {
   for (let text = queue.shift(); text !== undefined; text = queue.shift()) {
     const controller = new AbortController();
     turn = controller;
+    await keepConversation(text);
     if (!initSent) {
       initSent = true;
       write({

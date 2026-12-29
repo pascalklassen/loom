@@ -4,9 +4,9 @@
 // The newest Version is the Page as it is now, so it holds no content. As
 // someone else's change comes in, what the Page said before it is put into that
 // Version, and the next one starts. A save therefore costs one small row, and
-// nothing anyone wrote goes by without a Version. What a row holds can go without a
-// change to the row, with a Property of its Database: the newest Version keeps its
-// content before that (`keepNewest`), and is still the Page as it is now until the next.
+// nothing anyone wrote goes by without a Version. What changes a Page without a Version
+// of its own (a row moved to another Database, or a Property that comes or goes) puts it
+// in before (`keepNewest`); it is still the Page as it is now until the next.
 
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Schema } from "@tiptap/pm/model";
@@ -59,6 +59,12 @@ export interface MadeBy {
   /** What the history says beside who it was. The first change of a Version gives it. */
   reason?: VersionReason;
 }
+
+/** One change of a row's value, and which it is. */
+export type ValueChanged = Extract<PageEdit, { type: "value" }> & {
+  id: number;
+  turn: string | null;
+};
 
 interface VersionRow extends AuthorColumns {
   id: number;
@@ -133,7 +139,7 @@ export class PageHistory {
       !(isTogether(newest) && this.#takesTyped(tx, pageId, newest, changeId, change))
     ) {
       tx.run(
-        `UPDATE page_versions SET at = ?, change_id = ?, format = NULL, content = NULL WHERE id = ?`,
+        "UPDATE page_versions SET at = ?, change_id = ?, format = NULL, content = NULL WHERE id = ?",
         change.at,
         changeId,
         newest.id,
@@ -141,7 +147,7 @@ export class PageHistory {
       return false;
     }
     if (this.#rejoined(tx, pageId, changeId, change)) return true;
-    if (newest && before) this.#keep(tx, newest.id, before);
+    if (before) this.keepNewest(tx, before);
     const { author, author_id } = authorColumns(change.by);
     tx.run(
       `INSERT INTO page_versions (page_id, at, author, author_id, turn, reason, change_id)
@@ -158,24 +164,17 @@ export class PageHistory {
   }
 
   /**
-   * Keeps what a Page's newest Version says, while it can still be read: before a
-   * change to something else takes away what the Page holds, or gives it more.
+   * Puts into the newest Version what the Page says: before the next one starts, or
+   * before something changes that without a change to the Page itself. What is in it
+   * already stays, until the Version goes on.
    */
   keepNewest(tx: WriteTransaction, page: PageAsKept): void {
-    const newest = tx.get<{ id: number }>(
-      "SELECT id FROM page_versions WHERE page_id = ? ORDER BY id DESC LIMIT 1",
-      page.id,
-    );
-    if (newest) this.#keep(tx, newest.id, page);
-  }
-
-  /** What was kept before is what it said when it ended. */
-  #keep(tx: WriteTransaction, versionId: number, page: PageAsKept): void {
     tx.run(
-      "UPDATE page_versions SET format = ?, content = ? WHERE id = ? AND content IS NULL",
+      `UPDATE page_versions SET format = ?, content = ?
+       WHERE id = (SELECT max(id) FROM page_versions WHERE page_id = ?) AND content IS NULL`,
       page.format,
       deflateRawSync(JSON.stringify(contentOf(page))),
-      versionId,
+      page.id,
     );
   }
 
@@ -372,6 +371,26 @@ export class PageHistory {
     if (!first || changes.some(({ format }) => format !== this.#format)) return null;
     const before = previous ? this.#read(previous, page) : madeAs(changeFrom(first).edit);
     return before && { before, changes: changes.map(changeFrom) };
+  }
+
+  /** Each change of what these rows held for a Property, by row, as far as they are kept. */
+  valueChanges(propertyId: string, rows: readonly string[]): Map<string, ValueChanged[]> {
+    const changes = this.#db.all<
+      Pick<ChangeRow, "id" | "edit"> & { page_id: string; turn: string }
+    >(
+      `SELECT id, page_id, turn, edit FROM page_changes
+       WHERE page_id IN (SELECT value FROM json_each(?))
+         AND edit ->> 'type' = 'value' AND edit ->> 'property' = ? ORDER BY id`,
+      JSON.stringify(rows),
+      propertyId,
+    );
+    const read = changes.map(({ id, page_id: row, turn, edit }) => ({
+      ...(JSON.parse(edit) as Extract<PageEdit, { type: "value" }>),
+      row,
+      id,
+      turn,
+    }));
+    return Map.groupBy(read, ({ row }) => row);
   }
 
   /**

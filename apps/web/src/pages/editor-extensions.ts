@@ -116,10 +116,11 @@ export function editorExtensions(
   version: number,
   client: string,
   {
+    pageId,
     around,
     attachments,
     sync,
-  }: { around: PagesAround; attachments: AttachmentServer; sync: PageSync },
+  }: { pageId: string; around: PagesAround; attachments: AttachmentServer; sync: PageSync },
 ): Extensions {
   return [
     ...drawnBlocks(around),
@@ -130,7 +131,7 @@ export function editorExtensions(
     LinkEditing.configure({ around }),
     PhonePanel,
     Clipboard.configure({ around }),
-    addingFiles(attachments),
+    addingFiles(attachments, pageId),
     fetchingPictures(attachments, sync),
     CodeEditing,
     TableEditing,

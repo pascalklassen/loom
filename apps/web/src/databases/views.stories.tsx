@@ -163,11 +163,12 @@ export const ViewDragged = meta.story({
   },
 });
 
-/** "+" makes a table with every Property, and goes on to its name. */
+/** "+" makes a table or a board with every Property, and goes on to its name. */
 export const ViewAdded = meta.story({
   ...inViews(),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Add a View" }));
+    await userEvent.click(await item("Table"));
     const panel = within(await body().findByRole("dialog", { name: "New View" }));
     const field = panel.getByRole("textbox", { name: "Name" });
     await waitFor(() => expect(field).toHaveFocus());
@@ -183,6 +184,7 @@ export const NewViewNamed = meta.story({
   ...inViews(),
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Add a View" }));
+    await userEvent.click(await item("Table"));
     await waitFor(async () =>
       expect(await body().findByRole("textbox", { name: "Name" })).toHaveFocus(),
     );

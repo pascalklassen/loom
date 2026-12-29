@@ -47,7 +47,11 @@ export class Told {
         // That what is new shows in the View goes without saying.
         if (isNew) return [];
         const view = this.view(edit.id)?.name;
-        return setupInWords(edit, { view, titleOf: this.#titleOf });
+        const from =
+          edit.field === "by" && typeof edit.to === "string"
+            ? this.property(edit.to).name
+            : undefined;
+        return setupInWords(edit, { view, property: from, titleOf: this.#titleOf });
       }
       const property = this.property(edit.of === "option" ? edit.in : edit.id);
       const words = setupInWords(edit, {

@@ -14,11 +14,11 @@ import type {
   Property,
   RowValues,
   StatusPart,
-  StoredValue,
   View,
 } from "@loom/contract";
 import {
   asLine,
+  columnProperties,
   freeName,
   freeViewName,
   hasOptions,
@@ -43,6 +43,7 @@ import { LiveStream } from "../live-stream.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, PageChanged, Pages, TogetherPages } from "../pages/pages.ts";
 import {
+  areRowsTogether,
   noSuchOption,
   noSuchProperty,
   noSuchView,
@@ -216,12 +217,18 @@ export class Databases {
     });
   }
 
-  /** Adds a View after the others, a table of everything there is. */
-  addView({ databaseId, name }: Asked<"addView">, by: ChangedBy): Did & { view: View } {
+  /** Adds a View after the others, a table or a board of everything there is. */
+  addView(
+    { databaseId, name, layout = "table" }: Asked<"addView">,
+    by: ChangedBy,
+  ): Did & { view: View } {
     return this.#pages.together(by, (pages) => {
       const setup = pages.setup(databaseId);
+      const isBoard = layout === "board";
       const view = addViewTo(pages, databaseId, {
-        name: asLine(name ?? "") || freeViewName("Table", setup),
+        name: asLine(name ?? "") || freeViewName(isBoard ? "Board" : "Table", setup),
+        layout,
+        by: isBoard ? (columnProperties(setup)[0]?.id ?? null) : null,
       });
       return { changes: pages.changes(), view };
     });
@@ -241,13 +248,16 @@ export class Databases {
     });
   }
 
-  /** Has rows hold these values, all or none; null empties one. */
-  setValues(
-    rows: readonly { page: string; values: Record<string, StoredValue | null> }[],
-    by: ChangedBy,
-  ): Did {
+  /** Has rows hold these values, all or none; null empties one. Some also go beside another row. */
+  setValues(rows: Asked<"setValues">["rows"], by: ChangedBy): Did {
     return this.#pages.together(by, (pages) => {
-      for (const { page, values } of rows) {
+      for (const { page, values, to } of rows) {
+        if (to) {
+          if (!areRowsTogether(this.#db, page, to.beside)) {
+            throw new PageError("invalid", "A row goes beside another one of its own Database.");
+          }
+          pages.move(page, to);
+        }
         for (const [property, value] of Object.entries(values)) {
           pages.setValue(page, property, value);
         }

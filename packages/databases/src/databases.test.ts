@@ -204,6 +204,8 @@ test("a new Database has one table that shows its Properties", () => {
         position: 0,
         name: "Table",
         layout: "table",
+        by: null,
+        folded: [],
         match: "all",
         filters: [],
         sorts: [],

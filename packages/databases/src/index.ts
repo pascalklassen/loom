@@ -3,6 +3,17 @@
 // window and the server run the same ones. It knows no database, screen or
 // clock: whoever asks says what day it is.
 
+export {
+  columnName,
+  columnOfNew,
+  columnProperties,
+  columnsFrom,
+  columnsOf,
+  makesColumns,
+  valueInColumn,
+  valuesOfNewIn,
+  type BoardColumn,
+} from "./boards.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { addDays, dayInWords, readDay } from "./days.ts";
 export {
@@ -54,6 +65,7 @@ export {
   isSortable,
   newCondition,
   newView,
+  plainView,
   rowsOf,
   skippedBecause,
   sortsOf,

@@ -5,9 +5,10 @@
 // changed (docs/adr/0008-pages-live-in-looms-database.md).
 
 import { linkAddressOf, linkTargetAt } from "@loom/contract";
-import type { Node } from "@tiptap/pm/model";
+import { Fragment, type Node } from "@tiptap/pm/model";
 import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
+import { linkTargetOf } from "./links.ts";
 import { blocksMarkdown as markdownOf, docOf, readMarkdown } from "./markdown.ts";
 import { stepsBetween } from "./steps-between.ts";
 
@@ -125,8 +126,11 @@ function replaced(doc: Node, run: Run, words: string, instead: string): Replaced
   const { text } = written(doc, run);
   const at = text.indexOf(words);
   const put = words.endsWith("\n") ? instead : instead.replace(/\n+$/, "");
-  const before = docOf(readMarkdown(text));
-  const target = readMarkdown(text.slice(0, at) + put + text.slice(at + words.length));
+  // Both with what Markdown has no place for, so that only what the agent changed differs.
+  const said = saidByLinks(blocks);
+  const read = (markdown: string) => readMarkdown(markdown).map((block) => withSaid(block, said));
+  const before = docOf(read(text));
+  const target = read(text.slice(0, at) + put + text.slice(at + words.length));
   // What Markdown can't say of these blocks, the steps between the two leave alone;
   // but only if it says the blocks themselves.
   if (!sameShape(before, docOf(blocks))) throw new PassageError("unsayable");
@@ -145,6 +149,28 @@ function replaced(doc: Node, run: Run, words: string, instead: string): Replaced
   const count = after.childCount - (doc.childCount - blocks.length);
   const came = after.children.slice(run[0], run[0] + count);
   return { steps, after, shown: changedPart(blocks, target.length === 0 ? [] : came) };
+}
+
+/** What the lines said that the links in these blocks lead to, by the link's address. */
+function saidByLinks(blocks: readonly Node[]): Map<string, string> {
+  const said = new Map<string, string>();
+  const look = (node: Node) => {
+    const words = node.attrs["words"] as string | null | undefined;
+    const to = words ? linkTargetOf(node) : null;
+    if (to && !said.has(linkAddressOf(to))) said.set(linkAddressOf(to), words!);
+    node.children.forEach(look);
+  };
+  blocks.forEach(look);
+  return said;
+}
+
+/** The block with that in its links: a link that is written elsewhere is still the person's. */
+function withSaid(node: Node, said: Map<string, string>): Node {
+  if (said.size === 0 || node.isText) return node;
+  const to = linkTargetOf(node);
+  const words = to?.kind === "file" ? said.get(linkAddressOf(to)) : undefined;
+  if (words !== undefined) return node.type.create({ ...node.attrs, words }, null, node.marks);
+  return node.copy(Fragment.from(node.children.map((child) => withSaid(child, said))));
 }
 
 /** Two runs of blocks without those at either end that stayed the same; of a list, its changed items. */

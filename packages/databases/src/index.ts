@@ -46,6 +46,7 @@ export {
 } from "./values.ts";
 export {
   asksForValue,
+  conditionsOf,
   conditionInWords,
   conditionTrouble,
   conditionValueInWords,

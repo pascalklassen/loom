@@ -1,8 +1,10 @@
+import type { Page } from "@loom/contract";
 import { propertiesOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import {
   body,
+  editColumn,
   gardenJobs,
   known,
   nameIn,
@@ -19,7 +21,7 @@ import preview from "../../.storybook/preview.tsx";
 import { ids } from "../../.storybook/sidebar-data.ts";
 import { samplePage } from "../pages/page-samples.ts";
 import { orpc } from "../rpc/client.ts";
-import { jobs, nine, sixtyRows, tenRows } from "./database-samples.ts";
+import { databasePage, jobs, nine, sixtyRows, tenRows } from "./database-samples.ts";
 
 // Databases: their page with its rows as a table and as a list, the panel for a
 // Property, each value while it is changed, and a row's own page.
@@ -226,6 +228,25 @@ export const NewRow = meta.story({
   },
 });
 
+/** What is typed after Tab before the server has made the row goes into its first value all the same. */
+export const TypedBeforeTheRowIsThere = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const { promise: made, resolve: make } = Promise.withResolvers<Page>();
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.page.create.mutationKey(), {
+      mutationFn: () => made,
+    });
+    await table(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.keyboard("Rake the leaves{Tab}Ki");
+    const place = { parentId: databasePage.id, position: -1 };
+    make(samplePage(crypto.randomUUID(), "Rake the leaves", 0, place));
+    await expect(await canvas.findByRole("link", { name: "Rake the leaves" })).toBeVisible();
+    await userEvent.keyboard("m{Enter}");
+    await expect(await value(canvas, "Who of Rake the leaves")).toHaveTextContent("Kim");
+  },
+});
+
 /** The empty title of a new row. Esc leaves no row behind. */
 export const NewRowLeft = meta.story({
   ...gardenJobs(),
@@ -281,12 +302,11 @@ export const NameThatIsTaken = meta.story({
   },
 });
 
-/** A column's name opens its panel, with that name and its type. */
+/** "Edit" in the menu of a column's name opens its panel, with that name and its type. */
 export const PanelOfAProperty = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await nameIn(canvas, "Who"));
-    const panel = within(await body().findByRole("dialog", { name: "Property" }));
+    const panel = await editColumn(canvas, userEvent, "Who");
     await waitFor(() => expect(panel.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await expect(panel.getByRole("textbox", { name: "Name" })).toHaveValue("Who");
     await expect(panel.getByText("Text")).toBeVisible();
@@ -297,8 +317,9 @@ export const PanelOfAProperty = meta.story({
 export const RenamingAProperty = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent, loaded }) => {
-    await userEvent.click(await nameIn(canvas, "Who"));
-    const field = await body().findByRole("textbox", { name: "Name" });
+    const field = (await editColumn(canvas, userEvent, "Who")).getByRole("textbox", {
+      name: "Name",
+    });
     await waitFor(() => expect(field).toHaveFocus());
     await userEvent.clear(field);
     await userEvent.type(field, "Helper{Enter}");

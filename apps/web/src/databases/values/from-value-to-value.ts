@@ -17,8 +17,18 @@ export function focusValue(spot: string): void {
   if (place) controlIn(place)?.focus();
 }
 
-/** The same, and one that is typed in place opens at once. */
-export function openValue(spot: string): void {
+/** Words typed for a value before its row was there. */
+let ahead: { spot: string; words: string } | null = null;
+/** Hands them to the field that opens there, once. */
+export function typedAhead(spot: string): string | null {
+  const words = ahead?.spot === spot ? ahead.words : null;
+  ahead = null;
+  return words;
+}
+
+/** The same, and one that is typed in place opens at once, with what was typed `already`. */
+export function openValue(spot: string, already = ""): void {
+  ahead = already ? { spot, words: already } : null;
   const place = placeOf(spot);
   const control = place && controlIn(place);
   control?.focus();

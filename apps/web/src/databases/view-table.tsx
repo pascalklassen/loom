@@ -6,26 +6,25 @@
 // them to a screen reader and takes no room; the one that shows is as wide, column
 // by column, and follows the table sideways.
 
-import { pageTitle, type Page, type View } from "@loom/contract";
+import { pageTitle, titleColumn } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
-import { Ellipsis, Plus } from "lucide-react";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { notText } from "../find/drawn-text.ts";
-import { askWhereTo } from "../pages/move-page-store.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
-import { TreeDropdownItems } from "../shell/tree-menu.tsx";
-import { deletePage } from "../trash/deleting.ts";
+import { ColumnName, columnMark, TitleName, widthStyle, type Resize } from "./column-name.tsx";
 import type { OpenDatabase } from "./database-query.ts";
-import { NewRowTitle, titleMark } from "./new-row.tsx";
-import { nameOf, usePropertyPanel } from "./property-panel.tsx";
-import { TypeSign } from "./property-types.tsx";
+import { FirstValue, NewRowTitle, titleMark } from "./new-row.tsx";
+import { usePropertyPanel } from "./property-panel.tsx";
+import { RowMenu } from "./row-menu.tsx";
 import { useShownRows } from "./shown-rows.ts";
+import { inFrontOf, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
+import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
+import type { ViewHandle } from "./view-changes.ts";
 import type { ShownRows } from "./view-frame.tsx";
 
 /** What stays at the left. A line sets it off once the table goes on under it. */
@@ -44,15 +43,42 @@ export function ViewTable({
   valuesOf,
   today,
   naming,
+  order,
   databaseId,
   database,
   view,
-}: ShownRows & { databaseId: string; database: OpenDatabase; view: View }) {
+  change,
+}: ShownRows & ViewHandle & { databaseId: string; database: OpenDatabase }) {
   const names = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
-  const panels = usePropertyPanel({ databaseId, database, view, side: "right" });
-  const columns = properties.map(({ id }) => id).join(" ");
-  useSameWidths(table, names, columns);
+  const panels = usePropertyPanel({ databaseId, database, view, change, side: "right" });
+  const ids = properties.map(({ id }) => id);
+  useSameWidths(table, names, ids.join(" "));
+  const focusAfter = useFocusAfter(ids);
+  const place = (id: string, before: string | null) =>
+    change({ shown: inFrontOf(view.shown, id, before) });
+  const columns = useDragOrder({ ids, across: true, place });
+
+  /** The column whose edge is held: its width is on its own cell until it is let go. */
+  const [resized, setResized] = useState<string | null>(null);
+  const cellOf: Resize["cellOf"] = (column) =>
+    table.current!.querySelector<HTMLElement>(`[data-column="${column}"]`);
+  const resize: Resize = {
+    cellOf,
+    started: setResized,
+    ended: (column, width) => {
+      setResized(null);
+      if (width !== null) change({ widths: { ...view.widths, [column]: width } });
+      else if (view.widths[column] === undefined) {
+        const { style } = cellOf(column)!;
+        style.width = style.minWidth = style.maxWidth = "";
+      }
+    },
+  };
+  /** Whether a column is as wide as it was set, whatever is in it. */
+  const isSet = (column: string) => column === resized || view.widths[column] !== undefined;
+  // One without a width takes the room that is left. If every column has one, the last does.
+  const allSet = [titleColumn, ...ids].every(isSet);
 
   const { aside, scrolled } = useShownRows.getState();
   useLayoutEffect(() => {
@@ -77,25 +103,23 @@ export function ViewTable({
         className={cn("sticky top-0 z-20 overflow-hidden border-b bg-background", clearOfBoth)}
       >
         <div className="grid">
-          <div className={cn(atLeft, "flex items-center px-2 text-xs text-muted-foreground")}>
-            Title
+          <div className={atLeft}>
+            <TitleName view={view} change={change} resize={resize} />
           </div>
           {properties.map((property) => (
-            <div key={property.id} className="min-w-0 px-0.5 py-1">
-              <button
-                type="button"
-                {...nameOf(property.id)}
-                aria-expanded={panels.isOpen(property)}
-                onClick={(event) => panels.open(property, event.currentTarget)}
-                className={cn(
-                  "flex min-h-7 w-full items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-accent touch:min-h-11",
-                  property.type === "number" && "justify-end",
-                )}
-              >
-                <TypeSign type={property.type} />
-                <span className="truncate">{property.name}</span>
-              </button>
-            </div>
+            <ColumnName
+              key={property.id}
+              view={view}
+              change={change}
+              property={property}
+              ids={ids}
+              order={columns}
+              place={place}
+              isEdited={panels.isOpen(property)}
+              edit={(at) => panels.open(property, at)}
+              focusAfter={focusAfter}
+              resize={resize}
+            />
           ))}
           <div className={cn(atRight, "flex items-center justify-end py-1")}>
             <Button
@@ -103,6 +127,7 @@ export function ViewTable({
               size={properties.length === 0 ? "sm" : "icon-sm"}
               aria-label="Add a Property"
               title="Add a Property"
+              data-add-property=""
               aria-expanded={panels.isOpen(null)}
               className={cn(properties.length === 0 && "mr-auto")}
               onClick={(event) => panels.open(null, event.currentTarget)}
@@ -128,11 +153,19 @@ export function ViewTable({
         <table className="w-full border-separate border-spacing-0 text-left text-row">
           <thead>
             <tr>
-              <ColumnName className="w-[45%] min-w-56">Title</ColumnName>
-              {properties.map((property) => (
-                <ColumnName key={property.id}>{property.name}</ColumnName>
+              <ColumnHead
+                {...columnMark(titleColumn)}
+                style={widthStyle(view.widths[titleColumn])}
+                className={cn(!isSet(titleColumn) && "w-[45%] min-w-56")}
+              >
+                Title
+              </ColumnHead>
+              {properties.map(({ id, name }) => (
+                <ColumnHead key={id} {...columnMark(id)} style={widthStyle(view.widths[id])}>
+                  {name}
+                </ColumnHead>
               ))}
-              <td className="w-10 p-0">
+              <td className={cn("p-0", !allSet && "w-10")}>
                 {/* Held open for "+": without rows nothing else in this column is as wide. */}
                 <span className="block w-10" />
               </td>
@@ -144,8 +177,15 @@ export function ViewTable({
                 <th scope="row" className={cn(cell, atLeft)}>
                   <NewRowTitle naming={naming} />
                 </th>
-                {properties.map(({ id }) => (
-                  <td key={id} className={cell} />
+                {properties.map(({ id, name }, index) => (
+                  <td key={id} className={cell}>
+                    {index === 0 && naming.onWith && (
+                      <FirstValue
+                        label={`${name} of ${pageTitle(naming)}`}
+                        onWith={naming.onWith}
+                      />
+                    )}
+                  </td>
                 ))}
                 <td className={cn(cell, atRight)} />
               </tr>
@@ -153,12 +193,22 @@ export function ViewTable({
             {rows.map((row) => {
               const values = valuesOf(row.id);
               return (
-                <tr key={row.id} className="group/row">
+                <tr
+                  key={row.id}
+                  {...rowMark(row.id)}
+                  {...order.source(row.id)}
+                  {...order.target(row.id)}
+                  data-line={order.lineAt(row.id) ?? undefined}
+                  onKeyDown={order.onKeyDown(row.id)}
+                  className={cn("group/row", order.isDragged(row.id) && "opacity-50")}
+                >
                   <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
                     <Link
                       {...pageLink(row)}
                       {...titleMark(row.id)}
                       title={pageTitle(row)}
+                      // The row is dragged, not the way to it.
+                      draggable={false}
                       className="flex min-h-7.5 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
                     >
                       {row.icon && <Emoji>{row.icon}</Emoji>}
@@ -166,7 +216,11 @@ export function ViewTable({
                     </Link>
                   </th>
                   {properties.map((property) => (
-                    <td key={property.id} className={cell}>
+                    <td
+                      key={property.id}
+                      data-set={isSet(property.id) || undefined}
+                      className={cn(cell, "data-set:max-w-0")}
+                    >
                       <RowValue
                         row={row}
                         property={property}
@@ -177,7 +231,7 @@ export function ViewTable({
                     </td>
                   ))}
                   <td className={cn(cell, atRight)}>
-                    <RowMenu row={row} />
+                    <RowMenu row={row} order={order} />
                   </td>
                 </tr>
               );
@@ -190,12 +244,14 @@ export function ViewTable({
   );
 }
 
-const cell = "h-list-row border-b px-0.5 py-0 font-normal";
+/** A line at its upper or lower edge says where a dragged row goes. */
+const cell =
+  "h-list-row border-b px-0.5 py-0 font-normal group-data-[line=end]/row:shadow-mark-below group-data-[line=start]/row:shadow-mark-above";
 
 /** Takes the room its name needs in the head that shows, and none of its own height. */
-function ColumnName({ className, children }: { className?: string; children: ReactNode }) {
+function ColumnHead({ className, children, ...props }: ComponentProps<"th">) {
   return (
-    <th scope="col" className={cn("p-0", className)}>
+    <th scope="col" {...props} className={cn("p-0", className)}>
       <span
         {...notText}
         className="block h-0 max-w-56 overflow-hidden pr-2.5 pl-7.5 text-xs whitespace-nowrap"
@@ -235,27 +291,4 @@ function useSameWidths(
 function showWhatGoesOn({ scrollLeft, scrollWidth, clientWidth, parentElement }: HTMLElement) {
   parentElement!.toggleAttribute("data-aside", scrollLeft > 0);
   parentElement!.toggleAttribute("data-more", scrollWidth - clientWidth - scrollLeft > 1);
-}
-
-function RowMenu({ row }: { row: Page }) {
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  return (
-    <DropdownMenu modal={false}>
-      <span className="flex justify-end opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-[state=open]:opacity-100 touch:opacity-100">
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={`More for ${pageTitle(row)}`}>
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
-      </span>
-      <TreeDropdownItems
-        items={[
-          { label: "Open", run: () => void router.navigate(pageLink(row)) },
-          { label: "Move to…", run: () => askWhereTo(row.id) },
-          { label: "Delete", run: () => void deletePage(queryClient, row), separated: true },
-        ]}
-      />
-    </DropdownMenu>
-  );
 }

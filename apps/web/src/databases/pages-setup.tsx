@@ -3,22 +3,15 @@
 
 import { pageTitle, rowsIn, type Page, type Property } from "@loom/contract";
 import { limitTrouble, listIn } from "@loom/databases";
-import { Button } from "@loom/ui/components/button";
 import { Checkbox } from "@loom/ui/components/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@loom/ui/components/dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useLinkNames } from "../pages/linked-pages.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import type { OpenDatabase } from "./database-query.ts";
+import { Picker } from "./picker.tsx";
 import { changeProperty } from "./property-changes.ts";
 
 export function PagesSetup({
@@ -56,38 +49,25 @@ export function PagesSetup({
     setTrouble(why);
     if (why === null) void changeProperty(queryClient, databaseId, property, to);
   };
-  const now = linksTo === undefined ? "Any Page" : nameOf(linksTo);
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex min-h-row items-center gap-2 px-1">
         <span className="w-14 shrink-0 text-muted-foreground">Links to</span>
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" aria-label={`Links to: ${now}`} className="min-w-0 shrink">
-              <span className="truncate">{now}</span>
-              <ChevronDown />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-w-72">
-            <DropdownMenuItem onSelect={() => linksTo !== undefined && limit({ linksTo: null })}>
-              Any Page
-              {linksTo === undefined && <Check aria-hidden className="ml-auto" />}
-            </DropdownMenuItem>
-            {databases.map(({ page, project }) => (
-              <DropdownMenuItem
-                key={page.id}
-                onSelect={() => page.id !== linksTo && limit({ linksTo: page.id })}
-              >
-                <PageIcon {...page} />
-                <span className="truncate">
-                  {project && `${project} / `}
-                  {pageTitle(page)}
-                </span>
-                {page.id === linksTo && <Check aria-hidden className="ml-auto" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Picker
+          label="Links to"
+          now={linksTo ?? null}
+          words={linksTo && nameOf(linksTo)}
+          size="default"
+          choices={[
+            { id: null, name: "Any Page" },
+            ...databases.map(({ page, project }) => ({
+              id: page.id,
+              name: `${project && `${project} / `}${pageTitle(page)}`,
+              sign: <PageIcon {...page} />,
+            })),
+          ]}
+          onPick={(id) => limit({ linksTo: id })}
+        />
       </div>
       <Checkbox className="mx-1" checked={single} onCheckedChange={(on) => limit({ single: on })}>
         Only one Page

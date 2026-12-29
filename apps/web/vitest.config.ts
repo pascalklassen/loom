@@ -33,8 +33,15 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
     ],
     // Read by .storybook/preview.tsx as the starting theme.
     define: { LOOM_STORY_THEME: JSON.stringify(theme) },
-    // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts).
-    optimizeDeps: { include: ["monaco-editor/editor/editor.worker"] },
+    // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts). And
+    // what a run without a cache finds late: it would reload the page under its stories.
+    optimizeDeps: {
+      include: [
+        "monaco-editor/editor/editor.worker",
+        "@tiptap/pm/commands",
+        "@tiptap/pm/schema-list",
+      ],
+    },
     test: {
       name: theme === "light" ? "storybook" : "storybook-dark",
       retry,

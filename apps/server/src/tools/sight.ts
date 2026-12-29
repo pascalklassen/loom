@@ -3,23 +3,34 @@
 // has no rule of its own; what it isn't given here, it can't tell from what isn't
 // there. It is worked out anew for each call, since Pages move while a chat runs.
 
+import { isDeepStrictEqual } from "node:util";
 import {
+  deletedName,
   directlyIn,
   insideOf,
+  linesInWords,
+  linkAddressOf,
   pageIdFrom,
   pagesUnder,
   projectIdFrom,
   workspaceIdFrom,
   workspacesFrom,
   workspaceStateFacts,
+  type CheckoutRef,
+  type FileNow,
+  type FileNowInput,
+  type LinkTarget,
   type Page,
   type PagePlace,
   type Project,
   type Session,
   type Workspace,
+  type WorkspaceState,
 } from "@loom/contract";
+import type { FileLinkIn, NameOf } from "@loom/pages";
 import { ToolRefusal } from "../agents/agent-tool.ts";
-import { asContent } from "./content.ts";
+import { dayAt } from "../today.ts";
+import { asContent, linkTo, oneLine } from "./content.ts";
 
 export interface SightOptions {
   /** The Session whose agent asks; undefined once it is gone. */
@@ -35,11 +46,43 @@ export interface SightOptions {
   pages: () => readonly Page[];
   /** One of them, by its id. */
   pageById: (id: string) => Page | undefined;
+  /** Every Project but those in the Trash. */
   projects: () => readonly Project[];
+  /** Every Workspace and every Session, also of a Project in the Trash. */
   workspaces: () => readonly Workspace[];
+  sessions: () => readonly Session[];
+  /** Where a file is today that was linked. */
+  fileNow: (link: FileNowInput) => Promise<FileNow>;
   /** The Pages that hold an Attachment now, by their ids. */
   holding: (attachmentId: string) => readonly string[];
 }
+
+/** Where linked files are, by the link (`linkKey`). */
+export type FilesNow = ReadonlyMap<string, Extract<FileNow, { state: "there" }>>;
+
+/** Links to the same lines may have been made at different times, and mean others today. */
+export const linkKey = (to: LinkTarget, words: string | null = null): string =>
+  JSON.stringify([linkAddressOf(to), words]);
+
+/** So long a tool waits for git to find files that were moved. */
+const findsFilesForMs = 5_000;
+
+/** How many Workspaces are named to an agent that asked for one that isn't there. */
+const namedAtMost = 20;
+
+const stateWords: Record<WorkspaceState, string> = {
+  creating: "being made",
+  "setting-up": "its setup runs",
+  "setup-failed": "its setup failed",
+  open: "open",
+  landing: "landing",
+  closing: "closing",
+  "close-failed": "couldn't be closed",
+  closed: "closed without landing",
+  failed: "couldn't be made",
+};
+export const howItIsDoing = ({ state, landing }: Workspace): string =>
+  landing ? `landed on ${dayAt(landing.at)}` : stateWords[state];
 
 interface NamedPlace {
   id: string;
@@ -49,13 +92,13 @@ interface NamedPlace {
 }
 
 /**
- * Whether a Page or a Workspace is the Session's without a Mention: those of its Project,
- * or in a chat across all Projects those of all, but only where nothing else is in its
- * reach, whatever else may go wrong. It sees and may change such a Page, a Workspace's
- * included, and may know how such a Workspace is doing.
+ * Whether a Page, a Workspace or a chat is a Session's own, which it sees without a
+ * Mention, and may change if it is a Page: those of its Project, its Workspaces'
+ * included. One in no Project has those of all, but only where nothing else is in its
+ * reach, whatever else may go wrong.
  */
-const isOwnOf = (session: Session, { projectId }: Pick<Page | Workspace, "projectId">): boolean =>
-  session.projectId === null ? session.toolSet === "pages" : projectId === session.projectId;
+const isOwnOf = (session: Session, thing: { projectId: string | null }): boolean =>
+  session.projectId === null ? session.toolSet === "pages" : thing.projectId === session.projectId;
 
 export class Sight {
   readonly #has: SightOptions;
@@ -119,6 +162,134 @@ export class Sight {
     );
   }
 
+  /**
+   * Where the files of these links are today, of its own Project and only in a chat that
+   * opens files: any other says no more than the link does. One that takes git too long
+   * is left out.
+   */
+  async filesNow(links: readonly FileLinkIn[]): Promise<FilesNow> {
+    const found = new Map<string, Extract<FileNow, { state: "there" }>>();
+    const session = this.#has.session();
+    const projectId = session?.projectId ?? null;
+    if (projectId === null || session?.toolSet !== "everything") return found;
+    const { workspaceId } = session;
+    const checkout: CheckoutRef = workspaceId ? { workspaceId } : { projectId };
+    const looking = links
+      .filter(({ to }) => to.projectId === projectId)
+      .map(async ({ to, words }) => {
+        const file = await this.#has.fileNow({ checkout, path: to.path, lines: to.lines, words });
+        // Elsewhere than in its own copy of the code it couldn't read it.
+        if (file.state !== "there" || !isDeepStrictEqual(file.checkout, checkout)) return;
+        found.set(linkKey(to, words), file);
+      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const longEnough = new Promise((resolve) => (timer = setTimeout(resolve, findsFilesForMs)));
+    await Promise.race([Promise.all(looking), longEnough]);
+    clearTimeout(timer);
+    return new Map(found);
+  }
+
+  /**
+   * What a link says to the Session, one it finds in a Page it sees, or null when what
+   * it leads to is deleted, for good or not. Of a Page that is the title, of a
+   * Workspace and a chat the name, whatever Project they are in. Of a file it is the
+   * path, with the Project's name if it is another's: today's, where `files` has it.
+   */
+  linkNames(files: FilesNow = new Map()): (to: LinkTarget, words?: string | null) => string | null {
+    const own = this.#has.session()?.projectId;
+    const projects = new Map(this.#has.projects().map((project) => [project.id, project]));
+    const pages = this.linked();
+    const things = { workspace: this.#has.workspaces(), chat: this.#has.sessions() };
+    const isThere = this.#isThere();
+    return (to, words) => {
+      if (to.kind === "page") return pages.get(to.id)?.title.trim() ?? null;
+      if (to.kind === "file") {
+        const { path, lines } = files.get(linkKey(to, words)) ?? to;
+        const file = path + (lines ? `:${linesInWords(lines)}` : "");
+        const project = to.projectId === own ? undefined : projects.get(to.projectId);
+        return project ? `${file} in ${project.name}` : file;
+      }
+      const thing = things[to.kind].find(({ id }) => id === to.id);
+      return thing && isThere(thing) ? thing.title : null;
+    };
+  }
+
+  /** The same as words in Markdown: one line, and of what is deleted only that. */
+  linkWords(files?: FilesNow): NameOf {
+    const nameOf = this.linkNames(files);
+    return (to, words) => {
+      const name = nameOf(to, words);
+      if (name === null) return to.kind === "file" ? "" : deletedName[to.kind];
+      return oneLine(name) || "Untitled";
+    };
+  }
+
+  /**
+   * How the Workspaces it sees are that these links lead to, a line for each. Of one
+   * it doesn't see a link says no more than its name.
+   */
+  workspacesBehind(links: readonly LinkTarget[]): string[] {
+    const seen = this.#seenOf(this.#has.workspaces());
+    return links.flatMap((to) => {
+      const workspace = to.kind === "workspace" && seen.find(({ id }) => id === to.id);
+      return workspace ? [inOneLine(workspace)] : [];
+    });
+  }
+
+  /** Those of these Workspaces or chats that the Session sees. */
+  #seenOf<Thing extends Workspace | Session>(things: readonly Thing[]): Thing[] {
+    const session = this.#has.session();
+    const isThere = this.#isThere();
+    return session ? things.filter((thing) => isOwnOf(session, thing) && isThere(thing)) : [];
+  }
+
+  /** Whether a Workspace or a chat isn't in the Trash with its Project. A chat across all goes with none. */
+  #isThere(): (thing: Workspace | Session) => boolean {
+    const projects = new Set(this.#has.projects().map(({ id }) => id));
+    return ({ projectId }) => projectId === null || projects.has(projectId);
+  }
+
+  /**
+   * Refuses a link the Session wants to write unless it may know all that the link
+   * then says: a Page, a Workspace or a chat it sees, a file of its own Project if it
+   * opens files. What is hidden is refused as what isn't there.
+   */
+  mayLink(to: LinkTarget): void {
+    const session = this.#has.session();
+    if (to.kind === "page") return void this.page(to.id);
+    const address = linkAddressOf(to);
+    if (to.kind === "file") {
+      if (!session?.projectId || session.toolSet !== "everything") {
+        throw new ToolRefusal("This chat opens no files, so it can't link to one.");
+      }
+      if (to.projectId === session.projectId) return;
+      throw new ToolRefusal(
+        `${address} is no file of this chat's Project, whose files are at /projects/${session.projectId}/files/<path>.`,
+      );
+    }
+    if (to.kind === "workspace") {
+      const seen = this.#seenOf(this.#has.workspaces());
+      if (seen.some(({ id }) => id === to.id)) return;
+      const names = seen.slice(0, namedAtMost).map(inOneLine);
+      const newest =
+        session?.projectId === null
+          ? "These are the newest"
+          : "These are the newest of this Project";
+      throw new ToolRefusal(
+        `This chat sees no Workspace at ${address}. ${this.#whyNot()}${names.length === 0 ? "" : ` ${newest}:\n${asContent(names.join("\n"))}`}`,
+      );
+    }
+    if (this.#seenOf(this.#has.sessions()).some(({ id }) => id === to.id)) return;
+    throw new ToolRefusal(`This chat sees no chat at ${address}. ${this.#whyNot()}`);
+  }
+
+  /** Why the Session may not see what it asked for, the same whether that is hidden or not there. */
+  #whyNot(): string {
+    return this.#has.session()?.projectId === null
+      ? "It may be deleted."
+      : "It may be in another Project, or deleted.";
+  }
+
   /** One it sees and may change without a Mention: known without the list of them all. */
   #isOwn(page: Page): boolean {
     const session = this.#has.session();
@@ -135,11 +306,7 @@ export class Sight {
     }
     const page = this.#has.pageById(id);
     if (!page || !(this.#isOwn(page) || this.pages().some((each) => each.id === id))) {
-      const why =
-        this.#has.session()?.projectId === null
-          ? "It may be deleted."
-          : "It may be in another Project, or deleted.";
-      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${why}`);
+      throw new ToolRefusal(`This chat sees no Page at /pages/${id}. ${this.#whyNot()}`);
     }
     return page;
   }
@@ -258,3 +425,7 @@ export class Sight {
     return [...projects, ...workspaces];
   }
 }
+
+/** A Workspace as the chats that see it get it. Its Result joins its state here (#86). */
+const inOneLine = (workspace: Workspace): string =>
+  `- ${linkTo({ kind: "workspace", id: workspace.id }, workspace.title)}: ${howItIsDoing(workspace)}`;

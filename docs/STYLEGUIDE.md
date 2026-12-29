@@ -192,7 +192,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 - Code shows Files, Changes or Search as a list, then one file or one diff, and Back
   (`apps/web/src/workbench/phone-workbench.tsx`). No tabs, splits, groups or
   focus mode; lines wrap, a diff has one column, and the top bar names the
-  file. The layout the server keeps is left untouched, so the wide layout
+  file, without the "Read only" beside it. The layout the server keeps is left untouched, so the wide layout
   comes back on a wide screen.
 - What opens beside a page covers it here, and Back returns to the page at the
   same place. So it does everywhere: Back and Forward find a page where it was
@@ -439,13 +439,33 @@ no Save button and nothing that says "saved".
   past both edges. It never shows over code.
 - `@` opens the Pages under the caret (`link-list.tsx`), in the look of "/"
   (`CaretList`): this Project's first, one of another with its Project's name,
-  and last "New Page", which goes inside the open one. That line is always there. The
-  list closes once the words read as a sentence, so that Enter ends its line: no
+  and last "New Page", which goes inside the open one. That line is always there. With
+  words typed, at most three Workspaces, chats and files stand between them, all
+  together: the best of each kind first, a closed Workspace with "Landed" or "Closed"
+  at its end (of another Project, "loom-docs · Landed"), a file with its folder. Files are the Page's own Project's. The list closes once the words read as a sentence, so that Enter ends its line: no
   Page has them, and they hold a full stop, a comma or another such sign, or are more
-  than three words.
-- A link to a Page is its icon and its name, in ink over a quiet line. A link to
-  a website has the link colour. One whose Page was deleted is in secondary text,
-  with "deleted" after it, and still leads there.
+  than three words. Where only Workspaces, chats or files have words that end with such
+  a sign, the list stays with none of them marked: Enter ends the line, an arrow key
+  marks one. With such a sign, a slip in a file's name isn't forgiven.
+- A link to a Page, a Workspace, a chat or a file is its sign and its name, in ink
+  over a quiet line; lines of a file follow its name, as "landing.ts:40–52". A link to
+  a website has the link colour. One to something deleted is in secondary text, with
+  "deleted" after it, and still leads there; gone for good it is "Deleted chat", say,
+  without a line where nothing is left to open. A closed Workspace's says "landed" or
+  "closed" (`linked.ts`).
+- Resting on a link to a file shows its path, its lines and its Project
+  (`file-card.tsx`). A click opens it in Code, at its lines, which are marked: in a
+  Workspace's Page the Workspace's copy while it is open, everywhere else the Project's.
+- A link to a file says where it is today, without changing the text. Moved, it has the
+  new name, and its card says what it was linked as. Rewritten lines have "changed"
+  after them, and Code opens near the old place with the toast "These lines have
+  changed". A file that only an open Workspace has shows that Workspace's name, and
+  opens there. One that is "deleted", or "not in this Project's code", leads nowhere: a
+  click opens the card, which says when and by which commit, or why it may be missing,
+  and stays until it is put away. Until git has answered, a link shows what it was
+  written as; it never waits.
+- "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
+  file and of the selected lines. Pasted into a Page, the address becomes such a link.
 - Resting on a link to a website shows its address with Copy, Edit and Remove
   (`link-card.tsx`), and in an old Version with Copy alone. A click opens it. Words
   that are selected have the bar, and no card.
@@ -523,6 +543,21 @@ no Save button and nothing that says "saved".
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one.
+
+## An export
+
+`apps/web/src/export`: "Export…" stands before Delete or Remove in the "…" of a Page
+and a Project, and in Settings for everything. All open the shell's one `ExportDialog`
+(`askToExport`).
+
+- The dialog goes from what comes out, to how far it is, to where it lies. How far is a
+  line filled by the Pages done, with their count and the size under it. Close is its
+  default, never Stop.
+- It goes on when the dialog is closed; "Export…" shows it again, and a toast in the
+  window that began it says how it ended. While one is made, every "Export…" shows that one.
+- A folder that is there already is no failure: the dialog names the new one, and offers
+  another place. What didn't work says why in `destructive`, then in grey what is left
+  on the disk, and no more than Loom knows of it.
 
 ## A Database
 

@@ -9,15 +9,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { useContext, useEffect, useRef } from "react";
+import { exportItem } from "../export/export-store.ts";
 import { useFindItem } from "../find/use-find-item.ts";
 import { deletePage } from "../trash/deleting.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { copyLinkItem } from "../shell/copy-link.ts";
+import { pageLink } from "../shell/links.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useStartWorkspace } from "../workspaces/start-from-page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { copyLinkItem } from "./copy-link.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
 import { newPage } from "./pages-query.ts";
@@ -78,11 +80,12 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
             run: () => askWhereTo(page.id),
             keys: shortcutLabel("page.move", keybindings),
           },
-          copyLinkItem(page),
+          copyLinkItem(router, pageLink(page)),
           {
             label: historyShows ? "Close the history" : "History",
             run: () => (historyShows ? closeHistory : openHistory)(router, page),
           },
+          exportItem({ kind: "page", id: page.id }),
           {
             label: "Delete",
             run: () => void deletePage(router.options.context.queryClient, page),

@@ -414,6 +414,7 @@ export const ARepositoryAdded = meta.story({
     const items = await body().findAllByRole("menuitem");
     await expect(items.map((item) => item.textContent)).toEqual([
       "Project settings",
+      "Export…It has no Pages.",
       "Remove from Loom",
     ]);
     await userEvent.keyboard("{Escape}");

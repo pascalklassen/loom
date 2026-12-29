@@ -41,6 +41,7 @@ import {
 import { GroupActions, GroupGrip } from "./group-header.tsx";
 import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
 import { toggleRightSidebar } from "./open-tab.ts";
+import { useLinesAsked } from "./lines-asked.ts";
 import { fileTabOf, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
 import { dockComponents, NothingOpen } from "./panels.tsx";
 import { PhoneWorkbench } from "./phone-workbench.tsx";
@@ -56,6 +57,8 @@ export function Workbench({
   projectId,
   workspaceId = null,
   tab,
+  lines,
+  rewritten,
   panel,
   chat,
 }: Checkout & CodeSearch) {
@@ -67,9 +70,23 @@ export function Workbench({
       <ActiveTabContext value={tab}>
         <h1 className="sr-only">Code</h1>
         {wide ? (
-          <WideWorkbench place={place} tab={tab} panel={panel} chat={chat} />
+          <WideWorkbench
+            place={place}
+            tab={tab}
+            lines={lines}
+            rewritten={rewritten}
+            panel={panel}
+            chat={chat}
+          />
         ) : (
-          <PhoneWorkbench place={place} tab={tab} panel={panel} chat={chat} />
+          <PhoneWorkbench
+            place={place}
+            tab={tab}
+            lines={lines}
+            rewritten={rewritten}
+            panel={panel}
+            chat={chat}
+          />
         )}
         <ClosePrompt />
       </ActiveTabContext>
@@ -87,11 +104,17 @@ const theme: DockviewTheme = {
 function WideWorkbench({
   place,
   tab,
+  lines,
+  rewritten,
   panel: askedSection,
   chat,
 }: {
   place: CodePlace;
   tab: string | undefined;
+  /** The lines of the tab's file a link asked for (`?lines=L40-L52`). */
+  lines: string | undefined;
+  /** Those are only near the ones it meant, which have changed. */
+  rewritten: true | undefined;
   /** The section of the right sidebar a link asked for (`?panel=changes`). */
   panel: SideSection | undefined;
   /** The chat beside the code (`?chat=`), if one shows. */
@@ -193,6 +216,13 @@ function WideWorkbench({
     const params = tab ? tabParams(tab) : undefined;
     if (params) openPanel(api, params);
   }, [api, key, stored, tab]);
+
+  // Its lines, once the tab is open.
+  useLinesAsked(
+    place,
+    { tab, lines, rewritten },
+    api && appliedKey === key ? (params) => openTabIn(api, { ...params, view: "source" }) : null,
+  );
 
   // The first time, the README, once the files are known.
   useEffect(() => {

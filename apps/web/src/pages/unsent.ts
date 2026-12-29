@@ -196,8 +196,8 @@ function undeliverable(entry: string): Undelivered | null {
   return shown;
 }
 
-/** Whether there is something to copy. A link to a Page counts too, whatever that is called. */
-export const hasWords = (unsent: Unsent): boolean => wordsToCopy(unsent, () => "Page") !== "";
+/** Whether there is something to copy. A link counts too, whatever it is called. */
+export const hasWords = (unsent: Unsent): boolean => wordsToCopy(unsent, () => "Link") !== "";
 
 /** Takes what was shown off the device. What it returns puts them back. */
 export function removeUndelivered(entry: string): () => void {

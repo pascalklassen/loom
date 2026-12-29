@@ -6,7 +6,7 @@ import { limitTrouble, listIn } from "@loom/databases";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -24,7 +24,7 @@ export function PagesSetup({
   property: Property;
 }) {
   const queryClient = useQueryClient();
-  const nameOf = useLinkNames();
+  const nameOf = usePageNames();
   const pages = usePages() ?? [];
   const projects = useProjects() ?? [];
   /** Why a limit wasn't set, and which. */

@@ -175,7 +175,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
               <>
                 <Tool name={panelNames.add} sign={Plus} {...opens("add")} />
                 <Tool
-                  name="Link a Page"
+                  name="Link to"
                   sign={AtSign}
                   disabled={!takesLink(state, caretOf(state))}
                   onClick={() => {

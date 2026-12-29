@@ -353,7 +353,8 @@ export class Backups implements BackupDesk {
 }
 
 /** The folder at a path the person gave. Refuses one that isn't there. */
-async function folderAt(input: string): Promise<string> {
+/** A folder the person names, which has to be there. */
+export async function folderAt(input: string): Promise<string> {
   if (!isAbsolute(input)) {
     throw new BackupError("invalid", `Give the full path to the folder, not ${input}`);
   }

@@ -680,7 +680,7 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   back: "Restore Price", "Make Price a Number again". Its `Panel` has the same button. One
   that reads it has a sign too and names the one at fault. What was deleted for good says
   so and offers nothing. On a row's page the reason stands in the value's place; over a
-  list, which has no names, a line for each says it (`BrokenLines`).
+  list and a board, which have no names, a line for each says it (`BrokenLines`).
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

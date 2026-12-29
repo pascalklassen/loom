@@ -508,16 +508,20 @@ test("Markdown a Page has no block for keeps its words, and lines that only look
 
 const quayId = "ab".repeat(32);
 const anAttachment = `/attachments/${quayId}`;
+/** An empty line inside an item of a list, as it is written there. */
+const gap = "  ";
 /** Every kind of block, look and link as Read shows it, each with "words" in it that a change can name. */
-const everyKind = (page: string, database: string) => `# Large words
+const everyKind = (page: string, database: string, others: string) => `# Large words
 
 Plain words, [linked words](https://example.com/seeds_\\(old\\)?a=1&b=2), more
 
 Linking words to [Tide \\[1\\] \\*high\\*](${page}), **bold words [Tide \\[1\\] \\*high\\*](${page}) and on**, [Tide \\[1\\] \\*high\\*](${page})[Tide \\[1\\] \\*high\\*](${page})
 
+Other words: ${others}, **bold ${others}**
+
 *Italic words*, ~~struck words~~, \`code words * <b>\`, \`\`a \` tick\`\`, **bold *and italic words***, [**bold linked words**](https://example.com/)
 
-## Middle words
+## Middle words \\#
 
 - Bullet words
   - Inner words
@@ -532,6 +536,17 @@ Linking words to [Tide \\[1\\] \\*high\\*](${page}), **bold words [Tide \\[1\\] 
    step words
      indented
    \`\`\`
+
+- Counted words
+${gap}
+  3. Third words
+  4. Fourth words
+- Told words
+  > Said words
+${gap}
+  > Answered words
+${gap}
+  > 🌱 Noted words
 
 - [x] Done words
 - [ ] Open words
@@ -602,12 +617,11 @@ test("every kind of block goes through Read and back through Create and Edit as 
   /** What Read shows of its text, without its title and its place. */
   const shows = async (page: Pick<Page, "id">) => {
     const { text } = await did(chat, "read", { page: page.id });
-    const whole = /\nIn Kinds\n\n(.*)\n<\/page-content/s.exec(text)![1]!;
+    const whole = /\nIn Kinds\n\n(.*?)\n<\/page-content/s.exec(text)![1]!;
     // What its View shows comes after it.
     return whole.replace(/\n\n\(The View in the text, [^\n]*$/, "");
   };
 
-  const tide = await writtenPage(loom, { projectId }, "Tide [1] *high*");
   const properties = [
     { name: "State", type: "status" },
     { name: "Spec", type: "pages" },
@@ -615,7 +629,16 @@ test("every kind of block goes through Read and back through Create and Edit as 
   const [boats] = (
     await did(chat, "create", { pages: [{ title: "Boats", database: { properties } }] })
   ).pages!;
-  const every = everyKind(link(tide), link(boats!));
+  const tide = await writtenPage(loom, { projectId }, "Tide [1] *high*");
+  const work = await loom.client.workspace.create({ projectId, name: "Deep [1]\n*water*" });
+  const file = `/projects/${projectId}/files/docs/a%20%28b%29.md`;
+  const others = [
+    `[Deep \\[1\\] \\*water\\*](/workspaces/${work.id})`,
+    `[hello](/chats/${chat.id})`,
+    `[docs/a (b).md](${file})`,
+    `[docs/a (b).md:40–52](${file}#L40-L52)`,
+  ].join(" and ");
+  const every = everyKind(link(tide), link(boats!), others);
   const page = await make(every);
   const blocks = await docOf(page);
   // A new kind belongs in here, or an agent may read it and not be able to write it.

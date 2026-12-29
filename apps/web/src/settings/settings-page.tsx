@@ -2,6 +2,7 @@
 
 import { BackupsSection } from "../backups/backups-section.tsx";
 import { DoctorSection } from "../doctor/doctor-section.tsx";
+import { ExportSection } from "../export/export-section.tsx";
 import { Page } from "../shell/page.tsx";
 import { AppearanceSection } from "./appearance-section.tsx";
 import { DevicesSection } from "./devices-section.tsx";
@@ -25,6 +26,7 @@ export function SettingsPage() {
           <KeyboardSection />
           <WorktreesSection />
           <BackupsSection />
+          <ExportSection />
           <DevicesSection />
           <RemoteAccessSection />
           <DoctorSection />

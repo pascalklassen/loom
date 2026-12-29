@@ -24,6 +24,7 @@
     ".storybook/keyboard-shortcuts.tsx",
     ".storybook/message-box.ts",
     ".storybook/no-server.ts",
+    ".storybook/link-story.ts",
     ".storybook/nothing-on-its-way.ts",
     ".storybook/page-story.ts",
     ".storybook/message-box.ts",

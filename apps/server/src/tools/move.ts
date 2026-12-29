@@ -8,7 +8,7 @@ import {
   type PageTarget,
 } from "@loom/contract";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
-import { asContent, linkTo } from "./content.ts";
+import { asContent, linkToPage } from "./content.ts";
 import type { Sight } from "./sight.ts";
 import { answered, inOneGo, named, part, type Done, type SessionTools } from "./session-tools.ts";
 
@@ -43,7 +43,7 @@ export function moveTool(tools: SessionTools): AgentTool {
       const answer = answered("Moved.", done, sight.pages());
       const stay = done.flatMap(({ page, change }) =>
         change.type === "moved" && change.left
-          ? [`- ${linkTo(page)}: ${change.left.join(", ")}`]
+          ? [`- ${linkToPage(page)}: ${change.left.join(", ")}`]
           : [],
       );
       if (stay.length === 0) return answer;

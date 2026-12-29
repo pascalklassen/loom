@@ -4,21 +4,26 @@
 // smallest steps. If it doesn't read as the agent knows it any more, nothing is
 // changed (docs/adr/0008-pages-live-in-looms-database.md).
 
-import type { Node } from "@tiptap/pm/model";
+import { linkAddressOf, linkTargetAt } from "@loom/contract";
+import { Fragment, type Node } from "@tiptap/pm/model";
 import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
+import { linkTargetOf } from "./links.ts";
 import { blocksMarkdown as markdownOf, docOf, readMarkdown, type ViewWords } from "./markdown.ts";
 import { stepsBetween } from "./steps-between.ts";
 
 /**
- * A link to a Page is that link by its address alone: its name may have been changed
- * since, and an agent may have written others words for it.
+ * A link of Loom's own is that link by its address alone: the name of what it leads to
+ * may have been changed since, and an agent may have written other words for it.
  */
-const linkWords = "Page";
+const linkWords = "Link";
 const blocksMarkdown = (blocks: readonly Node[], views?: ViewWords) =>
   markdownOf(blocks, () => linkWords, views);
 const withLinkWords = (text: string) =>
-  text.replaceAll(/\[(?:\\.|[^\\[\]])*\](?=\(\/pages\/[\da-f-]{36}\))/gi, `[${linkWords}]`);
+  text.replaceAll(/\[(?:\\.|[^\\[\]])*\]\((\/[^\s()\\]+)\)/g, (link, address: string) => {
+    const to = linkTargetAt(address);
+    return to ? `[${linkWords}](${linkAddressOf(to)})` : link;
+  });
 
 export interface Passage {
   /** As the agent read it; absent to add `new` at the end. */
@@ -152,8 +157,12 @@ function replaced(
   const { text } = written(doc, run, views);
   const at = text.indexOf(words);
   const put = words.endsWith("\n") ? instead : instead.replace(/\n+$/, "");
-  const before = docOf(readMarkdown(text, views));
-  const target = readMarkdown(text.slice(0, at) + put + text.slice(at + words.length), views);
+  // Both with what Markdown has no place for, so that only what the agent changed differs.
+  const [before, target] = withSaid(
+    blocks,
+    docOf(readMarkdown(text, views)),
+    readMarkdown(text.slice(0, at) + put + text.slice(at + words.length), views),
+  );
   // What Markdown can't say of these blocks, the steps between the two leave alone;
   // but only if it says the blocks themselves.
   if (!sameShape(before, docOf(blocks))) throw new PassageError("unsayable");
@@ -172,6 +181,55 @@ function replaced(
   const count = after.childCount - (doc.childCount - blocks.length);
   const came = after.children.slice(run[0], run[0] + count);
   return { steps, after, shown: changedPart(blocks, target.length === 0 ? [] : came) };
+}
+
+/**
+ * The blocks as they were read from Markdown, before a change and after it, with what
+ * the lines said that their links lead to: a link that is written elsewhere is still the
+ * person's. Where a change brings one more to the same address, nothing says which one is
+ * new. Then neither has the words, and those of the links it leaves alone stay as they are.
+ */
+function withSaid(
+  blocks: readonly Node[],
+  before: Node,
+  target: readonly Node[],
+): [before: Node, target: Node[]] {
+  const said = saidByLinks(blocks);
+  const after = saidByLinks(target);
+  for (const [address, { length }] of after) {
+    if (length > (said.get(address)?.length ?? 0)) said.delete(address);
+  }
+  const fill = (nodes: readonly Node[]): Node[] => {
+    const left = new Map([...said].map(([address, words]) => [address, words.values()]));
+    const filled = (node: Node): Node => {
+      const address = addressOfLines(node);
+      const words = address === null ? null : left.get(address)?.next().value;
+      if (words) return node.type.create({ ...node.attrs, words }, null, node.marks);
+      return node.isLeaf ? node : node.copy(Fragment.from(node.children.map(filled)));
+    };
+    return nodes.map(filled);
+  };
+  return [docOf(fill(before.children)), fill(target)];
+}
+
+/** The address of a link to lines of a file; null for any other node. */
+function addressOfLines(node: Node): string | null {
+  const to = linkTargetOf(node);
+  return to?.kind === "file" && to.lines ? linkAddressOf(to) : null;
+}
+
+/** What each link to lines in these blocks keeps of what they said, in order, by its address. */
+function saidByLinks(blocks: readonly Node[]): Map<string, (string | null)[]> {
+  const said = new Map<string, (string | null)[]>();
+  const look = (node: Node) => {
+    const address = addressOfLines(node);
+    if (address !== null) {
+      said.set(address, [...(said.get(address) ?? []), node.attrs["words"] as string | null]);
+    }
+    node.children.forEach(look);
+  };
+  blocks.forEach(look);
+  return said;
 }
 
 /** Two runs of blocks without those at either end that stayed the same; of a list, its changed items. */

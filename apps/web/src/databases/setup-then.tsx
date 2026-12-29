@@ -4,7 +4,7 @@
 
 import type { DatabaseSetup, OpenedVersion, Property, View } from "@loom/contract";
 import { heldInWords, propertiesOf, typeNames, viewInWords, viewsOf } from "@loom/databases";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 
 export function SetupThen({
@@ -81,7 +81,7 @@ function PropertiesThen({
   now: readonly Property[];
   before: readonly Property[];
 }) {
-  const titleOf = useLinkNames();
+  const titleOf = usePageNames();
   const all = together(now, before);
   if (all.length === 0) return <p className="text-muted-foreground">It had no Properties yet.</p>;
   const held = (property?: Property) => (property ? heldInWords(property, titleOf) : "");

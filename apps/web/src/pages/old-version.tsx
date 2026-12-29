@@ -17,6 +17,7 @@ import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
+import { PageOfTextContext } from "./linked.ts";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
 import { ReloadNote } from "./reload-note.tsx";
 import { AskToRestore, useRestoring } from "./restore-version.tsx";
@@ -56,9 +57,11 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
           <ReloadNote>A newer Loom wrote on this Page. Reload to see its history.</ReloadNote>
         </div>
       ) : (
-        <TextOf value={page.id}>
-          <AsItStood key={version.id} version={version} />
-        </TextOf>
+        <PageOfTextContext value={page.id}>
+          <TextOf value={page.id}>
+            <AsItStood key={version.id} version={version} />
+          </TextOf>
+        </PageOfTextContext>
       )}
     </section>
   );

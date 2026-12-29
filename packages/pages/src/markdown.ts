@@ -4,7 +4,7 @@
 // it does. Markdown a Page has no block for keeps its words. On an entry of its
 // own: no window needs it.
 
-import { pageAddressOf, pageIdFrom } from "@loom/contract";
+import { linkAddressOf, linkTargetAt, pageAddressOf, type LinkTarget } from "@loom/contract";
 import { Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { Fragment, type Node, type NodeType } from "@tiptap/pm/model";
@@ -17,7 +17,7 @@ import {
 } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
 import { pageSchema } from "./format.ts";
-import { PageLink } from "./page-link.ts";
+import { linkedBy, linkNode, type NameOf } from "./links.ts";
 import { linesIn, pictureLinesIn } from "./picture-lines.ts";
 import { viewIn, type ViewAttrs } from "./view-block.ts";
 
@@ -68,17 +68,27 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
         return asParagraph(this.parent?.(node, helpers, context) ?? "");
       },
     }),
-  // To a Page, whatever its words are: what looks the same in all of them, the link does.
+  // The signs a heading ends with after a space are none of its words, for whoever reads it.
+  heading: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        const text = this.parent?.(node, helpers, context) ?? "";
+        return text.replace(/(?<=\s)#+(?=\s*$)/, "\\$&");
+      },
+    }),
+  blockquote: apartFromQuote,
+  callout: apartFromQuote,
+  // One of Loom's own, whatever its words are: what looks the same in all of them, the link does.
   link: (mark) =>
     mark.extend({
       parseMarkdown(token, helpers) {
-        const id = pageAt(token["href"]);
-        if (id === null) return this.parent?.(token, helpers) ?? [];
+        const to = targetAt(token["href"]);
+        if (!to) return this.parent?.(token, helpers) ?? [];
         const [first, ...others] = helpers.parseInline(token.tokens ?? []);
         const marks = (first?.marks ?? []).filter(({ type }) =>
           others.every((words) => words.marks?.some((other) => other.type === type)),
         );
-        return { type: "text", text: "Page", marks: [...marks, pageMark(id)] };
+        return { type: "text", text: "Link", marks: [...marks, linkMark(to)] };
       },
     }),
   // The language of a View (below) is taken: code that is really in it has a word more.
@@ -97,11 +107,27 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
         return isView ? { ...(code as JSONContent), type: viewText } : (code ?? []);
       },
     }),
-  table: apartInItem,
-  horizontalRule: apartInItem,
+  // One that is written out as a file of its own (written-out.ts) shows from there.
+  picture: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        const { address, caption, name } = node.attrs ?? {};
+        if (typeof address !== "string") return this.parent?.(node, helpers, context) ?? "";
+        const words = wordsMarkdown(String(caption || name)).replaceAll("\n", " ");
+        return `![${words}](${address})`;
+      },
+    }),
+  table: (block) => apartInItem(block, () => true),
+  horizontalRule: (block) => apartInItem(block, () => true),
   orderedList: (block) => {
     const tokenizer = block.config.markdownTokenizer;
-    return block.extend({
+    // Right under words only a list that starts at 1 is one.
+    return apartInItem(block, ({ attrs }) => (attrs?.["start"] ?? 1) !== 1).extend({
+      renderMarkdown(node, helpers, context) {
+        const text = this.parent?.(node, helpers, context) ?? "";
+        // One that is written out stays apart from the one before it (written-out.ts).
+        return node.attrs?.["apart"] ? text.replaceAll(/^(\w+)\. /gm, "$1) ") : text;
+      },
       // Tiptap leaves a space before what is under an item's line, in code say.
       markdownTokenizer: tokenizer && {
         ...tokenizer,
@@ -118,12 +144,19 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
   },
 };
 
-/** Right under an item's line it would be more of it, so an empty line comes first. */
-function apartInItem(block: Extensions[number]): Extensions[number] {
+/** Right under what is before it in an item it would be more of that, so an empty line comes first. */
+function apartInItem(
+  block: Extensions[number],
+  when: (node: JSONContent, before: JSONContent | null | undefined) => boolean,
+): Extensions[number] {
   return block.extend({
     renderMarkdown(node, helpers, context) {
       const text = this.parent?.(node, helpers, context) ?? "";
-      return context.parentType?.endsWith("Item") ? `\n${text}` : text;
+      const before = context.previousNode;
+      // An outermost item without words has one already, and would end at a second.
+      const wordless = context.level === 1 && context.index === 1 && !before?.content?.length;
+      const apart = context.parentType?.endsWith("Item") && !wordless && when(node, before);
+      return apart ? `\n${text}` : text;
     },
   });
 }
@@ -150,6 +183,10 @@ const viewsUnnamed: Pick<ViewWords, "write"> = {
   write: ({ database }) => `database: ${pageAddressOf(database)}`,
 };
 
+function apartFromQuote(block: Extensions[number]): Extensions[number] {
+  return apartInItem(block, (_, before) => /^(?:blockquote|callout)$/.test(before?.type ?? ""));
+}
+
 const markdown = new MarkdownManager({
   extensions: [...pageBlocks.map((block) => forPages[block.name]?.(block) ?? block), ...asWords],
 });
@@ -157,24 +194,23 @@ const markdown = new MarkdownManager({
 // An address without a sign stays words, as the Page it was read from has it.
 markdown.instance.use({ tokenizer: { url: () => undefined } });
 
-type NameOf = (pageId: string) => string;
 type MarkJson = NonNullable<JSONContent["marks"]>[number];
 
 /**
- * The mark that stands for a link to a Page while it is words, which lead to its
+ * The mark that stands for a link of Loom's own while it is words, which lead to its
  * address: so a name is escaped as any words are, and bold words around it stay bold
  * as one. Each is one of its own, or two beside each other would be read as one.
  */
-const pageMark = (id: string): MarkJson => ({
+const linkMark = (to: LinkTarget): MarkJson => ({
   type: "link",
-  attrs: { href: pageAddressOf(id), apart: Symbol("link") },
+  attrs: { href: linkAddressOf(to), apart: Symbol("link") },
 });
 
-/** The Page a link leads to: by its address in Loom, not by one of a website. */
-const pageAt = (href: unknown): string | null =>
-  typeof href === "string" && href.startsWith(pageAddressOf("")) ? pageIdFrom(href) : null;
+/** What a link of Loom's own leads to: by its address in Loom, not by one of a website. */
+const targetAt = (href: unknown): LinkTarget | null =>
+  typeof href === "string" ? linkTargetAt(href) : null;
 
-/** The text with each link to a Page, and each View, as words. */
+/** The text with each link of Loom's own, and each View, as words. */
 function withNames(
   node: JSONContent,
   nameOf: NameOf,
@@ -188,14 +224,24 @@ function withNames(
       content: [{ type: "text", text }],
     };
   }
-  if (node.type !== PageLink.name) {
+  const to = linkedBy(node.type, node.attrs);
+  if (!to) {
     return node.content
       ? { ...node, content: node.content.map((inside) => withNames(inside, nameOf, views)) }
       : node;
   }
-  const id = node.attrs?.["id"] as string;
-  return { type: "text", text: nameOf(id), marks: [...(node.marks ?? []), pageMark(id)] };
+  return {
+    type: "text",
+    text: nameOf(to, node.attrs?.["words"] as string | null | undefined),
+    marks: [...(node.marks ?? []), linkMark(to)],
+  };
 }
+
+const blockMarkdown = (block: JSONContent): string =>
+  markdown.serialize({ type: "doc", content: [block] }).replaceAll(/^\n+|\n+$/g, "");
+
+/** Words as they stand in Markdown: none of their signs means anything there. */
+const wordsMarkdown = (text: string): string => blockMarkdown(line(text));
 
 /** Each of these blocks as Markdown. */
 export const blocksMarkdown = (
@@ -203,13 +249,13 @@ export const blocksMarkdown = (
   nameOf: NameOf,
   views: Pick<ViewWords, "write"> = viewsUnnamed,
 ): string[] =>
-  blocks.map((block) => {
-    const written = withNames(block.toJSON() as JSONContent, nameOf, views);
-    const text = markdown.serialize({ type: "doc", content: [written] });
-    return text.replaceAll(/^\n+|\n+$/g, "");
-  });
+  blocks.map((block) => blockMarkdown(withNames(block.toJSON() as JSONContent, nameOf, views)));
 
-/** What a Page says, without its title; `nameOf` says what a link to a Page shows. */
+/** Blocks that hold no link of Loom's own, as one Markdown text. */
+export const textMarkdown = (blocks: readonly JSONContent[]): string =>
+  blocks.map(blockMarkdown).filter(Boolean).join(between);
+
+/** What a Page says, without its title; `nameOf` says what a link shows. */
 export function pageMarkdown(doc: Node, nameOf: NameOf, views?: Pick<ViewWords, "write">): string {
   return blocksMarkdown(doc.children, nameOf, views)
     .join(between)
@@ -289,10 +335,10 @@ function lineOf(
 function read({ type = "", text, attrs, marks = [], content = [] }: JSONContent, inCode: boolean) {
   if (type === "text") {
     const link = marks.find((mark) => mark.type === "link");
-    const id = pageAt(link?.attrs?.["href"]);
-    if (id !== null) {
+    const to = targetAt(link?.attrs?.["href"]);
+    if (to) {
       const looks = marks.filter((mark) => mark !== link).flatMap(readMark);
-      return [pageSchema.node(PageLink.name, { id }, undefined, looks)];
+      return [linkNode(pageSchema, to, looks)];
     }
     // A line of Markdown that goes on in the next one is one line of text.
     const words = inCode ? text : text?.replaceAll(/ *\n */g, " ");
@@ -326,7 +372,7 @@ function asLines(node: Node): Node[] {
   if (attachment) return attachment.split("\n").map((words) => paragraph(pageSchema.text(words)));
   const view = viewIn(node);
   // Where only lines can be, a link to its Database is what is left of it.
-  if (view) return [paragraph(pageSchema.node(PageLink.name, { id: view.database }))];
+  if (view) return [paragraph(linkNode(pageSchema, { kind: "page", id: view.database }))];
   if (!node.isTextblock) return node.children.flatMap(asLines);
   if (!node.type.spec.code) return [paragraph(...node.children)];
   return node.textContent

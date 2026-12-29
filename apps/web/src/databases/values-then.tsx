@@ -3,7 +3,7 @@
 
 import { counted, type OpenedVersion, type Property, type StoredValue } from "@loom/contract";
 import { sameValue, valueInWords } from "@loom/databases";
-import { useLinkNames } from "../pages/linked-pages.ts";
+import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 import { TypeSign } from "./property-types.tsx";
 
@@ -13,12 +13,12 @@ export function ValuesThen({
 }: {
   version: OpenedVersion;
 }) {
-  const nameOf = useLinkNames();
+  const titleOf = usePageNames();
   const held = content.values ?? {};
   // Nothing is marked in a Page's first Version.
   const heldBefore = before ? (before.values ?? {}) : held;
   const inWords = (property: Property | undefined, value: StoredValue | null) =>
-    property ? valueInWords(property, value, { titleOf: nameOf, whole: true }) : "";
+    property ? valueInWords(property, value, { titleOf, whole: true }) : "";
   const lines = [
     ...properties,
     // It went, or the row did, and what it held there with it.

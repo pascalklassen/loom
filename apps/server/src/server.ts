@@ -12,6 +12,7 @@ import {
   workspaceStateFacts,
   type DatabaseTrouble,
   type ProjectWithRepository,
+  type FileNowInput,
 } from "@loom/contract";
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
@@ -38,8 +39,11 @@ import { Databases } from "./databases/databases.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
 import { Doctor } from "./doctor/doctor.ts";
+import { exportRoutes } from "./export/export-route.ts";
+import { Exports } from "./export/exports.ts";
 import { CheckoutFiles } from "./files/checkout-files.ts";
 import { serveImage } from "./files/image-route.ts";
+import { LinkedFiles } from "./files/linked-files.ts";
 import { Uploads } from "./files/uploads.ts";
 import { openFront } from "./front.ts";
 import { Layouts } from "./layouts/layouts.ts";
@@ -368,6 +372,8 @@ async function startLoom(
     sourcePage: (id: string) => workspaces.sourcePage(id),
     projects: () => projects.list(),
     workspaces: () => workspaces.list(),
+    sessions: () => sessions.list(),
+    fileNow: (link: FileNowInput) => linkedFiles.now(link),
     pages,
     holding: (id: string) => pagesHolding(stores.db, id),
   });
@@ -414,6 +420,17 @@ async function startLoom(
     page: (id) => pages.find(id),
     now,
   });
+  const files = new CheckoutFiles({ projects, workspaces });
+  const linkedFiles = new LinkedFiles({ files, workspaces });
+  const exports = new Exports({
+    db: stores.db,
+    dataDir: options.dataDir,
+    now,
+    today: () => today.day,
+    attachments,
+    workspace: (id) => workspaces.get(id),
+    fileNow: (link) => linkedFiles.now(link),
+  });
   const sources = new CreateFromSearch({
     projects,
     branchPrefix: prefixFor,
@@ -454,7 +471,6 @@ async function startLoom(
     tidiedOn = day;
     await attachments.tidy();
   };
-  const files = new CheckoutFiles({ projects, workspaces });
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
     sessions,
@@ -494,11 +510,13 @@ async function startLoom(
     trash,
     undo,
     files,
+    linkedFiles,
     messages,
     doctor,
     attachments,
     pictures: new PictureFetcher(options.web ?? theWeb(), attachments),
     backups,
+    exports,
     devices,
     presence,
     notifier,
@@ -520,6 +538,7 @@ async function startLoom(
       // An image tab's bytes, same-origin.
       app.get(imageRoute, serveImage(files));
       attachmentRoutes(app, attachments);
+      exportRoutes(app, exports);
     },
     onClientGone: (id) => presence.disconnect(id),
   });
@@ -559,21 +578,24 @@ async function startLoom(
       const workspace = workspaces
         .list()
         .find((candidate) => workspaceStateFacts[candidate.state].busy);
-      return workspace
-        ? `The Workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
-        : null;
+      if (workspace) {
+        return `The Workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`;
+      }
+      return exports.running ? "Loom is exporting Pages." : null;
     },
     close: async ({ stopWork } = { stopWork: false }) => {
       closed = true;
       stopPruning();
       search.stop();
       attachments.stop();
+      linkedFiles.stop();
       texts.stop();
       notifier.close();
       presence.close();
       ticker.close();
       today.close();
       themes.close();
+      await exports.close();
       await sessions.close();
       if (stopWork) await workspaces.stopCommands();
       await workspaces.stopWatching();

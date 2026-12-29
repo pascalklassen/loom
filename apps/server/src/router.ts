@@ -27,7 +27,9 @@ import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { Databases } from "./databases/databases.ts";
 import type { Doctor } from "./doctor/doctor.ts";
+import type { Exports } from "./export/exports.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
+import type { LinkedFiles } from "./files/linked-files.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Restoring } from "./pages/restoring.ts";
@@ -75,11 +77,13 @@ export interface RouterDeps {
   trash: Trash;
   undo: TurnUndo;
   files: CheckoutFiles;
+  linkedFiles: LinkedFiles;
   messages: MessageAttachments;
   doctor: Doctor;
   attachments: Attachments;
   pictures: PictureFetcher;
   backups: BackupDesk;
+  exports: Exports;
   devices: Devices;
   presence: Presence;
   notifier: Notifier;
@@ -160,11 +164,13 @@ export function createRouter({
   trash,
   undo,
   files,
+  linkedFiles,
   messages,
   doctor,
   attachments,
   pictures,
   backups,
+  exports,
   devices,
   presence,
   notifier,
@@ -203,6 +209,13 @@ export function createRouter({
       })),
     },
     backup: backupRoutes(backups),
+    export: {
+      status: base.export.status.handler(({ lastEventId, signal }) =>
+        exports.live.follow(lastEventId, signal),
+      ),
+      start: base.export.start.handler(({ input }) => exports.start(input)),
+      stop: base.export.stop.handler(({ input }) => exports.stop(input.id)),
+    },
     device: {
       list: base.device.list.handler(({ lastEventId, signal }) =>
         devices.live.follow(lastEventId, signal),
@@ -414,6 +427,7 @@ export function createRouter({
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),
       read: base.files.read.handler(({ input }) => files.read(input.checkout, input.path)),
+      now: base.files.now.handler(({ input }) => linkedFiles.now(input)),
       search: base.files.search.handler(({ input, signal }) => files.search(input, signal)),
       save: base.files.save.handler(({ input }) =>
         files.save(input.checkout, input.path, input.content, input.base),

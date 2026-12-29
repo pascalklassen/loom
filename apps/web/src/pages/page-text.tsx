@@ -6,6 +6,7 @@ import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import {
   use,
@@ -24,9 +25,11 @@ import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
 import { addBelow } from "./blocks.ts";
 import { editorExtensions } from "./editor-extensions.ts";
+import { FileCard } from "./file-card.tsx";
 import { LinkCard } from "./link-card.tsx";
 import { addressingIn, linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
+import { PageOfTextContext } from "./linked.ts";
 import { pagesAround } from "./linked-pages.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
@@ -64,7 +67,8 @@ export function PageText({
 }) {
   const queryClient = useQueryClient();
   const attachments = use(AttachmentServerContext);
-  const [around] = useState(() => pagesAround(queryClient, pageId));
+  const router = useRouter();
+  const [around] = useState(() => pagesAround(queryClient, router, pageId));
   const [databases] = useState(() => databasesAround(queryClient, pageId));
   const [extensions] = useState(() =>
     editorExtensions(page.version, sync.client, { pageId, around, databases, attachments }),
@@ -133,9 +137,12 @@ export function PageText({
   return (
     // As wide as the column with the room beside it, where the grip is.
     <div ref={frame} className="relative sm:-mx-14 sm:px-14">
-      <TextOf value={pageId}>
-        <EditorContent editor={editor} />
-      </TextOf>
+      <PageOfTextContext value={pageId}>
+        <TextOf value={pageId}>
+          <EditorContent editor={editor} />
+        </TextOf>
+        <FileCard editor={editor} frame={frame} />
+      </PageOfTextContext>
       {!readOnly && (
         <>
           {nothingWritten && (

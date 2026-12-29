@@ -25,6 +25,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
 import { useSessions } from "../chats/sessions-query.ts";
+import { exportItem } from "../export/export-store.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { movePageTo, newPage, usePages } from "../pages/pages-query.ts";
 import { useProjectMenu } from "../projects/project-menu.ts";
@@ -71,7 +72,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
         ? workspaceMenu(router, workspace, workspaceSession(workspace, sessions))
         : page && [
             { label: "Move to…", run: () => askWhereTo(page.id) },
-            deletePageItem(router, page),
+            ...pageItems(router, page),
           ];
     return [{ ...thing, title: titleAlone(thing), ...(menu ? { menu } : {}) }];
   });
@@ -219,7 +220,7 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
         down: beside(page, pages[index + 1], "after"),
         to: () => askWhereTo(page.id),
       },
-      menu: [deletePageItem(router, page)],
+      menu: pageItems(router, page),
       takesPage: (key, spot) => {
         const dragged = known.pages.find(({ id }) => step.page(id) === key);
         // Not into itself, nor into anything in it.
@@ -248,11 +249,15 @@ const newPageItems = (router: AnyRouter, place: PagePlace): TreeMenuItem[] => [
   { label: "New Database", run: () => void newPage(router, place, { database: true }) },
 ];
 
-const deletePageItem = (router: AnyRouter, page: Page): TreeMenuItem => ({
-  label: "Delete",
-  run: () => void deletePage(router.options.context.queryClient, page),
-  separated: true,
-});
+/** What a Page's row offers besides its place among the others. */
+const pageItems = (router: AnyRouter, page: Page): TreeMenuItem[] => [
+  exportItem({ kind: "page", id: page.id }),
+  {
+    label: "Delete",
+    run: () => void deletePage(router.options.context.queryClient, page),
+    separated: true,
+  },
+];
 
 /** A Project's newest Chats, and the way to the rest. */
 function chatNodes(project: Project, chats: readonly Session[], known: Known): TreeNode[] {

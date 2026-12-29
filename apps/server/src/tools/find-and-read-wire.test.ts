@@ -14,7 +14,15 @@ import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { file, send } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { line, lineOf, linkTo, styled, writtenPage, type Block } from "../testing/written-page.ts";
+import {
+  line,
+  lineOf,
+  linkOf,
+  linkTo,
+  styled,
+  writtenPage,
+  type Block,
+} from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
@@ -185,6 +193,8 @@ const table = (...rows: Block[][]): Block => ({
 test("Read gives every kind of block as Markdown", async () => {
   const projectId = await project("Blocks");
   const fence = await writtenPage(loom, { projectId }, "Fence");
+  const work = await loom.client.workspace.create({ projectId, name: "Dig the beds" });
+  const talk = await loom.client.session.create({ projectId, text: "About the beds" });
   const photo = {
     id: "a".repeat(64),
     name: "beans.jpg",
@@ -257,6 +267,13 @@ test("Read gives every kind of block as Markdown", async () => {
     },
     { type: "picture", attrs: { ...photo, name: "IMG 4711.jpg" } },
     { type: "file", attrs: { id: "b".repeat(64), name: "Seed order.pdf", size: 348_000 } },
+    lineOf(
+      linkOf({ kind: "workspace", id: work.id }),
+      styled(" and "),
+      linkOf({ kind: "chat", id: talk.id }),
+      styled(" on "),
+      linkOf({ kind: "file", projectId, path: "src/beds [old].ts", lines: { from: 4, to: 9 } }),
+    ),
     // What it says of one it sees: views-in-text-wire.test.ts.
     { type: "view", attrs: { database: nowhere } },
   ];
@@ -320,6 +337,8 @@ See [the seeds](https://example.com/seeds_\\(old\\)).
 ![IMG 4711.jpg](/attachments/${"a".repeat(64)}/IMG%204711.jpg "1600×1200, full, 1240000 bytes")
 
 [Seed order.pdf](/attachments/${"b".repeat(64)}/Seed%20order.pdf "348000 bytes")
+
+[Dig the beds](/workspaces/${work.id}) and [About the beds](/chats/${talk.id}) on [src/beds \\[old\\].ts:4–9](/projects/${projectId}/files/src/beds%20%5Bold%5D.ts#L4-L9)
 
 \`\`\`view
 database: /pages/${nowhere}

@@ -4,8 +4,8 @@
 export * from "./attachment-blocks.ts";
 export * from "./blocks.ts";
 export * from "./format.ts";
+export * from "./links.ts";
 export * from "./marked-changes.ts";
-export * from "./page-link.ts";
 export * from "./picture-lines.ts";
 export * from "./schema-kept.ts";
 export * from "./steps-between.ts";
@@ -13,4 +13,4 @@ export * from "./sync.ts";
 export * from "./taken-back.ts";
 export { changesToName, wordsToCopy, type NamedChange, type Unsent } from "./unsent.ts";
 export { viewAsHtml, viewIn, viewsIn, type ViewAttrs } from "./view-block.ts";
-export { pageAddressed, typedAddress, webAddress } from "@loom/contract";
+export { loomAddressed, typedAddress, webAddress } from "@loom/contract";

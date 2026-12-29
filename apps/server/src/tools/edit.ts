@@ -19,6 +19,7 @@ import type { TogetherPages } from "../pages/pages.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
+import { rememberLines } from "./lines-said.ts";
 import { changeForChat, setupAround, valuesGiven } from "./row-values.ts";
 import {
   answered,
@@ -53,6 +54,7 @@ export function editTool(tools: SessionTools): AgentTool {
           ? { ...each, passages: each.passages.map((one) => ({ ...one, new: texts.shift()! })) }
           : each,
       );
+      const before = new Map<string, Node>();
       /** What the Session knows once all of this is done. */
       const learnt = new Map<string, KnownPage>();
       const done = inOneGo(tools, (pages) =>
@@ -61,6 +63,7 @@ export function editTool(tools: SessionTools): AgentTool {
           return part(named(page), () => {
             const knows = learnt.get(page.id) ?? known.get(page.id);
             if (!knows) throw new ToolRefusal("Read this Page first.");
+            if (!before.has(page.id)) before.set(page.id, tools.pages.read(page.id));
             const { change, knows: after } = edit(tools, pages, page, asked, knows);
             learnt.set(page.id, after);
             return { page: { ...page, title: after.title }, change };
@@ -69,6 +72,7 @@ export function editTool(tools: SessionTools): AgentTool {
       );
       for (const [pageId, knows] of learnt) known.set(pageId, knows);
       wroteOn([...learnt.keys()]);
+      await rememberLines(tools, before);
       return answered("Changed.", done, sight.pages());
     },
   });

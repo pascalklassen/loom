@@ -3,7 +3,7 @@
 import type { Day, Property, StoredValue } from "@loom/contract";
 import { heldValue, optionOf, valueInWords } from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
-import { useLinkNames } from "../../pages/linked-pages.ts";
+import { usePageNames } from "../../pages/linked.ts";
 import { OptionTag } from "./option-tag.tsx";
 
 export function WordsOfValue({
@@ -15,7 +15,7 @@ export function WordsOfValue({
   value: StoredValue | null;
   today: Day;
 }) {
-  const titleOf = useLinkNames();
+  const titleOf = usePageNames();
   const isPicked = property.options !== undefined;
   // One of a Choice or a Status, a list of Tags.
   const picked = isPicked ? [heldValue(property, value)].flat() : [];

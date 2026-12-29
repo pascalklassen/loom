@@ -5,8 +5,11 @@
 
 import { Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
-import type { PageSnapshot } from "@loom/contract";
+import type { LinkTarget, PageSnapshot } from "@loom/contract";
 import {
+  linkNode,
+  linksIn,
+  linkTargetOf,
   pageCollab,
   pageSchema,
   pagesLinkedIn,
@@ -178,6 +181,11 @@ export class PageWindow {
     return pagesLinkedIn(this.state.doc);
   }
 
+  /** What it links to, Pages and all else. */
+  get linkTargets(): LinkTarget[] {
+    return linksIn(this.state.doc);
+  }
+
   putCaret(at: number): void {
     this.#state = this.state.apply(
       this.state.tr.setSelection(TextSelection.create(this.state.doc, at)),
@@ -222,18 +230,20 @@ export class PageWindow {
     this.sync.typed();
   }
 
-  /** Links a Page at the caret. */
-  link(pageId: string): void {
-    const link = this.state.schema.nodes["pageLink"]!.create({ id: pageId });
+  /** Puts a link at the caret: to a Page by its id, or to anything else. */
+  link(to: string | LinkTarget): void {
+    const target = typeof to === "string" ? { kind: "page" as const, id: to } : to;
+    const link = linkNode(this.state.schema, target);
     this.#state = this.state.apply(this.state.tr.replaceSelectionWith(link));
     this.sync.typed();
   }
 
-  /** Deletes the first link to a Page. */
-  unlink(pageId: string): void {
+  /** Deletes the first link to a Page, or to anything else. */
+  unlink(to: string | LinkTarget): void {
+    const link = JSON.stringify(typeof to === "string" ? { kind: "page", id: to } : to);
     const places: number[] = [];
     this.state.doc.descendants((node, at) => {
-      if (node.type.name === "pageLink" && node.attrs["id"] === pageId) places.push(at);
+      if (JSON.stringify(linkTargetOf(node)) === link) places.push(at);
     });
     const [at] = places;
     if (at === undefined) throw new Error("The Page has no such link");

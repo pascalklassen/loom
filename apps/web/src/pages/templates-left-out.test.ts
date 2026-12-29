@@ -4,6 +4,7 @@ import type { Page } from "@loom/contract";
 import { newSetup } from "@loom/databases";
 import { describe, expect, test } from "vitest";
 import { mentionChoices } from "../chats/mention-choices.ts";
+import { pagesIn } from "../export/export-words.ts";
 import { linkChoices, pagesToLink } from "./linked-pages.ts";
 import { samplePage } from "./page-samples.ts";
 import { viewChoices } from "./view-choices.ts";
@@ -27,7 +28,8 @@ const pages = [
 
 const titles = (choices: readonly { kind: string; page?: Page }[] | null) =>
   (choices ?? []).flatMap((choice) => choice.page?.title ?? []);
-const linked = (from: Page) => titles(linkChoices({ pages, workspaces: [] }, from.id, "release"));
+const linkable = { pages, trash: [], projects: [], workspaces: [], sessions: [] };
+const linked = (from: Page) => titles(linkChoices(linkable, undefined, from.id, "release"));
 const viewed = (from: Page) =>
   titles(
     viewChoices(
@@ -54,6 +56,12 @@ describe("a Template and what is in it is left out", () => {
     const offered = pagesToLink(pages, "release", { projectId: "loom" });
     expect(offered.map(({ title }) => title)).toEqual(["Release plan", "Release dates"]);
   });
+});
+
+test("it is in no export but its own", () => {
+  const known = { pages, projects: [], workspaces: [], sessions: [] };
+  expect(pagesIn({ kind: "everything" }, known)).toBe(2);
+  expect(pagesIn({ kind: "page", id: id(1) }, known)).toBe(3);
 });
 
 test("in a Template, what is in the same one is there: a Page made from it has its own", () => {

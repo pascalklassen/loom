@@ -104,7 +104,7 @@ export const New = meta.story({
   },
 });
 
-/** The Project's "…" over its page: its settings, and taking it out of Loom. */
+/** The Project's "…" over its page: its settings, its export, and taking it out of Loom. */
 export const ItsMenu = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
@@ -114,11 +114,12 @@ export const ItsMenu = meta.story({
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "New Template",
       "Project settings",
+      "Export…It has no Pages.",
       "Remove from Loom",
     ]);
     // A line sets sections apart, so none stands over the first.
     await expect(menu.getAllByRole("separator")).toHaveLength(1);
-    await expect(menu.getByRole("menuitem", { name: "Project settings" })).toBe(
+    await expect(menu.getByRole("menuitem", { name: /^Export…/ })).toBe(
       menu.getByRole("separator").previousElementSibling,
     );
   },

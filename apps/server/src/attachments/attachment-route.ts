@@ -86,9 +86,9 @@ async function take(c: Context<GuardEnv>, attachments: Attachments) {
     // Nobody is there to hear of it. What came so far stays, and the next try goes on from it.
     if (c.req.raw.signal.aborted) return c.body(null, 400);
     if (error instanceof CutOffError) return c.text(error.message, 408);
+    await readToEnd(chunks);
     const wire = wireError(error);
     if (!wire) throw error;
-    await readToEnd(chunks);
     return c.text(wire.message, wire.status as ContentfulStatusCode);
   }
 }

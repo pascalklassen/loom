@@ -66,10 +66,16 @@ class Repo {
     const who = ["-c", "user.name=Loom Test", "-c", "user.email=test@loom.invalid"];
     return runGit([...who, ...args], { cwd: this.path, kind: "write" });
   }
-  /** All there is, as one commit; answers its hash. */
-  async commit(subject: string): Promise<string> {
+  /** All there is, as one commit, so many minutes from now; answers its hash. */
+  async commit(subject: string, later = 0): Promise<string> {
     await this.git("add", "-A");
-    await this.git("commit", "-m", subject);
+    const at = `${Math.floor(Date.now() / 1000) + later * 60} +0000`;
+    const args = ["-c", "user.name=Loom Test", "-c", "user.email=test@loom.invalid"];
+    await runGit([...args, "commit", "-m", subject], {
+      cwd: this.path,
+      kind: "write",
+      env: { GIT_COMMITTER_DATE: at },
+    });
     return (await this.git("rev-parse", "HEAD")).stdout.trim();
   }
 }
@@ -137,6 +143,43 @@ describe("a file that was moved is followed", () => {
     expect(await now({ projectId }, "a.ts")).toEqual(there({ projectId }, "b.ts"));
   });
 
+  test("in the merge commit itself", async () => {
+    const { repo, projectId } = await project("in-merge");
+    // The first `a.ts` went elsewhere long ago.
+    await repo.write("a.ts", text("Old")).commit("Files");
+    await repo.move("a.ts", "wrong.ts").commit("Move the old one");
+    await repo.write("a.ts", text("A")).write("b.ts", text("B")).commit("Make it again");
+    await repo.git("checkout", "-b", "side");
+    await repo.write("side.ts", "Side\n").commit("Side work");
+    await repo.git("checkout", "main");
+    await repo.write("late.ts", text("Late")).commit("Other work");
+    await repo.git("merge", "--no-ff", "--no-commit", "side");
+    // Only one of the two sides ever had the late one.
+    repo.move("a.ts", "moved/a.ts").move("late.ts", "moved/late.ts").remove("b.ts");
+    const hash = await repo.commit("Merge, and tidy up");
+    expect(await now({ projectId }, "a.ts")).toEqual(there({ projectId }, "moved/a.ts"));
+    expect(await now({ projectId }, "late.ts")).toEqual(there({ projectId }, "moved/late.ts"));
+    expect(await now({ projectId }, "b.ts")).toMatchObject({ state: "deleted", by: { hash } });
+  });
+
+  test("though an older branch deleted it later, and the merge kept it", async () => {
+    const { repo, projectId } = await project("older-branch");
+    await repo.write("a.ts", text("A")).commit("Files");
+    await repo.git("checkout", "-b", "old");
+    await repo.git("checkout", "main");
+    await repo.move("a.ts", "b.ts").commit("Move it", 1);
+    await repo.git("checkout", "old");
+    const dropped = await repo.remove("a.ts").commit("Drop it", 2);
+    await repo.git("checkout", "main");
+    await expect(repo.git("merge", "old")).rejects.toThrow("exited with 1");
+    await repo.write("b.ts", text("A")).commit("Merge, and keep it", 3);
+    expect(await now({ projectId }, "a.ts")).toEqual(there({ projectId }, "b.ts"));
+    // Once that is gone too, it is the last one that says so.
+    const hash = await repo.remove("b.ts").commit("Drop it for good", 4);
+    expect(hash).not.toBe(dropped);
+    expect(await now({ projectId }, "a.ts")).toMatchObject({ path: "b.ts", by: { hash } });
+  });
+
   test("before that is committed, staged or not", async () => {
     const { repo, projectId } = await project("uncommitted");
     await repo.write("a.ts", text("A")).commit("Files");
@@ -152,6 +195,16 @@ describe("a file that was moved is followed", () => {
     expect(await now({ projectId }, "a.ts")).toEqual(there({ projectId }, "d.ts"));
     repo.remove("d.ts");
     expect(await now({ projectId }, "a.ts")).toEqual({ state: "deleted", path: "b.ts", by: null });
+  });
+
+  test("once what took its place, not committed, has its text", async () => {
+    const { repo, projectId } = await project("filled");
+    await repo.write("a.ts", text("A")).commit("Files");
+    repo.remove("a.ts").write("b.ts", "");
+    expect(await now({ projectId }, "a.ts")).toEqual({ state: "deleted", path: "a.ts", by: null });
+    // To `git status` that is all the same.
+    repo.write("b.ts", text("A"));
+    expect(await now({ projectId }, "a.ts")).toEqual(there({ projectId }, "b.ts"));
   });
 
   test("by its newest move, when it was deleted and made again before", async () => {
@@ -293,6 +346,45 @@ describe("a file only an open Workspace has", () => {
   });
 });
 
+describe("a file that was deleted and made again", () => {
+  test("in an open Workspace is that Workspace's; an old copy there is not", async () => {
+    const { repo, projectId } = await project("made-again");
+    await repo.write("a.ts", text("A")).write("b.ts", text("B")).commit("Files");
+    await repo.move("b.ts", "c.ts").commit("Move one");
+    // It has both files from before, and changes one.
+    const before = await workspace(projectId, "Old work");
+    before.repo.write("a.ts", text("Changed"));
+    const hash = await repo.remove("a.ts").remove("c.ts").commit("Drop them");
+    const deleted = { state: "deleted", path: "a.ts", by: { hash } };
+    expect(await now({ projectId }, "a.ts")).toMatchObject(deleted);
+
+    const work = await workspace(projectId, "Bring them back");
+    const inWork = { workspaceId: work.id };
+    work.repo.write("a.ts", text("New")).write("c.ts", text("New"));
+    expect(await now({ projectId }, "a.ts")).toEqual(there(inWork, "a.ts"));
+    expect(await now({ projectId }, "b.ts")).toEqual(there(inWork, "c.ts"));
+    // Its own Page says the same, committed or not.
+    expect(await now(inWork, "b.ts")).toEqual(there(inWork, "c.ts"));
+    await work.repo.commit("Bring them back");
+    expect(await now(inWork, "b.ts")).toEqual(there(inWork, "c.ts"));
+    expect(await now({ projectId }, "b.ts")).toEqual(there(inWork, "c.ts"));
+    await loom.client.workspace.close({ workspaceId: work.id, discard: true });
+    await inState(work.id, "closed");
+    expect(await now({ projectId }, "a.ts")).toMatchObject(deleted);
+  });
+
+  test("in the Project's code is there, for a Workspace that hasn't got it yet", async () => {
+    const { repo, projectId } = await project("made-again-in-code");
+    await repo.write("a.ts", text("A")).commit("Files");
+    await repo.remove("a.ts").commit("Drop it");
+    const work = await workspace(projectId, "Other work");
+    const inWork = { workspaceId: work.id };
+    expect(await now(inWork, "a.ts")).toMatchObject({ state: "deleted" });
+    await repo.write("a.ts", text("New")).commit("Bring it back");
+    expect(await now(inWork, "a.ts")).toEqual(there({ projectId }, "a.ts"));
+  });
+});
+
 describe("a repository", () => {
   test("without a commit has what is on the disk, and no more", async () => {
     const path = join(mkdtempSync(join(tmpdir(), "loom-unborn-")), "unborn");
@@ -354,7 +446,10 @@ test.skipIf(process.platform === "win32")("a path is never more than a path", as
   expect(await now({ projectId }, "out/secret.txt", { lines })).toEqual({ state: "unknown" });
 });
 
-/** A server whose git notes what it is asked, and takes its time over history while `slow` is there. */
+/**
+ * A server whose git notes what it is asked, and takes its time over history while `slow`
+ * is there, in the repository that names or in all.
+ */
 async function withNotedGit(work: (asked: () => string[], slow: string) => Promise<void>) {
   const folder = mkdtempSync(join(tmpdir(), "loom-noted-git-"));
   folders.push(folder);
@@ -363,7 +458,11 @@ async function withNotedGit(work: (asked: () => string[], slow: string) => Promi
   const real = (await runGit(["--exec-path"], { cwd: folder, kind: "read" })).stdout.trim();
   const script = `#!/bin/sh
 echo "$*" >> "${notes}"
-case "$*" in *" log "*) while [ -e "${slow}" ]; do sleep 0.05; done;; esac
+case "$*" in *" log "*)
+  while [ -e "${slow}" ]; do
+    case "$PWD" in "$(cat "${slow}")"*) sleep 0.05;; *) break;; esac
+  done;;
+esac
 exec "${real}/git" "$@"
 `;
   writeFileSync(join(folder, "git"), script, { mode: 0o755 });
@@ -412,6 +511,72 @@ describe.skipIf(process.platform === "win32")("git", () => {
       expect(asked().some((each) => each.includes(" log "))).toBe(true);
     });
   });
+
+  test("isn't asked again about files that later commits left alone", async () => {
+    await withNotedGit(async (asked) => {
+      const { repo, projectId } = await project("later");
+      const names = Array.from({ length: 20 }, (_, index) => `${index}.ts`);
+      for (const name of names) repo.write(name, text(name));
+      await repo.commit("Files");
+      for (const name of names) repo.move(name, `moved/${name}`);
+      repo.remove("moved/1.ts");
+      const dropped = await repo.commit("Move all but one");
+      const all = () => Promise.all([...names, "never.ts"].map((name) => now({ projectId }, name)));
+      const found = await all();
+      expect(found[0]).toEqual(there({ projectId }, "moved/0.ts"));
+      expect(found[1]).toMatchObject({ state: "deleted", by: { hash: dropped } });
+      expect(found.at(-1)).toEqual({ state: "not-here" });
+
+      await repo.write("other.ts", "Other\n").commit("Other work");
+      await repo.write("other.ts", "More\n").commit("More of it");
+      asked();
+      expect(await all()).toEqual(found);
+      expect(asked().length).toBeLessThan(6);
+
+      // Only the one that this commit is about.
+      const hash = await repo.remove("moved/2.ts").commit("Drop another");
+      asked();
+      found[2] = expect.objectContaining({
+        path: "moved/2.ts",
+        by: expect.objectContaining({ hash }),
+      });
+      expect(await all()).toEqual(found);
+      expect(asked().length).toBeLessThan(15);
+
+      // What another history says counts for nothing in this one.
+      await repo.git("reset", "--hard", "HEAD~3");
+      await repo.git("commit", "--amend", "-m", "Move them, said otherwise");
+      const { stdout } = await repo.git("rev-parse", "HEAD");
+      expect(await now({ projectId }, "1.ts")).toMatchObject({ by: { hash: stdout.trim() } });
+    });
+  });
+
+  test("that hangs in one Project holds up no other, and its own links not one by one", async () => {
+    await withNotedGit(async (_asked, slow) => {
+      const hanging = await project("hangs");
+      const names = Array.from({ length: 6 }, (_, index) => `${index}.ts`);
+      for (const name of names) hanging.repo.write(name, text(name));
+      await hanging.repo.commit("Files");
+      for (const name of names) hanging.repo.move(name, `moved/${name}`);
+      await hanging.repo.commit("Move them");
+      const { repo, projectId } = await project("quick");
+      await repo.write("a.ts", text("A")).commit("Files");
+      await repo.move("a.ts", "b.ts").commit("Move it");
+
+      writeFileSync(slow, hanging.repo.path);
+      const start = Date.now();
+      const all = () =>
+        Promise.all(names.map((name) => now({ projectId: hanging.projectId }, name)));
+      const waiting = all();
+      expect(await now({ projectId }, "a.ts")).toEqual(there({ projectId }, "b.ts"));
+      expect(Date.now() - start).toBeLessThan(10_000);
+      expect(await waiting).toEqual(names.map(() => ({ state: "unknown" })));
+      expect(Date.now() - start).toBeLessThan(35_000);
+      // Those whose turn never came are looked for the next time.
+      rmSync(slow);
+      expect((await all()).filter(({ state }) => state === "there")).toHaveLength(4);
+    });
+  }, 90_000);
 
   test("that takes long holds up no Page", async () => {
     await withNotedGit(async (_asked, slow) => {

@@ -3,9 +3,9 @@
 // anyone's words: it always comes after `--` and is never a pattern.
 //
 // It is what issue 48 tried: the last commit that removed the path says where it went,
-// and so on from there, until the path exists or nothing took its place.
+// and so on from there, until the path exists or nothing took its place. Then what other
+// branches did with it counts: one may have moved what another deleted.
 
-import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,11 +23,15 @@ export interface RemovingCommit {
 /** What became of a path: the one the file has now, or the last one it had and what deleted it. */
 export type Fate =
   | { path: string; deletedBy?: undefined }
-  /** Null for one that is deleted and not committed. */
-  | { path: string; deletedBy: RemovingCommit | null };
+  | { path: string; deletedBy: RemovingCommit };
 
-/** A file that moved more often than this isn't looked for any further. */
-const mostMoves = 50;
+/** A file that so many commits moved or deleted isn't looked for any further. */
+const mostRemovals = 50;
+
+/** Where each commit moved files, by the old path. A commit never says anything else. */
+export type MovesByCommit = Map<string, ReadonlyMap<string, string | null>>;
+/** The moves of so many commits are kept. */
+const movesKeptAtMost = 200;
 
 type Limits = Pick<RunOptions, "signal" | "env">;
 
@@ -41,42 +45,91 @@ const git = async (cwd: string, args: string[], limits: Limits): Promise<string>
   return (await runGitIn(cwd, [...always, ...args], options)).stdout;
 };
 
+/** What the person set for their own `git log` doesn't count. */
+const ownSettings = ["log.follow=false", "log.showSignature=false", "log.diffMerges=separate"];
+const log = [...ownSettings.flatMap((setting) => ["-c", setting]), "log", "--no-renames"];
+
 /** The commit a checkout is at, or null while there is none. */
 export async function headOf(checkout: string, limits: Limits): Promise<string | null> {
+  const args = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"];
+  const head = await unlessNo(git(checkout, args, limits));
+  return head && head.trim();
+}
+
+/** Whether a commit has another in its history. */
+export async function isIn(
+  repository: string,
+  commit: string,
+  head: string,
+  limits: Limits,
+): Promise<boolean> {
+  const args = ["merge-base", "--is-ancestor", commit, head];
+  return (await unlessNo(git(repository, args, limits))) !== null;
+}
+
+/** Null for the 1 that git exits with to say no; more than that says something is wrong. */
+async function unlessNo(answer: Promise<string>): Promise<string | null> {
   try {
-    const args = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"];
-    return (await git(checkout, args, limits)).trim();
+    return await answer;
   } catch (error) {
-    // 1 says there is no commit; anything else that there is no repository.
     if (error instanceof CommandError && error.exitCode === 1) return null;
     throw error;
   }
 }
 
 /**
+ * Every path that the commits after `from`, up to `head`, may have brought or taken away.
+ * One that isn't among them is as it was at `from`.
+ */
+export async function touchedSince(
+  repository: string,
+  from: string,
+  head: string,
+  limits: Limits,
+): Promise<Set<string>> {
+  const every = ["-m", "--diff-filter=AD", "--name-only", "-z", "--format="];
+  const paths = await git(repository, [...log, ...every, head, `^${from}`, "--"], limits);
+  return new Set(paths.split("\0"));
+}
+
+/**
  * Where the file that was at `path` is in the commit `head`. Null when nothing says it
- * was ever there. What `before` can reach was looked through already.
+ * was ever there. What `before` can reach was looked through already. `moves` holds what
+ * was read of commits, for the next search: one commit often moves many files.
  */
 export async function followed(
   repository: string,
   path: string,
   head: string,
   before: readonly string[],
+  moves: MovesByCommit,
   limits: Limits,
 ): Promise<Fate | null> {
-  const passed = [...before];
-  let at = path;
-  for (let moves = 0; moves < mostMoves; moves += 1) {
-    if (await isFileIn(repository, head, at, limits)) return { path: at };
-    const commit = await removedBy(repository, at, head, passed, limits);
-    if (!commit) return null;
-    const to = await movedTo(repository, commit.hash, at, limits);
-    if (to === null) return { path: at, deletedBy: commit };
-    at = to;
-    // It was there after this commit, so what took it away again isn't before it.
-    passed.push(commit.hash);
+  let deleted: Extract<Fate, { deletedBy: RemovingCommit }> | null = null;
+  // Where to look, the last one first. A commit that was passed says nothing more, nor
+  // does any before it.
+  const looking = [{ at: path, passed: [...before], again: false }];
+  for (let removals = 0; removals < mostRemovals; removals += 1) {
+    const next = looking.pop();
+    if (!next) break;
+    const { at, again } = next;
+    if (!again && (await isFileIn(repository, head, at, limits))) return { path: at };
+    const inOneCommit = await removedBy(repository, at, head, next.passed, onItsOwn, limits);
+    // A merge that lacks what only one side had is most often no more than that side's
+    // commit again, so it counts where there is none.
+    const commit =
+      inOneCommit ??
+      (again ? null : await removedBy(repository, at, head, next.passed, fromOneSide, limits));
+    if (!commit) continue;
+    const passed = [...next.passed, commit.hash];
+    looking.push({ at, passed, again: true });
+    // None if it deleted the file, or changed it too much to tell.
+    const to = (await movesIn(repository, commit.hash, moves, limits)).get(at) ?? null;
+    if (to !== null) looking.push({ at: to, passed, again: false });
+    else if (!deleted || commit.at > deleted.deletedBy.at)
+      deleted = { path: at, deletedBy: commit };
   }
-  return null;
+  return deleted;
 }
 
 async function isFileIn(
@@ -89,35 +142,44 @@ async function isFileIn(
   return /^\d+ blob /.test(await git(repository, args, limits));
 }
 
-/** The last commit that took the path away, whatever branch it came on. */
+/** Commits that took a file away themselves; of merges, those where every side still had it. */
+const onItsOwn = ["-c"];
+/** Merges where any side still had it. */
+const fromOneSide = ["--merges", "-m"];
+
+/** The last of such commits that took the path away, whatever branch it came on. */
 async function removedBy(
   repository: string,
   path: string,
   head: string,
   passed: readonly string[],
+  which: readonly string[],
   limits: Limits,
 ): Promise<RemovingCommit | null> {
-  // What the person set for their own `git log` doesn't count.
-  const plain = ["-c", "log.follow=false", "-c", "log.showSignature=false", "log", "-1"];
-  const which = ["--full-history", "--no-merges", "--diff-filter=D", "--no-renames"];
+  const removals = ["--full-history", "--diff-filter=D", "--name-only", ...which];
   const since = [head, ...passed.map((commit) => `^${commit}`)];
-  const args = [...plain, ...which, "--format=%H%x00%ct%x00%s", ...since, "--", path];
+  const args = [...log, "-1", ...removals, "--format=%H%x00%ct%x00%s", ...since, "--", path];
   const found = await git(repository, args, limits);
   const [hash, seconds, subject = ""] = found.split("\0");
   if (!hash) return null;
   return { hash, subject: subject.split("\n")[0]!, at: Number(seconds) * 1000 };
 }
 
-/** The path a commit gave the file, or null when it deleted it or changed it too much to tell. */
-async function movedTo(
+async function movesIn(
   repository: string,
   commit: string,
-  path: string,
+  known: MovesByCommit,
   limits: Limits,
-): Promise<string | null> {
-  const args = ["diff-tree", "-r", "-M", "--diff-filter=R", "--no-commit-id"];
-  const renames = await git(repository, [...args, "--name-status", "-z", commit, "--"], limits);
-  return readChanges(renames).get(path) ?? null;
+): Promise<ReadonlyMap<string, string | null>> {
+  const read = known.get(commit);
+  if (read) return read;
+  const args = ["diff-tree", "-r", "-m", "-M", "--diff-filter=R", "--no-commit-id"];
+  const moves = readChanges(
+    await git(repository, [...args, "--name-status", "-z", commit, "--"], limits),
+  );
+  if (known.size >= movesKeptAtMost) known.clear();
+  known.set(commit, moves);
+  return moves;
 }
 
 /** Where each file went, by its old path; null for one that was deleted. */
@@ -133,23 +195,16 @@ function readChanges(nameStatus: string): Map<string, string | null> {
   return gone;
 }
 
-/** What isn't committed in a checkout, as a digest that is another once that is something else. */
-export async function uncommitted(checkout: string, limits: Limits): Promise<string> {
-  const args = ["status", "--porcelain=v2", "-z", "--untracked-files=all"];
-  return createHash("sha256")
-    .update(await git(checkout, args, limits))
-    .digest("hex");
-}
-
 /**
- * Where a checkout's file went that its commit still has at `path`, as if all that is
- * there were staged. The person's own index isn't touched.
+ * What a checkout's files became since the commit `head` without being committed, as if
+ * all that is there were staged: where each went, or null for one that is deleted. The
+ * person's own index isn't touched.
  */
-export async function followedUncommitted(
+export async function goneUncommitted(
   checkout: string,
-  path: string,
+  head: string,
   limits: Limits,
-): Promise<Fate> {
+): Promise<ReadonlyMap<string, string | null>> {
   const index = (await git(checkout, ["rev-parse", "--git-path", "index"], limits)).trimEnd();
   const folder = await mkdtemp(join(tmpdir(), "loom-moved-"));
   try {
@@ -159,11 +214,7 @@ export async function followedUncommitted(
     const inScratch = { ...limits, env: { GIT_INDEX_FILE: scratch } };
     await git(checkout, ["add", "--intent-to-add", "--", "."], inScratch);
     const args = ["diff", "-M", "--no-ext-diff", "--diff-filter=RD", "--name-status", "-z"];
-    const gone = readChanges(await git(checkout, [...args, "HEAD", "--"], inScratch));
-    const to = gone.get(path);
-    // Not among them it isn't gone: a sparse checkout, say, leaves it out.
-    if (to === undefined) return { path };
-    return to === null ? { path, deletedBy: null } : { path: to };
+    return readChanges(await git(checkout, [...args, head, "--"], inScratch));
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

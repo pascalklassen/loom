@@ -43,6 +43,7 @@ import {
   SamplePageServer,
   SamplePageServers,
 } from "./page-samples.ts";
+import { orpc } from "../rpc/client.ts";
 import { useRecent } from "../shell/recent-things.ts";
 import { step } from "../shell/trail.ts";
 import { pagesQuery } from "./pages-query.ts";
@@ -187,6 +188,25 @@ export const WhereTheViewAsksForMore = meta.story({
   },
 });
 
+/** A card starts in the column it was asked for in, whatever the Template says of that. */
+export const TheColumnWins = meta.story({
+  ...withTemplates({
+    every: pruning,
+    views: [{ name: "By size", layout: "board", by: size.id }],
+  }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "New in A weekend" }));
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Title" })).toHaveFocus());
+    await userEvent.keyboard("The hedge{Enter}");
+    const column = within(canvas.getByRole("list", { name: /^A weekend/ }));
+    await expect(await column.findByRole("link", { name: /The hedge/ })).toBeVisible();
+    await expect(known(loaded).rows.at(-1)!.values).toMatchObject({
+      [size.id]: optionIn(size, "A weekend").id,
+      [needs.id]: [optionIn(needs, "Ladder").id],
+    });
+  },
+});
+
 /** One opens like a Page, with a line on top that says what it is. It has no Status by itself. */
 export const Open = meta.story({
   ...withTemplates({ at: pruning.page, every: pruning }),
@@ -207,6 +227,9 @@ export const Open = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "More for Prune a tree" }));
     await expect(await item("Use for every new row Now")).toBeVisible();
     await expect(body().queryByRole("menuitem", { name: "Save as Template" })).toBeNull();
+    // The menu lies over the end of the line on top.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body().queryByRole("menu")).toBeNull());
   },
 });
 
@@ -221,6 +244,7 @@ export const LinkingToAPage = meta.story({
   },
 });
 
+const minutesId = "9d000000-0000-4000-8000-000000000009";
 const [, fence] = rows;
 /** A row saved as one: the copy opens, without the Status and the date. */
 export const SavedFromARow = meta.story({
@@ -238,6 +262,23 @@ export const SavedFromARow = meta.story({
     await waitFor(() => expect(said).toBeVisible());
     await expect(await value(canvas, "State of Mend the fence")).toHaveTextContent("Empty");
     await expect(await value(canvas, "Due of Mend the fence")).toHaveTextContent("Empty");
+    await expect(await value(canvas, "Size of Mend the fence")).toHaveTextContent("A weekend");
+  },
+});
+
+/** A row without a text offers its Database's, and none of the Project's. */
+export const OnAnEmptyRow = meta.story({
+  ...withTemplates({
+    at: fence!.page,
+    others: [samplePage(minutesId, "Minutes", 1, { template: minutesId })],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const offered = within(await canvas.findByRole("group", { name: "Start from a Template" }));
+    await expect(offered.queryByRole("button", { name: "Minutes" })).toBeNull();
+    await userEvent.click(offered.getByRole("button", { name: /^🌳?Prune a tree$/u }));
+    await expect(await textOf(canvas)).toHaveTextContent("Look for nests");
+    // What the row has stays.
+    await expect(await titleOf(canvas)).toHaveValue("Mend the fence");
     await expect(await value(canvas, "Size of Mend the fence")).toHaveTextContent("A weekend");
   },
 });
@@ -300,7 +341,20 @@ export const APageFromOne = meta.story({
   },
 });
 
-/** One made in the Project's "…" opens as an empty one. It isn't offered Templates itself. */
+/** Before there is one, the Project's "…" makes it, as its page has no list then. */
+export const TheFirstOne = meta.story({
+  ...inTheProject("/projects/loom", []),
+  play: async ({ canvas, userEvent }) => {
+    const page = await main(canvas);
+    await expect(await page.findByRole("list", { name: "Pages" })).toBeVisible();
+    await expect(page.queryByRole("heading", { name: "Templates" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "More for loom-reimagined" }));
+    await userEvent.click(await item("New Template"));
+    await expect(await canvas.findByText(/^Template for loom-reimagined\./)).toBeVisible();
+  },
+});
+
+/** A new one opens as an empty Page. It isn't offered Templates itself. */
 export const ANewOne = meta.story({
   ...inTheProject("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
@@ -338,12 +392,29 @@ export const MoreOnAnEmptyPage = meta.story({
   },
 });
 
+/** While the server is at it, no other can be picked, and after a moment it says that it goes on. */
+export const Starting = meta.story({
+  ...inTheProject(`/pages/${blank.id}`),
+  play: async ({ canvas, userEvent, loaded }) => {
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.page.startFrom.mutationKey(), {
+      mutationFn: () => new Promise(() => undefined),
+    });
+    const button = await canvas.findByRole("button", { name: /^🚀?Release checklist$/u });
+    await userEvent.click(button);
+    await expect(canvas.getByRole("button", { name: "Decision" })).toBeDisabled();
+    await waitFor(() => expect(button.querySelector(".animate-spin")).toBeVisible());
+  },
+});
+
 /** Picked, its text is there, and the caret where there is still something to write: the title. */
 export const StartedFromOne = meta.story({
   ...inTheProject(`/pages/${blank.id}`),
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await canvas.findByRole("button", { name: /^🚀?Release checklist$/u }));
-    await expect(await textOf(canvas)).toHaveTextContent("Look for nests");
+    const text = await textOf(canvas);
+    await expect(text).toHaveTextContent("Look for nests");
+    // The person asked for it here, so it isn't tinted as what someone else wrote is.
+    await expect(text.querySelector("[data-arrived]")).toBeNull();
     await waitFor(async () => expect(await titleOf(canvas)).toHaveFocus());
     await expect(canvas.queryByText("Start from")).toBeNull();
     const said = await body().findByText("Started from the Template “Release checklist”");
@@ -356,7 +427,11 @@ export const StartedFromOne = meta.story({
 
 /** A Project's goes to another Project or into a Database, and nowhere else. */
 export const MovedElsewhere = meta.story({
-  ...inTheProject(`/pages/${release.id}`),
+  ...inTheProject(`/pages/${release.id}`, [
+    release,
+    decision,
+    samplePage(id(6), "Bugs", 5000, { database: true }),
+  ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       await canvas.findByRole("button", { name: "More for Release checklist" }),
@@ -364,6 +439,7 @@ export const MovedElsewhere = meta.story({
     await userEvent.click(await item(/^Move to…/));
     const dialog = within(await body().findByRole("dialog"));
     await expect(await dialog.findByRole("option", { name: /^loom-docs/ })).toBeVisible();
+    await expect(dialog.getByRole("option", { name: /^Bugs/ })).toBeVisible();
     await expect(dialog.queryByRole("option", { name: /Reading list/ })).toBeNull();
     await expect(dialog.queryByRole("option", { name: /Decision/ })).toBeNull();
   },
@@ -399,7 +475,7 @@ export const MadeByClaude = meta.story({
   ),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/^From the Template/)).toHaveTextContent(
-      "From the Template Prune a tree",
+      "From the Template “Prune a tree”",
     );
     await expect(canvas.getByText("A Template")).toBeVisible();
   },
@@ -471,9 +547,16 @@ export const OfAProjectOnAPhone = meta.story({
 });
 
 export const OnAnEmptyPageOnAPhone = meta.story({
-  ...inTheProject(`/pages/${blank.id}`, [release, visit, decision]),
+  ...inTheProject(`/pages/${blank.id}`, [{ ...visit, position: 0 }, release, decision]),
   globals: phone,
   play: async ({ canvas }) => {
+    // A long name is cut where the Page ends.
+    const long = await canvas.findByRole("button", { name: new RegExp(visit.title) });
+    const page = canvas.getByRole("main");
+    await expect(long.getBoundingClientRect().right).toBeLessThan(
+      page.getBoundingClientRect().right,
+    );
+    await expect(page.scrollWidth).toBe(page.clientWidth);
     await expect(await canvas.findByRole("button", { name: "More Templates" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Make it a Database" })).toBeVisible();
   },

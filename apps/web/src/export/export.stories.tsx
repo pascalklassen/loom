@@ -2,8 +2,10 @@ import type { ExportOf, ExportStarted, ExportStatus } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { gardenJobs } from "../../.storybook/database-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { beds, seedTrash } from "../../.storybook/trash-data.ts";
+import { templates } from "../databases/database-samples.ts";
 import { host } from "../host.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -103,13 +105,13 @@ interface Play {
   userEvent: { click: Click };
 }
 
-async function openMenu({ canvas, userEvent }: Play) {
-  await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
+async function openMenu({ canvas, userEvent }: Play, of: string | RegExp = /^More for/) {
+  await userEvent.click(await canvas.findByRole("button", { name: of }));
   return within(await body().findByRole("menu"));
 }
 /** Opens it from the "…" of the page that shows. */
-async function open(play: Play, name = "Export Garden") {
-  const menu = await openMenu(play);
+async function open(play: Play, name = "Export Garden", of?: string) {
+  const menu = await openMenu(play, of);
   await play.userEvent.click(menu.getByRole("menuitem", { name: "Export…" }));
   return dialogNamed(name);
 }
@@ -149,6 +151,17 @@ export const APage = meta.story({
     await expect(dialog.getByText(/^The Page and the Page inside it as Markdown/)).toBeVisible();
     const choose = dialog.getByRole("button", { name: "Choose a folder…" });
     await waitFor(() => expect(choose).toHaveFocus());
+  },
+});
+
+/** A Database's Templates stay out, and the dialog says so. */
+export const ADatabaseWithTemplates = meta.story({
+  ...gardenJobs({ templates: [templates.pruning] }),
+  play: async (play) => {
+    const name = "Jobs in the garden";
+    // Its rows have a "…" of their own.
+    const dialog = await open(play, `Export “${name}”`, `More for ${name}`);
+    await expect(dialog.getByText("No Templates")).toBeVisible();
   },
 });
 

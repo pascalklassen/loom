@@ -23,7 +23,15 @@ import { pagesInside } from "../trash/trash-words.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { exportQuery } from "./export-query.ts";
 import { began, heardOf, useExport, type FollowedExport } from "./export-store.ts";
-import { howFar, howMuch, pagesIn, whatIsMissing, whatItIs, zipName } from "./export-words.ts";
+import {
+  howFar,
+  howMuch,
+  leavesTemplates,
+  pagesIn,
+  whatIsMissing,
+  whatItIs,
+  zipName,
+} from "./export-words.ts";
 
 const close = () => useExport.setState({ open: false });
 
@@ -171,6 +179,7 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
         <li>A file for each Page, with links from one to another</li>
         <li>Pictures and files, in a folder of their own</li>
         <li>A table and a CSV for each Database</li>
+        {of.kind === "page" && leavesTemplates(of, all) && <li>No Templates</li>}
         {of.kind !== "page" && <li>No chats, no code, no Templates, and nothing from the Trash</li>}
       </ul>
       {!toFolder && (

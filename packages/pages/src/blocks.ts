@@ -24,8 +24,26 @@ const PageHeading = Heading.extend({
   },
 }).configure({ levels: [1, 2, 3] });
 
+/** In Markdown a callout is a quote that starts with an emoji and a space. */
+const startsWithIcon = /^ {0,3}> +(\p{RGI_Emoji})(?: |\n|$)/v;
+
 /** It holds lines of text alone, so that it is moved and changed as one block. */
-const Quote = Blockquote.extend({ content: "paragraph+" });
+const Quote = Blockquote.extend({
+  content: "paragraph+",
+  renderMarkdown(node, helpers, context) {
+    const quote = this.parent?.(node, helpers, context) ?? "";
+    // The space after ">" can go: a quote it stays then.
+    return startsWithIcon.test(quote) ? quote.replace("> ", ">") : quote;
+  },
+  parseMarkdown({ raw = "", tokens = [] }, helpers) {
+    const lines = (helpers.parseBlockChildren ?? helpers.parseChildren)(tokens);
+    const icon = startsWithIcon.exec(raw)?.[1];
+    if (icon === undefined) return helpers.createNode("blockquote", {}, lines);
+    const words = lines[0]?.content?.[0];
+    if (words?.text?.startsWith(icon)) words.text = words.text.slice(icon.length).trimStart();
+    return helpers.createNode("callout", { icon }, lines);
+  },
+});
 
 /** The icon a new callout starts with. */
 const calloutIcon = "💡";
@@ -96,6 +114,15 @@ const Code = Node.create({
     const fence = "`".repeat(longest + 1);
     return `${fence}${node.attrs?.["language"] ?? ""}\n${code}\n${fence}`;
   },
+  markdownTokenName: "code",
+  parseMarkdown: ({ text, lang }, helpers) => {
+    const language = /^\S+/.exec(lang ?? "")?.[0] ?? null;
+    return helpers.createNode(
+      "codeBlock",
+      { language },
+      text ? [helpers.createTextNode(text)] : [],
+    );
+  },
   addInputRules() {
     return [
       textblockTypeInputRule({
@@ -137,6 +164,13 @@ const WebLink = Mark.create({
   renderMarkdown: (link, { renderChildren }) => {
     const href = String(link.attrs?.["href"]).replaceAll(/[\\()]/g, "\\$&");
     return `[${renderChildren(link.content ?? [])}](${href})`;
+  },
+  parseMarkdown: ({ raw = "", href, tokens = [] }, helpers) => {
+    const address = webAddress(href);
+    // One that may lead nowhere keeps its words, the address too.
+    return address === null
+      ? helpers.createTextNode(raw)
+      : helpers.applyMark("link", helpers.parseInline(tokens), { href: address });
   },
 });
 

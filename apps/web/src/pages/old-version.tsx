@@ -2,32 +2,21 @@
 // added and removed marked, and the way back to it on top.
 
 import type { OpenedVersion, Page } from "@loom/contract";
-import {
-  changedWords,
-  markedChanges,
-  pageFormat,
-  readPage,
-  type ChangeMark,
-  type MarkedDoc,
-} from "@loom/pages";
+import { markedChanges, pageFormat, readPage, type MarkedDoc } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
-import { Extension } from "@tiptap/core";
-import { Plugin } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { EditorContent, useEditor } from "@tiptap/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { FileText, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { orpc } from "../rpc/client.ts";
 import { Note } from "../shell/note.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
-import { drawnBlocks } from "./editor-extensions.ts";
 import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
+import { MarkedText, MarkedWords } from "./marked-text.tsx";
 import { ReloadNote } from "./reload-note.tsx";
 import { versionInWords } from "./version-words.ts";
 
@@ -130,20 +119,14 @@ function AsItStood({ version: { content, before } }: { version: OpenedVersion })
     const doc = readPage(content.doc);
     return before ? markedChanges(readPage(before.doc), doc) : { doc, marks: [] };
   }, [content, before]);
-  const title = changedWords(before?.title ?? content.title, content.title);
   return (
     <article className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 sm:px-14">
       <Icon was={(before ?? content).icon ?? null} is={content.icon ?? null} />
       <h1 className="font-page text-page-title wrap-break-word text-strong">
-        {title.length === 0 && <span className="text-muted-foreground">Untitled</span>}
-        {title.map(({ text: words, kind }, at) => {
-          const As = kind === "added" ? "ins" : kind === "removed" ? "del" : "span";
-          return (
-            <As key={at} className={kind ? "page-change" : undefined}>
-              {words}
-            </As>
-          );
-        })}
+        {!content.title && !before?.title && (
+          <span className="text-muted-foreground">Untitled</span>
+        )}
+        <MarkedWords was={before?.title ?? content.title} is={content.title} />
       </h1>
       <MarkedText text={text} />
     </article>
@@ -166,42 +149,4 @@ function Icon({ was, is }: { was: string | null; is: string | null }) {
       {is && <ins className={cn("page-change", place)}>{is}</ins>}
     </p>
   );
-}
-
-function MarkedText({ text }: { text: MarkedDoc }) {
-  const [extensions] = useState(() => [...drawnBlocks(), marking(text.marks)]);
-  const editor = useEditor({
-    extensions,
-    content: text.doc.toJSON(),
-    editable: false,
-    editorProps: { attributes: { class: "page-text", role: "document", "aria-label": "Text" } },
-  });
-  return <EditorContent editor={editor} />;
-}
-
-/** Marks each change; how it looks is page.css's. */
-function marking(marks: readonly ChangeMark[]): Extension {
-  const decorations = marks.flatMap(({ kind, from, to, block }) => {
-    const words = Decoration.inline(from, to, {
-      nodeName: kind === "added" ? "ins" : "del",
-      class: "page-change",
-    });
-    return block ? [words, Decoration.node(from, to, { "data-change": kind })] : [words];
-  });
-  return Extension.create({
-    name: "marking",
-    addProseMirrorPlugins: () => [
-      new Plugin<DecorationSet>({
-        state: {
-          init: (_config, { doc }) => DecorationSet.create(doc, decorations),
-          apply: (tr, set) => set.map(tr.mapping, tr.doc),
-        },
-        props: {
-          decorations(state) {
-            return this.getState(state);
-          },
-        },
-      }),
-    ],
-  });
 }

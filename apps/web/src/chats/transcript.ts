@@ -3,13 +3,14 @@
 // text, a tool call with its result, a Waiting point, what a turn changed, how it
 // ended, or a notice. Entries that only move state (a turn starting) make no
 // row. While a turn runs each of its edits is a row; when it ends, one summary
-// of the files takes their place.
+// of the Pages and the files takes their place.
 
 import type {
   AnsweringClient,
   Session,
   ToolEdit,
   ToolPage,
+  ToolPageChange,
   TranscriptEntry,
   TurnVerdict,
   WaitingAnswer,
@@ -20,6 +21,13 @@ import type {
 export interface ChangedFile {
   path: string;
   edits: ToolEdit[];
+}
+
+/** A Page a turn changed, by its last title, with what each call did to it, in order. */
+export interface ChangedPage {
+  id: string;
+  title: string;
+  changes: ToolPageChange[];
 }
 
 export type TranscriptRow =
@@ -38,7 +46,7 @@ export type TranscriptRow =
       result?: {
         isError: boolean;
         output: string;
-        /** What a tool of Loom's own found or read. */
+        /** What a tool of Loom's own found, read or changed. */
         pages?: ToolPage[];
       };
       /** It waits for the person to allow it. */
@@ -46,7 +54,7 @@ export type TranscriptRow =
       /** Its turn ended before it did. */
       cutOff?: true;
     }
-  | { kind: "changes"; id: string; files: ChangedFile[] }
+  | { kind: "changes"; id: string; pages: ChangedPage[]; files: ChangedFile[] }
   | {
       kind: "waiting";
       id: string;
@@ -217,14 +225,15 @@ function askFirst(
 }
 
 /**
- * Puts one summary of the files the turn changed in place of the edits that
- * made it: its row id, or null when the turn changed nothing. An edit that
+ * Puts one summary of the Pages and the files the turn changed in place of the
+ * calls that did it: its row id, or null when the turn changed nothing. An edit that
  * failed stays a row of its own, and so does a call that never finished.
  */
 function closeTurn(
   state: TranscriptState,
   id: string,
 ): { summary: string | null; cutOff: string[] } {
+  const pages = new Map<string, ChangedPage>();
   const files = new Map<string, ChangedFile>();
   const summed = new Set<string>();
   const cutOff: string[] = [];
@@ -234,7 +243,15 @@ function closeTurn(
     if (!row.result) {
       state.rows.set(callId, { ...row, cutOff: true });
       cutOff.push(callId);
-    } else if (!row.result.isError && row.edits?.length) {
+      continue;
+    }
+    for (const { id: pageId, title, change } of row.result.pages ?? []) {
+      if (!change) continue;
+      summed.add(callId);
+      const changes = [...(pages.get(pageId)?.changes ?? []), change];
+      pages.set(pageId, { id: pageId, title, changes });
+    }
+    if (!row.result.isError && row.edits?.length) {
       summed.add(callId);
       for (const edit of row.edits) {
         const file = files.get(edit.path) ?? { path: edit.path, edits: [] };
@@ -244,8 +261,13 @@ function closeTurn(
     }
   }
   state.turnCalls = [];
-  if (files.size === 0) return { summary: null, cutOff };
-  state.rows.set(id, { kind: "changes", id, files: [...files.values()] });
+  if (summed.size === 0) return { summary: null, cutOff };
+  state.rows.set(id, {
+    kind: "changes",
+    id,
+    pages: [...pages.values()],
+    files: [...files.values()],
+  });
   state.order = [...state.order.filter((rowId) => !summed.has(rowId)), id];
   for (const callId of summed) state.rows.delete(callId);
   return { summary: id, cutOff };

@@ -147,8 +147,8 @@ const toolCallId = z.string().min(1);
 
 /** What an agent adapter reports, in the order it happened. */
 export const agentEvent = z.discriminatedUnion("type", [
-  /** A turn began: the agent took a message. */
-  z.object({ type: z.literal("turn-started") }),
+  /** A turn began: the agent took a message. `turn` is Loom's name for it, which its changes to Pages keep. */
+  z.object({ type: z.literal("turn-started"), turn: z.uuid().optional() }),
   /** More of a text or thinking block that is still streaming. */
   z.object({
     type: z.literal("text-delta"),
@@ -179,7 +179,7 @@ export const agentEvent = z.discriminatedUnion("type", [
     output: z.string(),
     /** What the call changed, with its place in the file; it replaces the call's own edits. */
     edits: z.array(toolEdit).optional(),
-    /** The Pages a tool of Loom's own found or read, in its order; empty when it found none. */
+    /** The Pages a tool of Loom's own found, read or changed, in its order; empty when it found none. */
     pages: z.array(toolPage).optional(),
   }),
   /** The Session waits for the person. */

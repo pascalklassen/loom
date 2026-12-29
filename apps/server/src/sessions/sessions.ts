@@ -134,6 +134,10 @@ interface Runtime {
   starting: Promise<AgentSession> | null;
   openWaiting: Set<string>;
   idleTimer: NodeJS.Timeout | null;
+  /** Names the turn under way, or the last one: a call may come in late. */
+  turn: string;
+  /** The Pages it has written on, while it goes on. */
+  editing: ReadonlySet<string>;
 }
 
 export class Sessions {
@@ -190,7 +194,7 @@ export class Sessions {
   list(): Session[] {
     return this.#db
       .all<SessionRow>("SELECT * FROM sessions ORDER BY created_at DESC, id")
-      .map(fromRow);
+      .map((row) => this.#read(row));
   }
 
   /** A workspace's Sessions, its threads, newest first. */
@@ -200,7 +204,7 @@ export class Sessions {
         "SELECT * FROM sessions WHERE workspace_id = ? ORDER BY created_at DESC, id",
         workspaceId,
       )
-      .map(fromRow);
+      .map((row) => this.#read(row));
   }
 
   /**
@@ -223,7 +227,27 @@ export class Sessions {
 
   get(id: string): Session | undefined {
     const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id);
-    return row && fromRow(row);
+    return row && this.#read(row);
+  }
+
+  #read(row: SessionRow): Session {
+    const editing = this.#runtimes.get(row.id)?.editing;
+    return { ...fromRow(row), ...(editing?.size ? { editing: [...editing] } : {}) };
+  }
+
+  /** Loom's name for the Session's turn, which what it changes in Pages goes by. */
+  turnOf(id: string): string {
+    return this.#runtime(id).turn;
+  }
+
+  /** The Session's agent wrote on these Pages, and may go on while its turn does. */
+  wroteOn(id: string, pageIds: readonly string[]): void {
+    const runtime = this.#runtime(id);
+    if (!midTurn(this.get(id)?.state)) return;
+    const editing = new Set([...runtime.editing, ...pageIds]);
+    if (editing.size === runtime.editing.size) return;
+    runtime.editing = editing;
+    this.#tell(id);
   }
 
   /** Starts a Chat in a Project, working on its first message. */
@@ -500,6 +524,8 @@ export class Sessions {
         starting: null,
         openWaiting: new Set(),
         idleTimer: null,
+        turn: randomUUID(),
+        editing: new Set(),
       };
       this.#runtimes.set(id, runtime);
     }
@@ -539,7 +565,8 @@ export class Sessions {
 
   #onAgentEvent(id: string, event: AgentEvent): void {
     const runtime = this.#runtime(id);
-    this.#record(id, event);
+    if (event.type === "turn-started") runtime.turn = randomUUID();
+    this.#record(id, event.type === "turn-started" ? { ...event, turn: runtime.turn } : event);
     switch (event.type) {
       case "turn-started":
         this.#clearIdleTimer(runtime);
@@ -562,6 +589,7 @@ export class Sessions {
         runtime.openWaiting.clear();
         this.#closeWaitingPoints(id);
         // A turn the server's own shutdown ended was cut off, not stopped.
+        runtime.editing = new Set();
         const verdict =
           this.#closing && event.verdict === "cancelled" ? "interrupted" : event.verdict;
         this.#finishTurn(id, verdict, event.error);
@@ -570,6 +598,7 @@ export class Sessions {
       }
       case "ended": {
         runtime.agent = null;
+        runtime.editing = new Set();
         runtime.openWaiting.clear();
         this.#closeWaitingPoints(id);
         this.#clearIdleTimer(runtime);
@@ -650,6 +679,10 @@ export class Sessions {
       }
       tx.run("UPDATE sessions SET updated_at = ? WHERE id = ?", now, id);
     });
+    this.#tell(id);
+  }
+
+  #tell(id: string): void {
     const session = this.#require(id);
     this.#runtimes.get(id)?.stream.publish({ type: "session", session });
     this.#changed(session);

@@ -1,0 +1,129 @@
+// What Claude wants to do to Pages, whole, on the card that asks: seen only when a
+// rule of the person's own has a tool of Loom's ask first.
+
+import {
+  loomToolInputs,
+  pageIdFrom,
+  pageTitle,
+  type LoomToolInput,
+  type LoomToolName,
+} from "@loom/contract";
+import type { ReactNode } from "react";
+import { Markdown } from "../code/markdown.tsx";
+import { usePageTitle } from "../pages/page-link.tsx";
+import { LoomToolSubject } from "./loom-tool-line.tsx";
+
+/** The question over the card. */
+export function askingAbout(tool: LoomToolName, input: Record<string, unknown>): string {
+  if (tool === "find") return "Look through your Pages?";
+  if (tool === "read") return "Read this Page?";
+  const [pages] = Object.values(input);
+  const many = Array.isArray(pages) && pages.length > 1;
+  return `${does[tool]} ${many ? `these ${pages.length} Pages` : "this Page"}?`;
+}
+const does = { create: "Make", edit: "Edit", move: "Move", delete: "Delete" } as const;
+
+/** What the call is about. */
+export function AskedOfPages({
+  tool,
+  input,
+}: {
+  tool: LoomToolName;
+  input: Record<string, unknown>;
+}) {
+  const asked = tool === "find" || tool === "read" ? null : wanted(tool, input);
+  if (!asked) {
+    return (
+      <p className="flex items-center gap-2">
+        <LoomToolSubject tool={tool} input={input} />
+      </p>
+    );
+  }
+  return (
+    <ul
+      aria-label="Pages"
+      // It scrolls by itself, so the keyboard has to reach it.
+      tabIndex={0}
+      className="flex max-h-72 flex-col gap-3 overflow-y-auto rounded-lg bg-background px-4 py-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {asked.map((each, at) => (
+        <li key={at} className="flex flex-col gap-2">
+          {each}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A piece for each Page; null for a call that doesn't fit, which will be refused. */
+function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): ReactNode[] | null {
+  const read = <Name extends LoomToolName>(name: Name) =>
+    loomToolInputs[name].safeParse(input).data as LoomToolInput<Name> | undefined;
+  switch (tool) {
+    case "create":
+      return (
+        read("create")?.pages.map(({ title, icon, text, in: where }) => (
+          <>
+            <p className="font-medium text-strong">
+              {icon} {pageTitle({ title })}
+              {where !== undefined && <Where word="in" place={where} />}
+            </p>
+            {text && <Markdown text={text} />}
+          </>
+        )) ?? null
+      );
+    case "edit":
+      return (
+        read("edit")?.edits.map(({ page, title, icon, passages = [] }) => (
+          <>
+            <Named page={page} />
+            {title !== undefined && <p>New title: {title}</p>}
+            {icon !== undefined && (
+              <p>{icon === null ? "Without its icon" : `New icon: ${icon}`}</p>
+            )}
+            {passages.map(({ old, new: words }, at) => (
+              <p key={at} className="wrap-anywhere whitespace-pre-wrap">
+                {old && <del className="page-change">{old}</del>}
+                {words && <ins className="page-change">{words}</ins>}
+              </p>
+            ))}
+          </>
+        )) ?? null
+      );
+    case "move":
+      return (
+        read("move")?.moves.map(({ page, in: inside, before, after }) => (
+          <Named page={page}>
+            {inside !== undefined && <Where word="into" place={inside} />}
+            {before !== undefined && <Where word="before" place={before} />}
+            {after !== undefined && <Where word="after" place={after} />}
+          </Named>
+        )) ?? null
+      );
+    case "delete":
+      return read("delete")?.pages.map((page) => <Named page={page} />) ?? null;
+  }
+}
+
+function Named({ page, children }: { page: string; children?: ReactNode }) {
+  const title = usePageTitle(pageIdFrom(page), "A Page that isn't there");
+  return (
+    <p className="font-medium text-strong">
+      {title}
+      {children}
+    </p>
+  );
+}
+
+/** A place as Claude names it: a Page by its address, or in words. */
+function Where({ word, place }: { word: string; place: string }) {
+  const title = usePageTitle(pageIdFrom(place));
+  const words =
+    place === "project" ? "the Project" : place === "workspace" ? "the Workspace" : place;
+  return (
+    <span className="font-normal">
+      {" "}
+      {word} {title ?? words}
+    </span>
+  );
+}

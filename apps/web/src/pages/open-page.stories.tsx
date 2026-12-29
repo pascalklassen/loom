@@ -1,12 +1,15 @@
 import { applyTheme } from "@loom/ui/lib/document-theme";
 import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
-import { pageTitle } from "@loom/contract";
+import { pageTitle, type Page } from "@loom/contract";
+import type { PageDoc } from "@loom/pages";
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt } from "../../.storybook/app-at.ts";
 import {
   type Canvas,
   caretIn,
   kept,
+  type Loaded,
   serverOf,
   textOf,
   titleOf,
@@ -14,6 +17,8 @@ import {
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { ids } from "../../.storybook/sidebar-data.ts";
+import { chatsChangingPages } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
 import {
   callout,
   checklist,
@@ -437,6 +442,71 @@ export const AChangeArrivesOnAPhone = meta.story({
     const text = await textOf(canvas);
     serverOf(loaded, plan.id).typeElsewhere(" In June.");
     await waitFor(() => expect(text.querySelector("[data-arrived]")).toBeInTheDocument());
+  },
+});
+
+/** Claude writes on the Page that shows, in a chat that is at work. */
+function claudeWritesOn(page: Page, doc: PageDoc) {
+  const story = writingOn(page, doc);
+  return {
+    ...story,
+    beforeEach: ({ loaded }: { loaded: Loaded }) => {
+      const undo = story.beforeEach({ loaded });
+      const queryClient = loaded.queryClient as QueryClient;
+      queryClient.setQueryData(sessionsQuery.queryKey, (sessions = []) => [
+        ...sessions,
+        { ...chatsChangingPages.changing.session, editing: [page.id] },
+      ]);
+      return undo;
+    },
+  };
+}
+const editingChat = chatsChangingPages.changing.session;
+
+/** While Claude writes on it the top bar says so, and leads to that chat. What it wrote is tinted. */
+export const ClaudeIsEditing = meta.story({
+  ...claudeWritesOn(plan, everyBlock),
+  play: async ({ canvas, loaded }) => {
+    await textOf(canvas);
+    const bar = within(canvas.getByRole("banner"));
+    const says = await bar.findByRole("link", { name: "Claude is editing" });
+    await expect(says).toHaveAttribute(
+      "href",
+      `/projects/${editingChat.projectId}/chats/${editingChat.id}`,
+    );
+    serverOf(loaded, plan.id).typeElsewhere(" Claude wrote this.");
+    await waitFor(async () =>
+      expect((await textOf(canvas)).querySelector("[data-arrived]")).toHaveTextContent(
+        "Claude wrote this.",
+      ),
+    );
+    // Its turn ends.
+    const queryClient = loaded.queryClient as QueryClient;
+    queryClient.setQueryData(sessionsQuery.queryKey, (sessions = []) =>
+      sessions.map(({ editing: _done, ...session }) => session),
+    );
+    await waitFor(() => expect(bar.queryByRole("link", { name: "Claude is editing" })).toBeNull());
+  },
+});
+
+/** The same as it looks all the while. */
+export const ClaudeIsStillEditing = meta.story({
+  ...claudeWritesOn(plan, everyBlock),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("link", { name: "Claude is editing" })).toBeVisible();
+  },
+});
+
+/** On a phone it hangs below the bar, which keeps the Page's name. */
+export const ClaudeIsEditingOnAPhone = meta.story({
+  ...claudeWritesOn(plan, everyBlock),
+  globals: phone,
+  play: async ({ canvas, canvasElement }) => {
+    const says = await canvas.findByRole("link", { name: "Claude is editing" });
+    await expect(canvasElement.ownerDocument.documentElement.scrollWidth).toBe(360);
+    await expect(says.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      canvas.getByRole("banner").getBoundingClientRect().bottom,
+    );
   },
 });
 

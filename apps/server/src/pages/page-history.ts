@@ -8,7 +8,7 @@
 
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Schema } from "@tiptap/pm/model";
-import { Step } from "@tiptap/pm/transform";
+import { Step, type StepMap } from "@tiptap/pm/transform";
 import {
   keptWholeSince,
   type OpenedVersion,
@@ -101,14 +101,14 @@ export class PageHistory {
 
   /**
    * Takes the change just kept into the newest Version, or starts one with it;
-   * `before` is the Page as it was, or null for a new one. Answers whether a
-   * Version was started.
+   * `before` is the Page as it was, or null for a new one. Answers whether the
+   * Page has other Versions with it.
    */
   took(
     tx: WriteTransaction,
     pageId: string,
     before: PageAsKept | null,
-    change: MadeBy & { at: number },
+    change: MadeBy & { at: number; edit: PageEdit },
   ): boolean {
     const changeId = this.newestChange(pageId);
     const newest = tx.get<VersionRow>(
@@ -124,6 +124,7 @@ export class PageHistory {
       );
       return false;
     }
+    if (this.#rejoined(tx, pageId, changeId, change)) return true;
     if (newest && before) {
       tx.run(
         "UPDATE page_versions SET format = ?, content = ? WHERE id = ?",
@@ -143,6 +144,54 @@ export class PageHistory {
       change.turn ?? null,
       change.reason ? JSON.stringify(change.reason) : null,
       changeId,
+    );
+    return true;
+  }
+
+  /**
+   * A Session's turn has one Version, also when the person types meanwhile: the
+   * turn's next change goes on with it, and takes in what they typed. Not when it
+   * takes their words away again, or they went back to a Version: what the Page
+   * said then would be in none.
+   */
+  #rejoined(
+    tx: WriteTransaction,
+    pageId: string,
+    changeId: number,
+    { by, turn, at, edit }: MadeBy & { at: number; edit: PageEdit },
+  ): boolean {
+    if (by.kind !== "session" || turn === undefined) return false;
+    const own = tx.get<VersionRow>(
+      `SELECT ${listed} FROM page_versions
+       WHERE page_id = ? AND turn = ? AND author_id = ? ORDER BY id DESC LIMIT 1`,
+      pageId,
+      turn,
+      by.sessionId,
+    );
+    if (!own) return false;
+    const others = tx.get<{ count: number }>(
+      `SELECT count(*) AS count FROM page_versions
+       WHERE page_id = ? AND id > ? AND (author != 'person' OR turn IS NOT NULL)`,
+      pageId,
+      own.id,
+    )!;
+    const typed = tx
+      .all<ChangeRow>(
+        "SELECT * FROM page_changes WHERE page_id = ? AND id > ? AND id < ? ORDER BY id",
+        pageId,
+        own.change_id,
+        changeId,
+      )
+      .map((row) => changeFrom(row).edit);
+    if (others.count > 0 || takesAway(edit, typed)) return false;
+    tx.run("DELETE FROM page_versions WHERE page_id = ? AND id > ?", pageId, own.id);
+    tx.run(
+      `UPDATE page_versions SET at = ?, change_id = ?, reason = ?, format = NULL, content = NULL
+       WHERE id = ?`,
+      at,
+      changeId,
+      JSON.stringify({ type: "together" } satisfies VersionReason),
+      own.id,
     );
     return true;
   }
@@ -379,6 +428,32 @@ function goesOn(newest: VersionRow, { by, turn, at }: MadeBy & { at: number }): 
   if (by.kind === "session" && newest.author_id !== by.sessionId) return false;
   return turn !== undefined || (by.kind === "person" && at - newest.at < sittingEndsAfterMs);
 }
+
+/** Whether a change takes away, or writes over, any of what those before it brought. */
+function takesAway(edit: PageEdit, typed: readonly PageEdit[]): boolean {
+  if (edit.type !== "steps") return typed.some(({ type }) => type === edit.type);
+  let brought: { from: number; to: number }[] = [];
+  const past = (map: StepMap) => {
+    brought = brought.map(({ from, to }) => ({ from: map.map(from, 1), to: map.map(to, -1) }));
+  };
+  for (const map of typed.flatMap(mapsOf)) {
+    past(map);
+    map.forEach((_from, _to, from, to) => {
+      if (to > from) brought.push({ from, to });
+    });
+  }
+  return mapsOf(edit).some((map) => {
+    let takes = false;
+    map.forEach((from, to) => {
+      takes ||= brought.some((words) => from < words.to && to > words.from);
+    });
+    past(map);
+    return takes;
+  });
+}
+
+const mapsOf = (edit: PageEdit): StepMap[] =>
+  edit.type === "steps" ? edit.steps.map((step) => Step.fromJSON(pageSchema, step).getMap()) : [];
 
 /** What a Page was made as. Before that was kept, it was always one empty line. */
 const madeAs = (edit: PageEdit): PageContent | null =>

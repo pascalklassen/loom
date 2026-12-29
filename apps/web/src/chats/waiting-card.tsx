@@ -22,9 +22,9 @@ import { Markdown } from "../code/markdown.tsx";
 import { isText, notText } from "../find/drawn-text.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
+import { AskedOfPages, askingAbout } from "./asked-of-pages.tsx";
 import { useCheckoutPath } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
-import { LoomToolSubject } from "./loom-tool-line.tsx";
 import { answeredWhere, answersOf } from "./message-text.ts";
 import { Output } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
@@ -124,7 +124,7 @@ function useHeading({ point, answered, withdrawn }: WaitingRow, edits: ToolEdit[
   if (text(point.input.plan)) return "Go ahead with this plan?";
   if (text(point.input.command)) return "Run this command?";
   const loomTool = loomToolOf(point.toolName);
-  if (loomTool) return loomTool === "read" ? "Read this Page?" : "Look through your Pages?";
+  if (loomTool) return askingAbout(loomTool, point.input);
   return point.title;
 }
 
@@ -161,11 +161,7 @@ function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[
   }
   const loomTool = loomToolOf(point.toolName);
   if (loomTool) {
-    return (
-      <p className="flex items-center gap-2">
-        <LoomToolSubject tool={loomTool} input={point.input} />
-      </p>
-    );
+    return <AskedOfPages tool={loomTool} input={point.input} />;
   }
   if (!command) return null;
   return (

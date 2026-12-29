@@ -1,16 +1,18 @@
 // The Trash: what was deleted, until the person restores it or deletes it for
 // good. A Page goes there with everything inside it, a Project with its Pages,
-// chats and Workspaces. The other lists of Pages and Projects leave it out;
-// Sessions and Workspaces stay in theirs, known by their Project.
+// chats and Workspaces, a Property with its values. The other lists of Pages and
+// Projects leave it out; Sessions and Workspaces stay in theirs, known by their
+// Project, and a Property in its Database's setup (`deleted`).
 
 import { z } from "zod";
 import { liveListOutput } from "./live-list.ts";
-import { page, pageAuthor } from "./page.ts";
+import { property, propertyId } from "./database-setup.ts";
+import { page, pageAuthor, pageId } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { project } from "./project.ts";
 
 const trashed = {
-  /** The Page's or the Project's own. */
+  /** The Page's, the Project's or the Property's own. */
   id: z.string().min(1),
   /** When it was deleted, in milliseconds since the epoch. */
   at: z.int().nonnegative(),
@@ -32,15 +34,35 @@ export const trashEntry = z.discriminatedUnion("kind", [
     /** Its Pages, but for those that were deleted before it: they have an entry of their own. */
     pages: z.array(page),
   }),
+  z.object({
+    kind: z.literal("property"),
+    ...trashed,
+    property: property.pick({ name: true, type: true }),
+    /** The Database it is one of, which may be in the Trash as well. */
+    databaseId: pageId,
+    /** How many rows hold something for it. */
+    values: z.int().nonnegative(),
+    /** None: its rows stay where they are. */
+    pages: z.array(page).max(0),
+  }),
 ]);
 export type TrashEntry = z.infer<typeof trashEntry>;
 
 /** What a restore brought back. */
 export const restored = z.object({
-  /** The Page, where it is now; null when it was a Project's restore. */
+  /** The Page, where it is now, also when it only had to come back for its Property; null without one. */
   page: page.nullable(),
-  /** The Project, also when it only had to come back for its Page. */
+  /** The Project, also when it only had to come back for what was in it. */
   project: project.nullable(),
+  /** The Property, by the name it has now, and the single changes that brought it back (`database.takeBack`). */
+  property: z
+    .object({
+      id: propertyId,
+      name: z.string(),
+      databaseId: pageId,
+      changes: z.array(z.int().positive()),
+    })
+    .nullable(),
 });
 export type Restored = z.infer<typeof restored>;
 
@@ -49,7 +71,9 @@ export const trashContract = defineContract({
   list: procedure({ permission: "read", callers: ["person"] }).output(liveListOutput(trashEntry)),
   /**
    * Puts something back: a Page in its old place, or directly in its Project
-   * when that place is gone. A Project that was deleted too comes back first.
+   * when that place is gone, a Property with its values. What it was in comes
+   * back first when that was deleted too. A Status stays while its Database has
+   * another one.
    */
   restore: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ id: trashed.id }))

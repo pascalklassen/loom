@@ -155,10 +155,14 @@ const ofProperty: Record<
   Exclude<OfProperty["what"], "option" | "held">,
   (name: string) => string
 > = {
-  value: (name) => name,
+  // One that nobody can name any more.
+  value: (name) => name || "what was in a Property that is gone for good",
   name: (name) => `the name of ${name}`,
   property: (name) => `the Property ${name}`,
+  type: (name) => `the type of ${name}`,
+  look: (name) => `how ${name} looks`,
   limit: (name) => `what ${name} links to`,
+  formula: (name) => `the Formula of ${name}`,
 };
 
 const listed = new Intl.ListFormat("en-GB");
@@ -195,7 +199,7 @@ function partInWords(left: LeftAlone): string[] {
 }
 
 /** "“Tell the harbour master”, its title and where it is" */
-function leftInWords(left: readonly LeftAlone[]): string {
+export function leftInWords(left: readonly LeftAlone[]): string {
   const passages = left.flatMap((each) => (each.what === "text" ? [each.words] : []));
   const said = passages.slice(0, namedAtMost).map((words) => (words ? `“${words}”` : "its text"));
   const more = passages.length - said.length;

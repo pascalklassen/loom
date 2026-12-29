@@ -680,6 +680,8 @@ describe("a Session sees nothing of another Project", () => {
         elsewhere().flatMap((database) => [
           { database, add: [{ name: "Mine", type: "text" }] },
           { database, change: [{ property: "Sugar", name: "Mine" }] },
+          { database, change: [{ property: "Sugar", type: "text", emptying: 100 }] },
+          { database, change: [{ property: "Sugar", delete: true }] },
         ]),
       add: () =>
         elsewhere().map((linksTo) => ({

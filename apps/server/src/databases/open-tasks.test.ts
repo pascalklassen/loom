@@ -41,7 +41,7 @@ function garden() {
     workspace: () => undefined,
     now: () => 0,
   });
-  const databases = new Databases({ db, pages });
+  const databases = new Databases({ db, pages, today: () => "2027-01-04" });
   tasks = new OpenTasks({ db, pages, changesWith: [] });
   const setup = newSetup(
     [

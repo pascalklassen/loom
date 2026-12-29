@@ -5,6 +5,7 @@ import { keptWholeSince, type Page, type PageVersion } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
+import { MessageCircle } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { dayInWords, timeInWords } from "../day-words.ts";
@@ -15,7 +16,7 @@ import { capitalized } from "../words.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { closeHistory, showVersion } from "./history-place.ts";
 import { versionsQuery } from "./history-query.ts";
-import { authorInWords, chatOf, reasonInWords } from "./version-words.ts";
+import { authorInWords, chatOf, didInWords, reasonInWords } from "./version-words.ts";
 
 export function PageHistory({
   page,
@@ -139,7 +140,14 @@ function VersionRow({
         <span className="min-w-0 flex-1">
           {authorInWords(version)}
           {isNow && <span className="text-muted-foreground">, as it is now</span>}
-          {reason && <span className="block text-muted-foreground">{reason}</span>}
+          {[reason, ...didInWords(version)].map(
+            (line) =>
+              line && (
+                <span key={line} className="block wrap-anywhere text-muted-foreground">
+                  {line}
+                </span>
+              ),
+          )}
         </span>
       </button>
       {chat && (
@@ -149,6 +157,7 @@ function VersionRow({
             {...chatLink(chat)}
             className="relative z-10 min-w-0 rounded-sm wrap-anywhere text-muted-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:py-3"
           >
+            <MessageCircle aria-hidden className="mr-1 inline size-3.5 align-[-0.15em]" />
             {chat.title}
           </Link>
         </p>

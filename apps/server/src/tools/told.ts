@@ -22,6 +22,7 @@ export class Told {
       setUp: (id, change) => {
         const edit = pages.setUp(id, change);
         this.#edits.push(edit);
+        if (edit.of === "view") this.changed.add(edit.id);
         return edit;
       },
     };
@@ -42,7 +43,11 @@ export class Told {
     work();
     const rows = this.pages.changes().length - before - this.#edits.length;
     const isNew = this.#edits.some(({ of, field }) => of === "property" && field === "there");
-    const lines = this.#edits.flatMap((edit) => {
+    // What a Property became is said before what is kept of it.
+    const inTurn = this.#edits.toSorted(
+      (a, b) => Number(b.field === "type") - Number(a.field === "type"),
+    );
+    const lines = inTurn.flatMap((edit) => {
       if (edit.of === "view") {
         // That what is new shows in the View goes without saying.
         if (isNew) return [];
@@ -66,7 +71,10 @@ export class Told {
         option: edit.of === "option" ? optionOf(property, edit.id)?.name : undefined,
         titleOf: this.#titleOf,
       });
-      return rows > 0 && edit.field === "there" ? `${words}${rowsToo(edit, rows)}` : words;
+      const isCopy = edit.of === "property" && edit.field === "there" && edit.copies;
+      return rows > 0 && edit.field === "there" && !isCopy
+        ? `${words}${rowsToo(edit, rows)}`
+        : words;
     });
     this.did.push(...new Set(lines));
   }

@@ -10,7 +10,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { rowsOf, toldIn } from "@loom/databases";
+import { conditionsOf, rowsOf, sortsOf, toldIn, type WorkedOut } from "@loom/databases";
 import { viewsIn, type ViewAttrs } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { inParts, partLength } from "../text-parts.ts";
@@ -37,14 +37,16 @@ interface Parts {
 /** Rows under what is said about them. Without any, `about` stands alone. */
 export interface RowsTold {
   about: string;
-  setup: DatabaseSetup;
+  /** The Database with what its Formulas give. */
+  worked: Pick<WorkedOut<DatabaseSetup>, "setup" | "valuesOf" | "failureOf">;
   rows: readonly Page[];
-  valuesOf: (row: Page) => RowValues;
+  /** What the rows hold as it is kept, by their ids. */
+  held: ReadonlyMap<string, RowValues>;
   linkOf: LinkOf;
 }
 
 /** Goes on in the last part as long as that has room; each further part has a table by itself. */
-function addRows(to: Parts, { about, setup, rows, valuesOf, linkOf }: RowsTold): void {
+function addRows(to: Parts, { about, worked, rows, held, linkOf }: RowsTold): void {
   const start = (text: string) => {
     to.parts.push(text);
     to.shown.push([]);
@@ -55,14 +57,15 @@ function addRows(to: Parts, { about, setup, rows, valuesOf, linkOf }: RowsTold):
     else to.parts[to.parts.length - 1] = last === "" ? text : `${last}\n\n${text}`;
   };
   if (rows.length === 0) return add(about);
-  const { head, lines } = rowsAsTable(setup, rows, valuesOf, linkOf);
+  const { head, lines } = rowsAsTable(worked, rows, linkOf);
   for (const [index, line] of lines.entries()) {
     if (index === 0) add(`${about}\n\n${head}\n${line}`);
     else if (to.parts.at(-1)!.length + line.length > partLength) start(`${head}\n${line}`);
     else to.parts[to.parts.length - 1] += `\n${line}`;
     const row = rows[index]!;
-    const of = setup.properties;
-    to.shown.at(-1)!.push({ row, of, values: knownValues(setup, valuesOf(row), { cut: true }) });
+    const { setup } = worked;
+    const values = knownValues(setup, held.get(row.id) ?? {}, { cut: true });
+    to.shown.at(-1)!.push({ row, of: setup.properties, values });
   }
 }
 
@@ -96,34 +99,45 @@ export function rowsOfViews(
   if (views.length === 0) return [];
   const databaseOf = databasesSeen(tools);
   const seen = tools.sight.pages();
+  const seeing = new Set(seen.map(({ id }) => id));
+  const sees = (id: string) => seeing.has(id);
+  const untold = (about: string): RowsTold => ({
+    about,
+    worked: {
+      setup: { properties: [], views: [] },
+      valuesOf: () => ({}),
+      failureOf: () => undefined,
+    },
+    rows: [],
+    held: new Map(),
+    linkOf,
+  });
   return views.map((view, index) => {
     const which = views.length === 1 ? "The View in the text" : `View ${index + 1} in the text`;
     const database = databaseOf(view.database);
     if (!database) {
-      return {
-        about: `(${which}, of ${pageAddressOf(view.database)}: this chat sees no such Database. ${tools.sight.whyUnseen()})`,
-        setup: { properties: [], views: [] },
-        rows: [],
-        valuesOf: () => ({}),
-        linkOf,
-      };
+      return untold(
+        `(${which}, of ${pageAddressOf(view.database)}: this chat sees no such Database. ${tools.sight.whyUnseen()})`,
+      );
     }
     const held = tools.databases.valuesOfRows(database.page.id);
-    const valuesOf = ({ id }: Pick<Page, "id">) => held.get(id) ?? {};
-    const rows = rowsOf(rowsIn(seen, database.page), {
-      setup: database.setup,
-      view,
-      valuesOf: (id) => valuesOf({ id }),
-      today: tools.today(),
-      page,
-    });
+    const worked = tools.databases.workedOut(database.page.id, { sees, held })!;
+    const { setup, valuesOf, failureOf } = worked;
+    const all = rowsIn(seen, database.page);
+    const goesBy = [...conditionsOf(setup, view), ...sortsOf(setup, view)];
+    if (all.some(({ id }) => goesBy.some(({ property }) => failureOf(id, property)?.hidden))) {
+      return untold(
+        `(${which}, of ${linkToPage(database.page)}, goes by a Formula that reads Pages this chat doesn't see, so which rows it shows can't be said.)`,
+      );
+    }
+    const rows = rowsOf(all, { setup, view, valuesOf, today: tools.today(), page });
     // Of one that it only sees by a link, most of its rows stay unseen, as they do by themselves.
     const when = tools.sight.mayChange(database.page) ? "now" : "that this chat sees";
     return {
       about: `(${which}, of ${linkToPage(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")} ${when}. Rows are no part of the text: change one by its own address.)`,
-      setup: asShown(database.setup, view),
+      worked: { ...worked, setup: asShown(setup, view) },
       rows,
-      valuesOf,
+      held,
       linkOf,
     };
   });

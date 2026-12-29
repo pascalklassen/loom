@@ -17,7 +17,7 @@ import {
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
-import { pageInTrash } from "../trash/trash-table.ts";
+import { pageInTrash, propertyIdInTrash } from "../trash/trash-table.ts";
 import { propertyOf, statusesOf } from "./database-table.ts";
 
 interface TaskRow {
@@ -123,9 +123,9 @@ export class OpenTasks {
        CROSS JOIN property_values AS held ON held.property_id = statuses.id
        CROSS JOIN pages ON pages.id = held.page_id AND pages.parent_id = statuses.database_id
        LEFT JOIN properties AS due ON due.id = databases.setup ->> 'dueDate'
-         AND due.type = 'date' AND due.taken_back = 0
+         AND due.type = 'date' AND due.taken_back = 0 AND NOT ${propertyIdInTrash("due.id")}
        LEFT JOIN property_values AS dates ON dates.property_id = due.id AND dates.page_id = pages.id
-       WHERE statuses.type = 'status' AND statuses.taken_back = 0
+       WHERE statuses.type = 'status' AND statuses.taken_back = 0 AND NOT ${propertyIdInTrash("statuses.id")}
          AND ((held.property_id, held.value) NOT IN done
            OR pages.id IN (SELECT value FROM json_each(?)))
          AND NOT ${pageInTrash}

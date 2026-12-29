@@ -10,6 +10,7 @@ import {
   Globe,
   Hash,
   SquareCheck,
+  SquareFunction,
   Tags,
   Type,
   type LucideIcon,
@@ -25,6 +26,7 @@ const signs: Record<PropertyType, LucideIcon> = {
   tags: Tags,
   status: CircleCheck,
   pages: AtSign,
+  formula: SquareFunction,
 };
 
 /** In place of a Date's own sign, on the one that says when Tasks are due. */

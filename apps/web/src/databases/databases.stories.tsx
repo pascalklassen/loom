@@ -297,11 +297,11 @@ export const PropertyAdded = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await nameIn(canvas, "Add a Property"));
     await userEvent.keyboard("Helpers");
-    await userEvent.click(body().getByRole("button", { name: "Number" }));
+    await userEvent.click(body().getByRole("button", { name: "Text" }));
     await waitFor(async () => expect(await nameIn(canvas, "Helpers")).toHaveFocus());
     await expect(propertiesOf(known(loaded).setup).at(-1)).toMatchObject({
       name: "Helpers",
-      type: "number",
+      type: "text",
     });
   },
 });
@@ -663,7 +663,7 @@ export const PropertyAddedOnAPhone = meta.story({
   },
 });
 
-/** The panel as a sheet at the bottom edge. */
+/** The panel as a sheet at the bottom edge. The keyboard waits for a tap on the name. */
 export const PanelOnAPhone = meta.story({
   ...gardenJobs({ at: fence.page }),
   globals: phone,
@@ -673,6 +673,7 @@ export const PanelOnAPhone = meta.story({
     await waitFor(() =>
       expect(window.innerHeight - sheet.getBoundingClientRect().bottom).toBeLessThan(10),
     );
+    await expect(within(sheet).getByRole("textbox", { name: "Name" })).not.toHaveFocus();
   },
 });
 

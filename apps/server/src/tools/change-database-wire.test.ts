@@ -83,7 +83,10 @@ async function yard(name: string, rows: readonly { title: string; values?: objec
           return [called, Array.isArray(value) ? value.map(nameOf) : nameOf(value)];
         }),
       ),
-    call: (changes: Changes) => ["change_database", { database: database.id, ...changes }] as const,
+    call: (changes: Changes): ["change_database", LoomToolInput<"change_database">] => [
+      "change_database",
+      { database: database.id, ...changes },
+    ],
     person: (row: Pick<Page, "id">, called: string, value: StoredValue | null) =>
       loom.client.database.setValues({
         rows: [{ page: row.id, values: { [property(called).id]: value } }],
@@ -762,4 +765,228 @@ test("Claude makes a Database that has a due date", async () => {
       pages: [{ title: "Jobs", database: { properties, dueDate: "State" } }],
     }),
   ).toContain("Only a Date can be the due date");
+});
+
+/** What is in the Trash of these, by the names it is under. */
+async function trashedOf({ id }: { id: string }) {
+  for await (const { type, data } of await loom.client.trash.list()) {
+    if (type !== "snapshot") continue;
+    return data.flatMap((entry) =>
+      entry.kind === "property" && entry.databaseId === id
+        ? [`${entry.property.name}: ${entry.values}`]
+        : [],
+    );
+  }
+  throw new Error("The stream ended");
+}
+
+test("another type is told what it would empty first, and all of it is undone with the turn", async () => {
+  const { chat, database, rows, window, property, call } = await yard("Keel", [
+    { title: "Skiff" },
+    { title: "Punt" },
+    { title: "Raft" },
+  ]);
+  const [skiff, punt, raft] = rows as [Page, Page, Page];
+  await did(chat, ...call({ add: [{ name: "Length", type: "text" }] }));
+  const lengths = [
+    [skiff, "12"],
+    [punt, "about 300"],
+    [raft, "4.5"],
+  ] as const;
+  await did(chat, "edit", {
+    edits: lengths.map(([{ id: page }, Length]) => ({ page, values: { Length } })),
+  });
+
+  const asked = await refused(
+    chat,
+    ...call({ change: [{ property: "Length", type: "number", name: "Metres" }] }),
+  );
+  expect(asked).toContain("1 of 3 values doesn't fit Number");
+  expect(asked).toContain("`emptying`: 1");
+  expect(asked).toContain("“about 300”");
+  expect(property("Length").type).toBe("text");
+
+  const { turn, made } = await turnOf(
+    chat,
+    call({ change: [{ property: "Length", type: "number", emptying: 1, decimals: 1 }] }),
+    // It knows what became of the rows.
+    ["edit", { edits: [{ page: skiff.id, values: { Length: 13 } }] }],
+  );
+  expect(made[0]!.change).toEqual({
+    type: "setup",
+    did: [
+      "Changed Length to Number",
+      "Kept the old values in the Trash, as Length (Text)",
+      "Changed how Length looks",
+    ],
+  });
+  await vi.waitFor(() => expect(window.holds(skiff)).toMatchObject({ Length: 13 }));
+  expect(window.holds(raft)).toMatchObject({ Length: 4.5 });
+  expect(window.holds(punt)).not.toHaveProperty("Length");
+  expect(await trashedOf(database)).toEqual(["Length (Text): 3"]);
+
+  const [undone] = await undo(chat, turn);
+  expect(undone).toMatchObject({ left: [] });
+  await vi.waitFor(() => expect(property("Length").type).toBe("text"));
+  expect(property("Length")).not.toHaveProperty("decimals");
+  expect(lengths.map(([row]) => window.holds(row).Length)).toEqual(["12", "about 300", "4.5"]);
+  expect(await trashedOf(database)).toEqual([]);
+  await undo(chat, turn, true);
+  await vi.waitFor(() => expect(window.holds(skiff)).toMatchObject({ Length: 13 }));
+  expect(property("Length")).toMatchObject({ type: "number", decimals: 1 });
+  expect(await trashedOf(database)).toEqual(["Length (Text): 3"]);
+});
+
+test("Undo of the Database alone gives rows back what another type took, also where Claude wrote or that were away", async () => {
+  const { projectId, chat, database, rows, holds, person, property, call } = await yard(
+    "Sheer",
+    ["Skiff", "Punt", "Raft", "Dory"].map((title) => ({ title })),
+  );
+  const [skiff, punt, raft, dory] = rows as [Page, Page, Page, Page];
+  await did(chat, ...call({ add: [{ name: "Length", type: "text" }] }));
+  await did(chat, "edit", {
+    edits: rows.map(({ id: page }) => ({ page, values: { Length: "about 300" } })),
+  });
+  const { page } = loom.client;
+  await page.remove({ pageId: raft.id });
+  const { turn } = await turnOf(
+    chat,
+    ["read", { page: skiff.id }],
+    [...call({ change: [{ property: "Length", type: "number", emptying: 3 }] })],
+    ["edit", { edits: [{ page: skiff.id, title: "Long skiff" }] }],
+  );
+  await loom.client.trash.restore({ id: raft.id });
+  await vi.waitFor(() => {
+    for (const row of rows) expect(holds(row)).not.toHaveProperty("Length");
+  });
+  await person(dory, "Length", 4);
+  // One that is away again when it is undone gets it as it comes back.
+  await page.move({
+    pageId: punt.id,
+    to: { in: { projectId, workspaceId: null, parentId: null } },
+  });
+
+  const undone = await undo(chat, turn, false, [database.id]);
+  expect(undone.map(({ title, left }) => [title, left])).toEqual([
+    ["Boats", []],
+    ["Dory", [{ what: "value", property: "Length" }]],
+  ]);
+  await vi.waitFor(() => expect(property("Length").type).toBe("text"));
+  expect(holds(skiff)).toMatchObject({ Length: "about 300" });
+  expect(holds(raft)).toMatchObject({ Length: "about 300" });
+  expect(holds(dory)).toMatchObject({ Length: "4" });
+  await page.move({
+    pageId: punt.id,
+    to: { in: { projectId, workspaceId: null, parentId: database.id } },
+  });
+  await vi.waitFor(() => expect(holds(punt)).toMatchObject({ Length: "about 300" }));
+
+  await undo(chat, turn, true, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).not.toHaveProperty("Length"));
+  expect(holds(dory)).toMatchObject({ Length: 4 });
+  await undo(chat, turn, false, [database.id]);
+  await vi.waitFor(() => expect(holds(skiff)).toMatchObject({ Length: "about 300" }));
+  expect(holds(raft)).toMatchObject({ Length: "about 300" });
+});
+
+test("Claude deletes a Property into the Trash, and Undo of the turn brings it back", async () => {
+  const { chat, database, rows, property, holds, call } = await yard("Oar", [
+    { title: "Skiff", values: { Wood: "Oak", State: "Drying" } },
+  ]);
+  const [skiff] = rows as [Page];
+  const both = [
+    { property: "Wood", delete: true },
+    { property: "State", delete: true },
+  ] as const;
+  const { turn, made } = await turnOf(chat, call({ change: [...both] }));
+  expect(made[0]!.change).toEqual({ type: "setup", did: ["Deleted Wood", "Deleted State"] });
+  await vi.waitFor(() => expect(property("State").deleted).toBe(true));
+  expect((await trashedOf(database)).toSorted()).toEqual(["State: 1", "Wood: 1"]);
+  // It isn't one of the Properties any more, wherever Claude looks.
+  for (const page of [database.id, skiff.id]) {
+    expect((await did(chat, "read", { page })).text).not.toMatch(/Wood|Oak|State/);
+  }
+  const oak = { page: skiff.id, values: { Wood: "Oak" } };
+  expect(await refused(chat, "edit", { edits: [oak] })).toContain("no such Property");
+
+  const [undone] = await undo(chat, turn);
+  expect(undone).toMatchObject({ left: [] });
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ Wood: "Oak", State: "Drying" }));
+  expect(await trashedOf(database)).toEqual([]);
+});
+
+test("Undo names a type and a deleted Property that it can't bring back", async () => {
+  const { chat, database, property, window, call } = await yard("Sail");
+  const { turn } = await turnOf(
+    chat,
+    call({
+      change: [
+        { property: "Shop", type: "text" },
+        { property: "Wood", delete: true },
+      ],
+    }),
+  );
+  await vi.waitFor(() => expect(property("Shop").type).toBe("text"));
+  const of = { databaseId: database.id, propertyId: property("Shop").id };
+  await loom.client.database.changeType({ ...of, type: "choice" });
+  await loom.client.trash.deleteForGood({ ids: [property("Wood").id] });
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([
+    { what: "type", property: "Shop" },
+    { what: "property", property: "Wood" },
+  ]);
+  await vi.waitFor(() => expect(window.names).not.toContain("Wood"));
+});
+
+test("a number has a look, which Claude is told, and the chat reads all its decimals", async () => {
+  const { chat, database, rows, property, call } = await yard("Net", [{ title: "Skiff" }]);
+  const added = await did(
+    chat,
+    ...call({
+      add: [
+        { name: "Paid", type: "number", look: "euro", decimals: 0 },
+        { name: "Done", type: "number", look: "percent" },
+      ],
+    }),
+  );
+  expect(added.text).toContain("Paid (Number; in euros; shown with 0 decimals)");
+  expect(added.text).toContain("Done (Number; in percent, so 0.15 is 15%)");
+  const filled = await did(chat, "edit", {
+    edits: [{ page: rows[0]!.id, values: { Paid: 12.5, Done: "15%" } }],
+  });
+  expect(filled.pages![0]!.change).toMatchObject({
+    values: [
+      { property: "Paid", to: "€12.50" },
+      { property: "Done", to: "15%" },
+    ],
+  });
+  expect((await did(chat, "read", { page: database.id })).text).toContain("| 12.5 | 0.15 |");
+  await did(chat, ...call({ change: [{ property: "Paid", look: null, decimals: null }] }));
+  await vi.waitFor(() => expect(property("Paid")).not.toHaveProperty("look"));
+  expect(await refused(chat, ...call({ change: [{ property: "Wood", look: "euro" }] }))).toContain(
+    "Only a Number has a look",
+  );
+  expect(
+    await refused(chat, ...call({ add: [{ name: "A", type: "text", decimals: 1 }] })),
+  ).toContain("`look` and `decimals` are for a Number");
+});
+
+test("Claude is told which values a row leaves behind where it moves", async () => {
+  const { chat, rows, holds, plan, call } = await yard("Anchor", [
+    { title: "Skiff", values: { Wood: "Oak", State: "Drying" } },
+    { title: "Punt" },
+  ]);
+  await did(chat, ...call({ change: [{ property: "Plans", delete: true }] }));
+  const [skiff, punt] = rows as [Page, Page];
+  const { made: moved, turn } = await turnOf(chat, [
+    "move",
+    { moves: [{ page: skiff.id, in: plan.id }] },
+  ]);
+  expect(moved[0]!.change).toMatchObject({ type: "moved", left: ["Wood", "State"] });
+  await undo(chat, turn);
+  await vi.waitFor(() => expect(holds(skiff)).toEqual({ Wood: "Oak", State: "Drying" }));
+  const said = await did(chat, "move", { moves: [{ page: skiff.id, in: plan.id }] });
+  expect(said.text).toMatch(/there is no place for these values.*Skiff\S*: Wood, State/s);
+  const beside = await did(chat, "move", { moves: [{ page: punt.id, in: skiff.id }] });
+  expect(beside.pages![0]!.change).toMatchObject({ left: ["State"] });
 });

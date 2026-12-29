@@ -1,0 +1,236 @@
+// Formulas over the wire: the server keeps only a line that works, by the ids of what
+// it names, whoever gives it and whichever way back leads to it. What each row gives is
+// worked out by whoever looks, so no value of it is ever sent.
+
+import type { DatabaseSetup, LeftAlone, PropertyType } from "@loom/contract";
+import { formulasAmong } from "@loom/databases";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { DatabaseWindow } from "../testing/database-window.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+let clock = new Date(2026, 6, 15, 9).getTime();
+/** Long enough that what comes next is another sitting. */
+const later = () => server.setClock(new Date((clock += 60 * 60_000)));
+let server: SpawnedServer;
+let loom: WsClient;
+let projectId: string;
+beforeAll(async () => {
+  server = await spawnServer([], { clock: new Date(clock) });
+  loom = await connectClient(server);
+  projectId = (await loom.client.project.add({ name: "Yard" })).id;
+});
+afterAll(async () => {
+  loom?.close();
+  await server?.stop();
+});
+
+/** A Database with these Properties and a row, open in a window of its own. */
+async function parts(...properties: [name: string, type: PropertyType][]) {
+  const { client } = loom;
+  const place = { projectId, workspaceId: null, parentId: null };
+  const page = await client.page.create({ ...place, title: "Parts", database: true });
+  const databaseId = page.id;
+  const ids: Record<string, string> = {};
+  for (const [name, type] of properties) {
+    const { property } = await client.database.addProperty({ databaseId, name, type });
+    ids[name] = property.id;
+  }
+  const window = await DatabaseWindow.open(loom, databaseId);
+  const formulas = (setup: DatabaseSetup) =>
+    formulasAmong([{ id: databaseId, name: "Parts", properties: setup.properties }]);
+  /** A line as the window sends it: read with the names of now. */
+  const stored = (line: string, property?: string) => {
+    const read = formulas(window.setup!).read(line, { database: databaseId, property });
+    if (!read.formula) throw new Error(read.problem.message);
+    return read.formula.stored;
+  };
+  return {
+    page,
+    databaseId,
+    window,
+    ids,
+    stored,
+    line: (name: string, setup = window.setup!) =>
+      formulas(setup).of(setup.properties.find((each) => each.name === name)!.id),
+    formula: async (name: string, line: string) => {
+      const added = await client.database.addProperty({
+        databaseId,
+        name,
+        type: "formula",
+        formula: stored(line),
+      });
+      ids[name] = added.property.id;
+      await vi.waitFor(() => expect(window.names).toContain(name));
+      return added;
+    },
+    change: (name: string, to: object) =>
+      client.database.changeProperty({ databaseId, propertyId: ids[name]!, ...to }),
+    type: (name: string, type: PropertyType, emptying = 0) =>
+      client.database.changeType({ databaseId, propertyId: ids[name]!, type, emptying }),
+    remove: (name: string) =>
+      client.database.removeProperty({ databaseId, propertyId: ids[name]! }),
+    back: async (changes: number[]): Promise<LeftAlone[]> =>
+      (await client.database.takeBack({ changes })).left.flatMap(({ left }) => left),
+  };
+}
+
+test("A Formula is kept by ids, follows a new name, and no row holds a value for it", async () => {
+  const { page, window, ids, formula, change, line } = await parts(
+    ["Price", "number"],
+    ["Amount", "number"],
+  );
+  const { property } = await formula("Total", "[price] * [Amount]");
+  expect(property.formula).toBe(`{property:${ids["Price"]}} * {property:${ids["Amount"]}}`);
+  await change("Price", { name: "Cost" });
+  await vi.waitFor(() => expect(line("Total").line).toBe("[Cost] * [Amount]"));
+
+  const row = await loom.client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: page.id,
+    title: "Mast",
+    values: { [ids["Price"]!]: 4, [ids["Amount"]!]: 3 },
+  });
+  const setting = loom.client.database.setValues({
+    rows: [{ page: row.id, values: { [ids["Total"]!]: 12 } }],
+  });
+  await expect(setting).rejects.toThrow("Loom works out what a Formula gives.");
+  await vi.waitFor(() => expect(window.holds(row)).toEqual({ Cost: 4, Amount: 3 }));
+  await change("Total", { look: "euro", decimals: 2 });
+  await vi.waitFor(() =>
+    expect(window.setup!.properties.at(-1)).toMatchObject({ look: "euro", decimals: 2 }),
+  );
+});
+
+test("Only a line that works is taken, with what is wrong with any other", async () => {
+  const { databaseId, ids, formula, change, stored, line } = await parts(["Price", "number"]);
+  const add = (type: PropertyType, given?: string) =>
+    loom.client.database.addProperty({
+      databaseId,
+      name: "It",
+      type,
+      ...(given === undefined ? {} : { formula: given }),
+    });
+  await expect(add("formula")).rejects.toThrow("Nothing is written yet.");
+  await expect(add("formula", "{property:nothing}*2")).rejects.toThrow(/deleted for good/);
+  await expect(add("formula", `${"1+".repeat(5000)}1`)).rejects.toThrow(/can have up to 8,192/);
+  await expect(add("text", "1+1")).rejects.toThrow("Only a Formula has a line.");
+  await expect(change("Price", { formula: "1+1" })).rejects.toThrow("Only a Formula has a line.");
+
+  await formula("Total", "[Price]*2");
+  await formula("More", "[Total]+1");
+  // The window's own words name the Properties in the loop; the server says the same.
+  expect(() => stored("[More]*2", ids["Total"])).toThrow(/Total.*More|More.*Total/);
+  await expect(change("Total", { formula: `{property:${ids["More"]}}*2` })).rejects.toThrow(
+    /Total.*More|More.*Total/,
+  );
+  expect(line("Total").line).toBe("[Price]*2");
+});
+
+test("A Formula stays one, and nothing else becomes one", async () => {
+  const { formula, type } = await parts(["Price", "number"]);
+  await formula("Total", "[Price]*2");
+  const why = "A Formula can't become another type, nor the other way round.";
+  await expect(type("Total", "number")).rejects.toThrow(why);
+  await expect(type("Price", "formula")).rejects.toThrow(why);
+});
+
+test("A View sorts by what it gives, and asks only what its kind can be asked", async () => {
+  const { databaseId, window, ids, formula } = await parts(["Price", "number"], ["For", "pages"]);
+  await formula("Dear", "[Price]>100");
+  await formula("Links", "[For]");
+  const viewId = window.setup!.views[0]!.id;
+  const change = (to: object) => loom.client.database.changeView({ databaseId, viewId, ...to });
+  const property = ids["Dear"]!;
+  await change({ filters: [{ property, test: "ticked" }], sorts: [{ property, down: true }] });
+  await expect(change({ filters: [{ property, test: "empty" }] })).rejects.toThrow(
+    "That can't be asked of Dear.",
+  );
+  await expect(change({ sorts: [{ property: ids["Links"]!, down: true }] })).rejects.toThrow(
+    "Rows can't be sorted by Links",
+  );
+});
+
+test("A Choice that becomes a Text leaves its values' names in the lines, and its Undo their ids", async () => {
+  const { databaseId, ids, formula, type, line, back, window } = await parts(["Size", "choice"]);
+  const { client } = loom;
+  const option = { databaseId, propertyId: ids["Size"]!, name: "Large" };
+  await client.database.addOption(option);
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.options).toHaveLength(1));
+  await formula("Big", '[Size]="Large"');
+  const kept = window.setup!.properties.at(-1)!.formula;
+
+  const { changes } = await type("Size", "text");
+  await vi.waitFor(() => expect(window.setup!.properties[0]!.type).toBe("text"));
+  expect(line("Big")).toMatchObject({ line: '[Size]="Large"', formula: { kind: "checkbox" } });
+  expect(window.setup!.properties.at(-1)!.formula).not.toBe(kept);
+
+  expect(await back(changes)).toEqual([]);
+  await vi.waitFor(() => expect(window.setup!.properties.at(-1)!.formula).toBe(kept));
+  expect(line("Big").formula?.kind).toBe("checkbox");
+});
+
+test("What it reads may go to the Trash, and the line works again once that is back", async () => {
+  const { formula, remove, line, window } = await parts(["Price", "number"]);
+  await formula("Total", "[Price]*2");
+  const total = await remove("Price");
+  await vi.waitFor(() => expect(line("Total").problem?.message).toBe("Price was deleted."));
+  expect(line("Total").line).toBe("[Price]*2");
+  // Deleted and restored itself, it comes back though it doesn't work.
+  const gone = await remove("Total");
+  await vi.waitFor(() => expect(window.setup!.properties.at(-1)!.deleted).toBe(true));
+  await loom.client.database.takeBack({ changes: gone.changes });
+  await loom.client.database.takeBack({ changes: total.changes });
+  await vi.waitFor(() => expect(line("Total").formula?.kind).toBe("number"));
+});
+
+test("The Undo of a line is refused while it wouldn't work, and says so", async () => {
+  const { formula, change, stored, remove, line, back } = await parts(
+    ["Price", "number"],
+    ["Amount", "number"],
+  );
+  await formula("Total", "[Price]*2");
+  const { changes } = await change("Total", { formula: stored("[Amount]*2") });
+  const gone = await remove("Price");
+  expect(await back(changes)).toEqual([{ what: "formula", property: "Total" }]);
+  await vi.waitFor(() => expect(line("Total").line).toBe("[Amount]*2"));
+  expect(await back(gone.changes)).toEqual([]);
+  expect(await back(changes)).toEqual([]);
+  await vi.waitFor(() => expect(line("Total").line).toBe("[Price]*2"));
+});
+
+test("The history says that a line changed, and an old one comes back with what it reads", async () => {
+  const { page, window, ids, formula, change, stored, remove, line } = await parts(
+    ["Price", "number"],
+    ["Amount", "number"],
+  );
+  const { client } = loom;
+  await formula("Total", "[Price]*2");
+  const newest = async () => (await client.page.versions({ pageId: page.id }))[0]!;
+  const old = await newest();
+  await later();
+  const next = { formula: stored("[Amount]*3"), look: "euro" };
+  await change("Total", next);
+  expect((await newest()).did).toEqual(["Changed how Total looks", "Changed the Formula of Total"]);
+  await remove("Price");
+  await vi.waitFor(() => expect(line("Total").line).toBe("[Amount]*3"));
+
+  const back = await client.page.restore({ pageId: page.id, versionId: old.id });
+  expect(back).toMatchObject({ restored: true, left: [] });
+  await vi.waitFor(() => expect(line("Total").formula?.line).toBe("[Price]*2"));
+  expect(window.setup!.properties.at(-1)!.look).toBeUndefined();
+
+  // One that can't work any more stays as it is, and is named.
+  await change("Total", next);
+  await remove("Price");
+  await client.trash.deleteForGood({ ids: [ids["Price"]!] });
+  expect(await client.page.restore({ pageId: page.id, versionId: old.id })).toMatchObject({
+    restored: true,
+    left: [
+      { what: "property", property: "Price" },
+      { what: "formula", property: "Total" },
+    ],
+  });
+  expect(line("Total").formula?.line).toBe("[Amount]*3");
+});

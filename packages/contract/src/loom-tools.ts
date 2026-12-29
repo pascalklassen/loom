@@ -12,6 +12,8 @@ import {
   maxPropertyName,
   maxTextValue,
   maxViewName,
+  mostDecimals,
+  numberLook,
   propertyType,
   statusPart,
   viewCondition,
@@ -61,10 +63,25 @@ const optionName = z.string().max(maxOptionName);
 const optionNames = z.array(optionName).max(200);
 const onlyFrom = pageAddress("For Pages: links lead only to the rows of this Database");
 const single = z.boolean().describe("For Pages: a row links to one Page at most.");
+const look = numberLook.describe(
+  "For a Number, or a Formula that gives one: how it is shown. It is kept as the plain number: 15% is 0.15, or “15%” in words.",
+);
+const decimals = z
+  .int()
+  .min(0)
+  .max(mostDecimals)
+  .describe("The same: how many decimals it shows. Left out, all that it has.");
+/** As long as an Excel formula may be; what is longer is refused where it is read. */
+const formula = z
+  .string()
+  .max(20_000)
+  .describe(
+    "For a Formula: its line, such as [Price]*[Amount]. change_database says how one is written.",
+  );
 const newProperty = z.object({
   name: propertyName,
   type: propertyType.describe(
-    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages.",
+    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`.",
   ),
   choices: optionNames
     .optional()
@@ -80,6 +97,11 @@ const newProperty = z.object({
     ),
   linksTo: onlyFrom.optional(),
   single: single.optional(),
+  look: look.optional(),
+  decimals: decimals.optional(),
+  formula: formula
+    .optional()
+    .describe(`${formula.description} The Properties it reads have to come before it.`),
 });
 const viewName = z.string().max(maxViewName);
 const changedView = z.object({
@@ -123,7 +145,7 @@ const changedView = z.object({
         test: conditionTest
           .exclude(["this-page"])
           .describe(
-            "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status.",
+            "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status. A Formula is asked what the type it gives is asked.",
           ),
         value: optionName.optional().describe("The name of one of the Property's values."),
         part: statusPart
@@ -327,6 +349,28 @@ export const loomToolInputs = {
         z.object({
           property: propertyName.describe("The Property to change, by its name now."),
           name: propertyName.optional().describe("Its new name."),
+          type: propertyType
+            .optional()
+            .describe(
+              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages and a Formula can't become another type, nor another type one of them.",
+            ),
+          emptying: whole
+            .optional()
+            .describe(
+              "With `type`: how many values may be empty after it. Leave it out at first: when some don't fit, nothing is changed and you are told how many, to call again with that number if it is right to go on. The old values are kept in the Trash then.",
+            ),
+          delete: z
+            .literal(true)
+            .optional()
+            .describe(
+              "Puts the Property into the Trash with its values, from where the person can restore it.",
+            ),
+          look: look.nullable().optional().describe(`${look.description} Null for a plain number.`),
+          decimals: decimals
+            .nullable()
+            .optional()
+            .describe(`${decimals.description} Null for that.`),
+          formula: formula.optional().describe("Another line for a Formula."),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
           choices: z
@@ -429,7 +473,12 @@ export const toolPageChange = z.discriminatedUnion("type", [
   }),
   /** A Database's Properties and their values, a line in words for each thing done. */
   z.object({ type: z.literal("setup"), did: z.array(z.string()) }),
-  z.object({ type: z.literal("moved"), ...changed(z.string()).shape }),
+  z.object({
+    type: z.literal("moved"),
+    ...changed(z.string()).shape,
+    /** Of a row: the Properties whose values its new place has no room for. */
+    left: z.array(z.string()).optional(),
+  }),
   /** With everything inside it: `along` Pages. */
   z.object({ type: z.literal("deleted"), along: z.int().nonnegative() }),
 ]);

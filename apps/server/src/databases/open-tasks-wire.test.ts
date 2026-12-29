@@ -241,6 +241,39 @@ test("a Task in the Trash is none, whether it, its Database or its Project went 
   await goesAndComes(() => client.project.remove({ id }), id);
 });
 
+test("without its Status a row is no Task, and without its Date it has no day, until they are back", async () => {
+  const { client } = loom;
+  const { row, mark, ids, database, statusIn } = await work();
+  const databaseId = database.id;
+  await mark(ids.due);
+  const mast = await row("Mast", { [ids.due]: "2027-01-05" });
+  const window = await TaskWindow.open(loom);
+  const isDue = (due: string | null) =>
+    vi.waitFor(() => expect(window.of(mast)).toMatchObject({ due, status: statusIn("todo") }));
+  await isDue("2027-01-05");
+
+  await client.database.removeProperty({ databaseId, propertyId: ids.due });
+  await isDue(null);
+  await client.trash.restore({ id: ids.due });
+  await isDue("2027-01-05");
+  const { changes } = await client.database.changeType({
+    databaseId,
+    propertyId: ids.due,
+    type: "text",
+  });
+  await isDue(null);
+  await client.database.takeBack({ changes });
+  await isDue("2027-01-05");
+
+  await client.database.removeProperty({ databaseId, propertyId: ids.status });
+  await vi.waitFor(() => expect(window.of(mast)).toBeUndefined());
+  const hasStatus = () => window.list.statuses.some((each) => each.databaseId === databaseId);
+  expect(hasStatus()).toBe(false);
+  await client.trash.restore({ id: ids.status });
+  await isDue("2027-01-05");
+  expect(hasStatus()).toBe(true);
+});
+
 test("a row that is moved out of its Database is no Task any more", async () => {
   const { row } = await work();
   const mast = await row("Mast");

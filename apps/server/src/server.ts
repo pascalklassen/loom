@@ -54,6 +54,7 @@ import { Presence } from "./notifications/presence.ts";
 import { loadVapidKeys } from "./notifications/vapid.ts";
 import { acceptableEndpoint, sendPush } from "./notifications/web-push.ts";
 import { Pages } from "./pages/pages.ts";
+import { Restoring } from "./pages/restoring.ts";
 import { Projects } from "./projects/projects.ts";
 import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
@@ -456,7 +457,8 @@ async function startLoom(
     now,
     restoredAt: backups.status().restoredAt,
   });
-  const databases = new Databases({ db: stores.db, pages });
+  const databases = new Databases({ db: stores.db, pages, today: () => today.day });
+  const restoring = new Restoring({ db: stores.db, pages, today: () => today.day });
   const sourceNews = new SourceNews({
     db: stores.db,
     pages,
@@ -529,6 +531,7 @@ async function startLoom(
     sources,
     layouts,
     pages,
+    restoring,
     databases,
     openTasks,
     search,

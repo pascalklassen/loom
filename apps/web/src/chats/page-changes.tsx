@@ -31,6 +31,8 @@ import { useFold } from "./folds.ts";
 import type { ChangedPage } from "./transcript.ts";
 import { UndoButton, type UndoneInTurn } from "./turn-undo.tsx";
 
+const listed = new Intl.ListFormat("en-GB");
+
 /** How many rows of a Database show before the rest is asked for. */
 const shownRows = 10;
 
@@ -314,10 +316,19 @@ function PageChange({
   switch (change.type) {
     case "moved":
       return (
-        <p className={quiet}>
-          From <span className="text-foreground">{change.from}</span> to{" "}
-          <span className="text-foreground">{change.to}</span>
-        </p>
+        <>
+          <p className={quiet}>
+            From <span className="text-foreground">{change.from}</span> to{" "}
+            <span className="text-foreground">{change.to}</span>
+          </p>
+          {change.left && (
+            <p className={quiet}>
+              Without its values for{" "}
+              <span className="text-foreground">{listed.format(change.left)}</span>, which it has
+              again once it is back
+            </p>
+          )}
+        </>
       );
     case "deleted":
       return (

@@ -14,6 +14,7 @@ import { Link, type NavigateOptions } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { backupTitle } from "../backups/backup-words.ts";
+import { TypeSign } from "../databases/property-types.tsx";
 import { useFoundInTrash } from "../palette/found.ts";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
@@ -25,7 +26,7 @@ import { step, useKnown } from "../shell/trail.ts";
 import { knownNow, restore, useRestoring } from "./deleting.ts";
 import { ForGoodDialog, type Asked } from "./for-good-dialog.tsx";
 import { useTrash, withTrash } from "./trash-query.ts";
-import { authorWords, backWords, entryTitle, wentAlong } from "./trash-words.ts";
+import { authorWords, backWords, databaseTitle, entryTitle, wentAlong } from "./trash-words.ts";
 
 /** What was restored from here since the page opened. */
 interface Back {
@@ -56,7 +57,9 @@ export function TrashPage({ find }: { find?: string | undefined }) {
     const restored = await restore(queryClient, id);
     if (!restored) return;
     const words = backWords(restored, knownNow(queryClient));
-    const link = restored.page ? pageLink(restored.page) : projectLink(id);
+    const { page, property } = restored;
+    const at = property ? { id: property.databaseId } : page;
+    const link = at ? pageLink(at) : projectLink(id);
     setBack((before) => [{ id, words, link }, ...before.filter((each) => each.id !== id)]);
   };
   return (
@@ -155,13 +158,19 @@ function Row({
   const known = useKnown();
   const now = useNow();
   const restoring = useRestoring(entry.id);
-  const thing = thingOf(step[entry.kind](entry.id), withTrash(known, trash));
+  const everything = withTrash(known, trash);
+  const isProperty = entry.kind === "property";
+  const thing = isProperty ? undefined : thingOf(step[entry.kind](entry.id), everything);
   const title = entryTitle(entry);
-  const from = entry.kind === "project" ? "Project" : thing?.within.join(" › ");
+  const from = isProperty
+    ? `Property of ${databaseTitle(entry.databaseId, everything)}`
+    : entry.kind === "project"
+      ? "Project"
+      : thing?.within.join(" › ");
   const along = wentAlong(entry, known);
   return (
     <li className="flex min-h-13 items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent max-sm:flex-wrap max-sm:rounded-none max-sm:py-2.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
-      {thing?.icon}
+      {isProperty ? <TypeSign type={entry.property.type} /> : thing?.icon}
       <span className="flex min-w-0 flex-1 flex-col max-sm:basis-[calc(100%-3rem)]">
         <span title={title} className="truncate text-row font-medium text-strong">
           {title}

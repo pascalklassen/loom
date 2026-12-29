@@ -457,6 +457,75 @@ const view = (database: string, setup: Partial<ViewSettings> = {}): Block => ({
   attrs: { database, ...setup },
 });
 
+test("what Formulas give is written out as it is on that day, errors too, and nothing of a Property in the Trash", async () => {
+  const projectId = await newProject("Shopping");
+  const parts = await newDatabase(projectId, "Parts");
+  const databaseId = parts.id;
+  const ids = await withProperties(parts, { Price: "number", Amount: "number", Shop: "text" });
+  const named = (line: string) =>
+    line.replaceAll(/\[(\w+)\]/g, (_, name: string) => `{property:${ids[name]!}}`);
+  const formula = async (name: string, line: string) =>
+    (
+      await loom.client.database.addProperty({
+        databaseId,
+        name,
+        type: "formula",
+        formula: named(line),
+      })
+    ).property.id;
+  const total = await formula("Total", "[Price]*[Amount]");
+  await formula("Each", "[Price]/[Amount]");
+  const isDear = await formula("Dear", "[Price]*[Amount]>5");
+  await formula("Ordered", "DATE(2026,12,[Amount]+1)");
+  const held = (price: number, amount: number) => ({
+    [ids["Price"]!]: price,
+    [ids["Amount"]!]: amount,
+    [ids["Shop"]!]: "Weber",
+  });
+  await newRow(parts, "Screw", held(2, 4));
+  await newRow(parts, "Hinge", held(3, 0));
+  await loom.client.database.removeProperty({ databaseId, propertyId: ids["Shop"]! });
+  const dear = await loom.client.database.addView({ databaseId, name: "Dear" });
+  await loom.client.database.changeView({
+    databaseId,
+    viewId: dear.view.id,
+    filters: [{ property: isDear, test: "ticked" }],
+    shown: [total],
+  });
+
+  await writtenPage(loom, { projectId }, "To buy", [
+    view(databaseId, { filters: [{ property: isDear, test: "ticked" }], shown: [total] }),
+  ]);
+
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("Parts.csv").trim().split(/\r?\n/)).toEqual([
+    "Title,Price,Amount,Total,Each,Dear,Ordered",
+    "Hinge,3,0,0,#DIV/0!,No,2026-12-01",
+    "Screw,2,4,8,0.5,Yes,2026-12-05",
+  ]);
+  expect(text("Parts.md")).toContain(`## Dear
+
+| Title | Total |
+| --- | --- |
+| [Screw](Parts/Screw.md) | 8 |
+`);
+  expect(text("To buy.md")).toContain(`[Parts](Parts.md)
+
+| Title | Total |
+| --- | --- |
+| [Screw](Parts/Screw.md) | 8 |
+`);
+  expect(text("Parts/Hinge.md")).toBe(`# Hinge
+
+- **Price:** 3
+- **Amount:** 0
+- **Total:** 0
+- **Each:** #DIV/0!
+- **Dear:** No
+- **Ordered:** 1 Dec 2026
+`);
+});
+
 test("a View in a Page is its rows as that Page sees them, also of a Database that stays out", async () => {
   const projectId = await newProject("Spring");
   const jobs = await newDatabase(projectId, "Jobs");

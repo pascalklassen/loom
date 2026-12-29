@@ -1,7 +1,23 @@
-// What was done to a Database's setup, in words: for the chat, and for its history.
+// What was done to a Database's setup, in words: for the chat, and for its history, which
+// also says how it was set up. A new setting has its words here, once, for both.
 
-import type { SetupEdit, StatusPart } from "@loom/contract";
-import { partNames } from "./options.ts";
+import {
+  statusParts,
+  type DatabaseSetup,
+  type Property,
+  type SetupEdit,
+  type StatusPart,
+  type ViewLayout,
+  type ViewSettings,
+} from "@loom/contract";
+import type { Formulas } from "@loom/formula";
+import { columnName, columnsFrom, columnsOf } from "./boards.ts";
+import { lineOf } from "./formulas.ts";
+import { hasOptions, optionsOf, partNames } from "./options.ts";
+import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
+import { setupChanges } from "./setup-changes.ts";
+import { lookNames } from "./values.ts";
+import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";
 
 /** A change to a setup, as far as its words go by it. */
 export type SetupTold = SetupEdit extends infer Edit
@@ -64,9 +80,19 @@ export function setupInWords(
     case "property":
       switch (edit.field) {
         case "there":
+          if (edit.to?.deleted) return `Kept the old values in the Trash, as ${edit.to.name}`;
           return edit.to ? `Added ${edit.to.name}` : `Deleted ${edit.before?.name ?? property}`;
         case "name":
           return `Renamed ${edit.before} to ${edit.to}`;
+        case "type":
+          return `Changed ${property} to ${typeNames[edit.to.type]}`;
+        case "deleted":
+          return edit.to ? `Deleted ${property}` : `Restored ${property}`;
+        case "look":
+        case "decimals":
+          return `Changed how ${property} looks`;
+        case "formula":
+          return `Changed the Formula of ${property}`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":
@@ -87,4 +113,185 @@ export function setupInWords(
           return `Put the values of ${property} in order`;
       }
   }
+}
+
+// -- between two setups
+
+/**
+ * What changed from one setup to another, a line for each thing. Undefined is a Page that
+ * was no Database. Widths and what is folded are seldom what someone looks for: unless it
+ * is to be the `whole` of it, they are said only where nothing else changed.
+ */
+export function setupChangesInWords(
+  from: DatabaseSetup | undefined,
+  to: DatabaseSetup | undefined,
+  titleOf: (pageId: string) => string,
+  { whole = false }: { whole?: boolean } = {},
+): string[] {
+  if (!to) return from ? ["Made it a plain Page again"] : [];
+  if (!from) {
+    const added = setupChangesInWords({ properties: [], views: to.views }, to, titleOf);
+    return ["Made it a Database", ...added];
+  }
+  const lines = setupChanges(from, to).flatMap((edit): [SetupEdit, string][] => {
+    if (!isWorthALine(edit, from, to)) return [];
+    const names = { ...namesIn(edit, from, to), titleOf };
+    return [[edit, setupInWords(edit, names)]];
+  });
+  const others = lines.filter(([{ field }]) => field !== "widths" && field !== "folded");
+  return [...new Set((others.length > 0 && !whole ? others : lines).map(([, words]) => words))];
+}
+
+const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each[])[]) =>
+  lists.flat().find((each) => each.id === id);
+
+/** What the things are called that a change is about, by their names after it. */
+function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
+  if (edit.of === "view") {
+    const by = edit.field === "by" ? named(String(edit.to), to.properties, from.properties) : null;
+    return { view: named(edit.id, to.views, from.views)?.name, property: by?.name };
+  }
+  if (edit.of === "database") {
+    return edit.field === "dueDate"
+      ? { property: named((edit.to ?? edit.before)!, to.properties, from.properties)?.name }
+      : {};
+  }
+  const property = named(edit.of === "option" ? edit.in : edit.id, to.properties, from.properties);
+  return { property: property?.name, option: named(edit.id, property?.options ?? [])?.name };
+}
+
+/** Whether a change says something that doesn't follow from another one. */
+function isWorthALine(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup): boolean {
+  if (edit.of === "property" && edit.field === "there") {
+    // One in the Trash from the start keeps what another type of its Property couldn't.
+    return !edit.to?.deleted || from.properties.some((was) => nameOfOld(was) === edit.to!.name);
+  }
+  if (edit.of === "option" && edit.field === "position") {
+    const orderIn = ({ properties }: DatabaseSetup, other: DatabaseSetup) => {
+      const [one, two] = [properties, other.properties].map((all) => named(edit.in, all)!);
+      return optionsOf(one!)
+        .filter(({ id, part }) => {
+          return optionsOf(two!).some((each) => each.id === id && each.part === part);
+        })
+        .map(({ id }) => id)
+        .join();
+    };
+    return orderIn(from, to) !== orderIn(to, from);
+  }
+  if (edit.of !== "view") return true;
+  if (edit.field === "position") {
+    const orderIn = (setup: DatabaseSetup, other: DatabaseSetup) =>
+      viewsOf(setup).filter(({ id }) => named(id, other.views));
+    return idsOf(orderIn(from, to)) !== idsOf(orderIn(to, from));
+  }
+  if (edit.field !== "shown") return true;
+  // Whether something shows that is new, or gone, goes without saying.
+  const inBoth = (shown: readonly string[]) =>
+    shown.filter((id) =>
+      [from, to].every((setup) => propertiesOf(setup).some((each) => each.id === id)),
+    );
+  return inBoth(edit.to as string[]).join() !== inBoth(edit.before as string[]).join();
+}
+const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).join();
+
+// -- a setup as it is
+
+/**
+ * What a Property holds, as far as it was set up: its values, a limit, a look, a Formula's
+ * line by the names of `formulas`. "" for any other.
+ */
+export function heldInWords(
+  property: Property,
+  titleOf: (pageId: string) => string,
+  formulas: Formulas,
+): string {
+  const { type, linksTo, single, look, decimals } = property;
+  if (hasOptions(type)) {
+    const options = optionsOf(property);
+    if (options.length === 0) return "No values yet";
+    if (type !== "status") return options.map(({ name }) => name).join(", ");
+    return statusParts
+      .map((part) => {
+        const names = options.filter((each) => each.part === part).map(({ name }) => name);
+        return `${partNames[part]}: ${names.join(", ")}`;
+      })
+      .join("; ");
+  }
+  if (type === "pages") {
+    if (linksTo === undefined) return single ? "Only one Page" : "Any Page";
+    return `${single ? "Only one Page" : "Pages"} from ${titleOf(linksTo)}`;
+  }
+  const digits =
+    decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;
+  return [
+    type === "formula" && lineOf(formulas, property.id),
+    look && lookNames[look],
+    decimals !== undefined && digits,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+export const layoutNames: Record<ViewLayout, string> = { table: "Table", board: "Board" };
+
+/** What a View is, and shows of which rows, in which order. What is skipped says nothing. */
+export function viewInWords(
+  setup: DatabaseSetup,
+  view: ViewSettings,
+): { layout: string; rows: string; order: string; shown: string } {
+  const folded = foldedIn(setup, view);
+  const asked = askedIn(setup, view);
+  const sorted = sortsOf(setup, view).map(({ property: id, down }) => {
+    const property = named(id, setup.properties)!;
+    const way = sortWays(property)[down ? 1 : 0];
+    // "A to Z" keeps its capital.
+    return `by ${property.name}, ${/^[A-Z] to/.test(way) ? way : way.toLowerCase()}`;
+  });
+  const shown = shownIn(setup, view).map(({ name }) => name);
+  return {
+    layout: `${kindOfView(setup, view)}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`,
+    rows: asked === null ? "Every row" : `Where ${asked}`,
+    order: sorted.length === 0 ? "In the order by hand" : sorted.join(", then ").replace(/^b/, "B"),
+    shown: shown.join(", ") || "Only the title",
+  };
+}
+
+/**
+ * The same in one line, where its Filter and Sort can't be opened:
+ * "Board by State, rows where Size is Small, sorted by Due".
+ */
+export function viewInALine(setup: DatabaseSetup, view: ViewSettings): string {
+  const asked = askedIn(setup, view);
+  const sorted = sortsOf(setup, view).map(
+    ({ property }) => named(property, setup.properties)!.name,
+  );
+  return [
+    kindOfView(setup, view),
+    ...(asked === null ? [] : [`rows where ${asked}`]),
+    ...(sorted.length > 0 ? [`sorted by ${sorted.join(", then ")}`] : []),
+  ].join(", ");
+}
+
+const columnsBy = (setup: DatabaseSetup, view: ViewSettings) =>
+  view.layout === "board" ? columnsFrom(setup, view).by : null;
+
+/** "Table", "Board by State" */
+function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
+  const by = columnsBy(setup, view);
+  return `${layoutNames[view.layout]}${by ? ` by ${by.name}` : ""}`;
+}
+
+/** The names of a board's folded columns, as they stand. */
+function foldedIn(setup: DatabaseSetup, view: ViewSettings): string[] {
+  const by = columnsBy(setup, view);
+  if (!by) return [];
+  return columnsOf([], { by, valuesOf: () => ({}), withNone: true })
+    .filter(({ id }) => view.folded.includes(id))
+    .map((column) => columnName(by, column));
+}
+
+/** "Size is Small and Due is empty", null where it asks nothing. */
+function askedIn(setup: DatabaseSetup, view: ViewSettings): string | null {
+  const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
+  return asked.length === 0 ? null : asked.join(view.match === "all" ? " and " : " or ");
 }

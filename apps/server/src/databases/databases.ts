@@ -8,11 +8,15 @@ import { isDeepStrictEqual } from "node:util";
 import type {
   databaseContract,
   DatabaseDelta,
+  DatabaseSetup,
   DatabaseSnapshot,
+  Day,
   LeftAlone,
   Option,
   Property,
+  PropertyType,
   RowValues,
+  SetupEdit,
   StatusPart,
   View,
 } from "@loom/contract";
@@ -23,6 +27,7 @@ import {
   freeViewName,
   hasOptions,
   insteadOf,
+  kindTrouble,
   listIn,
   nameTrouble,
   newProperty,
@@ -36,19 +41,33 @@ import {
   typeNames,
   viewPlaced,
   viewPositionAtEnd,
+  workedOut,
+  type NamedDatabase,
+  type WorkedOut,
 } from "@loom/databases";
 import type { z } from "zod";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import { PageError } from "../pages/page-error.ts";
-import type { ChangedBy, PageChanged, Pages, TogetherPages } from "../pages/pages.ts";
+import {
+  comesOrGoes,
+  type ChangedBy,
+  type PageChanged,
+  type Pages,
+  type TogetherPages,
+} from "../pages/pages.ts";
+import { asType, giveKind, type KindGiven, type KindToGive } from "./change-type.ts";
 import {
   areRowsTogether,
+  givesIn,
+  namedDatabase,
   noSuchOption,
   noSuchProperty,
   noSuchView,
+  oneStatus,
   pagesWithValue,
   setupOf,
+  staysAsItWas,
   valueOf,
   valuesOf,
   valuesOfRows,
@@ -70,12 +89,18 @@ const deltasKept = 64;
 export class Databases {
   readonly #db: Database;
   readonly #pages: Pages;
+  readonly #today: () => Day;
   readonly #followed = new Map<string, LiveStream<DatabaseSnapshot, DatabaseDelta>>();
 
-  constructor({ db, pages }: { db: Database; pages: Pages }) {
+  constructor({ db, pages, today }: { db: Database; pages: Pages; today: () => Day }) {
     this.#db = db;
     this.#pages = pages;
+    this.#today = today;
     pages.onChanged((changed) => this.#tell(changed));
+    pages.onPropertyForgotten((databaseId) => {
+      const setup = setupOf(db, databaseId);
+      if (setup) this.#followed.get(databaseId)?.publish({ setup });
+    });
   }
 
   /** A Database's setup and what its rows hold, then all that changes. */
@@ -110,7 +135,7 @@ export class Databases {
         const delta = deltaOf(page.id);
         delta.setup = true;
         // One that is back brings its values along.
-        if (edit.of === "property" && edit.field === "there" && edit.to) {
+        if (comesOrGoes(edit) && !isGone(edit)) {
           for (const row of pagesWithValue(this.#db, edit.id)) delta.rows.add(row);
         }
       } else if (page.parentId !== null && bringsValues.has(edit.type)) {
@@ -141,7 +166,7 @@ export class Databases {
 
   /** Adds a Property after the others, and at the end of a View when one is named. */
   addProperty(
-    { databaseId, name = "", type, view }: Asked<"addProperty">,
+    { databaseId, name = "", type, formula, view }: Asked<"addProperty">,
     by: ChangedBy,
   ): Did & { property: Property } {
     return this.#pages.together(by, (pages) => {
@@ -151,6 +176,7 @@ export class Databases {
       const property = addTo(pages, databaseId, {
         name: name.trim() || freeName(typeNames[type], setup.properties),
         type,
+        ...(formula === undefined ? {} : { formula }),
       });
       if (view !== undefined) showIn(pages, databaseId, view, property);
       return { changes: pages.changes(), property };
@@ -158,22 +184,48 @@ export class Databases {
   }
 
   changeProperty(
-    { databaseId, propertyId: id, name = "", linksTo, single }: Asked<"changeProperty">,
+    { databaseId, propertyId: id, name = "", ...settings }: Asked<"changeProperty">,
     by: ChangedBy,
   ): Did {
     return this.#pages.together(by, (pages) => {
       const property = propertyIn(pages, databaseId, id);
-      const setting = { type: "setup", of: "property", id } as const;
       const to = name.trim();
       if (to !== "" && to !== property.name) {
-        pages.setUp(databaseId, { ...setting, field: "name", to });
+        pages.setUp(databaseId, { type: "setup", of: "property", id, field: "name", to });
       }
-      if (linksTo !== undefined && linksTo !== (property.linksTo ?? null)) {
-        pages.setUp(databaseId, { ...setting, field: "linksTo", to: linksTo });
-      }
-      if (single !== undefined && single !== (property.single ?? false)) {
-        pages.setUp(databaseId, { ...setting, field: "single", to: single });
-      }
+      changeSettings(pages, databaseId, id, settings);
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** Gives a Property another type, or says what it would lose when that is more than it may. */
+  changeType(
+    { databaseId, propertyId, type, emptying }: Asked<"changeType">,
+    by: ChangedBy,
+  ): Did & KindGiven {
+    return this.#pages.together(by, (pages) => {
+      const given = this.giveType(pages, { databaseId, propertyId, type, emptying });
+      return { ...given, changes: pages.changes() };
+    });
+  }
+
+  /** The same as one of several changes. */
+  giveType(
+    pages: TogetherPages,
+    { type, ...asked }: Omit<KindToGive, "to" | "today"> & { type: PropertyType },
+  ): KindGiven {
+    const property = propertyIn(pages, asked.databaseId, asked.propertyId);
+    if (property.type === type) return { asks: null, kept: null };
+    if (kindTrouble(property, type, pages.setup(asked.databaseId).properties) !== null) {
+      throw new PageError("conflict", staysAsItWas(property.type, type) ?? oneStatus);
+    }
+    return giveKind(this.#db, pages, { ...asked, to: asType(type), today: this.#today() });
+  }
+
+  /** Puts a Property into the Trash. Its rows hold what they did, for when it comes back. */
+  removeProperty({ databaseId, propertyId }: Asked<"removeProperty">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      removePropertyOf(pages, databaseId, propertyId);
       return { changes: pages.changes() };
     });
   }
@@ -292,6 +344,36 @@ export class Databases {
     return setupOf(this.#db, databaseId);
   }
 
+  /** The Properties of a setup as those of this Database, for the Formulas that name them. */
+  named(databaseId: string, setup: DatabaseSetup): NamedDatabase {
+    return namedDatabase(this.#db, databaseId, setup);
+  }
+
+  /** A setup with what each of its Formulas gives, as a View goes by it. */
+  gives(databaseId: string, setup: DatabaseSetup): DatabaseSetup {
+    return givesIn(this.#db, databaseId, setup);
+  }
+
+  /**
+   * A Database with its Formulas worked out, as whoever sees these Pages may know them.
+   * `held` is what its rows hold, when that is at hand (`valuesOfRows`).
+   */
+  workedOut(
+    databaseId: string,
+    { sees, held }: { sees: (pageId: string) => boolean; held?: ReadonlyMap<string, RowValues> },
+  ): WorkedOut<DatabaseSetup> | null {
+    const setup = setupOf(this.#db, databaseId);
+    if (!setup) return null;
+    return workedOut({
+      ...namedDatabase(this.#db, databaseId, setup),
+      setup,
+      valuesOf: held ? (rowId) => held.get(rowId) ?? {} : (rowId) => valuesOf(this.#db, rowId),
+      pages: () => this.#pages.list(),
+      today: this.#today(),
+      sees,
+    });
+  }
+
   /** What one row holds, by Property. */
   values(pageId: string): RowValues {
     return valuesOf(this.#db, pageId);
@@ -303,6 +385,10 @@ export class Databases {
   }
 }
 
+/** Whether a Property isn't shown any more after this, or not yet. */
+const isGone = (edit: SetupEdit & { of: "property" }): boolean =>
+  edit.field === "deleted" ? edit.to : edit.field === "there" && edit.to?.deleted !== false;
+
 /** The changes after which a row holds something else than before, as its Database shows it. */
 const bringsValues: ReadonlySet<string> = new Set(["made", "moved", "value"]);
 
@@ -310,8 +396,47 @@ const bringsValues: ReadonlySet<string> = new Set(["made", "moved", "value"]);
 
 function propertyIn(pages: TogetherPages, databaseId: string, propertyId: string): Property {
   const property = pages.setup(databaseId).properties.find(({ id }) => id === propertyId);
-  if (!property) throw noSuchProperty();
+  if (!property || property.deleted) throw noSuchProperty();
   return property;
+}
+
+/** Changes what is given of what only one type has, where that is something else than it has. */
+export function changeSettings(
+  pages: TogetherPages,
+  databaseId: string,
+  id: string,
+  {
+    linksTo,
+    single,
+    look,
+    decimals,
+    formula,
+  }: Pick<Asked<"changeProperty">, "linksTo" | "single" | "look" | "decimals" | "formula">,
+): void {
+  const was = propertyIn(pages, databaseId, id);
+  const setting = { type: "setup", of: "property", id } as const;
+  if (linksTo !== undefined && linksTo !== (was.linksTo ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "linksTo", to: linksTo });
+  }
+  if (single !== undefined && single !== (was.single ?? false)) {
+    pages.setUp(databaseId, { ...setting, field: "single", to: single });
+  }
+  if (look !== undefined && look !== (was.look ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "look", to: look });
+  }
+  if (decimals !== undefined && decimals !== (was.decimals ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "decimals", to: decimals });
+  }
+  if (formula !== undefined && formula !== was.formula) {
+    if (was.type !== "formula") throw new PageError("invalid", "Only a Formula has a line.");
+    pages.setUp(databaseId, { ...setting, field: "formula", to: formula });
+  }
+}
+
+/** Puts a Property into the Trash. */
+export function removePropertyOf(pages: TogetherPages, databaseId: string, propertyId: string) {
+  const { id } = propertyIn(pages, databaseId, propertyId);
+  pages.setUp(databaseId, { type: "setup", of: "property", id, field: "deleted", to: true });
 }
 
 /** Puts a new Property after the others. */
@@ -440,7 +565,7 @@ export function changeViewOf(
   pages: TogetherPages,
   databaseId: string,
   id: string,
-  { name = "", before, ...settings }: Omit<Asked<"changeView">, "databaseId" | "viewId">,
+  { name = "", before, shown, ...others }: Omit<Asked<"changeView">, "databaseId" | "viewId">,
 ): void {
   const setup = pages.setup(databaseId);
   const view = setup.views.find((each) => each.id === id);
@@ -448,6 +573,7 @@ export function changeViewOf(
   const setting = { type: "setup", of: "view", id } as const;
   const to = asLine(name);
   if (to !== "" && to !== view.name) pages.setUp(databaseId, { ...setting, field: "name", to });
+  const settings = shown ? { ...others, shown: withDeleted(setup, view.shown, shown) } : others;
   for (const [field, value] of Object.entries(settings)) {
     if (value === undefined || isDeepStrictEqual(value, view[field as keyof View])) continue;
     pages.setUp(databaseId, { ...setting, field, to: value } as SetupChange);
@@ -456,6 +582,21 @@ export function changeViewOf(
   for (const [each, position] of viewPlaced(setup, id, before)) {
     pages.setUp(databaseId, { ...setting, id: each, field: "position", to: position });
   }
+}
+
+/** These, with the Properties in the Trash that the View showed: they come back where they were. */
+function withDeleted(
+  { properties }: Pick<DatabaseSetup, "properties">,
+  was: readonly string[],
+  shown: readonly string[],
+): string[] {
+  const all = [...shown];
+  for (const [at, id] of was.entries()) {
+    if (all.includes(id) || !properties.some((each) => each.id === id && each.deleted)) continue;
+    const before = was.slice(0, at).findLast((each) => all.includes(each));
+    all.splice(before === undefined ? 0 : all.indexOf(before) + 1, 0, id);
+  }
+  return all;
 }
 
 export function removeViewOf(pages: TogetherPages, databaseId: string, id: string): void {

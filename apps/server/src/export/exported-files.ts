@@ -16,7 +16,6 @@ import {
   type LinkedFile,
   type LinkTarget,
   type Page,
-  type RowValues,
   type ViewSettings,
 } from "@loom/contract";
 import {
@@ -27,6 +26,8 @@ import {
   rowsOf,
   toldIn,
   viewsOf,
+  workedOut,
+  type WorkedOut,
 } from "@loom/databases";
 import {
   attachmentOf,
@@ -47,7 +48,7 @@ import {
 } from "@loom/pages/written-out";
 import type { Node } from "@tiptap/pm/model";
 import type { Attachments } from "../attachments/attachments.ts";
-import { setupOf, valuesOf, valuesOfRows } from "../databases/database-table.ts";
+import { namedDatabase, setupOf, valuesOfRows } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { csvOf } from "./csv.ts";
@@ -67,10 +68,13 @@ export interface ExportSource {
   db: Database;
   /** What a Page said then. */
   textOf: (pageId: string) => Node;
-  /** Every Page there was then but those in the Trash, also what isn't exported. */
+  /**
+   * Every Page there was then but those in the Trash, also what isn't exported: a View
+   * shows it, and a Formula can read its title.
+   */
   pages: readonly Page[];
   layout: Layout;
-  /** The day it began, which a View's filter goes by. */
+  /** The day it began, which a View's filter and a Formula go by. */
   today: Day;
   attachments: Pick<Attachments, "open">;
   /** Where a file is today that a text of this Page links to; null when that can't be known. */
@@ -94,6 +98,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
   /** Where each Attachment lies, by its id and its name; null for one that is missing. */
   const placed = new Map<string, string | null>();
   const filesNow = finder(source.fileNow, signal);
+  const databaseOf = databasesIn(source);
 
   for (const { page, file, table, elsewhere } of layout.pages.values()) {
     // A Page is written in one go, so others get their turn between two.
@@ -140,31 +145,32 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
 
     const icon = page.icon === null ? "" : `${page.icon} `;
     const blocks: Block[] = [title(icon + pageTitle(page))];
-    const around = page.parentId === null ? null : setupOf(db, page.parentId);
-    if (around) blocks.push(...propertiesWritten(around, valuesOf(db, page.id), pageOf));
+    const around = page.parentId === null ? null : databaseOf(page.parentId);
+    if (around) blocks.push(...propertiesWritten(around, page.id, pageOf));
     if (table !== null) {
-      const setup = setupOf(db, page.id)!;
-      const rows = rowsOfDatabase(source, page);
-      yield { path: table, content: spreadsheet(setup, rows, pageOf) };
+      const database = databaseOf(page.id)!;
+      const { setup } = database;
+      const rows = rowsIn(source.pages, page);
+      yield { path: table, content: spreadsheet(database, rows, pageOf) };
       blocks.push(
         lineOf("For a spreadsheet: ", { text: basename(table), address: addressFrom(file, table) }),
         ...viewsOf(setup).flatMap((view) => [
           ...(setup.views.length > 1 ? [title(view.name, 2)] : []),
-          viewWritten(view, { setup, rows, pageOf, today: source.today }),
+          viewWritten(view, { database, rows, pageOf, today: source.today }),
         ]),
       );
     }
     const view = (shown: ViewAttrs): Block[] => {
-      const database = source.pages.find(({ id }) => id === shown.database);
-      const setup = database && setupOf(db, database.id);
-      if (!setup) {
+      const viewed = source.pages.find(({ id }) => id === shown.database);
+      const database = viewed && databaseOf(viewed.id);
+      if (!database) {
         const name = linkNameIn(db, { kind: "page", id: shown.database });
         return [lineOf(`This View's Database${name === null ? "" : `, “${name}”,`} was deleted.`)];
       }
-      const rows = rowsOfDatabase(source, database);
+      const rows = rowsIn(source.pages, viewed);
       return [
-        lineOf(pageOf(database.id)),
-        viewWritten(shown, { setup, rows, pageOf, today: source.today, page }),
+        lineOf(pageOf(viewed.id)),
+        viewWritten(shown, { database, rows, pageOf, today: source.today, page }),
       ];
     };
     blocks.push(...writtenOut(doc, { link, attachment, view }));
@@ -177,35 +183,48 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
   }
 }
 
-/** A row, and what it holds. */
-interface Row {
-  row: Page;
-  values: RowValues;
-}
+type Worked = WorkedOut<DatabaseSetup>;
 
-/** Those of a Database in the order they were put in by hand, whether they are exported or not. */
-function rowsOfDatabase({ db, pages }: ExportSource, database: Page): Row[] {
-  const values = new Map(valuesOfRows(db, database.id).map((row) => [row.page, row.values]));
-  return rowsIn(pages, database).map((row) => ({ row, values: values.get(row.id) ?? {} }));
+/** Gives a Database with its Formulas worked out, null for a Page that is none. */
+function databasesIn({ db, pages, today }: ExportSource): (id: string) => Worked | null {
+  const known = new Map<string, Worked | null>();
+  return (id) => {
+    const found = known.get(id);
+    if (found !== undefined) return found;
+    const setup = setupOf(db, id);
+    let worked: Worked | null = null;
+    if (setup) {
+      const values = new Map(valuesOfRows(db, id).map((row) => [row.page, row.values]));
+      worked = workedOut({
+        ...namedDatabase(db, id, setup),
+        setup,
+        valuesOf: (row) => values.get(row) ?? {},
+        pages: () => pages,
+        today,
+      });
+    }
+    known.set(id, worked);
+    return worked;
+  };
 }
 
 /** The Properties of a row that aren't empty, under its title. */
-function propertiesWritten(setup: DatabaseSetup, values: RowValues, pageOf: PageOf): Block[] {
-  const facts = propertiesOf(setup).flatMap((property) => {
-    const value = valueToRead(property, values, pageOf);
+function propertiesWritten(database: Worked, rowId: string, pageOf: PageOf): Block[] {
+  const facts = propertiesOf(database.setup).flatMap((property) => {
+    const value = valueToRead(property, database, rowId, pageOf);
     return value.length > 0 ? [{ name: property.name, value }] : [];
   });
   return facts.length > 0 ? [listOf(facts)] : [];
 }
 
 /** All rows with all they hold, in the order they were put in by hand. */
-const spreadsheet = (setup: DatabaseSetup, rows: readonly Row[], pageOf: PageOf): string => {
-  const properties = propertiesOf(setup);
+const spreadsheet = (database: Worked, rows: readonly Page[], pageOf: PageOf): string => {
+  const properties = propertiesOf(database.setup);
   return csvOf([
     ["Title", ...properties.map(({ name }) => name)],
-    ...rows.map(({ row, values }) => [
+    ...rows.map((row) => [
       pageTitle(row),
-      ...properties.map((property) => valueToCount(property, values, pageOf)),
+      ...properties.map((property) => valueToCount(property, database, row.id, pageOf)),
     ]),
   ]);
 };
@@ -218,33 +237,35 @@ const spreadsheet = (setup: DatabaseSetup, rows: readonly Row[], pageOf: PageOf)
 function viewWritten(
   view: ViewSettings,
   {
-    setup,
+    database,
     rows,
     pageOf,
     today,
     page,
-  }: { setup: DatabaseSetup; rows: readonly Row[]; pageOf: PageOf; today: Day; page?: Page },
+  }: {
+    database: Worked;
+    rows: readonly Page[];
+    pageOf: PageOf;
+    today: Day;
+    page?: Page;
+  },
 ): Block {
-  const values = new Map(rows.map((each) => [each.row.id, each.values]));
-  const valuesOfRow = (id: string) => values.get(id) ?? {};
-  const fitting = rowsOf(
-    rows.map(({ row }) => row),
-    { setup, view, valuesOf: valuesOfRow, today, page },
-  );
+  const { setup, valuesOf } = database;
+  const fitting = rowsOf(rows, { setup, view, valuesOf, today, page });
   if (fitting.length === 0) {
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
     return lineOf(isFiltered ? "No row fits this filter." : "No rows.");
   }
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
   const inOrder = by
-    ? columnsOf(fitting, { by, valuesOf: valuesOfRow }).flatMap((column) => column.rows)
+    ? columnsOf(fitting, { by, valuesOf }).flatMap((column) => column.rows)
     : fitting;
   const shown = toldIn(setup, view);
   return tableOf(
     ["Title", ...shown.map(({ name }) => name)],
     inOrder.map(({ id }) => [
       [pageOf(id)],
-      ...shown.map((property) => valueToRead(property, valuesOfRow(id), pageOf)),
+      ...shown.map((property) => valueToRead(property, database, id, pageOf)),
     ]),
   );
 }

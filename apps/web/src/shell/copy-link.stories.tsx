@@ -5,6 +5,8 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { wroteAsHtmlToo, wroteToClipboard } from "../../.storybook/link-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { allProjectsChats } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
 import { monacoReady, peekMonaco } from "../code/monaco.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { doneWorkspace, seedSampleWorkspace } from "../workspaces/workspace-samples.ts";
@@ -61,6 +63,23 @@ export const OfAChat = meta.story({
       await inTheMenu("Copy link");
     });
     await expect(wrote).toBe(at(`/projects/loom/chats/${chat.id}`));
+    await told();
+  },
+});
+
+const { session: across } = allProjectsChats.west;
+/** In the "…" of a chat across all Projects, whose address names none. */
+export const OfAChatAcrossAllProjects = meta.story({
+  ...appAt(`/chats/${across.id}`),
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData(sessionsQuery.queryKey, (all: Session[] = []) => [...all, across]),
+  ),
+  play: async ({ canvas }) => {
+    const wrote = await wroteToClipboard(async () => {
+      await userEvent.click(await canvas.findByRole("button", { name: "Chat actions" }));
+      await inTheMenu("Copy link");
+    });
+    await expect(wrote).toBe(at(`/chats/${across.id}`));
     await told();
   },
 });

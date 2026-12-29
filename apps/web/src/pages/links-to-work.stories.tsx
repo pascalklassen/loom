@@ -63,6 +63,13 @@ const chat: Session = {
   title: "Why landing failed",
   updatedAt: 9,
 };
+const across: Session = {
+  ...chat,
+  id: id(7),
+  title: "What is due this week",
+  projectId: null,
+  toolSet: "pages",
+};
 /** The chat of an open Workspace: that Workspace is it. */
 const current = { ...workspaceSession(work.open.id, "idle"), title: "Land it" };
 const files = [...sampleFilePaths, "src/git/landing.ts", "src/git/landing.test.ts"];
@@ -257,6 +264,31 @@ export const AClosedWorkspaceOfAnotherProject = meta.story({
       "Land a Workspace locally loom-docs · Landed",
       "Why landing failed",
       "landing.ts src/git",
+    ]);
+  },
+});
+
+/** A chat across all Projects says so in the list. Its link, chosen or pasted, shows its name and opens it. */
+export const AChatAcrossAllProjects = meta.story({
+  ...writing(docOf(line("As in ")), {
+    more: (queryClient) =>
+      queryClient.setQueryData(sessionsQuery.queryKey, (all: Session[] = []) => [...all, across]),
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAfter(canvas, "As in ");
+    await userEvent.keyboard("@what is due");
+    await expect(await offered()).toEqual([
+      "What is due this week All Projects",
+      "New Page “what is due” in this Page",
+    ]);
+    await userEvent.keyboard("{Enter}");
+    await paste(canvas, { "text/plain": `${window.location.origin}/chats/${across.id}` });
+    const target = { kind: "chat", id: across.id };
+    await waitFor(() => expect(targets(loaded)).toEqual(["As in ", target, " ", target]));
+    const links = within(await textOf(canvas)).getAllByRole("link", { name: across.title });
+    await expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      `/chats/${across.id}`,
+      `/chats/${across.id}`,
     ]);
   },
 });

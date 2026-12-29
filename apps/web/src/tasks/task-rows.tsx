@@ -47,7 +47,7 @@ function TaskRow({
     <li
       {...rowMark(row.id)}
       data-done={done || undefined}
-      className="group/task relative flex min-h-list-row items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent"
+      className="group/task relative flex min-h-list-row items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent sm:py-0"
     >
       <span className="flex min-w-0 flex-1 items-center gap-x-3 max-sm:flex-col max-sm:items-start">
         <Link

@@ -8,6 +8,11 @@ name: check
 #   changed, and by hand: `pnpm check` and the desktop journeys on both
 #   operating systems, the screenshots and the Docker image. main requires it.
 #
+# Each runs in parts, side by side. What dev and main require goes by the names
+# `fast`, `check (<os>)`, `e2e (<os>)` and `docker`: jobs that only say what became
+# of the parts. They run whatever happened, since GitHub takes a required job that
+# was skipped for one that succeeded.
+#
 # A push to dev runs nothing: the PR it came from ran `fast` on the merge.
 on:
   pull_request:
@@ -24,38 +29,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  fast:
+  fast-parts:
     if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+    uses: ./.github/workflows/check-parts.yml
+    with:
+      os: ubuntu-latest
+      changed: true
+
+  fast:
+    needs: fast-parts
+    if: always() && github.event_name == 'pull_request' && github.base_ref == 'dev'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
-      # The whole history, so check:changed finds the merge base with dev.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      # pnpm first, so setup-node can cache its store (Linux keeps it on the
-      # checkout's drive, so pnpm can use it).
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      # The stories use headless Chromium.
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
-
-      - run: pnpm check:changed
+      - run: test "$PARTS" = success
         env:
-          LOOM_CHECK_BASE: origin/dev
+          PARTS: ${{ needs.fast-parts.result }}
 
-  # Whether the full suite runs, and which of its parts a change can affect.
-  # Only `docker` and `screenshots` are ever skipped: a matrix job skipped
-  # whole reports no `check (windows-latest)`, so main's required check would
-  # wait for ever.
+  # Whether the full suite runs, and which of it a change can affect: on a PR
+  # only the Docker image and the screenshots are ever left out.
   scope:
     if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
@@ -100,109 +92,77 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # Windows for the desktop app; Linux for the Docker image.
-  check:
+  check-windows:
     needs: scope
     if: needs.scope.outputs.full == 'true'
+    uses: ./.github/workflows/check-parts.yml
+    with:
+      os: windows-latest
+
+  check-linux:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    uses: ./.github/workflows/check-parts.yml
+    with:
+      os: ubuntu-latest
+
+  check:
+    needs: [scope, check-windows, check-linux]
+    if: always() && (github.event_name != 'pull_request' || github.base_ref == 'main')
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      # Installs the pnpm version named by packageManager in package.json.
-      # No store cache: the action caches a store on C:, the checkout is on D:,
-      # and pnpm ignores a store it cannot hard-link from.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - run: pnpm install --frozen-lockfile
-
-      # The stories use headless Chromium. Only Linux needs system libraries.
-      - if: runner.os == 'Windows'
-        run: pnpm exec playwright install --only-shell chromium
-      - if: runner.os == 'Linux'
-        run: pnpm exec playwright install --with-deps --only-shell chromium
-
-      - run: pnpm check
+      - run: test "$PARTS" = success || test "$PARTS $SCOPE $WANTED" = "skipped success false"
+        env:
+          PARTS: ${{ matrix.os == 'windows-latest' && needs.check-windows.result || needs.check-linux.result }}
+          SCOPE: ${{ needs.scope.result }}
+          WANTED: ${{ needs.scope.outputs.full }}
 
   # The desktop journeys on both desktop platforms.
-  e2e:
+  e2e-windows:
     needs: scope
     if: needs.scope.outputs.full == 'true'
+    uses: ./.github/workflows/e2e-parts.yml
+    with:
+      os: windows-latest
+
+  e2e-linux:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    uses: ./.github/workflows/e2e-parts.yml
+    with:
+      os: ubuntu-latest
+
+  e2e:
+    needs: [scope, e2e-windows, e2e-linux]
+    if: always() && (github.event_name != 'pull_request' || github.base_ref == 'main')
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - run: pnpm install --frozen-lockfile
-
-      # The browser journeys use headless Chromium. Electron supplies the desktop binary.
-      - if: runner.os == 'Windows'
-        run: pnpm exec playwright install --only-shell chromium
-      - if: runner.os == 'Linux'
-        run: pnpm exec playwright install --with-deps chromium
-
-      # Landing commits a workspace's files with the person's git identity.
-      - run: |
-          git config --global user.name "Loom CI"
-          git config --global user.email "ci@loom.invalid"
-
-      # What Electron loads, and Xvfb, its display; named rather than trusted
-      # to be on the runner image.
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            xvfb xauth libgtk-3-0t64 libnss3 libgbm1 libasound2t64 libxss1 libnotify4
-
-      # Ubuntu 24.04's AppArmor rules keep Electron from making the user
-      # namespace its sandbox needs. The deb makes chrome-sandbox setuid root;
-      # so does this, for the Electron the tests launch. Never --no-sandbox.
-      - if: runner.os == 'Linux'
-        working-directory: apps/desktop
-        # The electron package downloads its binary on first require, and
-        # says so on stdout; so download first, then name the file.
-        run: |
-          node -e 'require("electron")'
-          sandbox="$(node -p 'require("node:path").dirname(require.resolve("electron/package.json"))')/dist/chrome-sandbox"
-          sudo chown root:root "$sandbox"
-          sudo chmod 4755 "$sandbox"
-
-      - if: runner.os == 'Windows'
-        run: pnpm e2e
-
-      # Electron needs a display; Xvfb is one.
-      - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm e2e
-
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-results-${{ matrix.os }}
-          path: test-results/
-          retention-days: 7
+      - run: test "$PARTS" = success || test "$PARTS $SCOPE $WANTED" = "skipped success false"
+        env:
+          PARTS: ${{ matrix.os == 'windows-latest' && needs.e2e-windows.result || needs.e2e-linux.result }}
+          SCOPE: ${{ needs.scope.result }}
+          WANTED: ${{ needs.scope.outputs.full }}
 
   # Every story, in both themes, against its reference image, in the container
   # the references were taken in. `pnpm screenshots` is the same run locally.
   screenshots:
     needs: scope
     if: needs.scope.outputs.screenshots == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both shards of both themes have to be here.
+        part: [light 1/2, light 2/2, dark 1/2, dark 2/2]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -213,12 +173,12 @@ jobs:
           node-version: 24
 
       # Node built-ins only; pnpm installs inside the container.
-      - run: node tools/scripts/screenshots.mjs
+      - run: node tools/scripts/screenshots.mjs ${{ matrix.part }}
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screenshots
+          name: screenshots-${{ strategy.job-index }}
           path: |
             .cache/screenshots/light/
             .cache/screenshots/dark/
@@ -228,7 +188,7 @@ jobs:
 
   # The golden journey in a browser against the Docker image, with the fake
   # agent. docker/golden-journey.sh is the same run locally.
-  docker:
+  docker-image:
     needs: scope
     if: needs.scope.outputs.docker == 'true'
     runs-on: ubuntu-latest
@@ -239,3 +199,15 @@ jobs:
       - run: docker build -f docker/Dockerfile -t loom:ci .
 
       - run: docker/golden-journey.sh loom:ci
+
+  docker:
+    needs: [scope, docker-image]
+    if: always() && (github.event_name != 'pull_request' || github.base_ref == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$PARTS" = success || test "$PARTS $SCOPE $WANTED" = "skipped success false"
+        env:
+          PARTS: ${{ needs.docker-image.result }}
+          SCOPE: ${{ needs.scope.result }}
+          WANTED: ${{ needs.scope.outputs.docker }}

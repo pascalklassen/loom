@@ -17,6 +17,7 @@ import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
 import type { Attachments } from "../attachments/attachments.ts";
 import type { Databases } from "../databases/databases.ts";
+import type { Imports } from "../databases/imports.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
@@ -37,6 +38,7 @@ export interface SessionTools {
   hasRead: (pageId: string, part: number, parts: number) => void;
   pages: Pages;
   databases: Databases;
+  imports: Pick<Imports, "picks" | "rowsInto" | "remember">;
   search: Search;
   trash: Trash;
   texts: AttachmentTexts;

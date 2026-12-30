@@ -1438,9 +1438,38 @@ const typesChanged = nowSays(jobsPage, {
 });
 const rowsTurn = "7e000000-0000-4000-8000-000000000002";
 
-/** Claude wants to set a Database up, and a rule has it ask. */
-const asksFirst = (toolCallId: string, input: Record<string, unknown>): TranscriptEvent[] => {
-  const name = loomToolId("change_database");
+/** A file of the person's, which Claude looks at first and then brings in. */
+const sheet = attachmentUrl(sampleId(77), "jobs-2027.csv");
+const importAsked = {
+  file: sheet,
+  database: `/pages/${jobsPage.id}`,
+  columns: [
+    { column: "Job", to: "Title" },
+    { column: "By whom", to: "Who" },
+    { column: "Cost", to: "Cost", type: "number", look: "euro" },
+  ],
+  sameBy: ["Job", "By whom"],
+  misfits: "empty",
+};
+const jobsImported: ToolPageChange = {
+  type: "imported",
+  file: "jobs-2027.csv",
+  rows: 214,
+  there: 12,
+  emptied: 3,
+  leftOut: 0,
+  properties: [{ name: "Cost", type: "number" }],
+};
+/** A Database made of a file. */
+export const plantsPage = samplePage(idOf("ba", 9600), "Plant list", 60, { database: true });
+
+/** Claude wants to change a Database, and a rule has it ask. */
+const asksFirst = (
+  toolCallId: string,
+  input: Record<string, unknown>,
+  tool: LoomToolName = "change_database",
+): TranscriptEvent[] => {
+  const name = loomToolId(tool);
   return [
     { type: "tool-call", toolCallId, name, input },
     {
@@ -1463,6 +1492,63 @@ const asksFirst = (toolCallId: string, input: Record<string, unknown>): Transcri
 
 /** Chats in which Claude makes and changes rows of a Database. */
 export const chatsChangingRows = {
+  /** One it looked at and brought in, the same again, and one that it can't read. */
+  importing: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a1",
+    "Next year's jobs",
+    [
+      ...asked("Put these into the garden's jobs."),
+      ...usedLoom("i-1", "import_csv", { file: sheet, database: importAsked.database }, []),
+      ...usedLoom("i-2", "import_csv", importAsked, []),
+      {
+        type: "tool-call",
+        toolCallId: "i-3",
+        name: loomToolId("import_csv"),
+        input: { ...importAsked, file: "lists/jobs.xlsx" },
+      },
+      {
+        type: "tool-result",
+        toolCallId: "i-3",
+        isError: true,
+        output: "This is an Excel file or an archive. Save it as CSV first.",
+      },
+      ...usedLoom("i-4", "import_csv", importAsked, [nowSays(jobsPage, jobsImported)]),
+    ],
+    working,
+  ),
+  imported: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a2",
+    "Next year's jobs",
+    [
+      ...asked("Put these into the garden's jobs, and make a list of the plants.", rowsTurn),
+      ...usedLoom("i-5", "import_csv", importAsked, [nowSays(jobsPage, jobsImported)]),
+      ...usedLoom("i-6", "import_csv", { file: "lists/plants.csv", columns: [] }, [
+        nowSays(plantsPage, {
+          type: "imported",
+          file: "plants.csv",
+          rows: 48,
+          there: 0,
+          emptied: 0,
+          leftOut: 1,
+          properties: [
+            { name: "Bed", type: "choice" },
+            { name: "Planted", type: "date" },
+          ],
+          in: "loom-reimagined",
+        }),
+      ]),
+      said("i7", "Three of the costs were no numbers, so I left those empty."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
+  askedToImport: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a3",
+    "Next year's jobs",
+    [...asked("Put these into the garden's jobs."), ...asksFirst("i-8", importAsked, "import_csv")],
+    needsYou,
+  ),
   settingUp: sampleChat(
     "c0000000-0000-4000-8000-000000000044",
     "Keep track of the garden",

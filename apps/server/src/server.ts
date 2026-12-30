@@ -392,6 +392,7 @@ async function startLoom(
       loomTools(sessionId, {
         ...sees(),
         databases,
+        imports,
         search,
         trash,
         known,

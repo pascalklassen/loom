@@ -3,6 +3,7 @@
 // what the call reported then, whatever has become of the Page since.
 
 import { counted, type Page, type ToolPageChange } from "@loom/contract";
+import { rowsCounted } from "@loom/databases";
 import {
   markedChanges,
   migratePage,
@@ -98,7 +99,7 @@ function ChangedRowsRow({
   const about = itself ? [itself, ...rows] : rows;
   const outcomes = new Set(about.map((page) => undone?.outcomeOf(page)));
   const undo = undone?.undoOf(about);
-  const isNew = itself?.changes.some(({ type }) => type === "created");
+  const isNew = itself?.changes.some(isMade);
   const became = outcomes.size === 1 ? [...outcomes][0] : undefined;
   return (
     <FoldRow
@@ -162,7 +163,7 @@ function ChangedPageRow({
   const undo = undone?.undoOf([page]);
   const deleted = was("deleted") && (!outcome || outcome === "Deleted for good");
   const became =
-    outcome ?? (deleted ? "Deleted" : was("created") ? "New" : was("moved") ? "Moved" : null);
+    outcome ?? (deleted ? "Deleted" : changes.some(isMade) ? "New" : was("moved") ? "Moved" : null);
   return (
     <FoldRow
       icon={<PageSign id={id} />}
@@ -236,10 +237,14 @@ export function PageSign({ id, database = false }: { id: string; database?: bool
   return <PageIcon icon={page?.icon ?? null} database={page?.database ?? database} />;
 }
 
+/** Whether the Page is there since then: made by itself, or of a file. */
+const isMade = (change: ToolPageChange): boolean =>
+  change.type === "created" || (change.type === "imported" && change.in !== undefined);
+
 /** Where the turn put it, if it did. */
 function placeOf(changes: readonly ToolPageChange[]): string | null {
-  const put = changes.findLast(({ type }) => type === "created" || type === "moved");
-  if (put?.type === "created") return put.in;
+  const put = changes.findLast((change) => isMade(change) || change.type === "moved");
+  if (put?.type === "created" || put?.type === "imported") return put.in ?? null;
   return put?.type === "moved" ? put.to : null;
 }
 
@@ -255,7 +260,10 @@ export function PageChanges({
   children?: ReactNode;
 }) {
   const isDatabase = page.changes.some(
-    (change) => change.type === "setup" || (change.type === "created" && change.properties),
+    (change) =>
+      change.type === "setup" ||
+      change.type === "imported" ||
+      (change.type === "created" && change.properties),
   );
   return (
     <>
@@ -376,6 +384,8 @@ function PageChange({
           )}
         </>
       );
+    case "imported":
+      return <Imported {...change} inGroup={inGroup} />;
     case "setup":
       return (
         <ul aria-label={`Setup of ${title}`}>
@@ -419,6 +429,45 @@ function PageChange({
         </>
       );
   }
+}
+
+/** What came of a CSV file, and what of it didn't. */
+function Imported({
+  file,
+  rows,
+  there,
+  emptied,
+  leftOut,
+  properties,
+  in: place,
+  inGroup,
+}: Extract<ToolPageChange, { type: "imported" }> & { inGroup: boolean }) {
+  return (
+    <>
+      {place !== undefined && !inGroup && (
+        <p className={quiet}>
+          In <span className="text-foreground">{place}</span>
+        </p>
+      )}
+      <p className={quiet}>
+        <span className="text-foreground">{rowsCounted(rows)}</span> from{" "}
+        <span className="text-foreground">{file}</span>
+      </p>
+      {properties.length > 0 && (
+        <p className={quiet}>
+          New Properties:{" "}
+          <span className="text-foreground">{properties.map(({ name }) => name).join(", ")}</span>
+        </p>
+      )}
+      {there > 0 && <p className={quiet}>There already: {rowsCounted(there)}</p>}
+      {leftOut > 0 && (
+        <p className={quiet}>Left out, for a value that didn't fit: {rowsCounted(leftOut)}</p>
+      )}
+      {emptied > 0 && (
+        <p className={quiet}>Left empty, as they didn't fit: {counted(emptied, "value")}</p>
+      )}
+    </>
+  );
 }
 
 /** What a row holds, a line for each Property. */

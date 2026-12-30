@@ -31,6 +31,9 @@ export function askingAbout(tool: LoomToolName, input: Record<string, unknown>):
     return isPicture ? "Look at this picture?" : "Read this file?";
   }
   if (tool === "change_database") return "Set up this Database?";
+  if (tool === "import_csv") {
+    return Array.isArray(input["columns"]) ? "Import this file?" : "Read this file?";
+  }
   const [pages] = Object.values(input);
   const many = Array.isArray(pages) && pages.length > 1;
   return `${does[tool]} ${many ? `these ${pages.length} Pages` : "this Page"}?`;
@@ -168,8 +171,45 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
         </>,
       ];
     }
+    case "import_csv": {
+      const asked = read("import_csv");
+      if (!asked?.columns) return null;
+      return [
+        <>
+          <p className="wrap-anywhere">
+            <LoomToolSubject tool="import_csv" input={asked} />
+          </p>
+          {asked.in !== undefined && (
+            <p>
+              A new Database <Where word="in" place={asked.in} />
+            </p>
+          )}
+          {asked.columns.map(({ column, to, type, look }, at) => (
+            <p key={at} className="wrap-anywhere">
+              {column} becomes{" "}
+              {type ? `a new Property, ${newInWords({ name: to, type, look })}` : to}
+            </p>
+          ))}
+          {asked.sameBy && <p>{sameInWords(asked.sameBy)}</p>}
+          {asked.misfits && (
+            <p>
+              {asked.misfits === "empty"
+                ? "Values that don't fit are left empty"
+                : "Rows with a value that doesn't fit are left out"}
+            </p>
+          )}
+        </>,
+      ];
+    }
   }
 }
+
+/** "A row is there already when Day and Amount are the same" */
+const sameInWords = (columns: readonly string[]): string =>
+  columns.length === 0
+    ? "Every line is a new row"
+    : `A row is there already when ${listed.format(columns)} ${columns.length === 1 ? "is" : "are"} the same`;
+const listed = new Intl.ListFormat("en-GB");
 
 /** A picture or a file it would add, in words: it isn't Loom's yet, so there is nothing to show. */
 function Placed({ alt, src }: ComponentProps<"img">) {

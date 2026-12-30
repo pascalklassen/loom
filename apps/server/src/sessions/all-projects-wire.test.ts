@@ -462,6 +462,21 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
   const row = { title: "Peas", in: `/pages/${list}` };
   const { id: peas } = (await chat.calls("create", { pages: [row] })).pages![0]!;
 
+  const sent = [
+    { id: await send(server, loom, `Name,${out}\nTea,${out}\n![a](${out}),2\n`), name: "till.csv" },
+  ];
+  await chat.say("Here", { attachments: sent });
+  const sheet = attachmentUrl(sent[0]!.id, "till.csv");
+  const made = {
+    file: sheet,
+    in: "Garden",
+    title: out,
+    columns: [
+      { column: "Name", to: "Title" },
+      { column: out, to: out, type: "web" },
+    ],
+  };
+
   /** Each argument with an address in it. One more argument needs one more entry. */
   const tries: {
     [Name in LoomToolName]: Record<
@@ -529,6 +544,22 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
         },
       ],
       newRowsFrom: [{ database: list, newRowsFrom: out }],
+    },
+    import_csv: {
+      file: [{ file: out }, { ...made, file: out }, { file: sheet }],
+      database: [{ file: sheet, database: out }],
+      title: [{ ...made, misfits: "empty" }],
+      in: [{ ...made, in: out }],
+      columns: [
+        { file: sheet, database: list, columns: [{ column: "Name", to: out, type: "text" }] },
+        { file: sheet, database: list, columns: [{ column: out, to: "From" }] },
+      ],
+      sameBy: [{ ...made, sameBy: [out], misfits: "leave-out" }],
+      numbers: [{ ...made, numbers: out }],
+      days: [{ ...made, days: out }],
+      delimiter: [{ ...made, delimiter: ":" }],
+      namesIn: [{ ...made, namesIn: null }],
+      misfits: [{ ...made, misfits: "leave-out" }],
     },
   };
   const written = new Set([page.id]);

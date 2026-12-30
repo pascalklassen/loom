@@ -184,10 +184,27 @@ export class TurnUndo {
       add(id, { ...(did.get(id) ?? nothing), settled: false, deleted: true });
     }
     for (const id of undone.keys()) if (!did.has(id)) add(id, nothing);
+    // A Database that rows came into is undone with them, though the turn changed nothing else of it.
+    for (const id of this.#rowsMade(did).keys()) if (!did.has(id)) add(id, nothing);
     if (did.size === 0) {
       throw new TurnUndoError("not-found", "Nothing that this turn changed in Pages is left.");
     }
     return { did, at };
+  }
+
+  /** The rows a turn made, those in the Trash too, by their Database if that is there. */
+  #rowsMade(did: ReadonlyMap<string, Did>): Map<string, string[]> {
+    const { pages } = this.#options;
+    const made = new Map<string, string[]>();
+    const list = pages.list();
+    const databases = new Set(list.flatMap(({ id, database }) => (database ? id : [])));
+    for (const { id, parentId } of [...list, ...[...pages.removed().values()].flat()]) {
+      if (parentId === null || !databases.has(parentId) || !did.get(id)?.made) continue;
+      const rows = made.get(parentId);
+      if (rows) rows.push(id);
+      else made.set(parentId, [id]);
+    }
+    return made;
   }
 
   /**
@@ -195,7 +212,8 @@ export class TurnUndo {
    * with those that can't stay behind: a Page goes into the Trash with what is
    * inside it, and comes back with all that went along. A Database's rows hold
    * what its setup lets them, so those of which the turn changed nothing else are
-   * undone with the setup. The others keep an Undo of their own.
+   * undone with the setup, and those it made in it too: of an import the chat names the
+   * Database alone. The others keep an Undo of their own.
    */
   #withThoseAlong(
     asked: readonly string[],
@@ -206,6 +224,7 @@ export class TurnUndo {
     const { pages, trash } = this.#options;
     const removed = pages.removed();
     const list = pages.list();
+    const rowsMade = this.#rowsMade(did);
     const about = new Set<string>();
     const add = (id: string) => {
       const what = did.get(id);
@@ -223,6 +242,7 @@ export class TurnUndo {
           if (did.get(row.id)?.settled) add(row.id);
         }
       }
+      for (const row of rowsMade.get(id) ?? []) add(row);
     };
     for (const id of asked) add(id);
     // In the turn's order, whichever was asked for first.

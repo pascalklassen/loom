@@ -7,7 +7,9 @@ import {
   comparedIn,
   dayIn,
   dayInWords,
+  misfitsCounted,
   plainNumber,
+  withCommas,
   type CsvPlan,
   type CsvTable,
 } from "@loom/databases";
@@ -16,13 +18,7 @@ import { RadioGroup, RadioGroupItem } from "@loom/ui/components/radio-group";
 import { useId, useState, type ReactNode } from "react";
 import { Picker } from "../databases/picker.tsx";
 import { ShowMore } from "../shell/show-more.tsx";
-import {
-  dayExamples,
-  delimiterNames,
-  misfitsCounted,
-  number,
-  numberExamples,
-} from "./import-words.ts";
+import { dayExamples, delimiterNames, numberExamples } from "./import-words.ts";
 
 export function Part({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
@@ -261,7 +257,7 @@ export function Misfits({
       <ul aria-label="Values that don't fit" className="flex flex-col gap-1">
         {shown.map(({ line, column, cell, trouble }) => (
           <li key={`${line}:${column}`} tabIndex={-1} className="wrap-anywhere outline-none">
-            <span className="text-muted-foreground tabular-nums">Line {number(line)}</span>{" "}
+            <span className="text-muted-foreground tabular-nums">Line {withCommas(line)}</span>{" "}
             {table.names[column]}: “{cell.length > 60 ? `${cell.slice(0, 60)}…` : cell}”.{" "}
             <span className="text-muted-foreground">{trouble}</span>
           </li>
@@ -273,7 +269,9 @@ export function Misfits({
         inLine
       />
       {all && misfits.length > mostMisfits && (
-        <p className="text-muted-foreground">And {number(misfits.length - mostMisfits)} more.</p>
+        <p className="text-muted-foreground">
+          And {withCommas(misfits.length - mostMisfits)} more.
+        </p>
       )}
     </Part>
   );

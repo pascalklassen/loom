@@ -3,7 +3,15 @@
 // Import nothing is made, and one Undo takes back all of it.
 
 import { isTemplate, pageTitle, type CsvPicks, type Day, type Page } from "@loom/contract";
-import { csvImportOf, csvPlan, readCsv, viewsOf } from "@loom/databases";
+import {
+  csvImportOf,
+  csvPlan,
+  readCsv,
+  rowsCounted,
+  titleForCsv,
+  viewsOf,
+  whatComes,
+} from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -26,12 +34,11 @@ import { usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { pageLink } from "../shell/links.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
-import { csvFiles, readFile, readOtherwise, titleFor, type CsvFile } from "./csv-file.ts";
+import { csvFiles, readFile, readOtherwise, type CsvFile } from "./csv-file.ts";
 import { ImportColumns } from "./import-columns.tsx";
 import { ImportPreview } from "./import-preview.tsx";
 import { HowItIsRead, Misfits, Part, Questions, SameRows } from "./import-questions.tsx";
 import { useImport, type ImportInto } from "./import-store.ts";
-import { rowsCounted, whatComes } from "./import-words.ts";
 
 const close = () => useImport.setState({ open: false });
 const newOne = { properties: [], views: [] };
@@ -201,7 +208,7 @@ function Opened(props: OpenedProps) {
       there={[]}
       last={null}
       today={today}
-      startsAs={titleFor(file.name)}
+      startsAs={titleForCsv(file.name)}
     />
   );
 }

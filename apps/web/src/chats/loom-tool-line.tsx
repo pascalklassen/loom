@@ -12,9 +12,11 @@ import {
   type LoomToolName,
   type ToolPage,
 } from "@loom/contract";
+import { titleForCsv } from "@loom/databases";
 import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
+  FileInput,
   FilePen,
   FilePlus2,
   FolderInput,
@@ -111,6 +113,15 @@ const settingUp: ToolWords = {
   cutOff: "Was setting up",
 };
 
+const importing: ToolWords = {
+  icon: FileInput,
+  asking: "Wants to import",
+  running: "Importing",
+  done: "Imported",
+  failed: "Couldn't import",
+  cutOff: "Was importing",
+};
+
 const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   find: ({ words }) => (words === null ? listing : searching),
   read: ({ file }) => (file && imageTypeOf(file) ? looking : reading),
@@ -119,6 +130,8 @@ const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   move: () => moving,
   delete: () => deleting,
   change_database: () => settingUp,
+  // Without its columns it only looks at the file.
+  import_csv: ({ looks }) => (looks ? reading : importing),
 };
 
 /** The Pages a call that changes some names. An agent may send anything, so what doesn't fit is left out. */
@@ -138,8 +151,25 @@ const askedToChange: {
     const { data } = loomToolInputs.change_database.safeParse(input);
     return data && [byAddress({ page: data.database })];
   },
+  import_csv: (input) => {
+    const { data } = loomToolInputs.import_csv.safeParse(input);
+    if (!data) return undefined;
+    if (data.database !== undefined) return [byAddress({ page: data.database })];
+    return data.columns
+      ? [
+          {
+            id: null,
+            title: pageTitle({ title: data.title ?? titleForCsv(fileNameOf(data.file)) }),
+          },
+        ]
+      : [];
+  },
 };
 const byAddress = ({ page }: { page: string }) => ({ id: pageIdFrom(page) });
+
+/** A file goes by an address, or by a path as either system writes one. */
+const fileNameOf = (file: string): string =>
+  attachmentNameFrom(file) ?? file.split(/[\\/]/).findLast(Boolean) ?? "a file";
 
 /** What a call asks for. */
 interface Asked {
@@ -148,6 +178,8 @@ interface Asked {
   pages: { id: string | null; title?: string }[];
   /** The name of the picture or the file in the Page. */
   file?: string | undefined;
+  /** It only looks at a file that it could bring in. */
+  looks?: boolean;
   /** Which part, of the Page or of the file. */
   part: number;
 }
@@ -171,7 +203,13 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
       part: 1,
     };
   }
-  return { words: null, pages: askedToChange[tool]?.(input) ?? [{ id: null }], part: 1 };
+  const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
+  if (tool === "import_csv") {
+    const { data } = loomToolInputs.import_csv.safeParse(input);
+    const file = data ? fileNameOf(data.file) : "a file";
+    return { words: null, pages, file, looks: data?.columns === undefined, part: 1 };
+  }
+  return { words: null, pages, part: 1 };
 }
 
 /** What a call is about: the words looked for or the file, and the Page, or how many there are. */
@@ -194,7 +232,7 @@ export function LoomToolSubject({
   /** As the chat's one line, in which the Page's name leads to it and a long name is cut. */
   linked?: boolean;
 }) {
-  const { words, pages, file, part } = askedFor(tool, input);
+  const { words, pages, file, looks, part } = askedFor(tool, input);
   const [page] = pages;
   const id = page?.id ?? made ?? null;
   const title = usePageTitle(id, before ?? page?.title) ?? "a Page";
@@ -210,7 +248,9 @@ export function LoomToolSubject({
           {file}
         </span>
       )}
-      {(tool === "find" || file !== undefined) && page && <span className="shrink-0">in</span>}
+      {(tool === "find" || file !== undefined) && page && (
+        <span className="shrink-0">{tool === "import_csv" ? (looks ? "for" : "into") : "in"}</span>
+      )}
       {pages.length > 1 ? (
         <span className={name}>
           {pages.length} {rowsOf ? `rows of ${home}` : "Pages"}
@@ -231,7 +271,8 @@ export function LoomToolSubject({
 }
 
 export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }) {
-  const own = wordsFor[tool](askedFor(tool, row.input));
+  const asked = askedFor(tool, row.input);
+  const own = wordsFor[tool](asked);
   const { isError = false, output = "", pages = [] } = row.result ?? {};
   const found = tool === "find" && row.result && !isError ? pages : undefined;
   // An older answer doesn't say how many there are.
@@ -239,6 +280,8 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
   const changed = pages.flatMap(({ change, ...page }) =>
     change ? [{ ...page, changes: [change] }] : [],
   );
+  const isNothingNew =
+    tool === "import_csv" && !asked.looks && row.result && !isError && changed.length === 0;
   const folds = isError || Boolean(found?.length) || changed.length > 0;
   return (
     <LineFrame
@@ -252,10 +295,11 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
             tool={tool}
             input={row.input}
             before={tool === "find" ? undefined : pages[0]?.title}
-            made={tool === "create" ? pages[0]?.id : undefined}
+            made={tool === "create" || tool === "import_csv" ? pages[0]?.id : undefined}
             rowsOf={sharedBy(pages)}
             linked
           />
+          {isNothingNew && <span className="shrink-0 text-2xs">nothing new</span>}
           {found && (
             <span className="shrink-0 text-2xs">
               {inAll === 0 ? "nothing found" : `${inAll} found`}

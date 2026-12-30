@@ -184,3 +184,10 @@ export function readCsv(
     start: lines.slice(0, Math.max(10, start + 3)),
   };
 }
+
+/** What a Database made of a file is called at first. */
+export const titleForCsv = (fileName: string): string =>
+  fileName
+    .replace(/\.[a-z]+$/i, "")
+    .replaceAll(/[_\s]+/g, " ")
+    .trim();

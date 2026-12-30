@@ -36,13 +36,6 @@ export async function readFile(file: File): Promise<CsvFile | { trouble: string 
   return { name: file.name, text, header: readCsv(text).names };
 }
 
-/** What a Database made of it is called. */
-export const titleFor = (fileName: string) =>
-  fileName
-    .replace(/\.[a-z]+$/i, "")
-    .replaceAll(/[_\s]+/g, " ")
-    .trim();
-
 /** The picks once a file is read another way: other columns go where Loom thinks. */
 export const readOtherwise = (
   { numbers, days, misfits }: CsvPicks,

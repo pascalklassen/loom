@@ -28,8 +28,8 @@ export function RowMenu({
   row: Page;
   /** Where the rows stand in one order: its place there. */
   order?: Pick<RowOrder, "withheld" | "step">;
-  /** Of a card: the columns it can go to. */
-  into?: MenuOfChoices;
+  /** Of a card, or a row in a group: the columns or groups it can go to. */
+  into?: MenuOfChoices | undefined;
   /** On a calendar: the ways to another day. */
   days?: readonly TreeMenuItem[];
 }) {

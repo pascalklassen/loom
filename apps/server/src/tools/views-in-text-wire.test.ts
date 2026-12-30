@@ -195,6 +195,54 @@ describe("a View Claude sees the Database of", () => {
     expect(after.text).not.toContain("| [Tar the hull](");
   });
 
+  test("has its groups, their totals and a number in the text, and Read works them out", async () => {
+    await did(chat, "read", { page: own.database.id });
+    await did(chat, "change_database", {
+      database: own.database.id,
+      add: [{ name: "Hours", type: "number" }],
+    });
+    await did(chat, "read", { page: own.rows["Tar the hull"] });
+    await did(chat, "edit", {
+      edits: [{ page: own.rows["Tar the hull"], values: { Hours: 3 } }],
+    });
+    await did(chat, "read", { page: plan.id });
+    const placed = written(
+      `database: ${address(own.database)}`,
+      'layout: "table"',
+      'groups: {"property":"Berth"}',
+      'totals: [{"property":"Title","total":"count"},{"property":"Hours","total":"sum"}]',
+      'folded: ["Southquay",null]',
+      'filters: [{"property":"Hours","test":"exactly","number":3},{"property":"Hours","test":"empty"}]',
+      'match: "any"',
+      'shown: ["Hours"]',
+    );
+    await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });
+    const [view] = await viewsOn(plan);
+    expect(view).toMatchObject({
+      groups: { property: own.idOf("Berth") },
+      folded: [own.optionOf("Berth", "Southquay"), "none"],
+      filters: [{ test: "exactly", value: 3 }, { test: "empty" }],
+    });
+    const { text } = await did(chat, "read", { page: plan.id });
+    for (const line of placed.split("\n").slice(1, -1)) expect(text).toContain(line);
+    expect(text).toContain("Totals: Count 3, Sum of Hours 3");
+    expect(text).toContain("Northquay: 1 row, Count 1, Sum of Hours 3");
+
+    await did(chat, "edit", {
+      edits: [
+        {
+          page: plan.id,
+          passages: [
+            { old: 'folded: ["Southquay",null]', new: "folded: []" },
+            { old: 'groups: {"property":"Berth"}', new: "groups: null" },
+          ],
+        },
+      ],
+    });
+    const [without] = await viewsOn(plan);
+    expect(without).toMatchObject({ groups: null, totals: view!.totals });
+  });
+
   test("goes by what a Formula gives, and shows it", async () => {
     await did(chat, "read", { page: own.database.id });
     await did(chat, "change_database", {

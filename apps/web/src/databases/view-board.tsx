@@ -17,13 +17,13 @@ import { useLayoutEffect, useRef } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
-import { NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
+import { isNewIn, NewRowTitle, titleMark } from "./new-row.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
-import { cardsAtOnce, cardsOf, type BoardColumns, type ShownColumn } from "./use-board-columns.ts";
+import { cardsAtOnce, cardsOf, type BoardColumns } from "./use-board-columns.ts";
 import { columnMark, type CardMoves } from "./use-card-moves.ts";
 import { DropLine, useFocusAfter } from "./use-drag-order.tsx";
 import { rowMark } from "./use-staying-row.ts";
@@ -46,10 +46,6 @@ export const goesBy =
   (values: Record<string, StoredValue | null>) => {
     if (by.id in values) moves.goes(id, String(values[by.id] ?? noValueColumn));
   };
-
-/** Marks a column's new card: New in it has it start there. */
-export const isNewIn = (naming: Naming | null, { id }: Pick<ShownColumn, "id">): Naming | null =>
-  naming?.column === id ? naming : null;
 
 export function ViewBoard({
   label,
@@ -75,9 +71,7 @@ export function ViewBoard({
   const fold = (id: string, isFolded: boolean) => {
     focusAfter(() => board.current?.querySelector<HTMLElement>(`[data-board-column="${id}"]`));
     change({
-      folded: isFolded
-        ? [...view.folded, id as (typeof view.folded)[number]]
-        : view.folded.filter((each) => each !== id),
+      folded: isFolded ? [...view.folded, id] : view.folded.filter((each) => each !== id),
     });
   };
   const { aside, scrolled } = useShownRows.getState();

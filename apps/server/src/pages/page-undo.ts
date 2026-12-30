@@ -13,10 +13,9 @@ import type {
   Property,
   View,
   ViewCondition,
-  ViewSettings,
   ViewSort,
 } from "@loom/contract";
-import { setsToday } from "@loom/databases";
+import { neededBy, setsToday } from "@loom/databases";
 import { namedIn, valuesNamedIn } from "@loom/formula";
 import { takenBack, viewsIn, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
@@ -88,7 +87,7 @@ export function takenBackTogether(
     all.filter(({ id }) => !going.has(id));
   const editsOf = (id: string) => backs.get(id)?.edits ?? [];
   const texts = stay(elsewhere.textsNaming(goes)).flatMap(({ id, text }) =>
-    viewsIn(textOnceBack(text, editsOf(id))).flatMap(askedBy),
+    viewsIn(textOnceBack(text, editsOf(id))).flatMap(neededBy),
   );
   const databases = stay(elsewhere.databases());
   const asked = [...texts];
@@ -287,7 +286,10 @@ const broughtBy = (edit: PageEdit): string[] =>
     : [];
 
 /** A Property that a View or a Formula needs, or one of its options. */
-type Asked = ViewCondition | Pick<ViewSort, "property"> | { property: string; value: string };
+type Asked =
+  | Pick<ViewCondition, "property" | "value">
+  | Pick<ViewSort, "property">
+  | { property: string; value: string };
 
 /**
  * What the Views ask for once these are made, a board for its columns too: what of it
@@ -300,19 +302,13 @@ function askedOnceBack(views: readonly View[], edits: readonly Edit[]): Asked[] 
   return [...views, ...back].flatMap((view) => {
     const own = setTo.filter(({ id }) => id === view.id);
     if (own.some(takesAway)) return [];
-    return askedBy(
+    return neededBy(
       Object.assign(
         { ...view },
         ...own.filter(({ field }) => field !== "there").map(({ field, to }) => ({ [field]: to })),
       ) as View,
     );
   });
-}
-
-function askedBy({ filters, sorts, layout, by, on }: ViewSettings): Asked[] {
-  const columns = layout === "board" && by !== null ? [{ property: by }] : [];
-  const days = layout === "calendar" && on !== null ? [{ property: on }] : [];
-  return [...filters, ...sorts, ...columns, ...days];
 }
 
 /** The same for the lines of the Formulas and for what Buttons set, but for those of Properties that go and those in the Trash. */

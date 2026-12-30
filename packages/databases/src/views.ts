@@ -6,6 +6,7 @@
 import {
   maxViewName,
   statusParts,
+  titleColumn,
   type ConditionTest,
   type DatabaseSetup,
   type Day,
@@ -30,6 +31,8 @@ import { takenBy } from "./names.ts";
 import { hasOptions, heldValue, optionOf, optionsOf, partNames, settled } from "./options.ts";
 import { placedAmong } from "./order.ts";
 import type { Gives } from "./formulas.ts";
+import { makesGroups } from "./groups.ts";
+import { totalsOfColumn, withTotal } from "./totals.ts";
 import { shownType, valueInWords } from "./values.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
@@ -42,7 +45,7 @@ export type GivenValues = Record<string, StoredValue | null>;
 /** What can be asked of each type, the usual one first. */
 export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
   text: ["empty", "filled"],
-  number: ["empty", "filled"],
+  number: ["less-than", "more-than", "exactly", "empty", "filled"],
   checkbox: ["ticked", "unticked"],
   date: ["today", "before-today", "next-7-days", "last-30-days", "empty", "filled"],
   web: ["empty", "filled"],
@@ -76,19 +79,25 @@ export const testWords: Record<ConditionTest, string> = {
   empty: "is empty",
   filled: "is not empty",
   "this-page": "is this Page",
+  "less-than": "is less than",
+  "more-than": "is more than",
+  exactly: "is exactly",
 };
 
 /** Whether it asks for one of the Property's values, or for a part of a Status. */
 export const asksForValue = (test: ConditionTest): boolean => test === "is" || test === "not";
 
-const isPart = (value: string | undefined): value is StatusPart =>
-  statusParts.some((part) => part === value);
+/** Whether it asks for a number to compare with. */
+export const asksForNumber = (test: ConditionTest): boolean =>
+  test === "less-than" || test === "more-than" || test === "exactly";
 
-/** "Done" for one of its values, "any under Done" for a whole part; null for one it never had. */
-export function conditionValueInWords(
-  { options = [] }: Pick<Property, "options">,
-  value: string | undefined,
-): string | null {
+type Asked = ViewCondition["value"];
+const isPart = (value: Asked): value is StatusPart => statusParts.some((part) => part === value);
+
+/** "Done" for one of its values, "any under Done" for a whole part, "15%" for a number; null for one it never had. */
+export function conditionValueInWords(property: Property, value: Asked): string | null {
+  if (typeof value === "number") return valueInWords(property, value, { whole: true });
+  const { options = [] } = property;
   if (isPart(value)) return `any under ${partNames[value]}`;
   return options.find(({ id }) => id === value)?.name ?? null;
 }
@@ -109,6 +118,7 @@ export function newCondition(property: Property, inPage = false): ViewCondition 
     property: property.id,
     test,
     ...(asksForValue(test) && first ? { value: first.id } : {}),
+    ...(asksForNumber(test) ? { value: 0 } : {}),
   };
 }
 
@@ -127,7 +137,11 @@ export type ViewFault =
    * It has no such value, or it sorts by Pages or a Button, or its board would have no
    * columns from it, or its calendar no days.
    */
-  | { is: "value" | "pages" | "button" | "columns" | "days"; property: Property };
+  | { is: "value" | "pages" | "button" | "columns" | "days"; property: Property }
+  /** It compares with no number, its rows can't be grouped by it, or it has no such total. */
+  | { is: "number" | "groups" | "total"; property: Property }
+  /** Only a Date has days that go together, titles are only counted, and a Property has one total. */
+  | { is: "step" | "total-of-titles" | "total-twice"; property?: undefined };
 
 function conditionFault(
   property: Property | undefined,
@@ -140,6 +154,7 @@ function conditionFault(
   if (type === "formula") return { is: "broken", in: "filters", property };
   const tests = inPage ? testsInPage(type) : testsFor[type];
   if (!tests.includes(test)) return { is: "test", property, tests };
+  if (asksForNumber(test)) return typeof value === "number" ? null : { is: "number", property };
   if (!asksForValue(test)) return null;
   const known = isPart(value)
     ? property.type === "status"
@@ -172,6 +187,18 @@ function faultInWords(fault: ViewFault): string {
       return `A board's columns come from a Status or a Choice, not from ${name}.`;
     case "days":
       return `A calendar's days come from a Date, or a Formula that gives one, not from ${name}.`;
+    case "number":
+      return `${name} has to be compared with a number.`;
+    case "groups":
+      return `Rows can't be grouped by ${name}.`;
+    case "step":
+      return "Only a Date is grouped by days, weeks or months.";
+    case "total":
+      return `${name} has no such total.`;
+    case "total-of-titles":
+      return "Rows can only be counted.";
+    case "total-twice":
+      return "A View has one total for each Property.";
   }
 }
 
@@ -196,7 +223,11 @@ export function skippedBecause(
   const noFit = { name: property.name, why: noFitOf(property) };
   if (!("test" in asked)) return isSortable(property) ? null : noFit;
   if (conditionTrouble(property, asked) !== null) return noFit;
-  if (asksForValue(asked.test) && !isPart(asked.value) && !optionOf(property, asked.value)) {
+  if (
+    asksForValue(asked.test) &&
+    !isPart(asked.value) &&
+    !optionOf(property, String(asked.value))
+  ) {
     const value = conditionValueInWords(property, asked.value);
     return { name: property.name, why: `asks for “${value}”, which was deleted, so it is skipped` };
   }
@@ -244,10 +275,15 @@ function holds(
   if (test === "this-page") {
     return page !== undefined && Array.isArray(held) && held.includes(page.id);
   }
+  if (asksForNumber(test)) {
+    if (typeof held !== "number" || typeof value !== "number") return false;
+    if (test === "exactly") return held === value;
+    return test === "less-than" ? held < value : held > value;
+  }
   if (!asksForValue(test)) return fits(held, plainly(test, today));
   const has = isPart(value)
     ? optionOf(property, held)?.part === value
-    : held === value || (Array.isArray(held) && held.includes(value!));
+    : held === value || (Array.isArray(held) && held.includes(String(value)));
   return has === (test === "is");
 }
 
@@ -412,15 +448,16 @@ export function valuesOfNew(
   const values: RowValues = {};
   for (const { property: id, test, value } of conditions) {
     if (propertyIn(setup, id)!.type === "formula") continue;
+    if (test === "exactly" && typeof value === "number") values[id] = value;
     if (test === "ticked") values[id] = true;
     if (test === "today") values[id] = today;
     if (test === "this-page" && page) {
       const { linksTo } = propertyIn(setup, id)!;
       if (linksTo === undefined || linksTo === page.parentId) values[id] = [page.id];
     }
-    if (test !== "is" || isPart(value)) continue;
+    if (test !== "is" || typeof value !== "string" || isPart(value)) continue;
     const isTags = propertyIn(setup, id)!.type === "tags";
-    values[id] = isTags ? [...new Set([values[id] ?? []].flat() as string[]), value!] : value!;
+    values[id] = isTags ? [...new Set([values[id] ?? []].flat() as string[]), value] : value;
   }
   return values;
 }
@@ -472,6 +509,8 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   sorts: [],
   widths: {},
   on: null,
+  groups: null,
+  totals: [],
 };
 
 export const newView = (
@@ -480,11 +519,11 @@ export const newView = (
   id: string,
 ): View => ({ id, position, ...plainView, ...asked });
 
-/** What a View shows and how wide, with one column changed and the others as they are. */
+/** What a View shows, how wide and with which totals, with one column changed and the others as they are. */
 export function withColumn(
-  { shown, widths }: Pick<View, "shown" | "widths">,
-  { id, shown: isToShow, before, width }: ViewColumn,
-): Pick<View, "shown" | "widths"> {
+  { shown, widths, totals: were }: Pick<View, "shown" | "widths" | "totals">,
+  { id, shown: isToShow, before, width, total }: ViewColumn,
+): Pick<View, "shown" | "widths" | "totals"> {
   const isShown = shown.includes(id);
   const others = shown.filter((each) => each !== id);
   let columns = shown;
@@ -494,9 +533,14 @@ export function withColumn(
     const at = before == null ? -1 : others.indexOf(before);
     columns = others.toSpliced(at === -1 ? others.length : at, 0, id);
   }
-  if (width === undefined) return { shown: columns, widths };
+  const totals = total === undefined ? were : withTotal(were, id, total);
+  if (width === undefined) return { shown: columns, widths, totals };
   const { [id]: _was, ...otherWidths } = widths;
-  return { shown: columns, widths: width === null ? otherWidths : { ...widths, [id]: width } };
+  return {
+    shown: columns,
+    widths: width === null ? otherWidths : { ...widths, [id]: width },
+    totals,
+  };
 }
 
 /** The one that has this name. */
@@ -530,10 +574,11 @@ export function viewPlaced(setup: Views, id: string, before: string | null): Map
   return placedAmong(others, view, before, inOrder);
 }
 
-const isKept = <Asked extends object>(all: readonly Asked[], asked: Asked) =>
+const isKept = (all: readonly unknown[], asked: object) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
-type Settings = Pick<View, "filters" | "sorts"> & Partial<Pick<View, "by" | "on">>;
+type Settings = Pick<View, "filters" | "sorts"> &
+  Partial<Pick<View, "by" | "on" | "groups" | "totals">>;
 
 /**
  * What is wrong with what a View is to be set to, or null. What stands in it already may
@@ -560,6 +605,21 @@ export function viewFault(
     // A View without a Page never had that.
     if (fault && (fault.is === "this-page" || !isKept(was.filters, condition))) return fault;
   }
+  if (to.groups && !isKept([was.groups], to.groups)) {
+    const property = propertyIn(setup, to.groups.property);
+    if (!property) return { is: "gone" };
+    if (!makesGroups(property)) return { is: "groups", property };
+    if (to.groups.step && shownType(property) !== "date") return { is: "step" };
+  }
+  const totalled = (to.totals ?? []).map(({ property }) => property);
+  if (new Set(totalled).size < totalled.length) return { is: "total-twice" };
+  for (const each of to.totals ?? []) {
+    if (isKept(was.totals ?? [], each)) continue;
+    const property = propertyIn(setup, each.property);
+    if (!property && each.property !== titleColumn) return { is: "gone" };
+    if (totalsOfColumn(property).includes(each.total)) continue;
+    return property ? { is: "total", property } : { is: "total-of-titles" };
+  }
   const sorted = (to.sorts ?? []).map(({ property }) => property);
   if (new Set(sorted).size < sorted.length) return { is: "twice" };
   for (const sort of to.sorts ?? []) {
@@ -582,6 +642,7 @@ export function viewTrouble(
 /** "Status is not any under Done", for a condition that counts or not. */
 export function conditionInWords(setup: Properties, { property: id, test, value }: ViewCondition) {
   const property = propertyIn(setup, id);
-  const which = property && asksForValue(test) ? conditionValueInWords(property, value) : null;
+  const asks = asksForValue(test) || asksForNumber(test);
+  const which = property && asks ? conditionValueInWords(property, value) : null;
   return [property?.name ?? "A deleted Property", testWords[test], which].filter(Boolean).join(" ");
 }

@@ -1,6 +1,6 @@
 // What one call of Claude's did to a Database's setup, kept in words for the chat.
 
-import type { Property, SetupEdit, View } from "@loom/contract";
+import type { Property, SetupEdit, View, ViewGroups } from "@loom/contract";
 import { optionOf, setupInWords } from "@loom/databases";
 import type { TogetherPages } from "../pages/pages.ts";
 
@@ -54,10 +54,11 @@ export class Told {
         // That what is new shows in the View goes without saying.
         if (isNew) return [];
         const view = this.view(edit.id)?.name;
-        const from =
-          (edit.field === "by" || edit.field === "on") && typeof edit.to === "string"
-            ? this.property(edit.to).name
-            : undefined;
+        const by =
+          edit.field === "groups"
+            ? (edit.to as ViewGroups | null)?.property
+            : (edit.field === "by" || edit.field === "on") && edit.to;
+        const from = typeof by === "string" ? this.property(by).name : undefined;
         return setupInWords(edit, { view, property: from, titleOf: this.#titleOf });
       }
       if (edit.of === "database") {

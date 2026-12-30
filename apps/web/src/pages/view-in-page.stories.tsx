@@ -29,6 +29,7 @@ import {
   databasePage,
   jobs,
   lateness,
+  optionIn,
   picked,
   seedDatabase,
   seedToday,
@@ -361,6 +362,30 @@ export const ItsSettingsAreTheBlocks = meta.story({
   },
 });
 
+const byState = { property: state.id };
+/** Its groups and totals are the block's own as well. */
+export const GroupsInAPage = meta.story({
+  ...planning(
+    around(
+      viewOf({
+        shown: threeColumns,
+        groups: byState,
+        totals: [{ property: jobs.due.id, total: "earliest" }],
+      }),
+    ),
+  ),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const underWay = await canvas.findByRole("button", { name: /^Under way \d+ rows?$/ });
+    await expect(await canvas.findByRole("group", { name: "Totals" })).toHaveTextContent(
+      "Earliest5 Dec",
+    );
+    await userEvent.click(underWay);
+    await waitFor(() => expect(underWay).toHaveAttribute("aria-expanded", "false"));
+    const folded = [optionIn(state, "Under way").id];
+    await waitFor(() => expect(viewsNow(loaded)[0]).toMatchObject({ groups: byState, folded }));
+  },
+});
+
 /** Only here a filter can ask for this Page. A new row is linked to it. */
 export const ThisPageInAFilter = meta.story({
   ...planning(around(viewOf({ shown: [state.id, plans.id] }))),
@@ -480,6 +505,8 @@ export const ItsMenu = meta.story({
     await expect(names).toEqual([
       "Properties",
       expect.stringMatching(/^Layout/),
+      expect.stringMatching(/^Group by/),
+      "Totals",
       "Due date",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),

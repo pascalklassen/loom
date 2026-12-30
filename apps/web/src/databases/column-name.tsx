@@ -43,6 +43,7 @@ import { nameOf } from "./property-panel.tsx";
 import { DueSign, TypeSign } from "./property-types.tsx";
 import type { DragOrder } from "./use-drag-order.tsx";
 import { DropLine, stepped } from "./use-drag-order.tsx";
+import { totalChoices } from "./use-totals.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
 const platform = detectPlatform();
@@ -114,6 +115,8 @@ export function TitleName({ resize, ...handle }: ViewHandle & { resize: Resize }
         className={cn(nameClass, "px-1.5")}
         menu={
           <DropdownMenuContent align="start">
+            <DropdownMenuLabel>Total</DropdownMenuLabel>
+            <MenuChoices choices={totalChoices(handle, undefined)!.choices} />
             <DropdownMenuLabel>Width</DropdownMenuLabel>
             <MenuChoices choices={widthChoices(handle, titleColumn)} />
           </DropdownMenuContent>
@@ -175,6 +178,7 @@ export function ColumnName({
     focusAfter(() => inView(beside ? `[data-property-name="${beside}"]` : "[data-add-property]"));
   };
   const sort = view.sorts.find((each) => each.property === id);
+  const total = totalChoices({ view, change }, property);
   const back = useWayBack(broken);
   const items: (TreeMenuItem | MenuOfChoices)[] = [
     ...(back
@@ -194,6 +198,7 @@ export function ColumnName({
           run: () => change({ sorts: [{ property: id, down: index === 1 }] }),
         }))
       : []),
+    ...(total ? [total] : []),
     ...due,
     {
       label: "Move left",

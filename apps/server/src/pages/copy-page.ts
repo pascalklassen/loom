@@ -4,6 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { isTemplate, type DatabaseSetup, type Page, type RowValues } from "@loom/contract";
+import { withoutGone } from "@loom/databases";
 import { readPage, type PageDoc } from "@loom/pages";
 import type { NewPage } from "./pages.ts";
 
@@ -78,14 +79,7 @@ const renamed = <Thing>(thing: Thing, ids: ReadonlyMap<string, string>): Thing =
 function withoutTrash(setup: DatabaseSetup): DatabaseSetup {
   const properties = setup.properties.filter(({ deleted }) => !deleted);
   const there = new Set(properties.map(({ id }) => id));
-  const views = setup.views.map((view) => ({
-    ...view,
-    by: view.by !== null && there.has(view.by) ? view.by : null,
-    on: view.on !== null && there.has(view.on) ? view.on : null,
-    shown: view.shown.filter((id) => there.has(id)),
-    filters: view.filters.filter(({ property }) => there.has(property)),
-    sorts: view.sorts.filter(({ property }) => there.has(property)),
-  }));
+  const views = setup.views.map((view) => withoutGone(view, there));
   const { dueDate, ...others } = setup;
   const isDueThere = dueDate !== undefined && there.has(dueDate);
   return { ...others, ...(isDueThere ? { dueDate } : {}), properties, views };

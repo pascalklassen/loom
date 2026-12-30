@@ -1,0 +1,180 @@
+// What a View works out over many rows: how many there are, the sum of a Number, the
+// earliest of a Date. A table shows it under its columns, for all rows and for each group.
+// What can't be worked out for one row can't be for all of them, and says which row it was.
+
+import {
+  titleColumn,
+  type DatabaseSetup,
+  type Day,
+  type Property,
+  type PropertyType,
+  type RowValues,
+  type TotalKind,
+  type View,
+  type ViewTotal,
+} from "@loom/contract";
+import type { Failure, Gives } from "./formulas.ts";
+import { heldValue } from "./options.ts";
+import { shownType, valueInWords } from "./values.ts";
+
+/** What can be worked out over the values of each type, the usual one first. */
+export const totalsFor: Record<PropertyType, readonly TotalKind[]> = {
+  number: ["sum", "average", "smallest", "largest", "filled", "empty"],
+  date: ["earliest", "latest", "filled", "empty"],
+  checkbox: ["ticked"],
+  text: ["filled", "empty"],
+  web: ["filled", "empty"],
+  choice: ["filled", "empty"],
+  tags: ["filled", "empty"],
+  pages: ["filled", "empty"],
+  // A Task always has one.
+  status: [],
+  // One that works has those of what it gives (`shownType`).
+  formula: [],
+  // It holds nothing.
+  button: [],
+};
+
+/** Of the rows themselves, under their titles. */
+export const totalsOfRows: readonly TotalKind[] = ["count"];
+
+export const totalNames: Record<TotalKind, string> = {
+  count: "Count",
+  filled: "Filled in",
+  empty: "Empty",
+  sum: "Sum",
+  average: "Average",
+  smallest: "Smallest",
+  largest: "Largest",
+  earliest: "Earliest",
+  latest: "Latest",
+  ticked: "Ticked",
+};
+
+type Properties = Pick<DatabaseSetup, "properties">;
+
+/** The totals of a column, by its Property; of the titles without one. */
+export const totalsOfColumn = (property?: Pick<Property, "type"> & Gives): readonly TotalKind[] =>
+  property ? totalsFor[shownType(property)] : totalsOfRows;
+
+/** A total of a View that counts: of a Property that is there and has it. */
+export interface CountingTotal {
+  /** Null for the rows themselves. */
+  property: Property | null;
+  total: TotalKind;
+}
+
+/** Those that count, in the View's order; what names something deleted, or of another type now, is skipped. */
+export function totalsIn(
+  { properties }: Properties,
+  { totals }: Pick<View, "totals">,
+): CountingTotal[] {
+  return totals.flatMap(({ property: id, total }): CountingTotal[] => {
+    if (id === titleColumn) return totalsOfRows.includes(total) ? [{ property: null, total }] : [];
+    const property = properties.find((each) => each.id === id);
+    return property && !property.deleted && totalsOfColumn(property).includes(total)
+      ? [{ property, total }]
+      : [];
+  });
+}
+
+/** What came out: a number, a day, null for nothing to work it out from, or why there is none. */
+export type Total = CountingTotal &
+  ({ value: number | Day | null } | { failure: Failure; row: string | null });
+
+export interface OverRows {
+  valuesOf: (rowId: string) => RowValues;
+  failureOf: (rowId: string, propertyId: string) => Failure | undefined;
+}
+
+export function workTotal(
+  rows: readonly { id: string }[],
+  { property, total }: CountingTotal,
+  { valuesOf, failureOf }: OverRows,
+): Total {
+  if (!property) return { property, total, value: rows.length };
+  const values = [];
+  for (const { id } of rows) {
+    const failure = property.type === "formula" ? failureOf(id, property.id) : undefined;
+    // What waits does so for every row.
+    if (failure) return { property, total, failure, row: failure.waits ? null : id };
+    const held = heldValue(property, valuesOf(id)[property.id] ?? null);
+    if (held !== null) values.push(held);
+  }
+  return { property, total, value: worked[total](values, rows.length) };
+}
+
+const numbers = (values: readonly unknown[]) =>
+  values.filter((value): value is number => typeof value === "number");
+const days = (values: readonly unknown[]) =>
+  values.filter((value): value is string => typeof value === "string").toSorted();
+
+/** Without the noise that adding up decimals leaves: 0.1 + 0.2 is 0.3. */
+const clean = (value: number, digits = 15) => Number(value.toPrecision(digits)) + 0;
+const added = (all: readonly number[]) => clean(all.reduce((sum, each) => sum + each, 0));
+const furthest = (all: readonly number[], pick: (...two: number[]) => number) =>
+  all.length === 0 ? null : all.reduce((a, b) => pick(a, b));
+
+const worked: Record<TotalKind, (values: readonly unknown[], of: number) => number | Day | null> = {
+  count: (_, of) => of,
+  filled: (values) => values.length,
+  empty: (values, of) => of - values.length,
+  sum: (values) => added(numbers(values)),
+  average: (values) => {
+    const all = numbers(values);
+    return all.length === 0 ? null : clean(added(all) / all.length);
+  },
+  smallest: (values) => furthest(numbers(values), Math.min),
+  largest: (values) => furthest(numbers(values), Math.max),
+  earliest: (values) => days(values)[0] ?? null,
+  latest: (values) => days(values).at(-1) ?? null,
+  ticked: (values) => values.filter((value) => value === true).length,
+};
+
+/** Whether it is one of the Property's own values, and looks like one; else it counts rows. */
+export const looksLikeValues = (total: TotalKind): boolean => looks.has(total);
+const looks: ReadonlySet<TotalKind> = new Set([
+  "sum",
+  "average",
+  "smallest",
+  "largest",
+  "earliest",
+  "latest",
+]);
+
+/** An average has more digits than anyone gave: two decimals will do where its Property shows all. */
+const averageDecimals = 2;
+
+/** "€31.50", "12", "5 Jan"; "" where there was nothing to work it out from, Excel's code where it failed. */
+export function totalInWords(came: Total, today?: Day): string {
+  if ("failure" in came) return came.failure.error;
+  const { property, total, value } = came;
+  if (value === null) return "";
+  if (!property || !looksLikeValues(total)) return value.toLocaleString("en-GB");
+  if (total !== "average" || property.decimals !== undefined || typeof value !== "number") {
+    return valueInWords(property, value, { today });
+  }
+  const shift = 10 ** (averageDecimals + (property.look === "percent" ? 2 : 0));
+  return valueInWords(property, Math.round(value * shift) / shift, { today });
+}
+
+/** What a total is called where no column stands over it: "Hours", "Average Hours", "Count". */
+export function totalName({ property, total }: CountingTotal): string {
+  if (!property) return totalNames[total];
+  if (total === "sum" || total === "ticked") return property.name;
+  return total === "filled" || total === "empty"
+    ? `${property.name} ${totalNames[total].toLowerCase()}`
+    : `${totalNames[total]} ${property.name}`;
+}
+
+/** A View's totals with that of one column changed; null takes it away. */
+export function withTotal(
+  totals: readonly ViewTotal[],
+  column: string,
+  total: TotalKind | null,
+): ViewTotal[] {
+  const at = totals.findIndex(({ property }) => property === column);
+  if (total === null) return totals.filter((_, index) => index !== at);
+  const changed = { property: column, total };
+  return at === -1 ? [...totals, changed] : totals.with(at, changed);
+}

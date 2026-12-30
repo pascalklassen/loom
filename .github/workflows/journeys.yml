@@ -1,12 +1,12 @@
-name: e2e parts
+name: journeys
 
-# The desktop journeys on one operating system, in shards side by side. The job
-# that calls this succeeds only when every shard does.
+# The desktop journeys (e2e/) on one operating system, in three shares beside
+# each other: Playwright deals out whole files. check.yml calls it for the full
+# suite. For one more share, change the list and the two `/3` below.
 on:
   workflow_call:
     inputs:
       os:
-        description: The runner.
         type: string
         required: true
 
@@ -14,22 +14,30 @@ permissions:
   contents: read
 
 jobs:
-  part:
-    name: ${{ matrix.shard }}
+  share:
+    name: ${{ matrix.shard }}/3
     strategy:
       fail-fast: false
       matrix:
-        # All of them have to be here.
-        shard: [1/2, 2/2]
+        shard: [1, 2, 3]
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The browser journeys use headless Chromium. Electron supplies the desktop binary.
-      - uses: ./.github/actions/setup
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          browser: true
+          node-version: 24
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - run: pnpm install --frozen-lockfile
+
+      # The browser journeys use headless Chromium. Electron supplies the desktop binary.
+      - if: runner.os == 'Windows'
+        run: pnpm exec playwright install --only-shell chromium
+      - if: runner.os == 'Linux'
+        run: pnpm exec playwright install chromium
 
       # Landing commits a workspace's files with the person's git identity.
       - run: |
@@ -58,15 +66,15 @@ jobs:
           sudo chmod 4755 "$sandbox"
 
       - if: runner.os == 'Windows'
-        run: pnpm e2e --shard=${{ matrix.shard }}
+        run: pnpm e2e --shard=${{ matrix.shard }}/3
 
       # Electron needs a display; Xvfb is one.
       - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm e2e --shard=${{ matrix.shard }}
+        run: xvfb-run --auto-servernum pnpm e2e --shard=${{ matrix.shard }}/3
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-results-${{ inputs.os }}-${{ strategy.job-index }}
+          name: e2e-results-${{ inputs.os }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7

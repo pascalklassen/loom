@@ -29,8 +29,10 @@ export default defineConfig({
             environment: "node",
             retry,
             include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-            // The server starts every child through native/loom-job.
-            globalSetup: name === "@loom/server" ? [resolve("tools/scripts/loom-job.mjs")] : [],
+            // The server starts every child through native/loom-job, and `loom serve` is it.
+            globalSetup: ["@loom/server", "@loom/cli"].includes(name)
+              ? [resolve("tools/scripts/loom-job.mjs")]
+              : [],
           },
         };
       }),

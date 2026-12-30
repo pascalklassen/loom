@@ -17,7 +17,14 @@ import { attachmentUrl, loomToolId, resultsAtOnce } from "@loom/contract";
 import { valueInWords } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
 import { file, picture, sampleId, sent } from "../attachments/attachment-samples.ts";
-import { databasePage, eachType, sixtyRows, jobs, tenRows } from "../databases/database-samples.ts";
+import {
+  databasePage,
+  eachType,
+  idOf,
+  jobs,
+  sixtyRows,
+  tenRows,
+} from "../databases/database-samples.ts";
 import {
   checklist,
   heading,
@@ -25,6 +32,7 @@ import {
   lineWith,
   linkTo,
   pageIds,
+  samplePage,
   website,
 } from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
@@ -1605,6 +1613,95 @@ export const chatsChangingRows = {
   ),
 };
 
+/** The Page that Claude splits into Tasks, the Project's Database for them, and the six it adds. */
+export const specPage = samplePage(pageIds.plan, "Beds for next year", 50, { icon: "🌱" });
+export const tasksPage = samplePage(idOf("ba", 9500), "Tasks", 40, { icon: "📋", database: true });
+const tasksOfTheSpec = [
+  { title: "Clear the old peas", says: "The beans go where they were." },
+  { title: "Dig over the long bed", says: "Once the peas are out, before the beans go in." },
+  { title: "Set the poles", says: "The beans are tied up to them." },
+  { title: "Sow the beans", says: "In the long bed, where the peas were." },
+  { title: "Water them in June", says: "All the beans in the long bed." },
+  { title: "Tie them up", says: "The beans, each to its pole." },
+];
+export const sixTasks = tasksOfTheSpec.map(({ title }, position) =>
+  samplePage(idOf("ba", 9501 + position), title, position, {
+    parentId: tasksPage.id,
+    linksTo: [specPage.id],
+  }),
+);
+const sixTasksMade = sixTasks.map(({ id, title }, at) => ({
+  ...nowSays(
+    { id, title },
+    {
+      type: "created",
+      in: "loom-reimagined › Tasks",
+      text: [paragraph(tasksOfTheSpec[at]!.says), lineWith("From ", linkTo(specPage.id))],
+      format: pageFormat,
+      cut: false,
+      values: [{ property: "Status", type: "status", value: "To do" }],
+    },
+  ),
+  rowOf: { id: tasksPage.id, title: tasksPage.title },
+}));
+const splitUp = (id: string, answer: string, before: TranscriptEvent[] = []) =>
+  sampleChat(
+    id,
+    "Split this into Tasks",
+    [
+      {
+        type: "user-message",
+        text: "Split this into Tasks",
+        mentions: [{ pageId: specPage.id, title: specPage.title }],
+      },
+      { type: "turn-started", turn: "7e000000-0000-4000-8000-000000000003" },
+      ...usedLoom("s-1", "read", { page: `/pages/${specPage.id}` }, [
+        { id: specPage.id, title: specPage.title },
+      ]),
+      ...before,
+      ...usedLoom(
+        "s-4",
+        "create",
+        { pages: sixTasks.map(({ title }) => ({ title, in: `/pages/${tasksPage.id}` })) },
+        sixTasksMade,
+      ),
+      said("s1", answer),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    // The newest, so the sidebar has it.
+    { createdAt: 4 },
+    today,
+  );
+/** Chats in which Claude split a Page into Tasks. */
+export const chatsSplittingAPage = {
+  intoTheDatabase: splitUp(
+    "c0000000-0000-4000-8000-000000000061",
+    `There are six Tasks for it in [Tasks](/pages/${tasksPage.id}), all to do.`,
+  ),
+  /** The Project had none, so it made one from Loom's Template first. */
+  intoANewDatabase: splitUp(
+    "c0000000-0000-4000-8000-000000000062",
+    `The Project had no Database for Tasks, so I made [Tasks](/pages/${tasksPage.id}), with six for this Page.`,
+    usedLoom("s-3", "create", { pages: [{ title: "Tasks", in: "project", from: "Tasks" }] }, [
+      nowSays(
+        { id: tasksPage.id, title: tasksPage.title },
+        {
+          type: "created",
+          in: "loom-reimagined",
+          text: [],
+          format: pageFormat,
+          cut: false,
+          from: "Tasks",
+          properties: [
+            { name: "Status", type: "status" },
+            { name: "Due", type: "date" },
+          ],
+        },
+      ),
+    ]),
+  ),
+};
+
 /** A Workspace's chat that has changed two files and is done: what is left is to land. */
 export const sampleDoneChat = sampleChat(
   "9f1b3d5e-7a9c-4b1d-8e3f-5a7c9e1b3d55",
@@ -1668,6 +1765,7 @@ const moreChats = [
     ...chatsChangingPages,
     ...chatsChangingRows,
     ...allProjectsChats,
+    ...chatsSplittingAPage,
   }),
   sampleDoneChat,
   sampleStoppedChat,

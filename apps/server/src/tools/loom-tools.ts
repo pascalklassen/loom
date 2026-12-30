@@ -74,16 +74,27 @@ export interface LoomToolsOptions {
   wroteOn: (sessionId: string, pageIds: readonly string[]) => void;
 }
 
-const instructions = (
-  sees: string,
-  whereToWrite: string,
-) => `Loom is the app the person talks to you in. They keep Pages in it: notes, specs, decisions, plans. ${sees}
+/** Claude Code gives its model the first 4,096 letters of all that `loomTools` puts together. */
+const instructions = ({
+  sees,
+  whereToWrite,
+  tasksOf,
+  inProject,
+}: {
+  sees: string;
+  whereToWrite: string;
+  /** Whose Tasks those are that a spec is split into. */
+  tasksOf: string;
+  /** What `in` says to make a Database there. */
+  inProject: string;
+}) => `Loom is the app the person talks to you in. They keep Pages in it: notes, specs, decisions, plans. ${sees}
 
 - When a question may be answered in what they wrote down, such as "what did we decide about …", look with find, then read what fits. Say so when the Pages don't answer it.
 - When you name a Page in an answer, link it with its address: [its title](/pages/<id>).
 - Make, change, move and delete Pages without asking first, whatever the permission mode: the person sees every change as it happens and can take it back. Do what they asked for, and leave their other Pages alone.
 - A Database is a Page whose Pages are its rows and share Properties. Read gives it as a table, find gives the rows that fit a condition, and each row is a Page to read, change, move or delete like any other. Make one for things of one kind that have values to compare, such as books or expenses, not for plain text. Its Properties, the values a Choice, Tags or a Status can have, and its Views are changed with change_database. The person puts its rows in one order by hand, the one read gives them in: “the top one” is the first there.
 - A row in a Database with a Status is a Task, and always has a status. A status counts as todo, doing or done, whatever the person calls it.
+- Asked to split a Page, such as a spec, into Tasks, add them at once, without asking anything first: with create, in as few calls as it takes, as rows of the Database that ${tasksOf} keeps its Tasks in. Each says what there is to do and has a link to the spec, [its title](/pages/<id>), in its text or in a Pages Property meant for it. Give each the first todo status. find lists the Databases, and read shows whether one has a Status; of several, take the one with work like this in it. One in a Workspace or in a Template is not meant. Where there is none, make it first: \`{ "title": "Tasks", "in": "${inProject}", "from": "Tasks" }\`. Then stop: only the person starts a Task.
 - ${whereToWrite}
 - ${contentRule}`;
 
@@ -101,15 +112,21 @@ const linksInOneProject = ({ id, projectId, toolSet }: Session): string => `
     : " Of a file you get only the path."
 }`;
 
-const inOneProject = instructions(
-  "You see the Pages of this chat's Project, its Workspaces' included, and every Page the person mentions in a message, with all that is in it, whichever Project it is in; and you may change them. Of a Page elsewhere that one of them links to, you see only the title.",
-  "Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.",
-);
+const inOneProject = instructions({
+  sees: "You see the Pages of this chat's Project, its Workspaces' included, and every Page the person mentions in a message, with all that is in it, whichever Project it is in; and you may change them. Of a Page elsewhere that one of them links to, you see only the title.",
+  whereToWrite:
+    "Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.",
+  tasksOf: "this Project",
+  inProject: "project",
+});
 
-const acrossProjects = instructions(
-  "This chat is across all Projects: you see the Pages of every one, their Workspaces' included, and may change them.",
-  "Asked to write something down, make a Page. It has to go into a Project, a Workspace or another Page. Where the person names none and what is there doesn't make it plain, ask them which. A `create` without `in` makes nothing and names every Project and open Workspace.",
-);
+const acrossProjects = instructions({
+  sees: "This chat is across all Projects: you see the Pages of every one, their Workspaces' included, and may change them.",
+  whereToWrite:
+    "Asked to write something down, make a Page. It has to go into a Project, a Workspace or another Page. Where the person names none and what is there doesn't make it plain, ask them which. A `create` without `in` makes nothing and names every Project and open Workspace.",
+  tasksOf: "the spec's Project",
+  inProject: "<that Project>",
+});
 
 /** What an agent at work in a Workspace is told besides. */
 const inWorkspace = (id: string): string => `

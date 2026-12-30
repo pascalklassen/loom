@@ -3,7 +3,7 @@
 //
 //   pnpm screenshots            compare; a failure's images go to .cache/screenshots/
 //   pnpm screenshots --update   take the references again from the stories as they are
-//   pnpm screenshots light 1/2  compare a part: one theme, and one of so many shards of it
+//   pnpm screenshots --shard 1/4   compare a share of them, as each of CI's machines does
 //
 // It runs in the Linux container of docker/screenshots.Dockerfile, here and in
 // CI, so a reference reads the same pixels on every machine. It needs Docker.
@@ -22,25 +22,14 @@ const nodeVersion = "24.20.0";
 const repoRoot = join(import.meta.dirname, "..", "..");
 const cacheDir = join(repoRoot, ".cache", "screenshots");
 
-const {
-  values,
-  positionals: [theme, shard],
-} = parseArgs({
-  allowPositionals: true,
-  options: { update: { type: "boolean", default: false } },
+const { values } = parseArgs({
+  options: { update: { type: "boolean", default: false }, shard: { type: "string" } },
 });
-if (theme !== undefined && theme !== "light" && theme !== "dark") {
-  fail(`A part of the screenshots is light or dark, not ${theme}.`);
+// --update takes the whole folder anew, so a share of it would drop the rest.
+if (values.update && values.shard !== undefined) fail("--update takes every story, not a --shard.");
+if (values.shard !== undefined && !/^\d+\/\d+$/.test(values.shard)) {
+  fail(`--shard is written as 1/4, not ${values.shard}.`);
 }
-if (shard !== undefined && !/^\d+\/\d+$/.test(shard)) fail(`${shard} is no shard, such as 1/2.`);
-// It takes the references of deleted stories away, so it has to see every story.
-if (values.update && theme !== undefined) fail("--update takes all references, not a part.");
-/** Vitest's own arguments for the part. */
-const part = [
-  ...(theme === "dark" ? [] : ["--project", "storybook"]),
-  ...(theme === "light" ? [] : ["--project", "storybook-dark"]),
-  ...(shard ? ["--shard", shard] : []),
-].join(" ");
 
 const lockfile = readFileSync(join(repoRoot, "pnpm-lock.yaml"), "utf8");
 const playwrightVersion = /^ {2}playwright@(\d+\.\d+\.\d+):$/m.exec(lockfile)?.[1];
@@ -92,7 +81,7 @@ cd /work
 pnpm install --frozen-lockfile --config.store-dir=/pnpm-store > /tmp/install.log 2>&1 \
   || { cat /tmp/install.log; exit 1; }
 if [ "$UPDATE" = 1 ]; then rm -rf ${references}; fi
-LOOM_SCREENSHOTS=1 pnpm exec vitest run ${part} $([ "$UPDATE" = 1 ] && echo --update)
+LOOM_SCREENSHOTS=1 pnpm exec vitest run --project storybook --project storybook-dark $([ "$UPDATE" = 1 ] && echo --update) $([ -n "$SHARD" ] && echo "--shard=$SHARD")
 status=$?
 if [ "$UPDATE" = 1 ]; then
   rm -rf /repo/${references} && cp -r ${references} /repo/${references}
@@ -115,6 +104,8 @@ const result = spawnSync(
     "loom-pnpm-store:/pnpm-store",
     "--env",
     `UPDATE=${values.update ? 1 : 0}`,
+    "--env",
+    `SHARD=${values.shard ?? ""}`,
     // Vitest never writes a reference under CI, only compares.
     "--env",
     `CI=${values.update ? "" : "1"}`,
@@ -132,7 +123,7 @@ if (result.status === 0) {
   console.log(
     values.update
       ? `References written to ${references}/.`
-      : "Every story that was compared matches its reference.",
+      : `Every story${values.shard ? ` of ${values.shard}` : ""} matches its reference.`,
   );
 } else if (!values.update) {
   console.error(

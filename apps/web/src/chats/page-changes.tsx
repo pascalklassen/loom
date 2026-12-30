@@ -2,7 +2,7 @@
 // and what changed in it, folded open there or under the line of the call. It is
 // what the call reported then, whatever has become of the Page since.
 
-import { counted, type ToolPageChange } from "@loom/contract";
+import { counted, type Page, type ToolPageChange } from "@loom/contract";
 import {
   markedChanges,
   migratePage,
@@ -208,16 +208,21 @@ function WhereItIs({ place, projectName }: { place: string | null; projectName: 
   );
 }
 
+/** A Page as it is now, or as it went into the Trash. */
+function usePageOrTrashed(id: string): Page | undefined {
+  const pages = usePages();
+  const trash = useTrash();
+  return [...(pages ?? []), ...(entryOfPage(trash, id)?.pages ?? [])].find(
+    (each) => each.id === id,
+  );
+}
+
 /** In a chat across all Projects, the name of the one a Page is in now, or was in when it was deleted. */
 function useProjectOfPage(id: string): string | null {
   const across = use(AllProjectsContext);
-  const pages = usePages();
-  const trash = useTrash();
+  const page = usePageOrTrashed(id);
   const projects = useProjects();
   if (!across) return null;
-  const page = [...(pages ?? []), ...(entryOfPage(trash, id)?.pages ?? [])].find(
-    (each) => each.id === id,
-  );
   return projects?.find((project) => project.id === page?.projectId)?.name ?? null;
 }
 
@@ -225,9 +230,9 @@ function useProjectOfPage(id: string): string | null {
 const Became = ({ children }: { children: string | null }) =>
   children && <span className="shrink-0 text-xs text-muted-foreground">{children}</span>;
 
-/** A Page's icon or sign, as it is now. */
+/** A Page's icon or sign, as it is now or as it went into the Trash. */
 export function PageSign({ id, database = false }: { id: string; database?: boolean }) {
-  const page = usePages()?.find((each) => each.id === id);
+  const page = usePageOrTrashed(id);
   return <PageIcon icon={page?.icon ?? null} database={page?.database ?? database} />;
 }
 

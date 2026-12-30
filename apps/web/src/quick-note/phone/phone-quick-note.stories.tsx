@@ -8,10 +8,12 @@ import preview from "../../../.storybook/preview.tsx";
 import { seedSidebar } from "../../../.storybook/sidebar-data.ts";
 import { gardenPhoto, type SampleAttachmentServer } from "../../attachments/attachment-samples.ts";
 import { letGoOf } from "../../attachments/kept-files.ts";
+import { quickNoteKey, useComposerStore } from "../../chats/composer-store.ts";
 import { dailyNotesQuery } from "../../daily-notes/daily-notes-query.ts";
 import { seedDailyNotes } from "../../daily-notes/daily-notes-samples.ts";
 import { garden, moving, seedTaskDatabases } from "../quick-note-samples.ts";
-import type { WaitingNote } from "../waiting/kept-notes.ts";
+import { useQuickNote } from "../quick-note-store.ts";
+import { waitingNotes, type WaitingNote } from "../waiting/kept-notes.ts";
 import {
   cellar,
   keepWaitingNotes,
@@ -20,12 +22,14 @@ import {
   type SampleNotesServer,
 } from "../waiting/waiting-samples.ts";
 import { keepPlaces } from "./kept-places.ts";
+import { useNewPage } from "./new-page.ts";
 import { PhoneQuickNote } from "./phone-quick-note.tsx";
 
 // The page behind the Quick note's own icon, on a phone. The stories' day is Tuesday,
 // 15 December 2026.
 
 const onOpen = fn<(page: Page) => void>();
+const onOpenNew = fn<() => void>();
 const loomOf = ({ loaded }: { loaded: Loaded }) => loaded.notes as SampleNotesServer;
 const filesOf = ({ loaded }: { loaded: Loaded }) => loaded.attachments as SampleAttachmentServer;
 
@@ -214,6 +218,30 @@ export const NoRoomForAPhoto = meta.story({
   },
 });
 
+/** A photo that can't wait there says nothing of the next note, which can. */
+export const RoomAgain = meta.story({
+  beforeEach: [
+    ...NoRoomForAPhoto.input.beforeEach,
+    (story) => {
+      loomOf(story).answers = () => Promise.reject(new TypeError("Failed to fetch"));
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.type(field, "The gate");
+    pasteInto(field, [await gardenPhoto("gate.svg")]);
+    await canvas.findByText("gate.svg");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText("Nothing can wait on this phone")).toBeVisible();
+    await userEvent.click(await canvas.findByRole("button", { name: /^Remove gate\.svg/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(
+      await canvas.findByRole("region", { name: "Waiting on this phone: 1" }),
+    ).toBeVisible();
+    await waitFor(() => expect(canvas.queryByText("Nothing can wait on this phone")).toBeNull());
+  },
+});
+
 /** The browser threw the photo away before Loom had it. The words don't go without a word about that. */
 export const ItsPhotoIsGone = meta.story({
   beforeEach: [
@@ -373,6 +401,36 @@ export const SignedOut = meta.story({
   },
 });
 
+/** What was begun as a Task becomes a note there, as no Database is known to put it in. */
+export const SignedOutWithATask = meta.story({
+  beforeEach: (story) => {
+    loomOf(story).is = "signed-out";
+    useComposerStore.getState().setWords(quickNoteKey, "Hand over the keys");
+    useQuickNote.setState({ isTask: true });
+  },
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await expect(await canvas.findByText("This phone is signed out")).toBeVisible();
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field).toHaveValue(""));
+    await expect(
+      await canvas.findByRole("region", { name: "Waiting on this phone: 1" }),
+    ).toBeVisible();
+    await expect((await waitingNotes())[0]!.note.task).toBeNull();
+  },
+});
+/** Each opening of an empty box begins with a note. */
+export const OpenedAfterATask = meta.story({
+  beforeEach: () => useQuickNote.setState({ isTask: true }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Note" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+});
+
 /** A private window: that is said before anything is written, and what can't be sent stays in the box. */
 export const NothingCanWait = meta.story({
   beforeEach: [
@@ -412,6 +470,33 @@ export const TheBrowserMayRemoveThem = meta.story({
   },
 });
 
+/** Loom was updated while this page was in use: the new one doesn't take its place by itself. */
+export const ANewVersion = meta.story({
+  beforeEach: () => {
+    useComposerStore.getState().setWords(quickNoteKey, "Ask the landlord");
+    useNewPage.setState({ waitsFor: "person", open: onOpenNew });
+    onOpenNew.mockReset();
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText("A new version of Quick note is here")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Open it now" }));
+    await expect(onOpenNew).toHaveBeenCalled();
+  },
+});
+/** Without room for its photo, that would be lost with this page. */
+export const ANewVersionThatWaits = meta.story({
+  beforeEach: [
+    ...NoRoomForAPhoto.input.beforeEach,
+    () => useNewPage.setState({ waitsFor: "kept", open: onOpenNew }),
+  ],
+  play: async (story) => {
+    const { canvas } = story;
+    await NoRoomForAPhoto.input.play(story);
+    await expect(await canvas.findByText(/Leave this page open until it is\.$/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Open it now" })).toBeNull();
+  },
+});
+
 /** A newer Loom doesn't take it as this page sends it: it stays, and its words can go on. */
 export const NotTaken = meta.story({
   beforeEach: [
@@ -431,7 +516,8 @@ export const BackInTheBox = meta.story({
   beforeEach: NotTaken.input.beforeEach,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: /back in the box$/ }));
-    await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveValue(cellar.note.text);
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await waitFor(() => expect(field).toHaveValue(cellar.note.text));
     await waitFor(() => expect(canvas.queryByRole("region")).toBeNull());
   },
 });

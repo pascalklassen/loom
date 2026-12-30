@@ -8,10 +8,8 @@ name: check
 #   changed, and by hand: `pnpm check` and the desktop journeys on both
 #   operating systems, the screenshots and the Docker image. main requires it.
 #
-# Each runs in parts, side by side. What dev and main require goes by the names
-# `fast`, `check (<os>)`, `e2e (<os>)` and `docker`: jobs that only say what became
-# of the parts. They run whatever happened, since GitHub takes a required job that
-# was skipped for one that succeeded.
+# Both run the check in parts beside each other: checks.yml. The journeys run in
+# shares too: journeys.yml.
 #
 # A push to dev runs nothing: the PR it came from ran `fast` on the merge.
 on:
@@ -31,23 +29,29 @@ concurrency:
 jobs:
   fast-parts:
     if: github.event_name == 'pull_request' && github.base_ref == 'dev'
-    uses: ./.github/workflows/check-parts.yml
+    uses: ./.github/workflows/checks.yml
     with:
       os: ubuntu-latest
       changed: true
 
+  # The one check dev requires. It runs whatever became of the parts: GitHub
+  # takes a skipped check for a passed one.
   fast:
     needs: fast-parts
     if: always() && github.event_name == 'pull_request' && github.base_ref == 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: test "$PARTS" = success
+      - run: |
+          echo "The parts: $PARTS."
+          [ "$PARTS" = success ]
         env:
           PARTS: ${{ needs.fast-parts.result }}
 
-  # Whether the full suite runs, and which of it a change can affect: on a PR
-  # only the Docker image and the screenshots are ever left out.
+  # Whether the full suite runs, and which of its parts a change can affect.
+  # Only `docker` and `screenshots` are ever skipped: a matrix job skipped
+  # whole reports no `check (windows-latest)`, so main's required check would
+  # wait for ever.
   scope:
     if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
@@ -92,22 +96,27 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   # Windows for the desktop app; Linux for the Docker image.
-  check-windows:
+  parts-windows:
     needs: scope
     if: needs.scope.outputs.full == 'true'
-    uses: ./.github/workflows/check-parts.yml
+    uses: ./.github/workflows/checks.yml
     with:
       os: windows-latest
+      changed: false
 
-  check-linux:
+  parts-linux:
     needs: scope
     if: needs.scope.outputs.full == 'true'
-    uses: ./.github/workflows/check-parts.yml
+    uses: ./.github/workflows/checks.yml
     with:
       os: ubuntu-latest
+      changed: false
 
+  # The two checks main requires, one per system. Like `fast`, they run
+  # whatever became of the parts, and pass without them only on a night that
+  # had nothing new to check.
   check:
-    needs: [scope, check-windows, check-linux]
+    needs: [scope, parts-windows, parts-linux]
     if: always() && (github.event_name != 'pull_request' || github.base_ref == 'main')
     strategy:
       fail-fast: false
@@ -116,29 +125,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: test "$PARTS" = success || test "$PARTS $SCOPE $WANTED" = "skipped success false"
+      - run: |
+          echo "Full suite: $FULL. The parts: $PARTS."
+          [ "$FULL" = false ] || [ "$PARTS" = success ]
         env:
-          PARTS: ${{ matrix.os == 'windows-latest' && needs.check-windows.result || needs.check-linux.result }}
-          SCOPE: ${{ needs.scope.result }}
-          WANTED: ${{ needs.scope.outputs.full }}
+          FULL: ${{ needs.scope.outputs.full }}
+          PARTS: ${{ matrix.os == 'windows-latest' && needs.parts-windows.result || needs.parts-linux.result }}
 
   # The desktop journeys on both desktop platforms.
-  e2e-windows:
+  journeys-windows:
     needs: scope
     if: needs.scope.outputs.full == 'true'
-    uses: ./.github/workflows/e2e-parts.yml
+    uses: ./.github/workflows/journeys.yml
     with:
       os: windows-latest
 
-  e2e-linux:
+  journeys-linux:
     needs: scope
     if: needs.scope.outputs.full == 'true'
-    uses: ./.github/workflows/e2e-parts.yml
+    uses: ./.github/workflows/journeys.yml
     with:
       os: ubuntu-latest
 
+  # As `check` above, for the journeys: main requires these two names.
   e2e:
-    needs: [scope, e2e-windows, e2e-linux]
+    needs: [scope, journeys-windows, journeys-linux]
     if: always() && (github.event_name != 'pull_request' || github.base_ref == 'main')
     strategy:
       fail-fast: false
@@ -147,11 +158,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: test "$PARTS" = success || test "$PARTS $SCOPE $WANTED" = "skipped success false"
+      - run: |
+          echo "Full suite: $FULL. The journeys: $JOURNEYS."
+          [ "$FULL" = false ] || [ "$JOURNEYS" = success ]
         env:
-          PARTS: ${{ matrix.os == 'windows-latest' && needs.e2e-windows.result || needs.e2e-linux.result }}
-          SCOPE: ${{ needs.scope.result }}
-          WANTED: ${{ needs.scope.outputs.full }}
+          FULL: ${{ needs.scope.outputs.full }}
+          JOURNEYS: ${{ matrix.os == 'windows-latest' && needs.journeys-windows.result || needs.journeys-linux.result }}
 
   # Every story, in both themes, against its reference image, in the container
   # the references were taken in. `pnpm screenshots` is the same run locally.
@@ -161,8 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Both shards of both themes have to be here.
-        part: [light 1/2, light 2/2, dark 1/2, dark 2/2]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -173,12 +184,12 @@ jobs:
           node-version: 24
 
       # Node built-ins only; pnpm installs inside the container.
-      - run: node tools/scripts/screenshots.mjs ${{ matrix.part }}
+      - run: node tools/scripts/screenshots.mjs --shard ${{ matrix.shard }}/4
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screenshots-${{ strategy.job-index }}
+          name: screenshots-${{ matrix.shard }}
           path: |
             .cache/screenshots/light/
             .cache/screenshots/dark/
@@ -188,7 +199,7 @@ jobs:
 
   # The golden journey in a browser against the Docker image, with the fake
   # agent. docker/golden-journey.sh is the same run locally.
-  docker-image:
+  docker:
     needs: scope
     if: needs.scope.outputs.docker == 'true'
     runs-on: ubuntu-latest
@@ -199,15 +210,3 @@ jobs:
       - run: docker build -f docker/Dockerfile -t loom:ci .
 
       - run: docker/golden-journey.sh loom:ci
-
-  docker:
-    needs: [scope, docker-image]
-    if: always() && (github.event_name != 'pull_request' || github.base_ref == 'main')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: test "$PARTS" = success || test "$PARTS $SCOPE $WANTED" = "skipped success false"
-        env:
-          PARTS: ${{ needs.docker-image.result }}
-          SCOPE: ${{ needs.scope.result }}
-          WANTED: ${{ needs.scope.outputs.docker }}

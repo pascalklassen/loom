@@ -92,7 +92,10 @@ interface PermissionSettings {
 
 /** The host's own MCP servers and hooks, as its initialize request names them. */
 interface HostServers {
-  sdkMcpServerManifests?: Record<string, { toolsListResult: { tools: { name: string }[] } }>;
+  sdkMcpServerManifests?: Record<
+    string,
+    { initializeResult: { instructions?: string }; toolsListResult: { tools: { name: string }[] } }
+  >;
   hooks?: { PreToolUse?: { matcher?: string; hookCallbackIds: string[] }[] };
 }
 let hostServers: HostServers = {};
@@ -410,6 +413,12 @@ async function play(
       said.lastText = text;
       return null;
     }
+    case "say-told": {
+      const loom = hostServers.sdkMcpServerManifests?.loom?.initializeResult;
+      said.lastText = asTold(loom?.instructions ?? "");
+      await say(said.lastText, signal);
+      return null;
+    }
     case "stream-until-stopped": {
       const id = startMessage({ type: "text", text: "" });
       for (let count = 1; ; count++) {
@@ -430,6 +439,13 @@ async function play(
       return null;
   }
 }
+
+/**
+ * What the model gets of an MCP server's instructions, and of a tool's description:
+ * their first 4,096 letters. As recorded from CLI 2.1.358 against a fake model API.
+ */
+const asTold = (words: string): string =>
+  words.length > 4096 ? `${words.slice(0, 4096)}… [truncated]` : words;
 
 function streamEvent(event: Frame): void {
   write({ type: "stream_event", event, parent_tool_use_id: parent, ...stamp() });

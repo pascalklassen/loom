@@ -487,6 +487,10 @@ day's note, or become a Task.
   so with "Send it without". One the device has no room to keep is said under the box at once.
 - Trouble that isn't about one note stands over the box, on `muted`, before anything is
   written: the phone is signed out, or can keep nothing.
+- After an update the page gives way to the new one by itself, but not while the person has it
+  in use, or while something on it is kept nowhere else. Then a notice at its end, where it
+  moves nothing, says "A new version of Quick note is here", with "Open it now" once nothing
+  would be lost.
 - The shortcut is the first row of Settings' Keyboard, only in the desktop app. A line under
   it says when another program has it.
 

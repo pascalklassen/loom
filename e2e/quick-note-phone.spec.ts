@@ -335,6 +335,70 @@ test("what is being written isn't disturbed by an update, and goes on in the new
   await expect(box(next)).toHaveValue("Half a thought");
 });
 
+/** As if the person came back to it: nothing is touched since. */
+const comesIntoSight = (page: Page) =>
+  page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+
+test("after an update every open page is replaced, each once nothing in it is touched", async ({
+  loom,
+  device,
+}) => {
+  await installed(loom, device);
+  const [one, two] = [await openIcon(loom, device), await openIcon(loom, device)];
+  await box(two).tap();
+  await box(two).fill("Half a thought");
+  loom.update("second");
+  await comesIntoSight(one);
+  await expect.poll(() => madeOf(one).catch(() => null)).toEqual(["second", "second"]);
+  // Nobody takes the other from under the person's fingers. It says so, and goes when asked.
+  await expect(two.getByText("A new version of Quick note is here")).toBeVisible();
+  expect(await madeOf(two)).toEqual([undefined, undefined]);
+  await two.getByRole("button", { name: "Open it now" }).tap();
+  await expect.poll(() => madeOf(two).catch(() => null)).toEqual(["second", "second"]);
+  await expect(box(two)).toHaveValue("Half a thought");
+
+  // Untouched, both go by themselves, whichever began.
+  for (const page of [one, two]) await comesIntoSight(page);
+  loom.update("third");
+  await comesIntoSight(one);
+  for (const page of [one, two]) {
+    await expect.poll(() => madeOf(page).catch(() => null)).toEqual(["third", "third"]);
+  }
+});
+
+test("a page with a photo that is kept nowhere yet stays until Loom has it", async ({
+  loom,
+  device,
+}) => {
+  await installed(loom, device);
+  // The phone has no room for files.
+  await device.addInitScript(`{
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value) {
+      if (this.name === "files-to-send") throw new DOMException("No room", "QuotaExceededError");
+      return put.call(this, value);
+    };
+  }`);
+  const page = await openIcon(loom, device);
+  await page.route("**/attachments/**", (route) => route.abort("connectionreset"));
+  await page
+    .locator("input[type=file]")
+    .setInputFiles(join(import.meta.dirname, "../apps/web/public/icons/icon-512.png"));
+  await expect(page.getByText(/^This device has no room to keep icon-512\.png\./)).toBeVisible();
+  loom.update("second");
+  await comesIntoSight(page);
+  await expect(page.getByText("A new version of Quick note is here")).toBeVisible();
+  await expect(page.getByText(/Leave this page open until it is/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Files" })).toContainText("icon-512.png");
+  expect(await madeOf(page)).toEqual([undefined, undefined]);
+
+  await page.unroute("**/attachments/**");
+  await expect
+    .poll(() => madeOf(page).catch(() => null), { timeout: 40_000 })
+    .toEqual(["second", "second"]);
+  await expect(page.getByRole("list", { name: "Files" })).toContainText("icon-512.png");
+});
+
 test("a phone that is signed out keeps its notes until it is signed in again, and Loom sends them", async ({
   loom,
   device,

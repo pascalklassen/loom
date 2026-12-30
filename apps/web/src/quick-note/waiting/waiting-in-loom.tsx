@@ -28,8 +28,7 @@ export function WaitingInLoom() {
   const isAsking = asked !== null && !isOpen;
   useEffect(() => {
     if (!isAsking) return;
-    // Each time a toast of its own: Sonner takes one that comes back under the same id away
-    // with the one that is still leaving, and then nothing asks any more.
+    // Each time another one: put off at once, the same one would go with the one that is leaving.
     const says = toast("A quick note from this device needs a place", {
       duration: Infinity,
       action: { label: "Pick one", onClick: () => setIsOpen(true) },

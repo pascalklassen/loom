@@ -3,6 +3,7 @@ import { useSending } from "../src/attachments/sending.ts";
 import { useConnection } from "../src/rpc/connection.ts";
 import { useDeviceKeeps } from "../src/quick-note/phone/device-keeps.ts";
 import { forgetPlaces } from "../src/quick-note/phone/kept-places.ts";
+import { useNewPage } from "../src/quick-note/phone/new-page.ts";
 import { letGoOfNote, waitingNotes } from "../src/quick-note/waiting/kept-notes.ts";
 import { useWaiting } from "../src/quick-note/waiting/send-waiting.ts";
 
@@ -29,5 +30,6 @@ export async function nothingOnItsWay(): Promise<void> {
   for (const waiting of await waitingNotes()) await letGoOfNote(waiting);
   useWaiting.setState(useWaiting.getInitialState());
   useDeviceKeeps.setState(useDeviceKeeps.getInitialState());
+  useNewPage.setState(useNewPage.getInitialState());
   forgetPlaces();
 }

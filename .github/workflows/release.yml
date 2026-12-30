@@ -2,7 +2,7 @@ name: release
 
 # A tag vX.Y.Z releases Loom X.Y.Z for Windows x64 and Linux x64:
 #
-# 1. `check`: pnpm check on both operating systems, in parts (check-parts.yml).
+# 1. `check`: pnpm check on both operating systems.
 # 2. `build`: on each, package the installer (NSIS, or the deb), install it,
 #    and run the golden journey against the installed build. Its files go
 #    up as a workflow artifact. A red journey on either releases nothing.
@@ -42,9 +42,26 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-    uses: ./.github/workflows/check-parts.yml
-    with:
-      os: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - run: pnpm install --frozen-lockfile
+
+      # The stories use headless Chromium. Only Linux needs system libraries.
+      - if: runner.os == 'Windows'
+        run: pnpm exec playwright install --only-shell chromium
+      - if: runner.os == 'Linux'
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - run: pnpm check
 
   build:
     needs: check

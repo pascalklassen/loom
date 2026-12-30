@@ -15,7 +15,10 @@
 //   mcp …       a tool of an MCP server that asks for approval, then "Noted."
 //   loom <tool> <input as JSON>   a call of one of Loom's own tools, which really
 //               answers it, then "Looked."; each further line that starts with
-//               "loom", "shell", "write" or "edit" makes one more call
+//               "loom", "shell", "write" or "edit" makes one more call. In an input
+//               "/pages/made" is the first Page this turn made: only the fake adapter
+//               knows which, as a model reads it in the answer
+//   told        what the agent was told of Loom's tools from the start
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
@@ -52,6 +55,8 @@ export type FakeStep =
   | { kind: "question"; question: string; header: string; options: string[] }
   /** Says "You chose <answer>." for the last question's answer. */
   | { kind: "say-answer" }
+  /** Says the instructions that came with Loom's tools. */
+  | { kind: "say-told" }
   /** Streams "1 2 3 …" until the turn is stopped. */
   | { kind: "stream-until-stopped" }
   | { kind: "fail"; error: string };
@@ -192,6 +197,8 @@ export function fakeTurn(message: string): FakeStep[] {
         }),
         { kind: "say", text: "Looked." },
       ];
+    case "told":
+      return [{ kind: "say-told" }];
     case "ask":
       return [
         {

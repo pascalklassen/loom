@@ -51,6 +51,8 @@ export interface SessionTools {
   today: () => Day;
   /** The Session's agent, in the turn it is in. */
   by: () => ChangedBy;
+  /** Its turn's Undo is about this Database, and the rows that came into it. */
+  importedInto: (databaseId: string) => void;
   /** The agent wrote on these Pages. */
   wroteOn: (pageIds: readonly string[]) => void;
 }

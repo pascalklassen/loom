@@ -85,6 +85,23 @@ export class TurnUndo {
   }
 
   /**
+   * Rows of a file came into a Database. The chat names that alone, so the turn's Undo is
+   * about it too, whether or not anything else of it was changed.
+   */
+  importedInto(databaseId: string, turn: string): void {
+    const { db, now } = this.#options;
+    db.write((tx) =>
+      tx.run(
+        `INSERT OR IGNORE INTO turn_undos (turn, page_id, turn_at, undone, undos, deleted, change_id)
+         VALUES (?, ?, ?, 0, '[]', 0, 0)`,
+        turn,
+        databaseId,
+        now(),
+      ),
+    );
+  }
+
+  /**
    * Takes back what the turn did in these Pages, or does it again: all of it at
    * once. Answers with every Page it was about, those that go with them included.
    */
@@ -184,8 +201,6 @@ export class TurnUndo {
       add(id, { ...(did.get(id) ?? nothing), settled: false, deleted: true });
     }
     for (const id of undone.keys()) if (!did.has(id)) add(id, nothing);
-    // A Database that rows came into is undone with them, though the turn changed nothing else of it.
-    for (const id of this.#rowsMade(did).keys()) if (!did.has(id)) add(id, nothing);
     if (did.size === 0) {
       throw new TurnUndoError("not-found", "Nothing that this turn changed in Pages is left.");
     }

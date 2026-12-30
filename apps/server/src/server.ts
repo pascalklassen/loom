@@ -407,6 +407,7 @@ async function startLoom(
         today: () => today.day,
         turn: (id) => sessions.turnOf(id),
         hasRead: (...read) => sourceNews.hasRead(...read),
+        importedInto: (...into) => undo.importedInto(...into),
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
     pages: () => pages.list(),

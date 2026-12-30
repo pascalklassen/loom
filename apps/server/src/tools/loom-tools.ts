@@ -73,6 +73,8 @@ export interface LoomToolsOptions {
   turn: (sessionId: string) => string;
   /** A Session's agent was given one part of a Page's text, of so many. */
   hasRead: (sessionId: string, pageId: string, part: number, parts: number) => void;
+  /** Rows of a file came into a Database in this turn. */
+  importedInto: (databaseId: string, turn: string) => void;
   /** A Session's agent wrote on these Pages. */
   wroteOn: (sessionId: string, pageIds: readonly string[]) => void;
 }
@@ -210,6 +212,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       client: null,
       turn: options.turn(sessionId),
     }),
+    importedInto: (databaseId) => options.importedInto(databaseId, options.turn(sessionId)),
     wroteOn: (pageIds) => options.wroteOn(sessionId, pageIds),
   };
   const chat = session();

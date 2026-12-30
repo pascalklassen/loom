@@ -93,6 +93,7 @@ export function importCsvTool(tools: SessionTools): AgentTool {
             ...csvImportOf(plan),
           });
           imports.remember(did.databaseId, { header, picks }, did.properties);
+          tools.importedInto(did.databaseId);
           return did;
         }),
       );

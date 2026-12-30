@@ -168,6 +168,115 @@
   font-weight: var(--shiki-dark-font-weight);
 }
 
+/*
+ * -- a section that folds (fold-view.ts): its sign beside its title, and its blocks under
+ * that, as far in as those of a list. Shut, its title alone shows.
+ */
+.page-text .fold {
+  position: relative;
+  padding-inline-start: 1.5rem;
+}
+.page-text .fold-title {
+  color: var(--strong);
+  font-weight: 600;
+}
+.page-text .fold-title:has(> .ProseMirror-trailingBreak:only-child)::before {
+  float: left;
+  height: 0;
+  color: var(--muted-foreground);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+.page-text :where(.fold-inside) > * + * {
+  margin-top: 0.75rem;
+}
+.page-text .fold-inside > .fold-title + * {
+  margin-top: 0.5rem;
+}
+.page-text .fold:not([data-open]) > .fold-inside > :not(.fold-title) {
+  display: none;
+}
+/* In the middle of the title's first line. */
+.page-text .fold-sign {
+  --first-line: calc(var(--text-document) * var(--text-document--line-height));
+  position: absolute;
+  inset-block-start: calc((var(--first-line) - 1.5rem) / 2);
+  inset-inline-start: -0.25rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+}
+.page-text .fold-sign:hover {
+  background-color: var(--muted);
+}
+.page-text .fold-sign svg {
+  width: 1rem;
+  height: 1rem;
+  transition: rotate 150ms ease-out;
+}
+.page-text .fold-sign[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-text .fold-sign svg {
+    transition: none;
+  }
+}
+/* A thumb's size, over the room before the sign. */
+@variant touch {
+  .page-text .fold {
+    padding-inline-start: 1.75rem;
+  }
+  .page-text .fold-sign {
+    inset-block-start: calc((var(--first-line) - var(--thumb)) / 2);
+    inset-inline-start: calc(1.75rem - var(--thumb));
+    width: var(--thumb);
+    height: var(--thumb);
+    padding-inline-start: calc(var(--thumb) - 2rem);
+  }
+  .page-text .fold-sign:hover {
+    background-color: transparent;
+  }
+}
+
+/*
+ * -- columns: side by side where each has room for words, and one under the other where
+ * not, on a phone say. That goes by the room they have, not by the window.
+ */
+.page-text [data-columns] {
+  container-type: inline-size;
+  margin-bottom: 1.25rem;
+}
+.page-text [data-columns]:not(:first-child) {
+  margin-top: 1.25rem;
+}
+.page-text [data-columns] > div {
+  display: grid;
+  gap: 0.75rem 2rem;
+}
+@container (min-width: 28rem) {
+  .page-text [data-columns] > div:not(:has(> :nth-child(3))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 40rem) {
+  .page-text [data-columns] > div:has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.page-text [data-column] {
+  min-width: 0;
+}
+.page-text :where([data-column]) > * + * {
+  margin-top: 0.75rem;
+}
+.page-text [data-column] > :first-child {
+  margin-top: 0;
+}
+
 /* -- a table, in a box that scrolls sideways (table-editing.ts) */
 .page-text .table-scroll {
   overflow-x: auto;
@@ -468,18 +577,10 @@
 .file-landing {
   position: absolute;
   z-index: 20;
-  right: 0;
-  left: 0;
   height: 2px;
   border-radius: 999px;
   background-color: var(--strong);
   pointer-events: none;
-}
-@variant sm {
-  .file-landing {
-    right: 3.5rem;
-    left: 3.5rem;
-  }
 }
 
 /*

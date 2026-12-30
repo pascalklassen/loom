@@ -121,7 +121,8 @@ export const EveryBlock = meta.story({
         .getAllByRole("heading")
         .filter((each) => text.contains(each))
         .map(({ ariaLevel }) => ariaLevel),
-    ).toEqual(["2", "3", "4"]);
+      // The last two stand in columns.
+    ).toEqual(["2", "3", "4", "4", "4"]);
     await expect(inText.getByRole("checkbox", { name: "Try it on the phone" })).toBeChecked();
     // Tiptap's copy of an item's words beside its box would be a second one here.
     await expect(inText.getAllByText("Try it on the phone")).toHaveLength(1);

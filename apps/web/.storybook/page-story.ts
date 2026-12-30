@@ -94,6 +94,10 @@ export function outline(doc: Node): string {
           return add(child, child.attrs["checked"] ? "[x] " : "[ ] ", indent);
         case "blockquote":
           return add(child, "> ", indent);
+        case "columns":
+          return add(child, "| ", indent);
+        case "fold":
+          return add(child, index === 0 ? "▸ " : "", index === 0 ? indent : `${indent}  `);
         default:
           return add(child, index === 0 ? sign : "", index === 0 ? indent : `${indent}  `);
       }

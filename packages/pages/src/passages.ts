@@ -271,7 +271,8 @@ function without(
   if (went.length !== 1 || now.length !== 1 || !one?.sameMarkup(other!)) return [went, now];
   // Of an item, whose first line is a must, all of it stays; and of a table's row.
   if (one.isTextblock || one.type.spec.content?.startsWith("paragraph ")) return [went, now];
-  if (one.type.name === "tableRow") return [went, now];
+  // Nor can a section be without its title, or a column stand alone.
+  if (/^(?:tableRow|fold|columns)$/.test(one.type.name)) return [went, now];
   const [inOne, inOther] = without(one.children, other!.children, 1);
   // The numbers of a list go on as they are in the Page.
   const passed = inOne[0] ? one.children.indexOf(inOne[0]) : 0;

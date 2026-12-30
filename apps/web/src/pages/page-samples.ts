@@ -105,6 +105,15 @@ export const table = (...rows: string[][]): Block => ({
     })),
   })),
 });
+/** A section that folds, by its title. */
+export const fold = (title: string, ...inside: Block[]): Block => ({
+  type: "fold",
+  content: [{ type: "foldTitle", ...text(title) }, ...inside],
+});
+export const columns = (...all: Block[][]): Block => ({
+  type: "columns",
+  content: all.map((content) => ({ type: "column", content })),
+});
 type Look = "bold" | "italic" | "strike" | "code";
 export const looking = (words: string, ...looks: Look[]): Block => ({
   type: "text",
@@ -173,6 +182,11 @@ export const everyBlock = docOf(
     ["Kind", "Made by"],
     ["Callout", "/callout"],
     ["Code", "Three backticks and a space, or /code"],
+  ),
+  fold("What waits", line("Comments, and a Page that two people write on.")),
+  columns(
+    [heading(3, "On the left"), line("Columns stand side by side where there is room.")],
+    [heading(3, "On the right"), line("On a phone this one comes under the other.")],
   ),
   linked("Where all of this was decided: ", "the ticket", "https://github.com/pascalklassen/loom"),
   divider,

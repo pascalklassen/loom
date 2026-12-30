@@ -20,6 +20,7 @@ import { Strike } from "@tiptap/extension-strike";
 import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
 import { linkBlocks } from "./links.ts";
+import { sectionBlocks } from "./section-blocks.ts";
 import { tableBlocks } from "./table-blocks.ts";
 import { ViewBlock } from "./view-block.ts";
 
@@ -197,6 +198,7 @@ export const pageBlocks: Extensions = [
   Callout,
   CodeBlock,
   ...tableBlocks,
+  ...sectionBlocks,
   ...attachmentBlocks,
   ViewBlock,
   HorizontalRule,

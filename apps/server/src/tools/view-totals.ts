@@ -4,16 +4,19 @@
 
 import { counted, pageTitle, rowsIn, type Day, type Page, type ViewSettings } from "@loom/contract";
 import {
+  chartOf,
   conditionsOf,
   groupsFrom,
   groupsInWords,
   groupsOf,
   rowsOf,
+  shareInWords,
   sortsOf,
   totalInFull,
   totalInWords,
   totalsShown,
   workTotal,
+  type Chart,
   type ThisPage,
   type WorkedOut,
 } from "@loom/databases";
@@ -56,15 +59,37 @@ export function totalsForAgent(
       return `${totalInFull(total)} ${words}${row ? ` (${pageTitle(row)})` : ""}`;
     });
   const lines = totals.length > 0 ? [`Totals: ${over(rows).join(", ")}`] : [];
-  if (by === null || !from.by) return lines;
   const titleOf = (id: string) => {
     const linked = seen.find((each) => each.id === id);
     return linked ? pageTitle(linked) : "a Page this chat doesn't see";
   };
+  if (view.layout === "chart") {
+    const chart = chartOf(rows, { ...worked, view, today, titleOf });
+    return chart ? [...lines, ...drawnFor(chart)] : lines;
+  }
+  if (by === null || !from.by) return lines;
   const groups = groupsOf(rows, from, { valuesOf, setup, view, titleOf });
   for (const { name, rows: its } of groups.slice(0, groupsTold)) {
     lines.push(`${name}: ${[counted(its.length, "row"), ...over(its)].join(", ")}`);
   }
   if (groups.length > groupsTold) lines.push(`and ${groups.length - groupsTold} more groups`);
   return lines;
+}
+
+/** What a chart draws, place by place, and what it leaves out. */
+function drawnFor(chart: Chart<Page>): string[] {
+  const { refused, notes, places, series } = chart;
+  const told = places.slice(0, groupsTold).map(({ name, points }) => {
+    const each = points.map(({ words, share }, index) => {
+      const part = share === undefined ? "" : ` (${shareInWords(share)})`;
+      return `${totalInFull(series[index]!)} ${words || "nothing"}${part}`;
+    });
+    return `${name}: ${each.join(", ")}`;
+  });
+  return [
+    ...(refused ? [`It draws nothing: ${refused}`] : []),
+    ...told,
+    ...(places.length > groupsTold ? [`and ${places.length - groupsTold} more groups`] : []),
+    ...notes,
+  ];
 }

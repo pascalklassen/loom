@@ -37,8 +37,10 @@ export function neededBy(view: ViewSettings): Pick<ViewCondition, "property" | "
     ...view.colours,
     ...(layout === "board" && by !== null ? [{ property: by }] : []),
     ...(layout === "calendar" && on !== null ? [{ property: on }] : []),
-    ...(layout === "table" && groups ? [{ property: groups.property }] : []),
-    ...(layout === "table" || layout === "figures"
+    ...((layout === "table" || layout === "chart") && groups
+      ? [{ property: groups.property }]
+      : []),
+    ...(layout === "table" || layout === "figures" || layout === "chart"
       ? view.totals.filter(({ property }) => property !== titleColumn)
       : []),
   ];

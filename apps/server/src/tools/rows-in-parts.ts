@@ -146,11 +146,11 @@ export function rowsOfViews(
     }
     const today = tools.today();
     const fitting = rowsOf(all, { setup, view, valuesOf, today, page });
-    const isFigures = view.layout === "figures";
-    const rows = isFigures ? [] : rowsAsDrawn(fitting, { setup, view, valuesOf });
+    const addsUp = view.layout === "figures" || view.layout === "chart";
+    const rows = addsUp ? [] : rowsAsDrawn(fitting, { setup, view, valuesOf });
     const totals = totalsForAgent(view, { worked, today, seen, database: database.page, page });
     return {
-      about: `(${which}, of ${linkToPage(database.page)}, ${isFigures ? "adds up" : "shows"} ${fitting.length === 0 ? "no rows" : counted(fitting.length, "row")}${tools.sight.asFarAsSeen(database.page)} now. Rows are no part of the text: change one by its own address.)${totals.map((line) => `\n- ${line}`).join("")}`,
+      about: `(${which}, of ${linkToPage(database.page)}, ${addsUp ? "adds up" : "shows"} ${fitting.length === 0 ? "no rows" : counted(fitting.length, "row")}${tools.sight.asFarAsSeen(database.page)} now. Rows are no part of the text: change one by its own address.)${totals.map((line) => `\n- ${line}`).join("")}`,
       worked: { ...worked, setup: asShown(setup, view) },
       rows,
       held,

@@ -199,7 +199,8 @@ export const lookNames: Record<NumberLook, string> = {
   dollar: "Dollar",
   pound: "Pound",
 };
-const styles: Record<NumberLook, Intl.NumberFormatOptions> = {
+/** How each look is written, as `Intl` takes it. */
+export const numberStyles: Record<NumberLook, Intl.NumberFormatOptions> = {
   percent: { style: "percent" },
   euro: { style: "currency", currency: "EUR" },
   dollar: { style: "currency", currency: "USD" },
@@ -212,11 +213,11 @@ function numberInWords(value: number, { look, decimals }: OfType, whole = false)
   const exactly = whole ? undefined : decimals;
   // Every figure may be what was changed, also far behind the point.
   if (exactly === undefined && !isMoney) {
-    const style = look ? styles[look] : {};
+    const style = look ? numberStyles[look] : {};
     return value.toLocaleString("en-GB", { ...style, maximumSignificantDigits: 21 });
   }
   return value.toLocaleString("en-GB", {
-    ...(look ? styles[look] : {}),
+    ...(look ? numberStyles[look] : {}),
     minimumFractionDigits: exactly ?? 2,
     maximumFractionDigits: exactly ?? 20,
   });

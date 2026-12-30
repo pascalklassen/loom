@@ -238,9 +238,10 @@ export const plainTitleName = "Title";
 
 /**
  * A table; a board: a column for each value of a Status or a Choice, with the rows as cards;
- * a calendar: a month with the rows on their days; or figures: its totals alone, large.
+ * a calendar: a month with the rows on their days; figures: its totals alone, large; or a
+ * chart: its totals drawn, one group beside the other.
  */
-export const viewLayouts = ["table", "board", "calendar", "figures"] as const;
+export const viewLayouts = ["table", "board", "calendar", "figures", "chart"] as const;
 export const viewLayout = z.enum(viewLayouts);
 export type ViewLayout = z.infer<typeof viewLayout>;
 
@@ -259,6 +260,19 @@ export const viewGroups = z.object({
   step: groupStep.optional(),
 });
 export type ViewGroups = z.infer<typeof viewGroups>;
+
+/** Bars, a line from group to group, or how much of the whole each group is. */
+export const chartKinds = ["bars", "line", "parts"] as const;
+export const chartKind = z.enum(chartKinds);
+export type ChartKind = z.infer<typeof chartKind>;
+
+/** How a chart draws what a View's `totals` come to for each of its `groups`. */
+export const viewChart = z.object({
+  kind: chartKind,
+  /** Whether each group has the rows of all before it too, so that a sum grows from one to the next. */
+  running: z.boolean(),
+});
+export type ViewChart = z.infer<typeof viewChart>;
 
 /**
  * One group: the id of an option or of a Page, "true" or "false", the first day of the
@@ -310,8 +324,10 @@ export const viewSettings = z.object({
   widths: z.record(z.union([propertyId, z.literal(titleColumn)]), columnWidth).default({}),
   /** Of a calendar: the Date whose days its rows stand on, or a Formula that gives one. */
   on: propertyId.nullable().default(null),
-  /** What puts the rows of a table together, each group with totals of its own. */
+  /** What puts the rows of a table together, each group with totals of its own; what stands along a chart. */
   groups: viewGroups.nullable().default(null),
+  /** Of a chart: how it draws the totals of those groups. */
+  chart: viewChart.default({ kind: "bars", running: false }),
   /** What is worked out over the rows, in order, once for each Property. */
   totals: z.array(viewTotal).max(100).default([]),
   /** Which rows have a colour. The first rule that holds for a row counts. */
@@ -461,6 +477,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("folded"),
     viewSetting("on"),
     viewSetting("groups"),
+    viewSetting("chart"),
     viewSetting("totals"),
     viewSetting("colours"),
   ]),

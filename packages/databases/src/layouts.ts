@@ -1,5 +1,5 @@
-// What the layouts of a View have in common: some go by one Property, a board's columns and
-// a calendar's days. Where a View is written as a table, in an export
+// What the layouts of a View have in common: some go by one Property, a board's columns,
+// a calendar's days and what stands along a chart. Where a View is written as a table, in an export
 // and for an agent, its rows come in the order they are drawn in and say that value.
 
 import type {
@@ -12,6 +12,7 @@ import type {
 } from "@loom/contract";
 import { columnProperties, columnsFrom, columnsOf } from "./boards.ts";
 import { dayProperties, daysFrom, rowsByDay } from "./calendars.ts";
+import { groupProperties, groupsFrom, newGroups } from "./groups.ts";
 import { shownIn } from "./properties.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
@@ -24,8 +25,8 @@ type GoesBy = Pick<View, "layout" | "by" | "on">;
 export function layoutSet(
   setup: Pick<DatabaseSetup, "properties" | "dueDate">,
   layout: ViewLayout,
-  was: Pick<View, "by" | "on"> = { by: null, on: null },
-): Pick<ViewPatch, "layout" | "by" | "on"> {
+  was: Pick<View, "by" | "on"> & Partial<Pick<View, "groups">> = { by: null, on: null },
+): Pick<ViewPatch, "layout" | "by" | "on" | "groups"> {
   switch (layout) {
     case "table":
     case "figures":
@@ -38,10 +39,16 @@ export function layoutSet(
       const { on } = daysFrom(setup, was);
       return { layout, on: (on ?? dayProperties(setup)[0])?.id ?? was.on };
     }
+    case "chart": {
+      const { groups = null } = was;
+      const [first] = groupProperties(setup);
+      const isThere = first === undefined || groupsFrom(setup, { groups }).by !== null;
+      return { layout, groups: isThere ? groups : newGroups(first) };
+    }
   }
 }
 
-/** The Property its layout goes by, where it goes by one that is there. */
+/** The Property that says where a row stands in it, where there is one. A chart shows no rows. */
 function wentBy(setup: Properties, view: GoesBy): Property | null {
   if (view.layout === "board") return columnsFrom(setup, view).by;
   if (view.layout === "calendar") return daysFrom(setup, view).on;

@@ -101,6 +101,11 @@ const themeSide = z
     project4: colour,
     project5: colour,
     project6: colour,
+    /** What a chart draws: its first total or part, and up to three more. */
+    chart1: colour,
+    chart2: colour,
+    chart3: colour,
+    chart4: colour,
     code: codeColours,
   })
   .partial();

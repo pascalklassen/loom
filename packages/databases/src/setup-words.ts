@@ -8,6 +8,7 @@ import {
   type Property,
   type SetupEdit,
   type StatusPart,
+  type ViewChart,
   type ViewLayout,
   type ViewSettings,
 } from "@loom/contract";
@@ -15,6 +16,7 @@ import { typeNames, type Formulas } from "@loom/formula";
 import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { setInWords, setsInWords } from "./buttons.ts";
 import { daysFrom } from "./calendars.ts";
+import { chartNames } from "./charts.ts";
 import { colourNames, coloursOf } from "./colours.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom, stepNames } from "./groups.ts";
@@ -102,6 +104,8 @@ export function setupInWords(
           return `“${view}” takes its days from ${edit.to === null ? "nothing" : property}`;
         case "groups":
           return edit.to ? `Grouped “${view}” by ${property}` : `Took the groups out of “${view}”`;
+        case "chart":
+          return `“${view}” draws ${chartInWords(edit.to as ViewChart)}`;
         case "totals":
           return `Changed the totals of “${view}”`;
         case "colours":
@@ -299,10 +303,17 @@ export const layoutNames: Record<ViewLayout, string> = {
   board: "Board",
   calendar: "Calendar",
   figures: "Figures",
+  chart: "Chart",
 };
 /** What a View becomes: "a table", but "figures". */
 export const asLayout = (layout: ViewLayout): string =>
   layout === "figures" ? layout : `a ${layout}`;
+
+/** "bars", "a line, each added to those before it" */
+export const chartInWords = ({ kind, running }: ViewChart): string =>
+  `${kind === "line" ? "a line" : chartNames[kind].toLowerCase()}${
+    running && kind !== "parts" ? ", each added to those before it" : ""
+  }`;
 
 /** What a View is, and shows of which rows, in which order. What is skipped says nothing. */
 export function viewInWords(
@@ -357,22 +368,27 @@ function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
   const by = view.layout === "calendar" ? daysFrom(setup, view).on : columnsBy(setup, view);
   if (by) return `${layoutNames[view.layout]} by ${by.name}`;
   const groups = groupsInWords(setup, view);
+  if (view.layout === "chart") {
+    const { kind, running } = view.chart;
+    const drawn = `Chart: ${chartNames[kind].toLowerCase()}${groups ? ` by ${groups}` : ""}`;
+    return running && kind !== "parts" ? `${drawn}, added up` : drawn;
+  }
   return `${layoutNames[view.layout]}${groups ? ` grouped by ${groups}` : ""}`;
 }
 
-/** What a table is grouped by: "State", "the month of Due"; null for a View without groups. */
+/** What a table is grouped by and a chart goes by: "State", "the month of Due"; null for a View without groups. */
 export function groupsInWords(setup: DatabaseSetup, view: ViewSettings): string | null {
-  if (view.layout !== "table") return null;
+  if (view.layout !== "table" && view.layout !== "chart") return null;
   const from = groupsFrom(setup, view);
   if (!from.by) return null;
   return from.step ? `the ${stepNames[from.step].toLowerCase()} of ${from.by.name}` : from.by.name;
 }
 
-/** The totals a View shows: a board shows none, and figures always one, of the rows if of nothing else. */
+/** The totals a View shows: a board shows none, and figures and a chart always one, of the rows if of nothing else. */
 export function totalsShown(setup: DatabaseSetup, view: ViewSettings): CountingTotal[] {
-  if (view.layout !== "table" && view.layout !== "figures") return [];
+  if (view.layout === "board" || view.layout === "calendar") return [];
   const totals = totalsIn(setup, view);
-  return view.layout === "figures" && totals.length === 0
+  return view.layout !== "table" && totals.length === 0
     ? [{ property: null, total: "count" }]
     : totals;
 }

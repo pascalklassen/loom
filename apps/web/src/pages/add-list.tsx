@@ -6,7 +6,7 @@ import { layoutNames } from "@loom/databases";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useQuery } from "@tanstack/react-query";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { CalendarDays, Hash, Plus, SquareKanban, Table2 } from "lucide-react";
+import { CalendarDays, ChartColumn, Hash, Plus, SquareKanban, Table2 } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { databaseQuery } from "../databases/database-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -95,6 +95,7 @@ const layoutSigns: Record<ViewLayout, typeof Table2> = {
   board: SquareKanban,
   calendar: CalendarDays,
   figures: Hash,
+  chart: ChartColumn,
 };
 
 const titleIn = (pages: readonly Page[], id: string): string => {

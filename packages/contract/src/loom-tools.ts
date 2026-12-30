@@ -19,6 +19,7 @@ import {
   numberLook,
   propertyType,
   reminders,
+  chartKind,
   groupStep,
   repeat,
   statusPart,
@@ -168,7 +169,7 @@ const changedView = z.object({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “board”: a column for each value of a Status or a Choice, with the rows as cards, “calendar”: a month with the rows on their days, or “figures”: its `totals` alone as large numbers, each with its name under it, or how many rows there are while it has none. Another value for a row, by edit, moves its card or gives it another day.",
+      "“table”, which a new one is, “board”: a column for each value of a Status or a Choice, with the rows as cards, “calendar”: a month with the rows on their days, “figures”: its `totals` alone as large numbers, each with its name under it, or “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it another day.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -192,7 +193,25 @@ const changedView = z.object({
     .nullable()
     .optional()
     .describe(
-      "Of a table: puts the rows together by a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick. Each group has its count and its own `totals`. Null for none.",
+      "Of a table: puts the rows together by a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick. Each group has its count and its own `totals`. Null for none. Of a chart: what stands along it, by a Date also the steps without rows; without it that is the first Property that can.",
+    ),
+  chart: z
+    .object({
+      kind: chartKind
+        .optional()
+        .describe(
+          "“bars”, which a new one has, “line” for what goes on over time, or “parts”: how much of the whole each group is, for one sum or count.",
+        ),
+      running: z
+        .boolean()
+        .optional()
+        .describe(
+          "Works each group out with the rows of all before it, so that a sum grows from month to month.",
+        ),
+    })
+    .optional()
+    .describe(
+      "Of a chart: how it is drawn. It draws up to four `totals`, of one kind of number: all counts, or all of Numbers that look the same.",
     ),
   totals: z
     .array(
@@ -201,7 +220,7 @@ const changedView = z.object({
     .max(100)
     .optional()
     .describe(
-      "Of a table or of figures: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
+      "Of a table, figures or a chart: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
     ),
   colours: z
     .array(askedCondition.extend({ colour: rowColour }))
@@ -276,6 +295,7 @@ export const viewInText = changedView
     widths: true,
     on: true,
     groups: true,
+    chart: true,
     totals: true,
   })
   .extend({

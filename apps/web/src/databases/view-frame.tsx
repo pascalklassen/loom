@@ -1,11 +1,12 @@
 // A View of a Database: those of its rows that fit it, in its order, as a table, a board
 // or a calendar where there is room, and as a list where there isn't, or what they come to
-// as figures. Over them are Filter,
+// as figures or a chart. Over them are Filter,
 // Sort, "…" and New. It takes the View and the way to change it, and never asks where
 // that is kept, so that one in a Page's text can plug in too.
 
 import {
   everyTemplateOf,
+  chartKinds,
   groupSteps,
   noValueColumn,
   rowsIn,
@@ -18,6 +19,7 @@ import {
   type RowValues,
 } from "@loom/contract";
 import {
+  chartNames,
   colourIn,
   columnOfNew,
   columnProperties,
@@ -95,6 +97,7 @@ import {
 import { ViewBoard } from "./view-board.tsx";
 import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
+import { ViewChart } from "./view-chart.tsx";
 import { ViewFigures } from "./view-figures.tsx";
 import { ViewList } from "./view-list.tsx";
 import { FilterButton, SortButton, TotalsPanel } from "./view-panels.tsx";
@@ -170,12 +173,13 @@ export function ViewFrame({
   const isBoard = view.layout === "board";
   const isCalendar = view.layout === "calendar";
   const isFigures = view.layout === "figures";
+  const isChart = view.layout === "chart";
   const isPlain = view.layout === "table";
   const grouped = useMemo(() => groupsFrom(setup, view), [setup, view]);
   const groupedBy = isPlain && grouped.by ? grouped : null;
   const unsure =
     conditionsOf(setup, view).some(({ property }) => waits(property)) ||
-    (groupedBy !== null && waits(groupedBy.by.id));
+    ((isPlain || isChart) && grouped.by !== null && waits(grouped.by.id));
   const fitting = useMemo(() => {
     if (unsure) return [];
     const sorts = view.sorts.filter(({ property }) => !waits(property));
@@ -221,6 +225,8 @@ export function ViewFrame({
   const broken = useBroken(page.id, database);
   const more = useRef<HTMLButtonElement>(null);
   const [totalsAt, setTotalsAt] = useState<HTMLElement | null>(null);
+  /** Whether a chart shows its numbers in place of the drawing: for whoever looks now alone. */
+  const [asTable, setAsTable] = useState(false);
   const [coloursAt, setColoursAt] = useState<HTMLElement | null>(null);
   const [quickAt, setQuickAt] = useState<HTMLElement | null>(null);
   /** The values of a Choice are a board's columns, so one without any goes on to them. */
@@ -339,29 +345,51 @@ export function ViewFrame({
   };
   const groupBy: TreeMenuLine[] = [
     {
-      label: "Group by",
+      label: isChart ? "Goes by" : "Group by",
       choices: [
-        { label: "None", picked: !groupedBy, run: () => change({ groups: null }) },
+        ...(isChart
+          ? []
+          : [{ label: "None", picked: !grouped.by, run: () => change({ groups: null }) }]),
         ...groupProperties(setup).map((property) => ({
           label: property.name,
-          picked: property.id === groupedBy?.by.id,
+          picked: property.id === grouped.by?.id,
           run: () =>
-            property.id !== groupedBy?.by.id && change({ groups: newGroups(property), folded: [] }),
+            property.id !== grouped.by?.id && change({ groups: newGroups(property), folded: [] }),
         })),
       ],
     },
-    ...(groupedBy?.step
+    ...(grouped.by && grouped.step
       ? [
           {
             label: "One group for each",
             choices: groupSteps.map((step) => ({
               label: stepNames[step],
-              picked: step === groupedBy.step,
-              run: () => change({ groups: { property: groupedBy.by.id, step }, folded: [] }),
+              picked: step === grouped.step,
+              run: () => change({ groups: { property: grouped.by.id, step }, folded: [] }),
             })),
           },
         ]
       : []),
+  ];
+  const { chart } = view;
+  const drawnAs: TreeMenuLine[] = [
+    {
+      label: "Draw as",
+      choices: chartKinds.map((kind) => ({
+        label: chartNames[kind],
+        picked: kind === chart.kind,
+        run: () => kind !== chart.kind && change({ chart: { ...chart, kind } }),
+      })),
+    },
+    ...(chart.kind === "parts"
+      ? []
+      : [
+          {
+            label: "Added up from one to the next",
+            picked: chart.running,
+            run: () => change({ chart: { ...chart, running: !chart.running } }),
+          },
+        ]),
   ];
   const others = columnProperties(setup);
   const comeFrom: MenuOfChoices = {
@@ -391,8 +419,8 @@ export function ViewFrame({
         inPage={inPage !== undefined}
         narrow={narrow}
       />
-      {/* What a figure adds up has no order. */}
-      {!isFigures && (
+      {/* What a figure adds up has no order, and a chart has that of its groups. */}
+      {!isFigures && !isChart && (
         <SortButton
           key={`sort ${view.id}`}
           setup={setup}
@@ -419,11 +447,20 @@ export function ViewFrame({
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
             ...(isCalendar && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
-            ...(isPlain && groupProperties(setup).length > 0 ? groupBy : []),
-            ...(isPlain || isFigures
+            ...(isChart ? drawnAs : []),
+            ...((isPlain || isChart) && groupProperties(setup).length > 0 ? groupBy : []),
+            ...(isPlain || isFigures || isChart
               ? [{ label: "Totals", run: () => setTotalsAt(more.current) }]
               : []),
-            { label: "Colours", run: () => setColoursAt(more.current) },
+            ...(isChart
+              ? [
+                  {
+                    label: asTable ? "Show the drawing" : "Show as a table",
+                    run: () => setAsTable(!asTable),
+                  },
+                ]
+              : // Its rules are for rows, and it shows none.
+                [{ label: "Colours", run: () => setColoursAt(more.current) }]),
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
             // A quick note for a day goes into that day's note.
             ...(keepsDailyNotes
@@ -519,6 +556,24 @@ export function ViewFrame({
             today={today}
             change={change}
           />
+        ) : isChart && !grouped.by ? (
+          <NothingToGoBy
+            {...{ layout: "chart", setup, view, change, narrow }}
+            databaseId={page.id}
+            lost={grouped.lost}
+          />
+        ) : isChart ? (
+          <ViewChart
+            key={view.id}
+            label={view.name}
+            view={view}
+            database={database}
+            rows={fitting}
+            today={today}
+            narrow={narrow}
+            asTable={asTable}
+            change={change}
+          />
         ) : isBoard && !from.by ? (
           <NothingToGoBy
             {...{ layout: "board", setup, view, change, narrow }}
@@ -587,16 +642,19 @@ export function ViewFrame({
         {daysWait && slowDays && (
           <p className="px-2 py-3 text-row text-muted-foreground">Working out the days…</p>
         )}
-        {listed.length === 0 && !naming && noRows && (isLaidOut || (isFigures && filtered)) && (
-          <p
-            className={cn(
-              "py-3 text-row text-muted-foreground",
-              !narrow && !isBoard && !isFigures && "px-2",
-            )}
-          >
-            {noRows}
-          </p>
-        )}
+        {listed.length === 0 &&
+          !naming &&
+          noRows &&
+          (isLaidOut || (isFigures && filtered) || (isChart && grouped.by)) && (
+            <p
+              className={cn(
+                "py-3 text-row text-muted-foreground",
+                !narrow && !isBoard && !isFigures && !isChart && "px-2",
+              )}
+            >
+              {noRows}
+            </p>
+          )}
         {/* A table has "+" after its last column; a list has no columns. */}
         {narrow && !onlyToRead && isPlain && propertiesOf(setup).length === 0 && (
           <Button

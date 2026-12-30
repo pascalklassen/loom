@@ -1,9 +1,9 @@
-// A board that has no columns, or a calendar that has no days: its Database has no Property
-// that could give them, or the one that did was deleted. It offers those there are, or to
+// A board that has no columns, a calendar that has no days, or a chart with nothing along
+// it: its Database has no Property that could give that, or the one that did was deleted. It offers those there are, or to
 // add one.
 
 import type { DatabaseSetup, Property, PropertyType } from "@loom/contract";
-import { columnProperties, dayProperties } from "@loom/databases";
+import { columnProperties, dayProperties, groupProperties, newGroups } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -33,10 +33,20 @@ const layouts = {
     offered: dayProperties,
     toAdd: [["date", "Add a Date"]],
   },
+  chart: {
+    setting: "groups",
+    took: "This chart went by",
+    needs: "A chart needs a Date, a Status, a Choice or a Checkbox to stand along it.",
+    offered: groupProperties,
+    toAdd: [
+      ["date", "Add a Date"],
+      ["choice", "Add a Choice"],
+    ],
+  },
 } as const satisfies Record<
   string,
   {
-    setting: "by" | "on";
+    setting: "by" | "on" | "groups";
     took: string;
     needs: string;
     offered: (setup: DatabaseSetup) => Property[];
@@ -75,6 +85,8 @@ export function NothingToGoBy({
   const { setting, took, needs, offered, toAdd } = layouts[layout];
   const others = offered(setup);
   const restoring = useRestoring(lost?.id ?? "");
+  const goingBy = (property: Property) =>
+    setting === "groups" ? { groups: newGroups(property) } : { [setting]: property.id };
   const add = async (type: PropertyType) => {
     setAdding(true);
     // A View in a Page's text is no part of the Database's act (`NewProperty` too).
@@ -88,7 +100,7 @@ export function NothingToGoBy({
     if (!made) return;
     const { property } = made;
     change({
-      [setting]: property.id,
+      ...goingBy(property),
       ...(isItsOwn ? {} : { column: { id: property.id, shown: true } }),
     });
     onAdded?.(property);
@@ -110,11 +122,7 @@ export function NothingToGoBy({
             </Button>
           )}
           {others.map((property) => (
-            <Button
-              key={property.id}
-              variant="outline"
-              onClick={() => change({ [setting]: property.id })}
-            >
+            <Button key={property.id} variant="outline" onClick={() => change(goingBy(property))}>
               Use {property.name}
             </Button>
           ))}

@@ -413,6 +413,26 @@ export const FiguresInAPage = meta.story({
   },
 });
 
+/** Its rows drawn, for each State. */
+export const AChartInAPage = meta.story({
+  ...planning(
+    docOf(
+      line(before),
+      viewOf({
+        layout: "chart",
+        groups: { property: state.id },
+        chart: { kind: "parts", running: false },
+      }),
+      line(after),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    const chart = within(await canvas.findByRole("group", { name: garden.title }));
+    await expect(await chart.findByText(/^Rows, 12 in all$/)).toBeVisible();
+    await expect(chart.getAllByRole("listitem").length).toBeGreaterThan(1);
+  },
+});
+
 /** Only here a filter can ask for this Page. A new row is linked to it. */
 export const ThisPageInAFilter = meta.story({
   ...planning(around(viewOf({ shown: [state.id, plans.id] }))),

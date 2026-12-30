@@ -94,6 +94,13 @@
   --project-5: oklch(0.87 0.05 205);
   --project-6: oklch(0.87 0.06 320);
 
+  /* What a chart draws, in this order: blue, orange, green, plum. Each stands out from the
+     page and from the others, also for someone who is colour blind (tokens.test.ts). */
+  --chart-1: #257de0;
+  --chart-2: #d9601a;
+  --chart-3: #1f9668;
+  --chart-4: #a94fb0;
+
   /* QR codes stay dark on light on both sides of every theme: not every phone
      camera reads an inverted code. Not redefined under .dark on purpose, and no
      theme can name them. */
@@ -167,6 +174,11 @@
   --project-4: oklch(0.42 0.07 155);
   --project-5: oklch(0.42 0.06 205);
   --project-6: oklch(0.42 0.08 320);
+
+  --chart-1: #358bf0;
+  --chart-2: #e2621a;
+  --chart-3: #14af76;
+  --chart-4: #cd5fbe;
 
   --shadow-of-card: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 6px rgb(0 0 0 / 25%);
   --shadow-of-float: 0 0 0 1px rgb(255 255 255 / 9%), 0 8px 28px rgb(0 0 0 / 50%);

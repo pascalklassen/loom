@@ -191,6 +191,7 @@ export {
   groupsInWords,
   heldInWords,
   asLayout,
+  chartInWords,
   layoutNames,
   setupChangesInWords,
   setupInWords,
@@ -222,6 +223,21 @@ export {
   type ReadValue,
 } from "./values.ts";
 export { colourIn, colourNames, colourOfTotal, coloursOf } from "./colours.ts";
+export {
+  chartAsTable,
+  chartNames,
+  chartOf,
+  chartScale,
+  failedInChart,
+  mostSeries,
+  shareInWords,
+  stepOnAxis,
+  tickInWords,
+  type Chart,
+  type ChartPlace,
+  type ChartPoint,
+  type ChartScale,
+} from "./charts.ts";
 export { barOf, hasBar, usualBar } from "./bars.ts";
 export {
   asksForNumber,

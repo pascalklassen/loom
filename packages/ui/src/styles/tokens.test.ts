@@ -4,7 +4,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { contrastRatio, linearSrgbOf, over, toHex } from "../lib/colour.ts";
+import { contrastRatio, linearSrgbOf, over, toHex, type LinearRgb } from "../lib/colour.ts";
 import {
   codePairs,
   hardToRead,
@@ -71,6 +71,52 @@ const strong = resolveTheme({
   },
 });
 
+const charted = ["chart-1", "chart-2", "chart-3", "chart-4"];
+
+/** How a colour looks to someone who sees no red or no green (Machado, Oliveira and Fernandes, 2009). */
+const seenWithout = {
+  red: [
+    [0.152286, 1.052583, -0.204868],
+    [0.114503, 0.786281, 0.099216],
+    [-0.003882, -0.048116, 1.051998],
+  ],
+  green: [
+    [0.367322, 0.860646, -0.227968],
+    [0.280085, 0.672501, 0.047413],
+    [-0.01182, 0.04294, 0.968881],
+  ],
+};
+const times = (rows: readonly (readonly number[])[], [r, g, b]: LinearRgb) =>
+  rows.map(([x, y, z]) => x! * r + y! * g + z! * b) as unknown as LinearRgb;
+const inOklab = (colour: LinearRgb): LinearRgb => {
+  const cones = times(
+    [
+      [0.4122214708, 0.5363325363, 0.0514459929],
+      [0.2119034982, 0.6806995451, 0.1073969566],
+      [0.0883024619, 0.2817188376, 0.6299787005],
+    ],
+    colour,
+  );
+  return times(
+    [
+      [0.2104542553, 0.793617785, -0.0040720468],
+      [1.9779984951, -2.428592205, 0.4505937099],
+      [0.0259040371, 0.7827717662, -0.808675766],
+    ],
+    cones.map(Math.cbrt) as unknown as LinearRgb,
+  );
+};
+/** How far apart two colours look, in hundredths of what lies between black and white. */
+function apart(one: string, other: string, without?: keyof typeof seenWithout): number {
+  const [a, b] = [one, other].map((value) => {
+    const colour = linearSrgbOf(value);
+    if (!without) return inOklab(colour);
+    const seen = times(seenWithout[without], colour);
+    return inOklab(seen.map((part) => Math.min(1, Math.max(0, part))) as unknown as LinearRgb);
+  });
+  return 100 * Math.hypot(...a!.map((part, index) => part - b![index]!));
+}
+
 const sidesOfThemes = [...Object.values(shippedThemes), strong].flatMap((theme) =>
   (["light", "dark"] as const).map((side) => ({ theme, name: theme.name, side, ...theme[side] })),
 );
@@ -125,6 +171,27 @@ describe.each(sidesOfThemes)("$name, $side", ({ theme: whole, side, tokens, code
   test.each(edges)("--%s stands out from --%s", (edge, under) => {
     const ratio = contrastRatio(linearSrgbOf(theme.get(edge)!), linearSrgbOf(theme.get(under)!));
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(2);
+  });
+
+  // WCAG asks 3:1 of what has to be seen to understand a picture.
+  test.each(charted.flatMap((name) => ["background", "popover"].map((on) => [name, on] as const)))(
+    "--%s stands out from --%s",
+    (name, under) => {
+      const ratio = contrastRatio(linearSrgbOf(theme.get(name)!), linearSrgbOf(theme.get(under)!));
+      expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  // Lines cross, so each of them has to differ from every other one.
+  test("what a chart draws can be told apart, also by someone who is colour blind", () => {
+    for (const [index, name] of charted.entries()) {
+      for (const other of charted.slice(index + 1)) {
+        const two = [theme.get(name)!, theme.get(other)!] as const;
+        expect(apart(...two), `${name} and ${other}`).toBeGreaterThanOrEqual(15);
+        expect(apart(...two, "red"), `${name} and ${other}`).toBeGreaterThanOrEqual(8);
+        expect(apart(...two, "green"), `${name} and ${other}`).toBeGreaterThanOrEqual(8);
+      }
+    }
   });
 
   // As much as `muted` does from the page, where the fills look the same.

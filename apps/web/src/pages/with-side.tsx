@@ -33,7 +33,7 @@ export function WithSide({
           data-page-column={alone ? undefined : ""}
           inert={covered}
           // What it layers in itself, such as Find's bar, stays under what covers it.
-          className={alone ? undefined : "isolate h-full overflow-y-auto"}
+          className={alone ? undefined : "isolate h-full scroll-room-0 overflow-y-auto"}
         >
           <Covered value={covered}>{children}</Covered>
         </div>

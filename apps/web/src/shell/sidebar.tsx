@@ -101,7 +101,10 @@ export function Sidebar() {
           )}
         </SidebarLink>
       </div>
-      <div ref={tree} className="min-h-0 flex-1 scroll-py-8 overflow-y-auto px-2 pt-4 pb-4">
+      <div
+        ref={tree}
+        className="min-h-0 flex-1 scroll-room-2 scroll-py-8 overflow-y-auto pt-4 pb-4 pl-2"
+      >
         {nodes && nodes.favourites.length > 0 && (
           <div className="pb-4">
             <h2 className={cn(groupTitle, "flex min-h-6.5 items-center pl-2")}>Favourites</h2>

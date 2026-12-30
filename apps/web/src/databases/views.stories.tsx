@@ -118,13 +118,24 @@ export const ViewBesideAChat = meta.story({
       expect(await canvas.findByRole("tab", { name: "Small ones", selected: true })).toBeVisible();
     await stillShows();
     await userEvent.click(await canvas.findByRole("button", { name: "Ask Claude" }));
-    const chat = within(await canvas.findByRole("complementary", { name: "Chat" }));
+    const card = await canvas.findByRole("complementary", { name: "Chat" });
+    const chat = within(card);
+    // Its upper edge is in view, not under the top bar.
+    await expect(card.getBoundingClientRect().top).toBeGreaterThan(
+      canvas.getByRole("main").getBoundingClientRect().top,
+    );
     await stillShows();
     await userEvent.click(await pill(canvas, "Still to do"));
     await userEvent.click(await pill(canvas, "Small ones"));
     await userEvent.click(chat.getByRole("button", { name: "Close the chat" }));
     await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
     await stillShows();
+    // The button has the focus back, without a ring: nothing was done with the keyboard.
+    const button = canvas.getByRole("button", { name: "Ask Claude" });
+    await waitFor(() => expect(button).toHaveFocus());
+    await expect(getComputedStyle(button).getPropertyValue("--tw-ring-shadow")).not.toContain(
+      "3px",
+    );
   },
 });
 

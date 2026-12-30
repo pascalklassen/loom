@@ -94,12 +94,24 @@ function CommandInput({
   );
 }
 
-function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+function CommandList({
+  className,
+  scrolls = true,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.List> & {
+  /**
+   * Off for New Workspace's Create From (apps/web/src/workspaces/create-from.tsx), where
+   * the list stands with a note in something that scrolls.
+   */
+  scrolls?: boolean;
+}) {
   return (
     <CommandPrimitive.List
       data-slot="command-list"
       className={cn(
-        "max-h-96 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
+        "outline-none",
+        // Up to the Command's edge, where its scrollbar has its room.
+        scrolls && "-mr-1 max-h-96 scroll-room-1 scroll-py-1 overflow-x-hidden overflow-y-auto",
         className,
       )}
       {...props}

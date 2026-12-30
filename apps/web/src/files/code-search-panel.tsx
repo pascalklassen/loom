@@ -135,7 +135,10 @@ function CheckoutSearch({ checkout }: { checkout: CheckoutRef }) {
         )}
       </p>
       {listed && (
-        <ul aria-label="Results" className="relative min-h-0 flex-1 overflow-auto pb-2">
+        <ul
+          aria-label="Results"
+          className="relative min-h-0 flex-1 scroll-room-0 overflow-auto pb-2"
+        >
           {listed.files.map((file) => (
             <FoundFile key={file.path} checkout={checkout} {...file} />
           ))}

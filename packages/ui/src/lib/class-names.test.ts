@@ -15,3 +15,9 @@ test("a later shadow or row height replaces an earlier one", () => {
   expect(cn("shadow-card", "shadow-none")).toBe("shadow-none");
   expect(cn("h-8", "h-list-row")).toBe("h-list-row");
 });
+
+test("a scrollbar's room is the padding at its side", () => {
+  expect(cn("px-2", "scroll-room-2")).toBe("px-2 scroll-room-2");
+  expect(cn("scroll-room-1", "scroll-room-0")).toBe("scroll-room-0");
+  expect(cn("scroll-room-1", "pr-3")).toBe("pr-3");
+});

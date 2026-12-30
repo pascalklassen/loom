@@ -156,29 +156,32 @@ export function TranscriptList({
       ref={scrollRef}
       role="log"
       aria-label="Transcript"
-      className="min-h-0 flex-1 overflow-y-auto"
+      className="min-h-0 flex-1 scroll-room-0 overflow-x-hidden overflow-y-auto"
       onScroll={(event) => {
         atBottom.current = isAtBottom(event.currentTarget);
       }}
     >
       <FoldsContext value={folds}>
-        <ChatColumn ref={innerRef} className="py-4">
-          <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-            {virtualizer.getVirtualItems().map((item) => (
-              <div
-                key={item.key}
-                ref={virtualizer.measureElement}
-                data-index={item.index}
-                data-row={order[item.index]}
-                className="absolute top-0 left-0 flex w-full flex-col"
-                style={{ transform: `translateY(${item.start}px)` }}
-              >
-                <TranscriptRowView sessionId={sessionId} rowId={order[item.index]!} />
-              </div>
-            ))}
-          </div>
-          <Working sessionId={sessionId} lastRowId={lastRowId} />
-        </ChatColumn>
+        {/* As wide as if no scrollbar took room, so it lines up with the message box. */}
+        <div className="-mr-(--scrollbar)">
+          <ChatColumn ref={innerRef} className="py-4">
+            <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+              {virtualizer.getVirtualItems().map((item) => (
+                <div
+                  key={item.key}
+                  ref={virtualizer.measureElement}
+                  data-index={item.index}
+                  data-row={order[item.index]}
+                  className="absolute top-0 left-0 flex w-full flex-col"
+                  style={{ transform: `translateY(${item.start}px)` }}
+                >
+                  <TranscriptRowView sessionId={sessionId} rowId={order[item.index]!} />
+                </div>
+              ))}
+            </div>
+            <Working sessionId={sessionId} lastRowId={lastRowId} />
+          </ChatColumn>
+        </div>
       </FoldsContext>
     </div>
   );

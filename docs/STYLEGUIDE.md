@@ -26,7 +26,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Hover | `accent` | the row or button under the pointer |
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Links | `link` | links, and nothing else |
-| Focus | `ring` | focus rings, and nothing else |
+| Focus | `ring` | focus rings, for the keyboard, and nothing else |
 | Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working |
 | Working | `working` | a Session at work; for two seconds, a block of a Page that was just changed elsewhere |
 | Ready | `ready` | a Workspace whose Check passed and that can Land |
@@ -138,6 +138,21 @@ they are saved (`apps/server/src/themes`). Loom shows one as it is written;
 Settings lists what it couldn't take, and each text that misses AA
 (`packages/ui/src/lib/contrast.ts`, which holds the token test's pairs too). So
 a new token that text is set on, or in, belongs in there, with its words.
+
+## Focus and scrollbars
+
+- A ring shows only while the person moves with the keyboard: from Tab, an arrow key or
+  one of Loom's `Alt` shortcuts until the next press of a mouse or a finger
+  (`packages/ui/src/lib/keyboard-focus.ts`). `focus-visible:` asks for that by itself; a
+  ring around what holds the focus takes `keys:has-[a:focus-visible]:`.
+- A text field takes no ring. Its line darkens (`focus:border-muted-foreground`), and
+  the caret says the rest. In the message box the line goes from hardly there to `input`.
+- Where a scrollbar takes room, as on Windows, it is Loom's own: 8 px, no arrows, no
+  track, a translucent grey (`globals.css`). Where the system lays it over the content,
+  as on a phone, it stays the system's. Never set `scrollbar-width` or
+  `scrollbar-color`: either switches Loom's off in Chromium.
+- What grows or shrinks while the person is at it keeps the scrollbar's room at all
+  times, so nothing moves when it comes: `scroll-room-2` in place of `pr-2`.
 
 ## Feedback timing
 

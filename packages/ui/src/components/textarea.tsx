@@ -3,28 +3,28 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@loom/ui/lib/class-names";
 
 const textareaVariants = cva(
-  "flex field-sizing-content min-h-16 w-full border border-input bg-transparent text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
+  "flex field-sizing-content min-h-16 w-full border border-input bg-transparent text-base transition-colors outline-none placeholder:text-muted-foreground focus:border-muted-foreground disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
   {
     variants: {
       variant: {
         default: "rounded-lg px-2.5 py-2 computer:text-row",
         // A Page's title (apps/web/src/pages/page-title.tsx): the title itself, typed
-        // where it stands. The caret says where the person is, so it takes no ring.
+        // where it stands. The caret alone says where the person is.
         title:
-          "min-h-0 resize-none rounded-none border-0 p-0 font-page text-page-title text-strong focus-visible:ring-0 touch:min-h-11",
+          "min-h-0 resize-none rounded-none border-0 p-0 font-page text-page-title text-strong touch:min-h-11",
         // A picture's caption in a Page (apps/web/src/pages/picture-view.tsx), as
         // it stands there when it isn't typed.
         caption:
-          "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground focus-visible:ring-0 computer:text-row touch:min-h-11",
+          "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground computer:text-row touch:min-h-11",
         // What a landed Workspace changed, on its line in a Page
         // (apps/web/src/pages/workspace-result.tsx). Under the pointer
-        // a fill says that it can be typed in, and the ring where the person is.
+        // a fill says that it can be typed in, and a line where the person is.
         result:
-          "min-h-0 resize-none rounded-lg border-0 px-2 py-1 hover:bg-accent focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring computer:text-row touch:min-h-11 touch:py-2.5",
+          "min-h-0 resize-none rounded-lg border-0 px-2 py-1 hover:bg-accent focus:bg-transparent focus:ring-1 focus:ring-muted-foreground computer:text-row touch:min-h-11 touch:py-2.5",
         // The words of a quick note (apps/web/src/quick-note/quick-note-box.tsx), in a
-        // MessageBox, which is its outline and takes the ring.
+        // MessageBox, which is its outline and says where the person is.
         message:
-          "max-h-60 min-h-24 resize-none rounded-none border-0 px-4 pt-3 pb-1.5 focus-visible:ring-0 computer:text-chat",
+          "max-h-60 min-h-24 resize-none rounded-none border-0 px-4 pt-3 pb-1.5 computer:text-chat",
       },
     },
     defaultVariants: { variant: "default" },

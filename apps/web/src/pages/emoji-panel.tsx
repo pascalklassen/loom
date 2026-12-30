@@ -68,7 +68,7 @@ export function EmojiPanel({
           ref={grid}
           role="group"
           aria-label="Emoji"
-          className="-m-1 grid max-h-56 grid-cols-8 overflow-y-auto p-1 touch:grid-cols-6"
+          className="-m-1 grid max-h-56 scroll-room-1 grid-cols-8 overflow-y-auto py-1 pl-1 touch:grid-cols-6"
           onKeyDown={(event) => moveInGrid(event, () => field.current?.focus())}
         >
           {found.map(({ sign, words }, index) => (

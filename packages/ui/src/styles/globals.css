@@ -56,6 +56,15 @@
   }
 }
 
+/*
+ * Focus rings are for who moves with the keyboard, which lib/keyboard-focus.ts marks on
+ * the page: `focus-visible:` here asks for that too. `keys:` is the mark alone, for a ring
+ * around what holds the focus: `keys:has-[a:focus-visible]:ring-2`. A field says where the
+ * caret is by a darker line instead (`focus:`), however the person came to it.
+ */
+@custom-variant focus-visible (:where(:root[data-keyboard]) &:focus-visible);
+@custom-variant keys (:where(:root[data-keyboard]) &);
+
 /* Layer 2: the raw tokens as utilities. */
 @theme inline {
   --font-sans: var(--interface-font);
@@ -204,9 +213,64 @@
   }
 }
 
+/*
+ * Room for the scrollbar that is there whether or not it shows, so nothing moves once
+ * there is more to scroll. The room is part of the padding at that side, which the number
+ * gives: `scroll-room-2` stands in for `pr-2`. For what scrolls and changes its length
+ * while the person is at it.
+ */
+@utility scroll-room-* {
+  scrollbar-gutter: stable;
+  padding-right: max(0px, calc(--spacing(--value(integer)) - var(--scrollbar)));
+}
+
+/*
+ * Loom's scrollbars, where the browser's own take room (lib/scrollbars.ts): thin, on no
+ * track, without arrows. In Chromium `scrollbar-width` and `scrollbar-color` would switch
+ * these rules off, so only a browser that has no other way gets them.
+ */
+:root {
+  /* The room one takes. */
+  --scrollbar: 0px;
+  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  --scrollbar-thumb-held: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+}
+:root[data-scrollbars] {
+  --scrollbar: 0.5rem;
+}
+[data-scrollbars] ::-webkit-scrollbar {
+  width: var(--scrollbar);
+  height: var(--scrollbar);
+}
+[data-scrollbars] ::-webkit-scrollbar-track,
+[data-scrollbars] ::-webkit-scrollbar-corner {
+  background-color: transparent;
+}
+[data-scrollbars] ::-webkit-scrollbar-thumb {
+  /* The line is the space around it. */
+  border: 1px solid transparent;
+  border-radius: calc(var(--scrollbar) / 2);
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+}
+[data-scrollbars] ::-webkit-scrollbar-thumb:hover,
+[data-scrollbars] ::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-held);
+}
+@supports not selector(::-webkit-scrollbar) {
+  [data-scrollbars] * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /* The browser's own ring, on what has none of Loom's. */
+  :root:not([data-keyboard]) :focus-visible {
+    outline-style: none;
   }
   html {
     @apply font-sans;

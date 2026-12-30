@@ -46,7 +46,7 @@ function Box({ text, dropping }: { text?: string; dropping?: boolean }) {
 /** Empty: one line high, with nothing to send. */
 export const Empty = meta.story({ render: () => <Box /> });
 
-/** The box takes the field's focus ring, and grows with its words. */
+/** The box's line darkens while the person writes, without a ring, and it grows with its words. */
 export const Written = meta.story({
   render: () => <Box text={"Make the checkout faster.\nIt waits for the address twice."} />,
   play: async ({ canvas, userEvent }) => {
@@ -54,6 +54,8 @@ export const Written = meta.story({
     const { height } = field.getBoundingClientRect();
     await userEvent.type(field, "{Shift>}{Enter}{Enter}{/Shift}Then measure it.");
     await expect(field).toHaveFocus();
+    const box = field.closest("[data-slot=message-box]")!;
+    await expect(getComputedStyle(box).outlineWidth).toBe("1px");
     await expect(field.getBoundingClientRect().height).toBeGreaterThan(height);
   },
 });

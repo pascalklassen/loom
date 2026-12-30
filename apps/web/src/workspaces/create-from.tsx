@@ -265,7 +265,7 @@ export function CreateFrom(props: CreateFromProps) {
           // is 32 px, a group's heading too (CommandGroup's `rows`), so it ends on a whole row;
           // under touch, seven rows of a thumb's 44 px.
           className={cn(
-            "mt-1 h-72 touch:h-77 overflow-y-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "mt-1 h-72 touch:h-77 scroll-room-1 overflow-y-auto rounded-md pl-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",
             props.foldedOnPhone && "max-md:hidden",
           )}
         >
@@ -275,7 +275,7 @@ export function CreateFrom(props: CreateFromProps) {
               <GithubFailureNote failure={found.githubError} />
             </p>
           )}
-          <CommandList hidden={rows === 0} className="max-h-none">
+          <CommandList hidden={rows === 0} scrolls={false}>
             {emojiRows.length > 0 && (
               <CommandGroup heading="Emoji" variant="rows">
                 {emojiRows.map((each) => (

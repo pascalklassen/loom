@@ -2,6 +2,7 @@
 // the person is at, or else their first that can have it, and a Project. A Page
 // goes in the Workspace they are at, if any.
 
+import { t } from "@loom/language";
 import { hasRepository } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
@@ -53,21 +54,21 @@ export function NewMenu() {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="New" title="New">
+        <Button variant="ghost" size="icon-sm" aria-label={t("shell.new")} title={t("shell.new")}>
           <SquarePen />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label="New">
+      <DropdownMenuContent align="end" aria-label={t("shell.new")}>
         {some && (
           <>
             <DropdownMenuItem onSelect={makePage}>
               <FileText />
-              Page
+              {t("things.page")}
             </DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Database />
-                Database
+                {t("things.database")}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <MenuChoices choices={newDatabaseChoices(router, () => pagePlaceHere(router))} />
@@ -75,20 +76,20 @@ export function NewMenu() {
             </DropdownMenuSub>
             <DropdownMenuItem onSelect={startChat}>
               <MessageCircle />
-              Chat
+              {t("things.chat")}
             </DropdownMenuItem>
           </>
         )}
         {!none && (
           <DropdownMenuItem onSelect={makeWorkspace}>
             <GitPullRequestArrow />
-            Workspace
+            {t("things.workspace")}
           </DropdownMenuItem>
         )}
         {(projects === undefined || projects.length > 0) && <DropdownMenuSeparator />}
         <DropdownMenuItem onSelect={() => setAddingProject(true)}>
           <FolderPlus />
-          Project
+          {t("things.project")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

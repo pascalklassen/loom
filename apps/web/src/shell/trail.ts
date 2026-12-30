@@ -4,8 +4,8 @@
 // A new kind of page says its trail in `trails`, which doesn't typecheck until
 // it does, and names its steps in `stepOf`.
 
+import { t } from "@loom/language";
 import {
-  allProjects,
   hasRepository,
   pagesAbove,
   pageTitle,
@@ -200,9 +200,6 @@ export interface Step {
   link?: NavigateOptions;
 }
 
-/** What a page that names nothing, or something that has gone, is called. */
-export const nothingHere = "Nothing here";
-
 /** What Loom holds, as far as the page has heard. */
 export interface Known {
   projects: readonly Project[];
@@ -216,14 +213,14 @@ export function stepOf(
   key: string,
   known: Known,
 ): (Omit<Step, "key"> & { link: NavigateOptions }) | undefined {
-  if (key === step.home) return { title: "Home", link: homeLink };
+  if (key === step.home) return { title: t("places.home"), link: homeLink };
   // Its chats are on Home.
-  if (key === step.allProjects) return { title: allProjects, link: homeLink };
-  if (key === step.today) return { title: "Today", link: todayLink };
-  if (key === step.allTasks) return { title: "All tasks", link: allTasksLink };
-  if (key === step.inbox) return { title: "Inbox", link: inboxLink };
-  if (key === step.trash) return { title: "Trash", link: trashLink };
-  if (key === step.settings) return { title: "Settings", link: settingsLink };
+  if (key === step.allProjects) return { title: t("things.allProjects"), link: homeLink };
+  if (key === step.today) return { title: t("places.today"), link: todayLink };
+  if (key === step.allTasks) return { title: t("places.allTasks"), link: allTasksLink };
+  if (key === step.inbox) return { title: t("places.inbox"), link: inboxLink };
+  if (key === step.trash) return { title: t("places.trash"), link: trashLink };
+  if (key === step.settings) return { title: t("places.settings"), link: settingsLink };
   const kind = key.slice(0, key.indexOf(":"));
   const id = key.slice(kind.length + 1);
   const project = known.projects.find((each) => each.id === id);
@@ -237,7 +234,7 @@ export function stepOf(
     case "project":
       return project && { title: project.name, link: projectLink(id) };
     case "project-settings":
-      return project && { title: "Project settings", link: projectSettingsLink(id) };
+      return project && { title: t("things.projectSettings"), link: projectSettingsLink(id) };
     case "workspace":
       return workspace && { title: workspace.title, link: workspaceLink(workspace) };
     case "chat": {
@@ -250,10 +247,10 @@ export function stepOf(
     }
     case "new-chat": {
       const place = checkout ?? (project && { projectId: id });
-      return place && { title: "New chat", link: newChatLink(place) };
+      return place && { title: t("things.newChat"), link: newChatLink(place) };
     }
     case "code":
-      return checkout && { title: "Code", link: codeLink(checkout) };
+      return checkout && { title: t("things.code"), link: codeLink(checkout) };
   }
   return undefined;
 }
@@ -268,14 +265,14 @@ export function useKnown(): Known {
 }
 
 /** What the place itself is called while its own name isn't known. */
-const placeWords: Record<string, string> = {
-  project: "Project",
-  "project-settings": "Project settings",
-  workspace: "Workspace",
-  chat: "Chat",
-  page: "Page",
-  "new-chat": "New chat",
-  code: "Code",
+const placeWords: Record<string, () => string> = {
+  project: () => t("things.project"),
+  "project-settings": () => t("things.projectSettings"),
+  workspace: () => t("things.workspace"),
+  chat: () => t("things.chat"),
+  page: () => t("things.page"),
+  "new-chat": () => t("things.newChat"),
+  code: () => t("things.code"),
 };
 
 /**
@@ -300,13 +297,13 @@ export function useSteps(): Step[] {
       const found = stepOf(key, known);
       return found ? [{ key, ...found }] : [];
     }
-    if (gone && !inTrash) return [{ key, title: nothingHere }];
+    if (gone && !inTrash) return [{ key, title: t("shell.nothingHere") }];
     const kind = key.slice(0, key.indexOf(":"));
     const found = stepOf(key, known);
     return [
       {
         key,
-        title: found?.title ?? placeWords[kind] ?? nothingHere,
+        title: found?.title ?? placeWords[kind]?.() ?? t("shell.nothingHere"),
         emoji: found?.emoji ?? null,
       },
     ];

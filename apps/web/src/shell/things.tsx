@@ -3,8 +3,8 @@
 // in a row or on a card: the tree, the Favourites, Home. A later kind of
 // thing is one more case here.
 
+import { t } from "@loom/language";
 import {
-  allProjects,
   pagesAbove,
   pageTitle,
   workspaceSession,
@@ -81,7 +81,8 @@ export function thingOf(key: string, known: Known): Thing | undefined {
             <StatusMark status={chat.state} />
           ) : null,
       };
-      if (chat.projectId === null) return { ...own, projectId: null, within: [allProjects] };
+      if (chat.projectId === null)
+        return { ...own, projectId: null, within: [t("things.allProjects")] };
       const holder = project(chat.projectId);
       const between = workspace(chat.workspaceId);
       return (
@@ -140,7 +141,7 @@ export function useThings(): (key: string) => Thing | undefined {
 
 /** What a thing is called away from its place: code by whose it is. */
 export function titleAlone({ key, title, within }: Thing): string {
-  return key.startsWith("code:") ? `${title} in ${within.at(-1)}` : title;
+  return key.startsWith("code:") ? t("shell.codeIn", { place: within.at(-1)! }) : title;
 }
 
 /** Whether a step is a thing, not a page of Loom's own such as the Inbox, or a chat not started yet. */

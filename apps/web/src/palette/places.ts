@@ -2,6 +2,7 @@
 // every route the router knows, so a new route doesn't typecheck until it says
 // how Search reaches it.
 
+import { t } from "@loom/language";
 import type { NavigateOptions } from "@tanstack/react-router";
 import { hasRepository, type Project } from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
@@ -24,7 +25,7 @@ export interface Place {
   title: string;
   /** Shown beside the title: the Project whose it is. */
   detail?: string;
-  keywords?: string[];
+  keywords?: string;
   link: NavigateOptions;
   /** An action whose shortcut also goes here; its chip is shown. */
   shortcutOf?: string;
@@ -39,83 +40,63 @@ const none = () => [];
 
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   "/": () => [
-    { id: "home", title: "Home", keywords: ["start", "recent", "waiting"], link: homeLink },
+    { id: "home", title: t("places.home"), keywords: t("places.keywords.home"), link: homeLink },
   ],
   "/today": () => [
     {
       id: "today",
-      title: "Today",
-      keywords: ["daily note", "daily notes", "journal", "diary"],
+      title: t("places.today"),
+      keywords: t("places.keywords.today"),
       link: todayLink,
     },
   ],
   "/tasks": () => [
     {
       id: "all-tasks",
-      title: "All tasks",
-      keywords: ["due", "overdue", "to do", "open", "status"],
+      title: t("places.allTasks"),
+      keywords: t("places.keywords.allTasks"),
       link: allTasksLink,
     },
   ],
   "/inbox": () => [
     {
       id: "inbox",
-      title: "Inbox",
-      keywords: ["waiting", "needs you", "approvals", "questions"],
+      title: t("places.inbox"),
+      keywords: t("places.keywords.inbox"),
       link: inboxLink,
     },
   ],
   "/projects/$projectId/settings": ({ projects }) =>
     projects.map((project) => ({
       id: `project-settings:${project.id}`,
-      title: "Project settings",
+      title: t("things.projectSettings"),
       detail: project.name,
       keywords: hasRepository(project)
-        ? ["base branch", "setup command", "check command", "rename"]
-        : ["rename", "add a repository"],
+        ? t("places.keywords.projectSettings")
+        : t("places.keywords.projectSettingsOnly"),
       link: projectSettingsLink(project.id),
     })),
   "/projects/$projectId/code": ({ projects }) =>
     projects.filter(hasRepository).map((project) => ({
       id: `code:${project.id}`,
-      title: "Code",
+      title: t("things.code"),
       detail: project.name,
-      keywords: ["files", "editor"],
+      keywords: t("places.keywords.code"),
       link: codeLink({ projectId: project.id }),
     })),
   "/trash": () => [
     {
       id: "trash",
-      title: "Trash",
-      keywords: ["deleted", "restore", "removed", "undo"],
+      title: t("places.trash"),
+      keywords: t("places.keywords.trash"),
       link: trashLink,
     },
   ],
   "/settings": () => [
     {
       id: "settings",
-      title: "Settings",
-      keywords: [
-        "preferences",
-        "appearance",
-        "theme",
-        "keyboard shortcuts",
-        "worktree root",
-        "branch prefix",
-        "devices",
-        "notifications",
-        "remote access",
-        "tailscale",
-        "phone",
-        // Doctor's checks are in it.
-        "doctor",
-        "health",
-        "setup",
-        "defender",
-        "gh",
-        "git",
-        "path",
-      ],
+      title: t("places.settings"),
+      keywords: t("places.keywords.settings"),
       link: settingsLink,
       shortcutOf: "go.settings",
     },

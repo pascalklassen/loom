@@ -1,12 +1,12 @@
+import { t } from "@loom/language";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { homeLink } from "./links.ts";
 import { Page } from "./page.tsx";
-import { nothingHere } from "./trail.ts";
 
 /** An address that names nothing in Loom. */
 export function NothingHere() {
-  return <Gone note="This address doesn't name a place in Loom." />;
+  return <Gone note={t("shell.noSuchPlace")} />;
 }
 
 /**
@@ -14,7 +14,7 @@ export function NothingHere() {
  * it was called where that is known, `children` what is left of it.
  */
 export function Gone({
-  title = nothingHere,
+  title = t("shell.nothingHere"),
   note,
   children,
 }: {
@@ -29,7 +29,7 @@ export function Gone({
         {...homeLink}
         className="flex items-center self-start text-row text-link underline-offset-4 hover:underline touch:min-h-11"
       >
-        Go to Home
+        {t("shell.goHome")}
       </Link>
     </Page>
   );

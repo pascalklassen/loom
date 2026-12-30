@@ -2,6 +2,7 @@
 // failed is `couldnt`, a toast `sayFailed`; `whyFailed` alone stands where the place says
 // what was tried, as in a dialog or under a field.
 
+import { t } from "@loom/language";
 import { ORPCError } from "@orpc/client";
 import { toast, type ExternalToast } from "@loom/ui/components/sonner";
 import { isCutOff } from "./rpc/connection.ts";
@@ -23,10 +24,10 @@ const isForeseen = ({ code, message }: ORPCError<string, unknown>): boolean =>
  */
 export function whyFailed(error: unknown): string {
   if (error instanceof ORPCError) {
-    return isForeseen(error) ? asSentence(error.message) : "Something went wrong in Loom.";
+    return isForeseen(error) ? asSentence(error.message) : t("failure.inLoom");
   }
-  if (isCutOff(error)) return "Loom can't be reached.";
-  if (error instanceof DOMException) return "This browser couldn't do it.";
+  if (isCutOff(error)) return t("failure.cutOff");
+  if (error instanceof DOMException) return t("failure.inBrowser");
   return asSentence((error as Error).message);
 }
 

@@ -1,6 +1,7 @@
 // The commands Search finds, below everything else: Loom's own places, such as Home
 // and Settings, and every action that can run where the person is.
 
+import { t } from "@loom/language";
 import { fold, itemReference, matchName, type Named } from "@loom/contract";
 import { actionById, actions, type ActionContext } from "../keyboard/actions.ts";
 import { projectHere } from "../shell/here.ts";
@@ -29,8 +30,8 @@ export function findCommands(
 ): FoundCommand[] {
   const { router } = context;
   const found: { command: FoundCommand; rank: number }[] = [];
-  const offer = (command: FoundCommand, keywords: readonly string[] = []) => {
-    const rank = rankOf(typed, command.title, [command.detail ?? "", ...keywords].join(" "), words);
+  const offer = (command: FoundCommand, keywords = "") => {
+    const rank = rankOf(typed, command.title, `${command.detail ?? ""} ${keywords}`, words);
     if (rank !== null) found.push({ command, rank });
   };
   for (const { id, title, detail, keywords, link, shortcutOf } of allPlaces(data)) {
@@ -45,8 +46,14 @@ export function findCommands(
   for (const { id, title, group, keywords, available, withheld, run } of actions) {
     if (group === null || available?.(context) === false) continue;
     offer(
-      { id, title, withheld: withheld?.(context), shortcutOf: id, run: () => run(context) },
-      keywords,
+      {
+        id,
+        title: title(),
+        withheld: withheld?.(context),
+        shortcutOf: id,
+        run: () => run(context),
+      },
+      keywords?.(),
     );
   }
   const commands = found.toSorted((a, b) => a.rank - b.rank).map(({ command }) => command);
@@ -73,7 +80,7 @@ function workspaceFrom(typed: string, context: ActionContext): FoundCommand | nu
   if (!projectId || itemReference(typed) === null || /^\d+$/.test(typed)) return null;
   return {
     id: "workspace.newFrom",
-    title: `New Workspace from ${typed}`,
+    title: t("actions.titles.workspaceNewFrom", { item: typed }),
     run: () => {
       // The draft of the Project New Workspace opens in, then New Workspace itself.
       useNewWorkspaceStore

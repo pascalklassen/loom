@@ -83,7 +83,7 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
     <>
       {!canStage.allowed && (
         <p id={whyId} className="px-4 pb-2 text-2xs text-muted-foreground">
-          {withheldWords("Staging", canStage.reason)}
+          {withheldWords("staging", canStage.reason)}
         </p>
       )}
       {staging.isError && (

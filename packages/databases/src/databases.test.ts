@@ -289,6 +289,7 @@ test("a new Database has one table that shows its Properties", () => {
         on: null,
         groups: null,
         totals: [],
+        chart: { kind: "bars", running: false },
         colours: [],
       },
     ],

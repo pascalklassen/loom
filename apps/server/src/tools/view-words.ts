@@ -3,6 +3,7 @@
 
 import { titleColumn, type DatabaseSetup, type View, type ViewLayout } from "@loom/contract";
 import {
+  chartInWords,
   columnName,
   columnsFrom,
   conditionInWords,
@@ -67,11 +68,25 @@ function calendarInWords(setup: DatabaseSetup, view: View): string {
 const figuresInWords = (setup: DatabaseSetup, view: View): string =>
   `figures: ${totalsShown(setup, view).map(totalInFull).join(", ")}`;
 
+/** "a chart: a line of Sum of Hours for each month of Done, each added to those before it" */
+function drawnInWords(setup: DatabaseSetup, view: View): string {
+  const groups = groupsInWords(setup, view);
+  const skipped = skippedGroups(setup, view);
+  return [
+    `a chart that draws ${chartInWords(view.chart)}`,
+    `totals: ${totalsShown(setup, view).map(totalInFull).join(", ")}`,
+    groups
+      ? `along it stands ${groups}`
+      : `it draws nothing [${skipped ? `skipped: ${skipped.name} was deleted, or can't make groups now` : "it has no `groups`"}]`,
+  ].join(", ");
+}
+
 const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => string> = {
   table: tableInWords,
   board: boardInWords,
   calendar: calendarInWords,
   figures: figuresInWords,
+  chart: drawnInWords,
 };
 
 function lineOf(setup: DatabaseSetup, view: View): string {

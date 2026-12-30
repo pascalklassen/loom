@@ -36,6 +36,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
+| Charts | `chart-1` … `chart-4` | what a chart draws, always in this order: its first total, or the first part of a whole, and so on; what is beyond four is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
 - Blue means a link or the focus. What is active, picked or about to take a
@@ -733,7 +734,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   title and up to three of its values, and a press opens the row (`useNarrow`). It
   has no names of columns, so "Properties" in the View's "…" leads to their setup.
 - The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
-  which makes a table, a board, a calendar or figures. The first one opens first; which one shows is in the
+  which makes a table, a board, a calendar, figures or a chart. The first one opens first; which one shows is in the
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
   right, and wrap under the pills where it is narrow; there Filter and Sort have their
   count in place of their sign. A pill, a column's name and a row
@@ -779,6 +780,23 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   nothing is 0. Without totals it counts its rows and has "Add a total". There is no Sort and no New: what adds
   up has no order, and a new row wouldn't show. A rule colours the figure that totals the
   Property it asks about.
+- A chart draws a View's totals, one Group beside the other (`ViewChart`; what is in it says
+  `charts.ts` in `@loom/databases`). "Draw as" makes it bars, a line or the parts of a whole,
+  "Goes by" says what stands along it, and "Added up from one to the next" gives each Group
+  the rows of all before it. Loom draws it itself, in the `chart-1` … `chart-4` tokens.
+  - Bars over days stand side by side with a scale (`ChartAlong`), and each step between the
+    first and the last is there, also one without rows; there a line has a gap. Bars over
+    anything else lie one under the other with their numbers at the end (`ChartDown`), where a
+    name of any length has room. Parts are one bar and a line for each, the largest first
+    (`ChartParts`); never a pie.
+  - One chart has one scale: totals of another kind of number than the first aren't drawn, nor
+    a fifth one, and a sentence under it says so. So it does of rows without a day.
+  - Its bars and points are one stop for Tab, and the arrow keys go from one to the next. What
+    has the focus or the pointer says its exact numbers, and a press opens its rows
+    (`RowsBehind`). For a screen reader the numbers are a table, which "Show as a table" shows
+    in place of the drawing.
+  - What can't be drawn says why in its place: parts below zero, or a total that isn't a sum
+    or a count, with "Draw it as bars".
 - A Number can have a bar, "Full at" a number its panel asks for (`Bar`): `muted-foreground` on
   a pale track, before the number, which says how much. Every bar of a column fills it up
   to the numbers, which have room for what the bar is full at, so all are as long. Over full it is full, below zero empty, and without a number there is none. On

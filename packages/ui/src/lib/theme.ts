@@ -233,6 +233,10 @@ function tokensOf(colours: Required<ThemeSide>, line: string): Record<string, st
     "project-4": colours.project4,
     "project-5": colours.project5,
     "project-6": colours.project6,
+    "chart-1": colours.chart1,
+    "chart-2": colours.chart2,
+    "chart-3": colours.chart3,
+    "chart-4": colours.chart4,
   };
 }
 

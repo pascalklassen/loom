@@ -503,6 +503,7 @@ test("a grouped table is a table for each group, with the totals under them", as
   const layout = "figures" as const;
   await add("At a glance", { layout, totals });
   await add("How many", { layout, filters: [{ property: due, test: "empty" }] });
+  await add("Drawn", { layout: "chart", groups: { property: due, step: "month" }, totals });
 
   const { text } = await read({ kind: "project", id: projectId });
   expect(text("Beds.md").split("## By month\n\n")[1]).toBe(`January 2020: 2 rows
@@ -543,6 +544,14 @@ All rows:
 ## How many
 
 - **Rows:** 1
+
+## Drawn
+
+| Month | Hours |
+| --- | --- |
+| January 2020 | 5 |
+
+1 row has no Due and isn't drawn.
 `);
 });
 

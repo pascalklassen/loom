@@ -43,6 +43,10 @@
     "project4": "oklch(0.87 0.06 155)",
     "project5": "oklch(0.87 0.05 205)",
     "project6": "oklch(0.87 0.06 320)",
+    "chart1": "#257de0",
+    "chart2": "#d9601a",
+    "chart3": "#1f9668",
+    "chart4": "#a94fb0",
     "code": {
       "text": "oklch(0.37 0.012 272)",
       "comment": "oklch(0.5 0.016 255)",
@@ -94,6 +98,10 @@
     "project4": "oklch(0.42 0.07 155)",
     "project5": "oklch(0.42 0.06 205)",
     "project6": "oklch(0.42 0.08 320)",
+    "chart1": "#358bf0",
+    "chart2": "#e2621a",
+    "chart3": "#14af76",
+    "chart4": "#cd5fbe",
     "code": {
       "text": "oklch(0.815 0.01 273.3)",
       "comment": "oklch(0.71 0.014 255.5)",

@@ -32,6 +32,8 @@ import {
   toldIn,
   totalInFull,
   totalInWords,
+  chartAsTable,
+  chartOf,
   figureName,
   totalsShown,
   viewsOf,
@@ -286,6 +288,24 @@ function viewWritten(
       value: [plainWords(totalInWords(workTotal(fitting, total, database)) || "–")],
     }));
     return [listOf(figures)];
+  }
+  if (view.layout === "chart") {
+    const titleOf = (id: string) => pageOf(id).text;
+    const chart = chartOf(fitting, { ...database, view, today, titleOf });
+    if (!chart) return [lineOf("This chart has nothing to go by.")];
+    const { head, lines } = chartAsTable(chart);
+    return [
+      ...(chart.refused ? [lineOf(plainWords(chart.refused))] : []),
+      ...(lines.length > 0
+        ? [
+            tableOf(
+              head,
+              lines.map((cells) => cells.map((cell) => [plainWords(cell)])),
+            ),
+          ]
+        : [lineOf("No rows.")]),
+      ...chart.notes.map((note) => lineOf(plainWords(note))),
+    ];
   }
   if (fitting.length === 0) {
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;

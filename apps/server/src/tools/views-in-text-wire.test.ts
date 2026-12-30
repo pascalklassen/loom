@@ -265,6 +265,29 @@ describe("a View Claude sees the Database of", () => {
     expect(told).not.toContain("| --- |");
   });
 
+  test("is a chart, which Read says as its numbers", async () => {
+    await did(chat, "read", { page: plan.id });
+    const placed = written(
+      `database: ${address(own.database)}`,
+      'layout: "chart"',
+      'groups: {"property":"Berth"}',
+      'chart: {"kind":"parts","running":false}',
+      "shown: []",
+    );
+    await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });
+    expect((await viewsOn(plan)).at(-1)).toMatchObject({
+      layout: "chart",
+      groups: { property: own.idOf("Berth") },
+      chart: { kind: "parts", running: false },
+    });
+    const { text } = await did(chat, "read", { page: plan.id });
+    for (const line of placed.split("\n").slice(1, -1)) expect(text).toContain(line);
+    const told = text.slice(text.indexOf("(The View"));
+    expect(told).toContain("adds up 3 rows now");
+    expect(told).toContain("Northquay: Count 1 (33%)");
+    expect(told).not.toContain("| --- |");
+  });
+
   test("goes by what a Formula gives, and shows it", async () => {
     await did(chat, "read", { page: own.database.id });
     await did(chat, "change_database", {

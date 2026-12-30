@@ -48,13 +48,21 @@ import { conditionGiven, conditionOf, refusingUnseen, settingsGiven } from "./ch
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
 
 type Line = keyof ViewInText;
 const lineNames = Object.keys(viewInText.shape) as Line[];
 const isLine = (name: string): name is Line => (lineNames as string[]).includes(name);
 /** They say together how the rows are laid out. */
-const layoutLines: readonly Line[] = ["layout", "columnsFrom", "groups", "totals", "folded", "on"];
+const layoutLines: readonly Line[] = [
+  "layout",
+  "columnsFrom",
+  "groups",
+  "chart",
+  "totals",
+  "folded",
+  "on",
+];
 
 /** The Database a View looks at, while the Session sees it. */
 export interface SeenDatabase {
@@ -176,14 +184,15 @@ const noSuchLine = () =>
 function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
   const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
-  const grouped = view.layout === "table" ? groupsFrom(setup, view) : { by: null };
+  const isChart = view.layout === "chart";
+  const grouped = view.layout === "table" || isChart ? groupsFrom(setup, view) : { by: null };
   const { on } = view.layout === "calendar" ? daysFrom(setup, view) : { on: null };
   const folded = by
     ? foldedOf(by, view).map(({ option }) => option?.name ?? null)
-    : grouped.by
+    : grouped.by && !isChart
       ? foldedGroups(grouped, view.folded)
       : [];
-  // Figures without any count the rows, which goes without saying.
+  // Figures and a chart without any count the rows, which goes without saying.
   const totals = view.totals.length > 0 ? totalsShown(setup, view) : [];
   const widths = Object.entries(view.widths).flatMap(([id, width]) => {
     const column = id === titleColumn ? titleNameOf(setup) : nameOf(id);
@@ -195,6 +204,7 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
     ...(grouped.by
       ? { groups: { property: grouped.by.name, ...(grouped.step ? { step: grouped.step } : {}) } }
       : {}),
+    ...(isChart ? { chart: view.chart } : {}),
     ...(totals.length > 0
       ? {
           totals: totals.map(({ property, total }) => ({
@@ -324,15 +334,17 @@ function settingsIn(
       };
     }) ?? [];
   const laidOut = () => {
-    const { by, on, folded, groups, totals } = like?.view ?? plain;
+    const { by, on, folded, groups, chart, totals } = like?.view ?? plain;
     const layout = of("layout") ?? "table";
     const isTable = layout === "table";
-    const hasTotals = isTable || layout === "figures";
+    const isChart = layout === "chart";
+    const hasTotals = isTable || isChart || layout === "figures";
     const asked = {
       layout,
       ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
       ...(layout === "calendar" ? { on: of("on") } : {}),
       ...(isTable ? { groups: of("groups"), folded: of("folded") } : {}),
+      ...(isChart ? { groups: of("groups"), chart: of("chart") } : {}),
       ...(hasTotals ? { totals: of("totals") } : {}),
     };
     // What is folded of a table's groups is no line where it can't be said.
@@ -344,7 +356,8 @@ function settingsIn(
       // What only another layout goes by is there again once the View has that again.
       by,
       on,
-      groups: isTable ? null : groups,
+      groups: isTable || isChart ? null : groups,
+      chart: isChart ? plain.chart : chart,
       totals: hasTotals ? [] : totals,
       folded: [],
       ...settingsGiven(asked, setup, { ...plain, by, on }, refuseUnseen),
@@ -363,6 +376,7 @@ function settingsIn(
           layout: like.view.layout,
           by: like.view.by,
           groups: like.view.groups,
+          chart: like.view.chart,
           totals: like.view.totals,
           folded: like.view.folded,
           on: like.view.on,

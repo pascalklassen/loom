@@ -516,6 +516,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   widths: {},
   on: null,
   groups: null,
+  chart: { kind: "bars", running: false },
   totals: [],
   colours: [],
 };

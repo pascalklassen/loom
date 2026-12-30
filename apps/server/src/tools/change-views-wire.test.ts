@@ -322,7 +322,68 @@ test("Claude makes figures and reads what they say", async () => {
   expect(await no([{ view: name, folded: ["Oak"] }])).toContain("Figures have nothing to fold");
   expect(
     await no([{ view: name, layout, totals: [{ property: "Hours", total: "sum" }] }]),
-  ).toContain("“table” or “figures”");
+  ).toContain("“table”, “figures” or “chart”");
+});
+
+test("Claude makes a chart and reads its numbers", async () => {
+  const { chat, databaseId, idOf, view, call, undo } = await yard("Keel");
+  await did(chat, "change_database", {
+    database: databaseId,
+    add: [{ name: "Hours", type: "number" }],
+  });
+  await did(chat, "create", {
+    pages: [
+      { title: "Tar", in: databaseId, values: { Hours: 2.5, Due: "2026-01-05" } },
+      { title: "Oars", in: databaseId, values: { Hours: 4, Due: "2026-03-30" } },
+      { title: "Mast", in: databaseId, values: { Hours: 1 } },
+    ],
+  });
+  await did(
+    chat,
+    ...call([
+      {
+        name: "Over time",
+        layout: "chart",
+        groups: { property: "Due" },
+        chart: { kind: "line", running: true },
+        totals: [{ property: "Hours", total: "sum" }],
+      },
+    ]),
+  );
+  await vi.waitFor(() =>
+    expect(view("Over time")).toMatchObject({
+      layout: "chart",
+      groups: { property: idOf("Due"), step: "month" },
+      chart: { kind: "line", running: true },
+    }),
+  );
+  const read = async () => (await did(chat, "read", { page: databaseId })).text;
+  const text = await read();
+  expect(text).toContain(
+    "Over time: a chart that draws a line, each added to those before it, totals: Sum of Hours, along it stands the month of Due; all rows",
+  );
+  expect(text).toContain("January 2026: Sum of Hours 2.5");
+  expect(text).toContain("February 2026: Sum of Hours 2.5");
+  expect(text).toContain("March 2026: Sum of Hours 6.5");
+  expect(text).toContain("1 row has no Due and isn't drawn.");
+
+  const { turn, made } = await turnOf(chat, [
+    ...call([{ view: "Over time", chart: { kind: "parts" } }]),
+  ]);
+  expect(made[0]!.change).toMatchObject({ did: ["“Over time” draws parts of a whole"] });
+  expect(await read()).toContain("March 2026: Sum of Hours 4 (53%)");
+  await undo(turn);
+  await vi.waitFor(() => expect(view("Over time")!.chart).toEqual({ kind: "line", running: true }));
+
+  // Without groups of its own it goes by the first Property that can.
+  await did(chat, "read", { page: databaseId });
+  await did(chat, ...call([{ name: "New", layout: "chart" }]));
+  await vi.waitFor(() => expect(view("New")!.groups).not.toBeNull());
+
+  const no = async (views: Views) => refused(chat, ...call(views));
+  expect(await no([{ view: "Over time", groups: null }])).toContain("A chart needs `groups`");
+  expect(await no([{ view: "Over time", folded: ["2026-01-01"] }])).toContain("nothing to fold");
+  expect(await no([{ view: "Table", chart: { kind: "line" } }])).toContain("“chart”");
 });
 
 test("Claude can't make a board without a Status or a Choice, but adds one in the same call", async () => {

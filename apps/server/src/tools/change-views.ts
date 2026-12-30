@@ -17,6 +17,7 @@ import {
   type ViewCondition,
   type ViewPatch,
   type ViewColour,
+  type ViewLayout,
   type ViewSort,
 } from "@loom/contract";
 import {
@@ -29,6 +30,7 @@ import {
   isTitleNamed,
   daysFrom,
   groupOf,
+  groupProperties,
   groupsFrom,
   newGroups,
   newView,
@@ -169,7 +171,16 @@ export function settingsGiven(
   setup: DatabaseSetup,
   view: Pick<
     View,
-    "filters" | "sorts" | "widths" | "layout" | "by" | "on" | "groups" | "totals" | "colours"
+    | "filters"
+    | "sorts"
+    | "widths"
+    | "layout"
+    | "by"
+    | "on"
+    | "groups"
+    | "chart"
+    | "totals"
+    | "colours"
   >,
   refuseUnseen: RefuseUnseen,
 ): ViewPatch {
@@ -242,17 +253,40 @@ export function settingsGiven(
     throw new ToolRefusal("`columnsFrom` is for a View whose `layout` is “board”.");
   }
   const isFigures = drawn === "figures";
-  if (drawn !== "table" && asked.groups) {
-    throw new ToolRefusal("`groups` is for a View whose `layout` is “table”.");
+  const isChart = drawn === "chart";
+  if (drawn !== "table" && !isChart && asked.groups) {
+    throw new ToolRefusal("`groups` is for a View whose `layout` is “table” or “chart”.");
   }
-  if (drawn !== "table" && !isFigures && asked.totals?.length) {
-    throw new ToolRefusal("`totals` is for a View whose `layout` is “table” or “figures”.");
+  if ((drawn === "board" || drawn === "calendar") && asked.totals?.length) {
+    throw new ToolRefusal(
+      "`totals` is for a View whose `layout` is “table”, “figures” or “chart”.",
+    );
   }
-  if ((drawn === "calendar" || isFigures) && folded?.length) {
-    throw new ToolRefusal(`${isFigures ? "Figures have" : "A calendar has"} nothing to fold.`);
+  if (!isChart && asked.chart) {
+    throw new ToolRefusal("`chart` is for a View whose `layout` is “chart”.");
+  }
+  if (folded?.length && nothingToFold[drawn]) {
+    throw new ToolRefusal(`${nothingToFold[drawn]} nothing to fold.`);
   }
   if (drawn === "table") {
     return { ...given, ...rowsOfTable(asked, { setup, view, idOf, columnOf, refuseFault }) };
+  }
+  if (isChart) {
+    const groups = groupsGiven(asked, { setup, idOf, refuseFault });
+    if (asked.groups === null) {
+      throw new ToolRefusal("A chart needs `groups`: they are what stands along it.");
+    }
+    if (layout && !groups.groups && !groupsFrom(setup, view).by) {
+      const [first] = groupProperties(setup);
+      if (!first) {
+        throw new ToolRefusal(
+          "A chart needs a Date, a Status, a Choice or a Checkbox to stand along it. change_database can `add` one, in the same call too.",
+        );
+      }
+      groups.groups = newGroups(first);
+    }
+    const chart = asked.chart && { chart: { ...view.chart, ...withoutLeftOut(asked.chart) } };
+    return { ...given, ...groups, ...chart, ...totalsGiven(asked, { columnOf, refuseFault }) };
   }
   if (isFigures) return { ...given, ...totalsGiven(asked, { columnOf, refuseFault }) };
   if (drawn === "calendar") return given;
@@ -282,7 +316,18 @@ export function settingsGiven(
   return given;
 }
 
-/** The totals of a table or of figures. */
+const nothingToFold: Partial<Record<ViewLayout, string>> = {
+  calendar: "A calendar has",
+  figures: "Figures have",
+  chart: "A chart has",
+};
+
+const withoutLeftOut = ({ kind, running }: NonNullable<AskedSettings["chart"]>) => ({
+  ...(kind === undefined ? {} : { kind }),
+  ...(running === undefined ? {} : { running }),
+});
+
+/** The totals of a table, of figures or of a chart. */
 function totalsGiven(
   { totals }: AskedSettings,
   {
@@ -294,6 +339,28 @@ function totalsGiven(
   const given = totals.map(({ property, total }) => ({ property: columnOf(property), total }));
   refuseFault({ totals: given });
   return { totals: given };
+}
+
+/** What puts the rows of a table in groups, or stands along a chart. */
+function groupsGiven(
+  { groups }: Pick<AskedSettings, "groups">,
+  {
+    setup,
+    idOf,
+    refuseFault,
+  }: {
+    setup: DatabaseSetup;
+    idOf: (name: string) => string;
+    refuseFault: (to: ViewPatch) => void;
+  },
+): Pick<ViewPatch, "groups"> {
+  if (!groups) return groups === undefined ? {} : { groups };
+  const { step } = groups;
+  const property = idOf(groups.property);
+  refuseFault({ groups: { property, ...(step ? { step } : {}) } });
+  const { step: usual } = newGroups(setup.properties.find(({ id }) => id === property)!);
+  const counts = step ?? usual;
+  return { groups: { property, ...(counts ? { step: counts } : {}) } };
 }
 
 /** The groups of a table, those that are folded, and its totals. */
@@ -313,19 +380,10 @@ function rowsOfTable(
     refuseFault: (to: ViewPatch) => void;
   },
 ): ViewPatch {
-  const given: ViewPatch = {};
-  if (groups !== undefined) {
-    given.groups = null;
-    if (groups) {
-      const { step } = groups;
-      const property = idOf(groups.property);
-      refuseFault({ groups: { property, ...(step ? { step } : {}) } });
-      const { step: usual } = newGroups(setup.properties.find(({ id }) => id === property)!);
-      const counts = step ?? usual;
-      given.groups = { property, ...(counts ? { step: counts } : {}) };
-    }
-  }
-  Object.assign(given, totalsGiven({ totals }, { columnOf, refuseFault }));
+  const given: ViewPatch = {
+    ...groupsGiven({ groups }, { setup, idOf, refuseFault }),
+    ...totalsGiven({ totals }, { columnOf, refuseFault }),
+  };
   if (folded) {
     const from = groupsFrom(setup, {
       groups: given.groups === undefined ? view.groups : given.groups,

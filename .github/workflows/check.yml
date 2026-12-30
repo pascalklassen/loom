@@ -8,7 +8,8 @@ name: check
 #   changed, and by hand: `pnpm check` and the desktop journeys on both
 #   operating systems, the screenshots and the Docker image. main requires it.
 #
-# Both run the check in parts beside each other: checks.yml.
+# Both run the check in parts beside each other: checks.yml. The journeys run in
+# shares too: journeys.yml.
 #
 # A push to dev runs nothing: the PR it came from ran `fast` on the merge.
 on:
@@ -132,71 +133,37 @@ jobs:
           PARTS: ${{ matrix.os == 'windows-latest' && needs.parts-windows.result || needs.parts-linux.result }}
 
   # The desktop journeys on both desktop platforms.
-  e2e:
+  journeys-windows:
     needs: scope
     if: needs.scope.outputs.full == 'true'
+    uses: ./.github/workflows/journeys.yml
+    with:
+      os: windows-latest
+
+  journeys-linux:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    uses: ./.github/workflows/journeys.yml
+    with:
+      os: ubuntu-latest
+
+  # As `check` above, for the journeys: main requires these two names.
+  e2e:
+    needs: [scope, journeys-windows, journeys-linux]
+    if: always() && (github.event_name != 'pull_request' || github.base_ref == 'main')
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - run: pnpm install --frozen-lockfile
-
-      # The browser journeys use headless Chromium. Electron supplies the desktop binary.
-      - if: runner.os == 'Windows'
-        run: pnpm exec playwright install --only-shell chromium
-      - if: runner.os == 'Linux'
-        run: pnpm exec playwright install --with-deps chromium
-
-      # Landing commits a workspace's files with the person's git identity.
       - run: |
-          git config --global user.name "Loom CI"
-          git config --global user.email "ci@loom.invalid"
-
-      # What Electron loads, and Xvfb, its display; named rather than trusted
-      # to be on the runner image.
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            xvfb xauth libgtk-3-0t64 libnss3 libgbm1 libasound2t64 libxss1 libnotify4
-
-      # Ubuntu 24.04's AppArmor rules keep Electron from making the user
-      # namespace its sandbox needs. The deb makes chrome-sandbox setuid root;
-      # so does this, for the Electron the tests launch. Never --no-sandbox.
-      - if: runner.os == 'Linux'
-        working-directory: apps/desktop
-        # The electron package downloads its binary on first require, and
-        # says so on stdout; so download first, then name the file.
-        run: |
-          node -e 'require("electron")'
-          sandbox="$(node -p 'require("node:path").dirname(require.resolve("electron/package.json"))')/dist/chrome-sandbox"
-          sudo chown root:root "$sandbox"
-          sudo chmod 4755 "$sandbox"
-
-      - if: runner.os == 'Windows'
-        run: pnpm e2e
-
-      # Electron needs a display; Xvfb is one.
-      - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm e2e
-
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-results-${{ matrix.os }}
-          path: test-results/
-          retention-days: 7
+          echo "Full suite: $FULL. The journeys: $JOURNEYS."
+          [ "$FULL" = false ] || [ "$JOURNEYS" = success ]
+        env:
+          FULL: ${{ needs.scope.outputs.full }}
+          JOURNEYS: ${{ matrix.os == 'windows-latest' && needs.journeys-windows.result || needs.journeys-linux.result }}
 
   # Every story, in both themes, against its reference image, in the container
   # the references were taken in. `pnpm screenshots` is the same run locally.

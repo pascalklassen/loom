@@ -1,0 +1,80 @@
+name: journeys
+
+# The desktop journeys (e2e/) on one operating system, in three shares beside
+# each other: Playwright deals out whole files. check.yml calls it for the full
+# suite. For one more share, change the list and the two `/3` below.
+on:
+  workflow_call:
+    inputs:
+      os:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  share:
+    name: ${{ matrix.shard }}/3
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - run: pnpm install --frozen-lockfile
+
+      # The browser journeys use headless Chromium. Electron supplies the desktop binary.
+      - if: runner.os == 'Windows'
+        run: pnpm exec playwright install --only-shell chromium
+      - if: runner.os == 'Linux'
+        run: pnpm exec playwright install chromium
+
+      # Landing commits a workspace's files with the person's git identity.
+      - run: |
+          git config --global user.name "Loom CI"
+          git config --global user.email "ci@loom.invalid"
+
+      # What Electron loads, and Xvfb, its display; named rather than trusted
+      # to be on the runner image.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth libgtk-3-0t64 libnss3 libgbm1 libasound2t64 libxss1 libnotify4
+
+      # Ubuntu 24.04's AppArmor rules keep Electron from making the user
+      # namespace its sandbox needs. The deb makes chrome-sandbox setuid root;
+      # so does this, for the Electron the tests launch. Never --no-sandbox.
+      - if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        # The electron package downloads its binary on first require, and
+        # says so on stdout; so download first, then name the file.
+        run: |
+          node -e 'require("electron")'
+          sandbox="$(node -p 'require("node:path").dirname(require.resolve("electron/package.json"))')/dist/chrome-sandbox"
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
+
+      - if: runner.os == 'Windows'
+        run: pnpm e2e --shard=${{ matrix.shard }}/3
+
+      # Electron needs a display; Xvfb is one.
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum pnpm e2e --shard=${{ matrix.shard }}/3
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results-${{ inputs.os }}-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7

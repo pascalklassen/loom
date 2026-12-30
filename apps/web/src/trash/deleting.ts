@@ -126,12 +126,13 @@ export async function restore(
     sayFailed(`restore ${title}`, error);
     return null;
   }
-  const { page, project, property } = back;
+  const { page, project, property, rows } = back;
   const itsProject = trash.find((each) => each.id === project?.id);
   if (itsProject) outOfTrash(queryClient, itsProject);
   const itsPage = trash.find((each) => each.id === page?.id);
   if (itsPage) outOfTrash(queryClient, itsPage, page!);
   if (property) goneFromTrash(queryClient, [property.id]);
+  if (rows && entry) outOfTrash(queryClient, entry);
   for (const each of [page, project, property]) if (each) isBack(each.id);
   return back;
 }

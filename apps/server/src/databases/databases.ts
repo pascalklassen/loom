@@ -419,13 +419,17 @@ export class Databases {
     });
   }
 
-  /** Takes back what single changes did, but for what was changed again since: that is named. */
+  /**
+   * Takes back what single changes did, but for what was changed again since: that is named.
+   * `gone` are the Pages that went into the Trash for it.
+   */
   takeBack(
     changes: readonly number[],
     by: ChangedBy,
+    gone: readonly string[] = [],
   ): Did & { left: { page: string; left: LeftAlone[] }[] } {
     return this.#pages.together(by, (pages) => {
-      const left = pages.takeBack({ changes: new Set(changes) });
+      const left = pages.takeBack({ changes: new Set(changes), gone });
       return {
         changes: pages.changes(),
         left: [...left].flatMap(([page, each]) => (each.length > 0 ? [{ page, left: each }] : [])),

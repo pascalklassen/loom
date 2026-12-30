@@ -316,7 +316,7 @@ const answers = new Map<string, Answer>(
           const entry = trash.find(({ id }) => id === (input as { id: string }).id);
           if (!entry) throw new Error("That isn't in the Trash any more.");
           if (entry.kind === "project") {
-            return { page: null, project: entry.project, property: null };
+            return { page: null, project: entry.project, property: null, rows: null };
           }
           if (entry.kind === "property") {
             const { databaseId } = entry;
@@ -325,7 +325,12 @@ const answers = new Map<string, Answer>(
               page: holder?.kind === "page" ? holder.pages[0]! : null,
               project: null,
               property: restoreProperty(client, entry),
+              rows: null,
             };
+          }
+          if (entry.kind === "rows") {
+            const { databaseId, rows: count } = entry;
+            return { page: null, project: null, property: null, rows: { databaseId, count } };
           }
           const page = entry.pages[0]!;
           const holder = trash.find(({ id }) => id === page.projectId);
@@ -338,6 +343,7 @@ const answers = new Map<string, Answer>(
             page: inPlace ? page : { ...page, workspaceId: null, parentId: null },
             project: holder?.kind === "project" ? holder.project : null,
             property: null,
+            rows: null,
           };
         },
       ],

@@ -11,7 +11,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, type NavigateOptions } from "@tanstack/react-router";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Rows3 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { backupTitle } from "../backups/backup-words.ts";
 import { TypeSign } from "../databases/property-types.tsx";
@@ -58,8 +58,9 @@ export function TrashPage({ find }: { find?: string | undefined }) {
     const restored = await restore(queryClient, id);
     if (!restored) return;
     const words = backWords(restored, knownNow(queryClient));
-    const { page, property } = restored;
-    const at = property ? { id: property.databaseId } : page;
+    const { page, property, rows } = restored;
+    const inside = property ?? rows;
+    const at = inside ? { id: inside.databaseId } : page;
     const link = at ? pageLink(at) : projectLink(id);
     setBack((before) => [{ id, words, link }, ...before.filter((each) => each.id !== id)]);
   };
@@ -160,18 +161,19 @@ function Row({
   const now = useNow();
   const restoring = useRestoring(entry.id);
   const everything = withTrash(known, trash);
-  const isProperty = entry.kind === "property";
-  const thing = isProperty ? undefined : thingOf(step[entry.kind](entry.id), everything);
+  const isInside = entry.kind === "property" || entry.kind === "rows";
+  const thing = isInside ? undefined : thingOf(step[entry.kind](entry.id), everything);
   const title = entryTitle(entry);
-  const from = isProperty
-    ? `Property of ${databaseTitle(entry.databaseId, everything)}`
+  const from = isInside
+    ? `${entry.kind === "rows" ? "Rows" : "Property"} of ${databaseTitle(entry.databaseId, everything)}`
     : entry.kind === "project"
       ? "Project"
       : thing?.within.join(" › ");
   const along = wentAlong(entry, known);
   return (
     <li className="flex min-h-13 items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent max-sm:flex-wrap max-sm:rounded-none max-sm:py-2.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
-      {isProperty ? <TypeSign type={entry.property.type} /> : thing?.icon}
+      {entry.kind === "property" ? <TypeSign type={entry.property.type} /> : thing?.icon}
+      {entry.kind === "rows" && <Rows3 />}
       <span className="flex min-w-0 flex-1 flex-col max-sm:basis-[calc(100%-3rem)]">
         <span title={title} className="truncate text-row font-medium text-strong">
           {title}

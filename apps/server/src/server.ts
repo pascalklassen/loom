@@ -36,6 +36,7 @@ import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
 import { DailyNotes } from "./daily-notes/daily-notes.ts";
 import { Databases } from "./databases/databases.ts";
+import { Imports } from "./databases/imports.ts";
 import { OpenTasks } from "./databases/open-tasks.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
@@ -478,6 +479,7 @@ async function startLoom(
   });
   sourceNews.start();
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
+  const imports = new Imports({ db: stores.db, pages, databases, trash, now });
   const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
   const quickNotes = new QuickNotes({ db: stores.db, pages, projects, trash, dailyNotes, now });
   const openTasks = new OpenTasks({
@@ -538,6 +540,7 @@ async function startLoom(
     pages,
     restoring,
     databases,
+    imports,
     dailyNotes,
     quickNotes,
     openTasks,

@@ -133,7 +133,7 @@ export class TurnUndo {
 
     const going = goingFrom(pages.list());
     for (const [id, stayed] of going.left) left.get(id)!.push(stayed);
-    if (going.pages.length > 0) trash.removePages(going.pages, { by: by.by, turn: undo });
+    if (going.pages.length > 0) trash.removeMany(going.pages, { by: by.by, turn: undo });
 
     const titles = new Map(this.#titles());
     return about.map((id) => {

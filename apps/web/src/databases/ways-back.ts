@@ -96,9 +96,9 @@ export function rememberChanges(
 }
 
 const backFrom =
-  (queryClient: QueryClient, changes: readonly number[]): Way =>
+  (queryClient: QueryClient, changes: readonly number[], restore: readonly string[] = []): Way =>
   async () => {
-    const taken = await takenBack(queryClient, changes);
+    const taken = await takenBack(queryClient, changes, restore);
     if (!taken) return null;
     const renamed = taken.left.find((each) => each.what === "renamed");
     if (renamed) {
@@ -109,7 +109,9 @@ const backFrom =
     if (taken.left.some((each) => each.what !== "renamed")) {
       toast("Not all of it is undone", { description: "Some of it was changed again since." });
     }
-    return taken.changes.length > 0 ? backFrom(queryClient, taken.changes) : null;
+    return taken.changes.length + taken.trashed.length > 0
+      ? backFrom(queryClient, taken.changes, taken.trashed)
+      : null;
   };
 
 /** Whether there is something to take back in a Database, or to do again. */
@@ -177,15 +179,20 @@ export function did(
 async function takenBack(
   queryClient: QueryClient,
   changes: readonly number[],
-): Promise<{ changes: number[]; left: LeftAlone[] } | null> {
+  /** Entries of the Trash that come back with it: what an act made, and Undo put there. */
+  restore: readonly string[] = [],
+): Promise<{ changes: number[]; left: LeftAlone[]; trashed: string[] } | null> {
   // Without a connection a call fails now, and doesn't wait for one without a word.
   const taking = new MutationObserver(
     queryClient,
     orpc.database.takeBack.mutationOptions({ networkMode: "always" }),
   );
   try {
-    const back = await taking.mutate({ changes: [...changes] });
-    return { changes: back.changes, left: back.left.flatMap((each) => each.left) };
+    const { left, ...back } = await taking.mutate({
+      changes: [...changes],
+      restore: [...restore],
+    });
+    return { ...back, left: left.flatMap((each) => each.left) };
   } catch (error) {
     sayFailed("undo it", error);
     if (isCutOff(error)) throw error;

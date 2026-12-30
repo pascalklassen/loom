@@ -94,7 +94,9 @@ async function openLoom(on = server) {
             ? entry.pages[0]!.title
             : entry.kind === "project"
               ? entry.project.name
-              : entry.property.name,
+              : entry.kind === "rows"
+                ? `${entry.rows} rows`
+                : entry.property.name,
           entry.pages.map(({ title }) => title),
         ]),
       );

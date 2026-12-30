@@ -156,6 +156,7 @@ test("a value someone else gave to a row stays when its making is undone", async
   const { changes, option } = await add("Lent");
   await fill(rows[0]!, option.id);
   expect(await client.database.takeBack({ changes })).toEqual({
+    trashed: [],
     changes: [],
     left: [{ page: database.id, left: [{ what: "option", property: "Shelf", option: "Lent" }] }],
   });

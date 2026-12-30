@@ -22,11 +22,11 @@ import {
   columnProperties,
   columnsFrom,
   dayProperties,
+  isTitleNamed,
   daysFrom,
   newView,
   optionNamed,
   propertiesOf,
-  sameName,
   shownType,
   typeNames,
   viewFault,
@@ -177,7 +177,7 @@ export function settingsGiven(
   if (widths) {
     const all: Record<string, number> = { ...view.widths };
     for (const [name, width] of Object.entries(widths)) {
-      const column = sameName(name, "Title") ? titleColumn : idOf(name);
+      const column = isTitleNamed(name, setup) ? titleColumn : idOf(name);
       if (width === null) delete all[column];
       else all[column] = width;
     }

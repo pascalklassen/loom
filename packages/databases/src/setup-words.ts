@@ -2,6 +2,7 @@
 // also says how it was set up. A new setting has its words here, once, for both.
 
 import {
+  plainTitleName,
   statusParts,
   type DatabaseSetup,
   type Property,
@@ -54,6 +55,10 @@ export function setupInWords(
         return edit.to === null
           ? `${property} is no longer the due date`
           : `Made ${property} the due date`;
+      }
+      if (edit.field === "titleName") {
+        const [was, is] = [edit.before, edit.to].map((name) => name ?? plainTitleName);
+        return `Renamed ${was} to ${is}`;
       }
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
     case "view":

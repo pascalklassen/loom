@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
+  titleColumn,
   deletedName,
   directlyIn,
   everyTemplateOf,
@@ -63,6 +64,7 @@ import {
 } from "@loom/pages";
 import { withAtEnd } from "@loom/pages/passages";
 import {
+  titleNameOf,
   converted,
   fittingValue,
   hasOptions,
@@ -971,7 +973,10 @@ export class Pages {
       }
       const about = {
         linkName,
-        nameOf: (id) => propertyOf(this.#db, id)?.property.name ?? this.#lastNameOf(id),
+        nameOf: (id) =>
+          id === titleColumn
+            ? titleNameOf(setupOf(this.#db, pageId) ?? {})
+            : (propertyOf(this.#db, id)?.property.name ?? this.#lastNameOf(id)),
         optionNameOf: (propertyId, id) => this.#nameOf({ of: "option", id, in: propertyId }),
         viewNameOf: (id) => this.#nameOf({ of: "view", id }),
         views: () => setupOf(this.#db, pageId)?.views ?? [],

@@ -186,6 +186,50 @@ describe("names that could mean two things", () => {
   });
 });
 
+/** A Database whose Pages' titles are called Book. */
+const books = (more: Partial<DatabaseSetup> = {}): DatabaseSetup => ({
+  id: "books",
+  name: "Books",
+  titleName: "Book",
+  properties: [{ id: "next", name: "Next", type: "pages", linksTo: "books", single: true }],
+  ...more,
+});
+describe("a title that has another name", () => {
+  const place = { database: "books" };
+  const line = (typed: string, ...all: DatabaseSetup[]) =>
+    formulasOf(all).read(typed, place).formula?.line;
+
+  test("is read and shown by it, and lines that are kept follow", () => {
+    expect(formulasOf([books()]).open("{property:next}.{title}", place).line).toBe("[Next].[Book]");
+    expect(line("[book]", books())).toBe("[Book]");
+    expect(
+      formulasOf([books()])
+        .suggest("[B", 2, place)
+        .items.map(({ name }) => name),
+    ).toEqual(["Book", "Books"]);
+  });
+
+  test("is found as [Title] too, unless a Property has that name", () => {
+    expect(line("[Title]", books())).toBe("[Book]");
+    const both = books({ properties: [{ id: "title", name: "Title", type: "text" }] });
+    expect(formulasOf([both]).read("[Title]&[Book]", place).formula?.stored).toBe(
+      "{property:title}&{title}",
+    );
+  });
+
+  test("keeps that name to itself where its Database isn't seen", () => {
+    const shelf: DatabaseSetup = {
+      id: "shelf",
+      name: "Shelf",
+      properties: [{ id: "holds", name: "Holds", type: "pages", linksTo: "books", single: true }],
+    };
+    const both = formulasOf([shelf, books({ unseen: "You don't see that one." })]);
+    const at = { database: "shelf" };
+    expect(both.open("{property:holds}.{title}", at).line).toBe("[Holds].[Title]");
+    expect(both.read("[Holds].[Book]", at).problem?.message).toBe("You don't see that one.");
+  });
+});
+
 test("a value is found by the name it has now", () => {
   const given = giving(
     "tasks",

@@ -7,6 +7,7 @@
 // by column, and goes along with the table sideways (`names-over-table.ts`).
 
 import { pageTitle, titleColumn } from "@loom/contract";
+import { titleNameOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -73,6 +74,7 @@ export function ViewTable({
     row: rows[0]?.id,
   });
   const broken = useBroken(databaseId, database);
+  const titleName = titleNameOf(database.setup);
   /** One that is broken says why as its sign does. */
   const failureOf = (rowId: string, propertyId: string) => {
     const failure = database.failureOf(rowId, propertyId);
@@ -122,7 +124,14 @@ export function ViewTable({
       >
         <div className="grid">
           <div className={cn(atLeft, "relative")}>
-            <TitleName view={view} change={change} resize={resize} />
+            <TitleName
+              view={view}
+              change={change}
+              name={titleName}
+              isEdited={panels.isTitleOpen}
+              edit={panels.openTitle}
+              resize={resize}
+            />
           </div>
           {properties.map((property) => (
             <ColumnName
@@ -184,7 +193,7 @@ export function ViewTable({
                 style={widthStyle(view.widths[titleColumn])}
                 className={cn(!isSet(titleColumn) && "w-[45%] min-w-56")}
               >
-                Title
+                {titleName}
               </ColumnHead>
               {properties.map(({ id, name }) => (
                 <ColumnHead key={id} {...columnMark(id)} style={widthStyle(view.widths[id])}>

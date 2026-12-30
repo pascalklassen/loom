@@ -6,15 +6,16 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
-import type {
-  LeftAlone,
-  MoveTarget,
-  PageEdit,
-  Property,
-  View,
-  ViewCondition,
-  ViewSettings,
-  ViewSort,
+import {
+  titleColumn,
+  type LeftAlone,
+  type MoveTarget,
+  type PageEdit,
+  type Property,
+  type View,
+  type ViewCondition,
+  type ViewSettings,
+  type ViewSort,
 } from "@loom/contract";
 import { setsToday } from "@loom/databases";
 import { namedIn, valuesNamedIn } from "@loom/formula";
@@ -43,6 +44,7 @@ export interface AboutPage {
   /** What a link shows. */
   linkName: NameOf;
   /** What a Property is called now, by its id. */
+  /** Of `titleColumn` it is what the column of the titles is called. */
   nameOf: (propertyId: string) => string;
   /** What one of a Property's options is called now, by both their ids. */
   optionNameOf: (propertyId: string, optionId: string) => string;
@@ -530,7 +532,10 @@ export function leftOf(
         return { what: "option", property: nameOf(back.in), option };
       }
       if (back.of === "view") return { what: "view", view: viewNameOf(back.id) };
-      if (back.of === "database") return { what: leftOfDatabase[back.field] };
+      if (back.of === "database") {
+        if (back.field === "titleName") return { what: "name", property: nameOf(titleColumn) };
+        return { what: leftOfDatabase[back.field] };
+      }
       return { what: leftOfProperty[back.field], property: nameOf(back.id) };
   }
 }

@@ -40,7 +40,13 @@ export function SetupThen({
       [kept, before ?? kept].map((each): Then => {
         const formulas = formulasAmong([
           ...(others ?? []),
-          { id: databaseId, name, template, properties: each.properties },
+          {
+            id: databaseId,
+            name,
+            template,
+            properties: each.properties,
+            titleName: each.titleName,
+          },
         ]);
         return { setup: withGives(each, formulas), formulas };
       }) as [Then, Then],

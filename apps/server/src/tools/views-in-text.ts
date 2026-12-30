@@ -18,6 +18,7 @@ import {
   type ViewInText,
 } from "@loom/contract";
 import {
+  titleNameOf,
   asksForValue,
   columnsFrom,
   daysFrom,
@@ -168,7 +169,7 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
   const { on } = view.layout === "calendar" ? daysFrom(setup, view) : { on: null };
   const folded = by ? foldedOf(by, view).map(({ option }) => option?.name ?? null) : [];
   const widths = Object.entries(view.widths).flatMap(([id, width]) => {
-    const column = id === titleColumn ? "Title" : nameOf(id);
+    const column = id === titleColumn ? titleNameOf(setup) : nameOf(id);
     return column === undefined ? [] : [[column, width]];
   });
   const said: ViewInText = {

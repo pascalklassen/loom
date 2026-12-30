@@ -10,12 +10,7 @@ import {
   type PropertyFit,
 } from "@loom/contract";
 import { isSortable, shownType, sortWays } from "@loom/databases";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@loom/ui/components/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,7 +24,6 @@ import {
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import {
-  MenuChoices,
   TreeDropdownItems,
   type MenuChoice,
   type MenuOfChoices,
@@ -106,20 +100,34 @@ function MenuName({
   );
 }
 
-export function TitleName({ resize, ...handle }: ViewHandle & { resize: Resize }) {
+/** The titles' column: it is always there and always first, so only its name and width change. */
+export function TitleName({
+  name,
+  isEdited,
+  edit,
+  resize,
+  ...handle
+}: ViewHandle & {
+  name: string;
+  /** Its panel is open. */
+  isEdited: boolean;
+  edit: (at: HTMLElement) => void;
+  resize: Resize;
+}) {
+  const items: (TreeMenuItem | MenuOfChoices)[] = [
+    { label: "Edit", run: () => edit(inView(`[data-property-name="${titleColumn}"]`)!) },
+    { label: "Width", choices: widthChoices(handle, titleColumn) },
+  ];
   return (
     <div className="relative min-w-0 px-0.5 py-1">
       <MenuName
+        {...nameOf(titleColumn)}
+        {...(isEdited ? { "aria-expanded": true } : {})}
         // It starts where the titles under it do.
         className={cn(nameClass, "px-1.5")}
-        menu={
-          <DropdownMenuContent align="start">
-            <DropdownMenuLabel>Width</DropdownMenuLabel>
-            <MenuChoices choices={widthChoices(handle, titleColumn)} />
-          </DropdownMenuContent>
-        }
+        menu={<TreeDropdownItems align="start" items={items} />}
       >
-        Title
+        <span className="truncate">{name}</span>
       </MenuName>
       <ColumnEdge column={titleColumn} resize={resize} />
     </div>

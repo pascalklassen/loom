@@ -198,6 +198,8 @@ export const widestColumn = 2000;
 export const columnWidth = z.int().min(narrowestColumn).max(widestColumn);
 /** Names the column of the rows' titles, which is no Property's. */
 export const titleColumn = "title";
+/** What that column is called until the person gives it another name. */
+export const plainTitleName = "Title";
 
 /**
  * A table; a board: a column for each value of a Status or a Choice, with the rows as cards;
@@ -258,6 +260,8 @@ export const databaseSetup = z.object({
    * whether it counts.
    */
   dueDate: propertyId.optional(),
+  /** What the person calls the column of the rows' titles; `plainTitleName` without it. */
+  titleName: z.string().optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -300,6 +304,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("database", "there", databaseSetup.nullable()),
     setting("database", "everyTemplate", z.uuid().nullable()),
     setting("database", "dueDate", propertyId.nullable()),
+    setting("database", "titleName", z.string().nullable()),
   ]),
   z.discriminatedUnion("field", [
     setting("property", "there", property.nullable()).extend({

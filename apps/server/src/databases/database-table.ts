@@ -4,6 +4,8 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  plainTitleName,
+  titleColumn,
   maxOptions,
   pageTitle,
   type ButtonSet,
@@ -161,15 +163,23 @@ export function everyDatabase(db: Reader): NamedDatabase[] {
     ({ database_id }) => database_id,
   );
   return db
-    .all<{ id: string; title: string; template: string | null; deleted: number }>(
-      `SELECT id, title, template, ${pageInTrash} AS deleted FROM pages WHERE ${pageIsDatabase}
-       ORDER BY created_at, rowid`,
+    .all<{
+      id: string;
+      title: string;
+      template: string | null;
+      deleted: number;
+      title_name: string | null;
+    }>(
+      `SELECT id, title, template, ${pageInTrash} AS deleted,
+         (SELECT setup ->> 'titleName' FROM databases WHERE page_id = pages.id) AS title_name
+       FROM pages WHERE ${pageIsDatabase} ORDER BY created_at, rowid`,
     )
-    .map(({ id, title, template, deleted }) => ({
+    .map(({ id, title, template, deleted, title_name }) => ({
       id,
       template: template ?? undefined,
       name: pageTitle({ title }),
       deleted: deleted === 1,
+      titleName: title_name ?? undefined,
       properties: (properties.get(id) ?? []).map(propertyFrom),
     }));
 }
@@ -480,6 +490,14 @@ export function changeSetup(
     writeOwnSetup(tx, pageId, { ...own, dueDate: change.to ?? undefined });
     return { ...change, before: dueDate };
   }
+  if (change.of === "database" && change.field === "titleName") {
+    if (!setup) throw notADatabase();
+    const { properties: _p, views: _v, titleName = null, ...own } = setup;
+    const trouble = nameTrouble(change.to ?? plainTitleName, setup, titleColumn);
+    if (trouble !== null) throw new PageError("conflict", trouble);
+    writeOwnSetup(tx, pageId, { ...own, titleName: change.to ?? undefined });
+    return { ...change, before: titleName };
+  }
   if (change.of === "database") {
     if (change.to === null) {
       if (!setup) throw notADatabase();
@@ -531,7 +549,7 @@ function changeProperty(
     // One that goes into the Trash at once takes no name from others, nor is it their Status.
     const { deleted } = change.to;
     if (!deleted) refuseSecondStatus(change.to.type);
-    const name = deleted ? change.to.name : freeName(change.to.name, properties);
+    const name = deleted ? change.to.name : freeName(change.to.name, setup);
     // One that was taken back comes as it was, though what it reads may be gone since.
     const isBack = tx.get("SELECT 1 FROM properties WHERE id = ?", change.id) !== undefined;
     const kept = isBack ? {} : lineToKeep(tx, databaseId, setup, change.to);
@@ -549,7 +567,7 @@ function changeProperty(
     else {
       refuseSecondStatus(before.type);
       takeFromTrash(tx, change.id);
-      const name = freeName(before.name, properties);
+      const name = freeName(before.name, setup);
       tx.run("UPDATE properties SET name = ? WHERE id = ?", name, change.id);
     }
     return { ...change, before: before.deleted };
@@ -557,7 +575,7 @@ function changeProperty(
   if (before.deleted) throw noSuchProperty();
   switch (change.field) {
     case "name": {
-      const trouble = nameTrouble(change.to, properties, change.id);
+      const trouble = nameTrouble(change.to, setup, change.id);
       if (trouble !== null) throw new PageError("conflict", trouble);
       tx.run("UPDATE properties SET name = ? WHERE id = ?", change.to, change.id);
       return { ...change, before: before.name };

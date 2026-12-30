@@ -1,7 +1,7 @@
 // The rules of a Database's values, as tables of input and answer. Today is
 // Monday, 28 December 2026, as in the prototype.
 
-import type { Property, PropertyType, StoredValue } from "@loom/contract";
+import { titleColumn, type Property, type PropertyType, type StoredValue } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import {
   addDays,
@@ -9,6 +9,7 @@ import {
   fits,
   fittingValue,
   freeName,
+  isTitleNamed,
   longDay,
   nameTrouble,
   newSetup,
@@ -215,30 +216,56 @@ test.each([
   ["a[b", "A name can't hold [ ] or \"."],
   ['5"', "A name can't hold [ ] or \"."],
   ["x".repeat(101), "A name has at most 100 characters."],
-])("a Property named %j", (name, trouble) => expect(nameTrouble(name, there)).toBe(trouble));
+])("a Property named %j", (name, trouble) =>
+  expect(nameTrouble(name, { properties: there })).toBe(trouble),
+);
 
 test("a Property may keep its own name, in other capitals too", () => {
-  expect(nameTrouble("LENGTH", there, "2")).toBeNull();
-  expect(nameTrouble("Author", there, "2")).toBe("There is already a Property called “Author”.");
+  expect(nameTrouble("LENGTH", { properties: there }, "2")).toBeNull();
+  expect(nameTrouble("Author", { properties: there }, "2")).toBe(
+    "There is already a Property called “Author”.",
+  );
 });
 
 const taken = (name: string) => `There is already a Property called “${name}”.`;
 test("two names from before they counted as the same stay, and only a new or changed one is refused", () => {
   const streets = [named("1", "Straße"), named("2", "STRASSE"), named("3", "Road")];
-  expect(nameTrouble("Strasse", streets)).toBe(taken("STRASSE"));
-  expect(nameTrouble("STRASSE", streets, "2")).toBeNull();
-  expect(nameTrouble("Straße", streets, "1")).toBeNull();
-  expect(nameTrouble("Strasse", streets, "2")).toBe(taken("Straße"));
-  expect(nameTrouble("straße", streets, "3")).toBe(taken("Straße"));
-  expect(nameTrouble("strasse", streets, "3")).toBe(taken("STRASSE"));
-  expect(nameTrouble("Due  date", [named("1", "Due date")])).toBe(taken("Due date"));
-  expect(freeName("STRASSE", streets.slice(0, 1))).toBe("STRASSE 2");
+  expect(nameTrouble("Strasse", { properties: streets })).toBe(taken("STRASSE"));
+  expect(nameTrouble("STRASSE", { properties: streets }, "2")).toBeNull();
+  expect(nameTrouble("Straße", { properties: streets }, "1")).toBeNull();
+  expect(nameTrouble("Strasse", { properties: streets }, "2")).toBe(taken("Straße"));
+  expect(nameTrouble("straße", { properties: streets }, "3")).toBe(taken("Straße"));
+  expect(nameTrouble("strasse", { properties: streets }, "3")).toBe(taken("STRASSE"));
+  expect(nameTrouble("Due  date", { properties: [named("1", "Due date")] })).toBe(
+    taken("Due date"),
+  );
+  expect(freeName("STRASSE", { properties: streets.slice(0, 1) })).toBe("STRASSE 2");
 });
 
+test("the rows' titles have a name beside those of the Properties", () => {
+  const setup = { properties: there, titleName: "Book" };
+  expect(nameTrouble("book", setup)).toBe(taken("Book"));
+  // The name it had is free, and another Property's isn't.
+  expect(nameTrouble("Title", setup)).toBeNull();
+  expect(nameTrouble("Length", setup, titleColumn)).toBe(taken("Length"));
+  expect(nameTrouble("BOOK", setup, titleColumn)).toBeNull();
+  expect(freeName("Book", setup)).toBe("Book 2");
+});
+
+test.each([
+  ["book", there, true],
+  ["Title", there, true],
+  ["Title", [...there, named("4", "Title")], false],
+  ["Title", [...there, named("4", "Title", true)], true],
+  ["Length", there, false],
+])("whether %j means the titles, which are called Book", (name, properties, is) =>
+  expect(isTitleNamed(name, { properties, titleName: "Book" })).toBe(is),
+);
+
 test("one without a name is called after its type, with the next free number", () => {
-  expect(freeName("Text", there)).toBe("Text");
-  expect(freeName("Author", there)).toBe("Author 2");
-  expect(freeName("Author", [...there, named("4", "author 2")])).toBe("Author 3");
+  expect(freeName("Text", { properties: there })).toBe("Text");
+  expect(freeName("Author", { properties: there })).toBe("Author 2");
+  expect(freeName("Author", { properties: [...there, named("4", "author 2")] })).toBe("Author 3");
 });
 
 test("a new Database has one table that shows its Properties", () => {

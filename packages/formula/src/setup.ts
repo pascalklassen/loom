@@ -50,6 +50,8 @@ export interface DatabaseSetup {
   id: string;
   name: string;
   properties: readonly PropertySetup[];
+  /** What the title of its Pages is called; "Title" without it. */
+  titleName?: string | undefined;
   /**
    * For one that whoever writes a line may not know of: the sentence that says so. No
    * name out of it is found, suggested or told apart from one that isn't there. Formulas

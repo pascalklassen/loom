@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   counted,
   rowsAndTemplatesIn,
+  titleColumn,
   type DatabaseSetup,
   type LoomToolInput,
   type Page,
@@ -17,6 +18,7 @@ import {
 } from "@loom/contract";
 import {
   asLine,
+  isTitleNamed,
   optionNamed,
   propertiesOf,
   sameValue,
@@ -31,6 +33,7 @@ import {
   changeSettings,
   removeOptionOf,
   removePropertyOf,
+  renameTitleOf,
   setDueDateOf,
   showIn,
 } from "../databases/databases.ts";
@@ -77,6 +80,10 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
         return inOneGo(tools, (pages) => {
           const told = new Told(pages, page.id, titlesFor(tools));
           for (const asked of change) {
+            if (isTitleNamed(asked.property, pages.setup(page.id))) {
+              renameTitle(told, asked, knows);
+              continue;
+            }
             const property = propertyNamed(propertiesOf(pages.setup(page.id)), asked.property);
             const was = knows.properties.find(({ id }) => id === property.id);
             // What this call did to it before is no news.
@@ -157,6 +164,28 @@ function rowsFollow(
     known.set(rowId, { ...row, values });
   }
   known.set(database.id, { ...had, setup });
+}
+
+/** Has the column of the rows' titles go by another name, which is all that can be changed of it. */
+function renameTitle(
+  told: Told,
+  { property: _property, name: words, ...others }: AskedOfProperty,
+  knows: DatabaseSetup,
+): void {
+  const { pages, databaseId } = told;
+  if (words === undefined || Object.values(others).some((each) => each !== undefined)) {
+    throw new ToolRefusal("The rows' titles can get another `name`, and nothing else.");
+  }
+  // What this call did to it before is no news.
+  if (!told.changed.has(titleColumn) && pages.setup(databaseId).titleName !== knows.titleName) {
+    throw new ToolRefusal(
+      "The rows' titles were renamed since you read this. Read the Database again.",
+    );
+  }
+  told.changed.add(titleColumn);
+  const name = asLine(words);
+  if (name === "") throw new ToolRefusal("The rows' titles need a name.");
+  told.run(() => renameTitleOf(pages, databaseId, name));
 }
 
 /** Has the Date of this name say when the Tasks are due, or none. */

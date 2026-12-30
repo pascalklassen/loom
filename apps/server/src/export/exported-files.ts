@@ -20,6 +20,7 @@ import {
   type LinesSaid,
 } from "@loom/contract";
 import {
+  titleNameOf,
   conditionsOf,
   holdsValues,
   propertiesOf,
@@ -239,7 +240,7 @@ function propertiesWritten(database: Worked, rowId: string, pageOf: PageOf): Blo
 const spreadsheet = (database: Worked, rows: readonly Page[], pageOf: PageOf): string => {
   const properties = propertiesOf(database.setup).filter(holdsValues);
   return csvOf([
-    ["Title", ...properties.map(({ name }) => name)],
+    [titleNameOf(database.setup), ...properties.map(({ name }) => name)],
     ...rows.map((row) => [
       pageTitle(row),
       ...properties.map((property) => valueToCount(property, database, row.id, pageOf)),
@@ -276,7 +277,7 @@ function viewWritten(
   }
   const shown = toldIn(setup, view).filter(holdsValues);
   return tableOf(
-    ["Title", ...shown.map(({ name }) => name)],
+    [titleNameOf(setup), ...shown.map(({ name }) => name)],
     rowsAsDrawn(fitting, { setup, view, valuesOf }).map(({ id }) => [
       [pageOf(id)],
       ...shown.map((property) => valueToRead(property, database, id, pageOf)),

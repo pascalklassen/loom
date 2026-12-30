@@ -9,6 +9,8 @@ import { inView } from "./at-view.ts";
 import type { TypedAhead } from "./values/from-value-to-value.ts";
 
 export interface Naming {
+  /** What titles are called in its Database. */
+  label: string;
   title: string;
   /** On a board: the column it is made in. */
   column?: string | undefined;
@@ -41,7 +43,7 @@ export function NewRowTitle({ naming }: { naming: Naming }) {
     <Input
       variant="inPlace"
       autoFocus
-      aria-label="Title"
+      aria-label={naming.label}
       placeholder="Untitled"
       autoCapitalize="sentences"
       enterKeyHint="done"

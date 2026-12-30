@@ -2,7 +2,7 @@
 // the title, and the Pages that link in.
 
 import type { DatabaseSetup, PropertySetup } from "./setup.ts";
-import { oneCalled, plainName } from "./same-name.ts";
+import { oneCalled, plainName, sameName } from "./same-name.ts";
 import type { Meaning } from "./tokens.ts";
 import type { Deleted } from "./wrong.ts";
 
@@ -28,6 +28,8 @@ interface Scope {
 
 /** What stands for a name nobody knows any more, as in Excel. */
 export const lostName = "#REF!";
+/** What a Page's title is called where its Database has no name for it, or none is known. */
+export const plainTitle = "Title";
 const shownName = (name: string) => name.trim() || "Untitled";
 
 export const valuesOf = (property: PropertySetup | undefined) =>
@@ -90,7 +92,9 @@ export class Names {
       if (property.deleted) gone(property.name, { database, property: property.id });
       else add(shownName(property.name), { is: "property", property: property.id }, property);
     }
-    const title = add(loosely.has(plainName("Title")) ? "Page title" : "Title", { is: "title" });
+    // What a Database that isn't seen calls it is no one's to know either.
+    const titled = (home?.unseen === undefined && home?.titleName) || plainTitle;
+    const title = add(loosely.has(plainName(titled)) ? "Page title" : titled, { is: "title" });
 
     const seen = this.#linksTo
       .get(database)
@@ -122,15 +126,21 @@ export class Names {
     return scope;
   }
 
-  /** What a name typed in a Database means. */
+  /** What a name typed in a Database means. "Title" is the title's too where nothing else has it. */
   find(database: string, name: string): Named | undefined {
     const { names, exactly, loosely } = this.in(database);
-    return exactly.get(name) ?? (loosely.has(plainName(name)) ? oneCalled(names, name) : undefined);
+    const found = exactly.get(name);
+    if (found) return found;
+    if (loosely.has(plainName(name))) return oneCalled(names, name);
+    return sameName(name, plainTitle)
+      ? names.find(({ meaning }) => meaning.is === "title")
+      : undefined;
   }
 
   /** What a name is called where it stands; the Database counts for the title only. */
   nameOf(meaning: Meaning, database: string | undefined): string {
-    if (meaning.is === "title") return database === undefined ? "Title" : this.in(database).title;
+    if (meaning.is === "title")
+      return database === undefined ? plainTitle : this.in(database).title;
     const found = this.property(meaning.property);
     if (!found) return lostName;
     const home = meaning.is === "property" ? found.database.id : found.property.linksTo;

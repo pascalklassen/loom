@@ -46,7 +46,7 @@ const typeOfKind = {
 export const typeGiven = ({ kind }: Formula): PropertyType => typeOfKind[kind];
 
 /** A Database's Properties, for the Formulas that name them. */
-export interface NamedDatabase extends Pick<DatabaseSetup, "properties"> {
+export interface NamedDatabase extends Pick<DatabaseSetup, "properties" | "titleName"> {
   id: string;
   /** Its title. */
   name: string;
@@ -173,14 +173,20 @@ const waiting: Failure = {
 export const databasesRead = ({ readsInAll }: Formula): readonly string[] => readsInAll.databases;
 
 /** Works a Database's Formulas out, for as long as what they read stays as it is. */
-export function workedOut<Setup extends Pick<DatabaseSetup, "properties">>(
+export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titleName">>(
   looked: ToWorkOut<Setup>,
 ): WorkedOut<Setup> {
   const { id, name, others, isThere = () => true, sees = () => true } = looked;
   const held = (rowId: string) => looked.valuesOf(rowId, id);
   const formulas = formulasAmong([
     ...others,
-    { id, name, template: looked.template, properties: looked.setup.properties },
+    {
+      id,
+      name,
+      template: looked.template,
+      properties: looked.setup.properties,
+      titleName: looked.setup.titleName,
+    },
   ]);
   const setup = withGives(looked.setup, formulas);
   const own = setup.properties.filter((each) => isFormula(each) && !each.deleted);

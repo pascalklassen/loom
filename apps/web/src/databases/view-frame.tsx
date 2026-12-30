@@ -15,6 +15,7 @@ import {
   type RowValues,
 } from "@loom/contract";
 import {
+  titleNameOf,
   columnOfNew,
   columnProperties,
   columnsFrom,
@@ -213,6 +214,7 @@ export function ViewFrame({
     },
     // On a card or a day no value is changed where it stands.
     isPlain ? properties[0] : undefined,
+    titleNameOf(setup),
   );
   const columns = useBoardColumns({
     view,
@@ -481,11 +483,13 @@ const isTyped = ({ type }: Property) => type === "text" || type === "number" || 
 
 /**
  * The new row that gets its title: nothing is made before that is typed, so Esc
- * leaves nothing behind. `first` is the Property that Tab goes on to.
+ * leaves nothing behind. `first` is the Property that Tab goes on to, `label` what titles
+ * are called there.
  */
 function useNaming(
   make: (title: string, by: "enter" | "tab" | null, start: Start) => Promise<Page | null>,
   first: Property | undefined,
+  label: string,
 ): { naming: Naming | null; start: (from: HTMLElement, start?: Start) => void } {
   const [naming, setNaming] = useState<
     (Start & { title: string; making: boolean; goesOn?: boolean }) | null
@@ -512,6 +516,7 @@ function useNaming(
     },
     naming: naming && {
       ...naming,
+      label,
       keep: (title, by) => {
         already.current = null;
         const { column, day, template } = naming;

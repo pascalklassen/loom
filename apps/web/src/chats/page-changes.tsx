@@ -488,7 +488,7 @@ function Said({ label, children }: { label: string; children: ReactNode }) {
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="flex max-h-96 w-full flex-col gap-3 overflow-y-auto rounded-lg bg-sidebar px-5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex max-h-96 w-full max-w-208 flex-col gap-3 overflow-y-auto rounded-lg bg-sidebar px-5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </div>

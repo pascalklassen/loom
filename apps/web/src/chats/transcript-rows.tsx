@@ -41,7 +41,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
     case "text":
       if (row.thinking) {
         return (
-          <p className="py-1.5 text-row whitespace-pre-wrap text-muted-foreground italic">
+          <p className="max-w-208 py-1.5 text-row whitespace-pre-wrap text-muted-foreground italic">
             {row.text}
           </p>
         );
@@ -99,7 +99,7 @@ function PersonsMessage({ row }: { row: Extract<TranscriptRow, { kind: "user" }>
   sentence.push(text.slice(end));
   const beside = mentions.filter(({ at }) => !at);
   return (
-    <div className="mt-4 mb-2 ml-auto max-w-4/5 rounded-2xl bg-card px-3.5 py-2 text-chat wrap-anywhere whitespace-pre-wrap text-strong">
+    <div className="mt-4 mb-2 ml-auto max-w-[min(80%,52rem)] rounded-2xl bg-card px-3.5 py-2 text-chat wrap-anywhere whitespace-pre-wrap text-strong">
       <MessageAttachments attachments={attachments} />
       {sentence}
       {beside.map(({ pageId, title }) => (

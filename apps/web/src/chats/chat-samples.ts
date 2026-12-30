@@ -579,6 +579,28 @@ if (effect.rowId) notify(entry, \`row:\${effect.rowId}\`);
 \`\`\`
 `;
 
+/** Tables as Claude writes them: short columns beside long ones, and more than a column has room for. */
+const tablesAnswer = `All seven checks ran. These stopped on something:
+
+| No. | Tool | What I tried | What it said, and why |
+|---|---|---|---|
+| 8 | \`change_database\` | A reminder on the day the seeds are due | "remind is for a Date." The day comes from a Formula, so nothing can remind of it |
+| 9 | \`change_database\` | The same Property as the due date | "Only a Date can be the due date." |
+| 10 | \`edit\` | A new opening for the overview of the beds | "The Page didn't have these words." I had changed the text just before |
+| 11 | \`edit\` | Linking 45 rows with the bed they grow in | "Read this Page first." The Template hadn't been read, so none of it was saved |
+
+Numbers 8 and 9 are limits of the Database and stay as they are. I did 10 and 11 again after reading both Pages, and they went through, so nothing is left to do for you there. The log is at:
+
+| Check | Address |
+|---|---|
+| 11 | https://example.com/logs?run=${"4d0af7b1c2e3f4a5b6c7d8e9f0a1b2c3".repeat(4)} |
+
+| Bed | Sown | Planted | Watered | Harvest | Neighbours | Where it is written |
+|---|---|---|---|---|---|---|
+| 1 | 2026-03-02 | 2026-04-20 | Tuesdays | 14 kg | Onions, carrots | \`apps/garden/src/beds/north/first-bed-by-the-fence.ts\` |
+| 20 | 2026-03-16 | 2026-05-04 | Fridays | 9.5 kg | Peas | \`apps/garden/src/beds/south/bed-20.ts\` |
+`;
+
 /** A chat that only a story shows: it is in no list, and \`tell\` has more happen in it. */
 function sampleChat(
   id: string,
@@ -707,6 +729,11 @@ What I want to know:
 The file I started from is apps/server/src/a-very-long-folder-name/and-another-one-below-it/live-stream-with-a-long-name.ts.`,
     ),
     said("l1", longAnswer),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  tables: sampleChat("c0000000-0000-4000-8000-00000000000a", "Which of the checks failed?", [
+    ...asked("Which of the checks failed, and what was it each time? Make it a table."),
+    said("l2", tablesAnswer),
     { type: "turn-ended", verdict: "success" },
   ]),
   readingPages: sampleChat(

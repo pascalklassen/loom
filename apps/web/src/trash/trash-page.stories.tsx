@@ -237,8 +237,8 @@ export const RestoredWithItsProject = meta.story({
 export const AProperty = meta.story({
   beforeEach: seeded(seedTrashWithAProperty),
   play: async ({ canvas, userEvent }) => {
-    const [first] = rows(await deleted(canvas));
-    await expect(first).toHaveTextContent(
+    const [, second] = rows(await deleted(canvas));
+    await expect(second).toHaveTextContent(
       /^TakesProperty of Jobs in the garden, with 9 values.+, by youRestore$/,
     );
     const dialog = await askAbout(canvas, "Takes", userEvent.click);
@@ -256,7 +256,35 @@ export const APropertyRestored = meta.story({
     const back = within(await canvas.findByRole("list", { name: "Restored" }));
     await expect(await back.findByText(/^“Takes” is back in .*Jobs in the garden/)).toBeVisible();
     await expect(back.getByRole("link", { name: "Open" })).toBeVisible();
-    await expect(rows(await deleted(canvas))).toHaveLength(1);
+    await expect(rows(await deleted(canvas))).toHaveLength(2);
+  },
+});
+
+/** What Undo took back of an import is one entry, however many rows it made. */
+export const ManyRows = meta.story({
+  beforeEach: seeded(seedTrashWithAProperty),
+  play: async ({ canvas, userEvent }) => {
+    const [first] = rows(await deleted(canvas));
+    await expect(first).toHaveTextContent(
+      /^48 rowsRows of Jobs in the garden, with 1 Page.+, by youRestore$/,
+    );
+    const dialog = await askAbout(canvas, "48 rows", userEvent.click);
+    await expect(
+      dialog.getByText(
+        "This also deletes the 1 Page inside them, with all history. Backups keep it for up to 12 months.",
+      ),
+    ).toBeVisible();
+  },
+});
+
+export const ManyRowsRestored = meta.story({
+  beforeEach: seeded(seedTrashWithAProperty),
+  play: async ({ canvas, userEvent }) => {
+    const list = await deleted(canvas);
+    await userEvent.click(list.getByRole("button", { name: "Restore 48 rows" }));
+    const back = within(await canvas.findByRole("list", { name: "Restored" }));
+    await expect(await back.findByText("48 rows are back in Jobs in the garden.")).toBeVisible();
+    await expect(back.getByRole("link", { name: "Open" })).toBeVisible();
   },
 });
 

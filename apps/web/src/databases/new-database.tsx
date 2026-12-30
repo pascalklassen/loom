@@ -1,8 +1,11 @@
-// What "New Database" offers wherever it is: an empty one, or one of Loom's own Templates.
+// What "New Database" offers wherever it is: an empty one, one of Loom's own Templates,
+// or one made of a CSV file.
 
 import type { LoomTemplate, PagePlace } from "@loom/contract";
 import { loomTemplates } from "@loom/databases";
 import type { AnyRouter } from "@tanstack/react-router";
+import { FileUp } from "lucide-react";
+import { askToImport } from "../import/import-store.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { newPage } from "../pages/pages-query.ts";
 import type { MenuChoice } from "../shell/tree-menu.tsx";
@@ -36,5 +39,13 @@ export function newDatabaseChoices(
       icon: <PageIcon icon={icon} />,
       run: make(id),
     })),
+    {
+      label: "From a CSV file…",
+      icon: <FileUp />,
+      run: () => {
+        const place = placeNow();
+        if (place) askToImport({ place });
+      },
+    },
   ];
 }

@@ -231,7 +231,9 @@ function added(
     ...(look && type === "number" ? { look } : {}),
     ...(isNamed ? { options: [] } : {}),
   });
-  if (isNamed) for (const name of names) addOptionTo(pages, databaseId, property.id, { name });
+  for (const each of isNamed ? names : []) {
+    addOptionTo(pages, databaseId, property.id, { name: each });
+  }
   return property.id;
 }
 
@@ -240,10 +242,10 @@ function reader(property: Property): (value: CsvValue) => StoredValue {
   const { type } = property;
   if (type !== "choice" && type !== "tags" && type !== "status") return (value) => value;
   const known = new Map<string, string>();
-  const idOf = (name: string): string => {
-    const id = known.get(name) ?? optionNamed(property, name)?.id;
+  const idOf = (words: string): string => {
+    const id = known.get(words) ?? optionNamed(property, words)?.id;
     if (id === undefined) throw noSuchOption();
-    known.set(name, id);
+    known.set(words, id);
     return id;
   };
   return (value) => {

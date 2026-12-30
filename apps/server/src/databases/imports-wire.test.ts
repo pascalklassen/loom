@@ -130,9 +130,9 @@ test("one Undo takes all of it back, and it can be done again and taken back aga
     ...(await client.database.import({ into: { databaseId }, ...many })),
     trashed: [],
   };
-  for (const _round of [1, 2]) {
+  for (const round of ["once", "twice"]) {
     const back = await client.database.takeBack({ changes: act.changes, withPages: true });
-    expect(back.left).toEqual([]);
+    expect({ round, left: back.left }).toEqual({ round, left: [] });
     expect(back.trashed).toHaveLength(1);
     await vi.waitFor(async () => {
       expect(await rowsOf(databaseId)).toEqual([]);
@@ -214,13 +214,22 @@ test("all or nothing comes in", async () => {
   const { databaseId, bed, file, named } = await plants();
   const { client } = loom;
   const into = { databaseId };
-  const wrong = [
-    { ...file, rows: [...file.rows, { title: "Ash", values: ["South", "tall", null, null] }] },
-    { ...file, columns: [{ property: bed.id }, { property: bed.id }, ...file.columns.slice(2)] },
-    { ...file, columns: [{ property: crypto.randomUUID() }, ...file.columns.slice(1)] },
+  const wrong: [string, CsvImport][] = [
+    [
+      "This isn't a Number.",
+      { ...file, rows: [...file.rows, { title: "Ash", values: ["South", "tall", null, null] }] },
+    ],
+    [
+      "Two columns can't go to the same Property.",
+      { ...file, columns: [{ property: bed.id }, { property: bed.id }, ...file.columns.slice(2)] },
+    ],
+    [
+      "There's no such Property in this Database any more.",
+      { ...file, columns: [{ property: crypto.randomUUID() }, ...file.columns.slice(1)] },
+    ],
   ];
-  for (const each of wrong) {
-    await expect(client.database.import({ into, ...each })).rejects.toThrow();
+  for (const [why, each] of wrong) {
+    await expect(client.database.import({ into, ...each })).rejects.toThrow(why);
   }
   expect(await rowsOf(databaseId)).toEqual([]);
   expect(named("Planted")).toBeUndefined();

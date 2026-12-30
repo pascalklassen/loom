@@ -42,6 +42,15 @@ const plan = (
 ) => csvPlan(readCsv(text), picks, { setup: of, there, today });
 const titles = (made: ReturnType<typeof plan>) => made.rows.map(({ title }) => title);
 
+const said = (target: CsvTarget) =>
+  target === null || target === "title"
+    ? target
+    : "new" in target
+      ? `${target.new.name} (${target.new.type})`
+      : target.property;
+
+const row = (title: string, values: RowsThere["values"]): RowsThere => ({ title, values });
+
 describe("a new Property for", () => {
   test.each<[string, string[], object]>([
     ["amounts", ["1,5", "2"], { type: "number" }],
@@ -92,12 +101,6 @@ describe("the columns go", () => {
       ["title", null],
     ],
   ])("%s", (_, text, of, to) => {
-    const said = (target: CsvTarget) =>
-      target === null || target === "title"
-        ? target
-        : "new" in target
-          ? `${target.new.name} (${target.new.type})`
-          : target.property;
     expect(guessedTargets(readCsv(text), of).map(said)).toEqual(to);
   });
 });
@@ -161,7 +164,6 @@ describe("it asks", () => {
 
 describe("rows that are there already", () => {
   const text = "What,Size,Kind\nMint,2,Herbs\nMint,2,Herbs\nBeet,3,Roots";
-  const row = (title: string, values: RowsThere["values"]): RowsThere => ({ title, values });
   const mint = row("Mint", { size: 2, kind: "Herbs id" });
   test.each<[string, RowsThere[], CsvPicks, string[]]>([
     ["none", [], {}, ["Mint", "Mint", "Beet"]],

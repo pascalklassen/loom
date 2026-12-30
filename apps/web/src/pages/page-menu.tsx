@@ -10,9 +10,11 @@ import { useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { useContext } from "react";
 import { exportItem } from "../export/export-store.ts";
+import { importItem } from "../import/import-store.ts";
 import { useFindItem } from "../find/use-find-item.ts";
 import { deletePage } from "../trash/deleting.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
+import type { PageSearch } from "../search.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { copyLinkItem } from "../shell/copy-link.ts";
 import { pageLink } from "../shell/links.ts";
@@ -94,6 +96,17 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
             label: historyShows ? "Close the history" : "History",
             run: () => (historyShows ? closeHistory : openHistory)(router, page),
           },
+          ...(page.database
+            ? [
+                importItem(page, {
+                  view: () => {
+                    const { view }: PageSearch = router.state.location.search;
+                    return view;
+                  },
+                  withheld: closed ? "Its Workspace is closed." : null,
+                }),
+              ]
+            : []),
           exportItem({ kind: "page", id: page.id }),
           {
             label: "Delete",

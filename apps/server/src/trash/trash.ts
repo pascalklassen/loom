@@ -283,18 +283,21 @@ export class Trash {
     // Something may have been restored meanwhile.
     const before = this.list();
     const after = db.write((tx) =>
-      [...before.filter(asked)].toSorted(rowsFirst).map((entry) => {
-        if (entry.kind === "page" || entry.kind === "rows") return pages.forget(tx, entry.id);
-        if (entry.kind === "property") return pages.forgetProperty(tx, entry);
-        const pagesForgotten = pages.forgetProject(tx, entry.id);
-        layouts.forgetProject(tx, entry.id);
-        const workForgotten = workspaces.forgetProject(tx, entry.id);
-        projects.forget(tx, entry.id);
-        return () => {
-          workForgotten();
-          pagesForgotten();
-        };
-      }),
+      before
+        .filter(asked)
+        .toSorted(rowsFirst)
+        .map((entry) => {
+          if (entry.kind === "page" || entry.kind === "rows") return pages.forget(tx, entry.id);
+          if (entry.kind === "property") return pages.forgetProperty(tx, entry);
+          const pagesForgotten = pages.forgetProject(tx, entry.id);
+          layouts.forgetProject(tx, entry.id);
+          const workForgotten = workspaces.forgetProject(tx, entry.id);
+          projects.forget(tx, entry.id);
+          return () => {
+            workForgotten();
+            pagesForgotten();
+          };
+        }),
     );
     for (const tell of after) tell();
     const left = new Set(this.list().map(({ id }) => id));

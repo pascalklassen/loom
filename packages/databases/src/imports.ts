@@ -208,7 +208,9 @@ export interface CsvPlan {
   questions: CsvQuestion[];
   columns: CsvImport["columns"];
   /** What each of them holds, for whoever shows it. */
-  shown: (Pick<Property, "name" | "type"> & { look?: NumberLook | undefined })[];
+  shown: (Pick<Property, "name" | "type" | "options" | "decimals"> & {
+    look?: NumberLook | undefined;
+  })[];
   /** Those to make, in the order of the file. */
   rows: CsvRow[];
   /** How many are there already. */

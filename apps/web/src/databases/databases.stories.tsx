@@ -132,7 +132,7 @@ export const LinkedFromAPage = meta.story({
   },
 });
 
-const right = (each: Element) => each.getBoundingClientRect().right;
+const rightOf = (each: Element) => each.getBoundingClientRect().right;
 
 /** Nine columns, scrolled sideways: the titles and "+" stay, the names go along. */
 export const WideTableScrolled = meta.story({
@@ -152,14 +152,14 @@ export const WideTableScrolled = meta.story({
       sideways.scrollLeft = to;
       await new Promise(requestAnimationFrame);
       await expect(sideways.scrollLeft).toBe(to);
-      await expect(Math.abs(right(nameOfCost.parentElement!) - right(over))).toBeLessThan(2);
+      await expect(Math.abs(rightOf(nameOfCost.parentElement!) - rightOf(over))).toBeLessThan(2);
     }
     const { left } = sideways.getBoundingClientRect();
     const title = canvas.getByRole("rowheader", { name: "Mend the fence" });
     await expect(Math.abs(title.getBoundingClientRect().left - left)).toBeLessThan(2);
     // A column's name stands over its values.
     const cost = await value(canvas, "Cost of Mend the fence");
-    await expect(Math.abs(right(nameOfCost) - right(cost))).toBeLessThan(2);
+    await expect(Math.abs(rightOf(nameOfCost) - rightOf(cost))).toBeLessThan(2);
   },
 });
 

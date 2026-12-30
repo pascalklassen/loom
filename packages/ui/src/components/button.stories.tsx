@@ -276,13 +276,20 @@ export const Sizes = meta.story({
 /** What it does, and beside it what else it can do: the two halves of one button. */
 export const Split = meta.story({
   render: () => (
-    <span className="flex gap-px">
+    <span className="flex">
       <Button size="sm-split">New</Button>
       <Button size="icon-split" aria-label="Templates">
         <ChevronDown />
       </Button>
     </span>
   ),
+  play: async ({ canvas }) => {
+    const [what, more] = ["New", "Templates"].map((name) => canvas.getByRole("button", { name }));
+    // Nothing of the page shows between them: they touch, and no clear border parts their fills.
+    await expect(more!.getBoundingClientRect().left).toBe(what!.getBoundingClientRect().right);
+    await expect(getComputedStyle(what!).borderRightWidth).toBe("0px");
+    await expect(getComputedStyle(more!).borderLeftWidth).toBe("0px");
+  },
 });
 
 export const CssCheck = meta.story({

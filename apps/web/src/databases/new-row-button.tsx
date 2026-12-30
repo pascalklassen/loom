@@ -36,7 +36,7 @@ export function NewRowButton({
     start(arrow.current!, template);
   };
   return (
-    <span className="ml-1.5 flex gap-px">
+    <span className="ml-1.5 flex">
       <Button
         size="sm-split"
         aria-label={t("databases.view.newRow")}

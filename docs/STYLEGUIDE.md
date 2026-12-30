@@ -811,7 +811,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
   of its own, "New Database: Tasks". One from a Template has its name and icon already,
   and the focus is on New, for its first row.
-- New has an arrow at its side (`Button`'s `sm-split` and `icon-split`), which opens the
+- New has an arrow at its side (`Button`'s `sm-split` and `icon-split`), the two joined in
+  one fill with a short line between them. It opens the
   Database's Templates in a `Panel` of `lines`: a press starts a row from one, "Empty" from
   none, and "New Template" makes one. "For every new row" stands beside the one New alone
   starts from.

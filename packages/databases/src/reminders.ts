@@ -13,6 +13,7 @@ import {
 import { addDays, dayInWords } from "./days.ts";
 import { optionsOf, statusOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
+import { givesDays } from "./values.ts";
 
 /** A day and a time by the clock where Loom runs, such as "2027-01-05T09:00": the later, the greater. */
 export type Moment = string;
@@ -87,7 +88,8 @@ export function isDone(setup: Pick<DatabaseSetup, "properties">, values: RowValu
 
 /**
  * What became due after `from` and until `to`: a row's day once for each Date, by the last
- * of its reminders. Nothing for a day that is over, or for a row that is done.
+ * of its reminders. Nothing for a day that is over, or for a row that is done. For what
+ * Formulas give, take a Database that is worked out (`workedOut`).
  */
 export function dueReminders(
   { setup, rows }: { setup: Pick<DatabaseSetup, "properties">; rows: readonly ValuesOfRow[] },
@@ -95,7 +97,7 @@ export function dueReminders(
   to: Moment,
 ): DueReminder[] {
   return propertiesOf(setup).flatMap((property) => {
-    if (property.type !== "date" || !property.remind) return [];
+    if (!property.remind || !givesDays(property)) return [];
     const last = asTheyCome(property.remind).toReversed();
     return rows.flatMap(({ page, values }): DueReminder[] => {
       const day = values[property.id];

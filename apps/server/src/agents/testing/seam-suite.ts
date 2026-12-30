@@ -488,6 +488,17 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       await log.until("turn-ended");
     });
 
+    test("the agent hears of a parameter that one of Loom's tools doesn't have", async () => {
+      const { session, log } = await open("ask", undefined, sampleTools("One"));
+      await session.send('loom find {"words":"quay","where":[{"property":"Due","si":"today"}]}');
+      expect(await log.until("tool-result")).toMatchObject({
+        isError: true,
+        output:
+          "This call isn't right:\n- where[0]: There is no parameter `si` here. It takes: property, is, not, from, to.",
+      });
+      await log.until("turn-ended");
+    });
+
     test("each Session has tools of its own, and a resumed one is given them again", async () => {
       const first = await open("ask", undefined, sampleTools("One"));
       const other = await open("ask", undefined, sampleTools("Two"));

@@ -24,7 +24,6 @@ import {
 } from "@loom/contract";
 import { oneCalled } from "@loom/formula";
 import { makesColumns } from "./boards.ts";
-import { givesDays } from "./calendars.ts";
 import { fits, type Condition } from "./conditions.ts";
 import { addDays } from "./days.ts";
 import { takenBy } from "./names.ts";
@@ -33,7 +32,7 @@ import { placedAmong } from "./order.ts";
 import type { Gives } from "./formulas.ts";
 import { makesGroups } from "./groups.ts";
 import { totalsOfColumn, withTotal } from "./totals.ts";
-import { shownType, valueInWords } from "./values.ts";
+import { givesDays, shownType, valueInWords } from "./values.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
 type Views = Pick<DatabaseSetup, "views">;

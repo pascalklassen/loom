@@ -1,10 +1,19 @@
+import type { Property } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within, type UserEventObject } from "storybook/test";
 import { body, gardenJobs, known, names, phone, table } from "../../.storybook/database-story.ts";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { change } from "./database-query.ts";
-import { databasePage, jobs, picked, tenRows, tenTasks } from "./database-samples.ts";
+import {
+  databasePage,
+  jobs,
+  lateness,
+  picked,
+  ready,
+  tenRows,
+  tenTasks,
+} from "./database-samples.ts";
 
 // Which Date of a Database says when its Tasks are due: marked in that Date's column, or
 // in the "…" of a View. What it is for is on "All tasks" (../tasks/all-tasks.stories.tsx).
@@ -18,8 +27,8 @@ const rows = tenRows.map(({ page, values }, index) => ({
 const properties = [picked.state, jobs.who, jobs.due, jobs.started];
 
 /** The jobs in the garden, with their due date marked or not. */
-const tasks = ({ marked }: { marked: boolean }) => {
-  const garden = gardenJobs({ rows, properties });
+const tasks = ({ marked, more = [] }: { marked: boolean; more?: Property[] }) => {
+  const garden = gardenJobs({ rows, properties: [...properties, ...more] });
   return {
     ...garden,
     beforeEach: (context: { loaded: Loaded }) => {
@@ -85,6 +94,25 @@ export const PickedInTheView = meta.story({
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
     await expect(await openChoices(canvas, userEvent)).toEqual(["Due (now)", "Started", "None"]);
+  },
+});
+
+/** A Formula that gives a Date can be the due date as well, and one that gives none can't. */
+export const AFormulasDay = meta.story({
+  ...tasks({ marked: true, more: [ready, lateness.sign] }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await table(canvas);
+    await expect(await openChoices(canvas, userEvent)).toEqual([
+      "Due (now)",
+      "Started",
+      "Ready by",
+      "None",
+    ]);
+    await userEvent.click(await item("Ready by"));
+    await waitFor(() => expect(dueDate(loaded)).toBe(ready.id));
+    await expect(
+      within(await names(canvas)).getByRole("button", { name: "Due date Ready by" }),
+    ).toBeInTheDocument();
   },
 });
 

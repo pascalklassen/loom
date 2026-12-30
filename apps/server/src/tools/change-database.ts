@@ -93,7 +93,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
           );
         }
         const knows = known.get(page.id)?.setup;
-        if (!knows) throw new ToolRefusal("Read this Database first.");
+        if (!knows) throw notRead(tools, page);
         return inOneGo(tools, (pages) => {
           const told = new Told(pages, page.id, titlesFor(tools));
           for (const asked of change) {
@@ -127,7 +127,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
               showIn(told.pages, page.id, view.id, added);
             });
           }
-          if (dueDate !== undefined) markDue(told, dueDate, knows);
+          if (dueDate !== undefined) markDue(told, dueDate, knows, tools);
           for (const asked of views) changeView(told, asked, knows, tools);
           if (isAboutRows) {
             if (pages.setup(page.id).everyTemplate !== knows.everyTemplate) {
@@ -155,11 +155,35 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       );
       return {
         ...answer,
-        text: `${answer.text}\n${asContent(`${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}`)}`,
+        text: `${answer.text}\n${setupForAgent(worked, page, seen)}`,
       };
     },
   });
 }
+
+/** Tells how a Database is set up that the agent hasn't read, so that the same call can follow. */
+function notRead({ sight, known, databases }: SessionTools, page: Page): ToolRefusal {
+  const seen = sight.pages();
+  const worked = databases.workedOut(page.id, { sees: sight.seeing() })!;
+  known.set(page.id, {
+    ...known.get(page.id),
+    title: page.title,
+    text: known.get(page.id)?.text ?? null,
+    setup: databases.setup(page.id)!,
+  });
+  return new ToolRefusal(
+    `You hadn't read this Database. This is how it is set up now; make the same call again if it is still right:\n${setupForAgent(worked, page, seen)}`,
+  );
+}
+
+const setupForAgent = (
+  worked: NonNullable<ReturnType<SessionTools["databases"]["workedOut"]>>,
+  page: Page,
+  seen: readonly Page[],
+): string =>
+  asContent(
+    `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}`,
+  );
 
 /** The agent knows what its own call did to the Database, and to the rows it had read. */
 export function rowsFollow(
@@ -207,13 +231,18 @@ function renameTitle(
   told.run(() => renameTitleOf(pages, databaseId, name));
 }
 
-/** Has the Date of this name say when the Tasks are due, or none. */
-function markDue(told: Told, name: string | null, knows: DatabaseSetup): void {
+/** Has the Property of this name say when the Tasks are due, or none. */
+function markDue(
+  told: Told,
+  name: string | null,
+  knows: DatabaseSetup,
+  { databases }: SessionTools,
+): void {
   const { pages, databaseId } = told;
-  const setup = pages.setup(databaseId);
+  const setup = databases.gives(databaseId, pages.setup(databaseId));
   if (setup.dueDate !== knows.dueDate) {
     throw new ToolRefusal(
-      "Another Date is the due date since you read this. Read the Database again.",
+      "Another Property is the due date since you read this. Read the Database again.",
     );
   }
   const to = name === null ? null : dueDateNamed(propertiesOf(setup), name).id;
@@ -317,9 +346,6 @@ function changeProperty(
         ).formula;
   if (asked && told.property(id).type !== "button") {
     throw new ToolRefusal("`sets` is for a Button.");
-  }
-  if (settings.remind && told.property(id).type !== "date") {
-    throw new ToolRefusal("`remind` is for a Date.");
   }
   const beside = propertiesOf(pages.setup(databaseId));
   const sets = asked && setsGiven(asked, beside, { sight, today: today() });

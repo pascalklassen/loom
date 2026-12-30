@@ -63,12 +63,38 @@ test("Claude has a Date remind, reads when it does, and has it stop", async () =
       "change_database",
       change({ change: [{ property: "Who", remind: [theDay] }] }),
     ),
-  ).toContain("`remind` is for a Date.");
+  ).toContain("Only a Date, or a Formula that gives one, reminds.");
   expect(
     await refused(
       chat,
       "change_database",
       change({ add: [{ name: "Note", type: "text", remind: [theDay] }] }),
     ),
-  ).toContain("`remind` is for a Date");
+  ).toContain("`remind` is for a Date, or a Formula that gives one");
+
+  // As one gives the day, in the same call too.
+  const formula = "[Due]-7";
+  const worked = await did(
+    chat,
+    "change_database",
+    change({
+      add: [
+        { name: "Pack", type: "formula", formula, remind: [theEvening] },
+        { name: "Later", type: "formula", formula: "1+1" },
+      ],
+      change: [],
+    }),
+  );
+  expect(worked.text).toContain("reminds the day before at 18:00");
+  const later = await did(
+    chat,
+    "change_database",
+    change({
+      change: [{ property: "Later", formula: "[Due]+7", remind: [theDay] }],
+      dueDate: "Pack",
+    }),
+  );
+  expect(later.pages![0]!.change).toMatchObject({
+    did: expect.arrayContaining(["Later reminds on the day at 09:00", "Made Pack the due date"]),
+  });
 });

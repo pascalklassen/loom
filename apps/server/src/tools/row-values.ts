@@ -30,6 +30,8 @@ import {
   dueDateOf,
   fits,
   fittingValue,
+  formulasAmong,
+  givesDays,
   hasOptions,
   heldValue,
   holdsValues,
@@ -58,6 +60,7 @@ import {
   typeNames,
   valueInWords,
   shownType,
+  withGives,
   type Condition,
   type NewProperty,
   type WorkedOut,
@@ -229,12 +232,12 @@ export function rowsWhere(
     });
 }
 
-/** The Date of this name, to be the due date. */
+/** The Property of this name, to be the due date; of a setup with what each Formula gives. */
 export function dueDateNamed(properties: readonly Property[], name: string): Property {
   const property = propertyNamed(properties, name);
-  if (property.type === "date") return property;
+  if (givesDays(property)) return property;
   throw new ToolRefusal(
-    `Only a Date can be the due date, and this Property is a ${typeNames[property.type]}:\n${asContent(property.name)}`,
+    `Only a Date, or a Formula that gives one, can be the due date, and this Property is a ${typeNames[property.type]}:\n${asContent(property.name)}`,
   );
 }
 
@@ -255,7 +258,10 @@ export function setupGiven(
   // With the ids they have, which their Formulas name.
   const setup = newSetup(made, randomUUID, { dueDate });
   // Refuses the name of what can't be one.
-  if (dueDate !== undefined) dueDateNamed(setup.properties, dueDate);
+  if (dueDate !== undefined) {
+    const all = [...others, { id: own, name: "", properties: setup.properties }];
+    dueDateNamed(withGives(setup, formulasAmong(all)).properties, dueDate);
+  }
   return setup;
 }
 
@@ -307,7 +313,9 @@ export function propertyGiven(
   const odd =
     (formula !== undefined && !worked && "`formula` is for a Formula") ||
     (sets && type !== "button" && "`sets` is for a Button") ||
-    (remind && type !== "date" && "`remind` is for a Date") ||
+    (remind &&
+      (worked?.gives ?? type) !== "date" &&
+      "`remind` is for a Date, or a Formula that gives one") ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
     (statuses && type !== "status" && "`statuses` is for a Status") ||
     ((linksTo !== undefined || single !== undefined) &&
@@ -544,7 +552,7 @@ const inList = (
     : words;
 };
 /** Whether a list of rows says all of a value. */
-const isWhole = (property: Property, value: StoredValue | null): boolean =>
+export const isWhole = (property: Property, value: StoredValue | null): boolean =>
   !["text", "web"].includes(shownType(property)) || String(value).length <= longestInList;
 
 /** "Author: Le Guin; Pages: 341", of all that a row holds. */

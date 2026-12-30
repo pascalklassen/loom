@@ -124,10 +124,12 @@ export async function editColumn(
   canvas: Canvas,
   userEvent: Pick<UserEventObject, "click">,
   name: string,
+  /** What the panel is called. */
+  title: "Property" | "Formula" = "Property",
 ): Promise<Canvas> {
   await userEvent.click(await nameIn(canvas, name));
   await userEvent.click(await body().findByRole("menuitem", { name: "Edit" }));
-  return within(await body().findByRole("dialog", { name: "Property" }));
+  return within(await body().findByRole("dialog", { name: title }));
 }
 /** Drags an element over another, to `x` and `y` within that one; "drop" lets it go there. */
 export function dragging(

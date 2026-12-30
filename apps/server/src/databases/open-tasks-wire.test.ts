@@ -106,8 +106,12 @@ test("one Date is the due date, and another one in its place", async () => {
 test("only a Date that is there can be the due date", async () => {
   const { mark, ids, add } = await work();
   const notes = await add("Notes", "text");
-  await expect(mark(notes.id)).rejects.toThrow("Only a Date can be the due date.");
-  await expect(mark(ids.status)).rejects.toThrow("Only a Date can be the due date.");
+  await expect(mark(notes.id)).rejects.toThrow(
+    "Only a Date, or a Formula that gives one, can be the due date.",
+  );
+  await expect(mark(ids.status)).rejects.toThrow(
+    "Only a Date, or a Formula that gives one, can be the due date.",
+  );
   const elsewhere = await work();
   await expect(mark(elsewhere.ids.due)).rejects.toMatchObject({ code: "NOT_FOUND" });
 });
@@ -202,6 +206,53 @@ test("it follows what is filled in, marked and done elsewhere", async () => {
   await vi.waitFor(() => expect(later.of(anchor)).toBeDefined());
   await fill(mast, { [ids.status]: statusIn("todo") });
   await vi.waitFor(() => expect(later.of(mast)?.due).toBe("2027-02-01"));
+});
+
+test("a due date that a Formula gives follows whatever it is worked out from", async () => {
+  const { client } = loom;
+  const { database, ids, row, fill, mark, window } = await work();
+  const trips = await newPage("Trips", { database: true });
+  const start = (
+    await client.database.addProperty({ databaseId: trips.id, name: "Start", type: "date" })
+  ).property;
+  const trip = await newPage("Kiel", {
+    parentId: trips.id,
+    values: { [start.id]: "2027-02-10" },
+  });
+  const databaseId = database.id;
+  const { property: link } = await client.database.addProperty({
+    databaseId,
+    name: "Trip",
+    type: "pages",
+  });
+  await client.database.changeProperty({
+    databaseId,
+    propertyId: link.id,
+    linksTo: trips.id,
+    single: true,
+  });
+  const formula = `IF({property:${link.id}}="",{property:${ids.bought}}+14,{property:${link.id}}.{property:${start.id}}-1)`;
+  const { property: ready } = await client.database.addProperty({
+    databaseId,
+    name: "Ready by",
+    type: "formula",
+    formula,
+  });
+  const sail = await row("Mend the sail", { [ids.bought]: "2027-01-01" });
+  const rope = await row("Buy rope");
+  await client.database.setValues({ rows: [{ page: rope.id, values: { [link.id]: [trip.id] } }] });
+  await mark(ready.id);
+  const tasks = await TaskWindow.open(loom);
+  const due = () => [tasks.of(sail)?.due, tasks.of(rope)?.due];
+  expect(due()).toEqual(["2027-01-15", "2027-02-09"]);
+  await fill(sail, { [ids.bought]: "2027-01-05" });
+  await vi.waitFor(() => expect(due()).toEqual(["2027-01-19", "2027-02-09"]));
+  await client.database.setValues({ rows: [{ page: trip.id, values: { [start.id]: null } }] });
+  await vi.waitFor(() => expect(due()[1]).not.toBe("2027-02-09"));
+  // One that gives something else by now is none, and stays marked.
+  await client.database.changeProperty({ databaseId, propertyId: ready.id, formula: "1+1" });
+  await vi.waitFor(() => expect(due()).toEqual([null, null]));
+  expect(window.setup!.dueDate).toBe(ready.id);
 });
 
 test("a new status is known with the first Task that has it", async () => {

@@ -40,6 +40,8 @@ import { Imports } from "./databases/imports.ts";
 import { OpenTasks } from "./databases/open-tasks.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
+import type { Build } from "./crashes/build.ts";
+import { CrashReports } from "./crashes/crash-reports.ts";
 import { Doctor } from "./doctor/doctor.ts";
 import { exportRoutes } from "./export/export-route.ts";
 import { Exports } from "./export/exports.ts";
@@ -107,6 +109,8 @@ export interface LoomServerOptions {
   clock?: Clock;
   /** Where pictures on websites are fetched from. Default: the internet. */
   web?: Web;
+  /** Which Loom this is, for the reports of its crashes. Default: nothing says so. */
+  build?: () => Promise<Build>;
   /** Loom stopped to go back to a backup, and couldn't start again. */
   onLost?: (error: unknown) => void;
 }
@@ -588,6 +592,7 @@ async function startLoom(
     linkedFiles,
     messages,
     doctor,
+    crashes: new CrashReports(options.build),
     attachments,
     pictures: new PictureFetcher(options.web ?? theWeb(), attachments),
     backups,

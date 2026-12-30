@@ -2,10 +2,18 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { CrashedPage } from "./crash/crashed.tsx";
+import { rememberComponents } from "./crash/crash-report.ts";
 import { routeTree } from "./routeTree.gen.ts";
 
 export function createAppRouter(options: { queryClient: QueryClient }) {
-  return createRouter({ routeTree, context: { queryClient: options.queryClient } });
+  return createRouter({
+    routeTree,
+    context: { queryClient: options.queryClient },
+    // In the crashed page's place: the sidebar and the top bar stay.
+    defaultErrorComponent: CrashedPage,
+    defaultOnCatch: rememberComponents,
+  });
 }
 
 declare module "@tanstack/react-router" {

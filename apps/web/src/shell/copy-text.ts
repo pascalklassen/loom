@@ -1,7 +1,15 @@
 import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 
-type Copied = "branchName" | "code" | "link" | "message" | "path" | "text" | "worktreePath";
+type Copied =
+  | "branchName"
+  | "code"
+  | "details"
+  | "link"
+  | "message"
+  | "path"
+  | "text"
+  | "worktreePath";
 
 /** Puts `text` on the clipboard, with `html` for whoever takes that, and says so: "Link copied". */
 export function copyText(text: string, what: Copied, html?: string): void {

@@ -31,6 +31,7 @@ import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
 import { webFrom } from "./attachments/web.ts";
 import { UpdateStoppedError } from "./backups/backups.ts";
 import { SettableClock } from "./clock.ts";
+import { buildAt } from "./crashes/build.ts";
 import { defaultDataDir } from "./data-dir.ts";
 import { InterruptPolicy } from "./interrupt.ts";
 import { githubToken } from "./git/github-token.ts";
@@ -119,6 +120,10 @@ const server = await startLoomServer({
   ...(worktreeRoot ? { worktreeRoot } : {}),
   publicOrigins,
   pathSource,
+  // With the fake agent it is a test, whose crashes are nobody's.
+  ...(agent === "fake"
+    ? {}
+    : { build: () => buildAt(fileURLToPath(new URL(".", import.meta.url))) }),
   ...(testClock ? { clock: testClock } : {}),
   ...(values.web === undefined ? {} : { web: webFrom(values.web) }),
   // The host starts another one; without a host the person does.

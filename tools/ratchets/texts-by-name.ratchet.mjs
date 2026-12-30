@@ -11,6 +11,7 @@ import { repoPath, shippedSourceFiles } from "./module-specifiers.mjs";
 const finished = [
   "apps/web/src/attachments",
   "apps/web/src/backups",
+  "apps/web/src/crash",
   "apps/web/src/daily-notes",
   "apps/web/src/doctor",
   "apps/web/src/export",

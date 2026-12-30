@@ -236,6 +236,7 @@ export const de = {
   copied: {
     copying: "Wird kopiert …",
     code: { done: "Code kopiert", failed: "Der Code konnte nicht kopiert werden" },
+    details: { done: "Details kopiert", failed: "Die Details konnten nicht kopiert werden" },
     link: { done: "Link kopiert", failed: "Der Link konnte nicht kopiert werden" },
     message: { done: "Nachricht kopiert", failed: "Die Nachricht konnte nicht kopiert werden" },
     text: { done: "Text kopiert", failed: "Der Text konnte nicht kopiert werden" },
@@ -789,6 +790,33 @@ export const de = {
       about:
         "Die Adresse, die Tailscale Serve diesem Computer gibt, um Loom auf dem Handy zu öffnen. Eine Änderung gilt ab dem nächsten Start von Loom. Doctor, weiter unten, prüft die Adresse.",
     },
+  },
+  crash: {
+    page: "Diese Seite funktioniert gerade nicht",
+    pageNote:
+      "Der Rest von Loom läuft weiter. Versuch es erneut oder geh dorthin zurück, wo du warst.",
+    loom: "Loom funktioniert gerade nicht",
+    loomNote: "Lade das Fenster neu, um weiterzumachen.",
+    notOpened: "Diese Seite konnte nicht geöffnet werden",
+    outOfReach:
+      "Loom ist nicht erreichbar oder wurde aktualisiert, seit dieses Fenster geöffnet wurde.",
+    back: "Zurück",
+    reload: "Neu laden",
+    home: "Zur Startseite",
+
+    sending: "Wird auf GitHub gemeldet …",
+    filed: "Auf GitHub gemeldet als #{{number}}",
+    known: "Schon auf GitHub gemeldet als #{{number}}",
+    closed: "Schon früher auf GitHub gemeldet als #{{number}}, inzwischen geschlossen",
+    changed: "Nicht gemeldet, weil dieses Loom Änderungen hat, die nicht auf GitHub sind.",
+    unknown: "Nicht gemeldet, weil Loom nicht erkennt, welche Version es ist.",
+    noGh: "Konnte nicht gemeldet werden: Die GitHub CLI ist nicht installiert.",
+    signedOut: "Konnte nicht gemeldet werden: Die GitHub CLI ist nicht angemeldet.",
+    unreachable: "Konnte nicht gemeldet werden: GitHub ist nicht erreichbar.",
+    notSent: "Konnte nicht gemeldet werden: Loom ist nicht erreichbar.",
+    report: "Trotzdem melden",
+    sendAgain: "Erneut senden",
+    copyDetails: "Details kopieren",
   },
   attachments: {
     missing: "{{name}} fehlt. Kein Backup hat die Datei.",

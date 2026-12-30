@@ -100,6 +100,29 @@ test("what Loom failed with is tried again by itself, after longer and longer", 
   }
 });
 
+test("a file that Loom only fails with at the end is tried again after longer and longer, though its parts arrive", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const id = name("a");
+    const begin = vi.spyOn(server, "begin").mockResolvedValue({ have: 0, here: false });
+    vi.spyOn(server, "send").mockImplementation(async (_id, size, at, part) => {
+      if (at + part.size === size) throw refusing(500)();
+      return { have: at + part.size, here: false };
+    });
+    sendAttachment(server, id, new Blob(["x".repeat(3 * 1024 * 1024)]), aPage);
+    const failed = () => vi.waitFor(() => expect(standing(id)?.trouble).toBe("refused"));
+    await failed();
+    for (let second = 0; second < 120; second += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      await failed();
+    }
+    // After 5, 15, 35 and 75 seconds.
+    expect(begin).toHaveBeenCalledTimes(5);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a file that nothing shows any more isn't tried again", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {

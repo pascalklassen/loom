@@ -3,9 +3,7 @@
 
 import { Button } from "@loom/ui/components/button";
 import { LoaderCircle } from "lucide-react";
-import { useId } from "react";
-import { attachmentsOf } from "../../chats/context-chips.ts";
-import { quickNoteKey, useComposerStore } from "../../chats/composer-store.ts";
+import { useId, useState } from "react";
 import { useSending } from "../../attachments/sending.ts";
 import { spinnerAfterMs, useAfter } from "../../use-after.ts";
 import type { WaitingNote } from "./kept-notes.ts";
@@ -91,6 +89,13 @@ function Row({
   const name = nameOfNote(note);
   const left = filesLeft(note);
   const gone = note.files.filter((file) => !left.includes(file));
+  /** While it is under way, that takes until its answer is there. */
+  const [isTaken, setIsTaken] = useState(false);
+  const takeBack = async () => {
+    setIsTaken(true);
+    await takeBackNote(note.id);
+    setIsTaken(false);
+  };
   const isEmpty = note.text.trim() === "" && left.length === 0;
   return (
     <li className="flex flex-col gap-1 py-2">
@@ -136,7 +141,8 @@ function Row({
                 variant="ghost"
                 size="sm"
                 aria-label={`Put “${name}” back in the box`}
-                onClick={() => void putBack(waiting)}
+                disabled={isTaken}
+                onClick={() => void takeBack()}
               >
                 Back in the box
               </Button>
@@ -155,18 +161,4 @@ function Row({
       )}
     </li>
   );
-}
-
-/** It is written on in the box, before what stands there, and is another note then. */
-async function putBack(waiting: WaitingNote): Promise<void> {
-  const { note } = waiting;
-  const { restore, chips } = useComposerStore.getState();
-  const there = new Set(attachmentsOf(chips[quickNoteKey] ?? []).map(({ id }) => id));
-  restore(quickNoteKey, {
-    words: note.text,
-    chips: filesLeft(note)
-      .filter(({ id }) => !there.has(id))
-      .map((file) => ({ kind: "attachment", ...file })),
-  });
-  await takeBackNote(waiting);
 }

@@ -117,6 +117,9 @@ let isTaking = false;
 /** What was kept there when this window last kept or took it. */
 let known: string | null = null;
 
+/** Whether the last change of it found room there. */
+let hasRoom = true;
+
 /** What the files of the note being written are kept as, until it is saved. */
 const draftsPlace = forQuickNote("draft");
 /** Those that this device keeps for it. */
@@ -131,14 +134,19 @@ function keep(): void {
   const { text, files } = writtenNow();
   const draft = { words: text, files: files.filter(isSafe), isTask, databaseId, due, tried };
   const now = JSON.stringify(draft);
+  hasRoom = true;
   if (now === known) return;
   try {
     localStorage.setItem(storageName, now);
     known = now;
   } catch {
     // No room is left there: it stays in this window.
+    hasRoom = false;
   }
 }
+
+/** Whether a reload has all of what is written again. */
+export const isDraftKept = (): boolean => hasRoom && writtenNow().files.every(isSafe);
 
 /** Takes in what another window kept since, also before this one is told of it. */
 export function takeKept(): void {

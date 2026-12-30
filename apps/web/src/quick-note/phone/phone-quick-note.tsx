@@ -3,12 +3,15 @@
 // kept on the phone first and sent from there, so Save never waits for the computer.
 
 import { pageTitle, type Day, type Page } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useEffect, useState, type ReactNode } from "react";
 import { AttachmentServerContext } from "../../attachments/attachment-server.ts";
 import { useToday } from "../../databases/database-query.ts";
 import { useConnection } from "../../rpc/connection.ts";
+import { spinnerAfterMs, useAfter } from "../../use-after.ts";
 import { QuickNoteBox, Saved } from "../quick-note-box.tsx";
+import { startAnew, type TaskPlaces } from "../quick-note-store.ts";
 import { quickNoteKey, useComposerStore } from "../../chats/composer-store.ts";
 import type { WriteQuickNote } from "../save-quick-note.ts";
 import { taskDatabasesQuery } from "../task-databases-query.ts";
@@ -19,6 +22,7 @@ import { keepWaiting, startSendingNotes, useWaiting } from "../waiting/send-wait
 import { WaitingNotes } from "../waiting/waiting-notes.tsx";
 import { askForAPromise, lookWhetherItKeeps, useDeviceKeeps } from "./device-keeps.ts";
 import { forgetPlaces, keepLast, keepPlaces, useKeptPlaces } from "./kept-places.ts";
+import { useNewPage } from "./new-page.ts";
 
 export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
   const server = use(NotesServerContext);
@@ -33,7 +37,10 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
     Boolean(words[quickNoteKey]?.trim() || chips[quickNoteKey]?.length),
   );
 
-  useEffect(() => void lookWhetherItKeeps(), []);
+  useEffect(() => {
+    startAnew();
+    void lookWhetherItKeeps();
+  }, []);
   useEffect(
     () => startSendingNotes(server, attachments, { looksAlways: true }),
     [server, attachments],
@@ -45,6 +52,8 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
     if (await keepWaiting(attachments, note, database ? pageTitle(database) : null)) {
       if (task) keepLast(task.databaseId);
       void askForAPromise();
+      // One before it, with a photo say, may have found no room.
+      if (keeps === false) void lookWhetherItKeeps();
       return { outcome: "waits" };
     }
     // It goes the ordinary way, and stays in the box until Loom has it.
@@ -94,20 +103,57 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
         mayBeRemoved={mayBeRemoved}
         onAnswer={isPutOff ? () => useWaiting.setState({ isPutOff: false }) : undefined}
       />
+      <NewPageNotice />
     </main>
   );
 }
 
-function Notice({ title, children }: { title: string; children: ReactNode }) {
+/** At the end, so that nothing moves under the person's fingers. */
+function NewPageNotice() {
+  const { waitsFor, open } = useNewPage();
+  // One that opens in a moment needn't be said to wait.
+  const isWaiting = useAfter(waitsFor !== null, spinnerAfterMs);
+  if (!isWaiting) return null;
+  return (
+    <Notice
+      title="A new version of Quick note is here"
+      action={
+        waitsFor === "person" && (
+          <Button type="button" variant="outline" size="sm" onClick={open}>
+            Open it now
+          </Button>
+        )
+      }
+    >
+      {waitsFor === "person"
+        ? "It opens the next time you come back to this page."
+        : "Not all of what is on this page is kept yet. Leave this page open until it is."}
+    </Notice>
+  );
+}
+
+function Notice({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div role="status" className="flex flex-col gap-0.5 rounded-xl bg-muted px-3 py-2.5 text-row">
       <strong className="font-medium text-strong">{title}</strong>
       <p className="text-foreground">{children}</p>
+      {action && <div className="flex pt-1.5">{action}</div>}
     </div>
   );
 }
 
-/** Where a Task can go: as Loom says it, or as it last did. Signed out, nothing here knows it. */
+/**
+ * Where a Task can go: as Loom says it, or as it last did. Signed out, nothing here knows it,
+ * nor on a phone that Loom never told: then there is no place, and all is a note.
+ */
 function usePlaces(loom: LoomIs | null) {
   const queryClient = useQueryClient();
   const { data } = useQuery({ ...taskDatabasesQuery, enabled: loom !== "signed-out" });
@@ -119,8 +165,9 @@ function usePlaces(loom: LoomIs | null) {
       queryClient.removeQueries({ queryKey: taskDatabasesQuery.queryKey });
     } else if (loom === "awake" && data) keepPlaces(data);
   }, [data, loom, queryClient]);
-  return places;
+  return places ?? (loom === "signed-out" || loom === "asleep" ? nowhere : undefined);
 }
+const nowhere: TaskPlaces = { databases: [], last: null };
 
 const dayOf = (now: Date): Day =>
   [now.getFullYear(), now.getMonth() + 1, now.getDate()]

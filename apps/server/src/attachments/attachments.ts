@@ -121,6 +121,8 @@ export class Attachments {
       }
       if (end < size) return { took: true, arrival: { have: end, here: false } };
       if (!(await this.#finish(path, id, size))) {
+        // It was all here before, from a crash say: then it starts anew.
+        if (at === size && size > 0) return { took: true, arrival: { have: 0, here: false } };
         throw new AttachmentError("It arrived damaged. Send it again.");
       }
       return { took: true, arrival: { have: size, here: true } };
@@ -161,10 +163,13 @@ export class Attachments {
     if (size > maxAttachmentBytes) throw new AttachmentError(attachmentTooLarge("This file"));
   }
 
-  /** How much of one is here, unfinished. More than it has in all is of no use. */
+  /**
+   * How much of one is here, unfinished: all of it when only the last step failed, which a
+   * part without a byte then tries again. More than it has in all is of no use.
+   */
   async #arrived(id: string, size: number): Promise<number> {
     const have = (await stat(arrivingPath(this.#dir, id)).catch(() => null))?.size ?? 0;
-    return have < size ? have : 0;
+    return have <= size ? have : 0;
   }
 
   /** Gives a whole file its name, once it is sure that it is what the name says. */

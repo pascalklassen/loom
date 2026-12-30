@@ -2,7 +2,7 @@
 // the time it was given as it was saved. Its files are kept beside those of Pages
 // (attachments/kept-files.ts), under `filesOf` it.
 
-import type { QuickNote } from "@loom/contract";
+import type { Day, Page, QuickNote } from "@loom/contract";
 import { forQuickNote } from "../../attachments/kept-files.ts";
 import { keptOnDevice } from "../../kept-on-device.ts";
 
@@ -12,6 +12,16 @@ export interface WaitingNote {
   database: string | null;
   /** Loom has its words, and the Page they went to shows its files, which are still on their way. */
   isWritten: boolean;
+}
+
+/** One that was sent, for the line that says so. */
+export interface SentNote {
+  id: string;
+  /** The day's note, or the Task; null when that is gone already. */
+  page: Page | null;
+  /** The day it went to; null for a Task. */
+  day: Day | null;
+  database: string | null;
 }
 
 const { ask } = keptOnDevice<WaitingNote>("loom-quick-notes", "waiting", "note.id");
@@ -26,9 +36,28 @@ export const waitingNotes = async (): Promise<WaitingNote[]> => {
   return notes.toSorted((a, b) => a.note.writtenAt - b.note.writtenAt);
 };
 
-/** Keeps one, or what has changed about it. Throws when this device doesn't take it. */
+/** One as it is now; undefined once it has left. */
+export const waitingNote = (id: string): Promise<WaitingNote | undefined> =>
+  ask("readonly", (waiting) => waiting.get(id)).catch(() => undefined);
+
+/** Keeps one. Throws when this device doesn't take it. */
 export async function keepNote(waiting: WaitingNote): Promise<void> {
   await ask("readwrite", (notes) => notes.put(waiting));
+  tellWindows();
+}
+
+/** Changes one as it is now, and nothing once it has left. Throws when this device doesn't take that. */
+export async function changeNote(
+  id: string,
+  change: (now: WaitingNote) => WaitingNote,
+): Promise<void> {
+  await ask("readwrite", (notes) => {
+    const asked = notes.get(id);
+    asked.addEventListener("success", () => {
+      if (asked.result) notes.put(change(asked.result));
+    });
+    return asked;
+  });
   tellWindows();
 }
 
@@ -60,8 +89,15 @@ const tellWindows = () =>
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
   windows.postMessage("changed");
 
-/** Hears of what another window has kept, or has sent. */
-export function onOtherWindows(listener: () => void): () => void {
+/** Tells the other windows what became of one. */
+export const tellOfSent = (sent: SentNote): void =>
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
+  windows.postMessage({ sent });
+
+/** Hears of what another window has changed here, and of each note that it has sent. */
+export function onOtherWindows(changed: () => void, hasSent: (sent: SentNote) => void): () => void {
+  const listener = ({ data }: MessageEvent<"changed" | { sent: SentNote }>) =>
+    data === "changed" ? changed() : hasSent(data.sent);
   windows.addEventListener("message", listener);
   return () => windows.removeEventListener("message", listener);
 }

@@ -1,15 +1,40 @@
 // Has this page kept on the phone, and gives its place to a newer one after an update of
 // Loom (worker.js). A new one is taken only whole, and only when that disturbs nobody: as
-// the page opens or comes back into sight, before anything is touched. What is written
-// outlives it (quick-note-store.ts). Otherwise the next opening has it.
+// the page opens or comes back into sight, before anything is touched. Nor does this page go
+// while something in it is kept nowhere else. Until then it says that a newer one is here
+// (NewPageNotice). When one of several open pages has given way, the others are old, and
+// follow in the same way.
 
+import { create } from "zustand";
+import { useSending } from "../../attachments/sending.ts";
 import { useComposerStore, quickNoteKey } from "../../chats/composer-store.ts";
-import { useQuickNote } from "../quick-note-store.ts";
+import { isDraftKept, useQuickNote } from "../quick-note-store.ts";
+import { useWaiting } from "../waiting/send-waiting.ts";
+
+export const useNewPage = create<{
+  /**
+   * What a newer page waits for: `person`, who has this one in use, or `kept`, that nothing
+   * would be lost with this one. Null without a newer one.
+   */
+  waitsFor: "person" | "kept" | null;
+  /** Opens it, as the person asks for it. */
+  open: () => void;
+}>()(() => ({ waitsFor: null, open: () => {} }));
 
 const [worker, scope] = ["/quick-note/sw.js", "/quick-note/"];
+/** Not everything tells when it is kept, so that is looked at again. */
+const looksAgainMs = 1_000;
 
 const isPicker = ({ target }: Event) =>
   target instanceof HTMLInputElement && target.type === "file";
+
+/** Whether the next page has all that this one has, and nothing is under way. */
+const isAllKept = () =>
+  isDraftKept() &&
+  !useQuickNote.getState().saving &&
+  !useComposerStore.getState().adding[quickNoteKey]?.length &&
+  useWaiting.getState().sending === null &&
+  Object.keys(useSending.getState().notKept).length === 0;
 
 export function keepThisPage(): void {
   // In dev there is no build, so no list of files to keep.
@@ -19,25 +44,50 @@ export function keepThisPage(): void {
   /** The phone's own picker of files is open: a page that goes now would lose what is picked. */
   let isPicking = false;
   let isGivingWay = false;
+  /** A newer page has the phone already: this one gave way, or another that is open did. */
+  let isOld = false;
+  /**
+   * Whether the phone gave this page. Until it keeps one the page comes from Loom, whose own
+   * worker (public/sw.js) then has it, and is new already as the first one takes it over.
+   */
+  const isKeptPage = navigator.serviceWorker.controller?.scriptURL.endsWith(worker) ?? false;
+  /** Whether one has taken it over since. */
+  let hasKeeper = false;
   let kept: ServiceWorkerRegistration | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
   const giveWay = () => {
-    const { saving } = useQuickNote.getState();
-    const isAdding = Boolean(useComposerStore.getState().adding[quickNoteKey]?.length);
+    clearTimeout(timer);
     // The very first one waits for a moment as well, and has no older page to replace.
-    if (!kept?.active || !kept.waiting || isTouched || isPicking || saving || isAdding) return;
+    if (!isOld && !(kept?.active && kept.waiting)) {
+      useNewPage.setState({ waitsFor: null });
+      return;
+    }
+    const waitsFor = isAllKept() ? (isTouched || isPicking ? "person" : null) : "kept";
+    useNewPage.setState({ waitsFor });
+    if (waitsFor) {
+      timer = setTimeout(giveWay, looksAgainMs);
+      return;
+    }
+    if (isOld) return location.reload();
     isGivingWay = true;
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker has none
-    kept.waiting.postMessage("take over");
+    kept!.waiting!.postMessage("take over");
   };
+  const open = () => {
+    isTouched = false;
+    giveWay();
+  };
+  useNewPage.setState({ open });
   /** For a newer one, now: the browser by itself takes its time. */
   const look = () => {
     // Without Loom, or signed out, the page that is kept stays.
     if (kept?.active) kept.update().catch(() => {});
   };
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    // The first one takes over a page that is new already.
-    if (isGivingWay) location.reload();
+    isOld ||= isGivingWay || isKeptPage || hasKeeper;
+    hasKeeper = true;
+    giveWay();
   });
 
   for (const type of ["pointerdown", "keydown"]) {

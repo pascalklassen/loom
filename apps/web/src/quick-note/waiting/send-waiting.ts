@@ -1,7 +1,12 @@
 // Sends the quick notes that wait on this device, one after the other as they were
 // written, and tells the screen how they stand. Any window does it, of Loom or of the Quick
-// note's page, as long as it shows: one at a time, by a Web Lock. Should two send the same
-// one all the same, Loom writes it once by its id, as it does when an answer was lost.
+// note's page, as long as it shows: one at a time, by a Web Lock. One that gets hidden
+// finishes the note under way. Should two send the same one all the same, Loom writes it once
+// by its id, as it does when an answer was lost.
+//
+// What counts is what this device keeps at that moment (kept-notes.ts), not what a window
+// has read before: another one may have sent a note, taken it back or given it another place.
+// Whoever sends one or takes it back has its lock.
 //
 // One goes from this device only once Loom says that it is written, and its files are
 // there. Whatever else comes back, it stays: while Loom isn't there or this device is signed
@@ -11,7 +16,6 @@
 import {
   pageTitle,
   type Day,
-  type Page,
   type QuickNote,
   type QuickNoteAsks,
   type TaskDatabase,
@@ -30,26 +34,22 @@ import {
   useSending,
 } from "../../attachments/sending.ts";
 import { useConnection } from "../../rpc/connection.ts";
+import { putIntoBox, takeWaitingFromBox } from "../save-quick-note.ts";
+import { useQuickNote } from "../quick-note-store.ts";
 import {
+  changeNote,
   filesOf,
   keepNote,
   letGoOfNote,
   onOtherWindows,
+  tellOfSent,
+  waitingNote,
   waitingNotes,
+  type SentNote,
   type WaitingNote,
 } from "./kept-notes.ts";
 import type { LoomIs } from "./loom-there.ts";
 import type { NotesServer } from "./notes-server.ts";
-
-/** One that this window has sent, for the line that says so. */
-export interface SentNote {
-  id: string;
-  /** The day's note, or the Task; null when that is gone already. */
-  page: Page | null;
-  /** The day it went to; null for a Task. */
-  day: Day | null;
-  database: string | null;
-}
 
 /**
  * What keeps one here with Loom there: it asks something first, it doesn't take it as it
@@ -68,7 +68,10 @@ interface Waiting {
   held: Readonly<Record<string, Held>>;
   /** The files that are gone, of the notes held for that. */
   goneFiles: ReadonlySet<string>;
-  /** Those sent since the person last saved one, or was told of them. */
+  /**
+   * Those sent since the person last saved one, or was told of them: by this window, and in
+   * the Quick note's page by any.
+   */
   sent: readonly SentNote[];
   /** What Loom asks can wait: the person said "Later". */
   isPutOff: boolean;
@@ -88,12 +91,14 @@ export const useWaiting = create<Waiting>()(() => ({
 let goOnNow = () => {};
 
 const [firstWaitMs, longestWaitMs] = [2_000, 30_000];
+const doesShow = () => document.visibilityState === "visible";
 /** As long as one takes at the very most. A window that has the lock for longer is frozen. */
 const longestTurnMs = 25_000;
 
 /**
- * Sends them from this window for as long as it is there. `looksAlways` keeps looking for
- * Loom with nothing to send too, to say how that is.
+ * Sends them from this window for as long as it is there, and shows. `looksAlways`, as the
+ * Quick note's page does, keeps looking for Loom with nothing to send too, to say how that
+ * is, and hears of what other windows send.
  */
 export function startSendingNotes(
   server: NotesServer,
@@ -114,6 +119,7 @@ export function startSendingNotes(
       isAskedAgain = true;
       return;
     }
+    if (!doesShow()) return void readAgain();
     isGoing = true;
     const isAsked = looksAtHeld;
     looksAtHeld = false;
@@ -121,7 +127,7 @@ export function startSendingNotes(
       const isAll = await sendAll(server, attachments, {
         looksAlways,
         looksAtHeld: isAsked,
-        isOver: () => isOver,
+        isOver: () => isOver || !doesShow(),
       });
       looksAtHeld ||= isAsked && !isAll;
     } finally {
@@ -134,7 +140,7 @@ export function startSendingNotes(
     }
     const { notes, held, loom } = useWaiting.getState();
     const isLeft = notes.some(({ note, isWritten }) => !isWritten && !held[note.id]);
-    if (document.visibilityState !== "visible") return;
+    if (!doesShow()) return;
     if (!isLeft && (loom === "awake" || !looksAlways)) return;
     timer = setTimeout(() => void go(), waitMs);
     waitMs = Math.min(waitMs * 2, longestWaitMs);
@@ -145,14 +151,14 @@ export function startSendingNotes(
   };
 
   const onVisible = () => {
-    if (document.visibilityState !== "visible") return clearTimeout(timer);
+    if (!doesShow()) return clearTimeout(timer);
     looksAtHeld = true;
     goOn();
   };
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("online", goOn);
   const stops = [
-    onOtherWindows(goOn),
+    onOtherWindows(goOn, (sent) => looksAlways && addSent(sent)),
     useConnection.subscribe(({ open }, before) => {
       if (open !== before.open) goOn();
     }),
@@ -164,6 +170,7 @@ export function startSendingNotes(
     }),
   ];
   goOnNow = goOn;
+  void emptyBox();
   goOn();
   return () => {
     isOver = true;
@@ -210,26 +217,35 @@ export async function keepWaiting(
   return true;
 }
 
+/** Takes what waits already out of the box, before anybody writes on in it. */
+async function emptyBox(): Promise<void> {
+  const { tried } = useQuickNote.getState();
+  if (!tried) return;
+  await alone(lockOf(tried.id), async () => {
+    if (await waitingNote(tried.id)) takeWaitingFromBox(tried);
+  });
+}
+
 /** Sends one somewhere else than it was written for: another Database, no date, or the day's note. */
 export async function placeNote(
-  waiting: WaitingNote,
+  { note: { id } }: WaitingNote,
   task: { database: Pick<TaskDatabase, "id" | "title">; due: Day | null } | null,
 ): Promise<void> {
-  await keepNote({
-    ...waiting,
-    note: { ...waiting.note, task: task && { databaseId: task.database.id, due: task.due } },
+  await changeNote(id, (now) => ({
+    ...now,
+    note: { ...now.note, task: task && { databaseId: task.database.id, due: task.due } },
     database: task && pageTitle(task.database),
-  });
+  }));
   await readAgain();
-  releaseNotes((id) => id === waiting.note.id);
+  releaseNotes((each) => each === id);
 }
 
 /** Sends one without the files that are gone. Nothing may be left of it: then it goes from here. */
 export async function sendWithoutGone(waiting: WaitingNote): Promise<void> {
   const { note } = waiting;
   const files = filesLeft(note);
-  if (note.text.trim() === "" && files.length === 0) return takeBackNote(waiting);
-  await keepNote({ ...waiting, note: { ...note, files } });
+  if (note.text.trim() === "" && files.length === 0) await remove(waiting);
+  else await changeNote(note.id, (now) => ({ ...now, note: { ...now.note, files } }));
   await readAgain();
   releaseNotes((id) => id === note.id);
 }
@@ -247,18 +263,53 @@ export function releaseNotes(which: (id: string, held: Held) => boolean): void {
   goOnNow();
 }
 
-/** Lets go of one that the person has taken back, with what it brought. */
-export async function takeBackNote(waiting: WaitingNote): Promise<void> {
+/**
+ * Puts one back into the box, to be written on there. One under way first gets its answer,
+ * and stays gone if Loom has written it.
+ */
+export async function takeBackNote(id: string): Promise<void> {
+  await alone(lockOf(id), async () => {
+    const waiting = await waitingNote(id);
+    if (!waiting || waiting.isWritten) return;
+    const { note } = waiting;
+    // First, so that a page that is killed now has it twice, and takes it out of the box again.
+    putIntoBox(note, filesLeft(note));
+    await Promise.all(note.files.map((file) => isKept(file.id)));
+    await remove(waiting);
+  });
+  await readAgain();
+}
+
+async function remove(waiting: WaitingNote): Promise<void> {
   await letGoOfNote(waiting);
   for (const { id } of waiting.note.files) letGoFor(id, filesOf(waiting));
-  await readAgain();
 }
 
 // ---------------------------------------------------------------- sending them
 
+/** Nothing keeps one here any more that Loom has, or that was changed since. */
 async function readAgain(): Promise<void> {
-  useWaiting.setState({ notes: await waitingNotes() });
+  const notes = await waitingNotes();
+  useWaiting.setState((before) => {
+    const isAsBefore = (id: string) => {
+      const now = byId(notes, id);
+      return now && !now.isWritten && isSame(now, byId(before.notes, id));
+    };
+    const held = Object.entries(before.held).filter(([id]) => isAsBefore(id));
+    return { notes, held: Object.fromEntries(held) };
+  });
 }
+
+const byId = (notes: readonly WaitingNote[], id: string) =>
+  notes.find(({ note }) => note.id === id);
+
+const isSame = (one: WaitingNote | undefined, other: WaitingNote | undefined): boolean =>
+  JSON.stringify(one?.note) === JSON.stringify(other?.note);
+
+const addSent = (note: SentNote): void =>
+  useWaiting.setState(({ sent }) =>
+    sent.some(({ id }) => id === note.id) ? {} : { sent: [...sent, note] },
+  );
 
 /** Sends all that can go now. False when Loom wasn't there, or not until the end. */
 async function sendAll(
@@ -277,7 +328,7 @@ async function sendAll(
   useWaiting.setState({ loom });
   if (loom !== "awake" || notes.length === 0) return false;
   let isAll = false;
-  await alone(async () => {
+  await alone(allOfThem, async () => {
     try {
       isAll = await sendEach(server, attachments, looksAtHeld, isOver);
     } finally {
@@ -295,26 +346,27 @@ async function sendEach(
   looksAtHeld: boolean,
   isOver: () => boolean,
 ): Promise<boolean> {
-  // Another window may have sent some of them meanwhile.
-  for (const waiting of await waitingNotes()) {
+  for (const { note } of await waitingNotes()) {
     if (isOver()) return false;
-    const { note, isWritten } = waiting;
-    if (isWritten || (useWaiting.getState().held[note.id] && !looksAtHeld)) continue;
+    if (useWaiting.getState().held[note.id] && !looksAtHeld) continue;
     useWaiting.setState({ sending: note.id });
-    try {
-      await sendOne(server, attachments, waiting);
-    } catch (error) {
-      if (isRefusal(error)) {
-        hold(note.id, "refused");
-        continue;
+    let isThere = true;
+    await alone(lockOf(note.id), async () => {
+      const waiting = await waitingNote(note.id);
+      if (!waiting || waiting.isWritten) return;
+      try {
+        await sendOne(server, attachments, waiting);
+      } catch (error) {
+        if (isRefusal(error)) return hold(waiting, "refused");
+        // Loom may be gone again. If it failed with this one only, or didn't get done with it
+        // in time, the others go, and this one is tried again after a while.
+        const loom = isAboutThisOne(error) ? await server.isThere() : "asleep";
+        if (loom === "awake") return;
+        useWaiting.setState({ loom });
+        isThere = false;
       }
-      // Loom may be gone again. If it failed with this one only, or didn't get done with it
-      // in time, the others go, and this one is tried again after a while.
-      const loom = isAboutThisOne(error) ? await server.isThere() : "asleep";
-      if (loom === "awake") continue;
-      useWaiting.setState({ loom });
-      return false;
-    }
+    });
+    if (!isThere) return false;
   }
   return true;
 }
@@ -325,18 +377,18 @@ async function sendOne(
   waiting: WaitingNote,
 ): Promise<void> {
   const { note, database } = waiting;
+  takeWaitingFromBox(note);
   // Those from before a reload are this window's again.
   await sendKeptNow(attachments);
   const goneFiles = await findGone(attachments, waiting);
   if (goneFiles.length > 0) {
     useWaiting.setState((state) => ({ goneFiles: new Set([...state.goneFiles, ...goneFiles]) }));
-    return hold(note.id, "files-gone");
+    return hold(waiting, "files-gone");
   }
   const answer = await server.write(note);
-  if (answer.outcome === "asks") return hold(note.id, answer.asks);
+  if (answer.outcome === "asks") return hold(waiting, answer.asks);
   // A page from before an update can't know what else a newer Loom may answer.
-  if (answer.outcome !== "written") return hold(note.id, "refused");
-  letGo(note.id);
+  if (answer.outcome !== "written") return hold(waiting, "refused");
   const { page, day } = answer;
   // Its files are the Page's from now on, which shows how far each is.
   for (const { id, name } of note.files) {
@@ -345,10 +397,11 @@ async function sendOne(
     letGoFor(id, filesOf(waiting));
   }
   const areLeft = page !== null && note.files.some(({ id }) => useSending.getState().files[id]);
-  if (areLeft) await keepNote({ ...waiting, isWritten: true });
+  if (areLeft) await changeNote(note.id, (now) => ({ ...now, isWritten: true }));
   else await letGoOfNote(waiting);
   const sent: SentNote = { id: note.id, page, day, database };
-  useWaiting.setState((state) => ({ sent: [...state.sent, sent] }));
+  addSent(sent);
+  tellOfSent(sent);
   await readAgain();
 }
 
@@ -378,12 +431,14 @@ async function findGone(attachments: AttachmentServer, waiting: WaitingNote): Pr
   return gone;
 }
 
-/** Nothing keeps it here any more. */
-const letGo = (note: string) =>
-  useWaiting.setState(({ held: { [note]: _was, ...held } }) => ({ held }));
-
-const hold = (id: string, why: Held) =>
-  useWaiting.setState(({ held }) => ({ held: { ...held, [id]: why } }));
+/** Keeps one here for what came of it as it was sent. Changed since, it is sent as it is now. */
+async function hold(sent: WaitingNote, why: Held): Promise<void> {
+  await readAgain();
+  const { id } = sent.note;
+  useWaiting.setState(({ notes, held }) =>
+    isSame(byId(notes, id), sent) ? { held: { ...held, [id]: why } } : {},
+  );
+}
 
 /**
  * Loom read it and won't have it, as a newer one may not have what an older page sends. What
@@ -413,18 +468,17 @@ async function letGoOfArrived(): Promise<void> {
   }
 }
 
-const lock = "loom.quick-notes";
+const allOfThem = "loom.quick-notes";
+/** What a window has while it sends that one, or takes it back. */
+const lockOf = (id: string) => `loom.quick-notes.${id}`;
 
-/** Does `work` while no other window does. One that is frozen by the phone doesn't hold it up for good. */
-async function alone(work: () => Promise<void>): Promise<void> {
-  let isMine = false;
-  const mine = () => {
-    isMine = true;
-    return work();
-  };
+/** Does `work` while no other window has that lock. One that is frozen by the phone doesn't hold it up for good. */
+async function alone(lock: string, work: () => Promise<void>): Promise<void> {
+  let mine: Promise<void> | undefined;
+  const begin = () => (mine = work());
   const signal = AbortSignal.timeout(longestTurnMs);
-  await navigator.locks.request(lock, { signal }, mine).catch(async () => {
-    // Without the lock it still wouldn't be written twice, so it can be taken away.
-    if (!isMine) await navigator.locks.request(lock, { steal: true }, mine).catch(() => {});
-  });
+  await navigator.locks.request(lock, { signal }, begin).catch(() => {});
+  // Without the lock it still wouldn't be written twice, so it can be taken away.
+  if (!mine) await navigator.locks.request(lock, { steal: true }, begin).catch(() => {});
+  await mine;
 }

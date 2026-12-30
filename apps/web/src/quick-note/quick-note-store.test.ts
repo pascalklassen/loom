@@ -8,13 +8,17 @@ import { device } from "../kept-in-memory.ts";
 
 vi.mock("../kept-on-device.ts", () => import("../kept-in-memory.ts"));
 const kept = new Map<string, string>();
+let isStorageFull = false;
 vi.stubGlobal("localStorage", {
   getItem: (key: string) => kept.get(key) ?? null,
-  setItem: (key: string, value: string) => void kept.set(key, value),
+  setItem: (key: string, value: string) => {
+    if (isStorageFull) throw new DOMException("No room", "QuotaExceededError");
+    kept.set(key, value);
+  },
 });
 vi.stubGlobal("addEventListener", () => {});
 // It reads what is kept as it loads.
-const { takeKept } = await import("./quick-note-store.ts");
+const { isDraftKept, takeKept } = await import("./quick-note-store.ts");
 const { sendAttachment, stopSending, useSending } = await import("../attachments/sending.ts");
 
 const draft = () =>
@@ -51,7 +55,9 @@ afterEach(async () => {
 test("a photo is in the draft only once this device keeps it", async () => {
   addPhoto();
   expect(draft()).toMatchObject({ words: "The gate", files: [] });
+  expect(isDraftKept()).toBe(false);
   await vi.waitFor(() => expect(namesInDraft()).toEqual(["gate.jpg"]));
+  expect(isDraftKept()).toBe(true);
   useComposerStore.getState().removeChip(quickNoteKey, photo);
   expect(namesInDraft()).toEqual([]);
 });
@@ -62,6 +68,7 @@ test("without room for it that is said at once, and it is in the draft when Loom
   await vi.waitFor(() => expect(useSending.getState().notKept).toEqual({ [photo.id]: "gate.jpg" }));
   useComposerStore.getState().setWords(quickNoteKey, "The gate, again");
   expect(draft()).toMatchObject({ words: "The gate, again", files: [] });
+  expect(isDraftKept()).toBe(false);
 
   // What another window writes doesn't take it from this one.
   kept.set("loom.quick-note", JSON.stringify({ ...draft(), words: "From there" }));
@@ -72,4 +79,14 @@ test("without room for it that is said at once, and it is in the draft when Loom
   arrives();
   await vi.waitFor(() => expect(namesInDraft()).toEqual(["gate.jpg"]));
   expect(useSending.getState().notKept).toEqual({});
+});
+
+test("words that find no room here are known not to be kept", () => {
+  const { setWords } = useComposerStore.getState();
+  isStorageFull = true;
+  setWords(quickNoteKey, "The gate, once more");
+  expect(isDraftKept()).toBe(false);
+  isStorageFull = false;
+  setWords(quickNoteKey, "The gate, and more");
+  expect(isDraftKept()).toBe(true);
 });

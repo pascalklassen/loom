@@ -63,15 +63,8 @@ export async function saveQuickNote(
     else handOver(server, note.files, answer.page);
     // What was written in another window or added meanwhile is the next one's.
     takeKept();
-    const { setWords, removeChip } = useComposerStore.getState();
-    setWords(quickNoteKey, without(note.text, writtenNow().text));
-    for (const file of note.files) removeChip(quickNoteKey, { kind: "attachment", ...file });
-    const now = useQuickNote.getState();
+    takeFromBox(note, { databaseId, due });
     useQuickNote.setState({
-      // Its Database is the last one now.
-      databaseId: now.databaseId === databaseId ? null : now.databaseId,
-      due: now.due === due ? null : now.due,
-      tried: now.tried?.id === note.id ? null : now.tried,
       outcome:
         answer.outcome === "waits"
           ? { kind: "waits" }
@@ -82,6 +75,53 @@ export async function saveQuickNote(
   } finally {
     useQuickNote.setState({ saving: false });
   }
+}
+
+/** Takes one that was saved out of the box, with where it went and when it is due, as those were picked. */
+function takeFromBox(
+  note: QuickNote,
+  { databaseId, due }: Pick<ReturnType<typeof useQuickNote.getState>, "databaseId" | "due">,
+): void {
+  const { setWords, removeChip } = useComposerStore.getState();
+  setWords(quickNoteKey, without(note.text, writtenNow().text));
+  for (const file of note.files) removeChip(quickNoteKey, { kind: "attachment", ...file });
+  const now = useQuickNote.getState();
+  useQuickNote.setState({
+    // Its Database is the last one now.
+    databaseId: now.databaseId === databaseId ? null : now.databaseId,
+    due: now.due === due ? null : now.due,
+    tried: now.tried?.id === note.id ? null : now.tried,
+  });
+}
+
+/** The box holds one that waits on this device already: its page was killed between the two. */
+export function takeWaitingFromBox(note: QuickNote): void {
+  takeKept();
+  const now = useQuickNote.getState();
+  if (!now.saving && now.tried?.id === note.id) takeFromBox(note, now);
+}
+
+/**
+ * Puts one that waited back into the box, with these of its files, before what stands
+ * there. The box knows it by its id: unchanged it goes as the same note again.
+ */
+export function putIntoBox(note: QuickNote, files: QuickNote["files"]): void {
+  takeKept();
+  const there = writtenNow();
+  const { task } = note;
+  useQuickNote.setState({
+    tried: note,
+    // What is written there has a place of its own.
+    ...(hasSomething(there)
+      ? {}
+      : { isTask: task !== null, databaseId: task?.databaseId ?? null, due: task?.due ?? null }),
+  });
+  useComposerStore.getState().restore(quickNoteKey, {
+    words: note.text,
+    chips: files
+      .filter(({ id }) => !there.files.some((file) => file.id === id))
+      .map((file) => ({ kind: "attachment", ...file })),
+  });
 }
 
 /** What stands before or after the words that were sent; all of it where they were changed. */

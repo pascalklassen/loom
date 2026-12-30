@@ -7,6 +7,7 @@ name: check
 # - The full suite, on the PR from dev into main, nightly on dev when it has
 #   changed, and by hand: `pnpm check` and the desktop journeys on both
 #   operating systems, the screenshots and the Docker image. main requires it.
+#   At night pictures.yml takes the screenshots again instead of comparing them.
 #
 # Both run the check in parts beside each other: checks.yml. The journeys run in
 # shares too: journeys.yml.
@@ -72,8 +73,9 @@ jobs:
           case "$GITHUB_EVENT_NAME" in
             # Nightly only when dev has a commit from the last day.
             schedule)
+              screenshots=false
               if [ -z "$(git log -1 --since='25 hours ago' --format=%H)" ]; then
-                full=false docker=false screenshots=false
+                full=false docker=false
               fi
               ;;
             # A PR's merge commit has the base as its first parent.

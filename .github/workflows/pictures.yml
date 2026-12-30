@@ -1,0 +1,112 @@
+name: pictures
+
+# Takes the stories' reference pictures again from dev, and opens one PR with
+# those that changed (docs/adr/0003-two-tier-ci.md). It is the only place they
+# are taken, so no two PRs change the same picture.
+#
+# The branch `pictures` is this workflow's own: each run writes it anew.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pictures
+  cancel-in-progress: true
+
+jobs:
+  take:
+    strategy:
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Node built-ins only; pnpm installs inside the container.
+      - run: node tools/scripts/screenshots.mjs --update --shard ${{ matrix.shard }}/4
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.shard }}
+          path: .cache/screenshots-updated/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # Runs only when every share worked: a missing one would look like deleted stories.
+  propose:
+    needs: take
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PICTURES: apps/web/.storybook/screenshots
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+
+      - run: rm -rf "$PICTURES"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pictures-*
+          path: ${{ env.PICTURES }}
+          merge-multiple: true
+
+      - name: Open the PR, or bring the open one up to date
+        run: |
+          git add --all "$PICTURES"
+          if git diff --cached --quiet; then
+            echo "Every picture on dev is as its story looks." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          count() { git diff --cached --no-renames --name-only --diff-filter="$1" | wc -l; }
+          changed=$(count M) new=$(count A) gone=$(count D)
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "test: The stories' pictures as they look on dev"
+
+          open=$(gh pr list --head pictures --base dev --state open --json number --jq '.[0].number // empty')
+          # The same pictures as last time: the PR stays as it is, with its checks.
+          if [ -n "$open" ] && git fetch --quiet --depth 1 origin pictures &&
+            git diff --quiet FETCH_HEAD HEAD -- "$PICTURES"; then
+            echo "PR $open already has these pictures." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push --quiet --force origin HEAD:refs/heads/pictures
+
+          {
+            echo "The stories look different from their reference pictures on \`dev\`:"
+            echo "$changed changed, $new new, $gone of stories that are gone."
+            echo
+            echo "Look through them under **Files changed**. When a change wasn't meant, fix the story's"
+            echo "component on \`dev\` and leave this open: the next run brings it up to date."
+            echo
+            echo "GitHub waits with the checks of a PR that a workflow opened: press"
+            echo "**Approve workflows to run**, then merge."
+          } > body.md
+          if [ -n "$open" ]; then
+            gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$open" -F body=@body.md
+          elif ! gh pr create --head pictures --base dev --title "The stories' pictures as they look on dev" --body-file body.md; then
+            # Not allowed by default: Settings, Actions, General, "Allow GitHub Actions to create
+            # and approve pull requests". The branch is there, so a person can open it.
+            echo "::error::The pictures are on the branch \`pictures\`, but this workflow may not open a PR. Open it: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/dev...pictures?expand=1"
+            exit 1
+          fi

@@ -4,12 +4,16 @@
 //   pnpm screenshots            compare; a failure's images go to .cache/screenshots/
 //   pnpm screenshots --update   take the references again from the stories as they are
 //   pnpm screenshots --shard 1/4   compare a share of them, as each of CI's machines does
+//   pnpm screenshots --update --shard 1/4   take a share again, into .cache/screenshots-updated/
+//
+// The references are taken by CI: .github/workflows/pictures.yml, each night
+// and by hand, opens a PR with the ones that changed. No other PR brings any.
 //
 // It runs in the Linux container of docker/screenshots.Dockerfile, here and in
 // CI, so a reference reads the same pixels on every machine. It needs Docker.
 // The container gets a copy of the working tree (tracked and untracked files,
-// not ignored ones), so uncommitted changes count. --update rewrites the whole
-// folder, so the references of deleted stories go too.
+// not ignored ones), so uncommitted changes count. --update writes only the
+// references that no longer match, and drops those of deleted stories.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,8 +29,6 @@ const cacheDir = join(repoRoot, ".cache", "screenshots");
 const { values } = parseArgs({
   options: { update: { type: "boolean", default: false }, shard: { type: "string" } },
 });
-// --update takes the whole folder anew, so a share of it would drop the rest.
-if (values.update && values.shard !== undefined) fail("--update takes every story, not a --shard.");
 if (values.shard !== undefined && !/^\d+\/\d+$/.test(values.shard)) {
   fail(`--shard is written as 1/4, not ${values.shard}.`);
 }
@@ -73,6 +75,8 @@ mkdirSync(cacheDir, { recursive: true });
 writeFileSync(join(cacheDir, "files"), `${files.join("\0")}\0`);
 
 const references = "apps/web/.storybook/screenshots";
+// A share knows nothing of the other stories, so it leaves the references alone.
+const updated = values.shard === undefined ? references : ".cache/screenshots-updated";
 const container = String.raw`
 set -uo pipefail
 mkdir /work
@@ -80,11 +84,14 @@ tar -C /repo --null -T /repo/.cache/screenshots/files -cf - | tar -C /work -xf -
 cd /work
 pnpm install --frozen-lockfile --config.store-dir=/pnpm-store > /tmp/install.log 2>&1 \
   || { cat /tmp/install.log; exit 1; }
-if [ "$UPDATE" = 1 ]; then rm -rf ${references}; fi
 LOOM_SCREENSHOTS=1 pnpm exec vitest run --project storybook --project storybook-dark $([ "$UPDATE" = 1 ] && echo --update) $([ -n "$SHARD" ] && echo "--shard=$SHARD")
 status=$?
 if [ "$UPDATE" = 1 ]; then
-  rm -rf /repo/${references} && cp -r ${references} /repo/${references}
+  # A story that failed was never compared: its reference would look like a deleted story's.
+  [ $status = 0 ] || exit $status
+  sort -u .cache/screenshots-compared > /tmp/compared
+  rm -rf /repo/${updated} && mkdir -p /repo/${updated} || exit 1
+  tar -C ${references} -T /tmp/compared -cf - | tar -C /repo/${updated} -xf - || exit 1
 else
   find /repo/.cache/screenshots -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
   [ -d .cache/screenshots ] && cp -r .cache/screenshots/. /repo/.cache/screenshots/
@@ -122,13 +129,15 @@ const result = spawnSync(
 if (result.status === 0) {
   console.log(
     values.update
-      ? `References written to ${references}/.`
+      ? `References written to ${updated}/.`
       : `Every story${values.shard ? ` of ${values.shard}` : ""} matches its reference.`,
   );
-} else if (!values.update) {
+} else if (values.update) {
+  console.error("\nA story failed (see above), so no reference was changed.");
+} else {
   console.error(
     "\nA story failed (see above). When it differs from its reference, its -reference, -actual and -diff images" +
-      " are in .cache/screenshots/; if that change is intended, run `pnpm screenshots --update` and commit them.",
+      " are in .cache/screenshots/. If that change is intended, merge the PR of the `pictures` workflow first.",
   );
 }
 process.exit(result.status ?? 1);

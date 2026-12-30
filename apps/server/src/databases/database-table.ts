@@ -2,9 +2,11 @@
 // rows hold. Only `Pages` writes here, in the transaction that keeps the change
 // itself, its history and Search's index (src/pages/pages.ts).
 
+import { isDeepStrictEqual } from "node:util";
 import {
   maxOptions,
   pageTitle,
+  type ButtonSet,
   type DatabaseSetup,
   type Option,
   type Page,
@@ -32,6 +34,7 @@ import {
   nameTrouble,
   optionTrouble,
   plainView,
+  setTrouble,
   staysAsItIs,
   typeTrouble,
   viewNameTrouble,
@@ -117,6 +120,9 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
     )
     .map(propertyFrom);
   const there = new Set(properties.map(({ id }) => id));
+  for (const property of properties) {
+    property.sets &&= property.sets.filter((set) => there.has(set.property));
+  }
   const views = db
     .all<ViewRow>("SELECT * FROM views WHERE database_id = ? ORDER BY position, id", databaseId)
     .map(viewFrom)
@@ -528,6 +534,7 @@ function changeProperty(
     // One that was taken back comes as it was, though what it reads may be gone since.
     const isBack = tx.get("SELECT 1 FROM properties WHERE id = ?", change.id) !== undefined;
     const kept = isBack ? {} : lineToKeep(tx, databaseId, setup, change.to);
+    if (!isBack) refuseSets(setup, change.to);
     const to = { ...change.to, name, ...kept };
     putProperty(tx, databaseId, to);
     if (change.copies) copyValues(tx, change.copies, change.id);
@@ -582,6 +589,11 @@ function changeProperty(
     writeSetup(tx, { ...before, ...kept });
     return { ...change, to: kept.formula ?? change.to, before: before.formula ?? "" };
   }
+  if (change.field === "sets") {
+    refuseSets(setup, { ...before, sets: change.to }, before.sets);
+    writeSetup(tx, { ...before, sets: change.to });
+    return { ...change, before: before.sets ?? [] };
+  }
   if (before.type !== "pages") {
     throw new PageError("invalid", "Only a Property for Pages can be limited.");
   }
@@ -601,12 +613,36 @@ export function staysAsItWas(from: PropertyType, to: PropertyType): string | und
   const stays = [from, to].find(staysAsItIs);
   return stays && `${typeWords[stays]} can't become another type, nor the other way round.`;
 }
-const typeWords: Partial<Record<PropertyType, string>> = { pages: "Pages", formula: "A Formula" };
+const typeWords: Partial<Record<PropertyType, string>> = {
+  pages: "Pages",
+  formula: "A Formula",
+  button: "A Button",
+};
 
 /** Only a number has a look; a Formula keeps its own while it gives something else. */
 function refuseLook({ type }: Property): void {
   if (type !== "number" && type !== "formula") {
     throw new PageError("invalid", "Only a Number has a look and decimals.");
+  }
+}
+
+/** Throws what is wrong with what a Button is to set, but for what it `had` already. */
+function refuseSets(
+  setup: Pick<DatabaseSetup, "properties">,
+  { type, sets = [] }: Pick<Property, "type" | "sets">,
+  had: readonly ButtonSet[] = [],
+): void {
+  if (type !== "button") {
+    if (sets.length === 0) return;
+    throw new PageError("invalid", "Only a Button sets values.");
+  }
+  if (new Set(sets.map(({ property }) => property)).size < sets.length) {
+    throw new PageError("invalid", "A Button sets a Property only once.");
+  }
+  for (const set of sets) {
+    if (had.some((each) => isDeepStrictEqual(each, set))) continue;
+    const trouble = setTrouble(setup, set);
+    if (trouble !== null) throw new PageError("conflict", trouble);
   }
 }
 
@@ -733,7 +769,7 @@ export const linksWithin = (
   );
 
 /** What a Page is directly in; undefined for one that isn't there. */
-const homeIn = (db: Reader) => (pageId: string) =>
+export const homeIn = (db: Reader) => (pageId: string) =>
   db.get<{ home: string | null }>(
     `SELECT parent_id AS home FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
     pageId,

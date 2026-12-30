@@ -91,6 +91,7 @@ function Pages({
   keep,
   linked,
   close,
+  inSetup,
 }: ValueProps & { linked: readonly string[]; close: () => void }) {
   const queryClient = useQueryClient();
   const nameOf = usePageNames();
@@ -103,7 +104,7 @@ function Pages({
     ({ id }) => !linked.includes(id),
   );
   /** Where a new one goes: into the one Database it may link to, or else into this row. */
-  const into = linksTo === undefined ? row : home;
+  const into = linksTo === undefined && !inSetup ? row : home;
   const withheld = whyNoNewPage(workspaces, into);
   const inside = useRef<HTMLDivElement>(null);
   const field = () => inside.current?.querySelector<HTMLElement>("input") ?? null;
@@ -134,7 +135,7 @@ function Pages({
     const made = await makePage(queryClient, insideOf(into!), { title });
     if (!made) return;
     // Another one may have been picked meanwhile.
-    link(made.id, listIn(valueNow(queryClient, row, property)));
+    link(made.id, listIn(inSetup ? inSetup.now() : valueNow(queryClient, row, property)));
   };
   /** Of another Project it says which. */
   const projectOf = ({ projectId }: Page) =>

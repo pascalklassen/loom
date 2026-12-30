@@ -70,6 +70,11 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
     ["Added Due"],
   ],
   [
+    "what a Button sets",
+    having(price, { sets: [{ property: state.id, to: id(33) }] }),
+    ["Changed what Price sets"],
+  ],
+  [
     "a Template for every new row",
     { ...plain, everyTemplate: id(99) },
     ["Every new row starts from the Template “Tasks”"],
@@ -263,8 +268,18 @@ test.each<[Property, string]>([
   [{ ...spec, linksTo: id(99), single: true }, "Only one Page from Tasks"],
   [{ ...spec, linksTo: id(99) }, "Pages from Tasks"],
   [{ ...spec, single: true }, "Only one Page"],
+  [property(6, "Go", "button"), "Sets nothing yet"],
+  [
+    property(6, "Go", "button", {
+      sets: [
+        { property: price.id, to: 3 },
+        { property: state.id, to: id(33) },
+      ],
+    }),
+    "Sets Price to 3 and State to Done",
+  ],
 ])("what a Property holds, in words", (each, words) => {
-  expect(heldInWords(each, titleOf, formulasAmong([]))).toBe(words);
+  expect(heldInWords(each, titleOf, formulasAmong([]), plain.properties)).toBe(words);
 });
 
 test("what a View shows, in words", () => {

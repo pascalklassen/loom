@@ -26,6 +26,7 @@ import {
   listIn,
   oneCalled,
   propertiesOf,
+  setTrouble,
   setupChanges,
   viewTrouble,
 } from "@loom/databases";
@@ -177,6 +178,15 @@ function kindSteps(
       bring: () => changeSettings(pages, databaseId, id, to),
       left: left as LeftAlone,
     }));
+  }
+  if (then.type === "button") {
+    // What is gone for good is named by nothing any more.
+    const bring = () => {
+      const setup = pages.setup(databaseId);
+      const sets = (then.sets ?? []).filter((each) => setTrouble(setup, each) === null);
+      changeSettings(pages, databaseId, id, { sets });
+    };
+    return [{ bring, left: { what: "sets", property: name } }];
   }
   const giveBack = () => {
     const { properties } = pages.setup(databaseId);

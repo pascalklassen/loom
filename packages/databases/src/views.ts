@@ -52,6 +52,7 @@ export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
   pages: ["empty", "filled"],
   // One that works is asked as what it gives (`shownType`).
   formula: [],
+  button: [],
 };
 
 /** The Page a View in a text stands in; one with its Database has none. */
@@ -121,8 +122,8 @@ export type ViewFault =
   | { is: "broken"; in: "filters" | "sorts"; property: Property }
   /** `tests` are what can be asked of it. */
   | { is: "test"; property: Property; tests: readonly ConditionTest[] }
-  /** It has no such value, or it sorts by Pages, or its board would have no columns from it. */
-  | { is: "value" | "pages" | "columns"; property: Property };
+  /** It has no such value, or it sorts by Pages or a Button, or its board would have no columns from it. */
+  | { is: "value" | "pages" | "button" | "columns"; property: Property };
 
 function conditionFault(
   property: Property | undefined,
@@ -161,6 +162,8 @@ function faultInWords(fault: ViewFault): string {
       return `${name} has no such value any more.`;
     case "pages":
       return `Rows can't be sorted by ${name}, which holds Pages.`;
+    case "button":
+      return `Rows can't be sorted by ${name}, which is a Button.`;
     case "columns":
       return `A board's columns come from a Status or a Choice, not from ${name}.`;
   }
@@ -261,8 +264,9 @@ function fitsIn({ setup, view, ...at }: Omit<Viewed, "valuesOf">): (values: RowV
 /** Of Pages there may be several, whose titles say nothing about the row; a Formula has to work. */
 export const isSortable = (property: Pick<Property, "type"> & Gives): boolean =>
   unsorted[shownType(property)] === undefined;
-const unsorted: Partial<Record<PropertyType, "pages" | "broken">> = {
+const unsorted: Partial<Record<PropertyType, "pages" | "button" | "broken">> = {
   pages: "pages",
+  button: "button",
   formula: "broken",
 };
 function sortFault(property: Property | undefined): ViewFault | null {

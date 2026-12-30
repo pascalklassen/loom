@@ -219,6 +219,24 @@ export const tenTasks: SampleRow[] = tenRows.map(({ page }, index) => {
   };
 });
 
+/** The day a job was done, and the Button that sets it with the State. */
+export const finished = property(31, "Finished", "date");
+export const finish = property(32, "Finish", "button", {
+  sets: [
+    { property: picked.state.id, to: optionIn(picked.state, "Done").id },
+    { property: finished.id, to: { today: true } },
+  ],
+});
+/** The same ten as Tasks that a Button finishes: the first and the fifth are done. */
+export const tenToFinish: SampleRow[] = tenRows.map(({ page, values }, index) => ({
+  page,
+  values: {
+    ...values,
+    [picked.state.id]: tenTasks[index]!.values[picked.state.id]!,
+    ...([0, 4].includes(index) ? { [finished.id]: "2026-12-05" } : {}),
+  },
+}));
+
 const templateAt = (
   number: number,
   title: string,

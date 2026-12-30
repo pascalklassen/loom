@@ -793,6 +793,14 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   sorted by it once it is; a filter that asks for it says "Working out which rows fit
   this filter…", and a board's columns have no count until then. A list and a card say
   "Hours …", as there nothing would mean an empty value.
+- A Button is an outlined `Button` with its Property's name, where any value stands and,
+  on a card and in a list, over the way to the row (`RowButtons`). Once its row holds all it
+  sets it has a check and no line around it, keeps the focus, and a press does nothing.
+  Without anything to set it is disabled and says why, in words on the row's page and in its
+  tooltip elsewhere. A toast says what a press set, with Undo.
+- What a Button sets is a line for each Property in its `Panel`, as in Filter
+  (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
+  "Day of the press". A new line starts with what is likely: Done, the day, a tick.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

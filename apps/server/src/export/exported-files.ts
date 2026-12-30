@@ -23,6 +23,7 @@ import {
   columnsFrom,
   columnsOf,
   conditionsOf,
+  holdsValues,
   propertiesOf,
   rowsOf,
   toldIn,
@@ -237,7 +238,7 @@ function propertiesWritten(database: Worked, rowId: string, pageOf: PageOf): Blo
 
 /** All rows with all they hold, in the order they were put in by hand. */
 const spreadsheet = (database: Worked, rows: readonly Page[], pageOf: PageOf): string => {
-  const properties = propertiesOf(database.setup);
+  const properties = propertiesOf(database.setup).filter(holdsValues);
   return csvOf([
     ["Title", ...properties.map(({ name }) => name)],
     ...rows.map((row) => [
@@ -278,7 +279,7 @@ function viewWritten(
   const inOrder = by
     ? columnsOf(fitting, { by, valuesOf }).flatMap((column) => column.rows)
     : fitting;
-  const shown = toldIn(setup, view);
+  const shown = toldIn(setup, view).filter(holdsValues);
   return tableOf(
     ["Title", ...shown.map(({ name }) => name)],
     inOrder.map(({ id }) => [

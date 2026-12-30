@@ -17,6 +17,7 @@ import {
   formulasAmong,
   kindAgain,
   kindOf,
+  pressOf,
   settled,
   typeNames,
   type NamedDatabase,
@@ -171,6 +172,20 @@ export function giveTypeBack(client: QueryClient, input: unknown) {
     },
   }));
   return given;
+}
+
+/** A Button of a row, which shows before it is answered too. */
+export function press(client: QueryClient, input: unknown) {
+  const { page, propertyId } = input as { page: string; propertyId: string };
+  const pages = client.getQueryData(pagesQuery.queryKey)!;
+  const homeOf = (id: string) => pages.find((each) => each.id === id)?.parentId;
+  const { setup, rows } = client.getQueryData(databaseQuery(homeOf(page)!).queryKey)!;
+  const button = setup.properties.find(({ id }) => id === propertyId)!;
+  const values = rows.find((row) => row.page === page)?.values ?? {};
+  const pressed = pressOf(setup, button, { values, today: storyDay, homeOf });
+  return pressed.is === "ready"
+    ? { changes: [23], values: pressed.values }
+    : { changes: [], values: {} };
 }
 
 /** Which one is gone shows before it is answered. */

@@ -317,6 +317,9 @@ export function createRouter({
       undoTurn: base.session.undoTurn.handler(({ input, context }) => ({
         pages: undo.take(input, personOf(context)),
       })),
+      setReasoning: base.session.setReasoning.handler(({ input }) =>
+        sessions.setReasoning(input.sessionId, input.reasoning),
+      ),
       stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
     },
     layout: {
@@ -543,6 +546,7 @@ export function createRouter({
           ...(input.passages ? { passages: input.passages } : {}),
           ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
           ...(input.model === undefined ? {} : { model: input.model }),
+          ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
         }),
       ),
       changes: base.workspace.changes.handler(({ input }) => workspaces.changes(input.workspaceId)),

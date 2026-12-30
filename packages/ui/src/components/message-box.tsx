@@ -61,4 +61,22 @@ function MessageBoxBar({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-export { MessageBox, MessageBoxBar, MessageBoxField };
+/**
+ * In the bar, the menus for how the message is worked on. In a narrow box they take a
+ * second line rather than lose their words; one can show a shorter one there, by the
+ * container's name (`@max-sm/choices:`).
+ */
+function MessageBoxChoices({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="message-box-choices"
+      className={cn(
+        "@container/choices flex min-w-0 flex-1 flex-wrap items-center gap-1",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { MessageBox, MessageBoxBar, MessageBoxChoices, MessageBoxField };

@@ -352,6 +352,7 @@ class ClaudeSession implements AgentSession {
         ...(looms ? { mcpServers: looms.mcpServers } : {}),
         ...(hooks.length > 0 ? { hooks: { PreToolUse: hooks } } : {}),
         ...(spec.model ? { model: spec.model } : {}),
+        ...(spec.reasoning ? { effort: spec.reasoning } : {}),
         // Loom picks the id of a new conversation, so it is known before the CLI runs.
         ...(spec.resume ? { resume: nativeId } : { sessionId: nativeId }),
         canUseTool: this.#canUseTool,
@@ -404,6 +405,10 @@ class ClaudeSession implements AgentSession {
 
   async setOption(option: AgentOption): Promise<void> {
     if (option.key === "model") return this.#query.setModel(option.value);
+    if (option.key === "reasoning") {
+      // The rest of what the CLI was told this way, its `permissions`, stays.
+      return this.#query.applyFlagSettings({ effortLevel: option.value });
+    }
     this.#mode = option.value;
     this.#rules.modePicked();
     await this.#query.setPermissionMode(claudeMode(option.value) ?? "default");

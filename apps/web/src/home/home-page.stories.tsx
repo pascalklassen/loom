@@ -327,6 +327,7 @@ export const AskingAcrossAllProjects = meta.story({
     await expect(main.getByRole("button", { name: "Project: All Projects" })).toBeVisible();
     await expect(main.queryByRole("button", { name: /^Permissions/ })).toBeNull();
     await expect(main.getByRole("button", { name: /^Model/ })).toBeVisible();
+    await expect(main.getByRole("button", { name: /^Reasoning/ })).toBeVisible();
     await userEvent.click(main.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(createdAcross).toHaveBeenCalledOnce());
     await expect(createdAcross.mock.calls[0]![0]).toEqual({

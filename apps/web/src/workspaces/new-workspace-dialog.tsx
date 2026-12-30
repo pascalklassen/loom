@@ -40,7 +40,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Input } from "@loom/ui/components/input";
 import { Kbd } from "@loom/ui/components/kbd";
-import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
+import { MessageBox, MessageBoxBar, MessageBoxChoices } from "@loom/ui/components/message-box";
 import { Switch } from "@loom/ui/components/switch";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -285,6 +285,7 @@ function NewWorkspaceForm({
       runSetup: draft.runSetup,
       permissionMode: draft.permissionMode,
       ...(draft.model ? { model: draft.model } : {}),
+      ...(draft.reasoning ? { reasoning: draft.reasoning } : {}),
     });
   const canSend = canCreate && !create.isPending;
   // It goes only from here, with all that is filled in: closed, it waits no longer.
@@ -470,7 +471,9 @@ function NewWorkspaceForm({
             <OpensOthers mentions={message.mentions} projectId={projectId} />
             <MessageBoxBar>
               <AttachFiles composerKey={composerKey} />
-              <AgentChoice choice={draft} onChange={update} />
+              <MessageBoxChoices>
+                <AgentChoice choice={draft} onChange={update} />
+              </MessageBoxChoices>
             </MessageBoxBar>
           </MessageBox>
 

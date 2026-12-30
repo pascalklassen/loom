@@ -598,7 +598,7 @@ export const APageWithAnOpenWorkspace = meta.story({
   },
 });
 
-/** The first Session's model and permissions sit under the first message. */
+/** The first Session's model, reasoning and permissions sit under the first message. */
 export const HowTheAgentWorks = meta.story({
   beforeEach: withData({ name: "Fix login" }),
   play: async ({ canvasElement, userEvent }) => {
@@ -606,9 +606,12 @@ export const HowTheAgentWorks = meta.story({
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(dialog.getByRole("button", { name: "Model: Default model" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Opus" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Reasoning: Default reasoning" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Max" }));
     await userEvent.click(dialog.getByRole("button", { name: "Permissions: Ask first" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Accept edits" }));
     await expect(dialog.getByRole("button", { name: "Model: Opus" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Reasoning: Max reasoning" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Permissions: Accept edits" })).toBeVisible();
     await expect(dialog.getByRole("switch", { name: "Create more" })).toHaveAttribute(
       "aria-checked",
@@ -753,7 +756,13 @@ export const CreatingWithEverything = WithEverything.extend({
 /** With "Create more" on, a Create empties the dialog for the next, keeping where it starts and how its agent works. */
 export const CreatingMore = meta.story({
   beforeEach: withData(
-    { name: "Fix login", baseBranch: "release", model: "opus", permissionMode: "accept-edits" },
+    {
+      name: "Fix login",
+      baseBranch: "release",
+      model: "opus",
+      reasoning: "high",
+      permissionMode: "accept-edits",
+    },
     (queryClient) =>
       queryClient.setMutationDefaults(orpc.workspace.create.mutationKey(), {
         mutationFn: async (): Promise<Workspace> => ({
@@ -773,6 +782,7 @@ export const CreatingMore = meta.story({
     await waitFor(() => expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(""));
     await expect(dialog.getByRole("button", { name: "Base branch: origin/release" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Model: Opus" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Reasoning: High reasoning" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Permissions: Accept edits" })).toBeVisible();
     await expect(dialog.getByRole("switch", { name: "Create more" })).toHaveAttribute(
       "aria-checked",

@@ -114,16 +114,18 @@ test("a Workspace holds two Sessions, and only one of them works at a time", asy
   close();
 });
 
-test("a new chat takes the Workspace's model and permissions, or its own", async () => {
+test("a new chat takes the Workspace's model, reasoning and permissions, or its own", async () => {
   const { client, close } = await connectClient(server);
   const created = await client.workspace.create({
     projectId,
     name: "Two ways",
     model: "opus",
+    reasoning: "high",
     permissionMode: "accept-edits",
   });
   // The person sees them before the first chat.
-  expect(created).toMatchObject({ model: "opus", permissionMode: "accept-edits" });
+  const itsOwn = { model: "opus", reasoning: "high", permissionMode: "accept-edits" };
+  expect(created).toMatchObject(itsOwn);
   for await (const event of await client.workspace.subscribe({ workspaceId: created.id })) {
     const { data } = event;
     if ("workspace" in data && data.workspace.state === "open") break;
@@ -138,13 +140,15 @@ test("a new chat takes the Workspace's model and permissions, or its own", async
     await client.session.stop({ sessionId: session.id });
     return session;
   };
-  expect(await start({})).toMatchObject({ model: "opus", permissionMode: "accept-edits" });
-  expect(await start({ model: "haiku", permissionMode: "ask" })).toMatchObject({
+  expect(await start({})).toMatchObject(itsOwn);
+  expect(await start({ model: "haiku", reasoning: "low", permissionMode: "ask" })).toMatchObject({
     model: "haiku",
+    reasoning: "low",
     permissionMode: "ask",
   });
   // Null is the agent's own default, not the Workspace's model.
   expect(await start({ model: null })).not.toHaveProperty("model");
+  expect(await start({ reasoning: null })).not.toHaveProperty("reasoning");
   close();
 });
 

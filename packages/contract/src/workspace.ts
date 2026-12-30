@@ -2,7 +2,7 @@
 // Sessions, one working at a time.
 
 import { z } from "zod";
-import { permissionMode } from "./agent.ts";
+import { permissionMode, reasoning } from "./agent.ts";
 import { fileChange } from "./file-change.ts";
 import { gitStatus } from "./git-status.ts";
 import { liveListOutput } from "./live-list.ts";
@@ -144,9 +144,10 @@ export const workspace = z.object({
   sessionId: sessionId.nullable(),
   /** Set while it has a first message that no Session has got yet: one starts on it once setup is done. */
   firstMessageWaits: z.literal(true).optional(),
-  /** What a chat started in it may do without asking, and its model, unless it picks its own. */
+  /** How a chat started in it works, unless it picks its own: what it may do without asking, its model, its reasoning. */
   permissionMode: permissionMode.optional(),
   model: z.string().min(1).optional(),
+  reasoning: reasoning.optional(),
   /** The latest setup run, once it has ended. */
   setup: commandRun.nullable(),
   /** The latest check run, running or ended. */
@@ -253,6 +254,7 @@ export const workspaceCreateInput = z
     runSetup: z.boolean().optional(),
     permissionMode: permissionMode.optional(),
     model: z.string().min(1).optional(),
+    reasoning: reasoning.optional(),
   })
   .refine((it) => it.name ?? it.text ?? it.source ?? it.branch ?? it.attachments?.[0], {
     error: "Give the Workspace a name, a Source, a branch or a first message",
@@ -348,6 +350,8 @@ export const workspaceStartSessionInput = z
     permissionMode: permissionMode.optional(),
     /** The workspace's own when absent; null for the agent's default. */
     model: z.string().min(1).nullable().optional(),
+    /** The same for how much it reasons. */
+    reasoning: reasoning.nullable().optional(),
   })
   .refine(saysSomething, emptyMessage)
   .refine(mentionsFit, { error: mentionsDontFit });

@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   agentEvent,
   permissionMode,
+  reasoning,
   toolSet,
   turnVerdict,
   waitingAnswer,
@@ -66,6 +67,8 @@ export const session = z.object({
   toolSet: toolSet.nullable(),
   /** The model asked for; the agent's default when absent. */
   model: z.string().min(1).optional(),
+  /** How much the agent reasons; what its own settings say when absent. */
+  reasoning: reasoning.optional(),
   /** How the last turn ended; null before the first one ends. */
   lastTurn: z
     .object({ verdict: turnVerdict, error: z.string().optional(), at: z.int().nonnegative() })
@@ -149,6 +152,7 @@ export const sessionCreateInput = z
     ...messageFields,
     permissionMode: permissionMode.optional(),
     model: z.string().min(1).optional(),
+    reasoning: reasoning.optional(),
   })
   .refine(saysSomething, emptyMessage)
   .refine(mentionsFit, { error: mentionsDontFit });
@@ -160,6 +164,12 @@ export const sessionSendInput = z
 export type SessionSendInput = z.infer<typeof sessionSendInput>;
 
 export const sessionRef = z.object({ sessionId });
+
+export const sessionSetReasoningInput = z.object({
+  sessionId,
+  /** Null for what the agent's own settings say. */
+  reasoning: reasoning.nullable(),
+});
 
 export const sessionAnswerInput = z.object({
   sessionId,
@@ -215,6 +225,13 @@ export const sessionContract = defineContract({
    */
   send: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionSendInput)
+    .output(session),
+  /**
+   * Sets how much the agent reasons from the person's next message on. A turn that
+   * runs may go on as it began.
+   */
+  setReasoning: procedure({ permission: "operate", callers: ["person"] })
+    .input(sessionSetReasoningInput)
     .output(session),
   /**
    * Answers a Waiting point. The first answer wins; a later one, or one to a

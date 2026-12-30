@@ -119,6 +119,58 @@ test("a Session waits on a Waiting point as needs-you, apart from its verdict", 
   expect(stopped.lastTurn).toMatchObject({ verdict: "cancelled" });
 });
 
+/** Says "reasoning" in the Session, and reads what its agent answers. */
+async function reasons(list: Sessions, id: string): Promise<string | undefined> {
+  const before = list.get(id)?.lastTurn?.at ?? 0;
+  await new Promise((resolve) => setTimeout(resolve, 2));
+  await list.send(id, "reasoning");
+  await settled(list, id, ({ state, lastTurn }) => state === "idle" && lastTurn!.at > before);
+  return (await everythingSaid(list, id)).split("\n").at(-1);
+}
+
+test("a Chat reasons as much as was picked, before it starts and after", async () => {
+  const adapter = fakeAdapter({ chunkDelayMs: 1 });
+  const start = vi.spyOn(adapter, "start");
+  const list = open(adapter);
+  const { id, reasoning } = await list.create({ projectId, text: "hello", reasoning: "high" });
+  expect(reasoning).toBe("high");
+  await settled(list, id, (session) => session.lastTurn !== null);
+  expect(await reasons(list, id)).toBe("Reasoning: high.");
+
+  const before = list.get(id)!;
+  // It is no news of the chat, which keeps its place in the lists.
+  expect(await list.setReasoning(id, "low")).toEqual({ ...before, reasoning: "low" });
+  expect(await reasons(list, id)).toBe("Reasoning: low.");
+  expect(start).toHaveBeenCalledOnce();
+});
+
+test("back to the default, the agent starts anew and reads its own settings", async () => {
+  const adapter = fakeAdapter({ chunkDelayMs: 1 });
+  const start = vi.spyOn(adapter, "start");
+  const list = open(adapter);
+  const { id } = await list.create({ projectId, text: "hello", reasoning: "max" });
+  await settled(list, id, (session) => session.lastTurn !== null);
+
+  // The message is sent before that is through, and waits for it.
+  const set = list.setReasoning(id, null);
+  expect(await reasons(list, id)).toBe("Reasoning: default.");
+  expect(await set).not.toHaveProperty("reasoning");
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(start.mock.calls[1]![0]).toMatchObject({ resume: expect.anything() });
+  expect(start.mock.calls[1]![0]).not.toHaveProperty("reasoning");
+});
+
+test("picked while a turn runs, it holds for the message after", async () => {
+  const list = open();
+  const { id } = await list.create({ projectId, text: "approve" });
+  await settled(list, id, inState("needs-you"));
+  for (const level of ["medium", null, "xhigh"] as const) await list.setReasoning(id, level);
+  expect(list.get(id)).toMatchObject({ state: "needs-you", reasoning: "xhigh" });
+  await list.stop(id);
+  await settled(list, id, inState("idle"));
+  expect(await reasons(list, id)).toBe("Reasoning: xhigh.");
+});
+
 test("a failed turn leaves the Session idle with a failure verdict", async () => {
   const list = open();
   const created = await list.create({ projectId, text: "fail" });

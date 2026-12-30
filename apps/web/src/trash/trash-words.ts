@@ -39,6 +39,7 @@ export function projectHolds(projectId: string, pages: number, known: Known): st
 /** What went into the Trash along with an entry; empty when nothing did. */
 export function wentAlong(entry: TrashEntry, known: Known): string {
   if (entry.kind === "property") return entry.values > 0 ? counted(entry.values, "value") : "";
+  if (entry.kind === "rows") return amounts({ pages: entry.pages.length - entry.rows });
   return entry.kind === "page"
     ? onlyRows(entry.pages) && entry.pages.length > 1
       ? counted(entry.pages.length - 1, "row")
@@ -65,6 +66,7 @@ const onlyRows = ([first, ...inside]: readonly Page[]) =>
 
 export function entryTitle(entry: TrashEntry): string {
   if (entry.kind === "page") return pageTitle(entry.pages[0]!);
+  if (entry.kind === "rows") return counted(entry.rows, "row");
   return entry.kind === "project" ? entry.project.name : entry.property.name;
 }
 
@@ -83,13 +85,16 @@ export function authorWords(by: PageAuthor, sessions: readonly Session[]): strin
 }
 
 /** "“Beds” is back in Garden, and so is the Project “Garden”.", "“Length” is back in Boats." */
-export function backWords({ page, project, property }: Restored, known: Known): string {
-  if (property) {
+export function backWords({ page, project, property, rows }: Restored, known: Known): string {
+  const inDatabase = property
+    ? { ...property, what: `“${property.name}” is` }
+    : rows && { ...rows, what: `${counted(rows.count, "row")} ${rows.count > 1 ? "are" : "is"}` };
+  if (inDatabase) {
     const also = [
       ...(page ? [`“${pageTitle(page)}”`] : []),
       ...(project ? [`the Project “${project.name}”`] : []),
     ];
-    const back = `“${property.name}” is back in ${databaseTitle(property.databaseId, known)}`;
+    const back = `${inDatabase.what} back in ${databaseTitle(inDatabase.databaseId, known)}`;
     return also.length > 0
       ? `${back}, and so ${also.length > 1 ? "are" : "is"} ${listed.format(also)}.`
       : `${back}.`;
@@ -103,17 +108,27 @@ export function backWords({ page, project, property }: Restored, known: Known): 
 
 const inBackups = "Backups keep it for up to 12 months.";
 
-/** That rows deleted before their Database lose what they held in it: a Page outside one has no Properties. */
+/**
+ * That rows deleted before their Database lose what they held in it: a Page outside one has
+ * no Properties. Those that went as one have no place without it.
+ */
 function rowsLeft({ id, pages }: TrashEntry, trash: readonly TrashEntry[]): string[] {
   const databases = new Set(pages.flatMap((page) => (page.database ? [page.id] : [])));
   const { length } = trash.filter(
     (each) => each.kind === "page" && each.id !== id && databases.has(each.pages[0]!.parentId!),
   );
-  if (length === 0) return [];
+  const along = trash.flatMap((each) =>
+    each.kind === "rows" && databases.has(each.databaseId) ? each.rows : [],
+  );
   return [
-    length === 1
-      ? "A row deleted before it stays in the Trash, without its values."
-      : `${counted(length, "row")} deleted before it stay in the Trash, without their values.`,
+    ...(length > 0
+      ? [
+          length === 1
+            ? "A row deleted before it stays in the Trash, without its values."
+            : `${counted(length, "row")} deleted before it stay in the Trash, without their values.`,
+        ]
+      : []),
+    ...along.map((rows) => `The ${counted(rows, "row")} taken back by an Undo go as well.`),
   ];
 }
 
@@ -130,6 +145,10 @@ export function forGoodWords(entry: TrashEntry, trash: readonly TrashEntry[], kn
   if (entry.kind === "property") {
     const values = wentAlong(entry, known);
     return `${values ? `This also deletes its ${values}.` : "None of the rows has a value for it."} ${inBackups}`;
+  }
+  if (entry.kind === "rows") {
+    const inside = wentAlong(entry, known);
+    return `This also deletes ${inside ? `the ${inside} inside them, with all` : "their"} history. ${inBackups}`;
   }
   // Those deleted before it have an entry of their own, and go with it all the same.
   const pages = trash.flatMap((each) => each.pages).filter((page) => page.projectId === entry.id);

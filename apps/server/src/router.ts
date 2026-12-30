@@ -28,6 +28,7 @@ import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { DailyNotes } from "./daily-notes/daily-notes.ts";
 import type { Databases } from "./databases/databases.ts";
+import type { Imports } from "./databases/imports.ts";
 import type { OpenTasks } from "./databases/open-tasks.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { Exports } from "./export/exports.ts";
@@ -79,6 +80,7 @@ export interface RouterDeps {
   pages: Pages;
   restoring: Restoring;
   databases: Databases;
+  imports: Imports;
   dailyNotes: DailyNotes;
   repeats: Repeats;
   reminders: Reminders;
@@ -171,6 +173,7 @@ export function createRouter({
   pages,
   restoring,
   databases,
+  imports,
   dailyNotes,
   repeats,
   reminders,
@@ -450,7 +453,13 @@ export function createRouter({
         databases.press(input, personOf(context)),
       ),
       takeBack: base.database.takeBack.handler(({ input, context }) =>
-        databases.takeBack(input.changes, personOf(context)),
+        imports.takeBack(input, personOf(context)),
+      ),
+      importPicks: base.database.importPicks.handler(({ input }) =>
+        imports.picks(input.databaseId, input.header),
+      ),
+      import: base.database.import.handler(({ input, context }) =>
+        imports.import(input, personOf(context)),
       ),
     },
     dailyNotes: {

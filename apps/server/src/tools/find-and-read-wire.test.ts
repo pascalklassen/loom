@@ -7,7 +7,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { loomToolInputs, pageIdFrom, type LoomToolName, type Page } from "@loom/contract";
+import {
+  attachmentUrl,
+  loomToolInputs,
+  pageIdFrom,
+  type LoomToolName,
+  type Page,
+} from "@loom/contract";
 import { pageSchema } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
@@ -493,6 +499,8 @@ describe("a Session sees nothing of another Project", () => {
   const hidden: Record<string, string> = {};
   /** An Attachment that only the hidden Page holds. */
   let attachment: string;
+  /** The address of a CSV file that came with a message in the chat. */
+  let sheet: string;
   /** Words of what is hidden; none may be in any answer. */
   const secret = /vault|marzipan|cellar|recipe|sugar/i;
 
@@ -555,6 +563,9 @@ describe("a Session sees nothing of another Project", () => {
     await client.database.addProperty({ databaseId: list.id, name: "Links", type: "pages" });
     chat = await AgentChat.start(loom, projectId, "full-access");
     await chat.calls("read", { page: list.id });
+    const sent = { id: await send(server, loom, "Name,Amount\nTea,3\n"), name: "till.csv" };
+    await chat.say("Here", { attachments: [sent] });
+    sheet = attachmentUrl(sent.id, sent.name);
   }, 30_000);
 
   /** What a tool answers about a Page it won't show, but for the Page's id. */
@@ -703,7 +714,43 @@ describe("a Session sees nothing of another Project", () => {
       repeats: () =>
         elsewhere().map((template) => ({ database: list.id, repeats: [{ template }] })),
     },
+    import_csv: {
+      file: () =>
+        [
+          attachment,
+          `/attachments/${attachment}`,
+          `/attachments/${attachment}/shopping.txt`,
+          `${server.origin}/attachments/${attachment}/shopping.txt`,
+          "shopping.txt",
+          `../../attachments/${attachment}`,
+        ].flatMap((address) => [
+          { file: address },
+          { file: address, title: "Mine", columns: [{ column: "Column 1", to: "Title" }] },
+        ]),
+      database: () => elsewhere().map((database) => ({ file: sheet, database })),
+      in: () =>
+        [...elsewhere(), "Vault", "Cellar door"].map((into) => ({
+          file: sheet,
+          in: into,
+          columns: [{ column: "Name", to: "Title" }],
+        })),
+      title: () => intoHidden({ title: "Mine" }),
+      columns: () => intoHidden({}),
+      sameBy: () => intoHidden({ sameBy: ["Name"] }),
+      numbers: () => intoHidden({ numbers: "comma" }),
+      days: () => intoHidden({ days: "day" }),
+      delimiter: () => intoHidden({ delimiter: "," }),
+      namesIn: () => intoHidden({ namesIn: 1 }),
+      misfits: () => intoHidden({ misfits: "empty" }),
+    },
   };
+  const intoHidden = (more: Record<string, unknown>) =>
+    Object.values(hidden).map((database) => ({
+      file: sheet,
+      database,
+      columns: [{ column: "Name", to: "Title" }],
+      ...more,
+    }));
   /** Every way to say something hidden, but for those that lead to its own Page. */
   const elsewhere = () =>
     Object.values(hidden)

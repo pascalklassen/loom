@@ -116,6 +116,7 @@ import { LiveStream } from "../live-stream.ts";
 import { dayAt } from "../today.ts";
 import {
   dropLostProperties,
+  dropLostRows,
   pageInTrash,
   putInTrash,
   takeFromTrash,
@@ -338,7 +339,11 @@ type Ours =
       turns: ReadonlyMap<string, ReadonlySet<string>>;
       going: (there: readonly Page[]) => readonly string[];
     }
-  | { changes: ReadonlySet<number> };
+  | {
+      changes: ReadonlySet<number>;
+      /** Pages that went into the Trash for it: nothing in them goes back. */
+      gone?: readonly string[];
+    };
 
 /** One change that was made to a Page, and what the Page is after all of them. */
 export interface PageChanged {
@@ -399,7 +404,7 @@ export class Pages {
     const migrations = options.migrations ?? pageMigrations;
     this.#format = formatAfter(migrations);
     this.#history = new PageHistory(this.#db, migrations);
-    this.live = new LiveList(() => this.list());
+    this.live = new LiveList(() => this.list(), { bunch: 200 });
     if (this.#db.readOnly) return;
     this.#migrate(migrations);
     this.#history.keepFormat();
@@ -1119,8 +1124,11 @@ export class Pages {
     if ("changes" in ours) {
       const pages = this.#db.all<{ page_id: string; id: number }>(
         `SELECT page_id, min(id) AS id FROM page_changes
-         WHERE id IN (SELECT value FROM json_each(?)) GROUP BY page_id ORDER BY min(id)`,
+         WHERE id IN (SELECT value FROM json_each(?))
+           AND page_id NOT IN (SELECT value FROM json_each(?))
+         GROUP BY page_id ORDER BY min(id)`,
         JSON.stringify([...ours.changes]),
+        JSON.stringify(ours.gone ?? []),
       );
       const isOurs = ({ id }: KeptChange) => ours.changes.has(id);
       for (const { page_id, id } of pages) found.set(page_id, { from: id, isOurs });
@@ -1437,25 +1445,36 @@ export class Pages {
   /**
    * Puts Pages into the Trash, all or none, each with everything inside it.
    * Answers with those that are entries there now, without the ones that went
-   * along with another; `tell` tells the lists.
+   * along with another; `tell` tells the lists. With `asRows` they are rows of one
+   * Database and all one entry, of that id.
    */
-  remove(pageIds: readonly string[], deletion: Deletion): { entries: string[]; tell: () => void } {
+  remove(
+    pageIds: readonly string[],
+    deletion: Deletion,
+    { asRows }: { asRows?: string } = {},
+  ): { entries: string[]; tell: () => void } {
     for (const id of pageIds) this.#refuseInTrash(this.#row(id));
     const there = this.list();
-    const entries = there
-      .filter((page) => pageIds.includes(page.id))
-      .filter((page) => !pagesAbove(there, page).some(({ id }) => pageIds.includes(id)))
+    const asked = new Set(pageIds);
+    const top = there
+      .filter((page) => asked.has(page.id))
+      .filter((page) => !pagesAbove(there, page).some(({ id }) => asked.has(id)))
       .map(({ id }) => id);
+    const holding = new Set(there.map(({ parentId }) => parentId));
     const gone: string[] = [];
     this.#db.write((tx) => {
-      for (const entry of entries) {
-        putInTrash(tx, { kind: "page", id: entry }, deletion);
-        for (const id of [entry, ...pagesUnder(there, entry).map((page) => page.id)]) {
+      if (asRows) putInTrash(tx, { kind: "rows", id: asRows }, deletion);
+      for (const each of top) {
+        const entry = asRows ?? each;
+        if (!asRows) putInTrash(tx, { kind: "page", id: entry }, deletion);
+        const inside = holding.has(each) ? pagesUnder(there, each) : [];
+        for (const id of [each, ...inside.map((page) => page.id)]) {
           tx.run("UPDATE pages SET trashed_with = ? WHERE id = ?", entry, id);
           gone.push(id);
         }
       }
     });
+    const entries = asRows ? [asRows] : top;
     const tell = () => {
       for (const id of gone) this.live.removed(id);
     };
@@ -1482,6 +1501,51 @@ export class Pages {
       for (const { id } of back) this.#tellLists(fromRow(this.#row(id)));
     });
     return fromRow(this.#row(pageId));
+  }
+
+  /** The same for rows that went as one entry. Their Database has to be there. */
+  restoreRows(entry: string, by: ChangedBy): void {
+    const back = this.#rows("trashed_with = ?", entry).map(({ id }) => id);
+    this.#change((change, tx) => {
+      tx.run("UPDATE pages SET trashed_with = NULL WHERE trashed_with = ?", entry);
+      takeFromTrash(tx, entry);
+      const setups = new Map<string, DatabaseSetup | null>();
+      for (const row of back) this.#settle(row, (id, edit) => void change(id, edit, by), setups);
+    });
+    this.#db.afterWrite(() => {
+      for (const id of back) this.#tellLists(fromRow(this.#row(id)));
+    });
+  }
+
+  /**
+   * Of these single changes those that made a Page: which it is, and whether anyone
+   * changed it since by another one.
+   */
+  madeBy(changes: readonly number[]): { pageId: string; changedSince: boolean }[] {
+    return this.#db
+      .all<{ page_id: string; since: number }>(
+        `WITH ours AS (SELECT value AS id FROM json_each(?))
+         SELECT page_id, EXISTS (
+           SELECT 1 FROM page_changes AS later
+           WHERE later.page_id = page_changes.page_id AND later.id > page_changes.id
+             AND later.id NOT IN (SELECT id FROM ours) AND later.edit ->> 'settled' IS NULL
+             AND later.edit ->> 'type' != 'moved'
+         ) AS since
+         FROM page_changes WHERE id IN (SELECT id FROM ours) AND edit ->> 'type' = 'made'`,
+        JSON.stringify(changes),
+      )
+      .map(({ page_id: pageId, since }) => ({ pageId, changedSince: since === 1 }));
+  }
+
+  /** The changes that made these Pages. */
+  makingOf(pageIds: readonly string[]): number[] {
+    return this.#db
+      .all<{ id: number }>(
+        `SELECT id FROM page_changes
+         WHERE page_id IN (SELECT value FROM json_each(?)) AND edit ->> 'type' = 'made'`,
+        JSON.stringify(pageIds),
+      )
+      .map(({ id }) => id);
   }
 
   /** Tells the lists that a Project's Pages went into the Trash with it. */
@@ -1546,6 +1610,7 @@ export class Pages {
     );
     // Together, since those inside others refer to them.
     tx.run("DELETE FROM pages WHERE project_id = ?", projectId);
+    dropLostRows(tx);
     dropLostProperties(tx);
     return () => this.#forgot(databases);
   }

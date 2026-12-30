@@ -50,7 +50,25 @@ export {
   type Press,
   type SetNow,
 } from "./buttons.ts";
+export { csvText, readCsv, titleForCsv, type CsvLine, type CsvTable } from "./csv.ts";
+export { dayIn, plainNumber } from "./csv-cells.ts";
+export {
+  comparedIn,
+  csvHeaderKey,
+  csvImportOf,
+  csvPlan,
+  guessedTargets,
+  importableIn,
+  newForColumn,
+  typesFromCsv,
+  type CsvMisfit,
+  type CsvPlan,
+  type CsvQuestion,
+  type CsvRow,
+  type RowsThere,
+} from "./imports.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
+export { misfitsCounted, rowsCounted, whatComes, withCommas } from "./import-words.ts";
 export { oneCalled, sameName, typeNames } from "@loom/formula";
 export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
 export {

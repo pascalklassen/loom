@@ -423,7 +423,7 @@ export const Commands = meta.story({
   },
 });
 
-/** A new Database, empty or from each of Loom's own Templates. */
+/** A new Database, empty, from each of Loom's own Templates or from a file. */
 export const NewDatabases = meta.story({
   ...appAt("/projects/loom"),
   play: async () => {
@@ -434,6 +434,7 @@ export const NewDatabases = meta.story({
       "New Database: Tasks",
       "New Database: Daily notes",
       "New Database: Reading list",
+      "New Database from a CSV file",
     ]);
   },
 });

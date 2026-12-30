@@ -9,6 +9,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-r
 import { chipOfPath } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
 import { loomStarts } from "../databases/new-database.tsx";
+import { askToImport } from "../import/import-store.ts";
 import { goBack, mayGoBack } from "../databases/ways-back.ts";
 import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
@@ -741,6 +742,18 @@ export const actions: readonly Action[] = [
       if (place) void newPage(router, place, { database: id });
     },
   })),
+  {
+    id: "database.new.csv",
+    title: "New Database from a CSV file",
+    group: "New",
+    keywords: ["import", "spreadsheet", "excel", "table"],
+    shortcuts: everywhere(),
+    available: ({ router }) => pagePlaceHere(router) !== null,
+    run: ({ router }) => {
+      const place = pagePlaceHere(router);
+      if (place) askToImport({ place });
+    },
+  },
   {
     id: "quick-note.open",
     title: "Quick note",

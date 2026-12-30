@@ -6,6 +6,7 @@
 // goes there and comes back by a change to its Database's setup, as any of those, so
 // that Undo and history have it too; here that is heard of (`onChanged`).
 
+import { randomUUID } from "node:crypto";
 import type { PageAuthor, Project, Restored, TrashEntry } from "@loom/contract";
 import { propertiesInTrash } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
@@ -42,18 +43,37 @@ interface EntryRow extends AuthorColumns {
   at: number;
 }
 
+/** So many rows of one Database that an Undo takes away each have an entry of their own. */
+const mostAlone = 20;
+
+/** Rows are let go of before their Database, which others in the Trash would outlive. */
+const rowsFirst = (a: TrashEntry, b: TrashEntry) =>
+  Number(b.kind === "rows") - Number(a.kind === "rows");
+
 export class Trash {
   readonly live: LiveList<TrashEntry>;
   readonly #options: TrashOptions;
+  /** The Pages in it that changed, until the lists are told. */
+  readonly #changedInIt = new Set<string>();
 
   constructor(options: TrashOptions) {
     this.#options = options;
     this.live = new LiveList(() => this.list());
     options.pages.onChangeInTrash(({ id }) => {
-      const entry = this.list().find(({ pages }) => pages.some((page) => page.id === id));
-      if (entry) this.live.upserted(entry);
+      this.#changedInIt.add(id);
+      if (this.#changedInIt.size === 1) queueMicrotask(() => this.#tellChanged());
     });
     options.pages.onChanged((changed) => this.#followProperties(changed));
+  }
+
+  /** The entries whose Pages one act changed, each once however many they are. */
+  #tellChanged(): void {
+    const changed = new Set(this.#changedInIt);
+    this.#changedInIt.clear();
+    if (!this.#options.db.isOpen) return;
+    for (const entry of this.list()) {
+      if (entry.pages.some(({ id }) => changed.has(id))) this.live.upserted(entry);
+    }
   }
 
   /** Hears which Properties came here, and which left. */
@@ -79,6 +99,11 @@ export class Trash {
       .map((row): TrashEntry => {
         const { id, kind, at } = row;
         const entry = { id, at, by: authorOf(row), pages: held.get(id) ?? [] };
+        if (kind === "rows") {
+          const inside = new Set(entry.pages.map((page) => page.id));
+          const rows = entry.pages.filter(({ parentId }) => !inside.has(parentId!));
+          return { kind, ...entry, databaseId: rows[0]!.parentId!, rows: rows.length };
+        }
         if (kind === "property") {
           const { databaseId, values, ...property } = properties.get(id)!;
           return { kind, ...entry, property, databaseId, values };
@@ -101,6 +126,44 @@ export class Trash {
     });
   }
 
+  /**
+   * The same for what an Undo takes away, where many rows of one Database are one entry:
+   * they came together, and thousands of entries would bury all others. Answers with
+   * the entries.
+   */
+  removeMany(pageIds: readonly string[], deletion: Omit<Deletion, "at">): string[] {
+    const { db, pages, now } = this.#options;
+    const asked = new Set(pageIds);
+    const there = new Map(pages.list().map((page) => [page.id, page]));
+    const rows = Map.groupBy(
+      [...there.values()].filter(({ id }) => asked.has(id)),
+      ({ parentId }) => (parentId === null || asked.has(parentId) ? null : parentId),
+    );
+    const many = [...rows].filter(
+      ([home, all]) => home !== null && all.length > mostAlone && there.get(home)?.database,
+    );
+    const together = new Set(many.flatMap(([, all]) => all.map(({ id }) => id)));
+    return db.write(() => {
+      const removed = many.map(([, all]) =>
+        pages.remove(
+          all.map(({ id }) => id),
+          { ...deletion, at: now() },
+          { asRows: randomUUID() },
+        ),
+      );
+      const goesAlong = (id: string | null): boolean =>
+        id !== null && (together.has(id) || goesAlong(there.get(id)?.parentId ?? null));
+      const others = pageIds.filter((id) => !goesAlong(id));
+      if (others.length > 0) removed.push(pages.remove(others, { ...deletion, at: now() }));
+      const entries = removed.flatMap((each) => each.entries);
+      db.afterWrite(() => {
+        this.#added(entries);
+        for (const { tell } of removed) tell();
+      });
+      return entries;
+    });
+  }
+
   /** The entry a Page is in, and the turn it was deleted in; undefined when it isn't in the Trash. */
   entryOf(pageId: string): { id: string; turn: string | null } | undefined {
     return this.#options.db.get(
@@ -114,7 +177,7 @@ export class Trash {
   deletedInTurn(sessionId: string, turn: string): { at: number; pageIds: string[] }[] {
     const entries = this.#options.db.all<{ id: string; at: number }>(
       `SELECT id, at FROM trash
-       WHERE kind = 'page' AND turn = ? AND author = 'session' AND author_id = ?`,
+       WHERE kind IN ('page', 'rows') AND turn = ? AND author = 'session' AND author_id = ?`,
       turn,
       sessionId,
     );
@@ -137,8 +200,9 @@ export class Trash {
     if (!entry) throw new TrashError("That isn't in the Trash any more.");
     if (entry.kind === "property") return this.#restoreProperty(entry, by);
     if (entry.kind === "project") {
-      return { page: null, project: this.#restoreProject(id), property: null };
+      return { page: null, project: this.#restoreProject(id), property: null, rows: null };
     }
+    if (entry.kind === "rows") return this.#restoreRows(entry, by);
     const { projectId } = entry.pages[0]!;
     const project = entries.some((each) => each.id === projectId)
       ? this.#restoreProject(projectId)
@@ -146,7 +210,23 @@ export class Trash {
     const { db, pages } = this.#options;
     const page = pages.restoreFromTrash(id, by);
     db.afterWrite(() => this.live.removed(id));
-    return { page, project, property: null };
+    return { page, project, property: null, rows: null };
+  }
+
+  #restoreRows(
+    { id, databaseId, rows: count }: Extract<TrashEntry, { kind: "rows" }>,
+    by: ChangedBy,
+  ): Restored {
+    const { db, pages } = this.#options;
+    return db.write(() => {
+      const holder = this.entryOf(databaseId);
+      const { page, project } = holder
+        ? this.restore(holder.id, by)
+        : { page: null, project: null };
+      pages.restoreRows(id, by);
+      db.afterWrite(() => this.live.removed(id));
+      return { page, project, property: null, rows: { databaseId, count } };
+    });
   }
 
   /** Puts Pages back that are entries of their own, all or none. */
@@ -180,7 +260,7 @@ export class Trash {
         });
         const { name } = together.setup(databaseId).properties.find((each) => each.id === id)!;
         const property = { id, name, databaseId, changes: together.changes() };
-        return { page, project, property };
+        return { page, project, property, rows: null };
       });
     });
   }
@@ -199,31 +279,42 @@ export class Trash {
    */
   async deleteForGood(ids: readonly string[]): Promise<string[]> {
     const { db, projects, pages, workspaces, layouts } = this.#options;
-    const asked = (entry: TrashEntry) => ids.includes(entry.id);
+    const gone = new Set(ids);
+    // Rows that went as one have no place but their Database.
+    const lost = new Set(
+      this.list().flatMap((each) =>
+        each.kind === "page" && gone.has(each.id) ? each.pages.map(({ id }) => id) : [],
+      ),
+    );
+    const asked = (entry: TrashEntry) =>
+      gone.has(entry.id) || (entry.kind === "rows" && lost.has(entry.databaseId));
     for (const entry of this.list().filter(asked)) {
       if (entry.kind === "project") await workspaces.stopIn(entry.id);
     }
     // Something may have been restored meanwhile.
     const before = this.list();
     const after = db.write((tx) =>
-      before.filter(asked).map((entry) => {
-        if (entry.kind === "page") return pages.forget(tx, entry.id);
-        if (entry.kind === "property") return pages.forgetProperty(tx, entry);
-        const pagesForgotten = pages.forgetProject(tx, entry.id);
-        layouts.forgetProject(tx, entry.id);
-        const workForgotten = workspaces.forgetProject(tx, entry.id);
-        projects.forget(tx, entry.id);
-        return () => {
-          workForgotten();
-          pagesForgotten();
-        };
-      }),
+      before
+        .filter(asked)
+        .toSorted(rowsFirst)
+        .map((entry) => {
+          if (entry.kind === "page" || entry.kind === "rows") return pages.forget(tx, entry.id);
+          if (entry.kind === "property") return pages.forgetProperty(tx, entry);
+          const pagesForgotten = pages.forgetProject(tx, entry.id);
+          layouts.forgetProject(tx, entry.id);
+          const workForgotten = workspaces.forgetProject(tx, entry.id);
+          projects.forget(tx, entry.id);
+          return () => {
+            workForgotten();
+            pagesForgotten();
+          };
+        }),
     );
     for (const tell of after) tell();
     const left = new Set(this.list().map(({ id }) => id));
-    const gone = before.flatMap(({ id }) => (left.has(id) ? [] : [id]));
-    for (const id of gone) this.live.removed(id);
-    return gone;
+    const went = before.flatMap(({ id }) => (left.has(id) ? [] : [id]));
+    for (const id of went) this.live.removed(id);
+    return went;
   }
 
   /** Told before the other lists hear that it left them, so no window finds it nowhere. */

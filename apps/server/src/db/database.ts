@@ -16,7 +16,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { backup, DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { backup, DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
 
 export interface Migration {
   /** The file's name without `.sql`: what a database remembers it by. */
@@ -87,6 +87,9 @@ export function readMigrations(dir: string): Migration[] {
   return migrations;
 }
 
+/** Loom asks for a few hundred different things; some texts are put together, and come once. */
+const mostPrepared = 500;
+
 export interface OpenDatabaseOptions {
   path: string;
   migrations: readonly Migration[];
@@ -99,6 +102,8 @@ export class Database {
   readonly fileVersion: number;
   readonly #db: DatabaseSync;
   #writes = 0;
+  /** What was asked before, the last used last: reading an SQL text takes longer than most answers. */
+  readonly #prepared = new Map<string, StatementSync>();
   /** What to call once the write under way has worked. */
   #afterwards: (() => void)[] = [];
 
@@ -151,11 +156,21 @@ export class Database {
   }
 
   all<T>(sql: string, ...params: SQLInputValue[]): T[] {
-    return this.#db.prepare(sql).all(...params) as T[];
+    return this.#prepare(sql).all(...params) as T[];
   }
 
   get<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
-    return this.#db.prepare(sql).get(...params) as T | undefined;
+    return this.#prepare(sql).get(...params) as T | undefined;
+  }
+
+  #prepare(sql: string): StatementSync {
+    const statement = this.#prepared.get(sql) ?? this.#db.prepare(sql);
+    this.#prepared.delete(sql);
+    this.#prepared.set(sql, statement);
+    if (this.#prepared.size > mostPrepared) {
+      this.#prepared.delete(this.#prepared.keys().next().value!);
+    }
+    return statement;
   }
 
   /**
@@ -173,7 +188,7 @@ export class Database {
       result = transaction(this.#db, () =>
         fn({
           run: (sql, ...params) => {
-            this.#db.prepare(sql).run(...params);
+            this.#prepare(sql).run(...params);
           },
           all: (sql, ...params) => this.all(sql, ...params),
           get: (sql, ...params) => this.get(sql, ...params),

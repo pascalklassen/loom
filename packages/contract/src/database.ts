@@ -31,9 +31,10 @@ import {
   viewSettings,
   reminders,
 } from "./database-setup.ts";
+import { csvHeader, csvImport, csvPicks } from "./csv-import.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
-import { besidePage, page, pageId } from "./page.ts";
+import { besidePage, page, pageCreateInput, pageId } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { leftAlone } from "./turn-undo.ts";
 
@@ -405,9 +406,51 @@ export const databaseContract = defineContract({
   /**
    * Takes back what an act changed, by the ids it answered with. What was
    * changed again since stays as it is, and is named in `left`, by Page. The
-   * answer's own `changes`, taken back, do the act again.
+   * answer's own `changes`, taken back, do the act again. Pages the act made stay, unless it
+   * is `withPages`: then they go into the Trash, `trashed` naming their entries there, and
+   * `restore` brings those back.
    */
   takeBack: procedure({ permission: "operate", callers: ["person"] })
-    .input(z.object({ changes: changes.min(1).max(100_000) }))
-    .output(did.extend({ left: z.array(z.object({ page: pageId, left: z.array(leftAlone) })) })),
+    .input(
+      z.object({
+        changes: changes.max(100_000),
+        withPages: z.boolean().default(false),
+        restore: z.array(z.string().min(1)).max(100).default([]),
+      }),
+    )
+    .output(
+      did.extend({
+        left: z.array(z.object({ page: pageId, left: z.array(leftAlone) })),
+        trashed: z.array(z.string()),
+      }),
+    ),
+  /** What was picked the last time for a file whose columns have these names; null for a new one. */
+  importPicks: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, header: csvHeader }))
+    .output(csvPicks.nullable()),
+  /**
+   * Makes rows of a file's lines, on top, and the Properties and values they need: all or
+   * none. They go into the Database `into`, or a new one. They start from no Template. What
+   * was picked is kept with the Database for the next file with this header.
+   */
+  import: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      csvImport.extend({
+        into: z.union([
+          z.object({
+            databaseId: pageId,
+            /** Where new Properties show; else in its only View, if it has just one. */
+            view: viewId.optional(),
+          }),
+          pageCreateInput.pick({
+            projectId: true,
+            workspaceId: true,
+            parentId: true,
+            title: true,
+          }),
+        ]),
+        picked: z.object({ header: csvHeader, picks: csvPicks }).optional(),
+      }),
+    )
+    .output(did.extend({ databaseId: pageId })),
 });

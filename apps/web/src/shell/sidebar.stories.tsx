@@ -403,7 +403,7 @@ export const AProjectsMenus = meta.story({
   },
 });
 
-/** "New Database" leads on to an empty one and to Loom's own Templates, in "+", "…" and New alike. */
+/** "New Database" leads on to an empty one, to Loom's own Templates and to a file, in "+", "…" and New alike. */
 export const ANewDatabaseFromARow = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
@@ -413,7 +413,7 @@ export const ANewDatabaseFromARow = meta.story({
       within((await body.findByRole("menuitem", { name: "Reading list" })).closest("[role=menu]")!)
         .getAllByRole("menuitem")
         .map((item) => item.textContent);
-    const all = ["Empty", "📋Tasks", "🌤️Daily notes", "📖Reading list"];
+    const all = ["Empty", "📋Tasks", "🌤️Daily notes", "📖Reading list", "From a CSV file…"];
     await userEvent.click(nav.getByRole("button", { name: "New" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Database" }));
     await expect(await offered()).toEqual(all);
@@ -426,7 +426,7 @@ export const ANewDatabaseFromARow = meta.story({
     (await body.findByRole("menuitem", { name: "New Database" })).focus();
     await userEvent.keyboard("{ArrowRight}");
     await expect(await offered()).toEqual(all);
-    await userEvent.keyboard("{End}{Enter}");
+    await userEvent.keyboard("{End}{ArrowUp}{Enter}");
     await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
       "Reading list",
     );
@@ -435,7 +435,7 @@ export const ANewDatabaseFromARow = meta.story({
   },
 });
 
-const databasesOffered = ["Empty", "Tasks", "Daily notes", "Reading list"];
+const databasesOffered = ["Empty", "Tasks", "Daily notes", "Reading list", "From a CSV file…"];
 /** Opens what "Database" in New leads to, and leaves it open. */
 async function openNewDatabase(newButton: HTMLElement, userEvent: UserEventObject) {
   const body = within(document.body);

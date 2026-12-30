@@ -1,11 +1,11 @@
-// Where a file comes from that an agent puts into a Page: from its Session's own
+// Where a file comes from that an agent puts into a Page, or makes rows of: from its Session's own
 // Worktree, or from a message of the person's in that Session
 // (docs/adr/0007-agents-see-one-project.md). Never from an address of the web:
 // asking for one could carry out what a Page says. And never from anywhere else on
 // this computer: what an agent asks for here, it asks for without the person's leave.
 
 import { constants } from "node:fs";
-import { open, realpath, stat, type FileHandle } from "node:fs/promises";
+import { open, readFile, realpath, stat, type FileHandle } from "node:fs/promises";
 import { basename, dirname, isAbsolute, normalize, relative } from "node:path";
 import {
   attachmentIdFrom,
@@ -114,6 +114,38 @@ export class SessionFiles {
     }
   }
 
+  /** All that is in such a file, for a tool that reads it and keeps none of it. */
+  async contents(source: string, most: number): Promise<{ name: string; bytes: Uint8Array }> {
+    const sent = spellingsOf(source).map(this.#has.message.attachmentAt).find(Boolean);
+    const id = sent?.id ?? attachmentIdFrom(source);
+    if (id !== null) {
+      const name = sent?.name ?? attachmentNameFrom(source) ?? "File";
+      const found = await this.#seen(id, name);
+      if (found.size > most) throw tooLargeToRead(name, most);
+      return { name, bytes: await readFile(found.path) };
+    }
+    if (isAddress(source)) {
+      throw new ToolRefusal(
+        "A file can't come from a web address. Name one in this chat's Worktree or from the person's message by its path.",
+      );
+    }
+    const { name, path, root } = await this.#find(source);
+    const file = await opened(path, root, name);
+    try {
+      // It may grow while it is read, so its size is no limit by itself.
+      const bytes = Buffer.alloc(most + 1);
+      let have = 0;
+      for (;;) {
+        const { bytesRead } = await file.read(bytes, have, bytes.length - have);
+        have += bytesRead;
+        if (have > most) throw tooLargeToRead(name, most);
+        if (bytesRead === 0) return { name, bytes: bytes.subarray(0, have) };
+      }
+    } finally {
+      await file.close();
+    }
+  }
+
   /** Refuses Attachments the Session has never seen, by whatever text of the agent's names them. */
   refuseUnseen(text: string): void {
     for (const [, id = ""] of text.matchAll(/\/attachments\/([0-9a-f]{64})(?![0-9a-f])/g)) {
@@ -130,9 +162,14 @@ export class SessionFiles {
   }
 
   async #known(id: string, name: string): Promise<NewAttachment> {
+    return this.#described(id, name, (await this.#seen(id, name)).size);
+  }
+
+  /** Where one lies that the Session sees. */
+  async #seen(id: string, name: string): Promise<{ path: string; size: number }> {
     const found = this.#sees(id) ? await this.#has.attachments.open(id) : null;
     if (!found) throw new ToolRefusal(`This chat sees no picture or file at ${name}'s address.`);
-    return this.#described(id, name, found.size);
+    return found;
   }
 
   async #described(id: string, name: string, size: number): Promise<NewAttachment> {
@@ -164,7 +201,7 @@ export class SessionFiles {
     const workspaceId = session()?.workspaceId;
     if (!workspaceId) {
       throw new ToolRefusal(
-        "This chat has no Worktree, so it can only place a file the person sent with a message here, by the address or the path the message gives.",
+        "This chat has no Worktree, so it can only use a file the person sent with a message here, by the address or the path the message gives.",
       );
     }
     try {
@@ -179,7 +216,7 @@ export class SessionFiles {
     } catch (error) {
       if (isOutside(error)) {
         throw new ToolRefusal(
-          "Only a file inside this chat's Worktree can be placed, or one the person attached to a message here.",
+          "Only a file inside this chat's Worktree can be used, or one the person attached to a message here.",
         );
       }
       if (error instanceof WorkspaceError) throw new ToolRefusal(error.message);
@@ -190,6 +227,11 @@ export class SessionFiles {
     );
   }
 }
+
+const tooLargeToRead = (name: string, most: number) =>
+  new ToolRefusal(
+    `${JSON.stringify(name)} is too large. This takes up to ${Math.round(most / 1024 / 1024)} MB.`,
+  );
 
 const nameOf = (path: string) => basename(path).toWellFormed();
 

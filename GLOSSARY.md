@@ -167,6 +167,10 @@ _Avoid_: revert, rollback (an old Version is restored; a turn is undone)
 A copy of everything in Loom on one day, chats, Workspaces and Attachments included but no code. Restoring one takes all of Loom back to that day.
 _Avoid_: export, snapshot
 
+**Import**:
+Rows made of a CSV file's lines, in a Database that is there or in a new one, by the person or by an agent. It is one act with one Undo, and passes over the lines whose rows are there already.
+_Avoid_: upload, sync (it reads the file once and never looks at it again)
+
 **Export**:
 A Page, a Project or all Pages, written out as Markdown files that read without Loom. Loom doesn't read them back.
 _Avoid_: backup, download, sync

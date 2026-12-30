@@ -122,9 +122,24 @@ export const takesGone: TrashEntry = {
   property: { name: takes.name, type: takes.type },
   values: 9,
 };
-/** For `seeded`: the same Trash, with the Database that Property is of. */
+/** Rows of a file that an Undo took back, one of them with a Page inside. */
+export const importGone: TrashEntry = {
+  kind: "rows",
+  id: id(20),
+  at: on(15, 12, 10),
+  by: person,
+  databaseId: databasePage.id,
+  rows: 48,
+  pages: Array.from({ length: 49 }, (_, index) =>
+    samplePage(id(100 + index), `Bought ${index + 1}`, 100 + index, {
+      ...inGarden,
+      parentId: index === 48 ? id(100) : databasePage.id,
+    }),
+  ),
+};
+/** For `seeded`: the same Trash, with the Database that these are of. */
 export function seedTrashWithAProperty(queryClient: QueryClient) {
-  const undo = seedTrash([takesGone, beansGone])(queryClient);
+  const undo = seedTrash([importGone, takesGone, beansGone])(queryClient);
   const rows = tenThatTake.map(({ page }) => ({ ...page, projectId: garden.id }));
   queryClient.setQueryData(pagesQuery.queryKey, [
     ...gardenPages,

@@ -12,7 +12,7 @@ import { defineContract, procedure } from "./procedure.ts";
 import { project } from "./project.ts";
 
 const trashed = {
-  /** The Page's, the Project's or the Property's own. */
+  /** The Page's, the Project's or the Property's own; many rows have one that is no Page's. */
   id: z.string().min(1),
   /** When it was deleted, in milliseconds since the epoch. */
   at: z.int().nonnegative(),
@@ -45,6 +45,16 @@ export const trashEntry = z.discriminatedUnion("kind", [
     /** None: its rows stay where they are. */
     pages: z.array(page).max(0),
   }),
+  /** Many rows of one Database that an Undo took away: they come back together. */
+  z.object({
+    kind: z.literal("rows"),
+    ...trashed,
+    /** Theirs, which may be in the Trash as well. */
+    databaseId: pageId,
+    /** How many rows there are, without the Pages inside them. */
+    rows: z.int().positive(),
+    pages: z.array(page).min(1),
+  }),
 ]);
 export type TrashEntry = z.infer<typeof trashEntry>;
 
@@ -63,6 +73,8 @@ export const restored = z.object({
       changes: z.array(z.int().positive()),
     })
     .nullable(),
+  /** The rows that came back together, by their Database and how many they are. */
+  rows: z.object({ databaseId: pageId, count: z.int().positive() }).nullable(),
 });
 export type Restored = z.infer<typeof restored>;
 

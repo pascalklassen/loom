@@ -4,7 +4,7 @@
 // only when it was deleted itself. These are SQL conditions, so that a query over
 // many (a list, Search) asks once.
 
-import type { PageAuthor } from "@loom/contract";
+import type { PageAuthor, TrashEntry } from "@loom/contract";
 import type { WriteTransaction } from "../db/database.ts";
 import { authorColumns } from "../pages/author-columns.ts";
 
@@ -39,7 +39,7 @@ export interface Deletion {
 
 export function putInTrash(
   tx: WriteTransaction,
-  { kind, id }: { kind: "page" | "project" | "property"; id: string },
+  { kind, id }: { kind: TrashEntry["kind"]; id: string },
   { by, at, turn }: Deletion,
 ): void {
   const { author, author_id } = authorColumns(by);
@@ -56,6 +56,14 @@ export function putInTrash(
 
 export function takeFromTrash(tx: WriteTransaction, id: string): void {
   tx.run("DELETE FROM trash WHERE id = ?", id);
+}
+
+/** Lets go of the entries of rows of which none is left. */
+export function dropLostRows(tx: WriteTransaction): void {
+  tx.run(
+    `DELETE FROM trash WHERE kind = 'rows'
+       AND id NOT IN (SELECT trashed_with FROM pages WHERE trashed_with IS NOT NULL)`,
+  );
 }
 
 /** Lets go of the Properties that went for good with their Database. */

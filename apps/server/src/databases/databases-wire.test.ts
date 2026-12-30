@@ -246,6 +246,7 @@ test("a Page without text becomes a Database with its Pages as rows, and a plain
   // With Properties it stays one, and says so.
   await add(page, "Author", "text");
   expect(await client.database.takeBack({ changes: again.changes })).toEqual({
+    trashed: [],
     changes: [],
     left: [{ page: page.id, left: [{ what: "database" }] }],
   });

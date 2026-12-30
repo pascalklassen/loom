@@ -28,6 +28,7 @@ import {
   chatsInStates,
   landing,
   oldQuay,
+  plantsPage,
   ropes,
   sampleSessions,
   sampleWaitingChat,
@@ -1327,6 +1328,65 @@ export const AskedToSetUpADatabase = meta.story({
       "Size: add A week",
       "After: link to Pages only from Jobs in the garden",
       "After: link to one Page at most",
+    ]) {
+      await expect(within(card).getByText(line)).toBeVisible();
+    }
+  },
+});
+
+/**
+ * Claude looks at a CSV file, brings it in and says how many rows came; the same file
+ * again brings nothing new, and one it can't read says why.
+ */
+export const ImportingAFile = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.importing.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const imported = "Imported jobs-2027.csv into Jobs in the garden";
+    await userEvent.click(await canvas.findByRole("button", { name: imported }));
+    await expect(canvas.getByText("214 rows").parentElement).toHaveTextContent(
+      "214 rows from jobs-2027.csv",
+    );
+    await expect(canvas.getByText(/^New Properties:/)).toHaveTextContent("Cost");
+    await expect(canvas.getByText("There already: 12 rows")).toBeVisible();
+    await expect(canvas.getByText("Left empty, as they didn't fit: 3 values")).toBeVisible();
+    await expect(canvas.getByText("nothing new")).toBeVisible();
+  },
+});
+
+/** The same in the turn's summary, with a Database that was made of a file. One Undo is for all its rows. */
+export const ImportedFiles = meta.story({
+  ...withRows([{ page: plantsPage, values: {} }, ...tenRows]),
+  args: { chatId: rowsBy.imported.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: /^Jobs in the garden/ }));
+    await expect(
+      within(summary).getByRole("button", { name: "Undo in Jobs in the garden" }),
+    ).toBeVisible();
+    const plants = within(summary).getByRole("button", { name: /^Plant list/ });
+    await expect(plants).toHaveTextContent(/New$/);
+    await userEvent.click(plants);
+    await expect(within(summary).getByText(/^In/)).toHaveTextContent("In loom-reimagined");
+    await expect(
+      within(summary).getByText("Left out, for a value that didn't fit: 1 row"),
+    ).toBeVisible();
+  },
+});
+
+/** A rule of the person's own has Claude ask first: where each column goes, and what doesn't fit. */
+export const AskedToImportAFile = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToImport.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Import this file\?jobs-2027.csvintoJobs in the garden/);
+    for (const line of [
+      "Job becomes Title",
+      "By whom becomes Who",
+      "Cost becomes a new Property, Cost (Number, shown as Euro)",
+      "A row is there already when Job and By whom are the same",
+      "Values that don't fit are left empty",
     ]) {
       await expect(within(card).getByText(line)).toBeVisible();
     }

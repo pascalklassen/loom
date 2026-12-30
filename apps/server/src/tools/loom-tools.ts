@@ -18,6 +18,7 @@ import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
 import type { Attachments } from "../attachments/attachments.ts";
 import type { Uploads } from "../files/uploads.ts";
 import type { Databases } from "../databases/databases.ts";
+import type { Imports } from "../databases/imports.ts";
 import type { Pages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
 import type { Trash } from "../trash/trash.ts";
@@ -27,6 +28,7 @@ import { createTool } from "./create.ts";
 import { deleteTool } from "./delete.ts";
 import { editTool } from "./edit.ts";
 import { findTool } from "./find.ts";
+import { importCsvTool } from "./import-csv.ts";
 import type { KnownPages } from "./known-pages.ts";
 import { moveTool } from "./move.ts";
 import { Places } from "./place.ts";
@@ -48,6 +50,7 @@ export interface LoomToolsOptions {
   fileNow: (link: FileNowInput) => Promise<FileNow>;
   pages: Pages;
   databases: Databases;
+  imports: Imports;
   search: Search;
   trash: Trash;
   known: KnownPages;
@@ -70,6 +73,8 @@ export interface LoomToolsOptions {
   turn: (sessionId: string) => string;
   /** A Session's agent was given one part of a Page's text, of so many. */
   hasRead: (sessionId: string, pageId: string, part: number, parts: number) => void;
+  /** Rows of a file came into a Database in this turn. */
+  importedInto: (databaseId: string, turn: string) => void;
   /** A Session's agent wrote on these Pages. */
   wroteOn: (sessionId: string, pageIds: readonly string[]) => void;
 }
@@ -169,7 +174,7 @@ export function sightOf(
 }
 
 export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
-  const { pages, databases, search, trash, texts, attachments } = options;
+  const { pages, databases, imports, search, trash, texts, attachments } = options;
   const session = () => options.session(sessionId);
   const known = options.known.of(sessionId);
   const sight = sightOf(sessionId, options);
@@ -182,6 +187,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
   const tools: SessionTools = {
     pages,
     databases,
+    imports,
     search,
     trash,
     texts,
@@ -206,6 +212,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       client: null,
       turn: options.turn(sessionId),
     }),
+    importedInto: (databaseId) => options.importedInto(databaseId, options.turn(sessionId)),
     wroteOn: (pageIds) => options.wroteOn(sessionId, pageIds),
   };
   const chat = session();
@@ -215,8 +222,15 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       (chat ? linkWords(chat) : "") +
       (chat?.workspaceId ? inWorkspace(chat.workspaceId) : "") +
       toolSetWords[chat?.toolSet ?? "everything"],
-    tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool, changeDatabaseTool].map(
-      (make) => make(tools),
-    ),
+    tools: [
+      findTool,
+      readTool,
+      createTool,
+      editTool,
+      moveTool,
+      deleteTool,
+      changeDatabaseTool,
+      importCsvTool,
+    ].map((make) => make(tools)),
   };
 }

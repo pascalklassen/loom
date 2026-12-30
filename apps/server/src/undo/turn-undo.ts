@@ -61,6 +61,8 @@ interface Did {
   /** Whether it did no more to it than followed from a change to its Database's setup. */
   settled: boolean;
   deleted: boolean;
+  /** Whether rows of a file came into it. */
+  imported: boolean;
   undone: boolean;
   /** The turns of its Undos and Redos, in order. */
   undos: string[];
@@ -74,6 +76,7 @@ interface UndoRow {
   undone: number;
   undos: string;
   deleted: number;
+  imported: number;
   change_id: number;
 }
 
@@ -82,6 +85,24 @@ export class TurnUndo {
 
   constructor(options: TurnUndoOptions) {
     this.#options = options;
+  }
+
+  /**
+   * Rows of a file came into a Database. The chat names that alone, so the turn's Undo is
+   * about it too, whether or not anything else of it was changed.
+   */
+  importedInto(databaseId: string, turn: string): void {
+    const { db, now } = this.#options;
+    db.write((tx) =>
+      tx.run(
+        `INSERT OR IGNORE INTO turn_undos
+           (turn, page_id, turn_at, undone, undos, deleted, imported, change_id)
+         VALUES (?, ?, ?, 0, '[]', 0, 1, 0)`,
+        turn,
+        databaseId,
+        now(),
+      ),
+    );
   }
 
   /**
@@ -133,7 +154,7 @@ export class TurnUndo {
 
     const going = goingFrom(pages.list());
     for (const [id, stayed] of going.left) left.get(id)!.push(stayed);
-    if (going.pages.length > 0) trash.removePages(going.pages, { by: by.by, turn: undo });
+    if (going.pages.length > 0) trash.removeMany(going.pages, { by: by.by, turn: undo });
 
     const titles = new Map(this.#titles());
     return about.map((id) => {
@@ -173,6 +194,7 @@ export class TurnUndo {
         setUp: what.setUp,
         settled: what.settled,
         deleted: what.deleted || row?.deleted === 1,
+        imported: row?.imported === 1,
         undone: row?.undone === 1,
         undos: row ? (JSON.parse(row.undos) as string[]) : [],
         changeId: row?.change_id ?? 0,
@@ -195,7 +217,8 @@ export class TurnUndo {
    * with those that can't stay behind: a Page goes into the Trash with what is
    * inside it, and comes back with all that went along. A Database's rows hold
    * what its setup lets them, so those of which the turn changed nothing else are
-   * undone with the setup. The others keep an Undo of their own.
+   * undone with the setup, and so are those it made where it imported a file, as the chat
+   * then names the Database alone. The others keep an Undo of their own.
    */
   #withThoseAlong(
     asked: readonly string[],
@@ -221,6 +244,11 @@ export class TurnUndo {
       } else if (!entry && what.setUp) {
         for (const row of rowsAndTemplatesIn(list, { id })) {
           if (did.get(row.id)?.settled) add(row.id);
+        }
+      }
+      if (what.imported) {
+        for (const page of [...list, ...[...removed.values()].flat()]) {
+          if (page.parentId === id && did.get(page.id)?.made) add(page.id);
         }
       }
     };

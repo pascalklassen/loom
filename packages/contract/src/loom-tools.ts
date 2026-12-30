@@ -4,6 +4,7 @@
 // What a tool does is the server's (apps/server/src/tools).
 
 import { z } from "zod";
+import { csvDays, csvDelimiter, csvNumbers, csvPicks, maxCsvColumns } from "./csv-import.ts";
 import {
   columnWidth,
   conditionTest,
@@ -98,6 +99,16 @@ const sets = z
   .describe(
     `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed.`,
   );
+/** The types a column of a file can become; what the others hold, no cell says. */
+const csvNewType = propertyType.extract([
+  "text",
+  "number",
+  "date",
+  "choice",
+  "tags",
+  "checkbox",
+  "web",
+]);
 const remind = reminders.describe(
   "For a Date: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
 );
@@ -571,6 +582,63 @@ export const loomToolInputs = {
         "Templates of the Database's that make rows by themselves, again and again, or that stop doing so.",
       ),
   }),
+  import_csv: z.object({
+    file: z
+      .string()
+      .max(2000)
+      .describe(
+        "The CSV file: its path in this chat's Worktree, or the path or the address (/attachments/<id>/<name>) of one the person sent with a message here or that is in a Page.",
+      ),
+    database: pageAddress("The Database whose rows its lines become").optional(),
+    title: newTitle
+      .optional()
+      .describe("Without `database`: what the new Database is called that is made of the file."),
+    in: insideOf.optional().describe(`For a new Database. ${insideOf.description}`),
+    columns: z
+      .array(
+        z.object({
+          column: z
+            .string()
+            .max(maxTextValue)
+            .describe("The column of the file, by its name as an answer gave it."),
+          to: propertyName.describe(
+            "“Title”, or what this Database calls it, for the row's title; or the name of a Property the Database has, or of one to make with `type`.",
+          ),
+          type: csvNewType
+            .optional()
+            .describe("Makes a new Property of this type, called `to`, for the column."),
+          look: look.optional(),
+        }),
+      )
+      .min(1)
+      .max(maxCsvColumns)
+      .optional()
+      .describe(
+        "Where the columns go; one that isn't named here is left out. Without it nothing is made: you get the columns with examples, what has to be decided, and the `columns` that Loom would take.",
+      ),
+    sameBy: z
+      .array(z.string().max(maxTextValue))
+      .max(maxCsvColumns)
+      .optional()
+      .describe(
+        "By which columns, those with a place in `columns`, a line counts as a row that is there already and is passed over. Left out, all of them; [] makes a row of every line.",
+      ),
+    numbers: csvNumbers
+      .optional()
+      .describe("How the file writes numbers: “comma” is 1.234,56 and “point” is 1,234.56."),
+    days: csvDays
+      .optional()
+      .describe("What comes first in a day such as 03/04/2026: the “day” or the “month”."),
+    delimiter: csvDelimiter
+      .optional()
+      .describe("What stands between the columns, where Loom took it for something else."),
+    namesIn: csvPicks.shape.namesIn.describe(
+      "The line of the file that names the columns, counted from 1, where Loom took another; null for a file without names.",
+    ),
+    misfits: csvPicks.shape.misfits.describe(
+      "What becomes of a value that its Property can't hold: “empty” leaves it empty, “leave-out” leaves out its row. Without it, nothing is made while there is one, and you are told which.",
+    ),
+  }),
 };
 
 export type LoomToolName = keyof typeof loomToolInputs;
@@ -634,6 +702,22 @@ export const toolPageChange = z.discriminatedUnion("type", [
     ...changed(z.string()).shape,
     /** Of a row: the Properties whose values its new place has no room for. */
     left: z.array(z.string()).optional(),
+  }),
+  /** Rows of a CSV file that came into a Database. */
+  z.object({
+    type: z.literal("imported"),
+    /** What the file is called. */
+    file: z.string(),
+    rows: z.int().nonnegative(),
+    /** Lines whose rows were there already. */
+    there: z.int().nonnegative(),
+    /** Values that didn't fit, and lines that were left out for one. */
+    emptied: z.int().nonnegative(),
+    leftOut: z.int().nonnegative(),
+    /** The Properties it made. */
+    properties: z.array(z.object({ name: z.string(), type: propertyType })),
+    /** Where, in words, when the Database was made of the file. */
+    in: z.string().optional(),
   }),
   /** With everything inside it: `along` Pages. */
   z.object({ type: z.literal("deleted"), along: z.int().nonnegative() }),

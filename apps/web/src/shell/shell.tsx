@@ -13,6 +13,8 @@ import { WaitingMessages } from "../chats/waiting-messages.tsx";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
 import { ExportDialog } from "../export/export-dialog.tsx";
 import { useExport } from "../export/export-store.ts";
+import { ImportDialog } from "../import/import-dialog.tsx";
+import { useImport } from "../import/import-store.ts";
 import { KeepingTrouble } from "../pages/keeping-trouble.tsx";
 import { RemindersInLoom } from "../reminders/reminders-in-loom.tsx";
 import { RepeatPanel } from "../repeats/repeat-panel.tsx";
@@ -94,6 +96,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <RepeatPanel />
       <RemoveProjectDialog />
       <ExportDialog />
+      <ImportDialog />
       <QuickNoteDialog />
       <WaitingInLoom />
       <RemindersInLoom />
@@ -117,8 +120,9 @@ function useDrawerMakesWay(): void {
   const moving = useMovePage((state) => state.open);
   const removing = useRemoveProject((state) => state.open);
   const exporting = useExport((state) => state.open);
+  const importing = useImport((state) => state.open);
   const noting = useQuickNote((state) => state.open);
-  const covered = searching || making || moving || removing || exporting || noting;
+  const covered = searching || making || moving || removing || exporting || importing || noting;
   useEffect(
     () => router.subscribe("onBeforeNavigate", () => useSidebar.getState().setDrawer(false)),
     [router],

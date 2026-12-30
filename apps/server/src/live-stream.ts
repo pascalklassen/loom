@@ -9,6 +9,11 @@ export interface LiveStreamOptions<S> {
   snapshot: () => S;
   /** How many recent deltas to keep for replay. Default 1024. */
   capacity?: number;
+  /**
+   * A subscriber that more deltas than these wait for gets a snapshot in their place: one
+   * act on thousands of items is told at once. Default: never.
+   */
+  bunch?: number;
   /** Called when a subscriber comes or goes, with how many there are now. */
   onSubscribers?: (count: number) => void;
 }
@@ -18,6 +23,7 @@ export class LiveStream<S, D> {
   readonly id = randomUUID();
   readonly #snapshot: () => S;
   readonly #capacity: number;
+  readonly #bunch: number;
   readonly #onSubscribers: ((count: number) => void) | undefined;
   readonly #recent: { seq: number; data: D }[] = [];
   readonly #subscribers = new Set<(event: LiveEvent<S, D>) => void>();
@@ -27,6 +33,7 @@ export class LiveStream<S, D> {
   constructor(options: LiveStreamOptions<S>) {
     this.#snapshot = options.snapshot;
     this.#capacity = options.capacity ?? 1024;
+    this.#bunch = options.bunch ?? Infinity;
     this.#onSubscribers = options.onSubscribers;
   }
 
@@ -57,7 +64,7 @@ export class LiveStream<S, D> {
    * Events for one subscriber: the deltas after `resumeFrom` when this stream
    * still has them, otherwise a snapshot; then every new delta. Ends when
    * `signal` aborts, or when the subscriber falls `capacity` events behind (it
-   * then reconnects and resumes).
+   * then reconnects and resumes); with `bunch` it gets a snapshot long before.
    */
   async *follow(
     resumeFrom: string | undefined,
@@ -65,8 +72,12 @@ export class LiveStream<S, D> {
   ): AsyncGenerator<LiveEvent<S, D>, void, void> {
     const queue: LiveEvent<S, D>[] = [];
     let wake: (() => void) | null = null;
+    /** Gets a snapshot next, which has all that would have waited. */
+    let isBehind = false;
     const enqueue = (event: LiveEvent<S, D>) => {
-      queue.push(event);
+      if (queue.length >= this.#bunch) isBehind = true;
+      if (isBehind) queue.length = 0;
+      else queue.push(event);
       wake?.();
     };
     const onAbort = () => wake?.();
@@ -80,6 +91,10 @@ export class LiveStream<S, D> {
     try {
       for (;;) {
         if (signal?.aborted) return;
+        if (isBehind) {
+          isBehind = false;
+          queue.push(...this.#initialEvents(undefined));
+        }
         const next = queue.shift();
         if (next) {
           yield next;

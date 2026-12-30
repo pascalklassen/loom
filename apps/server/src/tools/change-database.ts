@@ -156,8 +156,8 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
   });
 }
 
-/** The agent knows what its own call did to the rows it had read. */
-function rowsFollow(
+/** The agent knows what its own call did to the Database, and to the rows it had read. */
+export function rowsFollow(
   { sight, known, databases }: SessionTools,
   database: Page,
   setup: DatabaseSetup,

@@ -95,10 +95,16 @@ export function rememberChanges(
   );
 }
 
+/** The Pages an act made: they go into the Trash with it, or come back from these entries. */
+interface PagesOfIt {
+  withPages?: boolean;
+  restore?: readonly string[];
+}
+
 export const wayBackFrom =
-  (queryClient: QueryClient, changes: readonly number[]): Way =>
+  (queryClient: QueryClient, changes: readonly number[], pages: PagesOfIt = {}): Way =>
   async () => {
-    const taken = await takenBack(queryClient, changes);
+    const taken = await takenBack(queryClient, changes, pages);
     if (!taken) return null;
     const renamed = taken.left.find((each) => each.what === "renamed");
     if (renamed) {
@@ -109,7 +115,11 @@ export const wayBackFrom =
     if (taken.left.some((each) => each.what !== "renamed")) {
       toast("Not all of it is undone", { description: "Some of it was changed again since." });
     }
-    return taken.changes.length > 0 ? wayBackFrom(queryClient, taken.changes) : null;
+    if (pages.withPages && taken.trashed.length > 0) {
+      return wayBackFrom(queryClient, taken.changes, { restore: taken.trashed });
+    }
+    if (taken.changes.length === 0) return null;
+    return wayBackFrom(queryClient, taken.changes, pages.restore ? { withPages: true } : {});
   };
 
 /** Whether there is something to take back in a Database, or to do again. */
@@ -173,19 +183,35 @@ export function did(
   if (inTrash) saidGone(inTrash, line);
 }
 
+/** The same for an act that made Pages, in the Database they are in: its Undo takes them away. */
+export function didWithPages(
+  queryClient: QueryClient,
+  databaseId: string,
+  { words, description, changes }: { words: string; description: string; changes: number[] },
+): void {
+  const way = wayBackFrom(queryClient, changes, { withPages: true });
+  const act = remember(queryClient, databaseId, Promise.resolve(way));
+  act.saidBy(toast(words, { description, action: { label: "Undo", onClick: act.undo } }));
+}
+
 /** Null when it was refused; throws without a connection. It says either. */
 async function takenBack(
   queryClient: QueryClient,
   changes: readonly number[],
-): Promise<{ changes: number[]; left: LeftAlone[] } | null> {
+  { withPages, restore }: PagesOfIt = {},
+): Promise<{ changes: number[]; left: LeftAlone[]; trashed: string[] } | null> {
   // Without a connection a call fails now, and doesn't wait for one without a word.
   const taking = new MutationObserver(
     queryClient,
     orpc.database.takeBack.mutationOptions({ networkMode: "always" }),
   );
   try {
-    const back = await taking.mutate({ changes: [...changes] });
-    return { changes: back.changes, left: back.left.flatMap((each) => each.left) };
+    const { left, ...back } = await taking.mutate({
+      changes: [...changes],
+      ...(withPages ? { withPages } : {}),
+      ...(restore?.length ? { restore: [...restore] } : {}),
+    });
+    return { ...back, left: left.flatMap((each) => each.left) };
   } catch (error) {
     sayFailed("undo it", error);
     if (isCutOff(error)) throw error;

@@ -2,9 +2,13 @@ import { expect, test } from "vitest";
 import { resumeToken, type LiveEvent } from "@loom/contract";
 import { LiveStream } from "./live-stream.ts";
 
-function counterStream(capacity: number) {
+function counterStream(capacity: number, bunch?: number) {
   let count = 0;
-  const stream = new LiveStream<number, number>({ snapshot: () => count, capacity });
+  const stream = new LiveStream<number, number>({
+    snapshot: () => count,
+    capacity,
+    ...(bunch ? { bunch } : {}),
+  });
   const bump = (times = 1) => {
     for (let i = 0; i < times; i += 1) stream.publish((count += 1));
   };
@@ -70,6 +74,23 @@ test("a subscriber that falls a ring's length behind is ended", async () => {
   // It got the first delta, then the queue held more than 3 and it ended.
   expect(received.length).toBeLessThan(10);
   expect(stream.subscriberCount).toBe(0);
+});
+
+test("many deltas at once come as one snapshot where that is asked for", async () => {
+  const { stream, bump } = counterStream(30, 3);
+  const events = stream.follow(undefined);
+  await events.next();
+  bump(3);
+  expect(brief(await take(events, 3))).toEqual(["delta@1", "delta@2", "delta@3"]);
+  bump(20);
+  bump();
+  expect(brief(await take(events, 1))).toEqual(["snapshot@24"]);
+  // More than the ring holds, and while it was still at the one before.
+  bump(100);
+  expect(brief(await take(events, 1))).toEqual(["snapshot@124"]);
+  bump();
+  expect(brief(await take(events, 1))).toEqual(["delta@125"]);
+  await events.return();
 });
 
 test("aborting the signal ends the subscription", async () => {

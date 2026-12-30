@@ -15,7 +15,7 @@ export {
   type Reads,
 } from "./formulas.ts";
 export { functions, type FunctionArgument, type FunctionHelp } from "./functions.ts";
-export { oneCalled, sameName } from "./same-name.ts";
+export { oneCalled, plainName, sameName } from "./same-name.ts";
 export {
   typeNames,
   type DatabaseSetup,

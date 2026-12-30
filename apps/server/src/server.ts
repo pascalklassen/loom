@@ -36,6 +36,7 @@ import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
 import { DailyNotes } from "./daily-notes/daily-notes.ts";
 import { Databases } from "./databases/databases.ts";
+import { Imports } from "./databases/imports.ts";
 import { OpenTasks } from "./databases/open-tasks.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
@@ -393,6 +394,7 @@ async function startLoom(
       loomTools(sessionId, {
         ...sees(),
         databases,
+        imports,
         search,
         trash,
         known,
@@ -407,6 +409,7 @@ async function startLoom(
         today: () => today.day,
         turn: (id) => sessions.turnOf(id),
         hasRead: (...read) => sourceNews.hasRead(...read),
+        importedInto: (...into) => undo.importedInto(...into),
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
     pages: () => pages.list(),
@@ -480,6 +483,7 @@ async function startLoom(
   });
   sourceNews.start();
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
+  const imports = new Imports({ db: stores.db, pages, databases, trash, now });
   const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
   const isClosed = (id: string) => {
     const workspace = workspaces.get(id);
@@ -554,6 +558,7 @@ async function startLoom(
     pages,
     restoring,
     databases,
+    imports,
     dailyNotes,
     repeats,
     reminders,

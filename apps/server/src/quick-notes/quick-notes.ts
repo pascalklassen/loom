@@ -25,6 +25,7 @@ import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { ChangedBy, PageChanged, Pages } from "../pages/pages.ts";
 import type { Projects } from "../projects/projects.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import { dayAt } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
 
@@ -211,7 +212,9 @@ export class QuickNotes {
         if (property?.type === "date") read[each.property] = null;
         continue;
       }
-      const is = property ? readQuickValue(property, each, today) : goneProperty;
+      const is = property
+        ? forThePerson(db, () => readQuickValue(property, each, today))
+        : goneProperty;
       if ("trouble" in is) misfits.push({ ...each, why: is.trouble });
       else if (is.value !== null) read[each.property] = is.value;
     }

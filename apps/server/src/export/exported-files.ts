@@ -65,6 +65,7 @@ import { everyDatabase, setupOf, valuesOfRows } from "../databases/database-tabl
 import type { Database } from "../db/database.ts";
 import { filesNow, linkKey, type FilesNow } from "../files/files-now.ts";
 import { linkNameIn } from "../pages/link-names.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import { csvOf } from "./csv.ts";
 import { fileNameFrom, Names } from "./file-names.ts";
 import { addressFrom, filesFolder, type Layout } from "./layout.ts";
@@ -162,7 +163,9 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     const icon = page.icon === null ? "" : `${page.icon} `;
     const blocks: Block[] = [title(icon + pageTitle(page))];
     const around = page.parentId === null ? null : databaseOf(page.parentId);
-    if (around) blocks.push(...propertiesWritten(around, page.id, pageOf));
+    if (around) {
+      blocks.push(...forThePerson(db, () => propertiesWritten(around, page.id, pageOf)));
+    }
     if (table !== null) {
       const database = databaseOf(page.id)!;
       const { setup } = database;
@@ -170,10 +173,12 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       yield { path: table, content: spreadsheet(database, rows, pageOf) };
       blocks.push(
         lineOf("For a spreadsheet: ", { text: basename(table), address: addressFrom(file, table) }),
-        ...viewsOf(setup).flatMap((view) => [
-          ...(setup.views.length > 1 ? [title(view.name, 2)] : []),
-          ...viewWritten(view, { database, rows, pageOf, today: source.today }),
-        ]),
+        ...forThePerson(db, () =>
+          viewsOf(setup).flatMap((view) => [
+            ...(setup.views.length > 1 ? [title(view.name, 2)] : []),
+            ...viewWritten(view, { database, rows, pageOf, today: source.today }),
+          ]),
+        ),
       );
     }
     const view = (shown: ViewAttrs): Block[] => {
@@ -186,7 +191,9 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       const rows = rowsIn(source.pages, viewed);
       return [
         lineOf(pageOf(viewed.id)),
-        ...viewWritten(shown, { database, rows, pageOf, today: source.today, page }),
+        ...forThePerson(db, () =>
+          viewWritten(shown, { database, rows, pageOf, today: source.today, page }),
+        ),
       ];
     };
     blocks.push(

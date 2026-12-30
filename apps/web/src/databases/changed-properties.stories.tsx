@@ -425,7 +425,7 @@ export const HowANumberLooks = meta.story({
     const share = await editColumn(canvas, userEvent, "Share");
     await pick(share, userEvent, "Looks like", "Percent");
     await userEvent.click(share.getByRole("button", { name: "Close Property" }));
-    await expect(await value(canvas, "Share of Order seed potatoes")).toHaveTextContent("12.5%");
+    await expect(await value(canvas, "Share of Order seed potatoes")).toHaveTextContent("12,5 %");
     const panel = await editColumn(canvas, userEvent, "Cost");
     await pick(panel, userEvent, "Looks like", "Euro");
     await waitFor(() => expect(document.body).toHaveTextContent("48,90 €"));
@@ -448,7 +448,7 @@ export const APercentTyped = meta.story({
     await expect(field).toHaveValue("100%");
     await userEvent.clear(field);
     await userEvent.type(field, "15{Enter}");
-    await expect(await value(canvas, "Share of Mend the fence")).toHaveTextContent("15%");
+    await expect(await value(canvas, "Share of Mend the fence")).toHaveTextContent("15 %");
     const fence = tenRows[1]!.page.id;
     await waitFor(() =>
       expect(known(loaded).rows.find(({ page }) => page === fence)?.values[jobs.hours.id]).toBe(

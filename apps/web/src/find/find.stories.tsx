@@ -498,7 +498,7 @@ export const UnderAnOldVersion = meta.story({
     await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("ubergabe{Enter}{Enter}");
     await says("3 of 4");
-    const older = within(list).getByRole("button", { name: /9:05 AM/ });
+    const older = within(list).getByRole("button", { name: /09:05/ });
     await userEvent.click(older);
     const version = await canvas.findByRole("region", { name: "An old Version" });
     await within(version).findByRole("button", { name: "Restore this Version" });

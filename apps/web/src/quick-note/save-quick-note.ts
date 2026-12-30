@@ -10,6 +10,7 @@ import {
   type QuickNoteAnswer,
   type QuickValue,
 } from "@loom/contract";
+import { inFigures } from "@loom/language";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
@@ -51,7 +52,7 @@ export async function saveQuickNote(
   const written = writtenNow();
   if (saving || !hasSomething(written)) return;
   if (written.text.length > maxQuickNoteWords) {
-    const most = maxQuickNoteWords.toLocaleString("en");
+    const most = inFigures(maxQuickNoteWords);
     const why = `a quick note takes ${most} characters at most, a Page more`;
     useQuickNote.setState({ outcome: { kind: "failed", why } });
     return;

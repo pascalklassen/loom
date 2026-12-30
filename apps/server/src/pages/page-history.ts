@@ -40,6 +40,7 @@ import {
 } from "@loom/pages";
 import { sameValue, setupChangesInWords, withSetupEdit } from "@loom/databases";
 import type { Database, WriteTransaction } from "../db/database.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import { authorColumns, authorOf, type AuthorColumns } from "./author-columns.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
 import { PageError } from "./page-error.ts";
@@ -280,7 +281,7 @@ export class PageHistory {
       .map((row, at, all) => {
         // The newest may be kept already, and is still what the Page is now.
         const content = at === all.length - 1 ? contentOf(page) : this.#read(row, page);
-        const did = setupInWordsOf(before, content, titleOf);
+        const did = forThePerson(this.#db, () => setupInWordsOf(before, content, titleOf));
         before = content;
         return { ...versionFrom(row), ...(did ? { did } : {}) };
       })
@@ -342,7 +343,9 @@ export class PageHistory {
     const isNewest = this.#isNewest(page.id, versionId);
     const content = isNewest ? contentOf(page) : this.#read(version, page);
     const saidBefore = before ? this.#read(before, page) : null;
-    const did = setupInWordsOf(saidBefore, content, titleOf, { whole: true });
+    const did = forThePerson(this.#db, () =>
+      setupInWordsOf(saidBefore, content, titleOf, { whole: true }),
+    );
     return {
       ...versionFrom(version),
       ...(did ? { did } : {}),

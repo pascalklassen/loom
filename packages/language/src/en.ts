@@ -6,6 +6,25 @@
 // one is never put together from pieces (docs/STYLEGUIDE.md, Two languages).
 
 export const en = {
+  days: {
+    today: "Today",
+    tomorrow: "Tomorrow",
+    yesterday: "Yesterday",
+    /** Within a sentence. */
+    todayWithin: "today",
+    yesterdayWithin: "yesterday",
+    fromTo: "{{from}} to {{to}}",
+    justNow: "just now",
+  },
+  settings: {
+    formats: {
+      title: "Numbers and dates",
+      german: "German",
+      us: "US",
+      fromMonday: "{{amount}} on {{moment}}. Weeks begin on Monday.",
+      fromSunday: "{{amount}} on {{moment}}. Weeks begin on Sunday.",
+    },
+  },
   trash: {
     title: "Trash",
     loading: "Loading the Trash…",

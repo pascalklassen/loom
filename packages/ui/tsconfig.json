@@ -6,5 +6,5 @@
   },
   "include": ["src", "src/themes/*.json"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/*.stories.tsx"],
-  "references": [{ "path": "../contract" }]
+  "references": [{ "path": "../contract" }, { "path": "../language" }]
 }

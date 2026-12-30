@@ -164,7 +164,7 @@ export const AClearFile = meta.story({
       "Turn the compost",
       "Paint the shed",
     ]);
-    await expect(dialog.getByRole("cell", { name: "12.5" })).toBeVisible();
+    await expect(dialog.getByRole("cell", { name: "12,5" })).toBeVisible();
     await expect(dialog.getAllByRole("cell", { name: "Greenhouse" })[0]).toBeVisible();
   },
 });
@@ -224,12 +224,12 @@ export const Answered = meta.story({
   ...withFile(unclear),
   play: async (play) => {
     const dialog = await pick(play, fileOf(unclear));
-    await play.userEvent.click(await dialog.findByRole("radio", { name: "1.25" }));
+    await play.userEvent.click(await dialog.findByRole("radio", { name: "1,25" }));
     await play.userEvent.click(dialog.getByRole("radio", { name: "4 Mar 2027" }));
-    await expect(await dialog.findByRole("cell", { name: "1.25" })).toBeVisible();
+    await expect(await dialog.findByRole("cell", { name: "1,25" })).toBeVisible();
     // The question stays, to answer it otherwise.
-    await play.userEvent.click(dialog.getByRole("radio", { name: "1,250" }));
-    await expect(await dialog.findByRole("cell", { name: "1,250" })).toBeVisible();
+    await play.userEvent.click(dialog.getByRole("radio", { name: "1.250" }));
+    await expect(await dialog.findByRole("cell", { name: "1.250" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Import 2 rows" })).toBeEnabled();
   },
 });

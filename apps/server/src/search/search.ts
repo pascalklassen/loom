@@ -27,6 +27,7 @@ import { attachmentOf, pageText } from "@loom/pages";
 import { valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { linkNameIn } from "../pages/link-names.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import { readable, SearchIndex, type IsNamed } from "./search-index.ts";
 
 interface SearchedText {
@@ -63,7 +64,9 @@ export class Search {
     const things = thingsToFind({ ...has, pages: pages() });
     const found = findThings(things, words, this.#index, from);
     return {
-      results: found.slice(after, after + resultsAtOnce).map((each) => this.#shown(each, words)),
+      results: forThePerson(this.#db, () =>
+        found.slice(after, after + resultsAtOnce).map((each) => this.#shown(each, words)),
+      ),
       more: found.length > after + resultsAtOnce,
       inTrash: entriesFound(trash(), has, words, this.#index),
     };

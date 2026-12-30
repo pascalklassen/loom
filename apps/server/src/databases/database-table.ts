@@ -51,6 +51,7 @@ import {
   withRepeat,
   type NamedDatabase,
 } from "@loom/databases";
+import { formats, writingLike } from "@loom/language";
 import { refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
@@ -436,7 +437,7 @@ export function linkTrouble(
  * What a row holds as Search finds it, a line for each value: as it is shown,
  * days whole. A tick isn't found, and a link by its Page's title, which is looked
  * up as Search runs (`SearchIndex.#linkingBy`). `typed` adds what the person may type for it
- * instead: "1200" for "1,200".
+ * instead: "1200" for "1,200", and "1.200", whichever way they have numbers and dates written.
  */
 export function valuesToFind(db: Reader, pageId: string, { typed }: { typed: boolean }): string[] {
   return db
@@ -450,9 +451,12 @@ export function valuesToFind(db: Reader, pageId: string, { typed }: { typed: boo
       if (type === "checkbox" || type === "pages") return [];
       const property = { ...(JSON.parse(setup) as Pick<Property, "options">), type };
       const shown = valueInWords(property, value);
-      const plain = valueToEdit(property, value);
       if (shown === "") return [];
-      return typed && plain !== shown ? [shown, plain] : [shown];
+      if (!typed) return [shown];
+      const ways = formats.flatMap((way) =>
+        writingLike(way, () => [valueInWords(property, value), valueToEdit(property, value)]),
+      );
+      return [...new Set([shown, ...ways])];
     });
 }
 

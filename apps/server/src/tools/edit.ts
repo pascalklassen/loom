@@ -200,7 +200,9 @@ function edit(
       valuesKnown.set(id, value);
       next[id] = value;
       if (sameValue(value, was)) continue;
-      changed.push(changeForChat(property, was, value, titlesFor(tools)));
+      changed.push(
+        databases.forThePerson(() => changeForChat(property, was, value, titlesFor(tools))),
+      );
     }
     // Those it gives as they are already count as given too, so none of them follows.
     const follows = pages.giveValues(page.id, next);
@@ -208,7 +210,11 @@ function edit(
     for (const [id, day] of Object.entries(follows)) {
       const property = propertiesOf(setup).find((each) => each.id === id)!;
       valuesKnown.set(id, day);
-      changed.push(changeForChat(property, held[id] ?? null, day, titlesFor(tools)));
+      changed.push(
+        databases.forThePerson(() =>
+          changeForChat(property, held[id] ?? null, day, titlesFor(tools)),
+        ),
+      );
     }
     if (changed.length > 0) change.values = changed;
   }

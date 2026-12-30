@@ -336,7 +336,7 @@ export const AFormulaRestored = meta.story({
       "[Price]*[Amount], Euro",
     ]);
     await userEvent.click(await restoreIt(version));
-    await body().findByText(/^Restored the Version of .*9:00 AM\.$/);
+    await body().findByText(/^Restored the Version of .*09:00\.$/);
     // Beside the history the rows are a list.
     await expect(await canvas.findByRole("link", { name: /Gravel/ })).toHaveTextContent(
       "Total 168,00 €",
@@ -402,7 +402,7 @@ export const ARestoredSetup = meta.story({
   })),
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await restoreIt(await oldVersion(canvas)));
-    await body().findByText("Restored the Version of Fri, Dec 11, 9:05 AM.");
+    await body().findByText("Restored the Version of Fri, 11 Dec, 09:05.");
     await waitFor(() => expect(body().getByRole("button", { name: "Undo" })).toBeVisible());
     await expect(canvas.queryByRole("region", { name: "An old Version" })).toBeNull();
     await expect(propertiesOf(known(loaded).setup).map(({ name }) => name)).toEqual([
@@ -577,7 +577,7 @@ export const RestoredAnyway = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await restoreIt(await oldVersion(canvas)));
     await userEvent.click(await canvas.findByRole("button", { name: "Restore anyway" }));
-    await body().findByText("Restored the Version of Wed, Dec 9, 6:40 PM.");
+    await body().findByText("Restored the Version of Wed, 9 Dec, 18:40.");
     await expect(known(loaded).setup.properties[1]!.type).toBe("number");
     await expect(canvas.queryByRole("group", { name: "Restore this Version?" })).toBeNull();
   },
@@ -747,7 +747,7 @@ export const ARowRestored = meta.story({
   })),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await restoreIt(await oldVersion(canvas)));
-    await body().findByText("Restored the Version of Fri, Dec 11, 9:05 AM.");
+    await body().findByText("Restored the Version of Fri, 11 Dec, 09:05.");
     await body().findByText("Not brought back: Due and Wood.");
     // Today it needs dry weather too.
     await waitFor(async () =>

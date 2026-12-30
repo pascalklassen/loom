@@ -1,14 +1,11 @@
 // How numbers are written and read. Every number of a Database gets its words here, so that
 // one place knows what stands between thousands and before decimals, and on which side the
-// sign of a currency is.
+// sign of a currency is. That is as the person chose, or Loom's own way where Claude reads it
+// (packages/language/src/formats.ts).
 
 import type { CsvNumbers, NumberLook, Property } from "@loom/contract";
+import { hasDecimalComma, numberFormat } from "@loom/language";
 import { plainNumber } from "./csv-cells.ts";
-
-/** Whose way of writing numbers a look has: euros are written as in Germany. */
-const localeFor = (look?: NumberLook): string => (look === "euro" ? "de-DE" : "en-GB");
-/** Whether decimals follow a comma there, and a point parts the thousands. */
-const hasComma = (look?: NumberLook): boolean => localeFor(look) === "de-DE";
 
 const styles: Record<NumberLook, Intl.NumberFormatOptions> = {
   percent: { style: "percent" },
@@ -17,12 +14,21 @@ const styles: Record<NumberLook, Intl.NumberFormatOptions> = {
   pound: { style: "currency", currency: "GBP" },
 };
 
-/** "1,200.5", "15%", "1.200,50 €": a number in its look, as exact as `Intl` is told. */
-export const inLook = (
+/** Each made once: a table writes thousands. */
+const written = new Map<string, (value: number) => string>();
+
+/** "1,200.5", "15%", "€1,200.50", or "1.200,50 €": a number in its look, as exact as `Intl` is told. */
+export function inLook(
   value: number,
   look?: NumberLook,
   options: Intl.NumberFormatOptions = {},
-): string => value.toLocaleString(localeFor(look), { ...(look && styles[look]), ...options });
+): string {
+  const all = { ...(look && styles[look]), ...options };
+  const key = JSON.stringify(all);
+  let write = written.get(key);
+  if (!write) written.set(key, (write = numberFormat(all)));
+  return write(value);
+}
 
 /** Without a number of decimals it has all it needs, money two at least; `whole` has them anyway. */
 export function numberInWords(
@@ -41,26 +47,28 @@ export function numberInWords(
   });
 }
 
-/** All of a number, as `readNumber` reads it again where it is typed: "1200.5", "15%", "12,5". */
+/** All of a number, as `readNumber` reads it again where it is typed: "1200.5", "15%", or "1200,5". */
 export function numberToEdit(value: number, look?: NumberLook): string {
-  if (look === "percent") return `${Number((value * 100).toPrecision(15))}%`;
-  const figures = String(value);
-  return hasComma(look) && !figures.includes("e") ? figures.replace(".", ",") : figures;
+  const isPercent = look === "percent";
+  const figures = String(isPercent ? Number((value * 100).toPrecision(15)) : value);
+  const asWritten =
+    hasDecimalComma() && !figures.includes("e") ? figures.replace(".", ",") : figures;
+  return isPercent ? `${asWritten}%` : asWritten;
 }
 
 /**
  * "1,200.50", "1.200,50", "12,50", "-3", "15%", "€ 9", "-US$3". Only one sign with three
- * figures behind it leaves open what is meant. "1.200 €" is then a thousand and more, as
- * euros are written, and so is "1.200" where a person types it for euros; else "1,200" is.
- * Where numbers show as percent, "15" is 15% too.
+ * figures behind it leaves open what is meant. "1.200 €" is then a thousand and more, as in
+ * Germany, and so is "1.200" where a person types it who has numbers written that way; else
+ * "1,200" is. Where numbers show as percent, "15" is 15% too.
  */
 export function readNumber(
   text: string,
   look?: NumberLook,
   { typed = false }: { typed?: boolean } = {},
 ): number | undefined {
-  const isEuros = /(?:€|\bEUR)$/i.test(text) || (typed && hasComma(look) && !/[€$£]/.test(text));
-  const ways: CsvNumbers[] = isEuros ? ["comma", "point"] : ["point", "comma"];
+  const isGerman = /(?:€|\bEUR)$/i.test(text) || (typed && hasDecimalComma());
+  const ways: CsvNumbers[] = isGerman ? ["comma", "point"] : ["point", "comma"];
   const plain = plainNumber(text, ways[0]) ?? plainNumber(text, ways[1]);
   if (plain === null) return undefined;
   const isPercent = plain.endsWith("%") || look === "percent";

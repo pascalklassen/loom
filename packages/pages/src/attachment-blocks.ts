@@ -8,6 +8,7 @@
 // an agent can move or copy one by its line, as it is.
 
 import { attachmentId, attachmentUrl } from "@loom/contract";
+import { numberFormat } from "@loom/language";
 import { Node, type MarkdownToken } from "@tiptap/core";
 import type { Node as PageNode } from "@tiptap/pm/model";
 
@@ -232,8 +233,9 @@ export function sizeInWords(bytes: number): string {
   const kilo = 1024;
   if (bytes < kilo * kilo) return `${Math.max(bytes === 0 ? 0 : 1, Math.round(bytes / kilo))} KB`;
   const mega = bytes / kilo / kilo;
-  return mega < kilo ? `${mega.toFixed(1)} MB` : `${(mega / kilo).toFixed(1)} GB`;
+  return mega < kilo ? `${toTenths(mega)} MB` : `${toTenths(mega / kilo)} GB`;
 }
+const toTenths = numberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** What Search finds a block by: its name, and a picture's caption, each in a line. */
 export function wordsOfAttachment(node: PageNode): string {

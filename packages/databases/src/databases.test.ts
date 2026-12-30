@@ -2,7 +2,16 @@
 // Monday, 28 December 2026, as in the prototype.
 
 import { titleColumn, type Property, type PropertyType, type StoredValue } from "@loom/contract";
-import { describe, expect, test } from "vitest";
+import {
+  firstLanguage,
+  formats,
+  languages,
+  speak,
+  writeLike,
+  writingLike,
+  type Formats,
+} from "@loom/language";
+import { afterEach, describe, expect, test } from "vitest";
 import {
   addDays,
   dayInWords,
@@ -24,6 +33,7 @@ import {
 } from "./index.ts";
 
 const today = "2026-12-28";
+afterEach(() => writeLike(null));
 const property = (type: PropertyType) => ({ type });
 
 describe("a day is read", () => {
@@ -75,9 +85,21 @@ describe("a day is shown", () => {
     ["2027-01-03", "Sunday"],
     ["2027-01-04", "4 Jan 2027"],
     ["2026-12-26", "26 Dec"],
-    ["2026-09-01", "1 Sep"],
+    ["2026-09-01", "1 Sept"],
     ["1969-07-20", "20 Jul 1969"],
   ])("%s as %s", (day, words) => expect(dayInWords(day, today)).toBe(words));
+
+  test("as in the US, where the person has it so", () => {
+    writeLike("en-US");
+    const said = ["2026-12-28", "2026-12-30", "2026-12-26", "2027-01-05"];
+    expect(said.map((day) => dayInWords(day, today))).toEqual([
+      "Today",
+      "Wednesday",
+      "Dec 26",
+      "Jan 5, 2027",
+    ]);
+    expect(longDay("2026-12-28")).toBe("Monday, December 28, 2026");
+  });
 
   test("whole where today is no help", () => {
     expect(dayInWords("2026-12-28")).toBe("28 Dec 2026");
@@ -92,29 +114,38 @@ describe("a day is shown", () => {
 });
 
 type Shown = Pick<Property, "look" | "decimals">;
-test.each<[Shown, number, string, string, string]>([
-  [{}, 0.1, "0.1", "0.1", "0.1"],
-  [{ decimals: 0 }, 1234.5, "1,235", "1,234.5", "1234.5"],
-  [{ decimals: 2 }, 6.5, "6.50", "6.5", "6.5"],
-  [{ look: "percent" }, 0.07, "7%", "7%", "7%"],
-  [{ look: "percent" }, 0.12345, "12.345%", "12.345%", "12.345%"],
-  [{ look: "percent", decimals: 1 }, 0.12345, "12.3%", "12.345%", "12.345%"],
-  [{ look: "euro" }, 6.5, "6,50\u00a0€", "6,50\u00a0€", "6,5"],
-  [{ look: "euro" }, 0.125, "0,125\u00a0€", "0,125\u00a0€", "0,125"],
-  [{ look: "euro" }, 1.125, "1,125\u00a0€", "1,125\u00a0€", "1,125"],
-  [{ look: "euro", decimals: 0 }, -1200, "-1.200\u00a0€", "-1.200,00\u00a0€", "-1200"],
+type Way = Formats | null;
+test.each<[Way, Shown, number, string, string, string]>([
+  [null, {}, 0.1, "0.1", "0.1", "0.1"],
+  [null, { decimals: 0 }, 1234.5, "1,235", "1,234.5", "1234.5"],
+  [null, { decimals: 2 }, 6.5, "6.50", "6.5", "6.5"],
+  [null, { look: "percent" }, 0.07, "7%", "7%", "7%"],
+  [null, { look: "percent" }, 0.12345, "12.345%", "12.345%", "12.345%"],
+  [null, { look: "percent", decimals: 1 }, 0.12345, "12.3%", "12.345%", "12.345%"],
+  ["de-DE", { look: "euro" }, 6.5, "6,50\u00a0€", "6,50\u00a0€", "6,5"],
+  ["de-DE", { look: "euro" }, 0.125, "0,125\u00a0€", "0,125\u00a0€", "0,125"],
+  ["de-DE", { look: "euro" }, 1.125, "1,125\u00a0€", "1,125\u00a0€", "1,125"],
+  ["de-DE", { look: "euro", decimals: 0 }, -1200, "-1.200\u00a0€", "-1.200,00\u00a0€", "-1200"],
   [
+    "de-DE",
     { look: "euro" },
     1e21,
     "1.000.000.000.000.000.000.000,00\u00a0€",
     "1.000.000.000.000.000.000.000,00\u00a0€",
     "1e+21",
   ],
-  [{ look: "dollar", decimals: 0 }, -1200, "-US$1,200", "-US$1,200.00", "-1200"],
-  [{ look: "pound", decimals: 2 }, 9, "£9.00", "£9.00", "9"],
+  [null, { look: "dollar", decimals: 0 }, -1200, "-$1,200", "-$1,200.00", "-1200"],
+  [null, { look: "euro" }, 1234.5, "€1,234.50", "€1,234.50", "1234.5"],
+  ["en-US", { look: "euro" }, 1234.5, "€1,234.50", "€1,234.50", "1234.5"],
+  ["de-DE", {}, 1234.5, "1.234,5", "1.234,5", "1234,5"],
+  ["de-DE", { decimals: 3 }, 1.234, "1,234", "1,234", "1,234"],
+  ["de-DE", { look: "dollar" }, 9.5, "9,50\u00a0$", "9,50\u00a0$", "9,5"],
+  ["de-DE", { look: "percent" }, 0.125, "12,5\u00a0%", "12,5\u00a0%", "12,5%"],
+  [null, { look: "pound", decimals: 2 }, 9, "£9.00", "£9.00", "9"],
 ])(
-  "a Number set to %j shows %d as %s, whole %s, and is changed from %s",
-  (set, value, ...words) => {
+  "written like %s, a Number set to %j shows %d as %s, whole %s, and is changed from %s",
+  (way, set, value, ...words) => {
+    writeLike(way);
     const number = { type: "number", ...set } as const;
     const [shown, whole, edited] = words;
     expect(valueInWords(number, value)).toBe(shown);
@@ -122,9 +153,7 @@ test.each<[Shown, number, string, string, string]>([
     expect(valueToEdit(number, value)).toBe(edited);
     // Each of them is read as the number again, and so is what an agent is given.
     for (const each of [whole, edited]) expect(readTyped(number, each, today)).toEqual({ value });
-    for (const each of [whole, String(value)]) {
-      expect(readValue({ type: "number" }, each, today)).toEqual({ value });
-    }
+    expect(readValue({ type: "number" }, String(value), today)).toEqual({ value });
   },
 );
 
@@ -134,16 +163,52 @@ test("a Percent takes a plain number as one of a hundred", () => {
 });
 
 test.each([
-  ["12,50", 12.5],
-  ["12.50", 12.5],
-  ["1.200", 1200],
-  ["1,200", 1.2],
-  ["1.234,50", 1234.5],
-  ["1,234.50", 1234.5],
-  ["€1,200", 1200],
-  ["-3", -3],
-])("a person who types %s for euros means %d", (words, value) => {
-  expect(readTyped({ type: "number", look: "euro" }, words, today)).toEqual({ value });
+  ["12,50", 12.5, 12.5],
+  ["12.50", 12.5, 12.5],
+  ["1.200", 1200, 1.2],
+  ["1,200", 1.2, 1200],
+  ["1.234,50", 1234.5, 1234.5],
+  ["1,234.50", 1234.5, 1234.5],
+  ["1.200 €", 1200, 1200],
+  ["-3", -3, -3],
+  ["12,5 %", 0.125, 0.125],
+])("a person who types %s means %d in Germany and %d in the US", (words, german, us) => {
+  const typed = () => readTyped({ type: "number" }, words, today);
+  expect(writingLike("de-DE", typed)).toEqual({ value: german });
+  expect(writingLike("en-US", typed)).toEqual({ value: us });
+  // An agent writes as in the US, whatever the person has.
+  expect(writingLike("de-DE", () => readValue({ type: "number" }, words, today))).toEqual({
+    value: us,
+  });
+});
+
+test.each([
+  ["5/1", "2027-01-05", "2027-05-01"],
+  ["5/1/2028", "2028-01-05", "2028-05-01"],
+  ["13/1", "2027-01-13", null],
+  // Whoever writes points puts the day first.
+  ["5.1.", "2027-01-05", "2027-01-05"],
+  ["5. März", "2027-03-05", "2027-03-05"],
+  ["5. Mai 2027", "2027-05-05", "2027-05-05"],
+  ["1. Okt.", "2027-10-01", "2027-10-01"],
+  ["Morgen", "2026-12-29", "2026-12-29"],
+])("%s is %s in Germany and %s in the US", (words, german, us) => {
+  expect(writingLike("de-DE", () => readDay(words, today))).toBe(german);
+  expect(writingLike("en-US", () => readDay(words, today))).toBe(us);
+});
+
+test("a day is read again as it is written, in each language and way", () => {
+  for (const language of languages) {
+    speak(language);
+    for (const way of [null, ...formats]) {
+      writeLike(way);
+      for (let month = 1; month <= 12; month += 1) {
+        const day = `2027-${String(month).padStart(2, "0")}-05`;
+        expect(readDay(dayInWords(day), today)).toBe(day);
+      }
+    }
+  }
+  speak(firstLanguage);
 });
 
 describe("a value is read as its Property's type", () => {

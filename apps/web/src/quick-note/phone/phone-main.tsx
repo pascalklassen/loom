@@ -13,12 +13,14 @@ import { createRoot } from "react-dom/client";
 import { loomAttachments } from "../../attachments/attachment-server.ts";
 import { sendKeptFiles } from "../../attachments/sending.ts";
 import { createQueryClient } from "../../rpc/query-client.ts";
+import { followFormats, InChosenFormats } from "../../settings/formats.ts";
 import { followLook } from "../../settings/look.ts";
 import { keepThisPage } from "./new-page.ts";
 import { PhoneQuickNote } from "./phone-quick-note.tsx";
 
 const queryClient = createQueryClient();
 followLook(queryClient);
+followFormats(queryClient);
 sendKeptFiles(loomAttachments);
 keepThisPage();
 
@@ -26,7 +28,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       {/* The Page is Loom's: it opens as a page of that. */}
-      <PhoneQuickNote onOpen={({ id }) => location.assign(`/pages/${id}`)} />
+      <InChosenFormats>
+        <PhoneQuickNote onOpen={({ id }) => location.assign(`/pages/${id}`)} />
+      </InChosenFormats>
       <Toaster />
     </QueryClientProvider>
   </StrictMode>,

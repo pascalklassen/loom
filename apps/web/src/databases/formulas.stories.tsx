@@ -66,7 +66,7 @@ export const ANewOne = meta.story({
     await says("Names of Properties go in [ ]. Type a letter for suggestions.");
     await expect(button("Save")).toBeDisabled();
     await userEvent.type(field(), "[[Price]*[[Amount]");
-    await says("“Seed potatoes” gives 13.5");
+    await says("“Seed potatoes” gives 13,5");
     await expect(button("Save")).toBeEnabled();
     await expect(known(loaded).setup.properties).toHaveLength(3);
   },
@@ -425,9 +425,9 @@ export const HowItLooks = meta.story({
     await panel();
     await userEvent.click(button("Looks like: Euro"));
     await userEvent.click(await body().findByRole("menuitem", { name: "Percent" }));
-    await says("“Seed potatoes” gives 1,350%");
+    await says("“Seed potatoes” gives 1.350\u00a0%");
     const gravel = canvas.getByRole("button", { name: /^Total of Gravel: /, hidden: true });
-    await expect(gravel).toHaveTextContent("16,800%");
+    await expect(gravel).toHaveTextContent("16.800 %");
   },
 });
 

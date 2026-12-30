@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@loom/contract": "workspace:*",
-    "@loom/formula": "workspace:*"
+    "@loom/formula": "workspace:*",
+    "@loom/language": "workspace:*"
   }
 }

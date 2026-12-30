@@ -5,5 +5,5 @@
     "types": ["node"]
   },
   "include": ["src"],
-  "references": [{ "path": "../contract" }]
+  "references": [{ "path": "../contract" }, { "path": "../language" }]
 }

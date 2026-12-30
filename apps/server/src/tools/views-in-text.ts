@@ -220,9 +220,10 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
     ...(isChart ? { chart: view.chart } : {}),
     ...(totals.length > 0
       ? {
-          totals: totals.map(({ property, total }) => ({
+          totals: totals.map(({ property, total, label }) => ({
             property: property?.name ?? titleNameOf(setup),
             total,
+            ...(label === undefined ? {} : { label }),
           })),
         }
       : {}),

@@ -313,10 +313,16 @@ export const totalKinds = [
 export const totalKind = z.enum(totalKinds);
 export type TotalKind = z.infer<typeof totalKind>;
 
+export const maxTotalLabel = 100;
+/** What the person calls a total: one line that says something. */
+export const totalLabel = z.string().trim().min(1).max(maxTotalLabel);
+
 /** One total: of a Property's values, or of the rows themselves by `titleColumn`. */
 export const viewTotal = z.object({
   property: z.union([propertyId, z.literal(titleColumn)]),
   total: totalKind,
+  /** What the person calls it; without it Loom names it by its Property. */
+  label: totalLabel.optional(),
 });
 export type ViewTotal = z.infer<typeof viewTotal>;
 

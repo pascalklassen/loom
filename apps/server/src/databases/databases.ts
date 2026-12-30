@@ -66,6 +66,7 @@ import type { Database } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import { PageError } from "../pages/page-error.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import {
   comesOrGoes,
   type ChangedBy,
@@ -131,6 +132,11 @@ export class Databases {
       if (setup) this.#followed.get(databaseId)?.publish({ setup });
       this.#tellListOf([databaseId]);
     });
+  }
+
+  /** What a tool puts into the chat for the person, with numbers and days as they have them. */
+  forThePerson<Given>(write: () => Given extends PromiseLike<unknown> ? never : Given): Given {
+    return forThePerson(this.#db, write);
   }
 
   /** A Database's setup and what its rows hold, then all that changes. */

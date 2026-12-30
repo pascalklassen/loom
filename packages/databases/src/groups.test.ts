@@ -15,6 +15,7 @@ import {
   skippedGroups,
   stepInWords,
   stepStart,
+  totalInFull,
   totalInWords,
   totalName,
   totalsIn,
@@ -230,8 +231,8 @@ describe("totals", () => {
     [null, "count", [undefined, undefined], "2"],
     ["hours", "sum", [0.1, 0.2, undefined], "0.3"],
     ["hours", "sum", [], "0"],
-    ["cost", "sum", [1200, 34.5], "1.234,50\u00a0€"],
-    ["cost", "average", [10, 10, 11], "10,33\u00a0€"],
+    ["cost", "sum", [1200, 34.5], "€1,234.50"],
+    ["cost", "average", [10, 10, 11], "€10.33"],
     ["hours", "average", [1, undefined, 2], "1.5"],
     ["hours", "average", [2, 2], "2"],
     ["hours", "average", [undefined], ""],
@@ -276,13 +277,27 @@ describe("totals", () => {
   test("are one for each column", () => {
     const hours = { property: "hours", total: "sum" as const };
     const title = { property: "title", total: "count" as const };
-    expect(withTotal([], "hours", "sum")).toEqual([hours]);
-    expect(withTotal([hours, title], "hours", "average")).toEqual([
+    expect(withTotal([], "hours", { total: "sum" })).toEqual([hours]);
+    expect(withTotal([hours, title], "hours", { total: "average" })).toEqual([
       { ...hours, total: "average" },
       title,
     ]);
-    expect(withTotal([hours, title], "hours", null)).toEqual([title]);
-    expect(withTotal([title], "hours", null)).toEqual([title]);
+    expect(withTotal([hours, title], "hours", { total: null })).toEqual([title]);
+    expect(withTotal([title], "hours", { total: null })).toEqual([title]);
+  });
+
+  test("keep what the person calls them, until that is taken back", () => {
+    const hours = { property: "hours", total: "sum" as const };
+    const left = { ...hours, label: "Left" };
+    expect(withTotal([hours], "hours", { label: "Left" })).toEqual([left]);
+    expect(withTotal([left], "hours", { total: "average" })).toEqual([
+      { ...left, total: "average" },
+    ]);
+    expect(withTotal([left], "hours", { label: null })).toEqual([hours]);
+    expect(withTotal([], "hours", { label: "Left" })).toEqual([]);
+    const [counts] = totalsIn(setup, { totals: [left] });
+    expect(totalName(counts!)).toBe("Left");
+    expect(totalInFull(counts!)).toBe("Sum of Hours, called “Left”");
   });
 });
 

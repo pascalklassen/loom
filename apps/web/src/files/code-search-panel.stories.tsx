@@ -227,7 +227,7 @@ export const TooMany = meta.story({
   play: async ({ canvas }) => {
     await typed(canvas, "c");
     await waitFor(() =>
-      expect(canvas.getByRole("status")).toHaveTextContent("Stopped after 1,000 lines."),
+      expect(canvas.getByRole("status")).toHaveTextContent("Stopped after 1.000 lines."),
     );
   },
 });

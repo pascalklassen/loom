@@ -107,19 +107,19 @@ export const BarsOverMonths = meta.story({
   play: async ({ canvas, userEvent }) => {
     await expect(await lines(canvas)).toEqual([
       "Month | Kilos",
-      "March 2026 | 2.5",
-      "April 2026 | 3.4",
+      "March 2026 | 2,5",
+      "April 2026 | 3,4",
       "May 2026 | 0",
-      "June 2026 | 13.5",
+      "June 2026 | 13,5",
       "July 2026 | 34",
       "August 2026 | 0",
       "September 2026 | 23",
       "October 2026 | 12",
     ]);
-    await userEvent.click(await point(canvas, "June 2026, Kilos: 13.5"));
-    const panel = within(await body().findByRole("dialog", { name: "June 2026, Kilos: 13.5" }));
+    await userEvent.click(await point(canvas, "June 2026, Kilos: 13,5"));
+    const panel = within(await body().findByRole("dialog", { name: "June 2026, Kilos: 13,5" }));
     await expect(panel.getAllByRole("link").map(({ textContent }) => textContent)).toEqual([
-      "Strawberries7.5",
+      "Strawberries7,5",
       "Broad beans6",
     ]);
   },
@@ -150,11 +150,11 @@ export const BarsOverAChoice = meta.story({
   play: async ({ canvas }) => {
     await expect(await points(canvas)).toEqual([
       "Beans, Kilos: 17",
-      "Kale, Kilos: 5.5",
-      "Berries, Kilos: 16.5",
+      "Kale, Kilos: 5,5",
+      "Berries, Kilos: 16,5",
       "Potatoes, Kilos: 37",
       "Squash, Kilos: 12",
-      "Herbs, Kilos: 0.4",
+      "Herbs, Kilos: 0,4",
     ]);
   },
 });
@@ -177,12 +177,12 @@ export const ALineAddedUp = meta.story({
   play: async ({ canvas, userEvent }) => {
     const all = await points(canvas);
     await expect(all.slice(-3)).toEqual([
-      "August 2026, Kilos: 53.4",
-      "September 2026, Kilos: 76.4",
-      "October 2026, Kilos: 88.4",
+      "August 2026, Kilos: 53,4",
+      "September 2026, Kilos: 76,4",
+      "October 2026, Kilos: 88,4",
     ]);
-    await userEvent.click(await point(canvas, "April 2026, Kilos: 5.9"));
-    const panel = within(await body().findByRole("dialog", { name: "April 2026, Kilos: 5.9" }));
+    await userEvent.click(await point(canvas, "April 2026, Kilos: 5,9"));
+    const panel = within(await body().findByRole("dialog", { name: "April 2026, Kilos: 5,9" }));
     await expect(panel.getAllByRole("link")).toHaveLength(3);
   },
 });
@@ -200,7 +200,7 @@ export const SeveralTotals = meta.story({
     ]);
     await userEvent.hover(await point(canvas, "July 2026, Eaten: 17"));
     await expect(canvasElement.querySelector("[data-chart-tip]")).toHaveTextContent(
-      "July 202610.2Given away17Eaten6.8Preserved",
+      "July 202610,2Given away17Eaten6,8Preserved",
     );
   },
 });
@@ -209,7 +209,7 @@ export const SeveralTotals = meta.story({
 export const FourLines = meta.story({
   ...chartOf({ totals: [...three, sum(kilos)], ...as("line", true) }),
   play: async ({ canvas, userEvent }) => {
-    (await point(canvas, "March 2026, Given away: 0.8")).focus();
+    (await point(canvas, "March 2026, Given away: 0,8")).focus();
     await userEvent.keyboard("{ArrowDown}{ArrowRight}");
     await expect(await point(canvas, "April 2026, Eaten: 3")).toHaveFocus();
   },
@@ -251,14 +251,14 @@ export const PartsOfAWhole = meta.story({
   ...chartOf({ groups: byBed, ...as("parts") }),
   play: async ({ canvas, userEvent }) => {
     await expect(await points(canvas)).toEqual([
-      "Potatoes: 37, 42%",
-      "Beans: 17, 19%",
-      "Berries: 16.5, 19%",
-      "Squash: 12, 14%",
-      "Kale: 5.5, 6%",
-      "Herbs: 0.4, <1%",
+      "Potatoes: 37, 42\u00a0%",
+      "Beans: 17, 19\u00a0%",
+      "Berries: 16,5, 19\u00a0%",
+      "Squash: 12, 14\u00a0%",
+      "Kale: 5,5, 6\u00a0%",
+      "Herbs: 0,4, <1\u00a0%",
     ]);
-    await expect(canvas.getByText("Kilos, 88.4 in all")).toBeVisible();
+    await expect(canvas.getByText("Kilos, 88,4 in all")).toBeVisible();
     await userEvent.hover(await point(canvas, /^Beans/));
   },
 });
@@ -325,7 +325,7 @@ export const PartsOfNothing = meta.story({
 export const AWholeOfOnePart = meta.story({
   ...chartOf({ groups: byBed, ...as("parts") }, { rows: rows.slice(0, 1) }),
   play: async ({ canvas }) => {
-    await expect(await points(canvas)).toEqual(["Kale: 2.5, 100%"]);
+    await expect(await points(canvas)).toEqual(["Kale: 2,5, 100\u00a0%"]);
   },
 });
 
@@ -419,7 +419,7 @@ export const LongNamesOnAPhone = meta.story({
 export const ASingleRow = meta.story({
   ...chartOf({}, { rows: rows.slice(0, 1) }),
   play: async ({ canvas }) => {
-    await expect(await points(canvas)).toEqual(["March 2026, Kilos: 2.5"]);
+    await expect(await points(canvas)).toEqual(["March 2026, Kilos: 2,5"]);
   },
 });
 export const ALineOfASingleRow = meta.story({
@@ -455,7 +455,7 @@ export const AnotherToGoBy = NothingToGoBy.extend({
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Use Bed" }));
     await waitFor(() => expect(viewNow(loaded).groups).toEqual(byBed));
-    await expect(await point(canvas, "Kale, Kilos: 5.5")).toBeVisible();
+    await expect(await point(canvas, "Kale, Kilos: 5,5")).toBeVisible();
   },
 });
 
@@ -522,7 +522,7 @@ export const SettingItUp = meta.story({
     await waitFor(() => expect(viewNow(loaded).groups).toEqual(byBed));
     await pick(/^Draw as/, "Parts of a whole");
     await waitFor(() => expect(viewNow(loaded).chart.kind).toBe("parts"));
-    await expect(await point(canvas, /^Kale ?: 2 ?, 20%$/)).toBeVisible();
+    await expect(await point(canvas, /^Kale ?: 2 ?, 20\u00a0%$/)).toBeVisible();
   },
 });
 
@@ -558,8 +558,8 @@ export const LineOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.pointer({
       keys: "[TouchA]",
-      target: await point(canvas, "July 2026, Kilos: 53.4"),
+      target: await point(canvas, "July 2026, Kilos: 53,4"),
     });
-    await expect(await body().findByRole("dialog", { name: /53\.4/ })).toBeVisible();
+    await expect(await body().findByRole("dialog", { name: /53,4/ })).toBeVisible();
   },
 });

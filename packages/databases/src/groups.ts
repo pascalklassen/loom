@@ -15,7 +15,8 @@ import {
   type ViewGroups,
 } from "@loom/contract";
 import { dayAsText, dayFrom, dayOf } from "@loom/formula";
-import { addDays, dayInWords, monthOf } from "./days.ts";
+import { t, weekStart } from "@loom/language";
+import { addDays, dayInWords, dayWithoutYear, monthInWords } from "./days.ts";
 import type { Gives } from "./formulas.ts";
 import { hasOptions, optionOf, optionsOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
@@ -81,8 +82,8 @@ export function groupsFrom(
 export function stepStart(day: Day, step: GroupStep): Day {
   const at = dayFrom(day);
   if (at === null || step === "day") return day;
-  // The first of January 1970 was a Thursday.
-  if (step === "week") return addDays(day, -((((at + 3) % 7) + 7) % 7));
+  // The first of January 1970 was a Thursday, and a week begins as the person has it.
+  if (step === "week") return addDays(day, -((((at + 4 - weekStart()) % 7) + 7) % 7));
   const { year, month } = dayOf(at);
   const first = step === "year" ? 1 : step === "quarter" ? month - ((month - 1) % 3) : month;
   return firstOf(year, first);
@@ -107,11 +108,10 @@ export function stepInWords(start: Day, step: GroupStep, today?: Day): string {
   const { year, month } = dayOf(dayFrom(start)!);
   if (step === "year") return String(year);
   if (step === "quarter") return `Q${(month + 2) / 3} ${year}`;
-  if (step === "month") return `${monthOf(month)} ${year}`;
+  if (step === "month") return monthInWords(start);
   const [from, to] = [dayFrom(start)!, dayFrom(start)! + 6].map((at) => dayAsText(at));
   // One "Today" or "Friday" would say nothing of the week around it.
-  const inYear = (day: Day) => dayInWords(day).replace(` ${year}`, "");
-  return `${inYear(from!)} to ${dayInWords(to!)}`;
+  return t("days.fromTo", { from: dayWithoutYear(from!), to: dayInWords(to!) });
 }
 
 /** What a group is called and by. */

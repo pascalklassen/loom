@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@loom/contract": "workspace:*",
+    "@loom/language": "workspace:*",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-blockquote": "3.35.3",
     "@tiptap/extension-bold": "3.35.3",

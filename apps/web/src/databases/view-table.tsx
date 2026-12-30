@@ -8,7 +8,7 @@
 // line of totals, which stays at the bottom of the page.
 
 import { pageTitle, titleColumn, type Page, type Property } from "@loom/contract";
-import { shownType, titleNameOf, totalNames } from "@loom/databases";
+import { shownType, titleNameOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -446,7 +446,7 @@ function GroupRow({
                   shownType(property) === "number" && "justify-end",
                 )}
               >
-                <span className="sr-only">{totalNames[total.total]} </span>
+                <span className="sr-only">{total.caption} </span>
                 <TotalWords total={total} />
               </span>
             )}
@@ -484,7 +484,7 @@ function ColumnHead({
           aria-hidden
           className="flex h-0 max-w-56 gap-1.5 overflow-hidden px-2.5 text-row font-medium whitespace-nowrap tabular-nums"
         >
-          <span className="text-xs">{totalNames[total.total]}</span>
+          <span className="text-xs">{total.caption}</span>
           {total.words}
         </span>
       )}

@@ -20,6 +20,7 @@ import {
   nameOfOld,
 } from "@loom/databases";
 import type { TogetherPages } from "../pages/pages.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import {
   everyDatabase,
   noSuchProperty,
@@ -53,7 +54,12 @@ export const asType =
   (held, property) =>
     anotherType(property, type, held, randomUUID);
 
-export function giveKind(
+export function giveKind(db: Reader, pages: TogetherPages, give: KindToGive): KindGiven {
+  // Numbers that become words are written as the person has them, and read so again.
+  return forThePerson(db, () => changeKind(db, pages, give));
+}
+
+function changeKind(
   db: Reader,
   pages: TogetherPages,
   { databaseId, propertyId: id, to, given, emptying, today }: KindToGive,

@@ -5,6 +5,24 @@ import type { en } from "./en.ts";
 import type { AsIn } from "./same-texts.ts";
 
 export const de = {
+  days: {
+    today: "Heute",
+    tomorrow: "Morgen",
+    yesterday: "Gestern",
+    todayWithin: "heute",
+    yesterdayWithin: "gestern",
+    fromTo: "{{from}} bis {{to}}",
+    justNow: "gerade eben",
+  },
+  settings: {
+    formats: {
+      title: "Zahlen und Datum",
+      german: "Deutsch",
+      us: "USA",
+      fromMonday: "{{amount}} am {{moment}}. Wochen beginnen am Montag.",
+      fromSunday: "{{amount}} am {{moment}}. Wochen beginnen am Sonntag.",
+    },
+  },
   trash: {
     title: "Papierkorb",
     loading: "Der Papierkorb wird geladen …",

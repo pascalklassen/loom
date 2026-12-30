@@ -103,7 +103,8 @@ function marking({ doc: marked, marks }: MarkedDoc, inChat: boolean): Extension 
     addProseMirrorPlugins: () => [
       new Plugin<DecorationSet>({
         state: {
-          init: (_config, { doc }) => DecorationSet.create(doc, decorations),
+          // A copy: `create` empties the list it is given, and React may make the editor anew.
+          init: (_config, { doc }) => DecorationSet.create(doc, [...decorations]),
           apply: (tr, set) => set.map(tr.mapping, tr.doc),
         },
         props: {

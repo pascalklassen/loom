@@ -38,6 +38,7 @@ import { SampleNotesServer } from "../src/quick-note/waiting/waiting-samples.ts"
 import { useNew } from "../src/shell/new-store.ts";
 import { useRecent } from "../src/shell/recent-things.ts";
 import { useSidebar } from "../src/shell/sidebar-store.ts";
+import { useSideWidth } from "../src/shell/side-width-store.ts";
 import { useTreeStore } from "../src/shell/tree-store.ts";
 import { sideWidth, useRightSidebar } from "../src/workbench/right-sidebar-store.ts";
 import { followLinks } from "./follow-links.ts";
@@ -111,6 +112,7 @@ export default definePreview({
       useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
       useMovePage.setState({ open: false, pageId: null, opener: null });
       useRemoveProject.setState({ open: false, project: null, opener: null });
+      useSideWidth.setState({ width: null });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });

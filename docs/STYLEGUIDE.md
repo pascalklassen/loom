@@ -318,12 +318,16 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - The way in a narrow bar leaves out the Project before it shortens what
   is in it: the stories' `small-window` with both sidebars still names the Workspace.
 - What goes with a page opens beside it, in `SidePlace`
-  (`apps/web/src/shell/side-place.tsx`): a card that leaves
-  the page the larger part, with its name, its own buttons and Close in one line. In Code it is
+  (`apps/web/src/shell/side-place.tsx`): a card with its name, its own buttons and Close in
+  one line. It leaves the page the larger part until the person drags its edge
+  (`WidthEdge`), and never less than 30%; the width is kept on the device. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
   back, as they were, when it closes or when the person asks for them. Beside a
-  Page it is its history, or the chat Ask Claude opens there. The button
-  that opened it is pressed while it shows, and closes it too.
+  Page it is its history. The button that opened it is pressed while it shows, and closes
+  it too.
+- The chat Ask Claude opens on a Page floats over it (`floats`), so nothing on the Page is
+  laid out anew. What it covers of the Page's column can be scrolled to sideways, and the
+  caret and the focus keep clear of it. Where the margin has the room, nothing is covered.
 
 ## A chat
 

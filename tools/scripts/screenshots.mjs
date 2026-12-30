@@ -84,8 +84,12 @@ tar -C /repo --null -T /repo/.cache/screenshots/files -cf - | tar -C /work -xf -
 cd /work
 pnpm install --frozen-lockfile --config.store-dir=/pnpm-store > /tmp/install.log 2>&1 \
   || { cat /tmp/install.log; exit 1; }
-LOOM_SCREENSHOTS=1 pnpm exec vitest run --project storybook --project storybook-dark $([ "$UPDATE" = 1 ] && echo --update) $([ -n "$SHARD" ] && echo "--shard=$SHARD")
-status=$?
+# One theme after the other: Vitest shares files out by their path, which both themes have,
+# so of a file on the edge of two shares one theme ran twice and the other not at all.
+status=0
+for theme in storybook storybook-dark; do
+  LOOM_SCREENSHOTS=1 pnpm exec vitest run --project $theme $([ "$UPDATE" = 1 ] && echo --update) $([ -n "$SHARD" ] && echo "--shard=$SHARD") || status=1
+done
 if [ "$UPDATE" = 1 ]; then
   # A story that failed was never compared: its reference would look like a deleted story's.
   [ $status = 0 ] || exit $status

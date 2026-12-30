@@ -68,11 +68,19 @@ jobs:
           path: ${{ env.PICTURES }}
           merge-multiple: true
 
+      # Each story is in both themes, so a picture in one alone means that stories were
+      # left out. They would look like deleted ones.
+      - run: diff <(cd "$PICTURES/light" && ls) <(cd "$PICTURES/dark" && ls)
+
       - name: Open the PR, or bring the open one up to date
         run: |
           git add --all "$PICTURES"
           if git diff --cached --quiet; then
             echo "Every picture on dev is as its story looks." >> "$GITHUB_STEP_SUMMARY"
+            # What an earlier run found is settled: this closes its PR too.
+            if git ls-remote --exit-code --heads origin pictures; then
+              git push --quiet origin --delete pictures
+            fi
             exit 0
           fi
 

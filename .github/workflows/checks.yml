@@ -2,7 +2,7 @@ name: checks
 
 # The whole check on one operating system, its parts beside each other on a
 # machine each (tools/scripts/check-changed.mjs says what each part holds).
-# check.yml calls it, for `fast` and for the full suite.
+# check.yml calls it, for `fast` and for the full suite; release.yml before a release.
 #
 # A part grew too slow? Give it one more share here: nothing else names them.
 on:

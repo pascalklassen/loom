@@ -1,5 +1,8 @@
-import { expect, test } from "vitest";
-import { inFull, ledBy, monthName, monthsOn, weeksOf } from "./month.ts";
+import { writeLike } from "@loom/language";
+import { afterEach, expect, test } from "vitest";
+import { inFull, ledBy, monthName, monthsOn, weekdays, weeksOf } from "./month.ts";
+
+afterEach(() => writeLike(null));
 
 test.each([
   ["2027-02-10", 4, "2027-02-01", "2027-02-28"],
@@ -29,4 +32,17 @@ test.each([
 test("a day and a month are named whole", () => {
   expect(inFull("2026-12-28")).toBe("Monday, 28 December 2026");
   expect(monthName("2026-12-28")).toBe("December 2026");
+});
+
+test("in the US a week begins with Sunday", () => {
+  expect(weekdays()[0]).toBe("Monday");
+  writeLike("en-US");
+  expect(weekdays()[0]).toBe("Sunday");
+  const [first] = weeksOf("2027-01-15");
+  expect([first![0], first![6]]).toEqual(["2026-12-27", "2027-01-02"]);
+  expect([ledBy("Home", "2026-12-31"), ledBy("End", "2026-12-31")]).toEqual([
+    "2026-12-27",
+    "2027-01-02",
+  ]);
+  expect(inFull("2026-12-28")).toBe("Monday, December 28, 2026");
 });

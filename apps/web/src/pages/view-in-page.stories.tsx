@@ -833,7 +833,7 @@ export const InAnOldVersionThatIsWide = meta.story({
   globals: { viewport: { value: "wide" } },
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
     const then = await version.findByRole("table");
     await expect(within(then).getAllByText("Done")).toHaveLength(2);
     await expect(within(then).getByText("Given up")).toBeVisible();
@@ -846,7 +846,7 @@ export const InAnOldVersion = meta.story({
   ...history,
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
     await expect(
       await version.findByText("Table, rows where State is any under Done"),
     ).toBeVisible();
@@ -873,7 +873,7 @@ export const FormulasInAnOldVersion = meta.story({
   }),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
     const lines = within(await version.findByRole("list", { name: "Formulas that don't work" }));
     await expect(lines.getByText("Hours of Tasks was deleted.")).toBeVisible();
     await expect(lines.queryByRole("button")).toBeNull();
@@ -883,10 +883,10 @@ export const FormulasInAnOldVersionThatIsWide = FormulasInAnOldVersion.extend({
   globals: { viewport: { value: "wide" } },
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
     const then = within(await version.findByRole("table"));
     await expect(then.getAllByText("#REF!")).toHaveLength(4);
-    await expect(then.getByText("50%")).toBeVisible();
+    await expect(then.getByText("50 %")).toBeVisible();
   },
 });
 
@@ -912,7 +912,7 @@ export const FiguresAndBarsInAnOldVersion = meta.story({
   globals: { viewport: { value: "wide" } },
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
     await expect(await version.findByRole("button", { name: /^132 ?Hours$/ })).toBeVisible();
     // Of the ten that show at first.
     const then = await version.findByRole("table");
@@ -1050,7 +1050,7 @@ export const FormulasThatFollowLinks = meta.story({
   ...planning(around(specsShown), { more: (queryClient) => seedPlans(queryClient) }),
   play: async ({ canvas }) => {
     await givesHours(canvas, "15");
-    await expect(await value(canvas, "Finished of Search in every Page")).toHaveTextContent("50%");
+    await expect(await value(canvas, "Finished of Search in every Page")).toHaveTextContent("50 %");
   },
 });
 

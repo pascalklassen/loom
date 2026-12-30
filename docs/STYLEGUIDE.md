@@ -204,6 +204,16 @@ change; in any other, write the English where it is shown, as before.
 - German runs about a third longer. The story of a screen's fullest state has one in German,
   with `globals: { language: "de-DE" }`, and one on a phone where buttons share a line.
 
+### Numbers and dates
+
+They are written as the person chose it in Settings, German or US, whichever language is
+spoken (`docs/adr/0014-numbers-and-dates-are-a-choice-of-their-own.md`). `@loom/language` has
+`dateFormat`, `numberFormat`, `inFigures` and `agoInWords`; a value of a Database goes through
+`valueInWords` or `inLook`. Make the format once for the module and call it where it is drawn.
+`pnpm ratchets` refuses `Intl` and `toLocaleString`. What a server writes for the person is
+written within `forThePerson`. Stories have the German way; one with the US's has
+`globals: { formats: "en-US" }`.
+
 ## A way back out
 
 Every action has a quiet way back:
@@ -870,7 +880,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   card's status moves it.
 - A board without columns says why, and offers each Property that could make some, or
   "Add a Status" and "Add a Choice". It never picks another one by itself.
-- A calendar is a month of whole weeks, Monday first, by a Date or a Formula that gives
+- A calendar is a month of whole weeks, from Monday on or, with dates as in the US, from Sunday, by a Date or a Formula that gives
   days. Its name, back, forward and "Today" stand at the left over it, and
   the month is kept as the scroll is. A day is a cell between hairlines with its number;
   today's is in a filled circle, and one of another month is in secondary text. A row on it
@@ -954,10 +964,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   are in the way.
 - A Number has a look (plain, percent or a currency) and its decimals, for all
   its values. What the person types is read in that look: 15 is 15% under percent.
-- Euros are written as in Germany, "1.234,50 €", wherever an amount stands; other numbers
-  are "1,234.50", "15%", "£9.00". `numbers.ts` in `@loom/databases` is the one place that
-  knows this, so no screen formats a Property's number itself. "12,50" and "12.50" are both
-  read. "1.200" typed for euros is a thousand and more, and for any other number "1,200" is.
+- An amount is written as all numbers are, "1.234,50 €" or "€1,234.50" (Numbers and dates).
+  `numbers.ts` in `@loom/databases` is the one place that knows the looks, so no screen
+  formats a Property's number itself. "12,50" and "12.50" are both read, whichever way is
+  chosen; "1.200" is a thousand and more where numbers are German, and "1,200" in the US.
 - A Formula's `Panel` is wider and has its line, typed in the code's font
   (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
   Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives 4,00 €", for the row it

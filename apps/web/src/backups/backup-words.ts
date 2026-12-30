@@ -1,5 +1,6 @@
 // A backup in words: when it was made, and how large it is.
 
+import { numberFormat } from "@loom/language";
 import { dayInWords, timeInWords } from "../day-words.ts";
 import { capitalized } from "../words.ts";
 
@@ -14,5 +15,6 @@ export const backupTitle = (at: number, now: number): string => capitalized(back
 export function sizeWords(bytes: number): string {
   const megabytes = bytes / (1024 * 1024);
   if (megabytes < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return megabytes < 1024 ? `${megabytes.toFixed(1)} MB` : `${(megabytes / 1024).toFixed(1)} GB`;
+  return megabytes < 1024 ? `${toTenths(megabytes)} MB` : `${toTenths(megabytes / 1024)} GB`;
 }
+const toTenths = numberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 });

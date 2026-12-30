@@ -2,6 +2,7 @@
 // copies go into, "Back up now", and the backups to go back to.
 
 import type { BackupFile, BackupStatus, KeptBackup, SecondCopy } from "@loom/contract";
+import { dateFormat } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { cn } from "@loom/ui/lib/class-names";
@@ -259,10 +260,11 @@ function Doing({ children }: { children: ReactNode }) {
   );
 }
 
+const exactly = dateFormat({ dateStyle: "medium", timeStyle: "short" });
+
 function Age({ at, now }: { at: number; now: number }) {
-  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return (
-    <time dateTime={new Date(at).toISOString()} title={exact}>
+    <time dateTime={new Date(at).toISOString()} title={exactly(at)}>
       {longAge(at, now)}
     </time>
   );

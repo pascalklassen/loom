@@ -14,6 +14,7 @@ import {
 } from "@loom/databases";
 import { everyDatabase, type Reader } from "../databases/database-table.ts";
 import { workedOutIn } from "../databases/work-out.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 
 /** The title of a row that would hold this. */
 export type TitleOf = (values: RowValues) => string;
@@ -44,11 +45,13 @@ export function titlesFrom(
   return (values) => {
     const id = `new row ${rows.size + 1}`;
     rows.set(id, values);
-    const title = filledTitle(parts, {
-      values: worked.valuesOf(id),
-      give: (formula) => worked.give(formula, id),
-      titleOf: (pageId) => known().get(pageId)?.title ?? "",
-    });
+    const title = forThePerson(db, () =>
+      filledTitle(parts, {
+        values: worked.valuesOf(id),
+        give: (formula) => worked.give(formula, id),
+        titleOf: (pageId) => known().get(pageId)?.title ?? "",
+      }),
+    );
     return title.slice(0, maxPageTitle);
   };
 }

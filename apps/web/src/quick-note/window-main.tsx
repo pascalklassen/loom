@@ -15,11 +15,13 @@ import { loomAttachments } from "../attachments/attachment-server.ts";
 import { sendKeptFiles } from "../attachments/sending.ts";
 import { RestoreGate } from "../backups/restore-gate.tsx";
 import { createQueryClient } from "../rpc/query-client.ts";
+import { followFormats, InChosenFormats } from "../settings/formats.ts";
 import { followLook } from "../settings/look.ts";
 import { QuickNoteWindow } from "./quick-note-window.tsx";
 
 const queryClient = createQueryClient();
 followLook(queryClient);
+followFormats(queryClient);
 followKeyboard();
 styleScrollbars();
 sendKeptFiles(loomAttachments);
@@ -27,7 +29,9 @@ sendKeptFiles(loomAttachments);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <QuickNoteWindow gate={RestoreGate} />
+      <InChosenFormats>
+        <QuickNoteWindow gate={RestoreGate} />
+      </InChosenFormats>
       <Toaster />
     </QueryClientProvider>
   </StrictMode>,

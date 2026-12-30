@@ -19,6 +19,7 @@ import { orpc } from "../rpc/client.ts";
 import { AppearanceSection } from "./appearance-section.tsx";
 import { devicesQuery } from "./devices-query.ts";
 import { DevicesSection } from "./devices-section.tsx";
+import { FormatsSection } from "./formats-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { ownThemesQuery } from "./own-themes.ts";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
@@ -82,6 +83,25 @@ export const Appearance = meta.story({
     await expect(
       (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.appearance,
     ).toBe("dark");
+  },
+});
+
+/** Whose way of writing numbers and dates, with what it comes to; the pick is saved. */
+export const NumbersAndDates = meta.story({
+  render: () => <FormatsSection />,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const choices = within(canvas.getByRole("group", { name: "Numbers and dates" }));
+    await expect(choices.getByRole("button", { name: "German", pressed: true })).toBeVisible();
+    await expect(
+      canvas.getByText("1.234,50 € on 5 Jan 2027, 18:07. Weeks begin on Monday."),
+    ).toBeVisible();
+    await userEvent.click(choices.getByRole("button", { name: "US" }));
+    await expect(
+      await canvas.findByText("€1,234.50 on Jan 5, 2027, 6:07 PM. Weeks begin on Sunday."),
+    ).toBeVisible();
+    await expect(
+      (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.formats,
+    ).toBe("en-US");
   },
 });
 

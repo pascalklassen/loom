@@ -274,6 +274,9 @@ importers:
       '@loom/formula':
         specifier: workspace:*
         version: link:../../packages/formula
+      '@loom/language':
+        specifier: workspace:*
+        version: link:../../packages/language
       '@loom/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -486,6 +489,9 @@ importers:
       '@loom/formula':
         specifier: workspace:*
         version: link:../formula
+      '@loom/language':
+        specifier: workspace:*
+        version: link:../language
 
   packages/formula: {}
 
@@ -500,6 +506,9 @@ importers:
       '@loom/contract':
         specifier: workspace:*
         version: link:../contract
+      '@loom/language':
+        specifier: workspace:*
+        version: link:../language
       '@tiptap/core':
         specifier: 3.35.3
         version: 3.35.3(@tiptap/pm@3.35.3)
@@ -560,6 +569,9 @@ importers:
       '@loom/contract':
         specifier: workspace:*
         version: link:../contract
+      '@loom/language':
+        specifier: workspace:*
+        version: link:../language
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1

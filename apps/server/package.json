@@ -18,6 +18,7 @@
     "@loom/contract": "workspace:*",
     "@loom/databases": "workspace:*",
     "@loom/formula": "workspace:*",
+    "@loom/language": "workspace:*",
     "@loom/pages": "workspace:*",
     "@orpc/contract": "^1.17.3",
     "@orpc/server": "^1.17.3",

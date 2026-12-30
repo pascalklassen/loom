@@ -1,4 +1,4 @@
-// A View as a calendar: a month of days, Monday first, each with its rows. Three show, and
+// A View as a calendar: a month of days, in weeks as the person has them, each with its rows. Three show, and
 // "2 more" opens the day. Where there is no room for rows on the days, that is
 // one-month.tsx. The rows without a day are counted under either, and listed on a press.
 
@@ -118,7 +118,7 @@ function WholeMonth(props: MonthProps) {
       <table aria-label={monthName(at)} className="w-full table-fixed border-collapse">
         <thead>
           <tr>
-            {weekdays.map((name) => (
+            {weekdays().map((name) => (
               <th
                 key={name}
                 scope="col"

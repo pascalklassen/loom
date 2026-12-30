@@ -13,7 +13,7 @@ import {
   type View,
 } from "@loom/contract";
 import { dayFrom, dayOf } from "@loom/formula";
-import { monthOf } from "./days.ts";
+import { dayWithoutYear, shortMonth, shortMonthAndYear } from "./days.ts";
 import { inLook } from "./numbers.ts";
 import {
   groupNamed,
@@ -367,14 +367,13 @@ export function tickInWords(value: number, of: CountingTotal, { from, to }: Char
  */
 export function stepOnAxis(start: Day, step: GroupStep): { name: string; within: string } {
   const { year, month, day } = dayOf(dayFrom(start)!);
-  const short = monthOf(month).slice(0, 3);
   switch (step) {
     case "day":
-      return { name: String(day), within: `${short} ${year}` };
+      return { name: String(day), within: shortMonthAndYear(start) };
     case "week":
-      return { name: `${day} ${short}`, within: String(year) };
+      return { name: dayWithoutYear(start), within: String(year) };
     case "month":
-      return { name: short, within: String(year) };
+      return { name: shortMonth(start), within: String(year) };
     case "quarter":
       return { name: `Q${(month + 2) / 3}`, within: String(year) };
     case "year":

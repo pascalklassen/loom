@@ -1,10 +1,11 @@
 // How long ago a Workspace last moved, as a Project's page shows it:
 // short ("5m", "2d") beside the title, in words for the tooltip.
 
+import { dateFormat } from "@loom/language";
 import { useEffect, useState } from "react";
 import { commitAge } from "../git/commit-age.ts";
 
-const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+const dayFormat = dateFormat({ day: "numeric", month: "short" });
 
 /** "now", "5m", "3h", "4d", then "12 Mar". */
 export function shortAge(at: number, now: number): string {
@@ -15,7 +16,7 @@ export function shortAge(at: number, now: number): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d`;
-  return dayFormat.format(at);
+  return dayFormat(at);
 }
 
 /** The same age in words: "5 minutes ago". */

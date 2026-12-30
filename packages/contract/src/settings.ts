@@ -67,10 +67,15 @@ export const branchPrefixSetting = z.discriminatedUnion("kind", [
 ]);
 export type BranchPrefixSetting = z.infer<typeof branchPrefixSetting>;
 
+/** Whose way of writing numbers and dates: 1.234,50 € and 5 Jan 2027, or €1,234.50 and Jan 5, 2027. */
+export const formats = z.enum(["de-DE", "en-US"]);
+
 export const settings = z.object({
   /** The Theme's id: one Loom ships, or the name of a file of the person's own. A client that knows none of this id shows Loom's own. */
   theme: z.string().min(1),
   appearance,
+  /** How numbers and dates are written for the person, whichever language Loom speaks. */
+  formats,
   /**
    * Action id → the chords that replace its default shortcuts on every
    * platform. An empty list leaves the action without a shortcut.
@@ -114,6 +119,7 @@ export type SettingsPatch = z.infer<typeof settingsPatch>;
 export const defaultSettings: Settings = {
   theme: "loom",
   appearance: "system",
+  formats: "de-DE",
   keybindings: {},
   projectOrder: [],
   workspaceOrder: {},

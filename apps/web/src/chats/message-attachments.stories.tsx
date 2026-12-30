@@ -242,7 +242,7 @@ async function sendsOnceThere(
   await expect(button).toBeDisabled();
   await expect(button.querySelector(".animate-spin")).toBeNull();
   await waitFor(() => expect(button.querySelector(".animate-spin")).not.toBeNull());
-  await waitFor(() => expect(chipsOn(form)).toEqual(["wall.jpg", "Survey 2026.pdf42%"]), {
+  await waitFor(() => expect(chipsOn(form)).toEqual(["wall.jpg", "Survey 2026.pdf42\u00a0%"]), {
     timeout: 3000,
   });
   await expect(said).not.toHaveBeenCalled();

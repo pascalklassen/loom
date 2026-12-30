@@ -94,22 +94,22 @@ const isFollowed = (loaded: Loaded, id: string) =>
 export const FinishedShare = meta.story({
   ...specs(),
   play: async ({ canvas, userEvent }) => {
-    await shows(canvas, "Finished of Search in every Page", "50%");
-    await shows(canvas, "Finished of Dark reading", "100%");
-    await shows(canvas, "Finished of Print a Page", "0%");
+    await shows(canvas, "Finished of Search in every Page", "50 %");
+    await shows(canvas, "Finished of Dark reading", "100 %");
+    await shows(canvas, "Finished of Print a Page", "0 %");
     // Without a Task there is no share.
     await shows(canvas, "Finished of Two windows", "#DIV/0!");
     await shows(canvas, "Hours of Search in every Page", "15");
     await userEvent.click(await value(canvas, "Finished of Search in every Page"));
     await expect(field()).toHaveValue('COUNTIF([Tasks].[State],"Done")/COUNTA([Tasks])');
-    await says("“Search in every Page” gives 50%");
+    await says("“Search in every Page” gives 50 %");
   },
 });
 
 /** On the Spec's own page. */
 export const OnASpec = meta.story({
   ...specs({ at: fourSpecs[0]!.page.id }),
-  play: async ({ canvas }) => shows(canvas, "Finished of Search in every Page", "50%"),
+  play: async ({ canvas }) => shows(canvas, "Finished of Search in every Page", "50 %"),
 });
 
 /** On a phone. */
@@ -117,7 +117,7 @@ export const OnAPhone = meta.story({
   ...specs(),
   globals: phone,
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("50%, Hours 15", { exact: false })).toBeVisible();
+    await expect(await canvas.findByText("50 %, Hours 15", { exact: false })).toBeVisible();
   },
 });
 
@@ -229,7 +229,7 @@ export const OnceTheyAreThere = WhileTheTasksComeIn.extend({
   play: async ({ canvas, loaded }) => {
     await shows(canvas, "Finished of Dark reading", "…");
     seedTasks(loaded.queryClient as QueryClient, sevenTasks);
-    await shows(canvas, "Finished of Dark reading", "100%");
+    await shows(canvas, "Finished of Dark reading", "100 %");
     await expect(rowTitles(canvas)).toEqual([
       "Search in every Page",
       "Print a Page",
@@ -370,7 +370,7 @@ export const NothingToFollow = meta.story({
 export const OverManyTasks = meta.story({
   ...specs({ tasks: manyTasks(3000), properties: [hours] }),
   play: async ({ canvas }) => {
-    await shows(canvas, "Hours of Search in every Page", "3,000");
+    await shows(canvas, "Hours of Search in every Page", "3.000");
   },
 });
 

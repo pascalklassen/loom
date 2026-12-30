@@ -3,6 +3,7 @@
 // Without the chat or the editor behind them, since the page a phone keeps
 // (quick-note/phone) shows them too.
 
+import { inPercent } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { FileDiff, FileText, Image as ImageIcon, Paperclip, TextSelect, X } from "lucide-react";
@@ -115,7 +116,7 @@ function HowFar({ id }: { id: string }) {
   const share = sending.file.size === 0 ? 1 : sending.sent / sending.file.size;
   return (
     <span className="shrink-0 text-muted-foreground tabular-nums">
-      {sending.waits ? unsentWords : `${Math.round(share * 100)}%`}
+      {sending.waits ? unsentWords : inPercent(share)}
     </span>
   );
 }

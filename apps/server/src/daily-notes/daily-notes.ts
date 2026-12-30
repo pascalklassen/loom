@@ -18,6 +18,7 @@ import { docOf } from "@loom/pages/markdown";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import type { Today } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
 import { dailyDatabase, noteOf } from "./daily-table.ts";
@@ -76,7 +77,7 @@ export class DailyNotes {
       if (there !== undefined) return pages.find(there)!;
       const { dayProperty } = dailyDatabase(db)!;
       // What else it says is from the Template for every new row, as in any Database.
-      const note = { title: longDay(day), values: { [dayProperty]: day } };
+      const note = { title: forThePerson(db, () => longDay(day)), values: { [dayProperty]: day } };
       const says = {
         addsToTemplate: true,
         ...(startsWith.length > 0 && { doc: docOf(startsWith) }),

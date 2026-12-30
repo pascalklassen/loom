@@ -127,7 +127,7 @@ export function createTool(tools: SessionTools): AgentTool {
         return {
           all: seen,
           done: made.map(({ page, doc, setup, given, knows, from, own }): Created => {
-            const values = valuesForChat(given, titlesFor(tools));
+            const values = databases.forThePerson(() => valuesForChat(given, titlesFor(tools)));
             const change: ToolPageChange = {
               type: "created",
               in: now.of(page, seen),

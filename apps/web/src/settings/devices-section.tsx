@@ -3,6 +3,7 @@
 // turned on in that browser, sent a test, or turned off from anywhere. In the
 // desktop app, also whether this computer starts Loom.
 
+import { agoInWords, dateFormat, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -347,25 +348,16 @@ function useExpired(at: number): boolean {
   return expired;
 }
 
-const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-
-function formatDay(at: number): string {
-  return dayFormat.format(at);
-}
-
-function formatTime(at: number): string {
-  return timeFormat.format(at);
-}
+const formatDay = dateFormat({ day: "numeric", month: "short" });
+const formatTime = dateFormat({ timeStyle: "short" });
 
 /** "just now", "5 minutes ago", "yesterday". */
 function formatAgo(at: number): string {
   const seconds = Math.round((at - Date.now()) / 1000);
-  if (seconds > -60) return "just now";
+  if (seconds > -60) return t("days.justNow");
   const minutes = Math.round(seconds / 60);
-  if (minutes > -60) return relative.format(minutes, "minute");
+  if (minutes > -60) return agoInWords(minutes, "minute");
   const hours = Math.round(minutes / 60);
-  if (hours > -24) return relative.format(hours, "hour");
-  return relative.format(Math.round(hours / 24), "day");
+  if (hours > -24) return agoInWords(hours, "hour");
+  return agoInWords(Math.round(hours / 24), "day");
 }

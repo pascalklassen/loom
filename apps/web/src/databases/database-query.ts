@@ -239,21 +239,31 @@ export function useDatabase(
 }
 
 /**
- * What a row holds for a Property as this window shows it right now, with what was
- * picked and isn't answered yet: for a value that waited for something to be made.
+ * A Database as this window shows it right now, with what was changed and isn't answered
+ * yet: for what waited for something to be made.
  */
-export function valueNow(
+export function databaseNow(
+  queryClient: QueryClient,
+  databaseId: string,
+): DatabaseSnapshot | undefined {
+  const known = queryClient.getQueryData(databaseQuery(databaseId).queryKey);
+  return known && withAhead(known, useAhead.getState().changes, databaseId);
+}
+
+/** The same, live, without what its Formulas give: for what looks at one row. */
+export function useDatabaseNow(databaseId: string): DatabaseSnapshot | undefined {
+  const { data } = useQuery(databaseQuery(databaseId));
+  const { changes } = useAhead();
+  return useMemo(() => data && withAhead(data, changes, databaseId), [data, changes, databaseId]);
+}
+
+/** What a row holds for a Property right now. */
+export const valueNow = (
   queryClient: QueryClient,
   { id, parentId }: Page,
   property: Property,
-): StoredValue | undefined {
-  const known = queryClient.getQueryData(databaseQuery(parentId!).queryKey);
-  const shown = useAhead
-    .getState()
-    .changes.filter(({ databaseId }) => databaseId === parentId)
-    .reduce((now, { apply }) => now && apply(now), known);
-  return shown?.rows.find(({ page }) => page === id)?.values[property.id];
-}
+): StoredValue | undefined =>
+  databaseNow(queryClient, parentId!)?.rows.find(({ page }) => page === id)?.values[property.id];
 
 /** An empty one isn't there. */
 function withValues(held: RowValues = {}, given: Record<string, StoredValue | null>): RowValues {

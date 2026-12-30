@@ -161,6 +161,7 @@ const ofProperty: Record<
   look: (name) => `how ${name} looks`,
   limit: (name) => `what ${name} links to`,
   formula: (name) => `the Formula of ${name}`,
+  sets: (name) => `what ${name} sets`,
 };
 
 const listed = new Intl.ListFormat("en-GB");

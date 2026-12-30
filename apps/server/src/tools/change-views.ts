@@ -231,6 +231,9 @@ function faulty(fault: ViewFault): ToolRefusal {
       );
     case "test": {
       const type = typeNames[shownType(fault.property)];
+      if (fault.tests.length === 0) {
+        return about("A Button holds no value, so nothing can be asked of it.");
+      }
       return new ToolRefusal(
         `A ${type} is asked one of: ${fault.tests.join(", ")}. find with \`where\`, can ask more.`,
       );
@@ -239,6 +242,8 @@ function faulty(fault: ViewFault): ToolRefusal {
       return noSuchOption(fault.property);
     case "pages":
       return about("Rows can't be sorted by a Pages Property, nor by a Formula that gives Pages.");
+    case "button":
+      return about("Rows can't be sorted by a Button, which holds no value.");
     case "columns":
       return about("A board's columns come from a Status or a Choice.");
   }

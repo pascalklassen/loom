@@ -11,7 +11,8 @@ export type PropertyType =
   | "tags"
   | "status"
   | "pages"
-  | "formula";
+  | "formula"
+  | "button";
 
 /** What each type is called, and a Property of it that got no name. */
 export const typeNames: Record<PropertyType, string> = {
@@ -25,6 +26,7 @@ export const typeNames: Record<PropertyType, string> = {
   status: "Status",
   pages: "Pages",
   formula: "Formula",
+  button: "Button",
 };
 
 export interface PropertySetup {

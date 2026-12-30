@@ -4,6 +4,7 @@
 
 import {
   rowsIn,
+  type ButtonSet,
   type DatabaseSnapshot,
   type NumberLook,
   type Option,
@@ -110,8 +111,8 @@ const noTasks = (rows: number) =>
   rows === 1 ? "Its row is no longer a Task." : `Its ${rows} rows are no longer Tasks.`;
 
 /**
- * Another name, what a Pages Property may link to, how a number looks, or a Formula's
- * line by ids. Null when that failed, which it says.
+ * Another name, what a Pages Property may link to, how a number looks, a Formula's line by
+ * ids, or all that a Button sets. Null when that failed, which it says.
  */
 export async function changeProperty(
   queryClient: QueryClient,
@@ -124,6 +125,7 @@ export async function changeProperty(
     look?: NumberLook | null;
     decimals?: number | null;
     formula?: string;
+    sets?: ButtonSet[];
   },
   /** What the person loses when it fails. */
   lost = "",
@@ -147,9 +149,11 @@ export async function changeProperty(
       ? `rename ${property.name}`
       : to.formula !== undefined
         ? `change the Formula of ${property.name}`
-        : property.type === "pages"
-          ? `change what ${property.name} links to`
-          : `change how ${property.name} looks`,
+        : to.sets !== undefined
+          ? `change what ${property.name} sets`
+          : property.type === "pages"
+            ? `change what ${property.name} links to`
+            : `change how ${property.name} looks`,
     lost,
   );
 }

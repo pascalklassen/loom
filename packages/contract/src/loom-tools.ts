@@ -10,6 +10,7 @@ import {
   maxOptionName,
   maxOptions,
   maxPropertyName,
+  maxSets,
   maxTextValue,
   maxViewName,
   mostDecimals,
@@ -78,10 +79,16 @@ const formula = z
   .describe(
     "For a Formula: its line, such as [Price]*[Amount]. change_database says how one is written.",
   );
+const sets = z
+  .array(z.object({ property: propertyName, to: givenValue.nullable() }))
+  .max(maxSets)
+  .describe(
+    `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed.`,
+  );
 const newProperty = z.object({
   name: propertyName,
   type: propertyType.describe(
-    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`.",
+    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value.",
   ),
   choices: optionNames
     .optional()
@@ -102,6 +109,9 @@ const newProperty = z.object({
   formula: formula
     .optional()
     .describe(`${formula.description} The Properties it reads have to come before it.`),
+  sets: sets
+    .optional()
+    .describe(`${sets.description} The Properties it sets have to come before it.`),
 });
 const viewName = z.string().max(maxViewName);
 const changedView = z.object({
@@ -364,7 +374,7 @@ export const loomToolInputs = {
           type: propertyType
             .optional()
             .describe(
-              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages and a Formula can't become another type, nor another type one of them.",
+              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula and a Button can't become another type, nor another type one of them.",
             ),
           emptying: whole
             .optional()
@@ -383,6 +393,9 @@ export const loomToolInputs = {
             .optional()
             .describe(`${decimals.description} Null for that.`),
           formula: formula.optional().describe("Another line for a Formula."),
+          sets: sets
+            .optional()
+            .describe("For a Button: what it sets, in place of all that it sets now."),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
           choices: z

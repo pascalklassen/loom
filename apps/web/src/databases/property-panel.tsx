@@ -35,6 +35,7 @@ import {
 } from "react";
 import { inView } from "./at-view.ts";
 import { useBroken, type Broken } from "./broken-formula.tsx";
+import { ButtonSetup } from "./button-setup.tsx";
 import { did, type OpenDatabase } from "./database-query.ts";
 import { FormulaField, type Guard } from "./formula-field.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
@@ -74,7 +75,8 @@ interface Opened {
 }
 
 /** Whether there is more to set up than its name. */
-const hasSetup = (type: PropertyType) => hasOptions(type) || type === "pages" || type === "number";
+const hasSetup = (type: PropertyType) =>
+  hasOptions(type) || type === "pages" || type === "number" || type === "button";
 
 export interface PropertyPanels {
   /**
@@ -459,6 +461,9 @@ function PropertySetup({
       )}
       {property.type === "pages" && (
         <PagesSetup databaseId={databaseId} database={database} property={property} />
+      )}
+      {property.type === "button" && (
+        <ButtonSetup databaseId={databaseId} database={database} property={property} />
       )}
       <Button
         variant="ghost"

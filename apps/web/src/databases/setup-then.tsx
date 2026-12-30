@@ -113,8 +113,8 @@ function PropertiesThen({ now, before }: { now: Then; before: Then }) {
   const titleOf = usePageNames();
   const all = together(propertiesOf(now.setup), propertiesOf(before.setup));
   if (all.length === 0) return <p className="text-muted-foreground">It had no Properties yet.</p>;
-  const held = (property: Property | undefined, { formulas }: Then) =>
-    property ? heldInWords(property, titleOf, formulas) : "";
+  const held = (property: Property | undefined, { setup, formulas }: Then) =>
+    property ? heldInWords(property, titleOf, formulas, setup.properties) : "";
   return (
     <Table label="Properties then" names={["Property", "Type", "What it holds"]}>
       {all.map(({ id, is, was }) => (

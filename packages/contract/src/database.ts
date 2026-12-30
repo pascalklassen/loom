@@ -6,12 +6,14 @@
 
 import { z } from "zod";
 import {
+  buttonSet,
   columnWidth,
   databaseSetup,
   day,
   formulaLine,
   maxOptionName,
   maxPropertyName,
+  maxSets,
   maxViewName,
   option,
   property,
@@ -118,6 +120,9 @@ export const typeBefore = z.object({
 });
 export type TypeBefore = z.infer<typeof typeBefore>;
 
+/** What a Button is to set. */
+const sets = z.array(buttonSet).max(maxSets);
+
 /** An option of a Property's. */
 const oneOption = z.object({ databaseId: pageId, propertyId, optionId: option.shape.id });
 
@@ -184,6 +189,7 @@ export const databaseContract = defineContract({
         name: propertyName.optional(),
         type: propertyType,
         formula: formulaLine.optional(),
+        sets: sets.optional(),
         view: viewId.optional(),
       }),
     )
@@ -193,7 +199,7 @@ export const databaseContract = defineContract({
    * while a row has a link that doesn't fit; null lets it link to any Page again.
    * `look` and `decimals` are a Number's or a Formula's; null for a plain one, or all
    * decimals. `formula` is a Formula's line as it is kept, with ids for names: one that
-   * doesn't work is refused.
+   * doesn't work is refused. `sets` is all that a Button sets.
    */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -206,6 +212,7 @@ export const databaseContract = defineContract({
         look: property.shape.look.unwrap().nullable().optional(),
         decimals: property.shape.decimals.unwrap().nullable().optional(),
         formula: formulaLine.optional(),
+        sets: sets.optional(),
       }),
     )
     .output(did),
@@ -354,6 +361,14 @@ export const databaseContract = defineContract({
       }),
     )
     .output(did),
+  /**
+   * Presses a Button of a row: the row holds all that it sets, today by the clock of the
+   * computer Loom runs on. `values` are those that are another now, by Property: none for
+   * a row that held all of it.
+   */
+  press: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ page: pageId, propertyId }))
+    .output(did.extend({ values: z.record(propertyId, storedValue.nullable()) })),
   /**
    * Takes back what an act changed, by the ids it answered with. What was
    * changed again since stays as it is, and is named in `left`, by Page. The

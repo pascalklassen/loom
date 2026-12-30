@@ -1,9 +1,10 @@
 // A board where there is room for one column only: that one is a list, and the others are
 // pills on top. A press on a card's value moves it to another.
 
-import { noValueColumn, type Property } from "@loom/contract";
+import { noValueColumn } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useEffect } from "react";
+import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
@@ -11,7 +12,7 @@ import { useShownRows } from "./shown-rows.ts";
 import { cardsAtOnce, cardsOf } from "./use-board-columns.ts";
 import { columnMark } from "./use-card-moves.ts";
 import { RowValue } from "./values/row-value.tsx";
-import { isNewIn, type BoardProps } from "./view-board.tsx";
+import { goesBy, isNewIn, type BoardProps } from "./view-board.tsx";
 import { ListRow, NewListRow } from "./view-list.tsx";
 
 /** One less than in a list: the value that moves it stands beside them. */
@@ -30,7 +31,6 @@ export function OneColumn({
   view,
   setUp,
 }: BoardProps & {
-  by: Property;
   /** Opens the panel of the columns' Property. */
   setUp: (at: HTMLElement) => void;
 }) {
@@ -81,15 +81,24 @@ export function OneColumn({
               {...moves.source(row.id)}
               onKeyDown={moves.onKeyDown(row.id)}
             >
-              <span className="flex max-w-36 shrink-0">
-                <RowValue
+              {/* One over the other, or little room is left for the title. */}
+              <span className="flex max-w-36 shrink-0 flex-col items-end">
+                <span className="flex max-w-full">
+                  <RowValue
+                    row={row}
+                    property={by}
+                    value={valuesOf(row.id)[by.id]}
+                    today={today}
+                    empty={`No ${by.name}`}
+                    setUp={setUp}
+                    onKept={(value) => moves.goes(row.id, String(value ?? noValueColumn))}
+                  />
+                </span>
+                <RowButtons
                   row={row}
-                  property={by}
-                  value={valuesOf(row.id)[by.id]}
-                  today={today}
-                  empty={`No ${by.name}`}
-                  setUp={setUp}
-                  onKept={(value) => moves.goes(row.id, String(value ?? noValueColumn))}
+                  properties={properties}
+                  onPressed={goesBy(row, { by, moves })}
+                  className="justify-end pr-1 pb-1"
                 />
               </span>
               <RowMenu row={row} order={moves} into={moves.into(row.id)} />

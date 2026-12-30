@@ -2,7 +2,13 @@
 // the rows as cards. A column folds down to its name and count and still takes cards.
 // Where there is room for one column only, that is one-column.tsx.
 
-import { pageTitle, type Page } from "@loom/contract";
+import {
+  noValueColumn,
+  pageTitle,
+  type Page,
+  type Property,
+  type StoredValue,
+} from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
@@ -12,6 +18,7 @@ import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
+import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
@@ -29,7 +36,16 @@ export interface BoardProps
   extends Omit<ShownRows, "rows" | "order">, Pick<ViewHandle, "view" | "change"> {
   columns: BoardColumns;
   moves: CardMoves;
+  /** The Property its columns come from. */
+  by: Property;
 }
+
+/** Keeps the focus with a card that a Button sends to another column. */
+export const goesBy =
+  ({ id }: Page, { by, moves }: Pick<BoardProps, "by" | "moves">) =>
+  (values: Record<string, StoredValue | null>) => {
+    if (by.id in values) moves.goes(id, String(values[by.id] ?? noValueColumn));
+  };
 
 /** Marks a column's new card: New in it has it start there. */
 export const isNewIn = (naming: Naming | null, { id }: Pick<ShownColumn, "id">): Naming | null =>
@@ -39,6 +55,7 @@ export function ViewBoard({
   label,
   columns: { all },
   moves,
+  by,
   properties,
   valuesOf,
   waits,
@@ -154,7 +171,14 @@ export function ViewBoard({
                   </li>
                 )}
                 {shown.map((row) => (
-                  <Card key={row.id} row={row} facts={factsOf(row.id)} moves={moves} />
+                  <Card
+                    key={row.id}
+                    row={row}
+                    facts={factsOf(row.id)}
+                    properties={properties}
+                    by={by}
+                    moves={moves}
+                  />
                 ))}
               </ul>
               <ShowMoreRows
@@ -180,7 +204,13 @@ const Count = ({ of: { length } }: { of: readonly Page[] }) => (
 );
 
 /** All of it opens the row, but for its "…". */
-function Card({ row, facts, moves }: { row: Page; facts: string[]; moves: CardMoves }) {
+function Card({
+  row,
+  facts,
+  properties,
+  by,
+  moves,
+}: Pick<BoardProps, "properties" | "by" | "moves"> & { row: Page; facts: string[] }) {
   return (
     <li
       {...rowMark(row.id)}
@@ -190,7 +220,7 @@ function Card({ row, facts, moves }: { row: Page; facts: string[]; moves: CardMo
     >
       {/* In the middle between two cards. */}
       <DropLine edge={moves.lineAt(row.id)} />
-      <div className="group/row relative flex items-start gap-1 rounded-lg bg-popover py-1.5 pr-1.5 pl-3 shadow-card">
+      <div className="group/row relative flex flex-wrap items-start gap-1 rounded-lg bg-popover py-1.5 pr-1.5 pl-3 shadow-card">
         <Link
           {...pageLink(row)}
           {...titleMark(row.id)}
@@ -212,6 +242,12 @@ function Card({ row, facts, moves }: { row: Page; facts: string[]; moves: CardMo
         <span className="relative z-10">
           <RowMenu row={row} order={moves} into={moves.into(row.id)} />
         </span>
+        <RowButtons
+          row={row}
+          properties={properties}
+          onPressed={goesBy(row, { by, moves })}
+          className="basis-full pb-1"
+        />
       </div>
     </li>
   );

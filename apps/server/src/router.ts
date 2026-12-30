@@ -430,6 +430,9 @@ export function createRouter({
       setValues: base.database.setValues.handler(({ input, context }) =>
         databases.setValues(input.rows, personOf(context)),
       ),
+      press: base.database.press.handler(({ input, context }) =>
+        databases.press(input, personOf(context)),
+      ),
       takeBack: base.database.takeBack.handler(({ input, context }) =>
         databases.takeBack(input.changes, personOf(context)),
       ),

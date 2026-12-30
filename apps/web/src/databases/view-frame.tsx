@@ -19,6 +19,7 @@ import {
   columnProperties,
   columnsFrom,
   conditionsOf,
+  holdsValues,
   layoutNames,
   optionsOf,
   propertiesOf,
@@ -157,8 +158,10 @@ export function ViewFrame({
   const isBoard = view.layout === "board";
   const from = columnsFrom(setup, view);
   const by = isBoard ? from.by : null;
-  // The column a card stands in says that value.
-  const properties = shownIn(setup, view).filter(({ id }) => id !== by?.id);
+  // The column a card stands in says that value, and nothing is pressed where it is only read.
+  const properties = shownIn(setup, view).filter(
+    (property) => property.id !== by?.id && (!onlyToRead || holdsValues(property)),
+  );
   const panels = usePropertyPanel({
     databaseId: page.id,
     database,
@@ -353,6 +356,7 @@ export function ViewFrame({
             {...shown}
             columns={columns}
             moves={moves}
+            by={by}
             view={view}
             change={change}
             startIn={mayAdd && !keepsDailyNotes ? startIn : null}

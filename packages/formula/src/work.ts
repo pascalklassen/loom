@@ -33,6 +33,8 @@ export interface Source {
   value(page: string, property: string): StoredValue | undefined;
   /** The Pages that link to this one by that Property of theirs. */
   linksTo(page: string, property: string): readonly string[];
+  /** Every row of a Database. */
+  rows(database: string): readonly string[];
 }
 
 /** What one part of a formula gives for a Page. */
@@ -52,6 +54,9 @@ export class Work {
   #left = most;
   /** Every formula's value for every Page is worked out once, however many read it. */
   readonly #known = new Map<Run, Map<string, Value | TooMuch>>();
+
+  /** What is the same for every Page. */
+  readonly #same = new Map<Run, Value | TooMuch>();
 
   constructor(source: Source) {
     const today = dayFrom(source.today);
@@ -88,6 +93,25 @@ export class Work {
     const value = run(this, page);
     known.set(page, value);
     return value;
+  }
+
+  /** What is the same for every Page, with all there is to spend, as it takes that only once. */
+  same(run: Run): Value {
+    const known = this.#same.get(run);
+    if (known instanceof TooMuch) throw known;
+    if (known !== undefined) return known;
+    const left = this.#left;
+    this.#left = most;
+    try {
+      const value = run(this, "");
+      this.#same.set(run, value);
+      return value;
+    } catch (error) {
+      if (error instanceof TooMuch) this.#same.set(run, error);
+      throw error;
+    } finally {
+      this.#left = left;
+    }
   }
 
   #of(run: Run) {

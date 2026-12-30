@@ -206,7 +206,7 @@ describe("a title that has another name", () => {
       formulasOf([books()])
         .suggest("[B", 2, place)
         .items.map(({ name }) => name),
-    ).toEqual(["Book", "Books"]);
+    ).toEqual(["Book", "Books", "ALL([Books])"]);
   });
 
   test("is found as [Title] too, unless a Property has that name", () => {

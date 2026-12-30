@@ -153,6 +153,12 @@ describe("over a row", () => {
     ['SUMIF([Drawings].[Stage],"Draft",[Drawings].[Pages])', [5, 0, 5]],
     ['FILTER([Drawings],[Drawings].[Stage]="Built")', [["hull"], null, null]],
     ["SUM([Waits].[Plans].[Pages])", [3, 0, 3]],
+    // Every row, whether it links here or not. A Template is none.
+    ["COUNTA(ALL([Boats]))", [3, 3, 3]],
+    ["SUM(ALL([Boats]).[Price])", [13, 13, 13]],
+    ["SUM(ALL([Drawings]).[Double])", [16, 16, 16]],
+    ["[Price]/SUM(ALL([Boats]).[Price])", [0.307692307692308, 0.692307692307692, null]],
+    ["COUNTA(FILTER(ALL([Drawings]),ALL([Drawings]).[Pages]>[Price]))", [1, 0, 0]],
     ["COUNTA([Plans].[Boat].[Drawings])", [0, 2, 0]],
   ])("through links: %s", (line, given) => {
     expect(gives(line)).toEqual(given);
@@ -266,6 +272,7 @@ describe("What a Session doesn't see, of another Database", () => {
     formula("title", 'TEXTJOIN(",",TRUE,[Plans].[Title])'),
     formula("into", "COUNTA([Drawings])"),
     formula("built", 'COUNTIF([Drawings].[Stage],"Built")'),
+    formula("every", "IFERROR(COUNTA(ALL([Drawings])),0)"),
   ];
   const chain = property("chain", "formula", {
     formula: kept("IFERROR([Into],0)+1", [...plain, ...all]),
@@ -282,10 +289,10 @@ describe("What a Session doesn't see, of another Database", () => {
 
   test("No Page of it is read, counted or named", () => {
     expect(errors("raft", [])).toEqual([]);
-    expect(errors("raft", ["sail"])).toEqual(["into", "built", "chain"]);
-    expect(errors("punt", ["hull"])).toEqual(["out", "title"]);
+    expect(errors("raft", ["sail"])).toEqual(["into", "built", "every", "chain"]);
+    expect(errors("punt", ["hull"])).toEqual(["out", "title", "every"]);
     // That nothing there links here is told by the Database.
-    expect(errors("punt", ["drawings"])).toEqual(["into", "built", "chain"]);
+    expect(errors("punt", ["drawings"])).toEqual(["into", "built", "every", "chain"]);
   });
 
   test("What is wrong with a line is told only without its names", () => {
@@ -301,12 +308,13 @@ test("While the rows of a Database aren't there, nothing says what they would gi
     formula("title", 'TEXTJOIN(",",TRUE,[Plans].[Title])'),
     formula("into", "COUNTA([Drawings])"),
     formula("sum", "IFERROR(SUM([Drawings].[Pages]),0)"),
+    formula("every", "COUNTA(ALL([Drawings]))"),
   ];
   const { waits, valuesOf, failureOf, give, formulas } = look(properties, {
     isThere: (id) => id !== "drawings",
     valuesOf: (id) => rows[id] ?? {},
   });
-  expect(properties.map(({ id }) => id).filter(waits)).toEqual(["into", "sum"]);
+  expect(properties.map(({ id }) => id).filter(waits)).toEqual(["into", "sum", "every"]);
   expect(valuesOf("raft")).toMatchObject({ own: 8, into: undefined, sum: undefined });
   expect(failureOf("raft", "sum")).toMatchObject({ waits: true });
   const { formula: tried } = formulas.read("SUM([Drawings].[Pages])", { database: home });

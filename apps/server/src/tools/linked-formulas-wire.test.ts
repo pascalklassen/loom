@@ -109,6 +109,9 @@ const theirs: Record<string, string> = {
   "Is it": '[Their]="Umbra"',
   Any: "OR([Zephyr jobs].[Quill]>1)",
   Text: '[Title]&": "&[Out]',
+  // Every row there, whether it links here or not.
+  Every: "SUM(ALL([Zephyr jobs]).[Quill])",
+  Quiet: "IFERROR(COUNTA(ALL([Zephyr jobs])),0)",
   // One that reads only the row.
   Own: "[Budget]*2",
 };
@@ -145,6 +148,7 @@ test("An All Projects chat is told all of it, finds by it and sorts by it", asyn
     "- Out title (Formula): Nightjar",
     "- Their (Formula): Umbra",
     "- Chained (Formula): 29374",
+    "- Every (Formula): 14682",
     "- Is it (Formula): yes",
   ]) {
     expect(row).toContain(line);
@@ -190,6 +194,14 @@ describe("A chat that tries to get around it", () => {
     // To be told a name by what is wrong: one that is there answers as one that isn't.
     ["names a Database there", adding("COUNTA([Zephyr jobs])"), "There is no Property called"],
     ["names one that isn't", adding("COUNTA([Gale jobs])"), "There is no Property called"],
+    ["names every row", adding("COUNTA(ALL([Zephyr jobs]))"), "There is no Database called"],
+    ["names every row of none", adding("COUNTA(ALL([Gale jobs]))"), "There is no Database called"],
+    ["nearly names every row", adding("COUNTA(ALL([Zephyr job]))"), "There is no Database called"],
+    [
+      "names it by its address",
+      adding("COUNTA(ALL([/pages/{zephyr}]))"),
+      "There is no Database called",
+    ],
     ["nearly names it", adding("COUNTA([Zephyr job])"), "There is no Property called"],
     ["names a way in", adding("COUNTA([Zephyr jobs, Spec])"), "There is no Property called"],
     ["names a Property there", adding("[From].[Quill]"), "doesn't see that Database"],

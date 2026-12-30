@@ -33,6 +33,7 @@ const source: Source = {
     return property === "spec" ? task?.spec : task?.values[property];
   },
   linksTo: (page) => ofSpec.get(page) ?? [],
+  rows: () => [...tasks.keys()],
 };
 
 const lines = [
@@ -54,6 +55,20 @@ test("15,000 Formulas over 25,000 Tasks", () => {
   console.log(`15,000 Formulas over 25,000 Tasks: ${took.toFixed(0)} ms`);
   expect(filled).toBe(15_000);
   expect(took).toBeLessThan(1500);
+});
+
+test("every one of 25,000 Tasks, for each of 5,000 rows where that is the same and of 100 where it isn't", () => {
+  const start = performance.now();
+  const formulas = formulasOf(databases);
+  const work = workOut(source);
+  const read = (line: string) => formulas.read(line, { database: "specs" }).formula!;
+  const same = read('SUMIF(ALL([Tasks]).[Status],"Done",ALL([Tasks]).[Total])+1');
+  for (const spec of specs) expect(work(same, spec).value).toBe(work(same, specs[0]!).value);
+  const own = read("SUM(FILTER(ALL([Tasks]).[Price],ALL([Tasks]).[Spec].[Title]=[Title]))");
+  for (const spec of specs.slice(0, 100)) expect(work(own, spec).value).toBeTypeOf("number");
+  const took = performance.now() - start;
+  console.log(`Every Task: ${took.toFixed(0)} ms`);
+  expect(took).toBeLessThan(3000);
 });
 
 test("a line is read as fast as one types", () => {

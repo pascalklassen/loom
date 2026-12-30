@@ -100,6 +100,11 @@ export function sourceOf(rows: Record<string, Row>, today = "2026-12-28"): Sourc
         const held = Array.isArray(links) ? links.includes(page) : links === page;
         return held ? [id] : [];
       }),
+    // A row is one of the Database whose Properties it fills in.
+    rows: (database) => {
+      const own = databases.find(({ id }) => id === database)?.properties ?? [];
+      return [...pages].flatMap(([id, row]) => (own.some((each) => row.has(each.id)) ? [id] : []));
+    },
   };
 }
 

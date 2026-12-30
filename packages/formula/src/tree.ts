@@ -18,8 +18,8 @@ export type Node = Place &
     | { is: "number"; number: number }
     | { is: "checkbox"; checked: boolean }
     | { is: "text"; token: TextToken }
-    /** A name, and those that follow it after a dot. */
-    | { is: "name"; steps: NameToken[] }
+    /** A name, and those that follow it after a dot. With `all` they follow ALL([Tasks]). */
+    | { is: "name"; all?: NameToken; steps: NameToken[] }
     /** One that stands alone. What it could have meant is known where the names are. */
     | { is: "word"; word: string }
     | { is: "call"; word: Token & { is: "word" }; args: Node[] }
@@ -33,6 +33,9 @@ export type Node = Place &
     /** So many % behind. */
     | { is: "percent"; of: Node; times: number }
   );
+
+export const isAll = (token: Token | undefined) =>
+  token?.is === "word" && token.word.toUpperCase() === "ALL";
 
 const strength = new Map([
   ["=", 1],
@@ -89,6 +92,44 @@ export function treeOf(tokens: readonly Token[]): Node {
     return { is: "call", word, args, from: word.from, to: close!.to };
   }
 
+  /** The names behind one, each after a dot. */
+  function steps(): NameToken[] {
+    const found: NameToken[] = [];
+    while (signAt(at) === ".") {
+      const step = tokens[at + 1];
+      if (step?.is === "odd") throw new Wrong(step.message, step);
+      if (step?.is !== "name") {
+        throw new Wrong("After a dot comes a Property's name in [ ].", step ?? tokens[at]!);
+      }
+      found.push(step);
+      at += 2;
+    }
+    return found;
+  }
+
+  /** ALL([Tasks]), which takes the name of a Database and nothing else. */
+  function all(word: Token): Node {
+    const [name, close] = [tokens[at + 1], tokens[at + 2]];
+    if (name?.is === "odd") throw new Wrong(name.message, name);
+    if (name?.is !== "name" || (close && signAt(at + 2) !== ")")) {
+      const wrong = name?.is === "name" ? close! : name;
+      throw new Wrong(
+        "ALL needs the name of a Database in [ ], and nothing else: ALL([Tasks]).",
+        wrong ?? word,
+      );
+    }
+    if (!close) throw new Wrong("ALL has no ) at its end.", word);
+    at += 3;
+    const behind = steps();
+    return {
+      is: "name",
+      all: name,
+      steps: behind,
+      from: word.from,
+      to: (behind.at(-1) ?? close).to,
+    };
+  }
+
   /** One value, with what stands right before and behind it. */
   function one(): Node {
     const minuses: Token[] = [];
@@ -124,20 +165,13 @@ export function treeOf(tokens: readonly Token[]): Node {
       case "text":
         return { is: "text", token, from, to };
       case "name": {
-        const steps = [token];
-        while (signAt(at) === ".") {
-          const step = tokens[at + 1];
-          if (step?.is === "odd") throw new Wrong(step.message, step);
-          if (step?.is !== "name") {
-            throw new Wrong("After a dot comes a Property's name in [ ].", step ?? tokens[at]!);
-          }
-          steps.push(step);
-          at += 2;
-        }
-        return { is: "name", steps, from, to: steps.at(-1)!.to };
+        const named = [token, ...steps()];
+        return { is: "name", steps: named, from, to: named.at(-1)!.to };
       }
       case "word": {
-        if (signAt(at) === "(") return inside(token, () => call(token));
+        if (signAt(at) === "(") {
+          return isAll(token) ? all(token) : inside(token, () => call(token));
+        }
         if (/^(true|false)$/i.test(token.word)) {
           return { is: "checkbox", checked: token.word.length === 4, from, to };
         }

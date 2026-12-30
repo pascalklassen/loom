@@ -6,7 +6,9 @@ export type Meaning =
   | { is: "title" }
   | { is: "property"; property: string }
   /** The Pages that link here by this Property of theirs. */
-  | { is: "linked"; property: string };
+  | { is: "linked"; property: string }
+  /** In ALL: every row of this one. */
+  | { is: "database"; database: string };
 
 /** A text that means a Choice's, a Status's or Tags' value. */
 export interface ValueMeaning {
@@ -194,13 +196,15 @@ export function inBrackets(name: string): string {
 /** A text as a line has it. */
 export const inQuotes = (text: string) => `"${text.replaceAll('"', '""')}"`;
 
-// The stored form: the same line, with {property:id}, {linked:id}, {title} and
-// {value:property:id} for names. A ' stands before a sign that is part of an id.
+// The stored form: the same line, with {property:id}, {linked:id}, {database:id},
+// {title} and {value:property:id} for names. A ' stands before a sign that is part of an id.
 
 const guard = (part: string) => part.replaceAll(/[{}:']/g, (sign) => `'${sign}`);
 
 export function meaningKept(meaning: Meaning): string {
-  return meaning.is === "title" ? "{title}" : `{${meaning.is}:${guard(meaning.property)}}`;
+  if (meaning.is === "title") return "{title}";
+  const id = meaning.is === "database" ? meaning.database : meaning.property;
+  return `{${meaning.is}:${guard(id)}}`;
 }
 
 export function valueKept({ property, value, before }: ValueMeaning): string {
@@ -221,6 +225,9 @@ function keptAt(line: string, from: number): Token {
   const place = { from, to: Math.min(at + 1, line.length) };
   const [is, property = "", value = "", before = ""] = parts;
   if (is === "title") return { is: "name", name: "", meaning: { is }, ...place };
+  if (is === "database") {
+    return { is: "name", name: "", meaning: { is, database: property }, ...place };
+  }
   if (is === "property" || is === "linked") {
     return { is: "name", name: "", meaning: { is, property }, ...place };
   }

@@ -10,6 +10,8 @@ import {
   rowTitles,
   table,
   value,
+  formulaField,
+  takeSuggested,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
@@ -30,15 +32,8 @@ const toBuy = (more: Parameters<typeof gardenJobs>[0] = {}) =>
 
 const button = (name: string | RegExp) => body().getByRole("button", { name });
 const panel = async (name = "Formula") => within(await body().findByRole("dialog", { name }));
-const field = () => body().getByRole("textbox", { name: "Formula" });
-/** Takes what is suggested. The test's own keys miss what the browser then writes in the field. */
-const take = async (userEvent: Pick<UserEventObject, "keyboard">, keys = "{Enter}") => {
-  await userEvent.keyboard(keys);
-  const line = field() as HTMLTextAreaElement;
-  const { value: written, selectionStart } = line;
-  line.value = written;
-  line.setSelectionRange(selectionStart, selectionStart);
-};
+const field = formulaField;
+const take = takeSuggested;
 const lineOf = (loaded: Loaded, name: string) =>
   known(loaded).setup.properties.find((property: Property) => property.name === name)?.formula;
 /** What stands under the line. */

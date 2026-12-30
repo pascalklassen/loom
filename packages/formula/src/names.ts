@@ -3,7 +3,7 @@
 
 import type { DatabaseSetup, PropertySetup } from "./setup.ts";
 import { oneCalled, plainName, sameName } from "./same-name.ts";
-import type { Meaning } from "./tokens.ts";
+import { inBrackets, type Meaning } from "./tokens.ts";
 import type { Deleted } from "./wrong.ts";
 
 export interface Named {
@@ -38,11 +38,24 @@ export const valuesOf = (property: PropertySetup | undefined) =>
     name: name.trim() === "" ? "Untitled" : name,
   }));
 
+interface DatabaseNames {
+  names: ReadonlyMap<string, DatabaseSetup>;
+  /** Those whose titles are the same, by that as a plain name. */
+  alike: ReadonlyMap<string, readonly DatabaseSetup[]>;
+}
+/** What tells one Database from another: "Price, Amount and more". */
+export function firstNames({ properties }: DatabaseSetup): string {
+  const names = properties.filter(({ deleted }) => !deleted).map(({ name }) => shownName(name));
+  if (names.length === 0) return "no Properties";
+  return names.slice(0, 3).join(", ") + (names.length > 3 ? " and more" : "");
+}
+
 export class Names {
   readonly databases: ReadonlyMap<string, DatabaseSetup>;
   readonly #properties = new Map<string, { property: PropertySetup; database: DatabaseSetup }>();
   readonly #linksTo = new Map<string, { property: PropertySetup; database: DatabaseSetup }[]>();
   readonly #scopes = new Map<string, Scope>();
+  readonly #called = new Map<string | undefined, DatabaseNames>();
 
   constructor(databases: Iterable<DatabaseSetup>) {
     this.databases = new Map([...databases].map((database) => [database.id, database]));
@@ -79,7 +92,7 @@ export class Names {
       const named: Named = { name, meaning, ...(property ? { property } : {}) };
       names.push(named);
       exactly.set(name, named);
-      if (meaning.is !== "title") called.set(`${meaning.is} ${meaning.property}`, name);
+      if ("property" in meaning) called.set(`${meaning.is} ${meaning.property}`, name);
       loosely.add(plainName(name));
       return name;
     };
@@ -137,8 +150,83 @@ export class Names {
       : undefined;
   }
 
+  /** The names of the Databases that can be told from one of them, each different. */
+  databasesFrom(database: string): DatabaseNames {
+    const within = this.databases.get(database)?.within;
+    const known = this.#called.get(within);
+    if (known) return known;
+    const there = [...this.databases.values()].filter(
+      (each) =>
+        !each.deleted &&
+        each.unseen === undefined &&
+        (each.within === undefined || each.within === within),
+    );
+    const names = new Map<string, DatabaseSetup>();
+    const alike = Map.groupBy(there, ({ name }) => plainName(shownName(name)));
+    const several = [...alike.values()].filter((all) => all.length > 1);
+    for (const all of alike.values()) {
+      if (all.length === 1) names.set(shownName(all[0]!.name), all[0]!);
+    }
+    // In an order that stays, whoever asks.
+    for (const all of several) {
+      let count = 0;
+      for (const each of all.toSorted((a, b) => (a.id < b.id ? -1 : 1))) {
+        let name: string;
+        do name = `${shownName(each.name)} ${(count += 1)}`;
+        while (alike.has(plainName(name)));
+        names.set(name, each);
+      }
+    }
+    const found = { names, alike };
+    this.#called.set(within, found);
+    return found;
+  }
+
+  /** The Database that a name in ALL means, or why it means none. */
+  findDatabase(from: string, name: string): DatabaseSetup | { message: string; deleted?: Deleted } {
+    const { names, alike } = this.databasesFrom(from);
+    const all = [...names].map(([each, database]) => ({ name: each, database }));
+    // An agent has its address.
+    const address = name.trim().split("/").at(-1);
+    const found =
+      all.find(({ database }) => database.id === address)?.database ??
+      oneCalled(all, name)?.database;
+    if (found) return found;
+    const same = alike.get(plainName(name)) ?? [];
+    if (same.length > 0) {
+      const each = all
+        .filter(({ database }) => same.includes(database))
+        .map((one) => `${inBrackets(one.name)} has ${firstNames(one.database)}`);
+      return { message: `Several Databases are called ${shownName(name)}: ${each.join(", ")}.` };
+    }
+    const within = this.databases.get(from)?.within;
+    const gone = [...this.databases.values()].find(
+      (each) =>
+        each.deleted &&
+        each.unseen === undefined &&
+        (each.within === undefined || each.within === within) &&
+        sameName(shownName(each.name), name),
+    );
+    if (gone) {
+      return { message: `${shownName(gone.name)} was deleted.`, deleted: { database: gone.id } };
+    }
+    const close = nearest(
+      name,
+      all.map((each) => each.name),
+    );
+    const hint = close === undefined ? "" : ` Did you mean ${close}?`;
+    return { message: `There is no Database called ${shownName(name)}.${hint}` };
+  }
+
   /** What a name is called where it stands; the Database counts for the title only. */
   nameOf(meaning: Meaning, database: string | undefined): string {
+    if (meaning.is === "database") {
+      const { names } = this.databasesFrom(database ?? "");
+      const [name] = [...names].find(([, { id }]) => id === meaning.database) ?? [];
+      if (name !== undefined) return name;
+      const known = this.databases.get(meaning.database);
+      return known ? shownName(known.name) : lostName;
+    }
     if (meaning.is === "title")
       return database === undefined ? plainTitle : this.in(database).title;
     const found = this.property(meaning.property);
@@ -170,6 +258,13 @@ export class Names {
     const gone = deleted.get(plainName(name));
     if (gone) return { message: `${gone.name} was deleted.`, deleted: gone.deleted };
     if (name.trim() === "") return { message: "There is no name in these brackets." };
+    const other = [...this.databasesFrom(database).names].find(([each]) => sameName(each, name));
+    if (other) {
+      const [called] = other;
+      return {
+        message: `No ${shownName(called)} link here. ALL(${inBrackets(called)}) is every row of that Database.`,
+      };
+    }
     const close = nearest(
       name,
       names.map((each) => each.name),

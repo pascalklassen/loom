@@ -23,6 +23,19 @@ import { seedSidebar } from "./sidebar-data.ts";
 
 export const phone = { viewport: { value: "phone" } };
 export const body = (): Canvas => within(document.body);
+/** The line of a Formula in its panel. */
+export const formulaField = () => body().getByRole("textbox", { name: "Formula" });
+/** Takes what is suggested there. The test's own keys miss what the browser then writes in the field. */
+export async function takeSuggested(
+  userEvent: Pick<UserEventObject, "keyboard">,
+  keys = "{Enter}",
+) {
+  await userEvent.keyboard(keys);
+  const line = formulaField() as HTMLTextAreaElement;
+  const { value: written, selectionStart } = line;
+  line.value = written;
+  line.setSelectionRange(selectionStart, selectionStart);
+}
 const readingList = samplePage("9a000000-0000-4000-8000-0000000000aa", "Reading list", 9000);
 
 /** The app at the Database, or at one of its rows. */

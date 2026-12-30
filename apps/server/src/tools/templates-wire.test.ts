@@ -83,7 +83,7 @@ test("create makes a row from a Template, which it has to read before it changes
   expect(JSON.stringify(door!.change)).toContain("What happens?");
   const passages = [{ old: "What happens?", new: "It sticks." }];
   expect(await refused(chat, "edit", { edits: [{ page: door!.id, passages }] })).toContain(
-    "Read this Page first.",
+    "Read this Page first",
   );
   const read = await did(chat, "read", { page: door!.id });
   expect(read.text).toContain("What happens?");

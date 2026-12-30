@@ -9,8 +9,9 @@ import {
   type LoomToolName,
   type ToolPage,
 } from "@loom/contract";
-import { z } from "zod";
+import type { z } from "zod";
 import type { AgentImage } from "./agent.ts";
+import { whatIsWrong } from "./wrong-input.ts";
 
 /** What a tool tells the agent. */
 export interface ToolAnswer {
@@ -67,7 +68,11 @@ export async function callTool(
   input: unknown,
 ): Promise<ToolAnswer & { isError: boolean }> {
   const checked = tool.input.safeParse(input);
-  if (!checked.success) return { text: z.prettifyError(checked.error), isError: true };
+  if (!checked.success) {
+    const wrong = whatIsWrong(checked.error, tool.input);
+    const nothing = tool.readOnly ? "" : "Nothing was changed. ";
+    return { text: `${nothing}This call isn't right:\n${wrong}`, isError: true };
+  }
   try {
     return { ...(await tool.run(checked.data)), isError: false };
   } catch (error) {

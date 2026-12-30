@@ -544,7 +544,7 @@ const inList = (
     : words;
 };
 /** Whether a list of rows says all of a value. */
-const isWhole = (property: Property, value: StoredValue | null): boolean =>
+export const isWhole = (property: Property, value: StoredValue | null): boolean =>
   !["text", "web"].includes(shownType(property)) || String(value).length <= longestInList;
 
 /** "Author: Le Guin; Pages: 341", of all that a row holds. */

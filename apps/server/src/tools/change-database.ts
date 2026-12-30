@@ -93,7 +93,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
           );
         }
         const knows = known.get(page.id)?.setup;
-        if (!knows) throw new ToolRefusal("Read this Database first.");
+        if (!knows) throw notRead(tools, page);
         return inOneGo(tools, (pages) => {
           const told = new Told(pages, page.id, titlesFor(tools));
           for (const asked of change) {
@@ -155,11 +155,35 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       );
       return {
         ...answer,
-        text: `${answer.text}\n${asContent(`${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}`)}`,
+        text: `${answer.text}\n${setupForAgent(worked, page, seen)}`,
       };
     },
   });
 }
+
+/** Tells how a Database is set up that the agent hasn't read, so that the same call can follow. */
+function notRead({ sight, known, databases }: SessionTools, page: Page): ToolRefusal {
+  const seen = sight.pages();
+  const worked = databases.workedOut(page.id, { sees: sight.seeing() })!;
+  known.set(page.id, {
+    ...known.get(page.id),
+    title: page.title,
+    text: known.get(page.id)?.text ?? null,
+    setup: databases.setup(page.id)!,
+  });
+  return new ToolRefusal(
+    `You hadn't read this Database. This is how it is set up now; make the same call again if it is still right:\n${setupForAgent(worked, page, seen)}`,
+  );
+}
+
+const setupForAgent = (
+  worked: NonNullable<ReturnType<SessionTools["databases"]["workedOut"]>>,
+  page: Page,
+  seen: readonly Page[],
+): string =>
+  asContent(
+    `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}`,
+  );
 
 /** The agent knows what its own call did to the Database, and to the rows it had read. */
 export function rowsFollow(

@@ -95,7 +95,7 @@ const formula = z
     "For a Formula: its line, such as [Price]*[Amount]. change_database says how one is written.",
   );
 const sets = z
-  .array(z.object({ property: propertyName, to: givenValue.nullable() }))
+  .array(z.strictObject({ property: propertyName, to: givenValue.nullable() }))
   .max(maxSets)
   .describe(
     `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed.`,
@@ -113,7 +113,7 @@ const csvNewType = propertyType.extract([
 const remind = reminders.describe(
   "For a Date: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
 );
-const newProperty = z.object({
+const newProperty = z.strictObject({
   name: propertyName,
   type: propertyType.describe(
     "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value.",
@@ -124,7 +124,7 @@ const newProperty = z.object({
       "For a Choice or Tags: the values a row can have, in order. More can be added later.",
     ),
   statuses: z
-    .object({ todo: optionNames, doing: optionNames, done: optionNames })
+    .strictObject({ todo: optionNames, doing: optionNames, done: optionNames })
     .partial()
     .optional()
     .describe(
@@ -145,7 +145,7 @@ const newProperty = z.object({
 });
 const viewName = z.string().max(maxViewName);
 /** What a filter and a rule for a colour ask of a row. */
-const askedCondition = z.object({
+const askedCondition = z.strictObject({
   property: propertyName,
   test: conditionTest
     .exclude(["this-page"])
@@ -161,7 +161,7 @@ const askedCondition = z.object({
     .optional()
     .describe("What a Number is compared with, as it is kept: 15% is 0.15."),
 });
-const changedView = z.object({
+const changedView = z.strictObject({
   view: viewName
     .optional()
     .describe("The View to change, by its name now. Leave it out for a new one."),
@@ -184,7 +184,7 @@ const changedView = z.object({
       "Of a board, or a table with `groups`: which columns or groups are folded down to their name, count and totals, by the names of the values, null for the rows without one. Of groups by a Date, a day in each; of a Checkbox “true” or “false”; of Pages their addresses. In place of all that are folded now; [] for none.",
     ),
   groups: z
-    .object({
+    .strictObject({
       property: propertyName,
       step: groupStep
         .optional()
@@ -196,7 +196,7 @@ const changedView = z.object({
       "Of a table: puts the rows together by a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick. Each group has its count and its own `totals`. Null for none. Of a chart: what stands along it, by a Date also the steps without rows; without it that is the first Property that can.",
     ),
   chart: z
-    .object({
+    .strictObject({
       kind: chartKind
         .optional()
         .describe(
@@ -215,7 +215,10 @@ const changedView = z.object({
     ),
   totals: z
     .array(
-      z.object({ property: propertyName.describe("Or “Title”, for the rows."), total: totalKind }),
+      z.strictObject({
+        property: propertyName.describe("Or “Title”, for the rows."),
+        total: totalKind,
+      }),
     )
     .max(100)
     .optional()
@@ -248,7 +251,7 @@ const changedView = z.object({
     .describe("Which rows it shows, in place of all the conditions it has; [] for every row."),
   sorts: z
     .array(
-      z.object({
+      z.strictObject({
         property: propertyName,
         down: z
           .boolean()
@@ -304,14 +307,17 @@ export const viewInText = changedView
         z.union([
           pageCondition,
           /** One that counts for nothing now, by the ids it was kept with. */
-          z.object({ skipped: viewCondition }),
+          z.strictObject({ skipped: viewCondition }),
         ]),
       )
       .max(100)
       .optional(),
     colours: z
       .array(
-        z.union([pageCondition.extend({ colour: rowColour }), z.object({ skipped: viewColour })]),
+        z.union([
+          pageCondition.extend({ colour: rowColour }),
+          z.strictObject({ skipped: viewColour }),
+        ]),
       )
       .max(100)
       .optional(),
@@ -331,7 +337,7 @@ const weekday = z.enum([
   "sunday",
 ]);
 /** When a Template makes rows by itself. */
-const repeats = z.object({
+const repeats = z.strictObject({
   template: pageAddress("The Template, which its rows are copies of, title included"),
   stop: z
     .literal(true)
@@ -365,13 +371,17 @@ const repeats = z.object({
     ),
 });
 
+/**
+ * What each tool takes, and nothing else: a word it doesn't know is refused, or a slip
+ * would look as if it had worked. What was sent is read with `loomToolAsked`.
+ */
 export const loomToolInputs = {
-  find: z.object({
+  find: z.strictObject({
     words: words.optional(),
     in: pageAddress("Only what is inside this Page").optional(),
     where: z
       .array(
-        z.object({
+        z.strictObject({
           property: propertyName.describe("The Property's name."),
           is: givenValue.nullable().optional().describe("Exactly this; null for empty."),
           not: givenValue.nullable().optional().describe("Anything but this; null for filled in."),
@@ -390,7 +400,7 @@ export const loomToolInputs = {
       .optional()
       .describe("How many of the Pages to pass over, when an earlier answer said there are more."),
   }),
-  read: z.object({
+  read: z.strictObject({
     page: pageAddress("The Page to read").optional(),
     attachment: z
       .string()
@@ -404,15 +414,15 @@ export const loomToolInputs = {
       .optional()
       .describe("Which part of a long Page, or of a long file in it. The first by default."),
   }),
-  create: z.object({
+  create: z.strictObject({
     pages: z
       .array(
-        z.object({
+        z.strictObject({
           title: newTitle.describe("One line. It isn't repeated in the text."),
           text: markdown.optional().describe("What the Page says, as Markdown."),
           icon: icon.optional().describe("One emoji."),
           database: z
-            .object({
+            .strictObject({
               properties: z
                 .array(newProperty)
                 .max(50)
@@ -450,10 +460,10 @@ export const loomToolInputs = {
       .min(1)
       .max(pagesAtOnce),
   }),
-  edit: z.object({
+  edit: z.strictObject({
     edits: z
       .array(
-        z.object({
+        z.strictObject({
           page: pageAddress("The Page to change"),
           title: newTitle.optional().describe("Its new title, one line."),
           icon: icon.nullable().optional().describe("Its new icon, one emoji; null takes it away."),
@@ -462,7 +472,7 @@ export const loomToolInputs = {
             .describe(`For a row: its new values, by Property. Others stay. ${howValues}`),
           passages: z
             .array(
-              z.object({
+              z.strictObject({
                 old: markdown
                   .optional()
                   .describe(
@@ -479,10 +489,10 @@ export const loomToolInputs = {
       .min(1)
       .max(pagesAtOnce),
   }),
-  move: z.object({
+  move: z.strictObject({
     moves: z
       .array(
-        z.object({
+        z.strictObject({
           page: pageAddress("The Page to move, with everything inside it"),
           in: insideOf.optional(),
           before: pageAddress("Put it right before this Page").optional(),
@@ -493,10 +503,10 @@ export const loomToolInputs = {
       .max(pagesAtOnce)
       .describe("Each with one of `in`, `before` and `after`."),
   }),
-  delete: z.object({
+  delete: z.strictObject({
     pages: z.array(pageAddress("A Page to delete")).min(1).max(pagesAtOnce),
   }),
-  change_database: z.object({
+  change_database: z.strictObject({
     database: pageAddress("The Database to change"),
     add: z
       .array(newProperty)
@@ -507,7 +517,7 @@ export const loomToolInputs = {
       ),
     change: z
       .array(
-        z.object({
+        z.strictObject({
           property: propertyName.describe(
             "The Property to change, by its name now. The rows' titles, “Title” unless they were renamed, can only get another `name`.",
           ),
@@ -545,7 +555,7 @@ export const loomToolInputs = {
           single: single.optional(),
           choices: z
             .array(
-              z.object({
+              z.strictObject({
                 choice: optionName
                   .optional()
                   .describe("The value to change, by its name now. Leave it out for a new one."),
@@ -610,7 +620,7 @@ export const loomToolInputs = {
         "Templates of the Database's that make rows by themselves, again and again, or that stop doing so.",
       ),
   }),
-  import_csv: z.object({
+  import_csv: z.strictObject({
     file: z
       .string()
       .max(2000)
@@ -624,7 +634,7 @@ export const loomToolInputs = {
     in: insideOf.optional().describe(`For a new Database. ${insideOf.description}`),
     columns: z
       .array(
-        z.object({
+        z.strictObject({
           column: z
             .string()
             .max(maxTextValue)
@@ -671,6 +681,29 @@ export const loomToolInputs = {
 
 export type LoomToolName = keyof typeof loomToolInputs;
 export type LoomToolInput<Name extends LoomToolName> = z.infer<(typeof loomToolInputs)[Name]>;
+
+/**
+ * What a call asked for, as far as this Loom knows it; undefined where it doesn't fit.
+ * A chat keeps calls that were refused, and those of a Loom that took other words.
+ */
+export function loomToolAsked<Name extends LoomToolName>(
+  name: Name,
+  input: unknown,
+): LoomToolInput<Name> | undefined {
+  const schema: z.ZodType = loomToolInputs[name];
+  const read = schema.safeParse(input);
+  if (read.success) return read.data as LoomToolInput<Name>;
+  const known = structuredClone(input);
+  for (const issue of read.error.issues) {
+    if (issue.code !== "unrecognized_keys") return undefined;
+    const holder = issue.path.reduce<unknown>(
+      (at, key) => (at as Record<PropertyKey, unknown>)[key],
+      known,
+    );
+    for (const key of issue.keys) delete (holder as Record<string, unknown>)[key];
+  }
+  return schema.safeParse(known).data as LoomToolInput<Name> | undefined;
+}
 
 /** The full name an agent calls one of Loom's tools by. */
 export const loomToolId = (name: LoomToolName): string => `mcp__${loomServerName}__${name}`;

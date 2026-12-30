@@ -132,6 +132,8 @@ export const LinkedFromAPage = meta.story({
   },
 });
 
+const right = (each: Element) => each.getBoundingClientRect().right;
+
 /** Nine columns, scrolled sideways: the titles and "+" stay, the names go along. */
 export const WideTableScrolled = meta.story({
   ...gardenJobs({ properties: nine }),
@@ -146,7 +148,6 @@ export const WideTableScrolled = meta.story({
     // While it is scrolled on and on, the names go along and never pull it back.
     const nameOfCost = await nameIn(canvas, "Cost");
     const over = head.nextElementSibling!.querySelector(`thead [data-column="${jobs.cost.id}"]`)!;
-    const right = (each: Element) => each.getBoundingClientRect().right;
     for (let to = 0; to <= 300; to += 20) {
       sideways.scrollLeft = to;
       await new Promise(requestAnimationFrame);

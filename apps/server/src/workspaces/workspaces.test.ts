@@ -603,6 +603,22 @@ test("a Worktree watched again waits until its last watch has stopped", async ()
   await watched.close(created.id, { discard: true });
 });
 
+test("Loom can stop while a Workspace is being made: it is settled at the next start", async () => {
+  const created = workspaces.create({ projectId, name: "Cut off" });
+  stores.close();
+  // Its step goes on, with nowhere to write, and still ends without an error.
+  await workspaces.stopCommands();
+
+  stores = openStores(dataDir);
+  const { db } = stores;
+  projects = new Projects(db);
+  worktrees = new Worktrees({ db, projects, root: () => root });
+  const next = new Workspaces({ db, projects, sessions, worktrees });
+  expect(next.get(created.id)!.state).toBe("creating");
+  await next.recover();
+  expect(next.get(created.id)!.state).toBe("failed");
+});
+
 /**
  * Watches as on Windows, in a process of its own, which ends by itself once
  * `too-much.txt` is written.

@@ -1085,6 +1085,8 @@ export class Workspaces {
     const runtime = this.#runtime(id);
     const run = step()
       .catch((error: unknown) => {
+        // Loom stopped meanwhile: the next start settles what the step left (`recover`).
+        if (!this.#db.isOpen) return;
         console.error(`[workspaces] workspace ${id}:`, error);
         this.#set(id, { last_error: error instanceof Error ? error.message : String(error) });
       })

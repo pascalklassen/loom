@@ -488,6 +488,21 @@ export const LandingWithoutItsChange = meta.story({
   },
 });
 
+/** Its chat has all the room, and "Full width" in its "…" gives it one column. */
+export const InOneColumn = meta.story({
+  beforeEach: done(),
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas, userEvent }) => {
+    const box = await canvas.findByRole("form", { name: "Send a message" });
+    const width = () => box.getBoundingClientRect().width;
+    await expect(width()).toBeGreaterThan(43 * 16);
+    await userEvent.click(await cornerMore(canvas));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Full width Now" }));
+    await waitFor(() => expect(width()).toBe(43 * 16));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+});
+
 /** The Worktree is being made: nothing can be done yet, and the menu says why. */
 export const Creating = meta.story({
   beforeEach: holds(() => ({ state: "creating", worktree: null, sessionId: null })),

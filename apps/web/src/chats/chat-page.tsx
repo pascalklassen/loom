@@ -18,6 +18,7 @@ import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useFindItem } from "../find/use-find-item.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { ChatColumn } from "./chat-column.tsx";
+import { useFullWidthItems } from "./chat-width.ts";
 import { NewChatComposer, NewWorkspaceChatComposer } from "./composer.tsx";
 import { rememberChat } from "./last-chat.ts";
 import { SessionStateTag } from "./session-state.tsx";
@@ -85,10 +86,14 @@ function OpenChat({ session }: { session: Session }) {
     if (projectId !== null) rememberChat({ projectId, workspaceId }, id);
   }, [id, projectId, workspaceId]);
   const findItem = useFindItem();
+  const widthItems = useFullWidthItems();
   const router = useRouter();
   return (
     <>
-      <CornerMenu of={session.title} items={[findItem, copyLinkItem(router, chatLink(session))]} />
+      <CornerMenu
+        of={session.title}
+        items={[findItem, copyLinkItem(router, chatLink(session)), ...widthItems]}
+      />
       <ThreadView
         sessionId={session.id}
         checkout={folder}

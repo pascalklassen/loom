@@ -340,6 +340,15 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 `apps/web/src/chats`: one column (`ChatColumn`), from the title to the
 message box, in `text-chat`.
 
+- On a page of its own it has all the room beside the sidebar. "Full width" in its "…",
+  ticked at first, gives it a column of 43rem instead, for every chat and Workspace on this
+  device (`chat-width.ts`). Beside a page it is never wider than that column, and a phone
+  has no such line.
+- However wide it is, what is written keeps to lines of 52rem, Claude's at the start and
+  the person's at the end. Tables, code and diffs take what they need of the rest.
+- A table in Markdown, in a chat or a document, scrolls sideways before its columns get
+  too narrow (`cellWidth` in `apps/web/src/code/markdown.tsx`): up to 20 letters stay on one
+  line, and a sentence has room for some words in each.
 - What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself

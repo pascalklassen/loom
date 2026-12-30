@@ -154,13 +154,22 @@ describe("what is drawn", () => {
     })!;
     expect(some.series.map(({ property: of }) => of?.id)).toEqual(["hours", "breaks"]);
     expect(some.notes).toEqual([
-      "Latest Done is a day, so it isn't drawn.",
       "Cost isn't drawn, as its numbers are of another kind than Hours.",
+      "Latest Done isn't drawn, as it is a day.",
     ]);
     const five = ["hours", "breaks", "tools", "rain", "rate"].map(sum);
     const many = drawn(jobs, { groups: by("size"), totals: five })!;
     expect(many.series).toHaveLength(4);
     expect(many.notes).toEqual(["Only the first 4 totals are drawn."]);
+  });
+
+  test("nothing where all of its totals are days", () => {
+    const totals = [{ property: "done", total: "latest" as const }];
+    const chart = drawn(jobs, { groups: by("size"), totals })!;
+    expect(chart).toMatchObject({
+      places: [],
+      refused: "Latest Done is a day, and a chart draws numbers.",
+    });
   });
 
   test("what can't be worked out is a gap that says why", () => {

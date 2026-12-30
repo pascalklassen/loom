@@ -36,7 +36,7 @@ const layouts = {
   chart: {
     setting: "groups",
     took: "This chart went by",
-    needs: "A chart needs a Date, a Status, a Choice or a Checkbox to stand along it.",
+    needs: "A chart needs a Date, a Status, a Choice or a Checkbox to go by.",
     offered: groupProperties,
     toAdd: [
       ["date", "Add a Date"],

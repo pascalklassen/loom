@@ -62,7 +62,7 @@ export function ViewChart({
       </p>
     );
   }
-  const { refused, places } = chart;
+  const { refused, places, running } = chart;
   const open: DrawnChart["open"] = (at, place, series) => {
     const { came, words } = place.points[series]!;
     setBehind({
@@ -81,7 +81,7 @@ export function ViewChart({
       {refused && (
         <div className="flex flex-col items-start gap-2 text-row">
           <p className="wrap-anywhere text-muted-foreground">{refused}</p>
-          {!onlyToRead && (
+          {!onlyToRead && chart.kind === "parts" && (
             <Button
               variant="outline"
               onClick={() => change({ chart: { ...view.chart, kind: "bars" } })}
@@ -93,7 +93,12 @@ export function ViewChart({
       )}
       {isDrawn && (
         <>
-          <Legend chart={chart} />
+          {/* The table has its own heads, and no colours. */}
+          {asTable ? (
+            running && <p className="text-row text-muted-foreground">{addedUp}.</p>
+          ) : (
+            <Legend chart={chart} />
+          )}
           <ChartTable label={label} chart={chart} shows={asTable} />
           {asTable ? null : chart.kind === "parts" ? (
             <ChartParts {...drawn} of={view.id} />
@@ -130,31 +135,31 @@ export function ViewChart({
   );
 }
 
+const addedUp = "Added up from one to the next";
+
 /** What is drawn: one total by its name, several each beside its colour. */
 function Legend({ chart: { series, running, whole } }: { chart: Chart<Page> }) {
-  const addedUp = running && "added up from one to the next";
   if (series.length === 1) {
     return (
       <p className="text-row text-muted-foreground">
         {figureName(series[0]!)}
-        {addedUp && `, ${addedUp}`}
+        {running && `, ${addedUp.toLowerCase()}`}
         {whole !== undefined && `, ${whole} in all`}
       </p>
     );
   }
   return (
-    <ul
-      aria-label="What is drawn"
-      className="flex flex-wrap gap-x-4 gap-y-1 text-row text-muted-foreground"
-    >
-      {series.map((total, index) => (
-        <li key={index} className="flex items-center gap-1.5">
-          <span aria-hidden className={cn("size-2.5 rounded-sm", seriesColours[index]!.bg)} />
-          {figureName(total)}
-        </li>
-      ))}
-      {addedUp && <li>{addedUp}</li>}
-    </ul>
+    <div className="flex flex-col gap-1 text-row text-muted-foreground">
+      <ul aria-label="What is drawn" className="flex flex-wrap gap-x-4 gap-y-1">
+        {series.map((total, index) => (
+          <li key={index} className="flex items-center gap-1.5">
+            <span aria-hidden className={cn("size-2.5 rounded-sm", seriesColours[index]!.bg)} />
+            {figureName(total)}
+          </li>
+        ))}
+      </ul>
+      {running && <p>{addedUp}</p>}
+    </div>
   );
 }
 

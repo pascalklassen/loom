@@ -12,12 +12,11 @@ import {
 } from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
 import { useCallback, useState } from "react";
-import { seriesColours, usePoints, type DrawnChart } from "./chart-points.ts";
+import { useTouchScreen } from "../shell/use-wide-screen.ts";
+import { seriesColours, usePoints, type DrawnChart, type PointAt } from "./chart-points.ts";
 
 const height = 220;
 const heightNarrow = 180;
-/** About the width of a digit of `text-xs`. */
-const digit = 6.8;
 /** Room for a number over the highest bar, and under the lowest. */
 const labelRoom = 18;
 const widestBar = 24;
@@ -26,7 +25,8 @@ export function ChartAlong({ narrow, ...drawn }: DrawnChart & { narrow: boolean 
   const { chart } = drawn;
   const { places, series, kind } = chart;
   const isLine = kind === "line";
-  const { ref, width } = useWidth();
+  const { ref, width, digit } = useRoom();
+  const isTouch = useTouchScreen();
   const { active, isThere, propsOf } = usePoints(drawn);
 
   const values = places.flatMap(({ points }) => points.flatMap(({ value }) => value ?? []));
@@ -47,11 +47,17 @@ export function ChartAlong({ narrow, ...drawn }: DrawnChart & { narrow: boolean 
   const y = (value: number) => top + ((scale.to - value) / (scale.to - scale.from)) * (end - top);
   const base = y(Math.min(Math.max(0, scale.from), scale.to));
   const middle = (place: number) => gutter + band * (place + 0.5);
-  const labels = labelsOf(drawn.chart, band);
+  const labels = labelsOf(drawn.chart, band, digit);
+  const near = isLine
+    ? places.map(({ points }) => slices(points, { y, tall, least: isTouch ? 44 : 24 }))
+    : null;
   const at = active && places[active.place];
 
   return (
-    <div ref={ref} data-chart={kind} className="relative w-full">
+    <div ref={ref} data-chart={kind} className="relative w-full text-xs">
+      <span aria-hidden data-digits="" className="invisible absolute tabular-nums">
+        0000000000
+      </span>
       {width > 0 && (
         <>
           <svg aria-hidden width={width} height={tall} className="block overflow-visible">
@@ -106,7 +112,7 @@ export function ChartAlong({ narrow, ...drawn }: DrawnChart & { narrow: boolean 
                       const { value } = points[index]!;
                       return value === null ? null : { x: middle(place), y: y(value) };
                     })}
-                    active={active?.place ?? null}
+                    active={active}
                   />
                 ))
               : places.map(({ id, points }, place) => (
@@ -120,14 +126,21 @@ export function ChartAlong({ narrow, ...drawn }: DrawnChart & { narrow: boolean 
                     isLabelled={isLabelled}
                   />
                 ))}
+            {isLine && active && series.length > 1 && (
+              <Dot
+                x={middle(active.place)}
+                value={places[active.place]!.points[active.series]!.value}
+                y={y}
+                index={active.series}
+              />
+            )}
           </svg>
           <Labels labels={labels} middle={middle} />
           {places.flatMap((place, index) =>
             place.points.map((point, of) => {
               if (!isThere({ place: index, series: of })) return null;
-              const near = isLine ? slice(place.points, of, y, tall) : null;
               const its = near
-                ? { left: gutter + band * index, width: band, ...near }
+                ? { left: gutter + band * index, width: band, ...near[index]![of]! }
                 : {
                     left: gutter + band * index + (band / series.length) * of,
                     width: band / series.length,
@@ -149,7 +162,7 @@ export function ChartAlong({ narrow, ...drawn }: DrawnChart & { narrow: boolean 
                     // Its place is wide and may be flat: the focus is at the point itself.
                     <span
                       className="absolute left-1/2 size-4 -translate-1/2 rounded-full group-focus-visible:ring-2 group-focus-visible:ring-ring"
-                      style={{ top: y(point.value) - near.top }}
+                      style={{ top: y(point.value) - its.top }}
                     />
                   )}
                 </button>
@@ -263,7 +276,7 @@ function Line({
   index: number;
   isAlone: boolean;
   base: number;
-  active: number | null;
+  active: PointAt | null;
 }) {
   const { stroke, soft, fill } = seriesColours[index]!;
   const runs: { x: number; y: number }[][] = [[]];
@@ -295,13 +308,14 @@ function Line({
       )}
       {spots.map((spot, place) => {
         const isByItself = !spots[place - 1] && !spots[place + 1];
-        if (!spot || (place !== active && !isByItself)) return null;
+        if (!spot || (place !== active?.place && !isByItself)) return null;
         return (
           <circle
             key={place}
             cx={spot.x}
             cy={spot.y}
-            r={5}
+            // The one that is meant is drawn over the others (below), and larger.
+            r={isAlone || isByItself ? 5 : 3.5}
             strokeWidth={2}
             className={cn(fill, "stroke-background")}
           />
@@ -311,23 +325,56 @@ function Line({
   );
 }
 
-/** Of the height over a place, what is nearer to this point than to the others. */
-function slice(
-  points: readonly ChartPoint[],
-  of: number,
-  y: (value: number) => number,
-  tall: number,
-): { top: number; height: number } {
-  const spotOf = ({ value }: ChartPoint) => (value === null ? tall : y(value));
-  const own = spotOf(points[of]!);
-  const others = points.flatMap((point, index) =>
-    index === of || point.words === "" ? [] : [{ spot: spotOf(point), index }],
+/** The point that is meant, over those of the other lines, which may lie at the same place. */
+function Dot({
+  x,
+  value,
+  y,
+  index,
+}: {
+  x: number;
+  value: number | null;
+  y: (value: number) => number;
+  index: number;
+}) {
+  if (value === null) return null;
+  return (
+    <circle
+      cx={x}
+      cy={y(value)}
+      r={6}
+      strokeWidth={2}
+      className={cn(seriesColours[index]!.fill, "stroke-background")}
+    />
   );
-  const above = others.filter(({ spot, index }) => spot < own || (spot === own && index < of));
-  const under = others.filter(({ spot, index }) => spot > own || (spot === own && index > of));
-  const top = above.length === 0 ? 0 : (Math.max(...above.map(({ spot }) => spot)) + own) / 2;
-  const end = under.length === 0 ? tall : (Math.min(...under.map(({ spot }) => spot)) + own) / 2;
-  return { top, height: Math.max(0, end - top) };
+}
+
+/**
+ * Which part of the height over a place each of its points has: what is nearer to it than to
+ * the others, but at least so much that it can be pressed. Null for a gap.
+ */
+function slices(
+  points: readonly ChartPoint[],
+  { y, tall, least }: { y: (value: number) => number; tall: number; least: number },
+): ({ top: number; height: number } | null)[] {
+  const spots = points
+    .flatMap(({ value, words }, index) =>
+      words === "" ? [] : [{ index, at: value === null ? tall : y(value) }],
+    )
+    .toSorted((a, b) => a.at - b.at || a.index - b.index);
+  const room = Math.min(least, tall / Math.max(1, spots.length));
+  const edges = [0, ...spots.slice(1).map(({ at }, index) => (spots[index]!.at + at) / 2), tall];
+  for (let edge = 1; edge < spots.length; edge += 1) {
+    edges[edge] = Math.max(edges[edge]!, edges[edge - 1]! + room);
+  }
+  for (let edge = spots.length - 1; edge > 0; edge -= 1) {
+    edges[edge] = Math.min(edges[edge]!, edges[edge + 1]! - room);
+  }
+  const found = points.map((): { top: number; height: number } | null => null);
+  for (const [place, { index }] of spots.entries()) {
+    found[index] = { top: edges[place]!, height: edges[place + 1]! - edges[place]! };
+  }
+  return found;
 }
 
 interface AxisLabel {
@@ -339,7 +386,7 @@ interface AxisLabel {
 }
 
 /** Those that have room, evenly spaced from the first on. */
-function labelsOf({ places, from }: DrawnChart["chart"], band: number): AxisLabel[] {
+function labelsOf({ places, from }: DrawnChart["chart"], band: number, digit: number): AxisLabel[] {
   const { step } = from;
   const all = places.map(({ id, name }) => (step ? stepOnAxis(id, step) : { name, within: "" }));
   const longest = Math.max(0, ...all.map(({ name }) => name.length)) * digit + 10;
@@ -391,18 +438,25 @@ function Labels({
   );
 }
 
-/** The width it has, 0 until that is known, which is before it is first painted. */
-function useWidth() {
-  const [width, setWidth] = useState(0);
+/**
+ * The width it has and that of one of its digits, which a Theme's size of text changes. The
+ * width is 0 until that is known, which is before it is first painted.
+ */
+function useRoom() {
+  const [room, setRoom] = useState({ width: 0, digit: 0 });
   const ref = useCallback((element: HTMLElement | null) => {
     if (!element) return;
     const measure = () => {
-      if (element.clientWidth > 0) setWidth(element.clientWidth);
+      const { clientWidth: width } = element;
+      const ten = element.querySelector("[data-digits]")!.getBoundingClientRect().width;
+      if (width > 0) setRoom({ width, digit: ten / 10 });
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    // Another font may come in, or another Theme.
+    observer.observe(element.querySelector("[data-digits]")!);
     return () => observer.disconnect();
   }, []);
-  return { ref, width };
+  return { ref, ...room };
 }

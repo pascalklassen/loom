@@ -66,7 +66,10 @@ export function gardenJobs({
       queryClient.setQueryData(pagesQuery.queryKey, [
         { ...readingList, linksTo: linked ? [databasePage.id] : [] },
         ...others,
-        ...[databasePage, ...[...templates, ...rows].map(({ page }) => page)].map((page) => ({
+        ...[
+          at.id === databasePage.id ? at : databasePage,
+          ...[...templates, ...rows].map(({ page }) => page),
+        ].map((page) => ({
           ...page,
           workspaceId,
         })),

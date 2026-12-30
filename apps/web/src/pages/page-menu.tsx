@@ -23,7 +23,7 @@ import { useStartWorkspace } from "../workspaces/start-from-page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
-import { newPage } from "./pages-query.ts";
+import { newPage, setWide } from "./pages-query.ts";
 import { saveAsTemplate } from "./template-changes.ts";
 import { useEveryRowItem } from "./templates.tsx";
 import { Covered } from "./with-side.tsx";
@@ -80,6 +80,16 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
             ? every
             : [{ label: "Save as Template", run: () => void saveAsTemplate(router, page) }]),
           copyLinkItem(router, pageLink(page)),
+          // A phone shows every Page in all its width.
+          ...(isPhone
+            ? []
+            : [
+                {
+                  label: "Full width",
+                  picked: page.wide,
+                  run: () => void setWide(router.options.context.queryClient, page, !page.wide),
+                },
+              ]),
           {
             label: historyShows ? "Close the history" : "History",
             run: () => (historyShows ? closeHistory : openHistory)(router, page),

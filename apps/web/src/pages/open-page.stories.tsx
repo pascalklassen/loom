@@ -29,6 +29,7 @@ import {
   longText,
   pageIds,
   samplePage,
+  table,
 } from "./page-samples.ts";
 
 // A Page, open in the frame, on a server that lives in the story.
@@ -214,6 +215,61 @@ export const TickingABox = meta.story({
       expect(serverOf(loaded, plan.id).doc.child(0).child(1).attrs["checked"]).toBe(true),
     );
     await expect(canvas.getByRole("checkbox", { name: "Water the beans" })).not.toBeChecked();
+  },
+});
+
+const body = () => within(document.body);
+const wideWindow = { viewport: { value: "wide" } };
+const beds = samplePage(pageIds.plan, "Beds by month", 50);
+const months = ["March", "April", "May", "June", "July", "August", "September", "October"];
+const longTable = docOf(
+  line("What is done where, from the first warm days to the first frost."),
+  table(
+    ["Bed", ...months],
+    ["By the fence", "Dig", "Sow beans", "Tie up", "Water", "Pick", "Pick", "Clear", "Compost"],
+    ["By the path", "Sow peas", "Thin", "Pick", "Clear", "Sow kale", "Water", "Pick", "Pick"],
+  ),
+);
+
+/** All the room beside the sidebar: a table that a column would scroll shows whole. */
+export const FullWidth = meta.story({
+  ...writingOn({ ...beds, wide: true }, longTable),
+  globals: wideWindow,
+  play: async ({ canvas }) => {
+    const text = await textOf(canvas);
+    const main = canvas.getByRole("main");
+    // But for the room "+" and the grip need.
+    await expect(text.getBoundingClientRect().width).toBe(main.clientWidth - 2 * 56);
+    const scrolls = within(text).getByRole("table").closest(".table-scroll")!;
+    await expect(scrolls.scrollWidth).toBe(scrolls.clientWidth);
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** "Full width" in its "…" widens it at once, and again gives it its column back. */
+export const FullWidthPicked = meta.story({
+  ...writingOn(beds, longTable),
+  globals: wideWindow,
+  play: async ({ canvas, userEvent }) => {
+    const text = await textOf(canvas);
+    const width = () => text.getBoundingClientRect().width;
+    const column = 43 * 16;
+    // Its row in the sidebar has a "…" of that name too.
+    const more = within(canvas.getByRole("banner")).getByRole("button", {
+      name: "More for Beds by month",
+    });
+    const pick = async (name: string) => {
+      await userEvent.click(more);
+      await userEvent.click(await body().findByRole("menuitem", { name }));
+      await waitFor(() => expect(body().queryByRole("menu")).toBeNull());
+    };
+    await expect(width()).toBe(column);
+    await pick("Full width");
+    await waitFor(() => expect(width()).toBeGreaterThan(column));
+    await pick("Full width Now");
+    await waitFor(() => expect(width()).toBe(column));
+    await userEvent.click(more);
+    await expect(await body().findByRole("menuitem", { name: "Full width" })).toBeVisible();
   },
 });
 
@@ -428,6 +484,22 @@ export const LongOnAPhone = meta.story({
     await textOf(canvas);
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** Wide elsewhere, it is as any other on a phone, where the menu has no line for it. */
+export const FullWidthOnAPhone = meta.story({
+  ...writingOn({ ...beds, wide: true }, longTable),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    const main = canvas.getByRole("main");
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+    await userEvent.click(canvas.getByRole("button", { name: "More for Beds by month" }));
+    await expect(await body().findByRole("menuitem", { name: "History" })).toBeVisible();
+    await expect(body().queryByRole("menuitem", { name: /^Full width/ })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body().queryByRole("menu")).toBeNull());
   },
 });
 

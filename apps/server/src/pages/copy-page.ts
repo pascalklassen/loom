@@ -62,6 +62,7 @@ export const insideCopy = (
   position: page.position,
   title: page.title,
   icon: page.icon,
+  wide: page.wide,
   template: isTemplate(page),
   doc: readPage(doc),
   copied,

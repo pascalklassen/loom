@@ -876,6 +876,7 @@ so its keys show in Settings and in the row's menu.
 - A component that loads after first paint marks itself `aria-busy="true"`
   until it is ready, so stories, shots and tests wait for it.
 - `pnpm check` runs the design lint and the contrast test.
-- Before you hand the change over, dispatch the `ui-critic` agent with the
-  brief (the ticket, or the design question and verdict) and the stories' ids.
-  Fix every finding that breaks a rule; pass its taste findings on.
+- Once the change's PR is open, dispatch the `ui-critic` agent with the brief
+  (the ticket, or the design question and verdict) and the stories' ids. Fix
+  every finding that breaks a rule, in a PR of its own when the first has landed;
+  pass its taste findings on.

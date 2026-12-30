@@ -9,14 +9,24 @@ UI to any browser.
 Branch from `dev` and land back on `dev`. `main` changes only through a PR
 from `dev`.
 
-## Checking a change
+## Landing a change
 
-A change is done when CI's `fast` check is green on its PR. While you work, run
-the tests near the change; leave the whole of `pnpm check:changed` to CI, which
-runs its parts beside each other. The pre-push hook runs only the quick part:
-format, lint, types and the small packages' tests. Open the PR into `dev` with
-`gh pr merge --auto --merge`, so it lands by itself once `fast` is green. A PR into `main` runs the full suite and
-merges only when the person asks. Why two tiers: `docs/adr/0003-two-tier-ci.md`.
+One ticket is one PR into `dev`. Open it as soon as the ticket is built and the
+tests near the change pass, and set it to merge itself. Don't keep it back to
+bundle it with other tickets or to polish how it looks: that is a PR of its own,
+right after.
+
+A change is done when CI's `fast` check is green on its PR, about five minutes.
+Leave the whole of `pnpm check:changed` to it: CI runs the parts beside each
+other, and running them here first only doubles the wait. The pre-push hook runs
+the quick part: format, lint, types and the small packages' tests.
+
+`gh pr merge --auto --merge` makes the PR land by itself once `fast` is green.
+In a cloud session, where only `gh api` works, it is
+`gh api -X PUT repos/pascalklassen/loom/pulls/<number>/ccr/auto_merge -f merge_method=merge`.
+
+A PR into `main` runs the full suite and merges only when the person asks. Why
+two tiers: `docs/adr/0003-two-tier-ci.md`.
 
 ## UI work
 

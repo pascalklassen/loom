@@ -1,6 +1,8 @@
 // The words and signs of a line, and how names and texts are written in one.
 // Every step here goes through the letters once, so no line can make it slow.
 
+import { t } from "@loom/language";
+
 /** What a name in a line means, by id. */
 export type Meaning =
   | { is: "title" }
@@ -40,16 +42,16 @@ const isLetter = (letter: string) => /^[\p{L}\p{M}_]$/u.test(letter);
 const pairs = new Set(["<>", "<=", ">="]);
 const signs = new Set("+-*/^&=<>(),.%");
 /** What other languages write, and what a line has instead. */
-const elsewhere = new Map([
-  ["!=", "“Is not” is written <>."],
-  ["==", "“Is” is written with one =."],
-  ["&&", "Two conditions go in AND( , )."],
-  ["||", "Two conditions go in OR( , )."],
-  [";", "Values are parted by a comma."],
-  ["“", 'Text goes in straight quotes: "Done".'],
-  ["”", 'Text goes in straight quotes: "Done".'],
-  ["„", 'Text goes in straight quotes: "Done".'],
-  ["'", 'Text goes in double quotes: "Done".'],
+const elsewhere = new Map<string, () => string>([
+  ["!=", () => t("formula.wrong.isNot")],
+  ["==", () => t("formula.wrong.oneEquals")],
+  ["&&", () => t("formula.wrong.twoIn", { word: "AND" })],
+  ["||", () => t("formula.wrong.twoIn", { word: "OR" })],
+  [";", () => t("formula.wrong.comma")],
+  ["“", () => t("formula.wrong.straightQuotes")],
+  ["”", () => t("formula.wrong.straightQuotes")],
+  ["„", () => t("formula.wrong.straightQuotes")],
+  ["'", () => t("formula.wrong.doubleQuotes")],
 ]);
 
 /** A line as the person or Claude writes it, or with `stored` as Loom keeps it. */
@@ -82,7 +84,7 @@ export function tokensOf(line: string, stored = false): Token[] {
       tokens.push(
         Number.isFinite(number)
           ? { is: "number", number, from, to: at }
-          : { is: "odd", message: "This number is too large.", from, to: at },
+          : { is: "odd", message: t("formula.wrong.largeNumber"), from, to: at },
       );
       continue;
     }
@@ -96,14 +98,19 @@ export function tokensOf(line: string, stored = false): Token[] {
     const hint = elsewhere.get(two) ?? elsewhere.get(letter);
     if (hint !== undefined) {
       at += elsewhere.has(two) ? 2 : 1;
-      tokens.push({ is: "odd", message: hint, from, to: at });
+      tokens.push({ is: "odd", message: hint(), from, to: at });
     } else if (signs.has(letter)) {
       at += sign.length;
       tokens.push({ is: "sign", sign, from, to: at });
     } else {
       const whole = letterAt(line, at);
       at += whole.length;
-      tokens.push({ is: "odd", message: `“${whole}” means nothing here.`, from, to: at });
+      tokens.push({
+        is: "odd",
+        message: t("formula.wrong.meansNothing", { sign: whole }),
+        from,
+        to: at,
+      });
     }
   }
   return tokens;
@@ -156,7 +163,7 @@ export function nameAt(line: string, from: number): Token {
   }
   return {
     is: "odd",
-    message: "This name has no ] at its end.",
+    message: t("formula.wrong.openName"),
     open: { is: "name", written: name },
     from,
     to: at,
@@ -174,7 +181,7 @@ function textAt(line: string, from: number): Token {
   }
   return {
     is: "odd",
-    message: 'This text has no " at its end.',
+    message: t("formula.wrong.openText"),
     open: { is: "text", written: text },
     from,
     to: line.length,
@@ -234,5 +241,5 @@ function keptAt(line: string, from: number): Token {
   if (is === "value") {
     return { is: "text", text: "", value: { property, value, before }, ...place };
   }
-  return { is: "odd", message: "Loom can't read this part.", ...place };
+  return { is: "odd", message: t("formula.wrong.unreadable"), ...place };
 }

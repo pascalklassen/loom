@@ -2,12 +2,13 @@
 // "0.00", "#,##0", "dd.mm.yyyy", "[$-de-DE]mmmm yyyy". A pattern always has Excel's English
 // signs; the language it names decides what is written for them: 1.234,50 in German.
 
+import { t } from "@loom/language";
 import { dayOf, Failed } from "./values.ts";
 
 /** What a pattern makes of a value; or what is wrong with the pattern, in a sentence. */
 export type Pattern =
   | { write: (value: number) => string; trouble?: undefined }
-  | { trouble: string; write?: undefined };
+  | { trouble: () => string; write?: undefined };
 
 const known = new Map<string, Pattern>();
 /** Read once each: a list has the same one for all its values. */
@@ -24,7 +25,7 @@ export function patternOf(written: string, of: "number" | "date"): Pattern {
 
 function read(written: string, of: "number" | "date"): Pattern {
   if (written.length > longest) {
-    return { trouble: `A pattern can have up to ${longest} characters.` };
+    return { trouble: () => t("formula.patterns.long", { most: longest }) };
   }
   const pieces = piecesOf(written);
   if ("trouble" in pieces) return pieces;
@@ -90,7 +91,7 @@ function languageNamed(name: string): string | undefined {
   }
 }
 
-function piecesOf(written: string): Pieces | { trouble: string } {
+function piecesOf(written: string): Pieces | { trouble: () => string } {
   const pieces: Piece[] = [];
   let language = "en";
   const letters = Array.from(written);
@@ -98,7 +99,7 @@ function piecesOf(written: string): Pieces | { trouble: string } {
     const letter = letters[at]!;
     if (letter === '"') {
       const end = letters.indexOf('"', at + 1);
-      if (end < 0) return { trouble: "A text in this pattern has no quote at its end." };
+      if (end < 0) return { trouble: () => t("formula.patterns.openText") };
       pieces.push({ is: "plain", text: letters.slice(at + 1, end).join("") });
       at = end;
     } else if (letter === "\\") {
@@ -111,11 +112,13 @@ function piecesOf(written: string): Pieces | { trouble: string } {
       const parts = end < 0 ? null : /^\$([^-]*)(?:-(.+))?$/.exec(inside);
       if (!parts) {
         return {
-          trouble: `[${inside}] means nothing in a pattern. A language is written [$-de-DE].`,
+          trouble: () => t("formula.patterns.brackets", { inside }),
         };
       }
       const named = parts[2] === undefined ? language : languageNamed(parts[2]);
-      if (named === undefined) return { trouble: `There is no language called ${parts[2]}.` };
+      if (named === undefined) {
+        return { trouble: () => t("formula.patterns.noLanguage", { name: parts[2]! }) };
+      }
       language = named;
       pieces.push({ is: "plain", text: parts[1]! });
       at = end;
@@ -141,7 +144,7 @@ function dates({ pieces, language }: Pieces): Pattern {
     if (letter !== "d" && letter !== "m" && letter !== "y") {
       if (!isPlain(piece.sign) || /[0#;]/.test(piece.sign)) {
         return {
-          trouble: `“${piece.sign}” means nothing in the pattern of a date. d is its day, m its month and y its year, as in "dd.mm.yyyy", "ddd d mmm" or "mmmm yyyy". Other words go in quotes.`,
+          trouble: () => t("formula.patterns.date", { sign: piece.sign }),
         };
       }
       parts.push(() => piece.sign);
@@ -216,7 +219,7 @@ function numbers({ pieces, language }: Pieces): Pattern {
     sections.push(section);
     from = at + 1;
   }
-  if (sections.length > 3) return { trouble: "A number's pattern has three parts at most." };
+  if (sections.length > 3) return { trouble: () => t("formula.patterns.parts") };
   const [above, below, none] = sections;
   return {
     write: (number) => {
@@ -229,7 +232,7 @@ function numbers({ pieces, language }: Pieces): Pattern {
   };
 }
 
-function sectionOf(pieces: readonly Piece[]): Section | { trouble: string } {
+function sectionOf(pieces: readonly Piece[]): Section | { trouble: () => string } {
   const section: Section = { whole: [], after: undefined, inThousands: false, moves: 0 };
   const isDigit = (piece: Piece | undefined) =>
     piece?.is === "sign" && (piece.sign === "0" || piece.sign === "#");
@@ -245,7 +248,7 @@ function sectionOf(pieces: readonly Piece[]): Section | { trouble: string } {
       else section.moves -= 3;
     } else if (!isPlain(piece.sign)) {
       return {
-        trouble: `“${piece.sign}” means nothing in the pattern of a number. 0 is a digit that always shows and # one that shows if there is one, as in "0.00", "#,##0" or "0%". Other words go in quotes.`,
+        trouble: () => t("formula.patterns.number", { sign: piece.sign }),
       };
     } else {
       if (piece.sign === "%") section.moves += 2;
@@ -322,4 +325,4 @@ function digitsOf(number: number, moves: number, places: number): [string, strin
 }
 
 /** A pattern that isn't known until the Formula is worked out. */
-export const noPattern = (trouble: string) => new Failed("#VALUE!", trouble);
+export const noPattern = (trouble: () => string) => new Failed("#VALUE!", trouble);

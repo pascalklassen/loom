@@ -22,6 +22,10 @@ export interface Problem {
   loop?: readonly string[] | undefined;
 }
 
+/** A sentence, and how to put it right where that is easily said. */
+export const withHint = (sentence: string, hint: string): string =>
+  hint === "" ? sentence : `${sentence} ${hint}`;
+
 /** Thrown while a line is read, and never let out of the package. */
 export class Wrong extends Error {
   readonly problem: Problem;

@@ -1,13 +1,13 @@
 // Loom's functions: Excel's names, order of values and answers. What an empty
 // value does is decided in https://github.com/pascalklassen/loom/issues/29.
 
+import { t } from "@loom/language";
 import { criterion } from "./criteria.ts";
 import type { Names } from "./names.ts";
 import {
   kindInWords,
   oneKind,
   perPageToo,
-  severalOf,
   sharedRows,
   wants,
   wayTo,
@@ -35,10 +35,11 @@ import {
 } from "./values.ts";
 import { listOf, together, type Run, type Work } from "./work.ts";
 import { noPattern, patternOf } from "./written-as.ts";
-import { Wrong } from "./wrong.ts";
+import { Wrong, withHint } from "./wrong.ts";
 
 export interface FunctionArgument {
-  name: string;
+  /** "number", as the person reads it. */
+  name: () => string;
   optional?: true;
   /** It and those after it can come again and again. */
   repeats?: true;
@@ -48,7 +49,7 @@ export interface FunctionHelp {
   group: "Numbers" | "Lists" | "Logic" | "Dates" | "Text";
   arguments: readonly FunctionArgument[];
   /** What it gives, in a sentence. */
-  about: string;
+  about: () => string;
   example: string;
 }
 
@@ -66,9 +67,51 @@ interface LoomFunction extends FunctionHelp {
   give: (call: Call) => Given;
 }
 
-const again = (name: string): FunctionArgument => ({ name, repeats: true });
-const maybe = (name: string): FunctionArgument => ({ name, optional: true });
-const plain = (name: string): FunctionArgument => ({ name });
+type ArgumentName =
+  | "between"
+  | "characters"
+  | "condition"
+  | "conditions"
+  | "database"
+  | "date"
+  | "day"
+  | "digits"
+  | "divisor"
+  | "end"
+  | "ifNone"
+  | "instead"
+  | "equals"
+  | "month"
+  | "months"
+  | "new"
+  | "number"
+  | "numberOrDate"
+  | "numbers"
+  | "numbersOrDates"
+  | "old"
+  | "otherwise"
+  | "pattern"
+  | "skipEmpty"
+  | "start"
+  | "text"
+  | "value"
+  | "values"
+  | "wanted"
+  | "way"
+  | "whenTrue"
+  | "whichOne"
+  | "year";
+const again = (name: ArgumentName): FunctionArgument => ({
+  name: () => t(`formula.arguments.${name}`),
+  repeats: true,
+});
+const maybe = (name: ArgumentName): FunctionArgument => ({
+  name: () => t(`formula.arguments.${name}`),
+  optional: true,
+});
+const plain = (name: ArgumentName): FunctionArgument => ({
+  name: () => t(`formula.arguments.${name}`),
+});
 
 const wordsOf = ({ node, line }: Call) => line.slice(node.from, node.to);
 
@@ -186,22 +229,19 @@ function conditions(all: boolean): LoomFunction["give"] {
 function decides(name: string, part: Part) {
   if (part.kind.of !== "checkbox" && part.kind.of !== "nothing") {
     throw new Wrong(
-      `${name} needs a condition, such as [Price]>2, and ${whatItIs(part)}.`,
+      t("formula.wrong.needsCondition", { who: name, what: whatItIs(part) }),
       part.node,
     );
   }
   if (part.kind.many !== undefined) {
-    throw new Wrong(
-      `${name} decides once, and this has an answer for each of several Pages or values. AND or OR makes them one.`,
-      part.node,
-    );
+    throw new Wrong(t("formula.wrong.decidesOnce", { who: name }), part.node);
   }
 }
 
 function needsList({ name, args }: Call): Part {
   const [list] = args;
   if (list!.kind.many === undefined && list!.kind.of !== "nothing") {
-    throw new Wrong(`${name} picks from several values, and this is only one.`, list!.node);
+    throw new Wrong(t("formula.wrong.picksFromSeveral", { who: name }), list!.node);
   }
   return list!;
 }
@@ -327,7 +367,7 @@ const all: LoomFunction[] = [
     name: "SUM",
     group: "Numbers",
     arguments: [again("numbers")],
-    about: "Adds up numbers. Empty ones are skipped.",
+    about: () => t("formula.functions.SUM"),
     example: "SUM([Tasks].[Hours])",
     give: overNumbers((sum) => sum),
   },
@@ -335,23 +375,23 @@ const all: LoomFunction[] = [
     name: "AVERAGE",
     group: "Numbers",
     arguments: [again("numbers")],
-    about: "The average of numbers. Empty ones don't count.",
+    about: () => t("formula.functions.AVERAGE"),
     example: "AVERAGE([Tasks].[Hours])",
     give: overNumbers((sum, count) => (count === 0 ? failures.noAverage : sum / count)),
   },
   {
     name: "MIN",
     group: "Numbers",
-    arguments: [again("numbers or dates")],
-    about: "The smallest number, or the earliest date.",
+    arguments: [again("numbersOrDates")],
+    about: () => t("formula.functions.MIN"),
     example: "MIN([Tasks].[Due date])",
     give: furthest(-1),
   },
   {
     name: "MAX",
     group: "Numbers",
-    arguments: [again("numbers or dates")],
-    about: "The largest number, or the latest date.",
+    arguments: [again("numbersOrDates")],
+    about: () => t("formula.functions.MAX"),
     example: "MAX([Tasks].[Due date])",
     give: furthest(1),
   },
@@ -359,7 +399,7 @@ const all: LoomFunction[] = [
     name: "ROUND",
     group: "Numbers",
     arguments: [plain("number"), plain("digits")],
-    about: "Rounds a number to so many digits after the point.",
+    about: () => t("formula.functions.ROUND"),
     example: "ROUND([Price]*1.19,2)",
     give: single(["number", "number"], "number", rounding(Math.round)),
   },
@@ -367,7 +407,7 @@ const all: LoomFunction[] = [
     name: "ROUNDUP",
     group: "Numbers",
     arguments: [plain("number"), plain("digits")],
-    about: "Rounds a number up to so many digits after the point, away from 0.",
+    about: () => t("formula.functions.ROUNDUP"),
     example: "ROUNDUP([Budget]/[Price],0)",
     give: single(["number", "number"], "number", rounding(Math.ceil)),
   },
@@ -375,7 +415,7 @@ const all: LoomFunction[] = [
     name: "ROUNDDOWN",
     group: "Numbers",
     arguments: [plain("number"), plain("digits")],
-    about: "Rounds a number down to so many digits after the point, towards 0.",
+    about: () => t("formula.functions.ROUNDDOWN"),
     example: "ROUNDDOWN([Price],0)",
     give: single(["number", "number"], "number", rounding(Math.floor)),
   },
@@ -383,7 +423,7 @@ const all: LoomFunction[] = [
     name: "ABS",
     group: "Numbers",
     arguments: [plain("number")],
-    about: "A number without its minus.",
+    about: () => t("formula.functions.ABS"),
     example: "ABS([Price]-[Budget])",
     give: single(["number"], "number", ([number]: [number]) => Math.abs(number)),
   },
@@ -391,7 +431,7 @@ const all: LoomFunction[] = [
     name: "MOD",
     group: "Numbers",
     arguments: [plain("number"), plain("divisor")],
-    about: "What is left over when a number is divided.",
+    about: () => t("formula.functions.MOD"),
     example: "MOD([Amount],12)",
     give: single(["number", "number"], "number", ([number, by]: [number, number]) => {
       return by === 0 ? failures.divides : leftOver(number, by);
@@ -400,26 +440,26 @@ const all: LoomFunction[] = [
   {
     name: "ALL",
     group: "Lists",
-    arguments: [plain("Database")],
-    about: "Every row of a Database, whether it links here or not. A dot reads a Property of each.",
+    arguments: [plain("database")],
+    about: () => t("formula.functions.ALL"),
     example: "SUM(ALL([Tasks]).[Hours])",
     // Not a function to the rest of the language, as it takes a name and no value (`all` in tree.ts).
     give: ({ node }) => {
-      throw new Wrong("ALL needs the name of a Database in [ ]: ALL([Tasks]).", node);
+      throw new Wrong(t("formula.wrong.allNeedsName"), node);
     },
   },
   {
     name: "COUNT",
     group: "Lists",
-    arguments: [again("numbers or dates")],
-    about: "How many numbers or dates there are.",
+    arguments: [again("numbersOrDates")],
+    about: () => t("formula.functions.COUNT"),
     example: "COUNT([Tasks].[Hours])",
     give: ({ name, args }) => {
       for (const part of args) {
         const { of } = part.kind;
         if (of === "number" || of === "date" || of === "nothing") continue;
         throw new Wrong(
-          `${name} counts numbers and dates, and ${whatItIs(part)}. COUNTA counts everything.`,
+          t("formula.wrong.countsNumbers", { who: name, what: whatItIs(part) }),
           part.node,
         );
       }
@@ -430,7 +470,7 @@ const all: LoomFunction[] = [
     name: "COUNTA",
     group: "Lists",
     arguments: [again("values")],
-    about: "How many Pages or values there are. Empty ones don't count.",
+    about: () => t("formula.functions.COUNTA"),
     example: "COUNTA([Tasks])",
     give: ({ args }) => counted(args, () => true),
   },
@@ -438,7 +478,7 @@ const all: LoomFunction[] = [
     name: "COUNTIF",
     group: "Lists",
     arguments: [plain("values"), plain("wanted")],
-    about: 'How many values are the wanted one, or fit one such as ">5".',
+    about: () => t("formula.functions.COUNTIF"),
     example: 'COUNTIF([Tasks].[Status],"Done")',
     give: ({ name, args, names }) => {
       const [list, wanted] = args as [Part, Part];
@@ -464,7 +504,7 @@ const all: LoomFunction[] = [
     name: "SUMIF",
     group: "Lists",
     arguments: [plain("values"), plain("wanted"), maybe("numbers")],
-    about: "Adds up the numbers of those whose value is the wanted one.",
+    about: () => t("formula.functions.SUMIF"),
     example: 'SUMIF([Tasks].[Status],"Done",[Tasks].[Hours])',
     give: ({ name, args, names }) => {
       const [list, wanted, sums = list] = args as [Part, Part, Part?];
@@ -472,7 +512,7 @@ const all: LoomFunction[] = [
       wants(name, ["number"], sums);
       if (list.kind.many === undefined && sums.kind.many !== undefined) {
         throw new Wrong(
-          `${name} adds up one number for each value. Here is one value, and ${whatItIs(sums)}.`,
+          t("formula.wrong.oneForEach", { who: name, what: whatItIs(sums) }),
           sums.node,
         );
       }
@@ -502,8 +542,8 @@ const all: LoomFunction[] = [
   {
     name: "FILTER",
     group: "Lists",
-    arguments: [plain("values"), plain("condition"), maybe("if there are none")],
-    about: "Only those Pages or values for which a condition is true.",
+    arguments: [plain("values"), plain("condition"), maybe("ifNone")],
+    about: () => t("formula.functions.FILTER"),
     example: 'FILTER([Tasks],[Tasks].[Status]<>"Done")',
     give: (call) => {
       const { args, line } = call;
@@ -515,10 +555,7 @@ const all: LoomFunction[] = [
       const condition = isOfPages ? { ...asked, ...perPage } : asked;
       const { of, many } = condition.kind;
       if (many === undefined || (of !== "checkbox" && of !== "number")) {
-        throw new Wrong(
-          'FILTER needs a condition about each of them, such as [Tasks].[Status]="Done".',
-          condition.node,
-        );
+        throw new Wrong(t("formula.wrong.filterNeeds"), condition.node);
       }
       sharedRows([list, condition]);
       const ways = otherwise ? [list, otherwise] : [list];
@@ -547,8 +584,8 @@ const all: LoomFunction[] = [
   {
     name: "IF",
     group: "Logic",
-    arguments: [plain("condition"), plain("then"), maybe("else")],
-    about: "One value when a condition is true, and another when it isn't.",
+    arguments: [plain("condition"), plain("whenTrue"), maybe("otherwise")],
+    about: () => t("formula.functions.IF"),
     example: 'IF([Price]>100,"high","low")',
     give: (call) => {
       const [condition, then, otherwise] = call.args as [Part, Part, Part?];
@@ -568,19 +605,15 @@ const all: LoomFunction[] = [
   {
     name: "IFS",
     group: "Logic",
-    arguments: [again("condition"), again("then")],
-    about:
-      "The value behind the first condition that is true. TRUE as the last one catches the rest.",
+    arguments: [again("condition"), again("whenTrue")],
+    about: () => t("formula.functions.IFS"),
     example: 'IFS([Price]>100,"high",[Price]>10,"fair",TRUE,"low")',
     give: (call) => {
       const { name, node, args } = call;
       const tests = args.filter((_, index) => index % 2 === 0);
       const values = args.filter((_, index) => index % 2 === 1);
       if (tests.length !== values.length) {
-        throw new Wrong(
-          "IFS goes in pairs: a condition, then its value.",
-          args.at(-1)?.node ?? node,
-        );
+        throw new Wrong(t("formula.wrong.ifsPairs"), args.at(-1)?.node ?? node);
       }
       for (const test of tests) decides(name, test);
       return {
@@ -600,9 +633,8 @@ const all: LoomFunction[] = [
   {
     name: "SWITCH",
     group: "Logic",
-    arguments: [plain("value"), again("is"), again("then")],
-    about:
-      "Looks a value up in pairs: what it can be, and what to give then. One more at the end is for all the rest.",
+    arguments: [plain("value"), again("equals"), again("whenTrue")],
+    about: () => t("formula.functions.SWITCH"),
     example: 'SWITCH([Status],"Done","🟢","🟡")',
     give: (call) => {
       const { name, args, names } = call;
@@ -615,13 +647,13 @@ const all: LoomFunction[] = [
       for (const part of [value, ...pairs.map(({ is }) => is)]) {
         if (part.kind.many === undefined) continue;
         throw new Wrong(
-          `${name} looks one value up, and these are ${kindInWords(part.kind)}.`,
+          t("formula.wrong.looksUpOne", { who: name, kinds: kindInWords(part.kind) }),
           part.node,
         );
       }
       const { of } = value.kind;
       const tests = pairs.map(({ is, gives }) => {
-        if (of !== "nothing") wants(`${name} compares with what comes first, so it`, [of], is);
+        if (of !== "nothing") wants(t("formula.compares", { who: name }), [of], is);
         tieTexts(value, is, names);
         return { is, gives, isSame: comparing("=", of === "nothing" ? is.kind.of : of) };
       });
@@ -649,7 +681,7 @@ const all: LoomFunction[] = [
     name: "AND",
     group: "Logic",
     arguments: [again("conditions")],
-    about: "Whether all the conditions are true.",
+    about: () => t("formula.functions.AND"),
     example: 'AND([Due date]<TODAY(),[Status]<>"Done")',
     give: conditions(true),
   },
@@ -657,7 +689,7 @@ const all: LoomFunction[] = [
     name: "OR",
     group: "Logic",
     arguments: [again("conditions")],
-    about: "Whether at least one of the conditions is true.",
+    about: () => t("formula.functions.OR"),
     example: 'OR([Status]="Done",[Price]=0)',
     give: conditions(false),
   },
@@ -665,7 +697,7 @@ const all: LoomFunction[] = [
     name: "NOT",
     group: "Logic",
     arguments: [plain("condition")],
-    about: "Whether a condition isn't true.",
+    about: () => t("formula.functions.NOT"),
     example: "NOT([Paid])",
     give: single(["checkbox"], "checkbox", ([held]: [boolean | null]) => held !== true, true),
   },
@@ -673,7 +705,7 @@ const all: LoomFunction[] = [
     name: "ISBLANK",
     group: "Logic",
     arguments: [plain("value")],
-    about: "Whether there is nothing there.",
+    about: () => t("formula.functions.ISBLANK"),
     example: "ISBLANK([Due date])",
     give: ({ args: [part] }) => ({
       kind: { of: "checkbox" },
@@ -689,7 +721,7 @@ const all: LoomFunction[] = [
     name: "IFERROR",
     group: "Logic",
     arguments: [plain("value"), plain("instead")],
-    about: "A value, or another one when it can't be worked out.",
+    about: () => t("formula.functions.IFERROR"),
     example: "IFERROR([Price]/[Amount],0)",
     give: (call) => {
       const [value, instead] = call.args as [Part, Part];
@@ -697,7 +729,7 @@ const all: LoomFunction[] = [
       const kind = oneKind(ways, wordsOf(call));
       if (instead.kind.many !== undefined && value.kind.many !== undefined) {
         throw new Wrong(
-          `IFERROR puts one value in for each that can't be worked out, and these are ${kindInWords(instead.kind)}.`,
+          t("formula.wrong.oneInstead", { kinds: kindInWords(instead.kind) }),
           instead.node,
         );
       }
@@ -719,7 +751,7 @@ const all: LoomFunction[] = [
     name: "TODAY",
     group: "Dates",
     arguments: [],
-    about: "The day it is now.",
+    about: () => t("formula.functions.TODAY"),
     example: "[Due date]<TODAY()",
     give: () => ({ kind: { of: "date" }, run: (work) => work.today }),
   },
@@ -727,7 +759,7 @@ const all: LoomFunction[] = [
     name: "DATE",
     group: "Dates",
     arguments: [plain("year"), plain("month"), plain("day")],
-    about: "The date with this year, month and day.",
+    about: () => t("formula.functions.DATE"),
     example: "DATE(2027,12,31)",
     give: single(["number", "number", "number"], "date", (parts: number[]) => {
       const [year, month, day] = parts.map(Math.trunc) as [number, number, number];
@@ -741,7 +773,7 @@ const all: LoomFunction[] = [
     name: "YEAR",
     group: "Dates",
     arguments: [plain("date")],
-    about: "The year of a date.",
+    about: () => t("formula.functions.YEAR"),
     example: "YEAR([Due date])",
     give: datePart("year"),
   },
@@ -749,7 +781,7 @@ const all: LoomFunction[] = [
     name: "MONTH",
     group: "Dates",
     arguments: [plain("date")],
-    about: "The month of a date, from 1 to 12.",
+    about: () => t("formula.functions.MONTH"),
     example: "MONTH([Due date])",
     give: datePart("month"),
   },
@@ -757,7 +789,7 @@ const all: LoomFunction[] = [
     name: "DAY",
     group: "Dates",
     arguments: [plain("date")],
-    about: "The day of the month of a date.",
+    about: () => t("formula.functions.DAY"),
     example: "DAY([Due date])",
     give: datePart("day"),
   },
@@ -765,7 +797,7 @@ const all: LoomFunction[] = [
     name: "DAYS",
     group: "Dates",
     arguments: [plain("end"), plain("start")],
-    about: "How many days lie between two dates. The later one goes first.",
+    about: () => t("formula.functions.DAYS"),
     example: "DAYS([Due date],TODAY())",
     give: single(["date", "date"], "number", ([end, start]: [number, number]) => end - start),
   },
@@ -773,7 +805,7 @@ const all: LoomFunction[] = [
     name: "EDATE",
     group: "Dates",
     arguments: [plain("date"), plain("months")],
-    about: "The same day so many months later, or earlier with a minus.",
+    about: () => t("formula.functions.EDATE"),
     example: "EDATE([Begin],3)",
     give: single(["date", "number"], "date", monthsOn),
   },
@@ -781,7 +813,7 @@ const all: LoomFunction[] = [
     name: "EOMONTH",
     group: "Dates",
     arguments: [plain("date"), plain("months")],
-    about: "The last day of the month so many months later. 0 is the date's own month.",
+    about: () => t("formula.functions.EOMONTH"),
     example: "EOMONTH([Begin],0)",
     give: single(["date", "number"], "date", ([day, months]: [number, number]) => {
       const { year, month } = dayOf(day);
@@ -792,7 +824,7 @@ const all: LoomFunction[] = [
     name: "WEEKDAY",
     group: "Dates",
     arguments: [plain("date"), maybe("way")],
-    about: "The day of the week: 1 is Sunday, or Monday when the way is 2.",
+    about: () => t("formula.functions.WEEKDAY"),
     example: "WEEKDAY([Due date],2)",
     give: single(["date", "number"], "number", weekday),
   },
@@ -800,7 +832,7 @@ const all: LoomFunction[] = [
     name: "ISOWEEKNUM",
     group: "Dates",
     arguments: [plain("date")],
-    about: "The number of the week in its year, with weeks from Monday on.",
+    about: () => t("formula.functions.ISOWEEKNUM"),
     example: "ISOWEEKNUM([Due date])",
     give: single(["date"], "number", isoWeek),
   },
@@ -808,7 +840,7 @@ const all: LoomFunction[] = [
     name: "LEN",
     group: "Text",
     arguments: [plain("text")],
-    about: "How many characters a text has.",
+    about: () => t("formula.functions.LEN"),
     example: "LEN([Title])",
     give: single(
       ["text"],
@@ -821,7 +853,7 @@ const all: LoomFunction[] = [
     name: "LEFT",
     group: "Text",
     arguments: [plain("text"), maybe("characters")],
-    about: "The first characters of a text; one if it doesn't say how many.",
+    about: () => t("formula.functions.LEFT"),
     example: "LEFT([Title],3)",
     give: single(["text", "number"], "text", ([text, count = 1]: [string, number?]) =>
       piece(text, count, false),
@@ -831,7 +863,7 @@ const all: LoomFunction[] = [
     name: "RIGHT",
     group: "Text",
     arguments: [plain("text"), maybe("characters")],
-    about: "The last characters of a text; one if it doesn't say how many.",
+    about: () => t("formula.functions.RIGHT"),
     example: "RIGHT([Title],3)",
     give: single(["text", "number"], "text", ([text, count = 1]: [string, number?]) =>
       piece(text, count, true),
@@ -840,18 +872,16 @@ const all: LoomFunction[] = [
   {
     name: "SUBSTITUTE",
     group: "Text",
-    arguments: [plain("text"), plain("old"), plain("new"), maybe("which one")],
-    about:
-      "A text with one piece changed for another, everywhere or only where it comes up again so many times.",
+    arguments: [plain("text"), plain("old"), plain("new"), maybe("whichOne")],
+    about: () => t("formula.functions.SUBSTITUTE"),
     example: 'SUBSTITUTE([Title],"-"," ")',
     give: single(["text", "text", "text", "number"], "text", substituted, true),
   },
   {
     name: "TEXT",
     group: "Text",
-    arguments: [plain("number or date"), plain("pattern")],
-    about:
-      'Writes a number or a date out as a pattern says, such as "0.00", "dd.mm.yyyy" or "mmmm yyyy". [$-de-DE] in front has the names of months and days in German.',
+    arguments: [plain("numberOrDate"), plain("pattern")],
+    about: () => t("formula.functions.TEXT"),
     example: 'TEXT([Due date],"mmmm yyyy")',
     give: ({ name, args }) => {
       const [value, pattern] = args as [Part, Part];
@@ -860,7 +890,7 @@ const all: LoomFunction[] = [
       const of = value.kind.of === "date" ? "date" : "number";
       if (pattern.node.is === "text") {
         const { trouble } = patternOf(pattern.node.token.text, of);
-        if (trouble !== undefined) throw new Wrong(trouble, pattern.node);
+        if (trouble !== undefined) throw new Wrong(trouble(), pattern.node);
       }
       const many = sharedRows([value, pattern]);
       return {
@@ -879,8 +909,8 @@ const all: LoomFunction[] = [
   {
     name: "TEXTJOIN",
     group: "Text",
-    arguments: [plain("between"), plain("skip empty ones"), again("values")],
-    about: "Joins values into one text, with something between them. TRUE skips the empty ones.",
+    arguments: [plain("between"), plain("skipEmpty"), again("values")],
+    about: () => t("formula.functions.TEXTJOIN"),
     example: 'TEXTJOIN(", ",TRUE,[Tasks].[Title])',
     give: ({ name, args }) => {
       const [between, skips, ...values] = args as [Part, Part, ...Part[]];
@@ -889,16 +919,14 @@ const all: LoomFunction[] = [
       for (const part of [between, skips]) {
         if (part.kind.many === undefined) continue;
         throw new Wrong(
-          `${name} needs one value here, and these are ${kindInWords(part.kind)}.`,
+          t("formula.wrong.oneValueHere", { who: name, kinds: kindInWords(part.kind) }),
           part.node,
         );
       }
       for (const part of values) {
         if (part.kind.of !== "pages") continue;
-        throw new Wrong(
-          `${name} joins ${severalOf("text")}, and ${whatItIs(part)}.${wayTo(["text"], part)}`,
-          part.node,
-        );
+        const message = t("formula.wrong.joins", { who: name, what: whatItIs(part) });
+        throw new Wrong(withHint(message, wayTo(["text"], part)), part.node);
       }
       return {
         kind: { of: "text" },
@@ -966,7 +994,7 @@ export const functions: readonly FunctionHelp[] = all.map(
 /** How a function is written, as a reminder. */
 export function shapeOf({ name, arguments: args }: FunctionHelp): string {
   const last = args.at(-1)?.repeats ? ",…" : "";
-  return `${name}(${args.map((each) => each.name).join(", ")}${last})`;
+  return `${name}(${args.map((each) => each.name()).join(", ")}${last})`;
 }
 
 export function given(call: Call): Given {
@@ -975,8 +1003,12 @@ export function given(call: Call): Given {
   const most = called.arguments.at(-1)?.repeats ? Infinity : called.arguments.length;
   const count = call.args.length;
   if (count < least || count > most) {
-    const needs = most === 0 ? `${call.name} needs nothing in its parentheses` : "This is written";
-    throw new Wrong(`${needs}: ${shapeOf(called)}.`, call.node);
+    const shape = shapeOf(called);
+    const message =
+      most === 0
+        ? t("formula.wrong.needsNothing", { name: call.name, shape })
+        : t("formula.wrong.writtenAs", { shape });
+    throw new Wrong(message, call.node);
   }
   return called.give(call);
 }

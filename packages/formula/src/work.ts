@@ -1,5 +1,6 @@
 // Working a formula out for one Page after another, with what the caller knows.
 
+import { t } from "@loom/language";
 import {
   dayFrom,
   Failed,
@@ -174,8 +175,8 @@ export function reading(property: PropertySetup): Run {
         if (property.single && pages.length < 2) return pages[0] ?? null;
         work.spend(pages.length + 1);
         if (!property.single) return pages;
-        const why = `${property.name} holds ${pages.length} Pages, though it is set to one.`;
-        return new SeveralPages(why, pages);
+        const said = { property: property.name, many: pages.length };
+        return new SeveralPages(() => t("formula.failed.severalPages", said), pages);
       };
     default:
       return read((stored) => (typeof stored === "string" && stored !== "" ? stored : null));

@@ -5,7 +5,7 @@ import { t } from "@loom/language";
 import type { DatabaseSetup, PropertySetup } from "./setup.ts";
 import { oneCalled, plainName, sameName } from "./same-name.ts";
 import { inBrackets, type Meaning } from "./tokens.ts";
-import type { Deleted } from "./wrong.ts";
+import { withHint, type Deleted } from "./wrong.ts";
 
 export interface Named {
   name: string;
@@ -29,14 +29,15 @@ interface Scope {
 
 /** What stands for a name nobody knows any more, as in Excel. */
 export const lostName = "#REF!";
-/** What a Page's title is called where its Database has no name for it, or none is known. */
-export const plainTitle = "Title";
-const shownName = (name: string) => name.trim() || "Untitled";
+/** Whether it is what a title is called without a name of its own. "Title" always is. */
+export const isPlainTitle = (name: string): boolean =>
+  sameName(name, "Title") || sameName(name, t("databases.title"));
+export const shownName = (name: string): string => name.trim() || t("common.untitled");
 
 export const valuesOf = (property: PropertySetup | undefined) =>
   (property?.values ?? []).map(({ id, name }) => ({
     id,
-    name: name.trim() === "" ? "Untitled" : name,
+    name: name.trim() === "" ? t("common.untitled") : name,
   }));
 
 interface DatabaseNames {
@@ -47,8 +48,9 @@ interface DatabaseNames {
 /** What tells one Database from another: "Price, Amount and more". */
 export function firstNames({ properties }: DatabaseSetup): string {
   const names = properties.filter(({ deleted }) => !deleted).map(({ name }) => shownName(name));
-  if (names.length === 0) return "no Properties";
-  return names.slice(0, 3).join(", ") + (names.length > 3 ? " and more" : "");
+  if (names.length === 0) return t("formula.wrong.noProperties");
+  const first = names.slice(0, 3).join(", ");
+  return names.length > 3 ? t("formula.wrong.firstProperties", { names: first }) : first;
 }
 
 export class Names {
@@ -108,7 +110,9 @@ export class Names {
     }
     // What a Database that isn't seen calls it is no one's to know either.
     const titled = (home?.unseen === undefined && home?.titleName) || t("databases.title");
-    const title = add(loosely.has(plainName(titled)) ? "Page title" : titled, { is: "title" });
+    const title = add(loosely.has(plainName(titled)) ? t("formula.pageTitle") : titled, {
+      is: "title",
+    });
 
     const seen = this.#linksTo
       .get(database)
@@ -146,9 +150,7 @@ export class Names {
     const found = exactly.get(name);
     if (found) return found;
     if (loosely.has(plainName(name))) return oneCalled(names, name);
-    return sameName(name, plainTitle)
-      ? names.find(({ meaning }) => meaning.is === "title")
-      : undefined;
+    return isPlainTitle(name) ? names.find(({ meaning }) => meaning.is === "title") : undefined;
   }
 
   /** The names of the Databases that can be told from one of them, each different. */
@@ -197,8 +199,18 @@ export class Names {
     if (same.length > 0) {
       const each = all
         .filter(({ database }) => same.includes(database))
-        .map((one) => `${inBrackets(one.name)} has ${firstNames(one.database)}`);
-      return { message: `Several Databases are called ${shownName(name)}: ${each.join(", ")}.` };
+        .map((one) =>
+          t("formula.wrong.hasProperties", {
+            name: inBrackets(one.name),
+            properties: firstNames(one.database),
+          }),
+        );
+      return {
+        message: t("formula.wrong.severalDatabases", {
+          name: shownName(name),
+          each: each.join(", "),
+        }),
+      };
     }
     const within = this.databases.get(from)?.within;
     const gone = [...this.databases.values()].find(
@@ -209,14 +221,17 @@ export class Names {
         sameName(shownName(each.name), name),
     );
     if (gone) {
-      return { message: `${shownName(gone.name)} was deleted.`, deleted: { database: gone.id } };
+      return {
+        message: t("formula.wrong.deleted", { name: shownName(gone.name) }),
+        deleted: { database: gone.id },
+      };
     }
     const close = nearest(
       name,
       all.map((each) => each.name),
     );
-    const hint = close === undefined ? "" : ` Did you mean ${close}?`;
-    return { message: `There is no Database called ${shownName(name)}.${hint}` };
+    const hint = close === undefined ? "" : t("formula.hints.close", { name: close });
+    return { message: withHint(t("formula.wrong.noDatabase", { name: shownName(name) }), hint) };
   }
 
   /** What a name is called where it stands; the Database counts for the title only. */
@@ -253,25 +268,29 @@ export class Names {
     const { ways, deleted, names } = this.in(database);
     const several = ways.get(plainName(name));
     if (several) {
-      const all = several.map((way) => `[${way}]`).join(" or ");
-      return { message: `${shownName(name)} link here in more than one way. Write ${all}.` };
+      const all = several.map((way) => `[${way}]`).join(t("formula.orElse"));
+      return { message: t("formula.wrong.linksTwice", { name: shownName(name), ways: all }) };
     }
     const gone = deleted.get(plainName(name));
-    if (gone) return { message: `${gone.name} was deleted.`, deleted: gone.deleted };
-    if (name.trim() === "") return { message: "There is no name in these brackets." };
+    if (gone)
+      return { message: t("formula.wrong.deleted", { name: gone.name }), deleted: gone.deleted };
+    if (name.trim() === "") return { message: t("formula.wrong.emptyBrackets") };
     const other = [...this.databasesFrom(database).names].find(([each]) => sameName(each, name));
     if (other) {
       const [called] = other;
       return {
-        message: `No ${shownName(called)} link here. ALL(${inBrackets(called)}) is every row of that Database.`,
+        message: t("formula.wrong.notLinked", {
+          name: shownName(called),
+          all: `ALL(${inBrackets(called)})`,
+        }),
       };
     }
     const close = nearest(
       name,
       names.map((each) => each.name),
     );
-    const hint = close === undefined ? "" : ` Did you mean ${close}?`;
-    return { message: `There is no Property called ${shownName(name)}.${hint}` };
+    const hint = close === undefined ? "" : t("formula.hints.close", { name: close });
+    return { message: withHint(t("formula.wrong.noProperty", { name: shownName(name) }), hint) };
   }
 }
 

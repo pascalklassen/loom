@@ -61,7 +61,12 @@ export function ViewList({
           const newRow = isNewIn(naming, group);
           const says = totals.of(group.fitting).filter(({ property, words }) => property && words);
           return (
-            <section key={group.id} aria-label={group.name} {...moves.target(group)}>
+            <section
+              key={group.id}
+              aria-label={group.name}
+              {...moves.target(group)}
+              className={cn(group.isFolded && "border-b")}
+            >
               <div className="group/head flex items-center gap-1">
                 <span className="-ml-1 flex min-w-0 flex-1">
                   <GroupName
@@ -79,6 +84,15 @@ export function ViewList({
                 <p className="pb-1.5 text-xs wrap-anywhere text-muted-foreground">
                   {says.map(({ name, words }) => `${name}\u00a0${words}`).join(", ")}
                 </p>
+              )}
+              {/* Why one can't be worked out: there is no pointer to rest on it. */}
+              {says.map(
+                ({ column, why }) =>
+                  why && (
+                    <p key={column} className="pb-1.5 text-xs text-muted-foreground">
+                      {why}
+                    </p>
+                  ),
               )}
               {!group.isFolded && (
                 <>

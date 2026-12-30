@@ -239,14 +239,25 @@ export const TotalsThatWait = meta.story({
     known: false,
     views: [{ name: "Table", totals: [{ property: hours.id, total: "sum" }] }],
   }),
-  play: async ({ canvas, loaded, userEvent }) => {
+  play: async ({ canvas, userEvent }) => {
     const total = await canvas.findByRole("button", { name: /^Total of Hours:/ });
     await expect(total).toHaveTextContent("Sum…");
     await userEvent.click(total);
-    await expect(
-      await body().findByText("The Pages it reads are still on their way."),
-    ).toBeVisible();
-    await userEvent.keyboard("{Escape}");
+    await waitFor(async () =>
+      expect(await body().findByText("The Pages it reads are still on their way.")).toBeVisible(),
+    );
+  },
+});
+
+/** It is worked out as they come. */
+export const TotalsThatWaited = meta.story({
+  ...specs({
+    known: false,
+    views: [{ name: "Table", totals: [{ property: hours.id, total: "sum" }] }],
+  }),
+  play: async ({ canvas, loaded }) => {
+    const total = await canvas.findByRole("button", { name: /^Total of Hours:/ });
+    await expect(total).toHaveTextContent("Sum…");
     seedTasks(loaded.queryClient as QueryClient, sevenTasks);
     await waitFor(() => expect(total).toHaveTextContent("Sum26"));
   },

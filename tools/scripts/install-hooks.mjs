@@ -1,6 +1,6 @@
 // `pnpm install` (the `prepare` script): points git at tools/git-hooks, whose
-// pre-push runs `pnpm check:changed`. Skipped in CI and outside a git
-// checkout, such as the Docker build.
+// pre-push runs the quick part of `pnpm check:changed`. Skipped in CI and
+// outside a git checkout, such as the Docker build.
 
 import { spawnSync } from "node:child_process";
 

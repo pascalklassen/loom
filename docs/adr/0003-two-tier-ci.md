@@ -4,6 +4,8 @@ A PR into dev runs only `fast`: `pnpm check:changed` on Linux, the checks of the
 
 Both tiers run the check in parts beside each other, a machine for each (`.github/workflows/checks.yml`): format, lint, types and the small packages' tests in one, the server's tests in three, the stories in three for each theme. dev and main still require one check by name, which passes only when every part did. Ten days after the tiers were made, 9,500 tests on one machine took 20 to 28 minutes, hit the job's limit of 30 without a failed test, and showed a failure from the fifth minute only at the end.
 
+The hook before a push runs only the quick part, under a minute. The whole check ran there first and then again in CI, so every push waited for it twice. This holds only while dev requires `fast` with every test in it.
+
 Running the full suite on every PR and every push to dev took 6 to 10 minutes a run, and more than half the runs went red on tests that pass on a rerun. Each small change waited through that two or three times.
 
 ## Considered options

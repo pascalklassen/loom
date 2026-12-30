@@ -15,6 +15,7 @@ import { AllProjectsContext } from "../chats/all-projects.tsx";
 import { asksFirst, outsideAddress } from "../outside-address.ts";
 import { drawnBlocks } from "./editor-extensions.ts";
 import { FileCard } from "./file-card.tsx";
+import { Folds } from "./folds.ts";
 import { LinkCard } from "./link-card.tsx";
 import { usePageOfText } from "./linked.ts";
 import { pagesLinked } from "./linked-pages.ts";
@@ -36,7 +37,7 @@ export function MarkedText({
   const across = use(AllProjectsContext);
   const [extensions] = useState(() => {
     const blocks = drawnBlocks(pagesLinked(queryClient, router, pageId));
-    return [...(across ? blocks.map(askingLinks) : blocks), marking(text, inChat)];
+    return [...(across ? blocks.map(askingLinks) : blocks), Folds, marking(text, inChat)];
   });
   const editor = useEditor({
     extensions,

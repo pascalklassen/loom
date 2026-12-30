@@ -69,7 +69,7 @@ function PublicOriginField({
           }}
         />
         <Button type="submit" size="sm" variant="outline" disabled={unchanged}>
-          {t("settings.save")}
+          {t("common.save")}
         </Button>
       </form>
       <p

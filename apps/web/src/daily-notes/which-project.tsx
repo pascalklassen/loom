@@ -1,22 +1,16 @@
 // The first time: which Project keeps the daily notes. One press makes the Database for
 // them there. Without a Project it makes the first, which then keeps them. What stands
-// over the list is for whoever asks (`whichProject`).
+// over the list is for whoever asks.
 
 import type { Page } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { NewProjectForm } from "../projects/new-project-form.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { keepIn } from "./daily-notes-query.ts";
-
-export const whichProject = {
-  question: "Which Project keeps your daily notes?",
-  note: "Loom makes a Database for them there. You can move it later.",
-  /** What asks it while the Database of before is in the Trash. */
-  another: "Pick another Project",
-};
 
 export function ProjectsToKeepThem({
   onKept,
@@ -29,7 +23,7 @@ export function ProjectsToKeepThem({
   if (!onCancel) return <Projects onKept={onKept} />;
   return (
     <>
-      <p className="text-row text-muted-foreground">Your notes so far stay in the Trash.</p>
+      <p className="text-row text-muted-foreground">{t("dailyNotes.soFar")}</p>
       <Projects onKept={onKept} />
       <Button
         type="button"
@@ -37,7 +31,7 @@ export function ProjectsToKeepThem({
         className="-ml-2.5 self-start touch:-ml-3.5"
         onClick={onCancel}
       >
-        Cancel
+        {t("common.cancel")}
       </Button>
     </>
   );
@@ -58,7 +52,7 @@ function Projects({ onKept }: { onKept?: (database: Page) => void }) {
         nameOnly
         heading={(nameId) => (
           <label htmlFor={nameId} className="text-row text-foreground">
-            What is your first Project called?
+            {t("home.firstProject")}
           </label>
         )}
         onMade={({ id }) => keep.mutate(id)}
@@ -67,7 +61,7 @@ function Projects({ onKept }: { onKept?: (database: Page) => void }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <ul aria-label="Projects" className="-mx-2 flex flex-col">
+      <ul aria-label={t("things.projects")} className="-mx-2 flex flex-col">
         {projects.map((project) => (
           <li key={project.id}>
             <button
@@ -84,7 +78,7 @@ function Projects({ onKept }: { onKept?: (database: Page) => void }) {
       </ul>
       {keep.isError && (
         <p role="alert" className="text-row wrap-anywhere text-destructive">
-          {couldnt("make the Database", keep.error)}
+          {withReason(t("dailyNotes.makeFailed"), keep.error)}
         </p>
       )}
     </div>

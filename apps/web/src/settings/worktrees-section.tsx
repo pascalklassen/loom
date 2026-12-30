@@ -58,7 +58,7 @@ function WorktreeRootField({
           onChange={(event) => setValue(event.target.value)}
         />
         <Button type="submit" size="sm" variant="outline" disabled={next === root}>
-          {t("settings.save")}
+          {t("common.save")}
         </Button>
       </form>
       <p className="text-2xs text-muted-foreground">{t("settings.worktrees.rootAbout")}</p>

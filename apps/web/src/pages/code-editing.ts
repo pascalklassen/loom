@@ -45,16 +45,21 @@ function moveOut(state: EditorState): Transaction | null {
   return tr;
 }
 
-/** Backspace at the very start of code, or of a callout, makes it text again. */
+/** Backspace at the very start of code, of a callout or of a section makes it text again. */
 function backToText(state: EditorState): Transaction | null {
   const { tr, selection } = state;
   const { $from, empty } = selection;
   if (!empty || $from.parentOffset > 0) return null;
   const isStart =
     $from.parent.type.spec.code ||
+    $from.parent.type.name === "foldTitle" ||
     ($from.node(-1).type.name === "callout" && $from.index(-1) === 0);
   if (!isStart) return null;
-  turnInto(tr, held(tr)!, turnsInto.find(({ id }) => id === "text")!.make);
+  turnInto(
+    tr,
+    held(tr)!,
+    turnsInto.find(({ id }) => id === "text")!,
+  );
   return tr;
 }
 

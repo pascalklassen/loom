@@ -14,6 +14,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { FetchedPicture } from "@loom/contract";
 import type { PageSync, PageText } from "@loom/pages";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
+import { holdsBlocks } from "./blocks.ts";
 import type { PastedPicture } from "./pasted-html.ts";
 
 /** A picture on its way, and the link it takes the place of. */
@@ -93,7 +94,8 @@ function takesPicture(doc: Node, { from }: Pick<Fetching, "from">): boolean {
 /** The caret behind the last one goes on in a line below it, as it does under any picture. */
 function goOnBelow(tr: Transaction, added: readonly Fetching[]): Transaction {
   const { $from, empty } = tr.selection;
-  const atEnd = empty && $from.depth === 1 && $from.parentOffset === $from.parent.content.size;
+  const atEnd =
+    empty && holdsBlocks($from.node(-1)) && $from.parentOffset === $from.parent.content.size;
   const last = added.at(-1)!;
   if (!atEnd || tr.doc.textBetween(last.to, $from.pos).trim() !== "" || last.to < $from.start()) {
     return tr;

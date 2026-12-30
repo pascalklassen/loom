@@ -157,7 +157,7 @@ function ProjectSettingsForm({ project }: { project: Project }) {
         </p>
       )}
       <Button type="submit" className="self-start" disabled={!canSave || update.isPending}>
-        {update.isPending ? t("projects.saving") : t("settings.save")}
+        {update.isPending ? t("projects.saving") : t("common.save")}
       </Button>
       {hasRepository(project) ? (
         <dl className="flex flex-col gap-1 border-t pt-5 text-row">

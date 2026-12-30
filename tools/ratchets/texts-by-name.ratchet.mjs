@@ -9,18 +9,23 @@ import { parseSync, Visitor } from "oxc-parser";
 import { repoPath, shippedSourceFiles } from "./module-specifiers.mjs";
 
 const finished = [
+  "apps/web/src/attachments",
+  "apps/web/src/backups",
   "apps/web/src/crash",
+  "apps/web/src/daily-notes",
+  "apps/web/src/doctor",
+  "apps/web/src/export",
+  "apps/web/src/find",
   "apps/web/src/home",
   "apps/web/src/keyboard",
   "apps/web/src/needs-you",
   "apps/web/src/palette",
   "apps/web/src/projects",
+  "apps/web/src/quick-note",
   "apps/web/src/reminders",
-  "apps/web/src/shell",
-  "apps/web/src/backups",
-  "apps/web/src/doctor",
-  "apps/web/src/export",
   "apps/web/src/settings",
+  "apps/web/src/shell",
+  "apps/web/src/tasks",
   "apps/web/src/trash",
 ];
 

@@ -13,7 +13,8 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { NotAddedError, prepareFile } from "../attachments/prepare-file.ts";
 import { blockComes, blockGoes, sendAttachment, useSending } from "../attachments/sending.ts";
-import { blockAt, held, isBare, put } from "./blocks.ts";
+import { blockAt, held, holdsBlocks, isBare, put } from "./blocks.ts";
+import { columnAt, columnOf, rectAt } from "./drawn-blocks.ts";
 
 /** Where files go: above or below the block that starts at `at`, or in its place when it has no words. */
 interface Place {
@@ -120,13 +121,16 @@ function moved(tr: Transaction, waiting: Waiting): Waiting {
   return { ...waiting, at: blockAt(doc, pos) ?? doc.content.size - doc.lastChild!.nodeSize };
 }
 
-/** The lines that hold a place, between two blocks of the text itself. */
+/** The lines that hold a place, between two blocks. */
 function placeholders({ doc }: EditorState, waiting: readonly Waiting[]): DecorationSet {
   return DecorationSet.create(
     doc,
     waiting.map(({ key, at, above, names }) => {
       const $at = doc.resolve(at);
-      const end = $at.depth === 0 ? at + $at.nodeAfter!.nodeSize : $at.after(1);
+      // Under all of the list that it may be in.
+      let { depth } = $at;
+      while (!holdsBlocks($at.node(depth))) depth -= 1;
+      const end = depth === $at.depth ? at + $at.nodeAfter!.nodeSize : $at.after(depth + 1);
       const draw = () => {
         const line = document.createElement("div");
         line.className = "adding-files";
@@ -141,21 +145,36 @@ function placeholders({ doc }: EditorState, waiting: readonly Waiting[]): Decora
 
 // ---------------------------------------------------------------- dropping
 
-/** Where files dropped at this height go: between the two blocks nearest to it. */
-function placeAt({ dom, state: { doc } }: EditorView, y: number): Place & { top: number } {
-  let best = { at: 0, above: true, top: 0 };
+/** A place, and where the line that shows it is drawn. */
+interface Drawn extends Place {
+  top: number;
+  left: number;
+  right: number;
+}
+
+/** Where files dropped here go: between the two blocks nearest to it, in the same column. */
+function placeAt(view: EditorView, x: number, y: number): Drawn {
+  const { doc } = view.state;
+  let best: Drawn = { at: 0, above: true, top: 0, left: 0, right: 0 };
   let nearest = Infinity;
-  const consider = (place: Place, top: number) => {
-    const away = Math.abs(top - y);
-    if (away < nearest) [best, nearest] = [{ ...place, top }, away];
-  };
-  const drawn = [...dom.children].filter((each) => !each.matches(".adding-files"));
-  doc.forEach((block, at, index) => {
-    const box = drawn[index]?.getBoundingClientRect();
-    if (!box) return;
+  const column = columnAt(view, x, y);
+  doc.descendants((block, at, parent, index) => {
+    if (block.isTextblock && !holdsBlocks(parent!)) return false;
+    if (!holdsBlocks(parent!) || block.type.name === "foldTitle") return true;
+    const box = rectAt(view, at);
+    if (!box) return false;
+    if (columnOf(doc, at) !== column) return true;
+    const { left, right } = box;
+    const consider = (above: boolean, top: number) => {
+      const away = Math.abs(top - y);
+      if (away < nearest) [best, nearest] = [{ at, above, top, left, right }, away];
+    };
     // A line without words is taken by the file.
-    if (index === 0 && !isBare(block)) consider({ at, above: true }, box.top - 4);
-    consider({ at, above: false }, box.bottom + 4);
+    const isFirst = index === (parent!.type.name === "fold" ? 1 : 0);
+    if (isFirst && !isBare(block)) consider(true, box.top - 4);
+    consider(false, box.bottom + 4);
+    // On into columns and sections, and not into a list.
+    return block.type.name === "columns" || holdsBlocks(block);
   });
   return best;
 }
@@ -181,10 +200,13 @@ class Landing {
     view.dom.parentElement?.append(this.#line);
   }
 
-  show(y: number): void {
-    const { top } = placeAt(this.view, y);
+  show(x: number, y: number): void {
+    const { top, left, right } = placeAt(this.view, x, y);
     this.#line.hidden = false;
-    this.#line.style.top = `${top - this.#line.offsetParent!.getBoundingClientRect().top}px`;
+    const around = this.#line.offsetParent!.getBoundingClientRect();
+    this.#line.style.top = `${top - around.top}px`;
+    this.#line.style.left = `${left - around.left}px`;
+    this.#line.style.width = `${right - left}px`;
   }
 
   hide(): void {
@@ -251,7 +273,7 @@ export const addingFiles = (server: AttachmentServer, pageId: string) =>
                 if (!hasFiles(event) || !view.editable) return false;
                 event.preventDefault();
                 event.dataTransfer!.dropEffect = "copy";
-                landing?.show(event.clientY);
+                landing?.show(event.clientX, event.clientY);
                 return true;
               },
               dragleave(view, event) {
@@ -263,7 +285,7 @@ export const addingFiles = (server: AttachmentServer, pageId: string) =>
                 const files = filesIn(event.dataTransfer);
                 if (files.length === 0) return false;
                 event.preventDefault();
-                const { at, above } = placeAt(view, event.clientY);
+                const { at, above } = placeAt(view, event.clientX, event.clientY);
                 addFiles(view, files, { at, above });
                 return true;
               },

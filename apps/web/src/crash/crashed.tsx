@@ -38,7 +38,7 @@ export function CrashedPage({ error, reset }: ErrorComponentProps) {
         {missing ? (
           <Button onClick={reload}>{t("crash.reload")}</Button>
         ) : (
-          <Button onClick={() => void again()}>{t("crash.tryAgain")}</Button>
+          <Button onClick={() => void again()}>{t("common.tryAgain")}</Button>
         )}
         {canGoBack && (
           <Button variant="outline" onClick={() => router.history.back()}>

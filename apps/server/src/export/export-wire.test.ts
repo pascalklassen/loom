@@ -149,6 +149,34 @@ test("a Page goes out with everything in it, laid out like the tree, and its lin
   );
 });
 
+const column = (words: string) => ({ type: "column", content: [lineOf(styled(words))] });
+
+test("a section goes out as one that folds, and columns one under the other", async () => {
+  const projectId = await newProject("Stove");
+  await writtenPage(loom, { projectId }, "Stove", [
+    {
+      type: "fold",
+      content: [
+        // Readers of Markdown take the title as HTML.
+        { type: "foldTitle", content: [styled("Oven", "bold"), styled(" & a <hob> *")] },
+        lineOf(styled("Two *rings*")),
+        { type: "columns", content: [column("Left"), column("Right")] },
+      ],
+    },
+  ]);
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("Stove.md")).toBe(
+    [
+      "# Stove",
+      "<details>\n<summary>Oven &amp; a &lt;hob> *</summary>",
+      "Two \\*rings\\*",
+      "Left",
+      "Right",
+      "</details>\n",
+    ].join("\n\n"),
+  );
+});
+
 test("what is in the Trash stays there, and a link to it is its name", async () => {
   const projectId = await newProject("Cellar");
   const gone = await writtenPage(loom, { projectId }, "Old shelves");

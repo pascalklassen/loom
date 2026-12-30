@@ -65,7 +65,7 @@ Something written in Loom: a title, an icon and a body. It has exactly one place
 _Avoid_: document, note, page (for any other place in Loom, such as a chat or Settings)
 
 **Block**:
-One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View.
+One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View. A folding section and columns hold Blocks themselves.
 _Avoid_: element, section, line
 
 **Attachment**:

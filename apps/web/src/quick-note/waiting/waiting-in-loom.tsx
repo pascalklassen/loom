@@ -2,6 +2,7 @@
 // saved from the phone's Quick note icon while the computer slept (../phone). It says what
 // it sent, and asks where one goes whose place is gone.
 
+import { t } from "@loom/language";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@loom/ui/components/dialog";
 import { toast } from "@loom/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,8 +32,8 @@ export function WaitingInLoom() {
     if (!isAsking) return;
     // Each time another one: put off at once, the same one would go with the one that is leaving.
     const [words, label] = isMisfit
-      ? ["Not all of a quick note from this device fits", "Look at it"]
-      : ["A quick note from this device needs a place", "Pick one"];
+      ? [t("quickNote.waitedMisfit"), t("quickNote.lookAtIt")]
+      : [t("quickNote.waitedPlace"), t("quickNote.pickOne")];
     const action = { label, onClick: () => setIsOpen(true) };
     const says = toast(words, { duration: Infinity, action });
     return () => void toast.dismiss(says);
@@ -44,7 +45,7 @@ export function WaitingInLoom() {
     <Dialog open={isOpen && asked !== null} onOpenChange={setIsOpen}>
       <DialogContent aria-describedby={undefined} className="max-h-[80svh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Quick note</DialogTitle>
+          <DialogTitle>{t("quickNote.title")}</DialogTitle>
         </DialogHeader>
         {asked && <NoteQuestion asked={asked} onLater={() => setIsOpen(false)} />}
       </DialogContent>
@@ -62,19 +63,14 @@ function useSaysWhatWasSent(): void {
     const { page } = first;
     // It opens at once, though Loom may have made it just now.
     if (page) addMade(queryClient, pagesQuery, page);
-    toast(
-      sent.length === 1
-        ? "A quick note that waited on this device is saved"
-        : `${sent.length} quick notes that waited on this device are saved`,
-      {
-        id: saidSent,
-        // With several, the way to one goes from what is shown already.
-        action:
-          sent.length === 1 && page
-            ? { label: "Open", onClick: () => void navigate(pageLink(page)) }
-            : undefined,
-      },
-    );
+    toast(t("quickNote.waitedSaved", { count: sent.length }), {
+      id: saidSent,
+      // With several, the way to one goes from what is shown already.
+      action:
+        sent.length === 1 && page
+          ? { label: t("common.open"), onClick: () => void navigate(pageLink(page)) }
+          : undefined,
+    });
   });
   // Once, when all that can go has gone.
   const isDone = sending === null && sent.length > 0;

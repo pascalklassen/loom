@@ -58,7 +58,7 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
         {url === null ? (
           <div className="picture-frame picture-gone" role="img" aria-label={caption || name}>
             <ImageOff aria-hidden />
-            <p {...notText}>{state === "missing" ? missingWords(name) : unsentWords}</p>
+            <p {...notText}>{state === "missing" ? missingWords(name) : unsentWords()}</p>
           </div>
         ) : (
           <div className="picture-frame">
@@ -71,7 +71,7 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
             {state === "unsent" && (
               <span {...notText} role="status" className="unsent-tag">
                 <CloudOff aria-hidden />
-                {unsentWords}
+                {unsentWords()}
               </span>
             )}
             {editable && (

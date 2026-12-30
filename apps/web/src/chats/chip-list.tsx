@@ -78,7 +78,7 @@ function NotSent({ id, name }: { id: string; name: string }) {
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-1.5 text-2xs">
       <span className="wrap-anywhere text-muted-foreground">
-        {name}: {failedWords[trouble]}
+        {name}: {failedWords(trouble)}
       </span>
       <SendAgain id={id} name={name} />
     </div>
@@ -116,7 +116,7 @@ function HowFar({ id }: { id: string }) {
   const share = sending.file.size === 0 ? 1 : sending.sent / sending.file.size;
   return (
     <span className="shrink-0 text-muted-foreground tabular-nums">
-      {sending.waits ? unsentWords : inPercent(share)}
+      {sending.waits ? unsentWords() : inPercent(share)}
     </span>
   );
 }

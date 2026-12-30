@@ -215,7 +215,7 @@ function RenameForm({ device, onDone }: { device: Device; onDone: () => void }) 
         onChange={(event) => setName(event.target.value)}
       />
       <Button type="submit" size="sm" variant="outline" disabled={!next || rename.isPending}>
-        {t("settings.save")}
+        {t("common.save")}
       </Button>
       <Button type="button" size="sm" variant="ghost" onClick={onDone}>
         {t("common.cancel")}

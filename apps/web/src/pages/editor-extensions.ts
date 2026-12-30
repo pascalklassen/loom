@@ -37,10 +37,13 @@ import { CodeView } from "./code-view.tsx";
 import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
 import { LinkEditing } from "./link-editing.ts";
+import { Folds } from "./folds.ts";
+import { foldTitleView, foldView } from "./fold-view.ts";
 import type { PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
 import { StillUnderPointer } from "./still-under-pointer.ts";
+import { SectionEditing } from "./section-editing.ts";
 import { PictureView } from "./picture-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
 import type { DatabasesAround } from "./view-choices.ts";
@@ -97,6 +100,8 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   callout: viewed(ReactNodeViewRenderer(CalloutView, { className: "callout" })),
   codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
   table: viewed(tableView),
+  fold: viewed(foldView),
+  foldTitle: viewed(foldTitleView),
   picture: viewed(ReactNodeViewRenderer(PictureView, { className: "picture", stopEvent })),
   file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
 };
@@ -186,6 +191,8 @@ export function editorExtensions(
     // Takes back what was typed here alone: steps from elsewhere aren't its own.
     UndoRedo,
     ListKeymap,
+    Folds.configure({ pageId }),
+    SectionEditing,
     BlockEditing.configure({ databases }),
     LinkEditing.configure({ around }),
     PhonePanel,

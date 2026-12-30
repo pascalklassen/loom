@@ -27,14 +27,6 @@ export const dueDateOf = ({
 export const taskGroups = ["overdue", "today", "next-7-days", "later", "none"] as const;
 export type TaskGroup = (typeof taskGroups)[number];
 
-export const taskGroupNames: Record<TaskGroup, string> = {
-  overdue: "Overdue",
-  today: "Today",
-  "next-7-days": "Next 7 days",
-  later: "Later",
-  none: "No date",
-};
-
 export function taskGroupOf(due: Day | null, today: Day): TaskGroup {
   if (due === null) return "none";
   if (due < today) return "overdue";

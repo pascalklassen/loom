@@ -1,6 +1,7 @@
 // The bar that finds words in an open Page or chat, at its top right: how many
 // matches there are, the next, the one before, and Close.
 
+import { t, inFigures } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   InputGroup,
@@ -29,15 +30,15 @@ function Bar({ finding, field, close }: Pick<Find, "field" | "close"> & { findin
   return (
     <div
       role="search"
-      aria-label="Find in Page"
+      aria-label={t("find.inPage")}
       // Beside what floats over the Page (pages/with-side.tsx), which is nothing in most places.
       className="pointer-events-auto mr-(--floats) flex w-88 max-w-full items-center gap-0.5 rounded-xl bg-popover p-1 text-popover-foreground shadow-float"
     >
       <InputGroup className="mr-1 min-w-0 flex-1">
         <InputGroupInput
           ref={field}
-          aria-label="Find in Page"
-          placeholder="Find"
+          aria-label={t("find.inPage")}
+          placeholder={t("find.placeholder")}
           autoComplete="off"
           enterKeyHint="search"
           value={found.typed}
@@ -57,8 +58,8 @@ function Bar({ finding, field, close }: Pick<Find, "field" | "close"> & { findin
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Previous match"
-        title="Previous"
+        aria-label={t("find.previousMatch")}
+        title={t("find.previous")}
         disabled={none}
         onClick={() => finding.step(-1)}
       >
@@ -67,14 +68,20 @@ function Bar({ finding, field, close }: Pick<Find, "field" | "close"> & { findin
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Next match"
-        title="Next"
+        aria-label={t("find.nextMatch")}
+        title={t("find.next")}
         disabled={none}
         onClick={() => finding.step(1)}
       >
         <ChevronDown />
       </Button>
-      <Button variant="ghost" size="icon-sm" aria-label="Close Find" title="Close" onClick={close}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("find.close")}
+        title={t("common.close")}
+        onClick={close}
+      >
         <X />
       </Button>
     </div>
@@ -84,6 +91,8 @@ function Bar({ finding, field, close }: Pick<Find, "field" | "close"> & { findin
 function said({ typed, count, at }: Found): string {
   if (typed.trim() === "") return "";
   // Shorter words are looked for in names alone, as in Search.
-  if (count === null) return "Type 3 letters";
-  return count === 0 ? "No matches" : `${at + 1} of ${count}`;
+  if (count === null) return t("find.tooShort");
+  return count === 0
+    ? t("find.nothing")
+    : t("find.at", { at: inFigures(at + 1), all: inFigures(count) });
 }

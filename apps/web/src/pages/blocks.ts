@@ -1,7 +1,7 @@
 // What can be done to the blocks of a Page's text, apart from how it looks: find
 // the block at a place, mark, move, turn into another kind, duplicate and delete.
-// A block is what stands directly in the text, or one item of a list with all
-// that is in it. Every change is made on a transaction, and leaves the selection
+// A block is what stands directly in the text, in a section that folds or in a column,
+// or one item of a list with all that is in it. Every change is made on a transaction, and leaves the selection
 // on the words it was on.
 
 import { Fragment, Slice, type Node, type ResolvedPos, type Schema } from "@tiptap/pm/model";
@@ -26,12 +26,21 @@ type Text = Pick<EditorState, "doc" | "selection">;
 
 const isList = (node: Node): boolean => node.type.isInGroup("list");
 
+/** What holds blocks as the text itself does. */
+const holders = new Set(["doc", "fold", "column"]);
+export const holdsBlocks = (node: Node): boolean => holders.has(node.type.name);
+const isColumn = ({ type }: Node): boolean => type.name === "column";
+const isColumns = ({ type }: Node): boolean => type.name === "columns";
+const isTitle = ({ type }: Node): boolean => type.name === "foldTitle";
+/** How many of its children come before the blocks: a section's title does. */
+const beforeBlocks = ({ type }: Node): number => (type.name === "fold" ? 1 : 0);
+
 /** A block without words that the caret can't stand in, such as a divider. */
 export const isSolid = (node: Node): boolean => node.isAtom && !node.isText;
 
-/** Whether a block is made of lines, so that it can be turned into another kind. A table isn't. */
+/** Whether a block is made of lines, so that it can be turned into another kind. A table isn't, nor are columns. */
 export const hasLines = (node: Node): boolean =>
-  !isSolid(node) && node.type.spec["tableRole"] === undefined;
+  !isSolid(node) && node.type.spec["tableRole"] === undefined && !isColumns(node);
 
 // ---------------------------------------------------------------- finding blocks
 
@@ -45,36 +54,55 @@ export function blockAt(doc: Node, pos: number): number | null {
     const child = inside ? $pos.node(depth + 1) : $pos.nodeAfter;
     if (!child) return start;
     const at = inside ? $pos.before(depth + 1) : pos;
-    if (depth === 0 || isList(parent)) {
+    // A section's title is the section's own.
+    if (isTitle(child)) return start;
+    if (holdsBlocks(parent) || isList(parent)) {
       if (!isList(child)) start = at;
-    } else if (!isList(child)) return start;
+    } else if (!isColumns(parent) && !isList(child)) return start;
     if (!inside) return start ?? at;
   }
 }
 
-/** Where each block starts, from top to bottom; an item's own items come after it. */
-export function blocksOf(doc: Node): number[] {
+/**
+ * Where each block starts, from top to bottom; what is in an item, a section or columns
+ * comes after it. Not what is in a section that is `shut`.
+ */
+export function blocksOf(doc: Node, shut: (fold: number) => boolean = () => false): number[] {
   const found: number[] = [];
   doc.descendants((node, pos, parent) => {
     if (isList(node)) return true;
-    const isBlock = parent === doc || (parent !== null && isList(parent));
+    if (parent && isColumns(parent)) return true;
+    const isBlock = parent !== null && !isTitle(node) && (holdsBlocks(parent) || isList(parent));
     if (isBlock) found.push(pos);
-    return isBlock && parent !== doc;
+    if (node.type.name === "fold") return isBlock && !shut(pos);
+    return isBlock && (isColumns(node) || isList(parent));
   });
   return found;
 }
 
-/** What the block at `$at` is in: its item, or the list if that stands in the text itself. */
-const around = ($at: ResolvedPos): ResolvedPos =>
-  $at.doc.resolve($at.before($at.depth === 1 ? 1 : $at.depth - 1));
+/** The innermost block with this place in it that `is` one, or null. */
+export function around(doc: Node, pos: number, is: string): number | null {
+  const $pos = doc.resolve(pos);
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    if ($pos.node(depth).type.name === is) return $pos.before(depth);
+  }
+  return null;
+}
+
+/** The block that the one at `$at` is in: an item, a section or columns, or the list if no item is around it. */
+function outwards($at: ResolvedPos): ResolvedPos {
+  const { depth, parent } = $at;
+  const isWithin = isList(parent) ? !holdsBlocks($at.node(depth - 1)) : isColumn(parent);
+  return $at.doc.resolve($at.before(isWithin ? depth - 1 : depth));
+}
 
 /** The blocks from one to the other, as far out as both are side by side. */
 function cover(doc: Node, anchor: number, head: number): Held & { head: number } {
   let $anchor = doc.resolve(anchor);
   let $head = doc.resolve(head);
   while (!$anchor.sameParent($head)) {
-    if ($anchor.depth >= $head.depth) $anchor = around($anchor);
-    else $head = around($head);
+    if ($anchor.depth >= $head.depth) $anchor = outwards($anchor);
+    else $head = outwards($head);
   }
   const last = $anchor.max($head);
   return {
@@ -105,7 +133,7 @@ export function held({ doc, selection }: Text, at?: number): Held | null {
 
 const startsBlock = (doc: Node, pos: number): boolean => {
   const { parent, nodeAfter } = doc.resolve(pos);
-  return nodeAfter !== null && (parent === doc || isList(parent));
+  return nodeAfter !== null && !isTitle(nodeAfter) && (holdsBlocks(parent) || isList(parent));
 };
 
 /** Whole blocks, marked from one to another, in place of a selection of words. */
@@ -212,11 +240,16 @@ export function unmark(tr: Transaction): boolean {
 }
 
 /** The mark goes on to the next block up or down, or with `more` takes it too. */
-export function markNext(tr: Transaction, by: -1 | 1, more: boolean): boolean {
+export function markNext(
+  tr: Transaction,
+  by: -1 | 1,
+  more: boolean,
+  shut?: (fold: number) => boolean,
+): boolean {
   const { doc, selection } = tr;
   if (!(selection instanceof MarkedBlocks)) return false;
   const { first, last, from, to, caret } = selection;
-  const all = blocksOf(doc);
+  const all = blocksOf(doc, shut);
   const below = (pos: number) => all.find((at) => at >= pos);
   const above = (pos: number) => all.findLast((at) => at < pos);
   let next: number | undefined;
@@ -227,7 +260,7 @@ export function markNext(tr: Transaction, by: -1 | 1, more: boolean): boolean {
       if (last < first) next = Math.min(first, next ?? first);
     } else next = last > first ? Math.max(first, above(last) ?? first) : above(from);
   } else if (by > 0) {
-    // From an item on to the items in it.
+    // From an item on to the items in it, and into a section or columns.
     next = all.includes(from) && first === last ? below(from + 1) : below(to);
   } else next = above(from);
   if (next === undefined) return true;
@@ -255,6 +288,16 @@ function wholly(doc: Node, { from, to }: Held): Held {
   const $from = doc.resolve(from);
   const alone = isList($from.parent) && $from.parent.content.size === to - from;
   return alone ? { from: $from.before(), to: $from.after() } : { from, to };
+}
+
+/** Takes blocks away. What holds blocks is left with an empty line when these were all of them. */
+function take(tr: Transaction, from: number, to: number): void {
+  const $from = tr.doc.resolve(from);
+  const { parent } = $from;
+  const areAll =
+    holdsBlocks(parent) && $from.index() === beforeBlocks(parent) && to === $from.end();
+  if (areAll) tr.replaceWith(from, to, tr.doc.type.schema.nodes["paragraph"]!.create());
+  else tr.delete(from, to);
 }
 
 /** Items as the list `into` has them: a checklist's have a box, the others don't. */
@@ -289,31 +332,50 @@ export function moveTo(tr: Transaction, { from, to }: Held, at: number): boolean
   tr.insert(landed, blocks);
   const left = wholly(doc, { from, to });
   const mapped = tr.mapping.slice(steps);
-  tr.delete(mapped.map(left.from), mapped.map(left.to, -1));
+  take(tr, mapped.map(left.from), mapped.map(left.to, -1));
   const start = tr.mapping.slice(steps).map(landed, -1) + inside;
   const map = tr.mapping.slice(steps);
   reselect(tr, selection, (pos) => (pos >= from && pos < to ? start + pos - from : map.map(pos)));
   return true;
 }
 
-/** Where one place up or down is; past the end of their list, items leave it. */
+/** Past a block that starts or ends at `edge`; into it, if it holds blocks itself. */
+function past(edge: number, next: Node, by: -1 | 1): number {
+  const fold = next.type.name === "fold";
+  if (!fold && !isColumns(next)) return edge + by * next.nodeSize;
+  if (by < 0) return edge - (fold ? 1 : 2);
+  return edge + (fold ? 1 + next.firstChild!.nodeSize : 2);
+}
+
+/** Where one place up or down is; past the end of their list, section or column, blocks leave it. */
 function besides(doc: Node, { from, to }: Held, by: -1 | 1): number | null {
   const up = by < 0;
   const $edge = doc.resolve(up ? from : to);
   const next = up ? $edge.nodeBefore : $edge.nodeAfter;
-  if (next) return $edge.pos + by * next.nodeSize;
   const { parent, depth } = $edge;
-  if (!isList(parent)) return null;
+  if (next && !isTitle(next)) {
+    return holdsBlocks(parent) ? past($edge.pos, next, by) : $edge.pos + by * next.nodeSize;
+  }
+  if (depth === 0) return null;
+  const out = (of: number) => (up ? $edge.before(of) : $edge.after(of));
+  if (holdsBlocks(parent)) {
+    if (!isColumn(parent)) return out(depth);
+    // On to the next column, or out of the last one.
+    const $column = doc.resolve(out(depth));
+    const other = up ? $column.nodeBefore : $column.nodeAfter;
+    return other ? $column.pos + by : out(depth - 1);
+  }
   // Out of an item's own list they come to stand beside that item.
-  if (depth > 1) return up ? $edge.before(depth - 1) : $edge.after(depth - 1);
+  if (!holdsBlocks($edge.node(depth - 1)))
+    return up ? $edge.before(depth - 1) : $edge.after(depth - 1);
   const $list = doc.resolve(up ? $edge.before() : $edge.after());
   const beside = up ? $list.nodeBefore : $list.nodeAfter;
-  if (!beside) return null;
+  if (!beside || isTitle(beside)) return besides(doc, { from: $list.pos, to: $list.pos }, by);
   // Two lists of a kind read as one, so they go past the nearest item.
   if (beside.type === parent.type) {
     return $list.pos + by * (1 + (up ? beside.lastChild! : beside.firstChild!).nodeSize);
   }
-  return $list.pos + by * beside.nodeSize;
+  return past($list.pos, beside, by);
 }
 
 /** One place up or down, or false when there is none. */
@@ -336,11 +398,17 @@ export function landings(doc: Node, { from, to }: Held): number[] {
     parent.forEach((child, offset, index) => {
       const at = start + offset;
       const before = index > 0 ? parent.child(index - 1) : null;
-      if (own || (parent === doc && !beside(child) && !beside(before))) found.push(at);
+      const holds = holdsBlocks(parent) && !isTitle(child);
+      if (own || (holds && !beside(child) && !beside(before))) found.push(at);
       const moved = at >= from && at < to;
-      if (!moved && (isList(child) || isList(parent))) look(child, at + 1);
+      const goesOn =
+        isList(child) ||
+        isList(parent) ||
+        isColumns(parent) ||
+        (holds && (holdsBlocks(child) || isColumns(child)));
+      if (!moved && goesOn) look(child, at + 1);
       if (index < parent.childCount - 1) return;
-      if (own || (parent === doc && !beside(child))) found.push(at + child.nodeSize);
+      if (own || (holds && !beside(child))) found.push(at + child.nodeSize);
     });
   };
   look(doc, 0);
@@ -354,11 +422,11 @@ export function duplicate(tr: Transaction, { from, to }: Held): void {
 export function remove(tr: Transaction, blocks: Held): void {
   const { from, to } = wholly(tr.doc, blocks);
   const { selection } = tr;
-  if (to - from === tr.doc.content.size) {
-    tr.replaceWith(from, to, tr.doc.type.schema.nodes["paragraph"]!.create());
-  } else tr.delete(from, to);
+  take(tr, from, to);
   if (selection.from >= from && selection.from < to) {
-    tr.setSelection(Selection.near(tr.doc.resolve(from), -1));
+    const { nodeAfter } = tr.doc.resolve(from);
+    const isOnly = nodeAfter?.isTextblock && nodeAfter.content.size === 0;
+    tr.setSelection(Selection.near(tr.doc.resolve(from), isOnly ? 1 : -1));
   }
 }
 
@@ -391,6 +459,9 @@ export interface Line {
 /** Makes blocks of a kind from lines. */
 export type Make = (lines: readonly Line[], schema: Schema) => Node[];
 
+/** Makes one block that holds others as they are; items come in their list. */
+export type Gather = (blocks: readonly Node[], schema: Schema) => Node;
+
 /** The lines a block falls into, and the blocks in it that have none, as they are. */
 function linesOf(block: Node): (Line | Node)[] {
   if (block.type.spec.code) {
@@ -409,8 +480,9 @@ function linesOf(block: Node): (Line | Node)[] {
     }));
   }
   const [first, ...rest] = children;
-  // An item.
-  if (!block.type.isInGroup("block")) return [{ words: first!.content, inside: rest }];
+  // An item, or a section with its title.
+  if (!block.type.isInGroup("block") || holdsBlocks(block))
+    return [{ words: first!.content, inside: rest }];
   return children.flatMap(linesOf);
 }
 
@@ -440,7 +512,7 @@ function part(list: Node, from: number, to?: number): Node[] {
 
 /**
  * Puts blocks in the place of others. In a list, other items can stand in it;
- * what isn't an item goes to the text itself, and the lists around it are split there.
+ * what isn't an item goes to what holds the list, and the lists around it are split there.
  */
 function replaceBlocks(tr: Transaction, { from, to }: Held, blocks: readonly Node[]): void {
   const { doc, selection } = tr;
@@ -454,8 +526,8 @@ function replaceBlocks(tr: Transaction, { from, to }: Held, blocks: readonly Nod
     depth -= 1;
     first = $from.index(depth);
     last = first + 1;
-    // Out of each item above, which keeps what stands before, up to the text.
-    while (depth > 0 && !blocks.every(isList)) {
+    // Out of each item above, which keeps what stands before.
+    while (!holdsBlocks($from.node(depth)) && !blocks.every(isList)) {
       const item = $from.node(depth);
       const list = $from.node(depth - 1);
       const [kept, ...rest] = [
@@ -551,9 +623,20 @@ function followWords(tr: Transaction, before: Node, selection: Selection, blocks
   }
 }
 
-/** Makes the blocks' lines into another kind. What has no lines, a divider say, stays. */
-export function turnInto(tr: Transaction, blocks: Held, make: Make): void {
+/** Makes the blocks' lines into another kind, or gathers the blocks in it. What has no lines, a divider say, stays. */
+export function turnInto(
+  tr: Transaction,
+  blocks: Held,
+  { make, gather }: { make: Make; gather?: Gather },
+): void {
   const { schema } = tr.doc.type;
+  if (gather) {
+    const { parent } = tr.doc.resolve(blocks.from);
+    const { content } = tr.doc.slice(blocks.from, blocks.to);
+    const all = isList(parent) ? [parent.copy(content)] : content.content;
+    replaceBlocks(tr, blocks, [gather(all, schema)]);
+    return;
+  }
   const made: Node[] = [];
   let lines: Line[] = [];
   const flush = () => {
@@ -583,8 +666,9 @@ export function put(tr: Transaction, blocks: Held, block: Node): void {
   const bare = there.childCount === 1 && isBare(there.firstChild!);
   replaceBlocks(tr, bare ? blocks : { from: blocks.to, to: blocks.to }, [block]);
   let start = 0;
-  tr.doc.forEach((node, offset) => {
-    if (node === block) start = offset;
+  tr.doc.descendants((node, pos) => {
+    if (node === block) start = pos;
+    return !node.isTextblock;
   });
   const end = start + block.nodeSize;
   if (!tr.doc.resolve(end).nodeAfter?.isTextblock) {
@@ -604,4 +688,59 @@ export function kindsIn(doc: Node, { from, to }: Held): { block: Node; list: Nod
   for (const block of doc.slice(from, to).content.content)
     add(block, isList(parent) ? parent : null);
   return found;
+}
+
+// ---------------------------------------------------------------- columns
+
+/** Another column at the end, with the caret in it. */
+export function addColumn(tr: Transaction, columns: number): void {
+  const { nodes } = tr.doc.type.schema;
+  const end = columns + tr.doc.nodeAt(columns)!.nodeSize - 1;
+  tr.insert(end, nodes["column"]!.create(null, nodes["paragraph"]!.create()));
+  tr.setSelection(Selection.near(tr.doc.resolve(end + 1)));
+}
+
+const isEmpty = (column: Node): boolean => column.childCount === 1 && isBare(column.firstChild!);
+
+/** What is in the columns one under the other, without those that are empty. */
+export function stackColumns(tr: Transaction, columns: number): void {
+  const { doc, selection } = tr;
+  const node = doc.nodeAt(columns)!;
+  const blocks: Node[] = [];
+  const runs: { from: number; to: number; by: number }[] = [];
+  let at = columns;
+  node.forEach((column, offset) => {
+    if (isEmpty(column)) return;
+    const from = columns + 1 + offset + 1;
+    runs.push({ from, to: from + column.content.size, by: at - from });
+    blocks.push(...column.children);
+    at += column.content.size;
+  });
+  if (blocks.length === 0) blocks.push(doc.type.schema.nodes["paragraph"]!.create());
+  tr.replaceWith(columns, columns + node.nodeSize, blocks);
+  const has = ({ from, to }: Held) => runs.find((run) => from >= run.from && to <= run.to);
+  const run = has(selection);
+  if (run) reselect(tr, selection, (pos) => pos + run.by);
+  else tr.setSelection(Selection.near(tr.doc.resolve(columns)));
+}
+
+/** Takes the column at `at` away, with what is in it; one that is left is no column any more. */
+export function removeColumn(tr: Transaction, at: number): void {
+  const $at = tr.doc.resolve(at);
+  const [columns, index] = [$at.before(), $at.index()];
+  const node = $at.parent;
+  const end = at + node.child(index).nodeSize;
+  if (node.childCount > 2) {
+    tr.delete(at, end);
+    tr.setSelection(Selection.near(tr.doc.resolve(at), index > 0 ? -1 : 1));
+    return;
+  }
+  const { content } = node.child(1 - index);
+  tr.replaceWith(columns, columns + node.nodeSize, content);
+  // Where the column was: at the end of the one before it, or at the start of the one after.
+  tr.setSelection(
+    index > 0
+      ? Selection.near(tr.doc.resolve(columns + content.size), -1)
+      : Selection.near(tr.doc.resolve(columns)),
+  );
 }

@@ -3,6 +3,7 @@
 // it and keeps the words, also while they are being saved. The window is only hidden then, so whatever the next opening
 // shows has to be there before.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { cn } from "@loom/ui/lib/class-names";
@@ -77,8 +78,8 @@ export function QuickNoteWindow({ gate: Gate = open }: { gate?: Gate }) {
         className="flex min-h-11.5 shrink-0 items-center justify-between pr-2 pl-4"
       >
         {/* As in the shell's dialog: what the box asks goes on from it. */}
-        <h2 className="text-base font-medium text-strong">Quick note</h2>
-        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={close}>
+        <h2 className="text-base font-medium text-strong">{t("quickNote.title")}</h2>
+        <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} onClick={close}>
           <X />
         </Button>
       </header>

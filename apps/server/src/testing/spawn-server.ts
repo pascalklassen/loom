@@ -53,10 +53,11 @@ export async function spawnServer(
   });
   let stderr = "";
   child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
-  // A server that dies mid-test shows only as refused connections; say why.
+  // A server that dies mid-test shows only as refused connections; say why, also when the
+  // test that fails for it stops the server before it is told of the exit.
   let stopping = false;
   child.once("exit", (code, signal) => {
-    if (!stopping) {
+    if (!stopping || code) {
       console.error(`The test server exited on its own (${code ?? signal}):
 ${stderr.slice(-4_000)}`);
     }

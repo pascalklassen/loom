@@ -2,9 +2,10 @@
 // keeps the switch, and the person can change it there too, so it is read
 // again whenever the window comes to the front.
 
+import { t } from "@loom/language";
 import { Switch } from "@loom/ui/components/switch";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { host } from "../host.ts";
 
 const queryKey = ["host", "startAtSignIn"];
@@ -21,7 +22,7 @@ export function StartAtSignIn() {
   const change = useMutation({
     mutationFn: (on: boolean) => host.startAtSignIn!.set(on),
     onSuccess: (on) => queryClient.setQueryData(queryKey, on),
-    onError: (error) => sayFailed("change whether Loom starts when you sign in", error),
+    onError: (error) => sayWithReason(t("settings.devices.startAtSignInFailed"), error),
   });
   if (starts === undefined || starts === null) return null;
   return (
@@ -31,12 +32,9 @@ export function StartAtSignIn() {
         checked={change.isPending ? change.variables : starts}
         onCheckedChange={(on) => change.mutate(on)}
       >
-        <span className="font-medium">Start Loom when I sign in</span>
+        <span className="font-medium">{t("settings.devices.startAtSignIn")}</span>
       </Switch>
-      <p className="text-2xs text-muted-foreground">
-        On this computer, Loom then starts in the tray, without a window. If your system has no
-        tray, the window opens.
-      </p>
+      <p className="text-2xs text-muted-foreground">{t("settings.devices.startsInTray")}</p>
     </div>
   );
 }

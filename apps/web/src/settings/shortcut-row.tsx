@@ -1,6 +1,7 @@
 // A row of Settings → Keyboard: what a shortcut does, its keys, and Change, which waits
 // for new ones.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Kbd } from "@loom/ui/components/kbd";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
@@ -18,7 +19,10 @@ const platform = detectPlatform();
 export function whoseChord(chord: Chord, keybindings: Keybindings, except?: string): string | null {
   const holder = shortcutTable(platform, keybindings).get(chord);
   if (!holder || holder.id === except) return null;
-  return `${formatChord(chord, platform)} is already the shortcut for "${holder.title}".`;
+  return t("settings.keyboard.isTaken", {
+    shortcut: formatChord(chord, platform),
+    action: holder.title(),
+  });
 }
 
 export function ShortcutRow({
@@ -63,7 +67,7 @@ export function ShortcutRow({
           {chords.length > 0 ? (
             chords.map((chord) => <Kbd key={chord}>{formatChord(chord, platform)}</Kbd>)
           ) : (
-            <span className="text-2xs text-muted-foreground">None</span>
+            <span className="text-2xs text-muted-foreground">{t("settings.keyboard.none")}</span>
           )}
         </span>
         {recording ? (
@@ -76,29 +80,29 @@ export function ShortcutRow({
             onBlur={() => setRecording(false)}
             onClick={() => setRecording(false)}
           >
-            Press a shortcut…
+            {t("settings.keyboard.press")}
           </Button>
         ) : (
           <Button
             variant="ghost"
             size="sm"
-            aria-label={`Change the shortcut for ${title}`}
+            aria-label={t("settings.keyboard.changeFor", { action: title })}
             onClick={() => setRecording(true)}
           >
-            Change
+            {t("settings.keyboard.change")}
           </Button>
         )}
         {onReset && (
           <Button
             variant="ghost"
             size="sm"
-            aria-label={`Reset the shortcut for ${title}`}
+            aria-label={t("settings.keyboard.resetFor", { action: title })}
             onClick={() => {
               setProblem(null);
               onReset();
             }}
           >
-            Reset
+            {t("settings.keyboard.reset")}
           </Button>
         )}
       </div>

@@ -63,7 +63,7 @@ function returnFocus(): void {
   const { opener, pageId } = useMovePage.getState();
   const row = () =>
     document.querySelector<HTMLElement>(
-      `[data-tree="Projects"] [data-tree-item="${CSS.escape(step.page(pageId ?? ""))}"]`,
+      `[data-tree="projects"] [data-tree-item="${CSS.escape(step.page(pageId ?? ""))}"]`,
     );
   (opener?.isConnected ? opener : row())?.focus();
 }

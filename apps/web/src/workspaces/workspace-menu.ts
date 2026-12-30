@@ -26,18 +26,18 @@ export function workspaceMenu(
   return [
     {
       label: "Copy branch name",
-      run: () => branch && copyText(branch, "Branch name"),
+      run: () => branch && copyText(branch, "branchName"),
       withheld: branch ? null : "The Worktree isn't made yet.",
     },
     {
       label: "Copy Worktree path",
-      run: () => path && copyText(path, "Worktree path"),
+      run: () => path && copyText(path, "worktreePath"),
       withheld: path ? null : "The Worktree isn't made yet.",
     },
     {
       label: "Land…",
       run: () => void ask("landing"),
-      withheld: can.land.allowed ? null : withheldWords("Landing", can.land.reason),
+      withheld: can.land.allowed ? null : withheldWords("landing", can.land.reason),
       separated: true,
     },
     {
@@ -47,7 +47,7 @@ export function workspaceMenu(
         ? null
         : workspace.state === "landing"
           ? "Landing closes the Workspace itself."
-          : withheldWords("Closing", can.close.reason),
+          : withheldWords("closing", can.close.reason),
       destructive: true,
     },
   ];

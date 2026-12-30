@@ -280,6 +280,36 @@ export const RestoredOnAPhone = meta.story({
   play: fitsThePhone,
 });
 
+const germanOnAPhone = { viewport: { value: "phone" }, language: "de-DE" };
+
+/** In German, on a phone: the file stands within the sentence. */
+export const DamagedInGerman = meta.story({
+  beforeEach: having({ trouble: damaged }),
+  globals: germanOnAPhone,
+  play: async (context) => {
+    await expect(await heading("Looms Datenbank ist beschädigt")).toBeVisible();
+    await expect(context.canvas.getByText(/^Loom kann/)).toHaveTextContent(
+      `Loom kann ${file} nicht lesen.`,
+    );
+    await fitsThePhone(context);
+  },
+});
+
+/** In German, on a phone: done, with a closed Workspace and two Worktrees. */
+export const RestoredInGerman = meta.story({
+  beforeEach: Restored.input.beforeEach!,
+  globals: germanOnAPhone,
+  play: async (context) => {
+    await expect(await heading(/^Loom ist wieder auf dem Stand von /)).toBeVisible();
+    await expect(
+      context.canvas.getByText(
+        "1 Workspace erscheint jetzt als geschlossen, weil sein Worktree fehlt.",
+      ),
+    ).toBeVisible();
+    await fitsThePhone(context);
+  },
+});
+
 /** With a database, and nothing to say about a restore, Loom itself shows. */
 export const NothingInTheWay = meta.story({
   beforeEach: having({}),

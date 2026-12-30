@@ -2,7 +2,8 @@
 // the person, what is due, what they had open, and the latest chats of every Project. A section
 // with nothing in it isn't shown. Without a Project, it asks for the first.
 
-import { allProjects, type Project } from "@loom/contract";
+import { t } from "@loom/language";
+import type { Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -38,7 +39,7 @@ import { TodayOnHome } from "./today-on-home.tsx";
 
 export function HomePage() {
   const projects = useProjects();
-  if (!projects) return <Note busy>Loading…</Note>;
+  if (!projects) return <Note busy>{t("home.loading")}</Note>;
   return projects.length === 0 ? <FirstProject /> : <Home projects={projects} />;
 }
 
@@ -50,16 +51,16 @@ function FirstProject() {
         large
         heading={(nameId) => (
           <h1 className="text-page-title text-strong">
-            <label htmlFor={nameId}>What is your first Project called?</label>
+            <label htmlFor={nameId}>{t("home.firstProject")}</label>
           </h1>
         )}
         onMade={({ id }) => void navigate(projectLink(id))}
       />
       <p className="flex flex-wrap items-center text-row text-muted-foreground">
-        Used Loom before?
+        {t("home.usedBefore")}
         <RestoreFromFolder present="nothing">
           <Button variant="link" className="-ml-1.5 touch:-ml-2.5">
-            Restore a backup
+            {t("backups.restoreOne")}
           </Button>
         </RestoreFromFolder>
       </p>
@@ -85,14 +86,14 @@ function Home({ projects }: { projects: Project[] }) {
       {/* It starts on the Project the person was in last. */}
       <HomeComposer projects={projects} first={first?.projectId ?? projects[0]!.id} />
       {waiting.length > 0 && (
-        <PageSection title="Waiting for you">
-          <ChatRows chats={waiting} label="Waiting for you" where={placeOf} />
+        <PageSection title={t("home.waiting")}>
+          <ChatRows chats={waiting} label={t("home.waiting")} where={placeOf} />
         </PageSection>
       )}
       <TodayOnHome />
       {recent.length > 0 && (
-        <PageSection title="Recent">
-          <PageCards label="Recent">
+        <PageSection title={t("home.recent")}>
+          <PageCards label={t("home.recent")}>
             {recent.slice(0, cardsShown).map((thing) => (
               <ThingCard key={thing.key} thing={thing} />
             ))}
@@ -109,8 +110,8 @@ function QuickNoteButton() {
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label="Quick note"
-      title="Quick note"
+      aria-label={t("actions.titles.quickNoteOpen")}
+      title={t("actions.titles.quickNoteOpen")}
       onClick={openQuickNote}
     >
       <Pencil />
@@ -125,7 +126,7 @@ function SearchButton() {
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label="Search"
+      aria-label={t("search.title")}
       className="md:hidden"
       onClick={() => setSearching(true)}
     >
@@ -137,8 +138,8 @@ function SearchButton() {
 /** By the clock of the device the person looks at. */
 function greeting(now: Date): string {
   const hour = now.getHours();
-  if (hour >= 5 && hour < 12) return "Good morning";
-  return hour >= 12 && hour < 18 ? "Good afternoon" : "Good evening";
+  if (hour >= 5 && hour < 12) return t("home.morning");
+  return hour >= 12 && hour < 18 ? t("home.afternoon") : t("home.evening");
 }
 
 function HomeComposer({ projects, first }: { projects: Project[]; first: string }) {
@@ -147,13 +148,13 @@ function HomeComposer({ projects, first }: { projects: Project[]; first: string 
   // Null once the person picked all of them.
   const project =
     picked === null ? null : (projects.find(({ id }) => id === (picked ?? first)) ?? projects[0]!);
-  const name = project?.name ?? allProjects;
+  const name = project?.name ?? t("things.allProjects");
   const mark = project ? <ProjectMark project={project} /> : <MessageCircle aria-hidden />;
   return (
     <NewChatComposer
       projectId={project?.id ?? null}
       composerKey={homeComposerKey}
-      placeholder="Ask Claude, or say what should change"
+      placeholder={t("home.ask")}
     >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -162,7 +163,7 @@ function HomeComposer({ projects, first }: { projects: Project[]; first: string 
             variant="ghost"
             size="xs"
             className="min-w-0 shrink"
-            aria-label={`Project: ${name}`}
+            aria-label={t("home.projectIs", { project: name })}
           >
             {mark}
             <span className="truncate">{name}</span>
@@ -180,7 +181,7 @@ function HomeComposer({ projects, first }: { projects: Project[]; first: string 
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => pick(homeComposerKey, null)}>
             <MessageCircle aria-hidden />
-            <span className="flex-1">{allProjects}</span>
+            <span className="flex-1">{t("things.allProjects")}</span>
             {!project && <Check aria-hidden />}
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -197,7 +198,7 @@ function ThingCard({ thing }: { thing: Thing }) {
         {thing.title}
       </Link>
       <span className="truncate text-2xs text-muted-foreground">
-        {thing.within.join(" › ") || "Project"}
+        {thing.within.join(" › ") || t("things.project")}
       </span>
     </PageCard>
   );
@@ -219,10 +220,10 @@ function LatestChats({ projects }: { projects: Project[] }) {
     .toSorted((a, b) => b.updatedAt - a.updatedAt);
   if (chats.length === 0) return null;
   return (
-    <PageSection title="Latest chats">
+    <PageSection title={t("home.latestChats")}>
       <ChatRows
         chats={all ? chats : chats.slice(0, chatsAtFirst)}
-        label="Latest chats"
+        label={t("home.latestChats")}
         where={placeOf}
       />
       <ShowMore inLine more={all ? 0 : chats.length - chatsAtFirst} onShow={() => setAll(true)} />

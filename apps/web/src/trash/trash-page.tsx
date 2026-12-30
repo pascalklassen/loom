@@ -137,7 +137,7 @@ function Restored({ back }: { back: Back[] }) {
         >
           <span className="min-w-0 wrap-anywhere">{words}</span>
           <Button variant="ghost" size="sm" asChild>
-            <Link {...link}>{t("trash.open")}</Link>
+            <Link {...link}>{t("common.open")}</Link>
           </Button>
         </li>
       ))}

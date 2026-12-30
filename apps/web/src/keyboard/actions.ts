@@ -4,6 +4,7 @@
 // the defaults, and every drag in the workbench has an action here that does
 // the same (docs/STYLEGUIDE.md, Dragging).
 
+import { t } from "@loom/language";
 import type { Appearance } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 import { chipOfPath } from "../chats/context-chips.ts";
@@ -56,7 +57,6 @@ import {
   resizeGroup,
   resizeStep,
   showTabBy,
-  sidePlaces,
   sides,
   splitTab,
   toggleFocus,
@@ -95,10 +95,11 @@ export type ActionGroup = (typeof actionGroups)[number];
 
 export interface Action {
   id: string;
-  title: string;
+  title: () => string;
   /** The palette's heading for it, or null to keep it out of the palette. */
   group: ActionGroup | null;
-  keywords?: string[];
+  /** What else finds it in Search. */
+  keywords?: () => string;
   shortcuts: Record<Platform, Chord[]>;
   /**
    * When the keyboard router hears it: before any component (`capture`, the
@@ -207,15 +208,14 @@ const close = (router: ActionContext["router"], panels: readonly IDockviewPanel[
 
 /** The drags onto a neighbouring group, one action per side. */
 function bySide(side: Side): Action[] {
-  const place = sidePlaces[side];
   const free = (api: DockviewApi, group: DockviewGroupPanel) =>
     groupOnSide(api, group, side) !== undefined;
   return [
     {
       id: `tab.toGroup.${side}`,
-      title: `Move the tab to the group ${place}`,
+      title: () => t(`actions.titles.tabToGroup.${side}`),
       group: "Tabs",
-      keywords: ["join", "dock", "move"],
+      keywords: () => t("actions.keywords.tabToGroup"),
       shortcuts: everywhere(),
       ...onTab(
         ({ api, group, panel }) => {
@@ -227,36 +227,42 @@ function bySide(side: Side): Action[] {
     },
     {
       id: `group.move.${side}`,
-      title: `Move the group ${side}`,
+      title: () => t(`actions.titles.groupMove.${side}`),
       group: "Groups",
-      keywords: ["dock", "rearrange", "grip"],
+      keywords: () => t("actions.keywords.groupMove"),
       shortcuts: everywhere(),
       ...onGroup((api, group) => moveGroup(api, group, side), free),
     },
     {
       id: `group.join.${side}`,
-      title: `Join the group ${place}`,
+      title: () => t(`actions.titles.groupJoin.${side}`),
       group: "Groups",
-      keywords: ["merge", "dock", "combine"],
+      keywords: () => t("actions.keywords.groupJoin"),
       shortcuts: everywhere(),
       ...onGroup((api, group) => joinNeighbour(api, group, side), free),
     },
   ];
 }
 
+const resizeNames = {
+  wider: "groupWider",
+  narrower: "groupNarrower",
+  taller: "groupTaller",
+  shorter: "groupShorter",
+} as const;
+
 /** Resizing a group from the keyboard, as dragging its divider does. */
 function resize(
-  id: string,
-  title: string,
+  to: "wider" | "narrower" | "taller" | "shorter",
   along: "width" | "height",
   by: number,
-  keywords: string[],
 ): Action {
+  const name = resizeNames[to];
   return {
-    id,
-    title,
+    id: `group.${to}`,
+    title: () => t(`actions.titles.${name}`),
     group: "Groups",
-    keywords: ["resize", "size", "divider", ...keywords],
+    keywords: () => t(`actions.keywords.${name}`),
     shortcuts: everywhere(),
     ...onGroup(
       (_api, group) => resizeGroup(group, along, by),
@@ -268,14 +274,14 @@ function resize(
 export const actions: readonly Action[] = [
   {
     id: "palette.toggle",
-    title: "Search",
+    title: () => t("actions.titles.paletteToggle"),
     group: null,
     shortcuts: everywhere("Mod+K"),
     run: () => usePaletteStore.getState().toggle(),
   },
   {
     id: "find.open",
-    title: "Find in Page",
+    title: () => t("actions.titles.findOpen"),
     // It is in the "…" of a Page and of a chat.
     group: null,
     shortcuts: everywhere("Mod+F"),
@@ -285,7 +291,7 @@ export const actions: readonly Action[] = [
   },
   {
     id: "go.settings",
-    title: "Go to Settings",
+    title: () => t("actions.titles.goSettings"),
     // Listed as a place; this entry gives the place its shortcut.
     group: null,
     shortcuts: everywhere("Mod+Comma"),
@@ -293,7 +299,7 @@ export const actions: readonly Action[] = [
   },
   {
     id: "file.save",
-    title: "Save the file",
+    title: () => t("actions.titles.fileSave"),
     group: null,
     shortcuts: everywhere("Mod+S"),
     // Where the active tab is a Workspace's file; a main checkout's files are read-only.
@@ -309,34 +315,34 @@ export const actions: readonly Action[] = [
   // The frame: the sidebar, the page before and after, the Inbox.
   {
     id: "sidebar.toggle",
-    title: "Show or hide the sidebar",
+    title: () => t("actions.titles.sidebarToggle"),
     group: "Go",
-    keywords: ["tree", "navigation", "collapse"],
+    keywords: () => t("actions.keywords.sidebarToggle"),
     shortcuts: everywhere(),
     run: toggleSidebar,
   },
   {
     id: "view.workspaces",
-    title: "Go to the sidebar",
+    title: () => t("actions.titles.viewWorkspaces"),
     group: "Go",
-    keywords: ["projects", "workspaces", "tree", "focus"],
+    keywords: () => t("actions.keywords.viewWorkspaces"),
     shortcuts: everywhere(),
     run: focusSidebar,
   },
   {
     id: "go.back",
-    title: "Go back",
+    title: () => t("actions.titles.goBack"),
     group: "Go",
-    keywords: ["history", "previous place"],
+    keywords: () => t("actions.keywords.goBack"),
     shortcuts: everywhere(),
     available: ({ router }) => router.history.canGoBack(),
     run: ({ router }) => router.history.back(),
   },
   {
     id: "go.forward",
-    title: "Go forward",
+    title: () => t("actions.titles.goForward"),
     group: "Go",
-    keywords: ["history", "next place"],
+    keywords: () => t("actions.keywords.goForward"),
     shortcuts: everywhere(),
     available: () => useForward.getState().ahead,
     run: ({ router }) => router.history.forward(),
@@ -345,7 +351,7 @@ export const actions: readonly Action[] = [
   // focus from the row, so it never lists them; the row's menu does.
   {
     id: "tree.moveUp",
-    title: "Move the sidebar's focused row up",
+    title: () => t("actions.titles.treeMoveUp"),
     group: null,
     shortcuts: everywhere("Alt+ArrowUp"),
     available: () => focusedRowOrder() !== null,
@@ -353,7 +359,7 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tree.moveDown",
-    title: "Move the sidebar's focused row down",
+    title: () => t("actions.titles.treeMoveDown"),
     group: null,
     shortcuts: everywhere("Alt+ArrowDown"),
     available: () => focusedRowOrder() !== null,
@@ -362,9 +368,9 @@ export const actions: readonly Action[] = [
 
   {
     id: "page.move",
-    title: "Move the Page to…",
+    title: () => t("actions.titles.pageMove"),
     group: "Go",
-    keywords: ["another Project", "Workspace", "inside", "order"],
+    keywords: () => t("actions.keywords.pageMove"),
     shortcuts: everywhere("Alt+Shift+M"),
     // The sidebar's row that has the focus, else the Page that shows.
     available: ({ router }) =>
@@ -381,18 +387,18 @@ export const actions: readonly Action[] = [
   // Alt N and Alt P are reserved for Note and Preview.
   {
     id: "view.files",
-    title: "Show the files",
+    title: () => t("actions.titles.viewFiles"),
     group: "Code",
-    keywords: ["explorer", "tree", "folders", "code"],
+    keywords: () => t("actions.keywords.viewFiles"),
     shortcuts: everywhere("Alt+E"),
     available: atCheckout,
     run: ({ router }) => openSectionHere(router, "files"),
   },
   {
     id: "view.changes",
-    title: "Show the changes",
+    title: () => t("actions.titles.viewChanges"),
     group: "Code",
-    keywords: ["git", "staged", "unstaged", "diff", "commit", "status", "code"],
+    keywords: () => t("actions.keywords.viewChanges"),
     shortcuts: everywhere("Alt+G"),
     // A Project's own code has no Changes.
     available: ({ router }) => workspaceIdHere(router) !== null,
@@ -400,36 +406,36 @@ export const actions: readonly Action[] = [
   },
   {
     id: "view.search",
-    title: "Search in Code",
+    title: () => t("actions.titles.viewSearch"),
     group: "Code",
-    keywords: ["find", "text", "files", "grep", "contents"],
+    keywords: () => t("actions.keywords.viewSearch"),
     shortcuts: everywhere("Mod+Shift+F"),
     available: atCheckout,
     run: ({ router }) => openSectionHere(router, "search"),
   },
   {
     id: "code.sidebar",
-    title: "Show or hide the right sidebar",
+    title: () => t("actions.titles.codeSidebar"),
     group: "Code",
-    keywords: ["files", "changes", "panel", "collapse"],
+    keywords: () => t("actions.keywords.codeSidebar"),
     shortcuts: everywhere(),
     available: docked,
     run: ({ router }) => toggleRightSidebar(router),
   },
   {
     id: "code.askClaude",
-    title: "Ask Claude about the code",
+    title: () => t("actions.titles.codeAskClaude"),
     group: "Code",
-    keywords: ["chat", "agent", "question", "beside", "selection"],
+    keywords: () => t("actions.keywords.codeAskClaude"),
     shortcuts: everywhere(),
     available: inCode,
     run: ({ router }) => askClaude(router),
   },
   {
     id: "view.threads",
-    title: "Show the chat",
+    title: () => t("actions.titles.viewThreads"),
     group: "Code",
-    keywords: ["agent", "claude", "transcript", "session"],
+    keywords: () => t("actions.keywords.viewThreads"),
     shortcuts: everywhere("Alt+A"),
     available: atCheckout,
     run: ({ router }) => {
@@ -441,9 +447,9 @@ export const actions: readonly Action[] = [
   // Tabs, in the group the keyboard is in.
   {
     id: "tab.previous",
-    title: "Show the previous tab",
+    title: () => t("actions.titles.tabPrevious"),
     group: "Tabs",
-    keywords: ["switch", "cycle"],
+    keywords: () => t("actions.keywords.tabPrevious"),
     shortcuts: everywhere("Alt+BracketLeft"),
     ...onTab(
       ({ panel }) => showTabBy(panel, -1),
@@ -452,9 +458,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.next",
-    title: "Show the next tab",
+    title: () => t("actions.titles.tabNext"),
     group: "Tabs",
-    keywords: ["switch", "cycle"],
+    keywords: () => t("actions.keywords.tabNext"),
     shortcuts: everywhere("Alt+BracketRight"),
     ...onTab(
       ({ panel }) => showTabBy(panel, 1),
@@ -463,16 +469,16 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.close",
-    title: "Close the tab",
+    title: () => t("actions.titles.tabClose"),
     group: "Tabs",
     shortcuts: everywhere("Alt+W"),
     ...onTab(({ panel }, { router }) => close(router, [panel])),
   },
   {
     id: "tab.closeOthers",
-    title: "Close the other tabs",
+    title: () => t("actions.titles.tabCloseOthers"),
     group: "Tabs",
-    keywords: ["close others"],
+    keywords: () => t("actions.keywords.tabCloseOthers"),
     shortcuts: everywhere(),
     ...onTab(
       ({ panel }, { router }) => close(router, otherTabs(panel)),
@@ -481,7 +487,7 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.closeToTheRight",
-    title: "Close the tabs to the right",
+    title: () => t("actions.titles.tabCloseToTheRight"),
     group: "Tabs",
     shortcuts: everywhere(),
     ...onTab(
@@ -491,9 +497,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.splitRight",
-    title: "Split right",
+    title: () => t("actions.titles.tabSplitRight"),
     group: "Tabs",
-    keywords: ["side by side", "split"],
+    keywords: () => t("actions.keywords.tabSplitRight"),
     shortcuts: everywhere("Alt+Backslash"),
     ...onTab(
       ({ panel }) => splitTab(panel, "right"),
@@ -502,9 +508,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.splitDown",
-    title: "Split down",
+    title: () => t("actions.titles.tabSplitDown"),
     group: "Tabs",
-    keywords: ["split", "below"],
+    keywords: () => t("actions.keywords.tabSplitDown"),
     shortcuts: everywhere("Alt+Shift+Backslash"),
     ...onTab(
       ({ panel }) => splitTab(panel, "down"),
@@ -513,9 +519,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.moveLeft",
-    title: "Move the tab left",
+    title: () => t("actions.titles.tabMoveLeft"),
     group: "Tabs",
-    keywords: ["reorder"],
+    keywords: () => t("actions.keywords.tabMoveLeft"),
     shortcuts: everywhere("Alt+Shift+BracketLeft"),
     ...onTab(
       ({ panel }) => moveTabBy(panel, -1),
@@ -524,9 +530,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.moveRight",
-    title: "Move the tab right",
+    title: () => t("actions.titles.tabMoveRight"),
     group: "Tabs",
-    keywords: ["reorder"],
+    keywords: () => t("actions.keywords.tabMoveRight"),
     shortcuts: everywhere("Alt+Shift+BracketRight"),
     ...onTab(
       ({ panel }) => moveTabBy(panel, 1),
@@ -535,9 +541,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.toNextGroup",
-    title: "Move the tab to the next group",
+    title: () => t("actions.titles.tabToNextGroup"),
     group: "Tabs",
-    keywords: ["join", "dock"],
+    keywords: () => t("actions.keywords.tabToNextGroup"),
     shortcuts: everywhere("Alt+Shift+Period"),
     ...onTab(
       ({ api, panel }) => moveTabToGroupBy(api, panel, 1),
@@ -546,9 +552,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.toPreviousGroup",
-    title: "Move the tab to the previous group",
+    title: () => t("actions.titles.tabToPreviousGroup"),
     group: "Tabs",
-    keywords: ["join", "dock"],
+    keywords: () => t("actions.keywords.tabToPreviousGroup"),
     shortcuts: everywhere("Alt+Shift+Comma"),
     ...onTab(
       ({ api, panel }) => moveTabToGroupBy(api, panel, -1),
@@ -558,7 +564,7 @@ export const actions: readonly Action[] = [
   ...sides.flatMap(bySide).filter((action) => action.id.startsWith("tab.")),
   {
     id: "tab.pin",
-    title: "Pin the tab",
+    title: () => t("actions.titles.tabPin"),
     group: "Tabs",
     shortcuts: everywhere(),
     ...onTab(
@@ -568,7 +574,7 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.unpin",
-    title: "Unpin the tab",
+    title: () => t("actions.titles.tabUnpin"),
     group: "Tabs",
     shortcuts: everywhere(),
     ...onTab(
@@ -578,9 +584,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.keep",
-    title: "Keep the tab open",
+    title: () => t("actions.titles.tabKeep"),
     group: "Tabs",
-    keywords: ["preview"],
+    keywords: () => t("actions.keywords.tabKeep"),
     shortcuts: everywhere(),
     ...onTab(
       ({ panel }) => keepTab(panel),
@@ -590,9 +596,9 @@ export const actions: readonly Action[] = [
   // The focused tree file: what dragging it out of Files does.
   {
     id: "files.openToTheSide",
-    title: "Open the focused file to the side",
+    title: () => t("actions.titles.filesOpenToTheSide"),
     group: "Code",
-    keywords: ["tree", "split", "beside"],
+    keywords: () => t("actions.keywords.filesOpenToTheSide"),
     shortcuts: everywhere("Mod+Enter"),
     available: () => docked() && focusedTreeFile() !== null,
     run: () => {
@@ -603,9 +609,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "files.addToAgent",
-    title: "Add the focused file to the agent context",
+    title: () => t("actions.titles.filesAddToAgent"),
     group: "Code",
-    keywords: ["tree", "context", "chip", "attach", "mention", "composer"],
+    keywords: () => t("actions.keywords.filesAddToAgent"),
     shortcuts: everywhere("Alt+Shift+A"),
     available: () => focusedTreeFile() !== null,
     run: () => {
@@ -615,9 +621,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "tab.addToAgent",
-    title: "Add the tab to the agent context",
+    title: () => t("actions.titles.tabAddToAgent"),
     group: "Tabs",
-    keywords: ["context", "chip", "attach", "mention", "composer"],
+    keywords: () => t("actions.keywords.tabAddToAgent"),
     shortcuts: everywhere(),
     ...onTab(
       ({ panel }, { router }) => {
@@ -631,9 +637,9 @@ export const actions: readonly Action[] = [
   // Groups: moving between them, focus, sizes, and the group drags.
   {
     id: "group.next",
-    title: "Focus the next group",
+    title: () => t("actions.titles.groupNext"),
     group: "Groups",
-    keywords: ["switch", "move focus", "pane"],
+    keywords: () => t("actions.keywords.groupNext"),
     shortcuts: everywhere("Alt+Period"),
     available: docked,
     run: () => {
@@ -643,9 +649,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "group.previous",
-    title: "Focus the previous group",
+    title: () => t("actions.titles.groupPrevious"),
     group: "Groups",
-    keywords: ["switch", "move focus", "pane"],
+    keywords: () => t("actions.keywords.groupPrevious"),
     shortcuts: everywhere("Alt+Comma"),
     available: docked,
     run: () => {
@@ -655,9 +661,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "view.focusGroup",
-    title: "Focus the group, or leave focus",
+    title: () => t("actions.titles.viewFocusGroup"),
     group: "Groups",
-    keywords: ["maximize", "zoom", "focus mode", "restore panels"],
+    keywords: () => t("actions.keywords.viewFocusGroup"),
     shortcuts: everywhere("Alt+F"),
     available: docked,
     run: () => {
@@ -667,7 +673,7 @@ export const actions: readonly Action[] = [
   },
   {
     id: "view.leaveFocus",
-    title: "Leave focus",
+    title: () => t("actions.titles.viewLeaveFocus"),
     // "Focus the group, or leave focus" is the palette's entry.
     group: null,
     shortcuts: everywhere("Escape"),
@@ -681,23 +687,23 @@ export const actions: readonly Action[] = [
   },
   {
     id: "group.equalize",
-    title: "Make the split's sizes equal",
+    title: () => t("actions.titles.groupEqualize"),
     group: "Groups",
-    keywords: ["equalize", "even", "resize", "divider"],
+    keywords: () => t("actions.keywords.groupEqualize"),
     shortcuts: everywhere(),
     ...onGroup(
       (_api, group) => equalizeAround(group),
       (api, group) => !isFocused(group) && api.groups.length > 1,
     ),
   },
-  resize("group.wider", "Make the group wider", "width", resizeStep, ["grow", "widen"]),
-  resize("group.narrower", "Make the group narrower", "width", -resizeStep, ["shrink"]),
-  resize("group.taller", "Make the group taller", "height", resizeStep, ["grow"]),
-  resize("group.shorter", "Make the group shorter", "height", -resizeStep, ["shrink"]),
+  resize("wider", "width", resizeStep),
+  resize("narrower", "width", -resizeStep),
+  resize("taller", "height", resizeStep),
+  resize("shorter", "height", -resizeStep),
   ...sides.flatMap(bySide).filter((action) => action.id.startsWith("group.")),
   {
     id: "group.close",
-    title: "Close the group",
+    title: () => t("actions.titles.groupClose"),
     group: "Groups",
     shortcuts: everywhere(),
     ...onTab(({ group }, { router }) => close(router, [...group.panels])),
@@ -707,9 +713,9 @@ export const actions: readonly Action[] = [
   // else their first with a repository. A Page needs none.
   {
     id: "page.new",
-    title: "New Page",
+    title: () => t("actions.titles.pageNew"),
     group: "New",
-    keywords: ["write", "note", "document", "text"],
+    keywords: () => t("actions.keywords.pageNew"),
     // Alt+N is kept for Note.
     shortcuts: everywhere(),
     available: ({ router }) => pagePlaceHere(router) !== null,
@@ -720,9 +726,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "database.new",
-    title: "New Database",
+    title: () => t("actions.titles.databaseNew"),
     group: "New",
-    keywords: ["table", "rows", "list", "tasks"],
+    keywords: () => t("actions.keywords.databaseNew"),
     shortcuts: everywhere(),
     available: ({ router }) => pagePlaceHere(router) !== null,
     run: ({ router }) => {
@@ -732,9 +738,9 @@ export const actions: readonly Action[] = [
   },
   ...loomStarts.map(({ id, name }): Action => ({
     id: `database.new.${id}`,
-    title: `New Database: ${name}`,
+    title: () => t("actions.titles.databaseNewFrom", { template: name }),
     group: "New",
-    keywords: ["template"],
+    keywords: () => t("actions.keywords.databaseNewFrom"),
     shortcuts: everywhere(),
     available: ({ router }) => pagePlaceHere(router) !== null,
     run: ({ router }) => {
@@ -744,9 +750,9 @@ export const actions: readonly Action[] = [
   })),
   {
     id: "database.new.csv",
-    title: "New Database from a CSV file",
+    title: () => t("actions.titles.databaseNewCsv"),
     group: "New",
-    keywords: ["import", "spreadsheet", "excel", "table"],
+    keywords: () => t("actions.keywords.databaseNewCsv"),
     shortcuts: everywhere(),
     available: ({ router }) => pagePlaceHere(router) !== null,
     run: ({ router }) => {
@@ -756,9 +762,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "quick-note.open",
-    title: "Quick note",
+    title: () => t("actions.titles.quickNoteOpen"),
     group: "New",
-    keywords: ["write down", "capture", "remember", "thought", "task", "photo", "today"],
+    keywords: () => t("actions.keywords.quickNoteOpen"),
     // Alt+N is kept for Note.
     shortcuts: everywhere(),
     // Home asks for the first Project.
@@ -768,7 +774,7 @@ export const actions: readonly Action[] = [
   },
   ...[false, true].map((again): Action => ({
     id: again ? "database.redo" : "database.undo",
-    title: again ? "Redo in the Database" : "Undo in the Database",
+    title: () => t(again ? "actions.titles.databaseRedo" : "actions.titles.databaseUndo"),
     group: null,
     shortcuts: everywhere(again ? "Mod+Shift+Z" : "Mod+Z"),
     // What is typed has an undo of its own: a field's, or that of a Page's text.
@@ -787,9 +793,9 @@ export const actions: readonly Action[] = [
   })),
   {
     id: "thread.new",
-    title: "New chat",
+    title: () => t("actions.titles.threadNew"),
     group: "New",
-    keywords: ["agent", "claude", "start", "thread"],
+    keywords: () => t("actions.keywords.threadNew"),
     shortcuts: everywhere(),
     available: ({ router }) => chatPlaceHere(router) !== null,
     run: ({ router }) => {
@@ -799,9 +805,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "workspace.new",
-    title: "New Workspace",
+    title: () => t("actions.titles.workspaceNew"),
     group: "New",
-    keywords: ["start", "create", "worktree", "branch", "issue", "pull request"],
+    keywords: () => t("actions.keywords.workspaceNew"),
     // Not Mod+N, which a browser keeps for a new window, nor Alt+N, kept for Note.
     shortcuts: everywhere("Alt+Shift+N"),
     available: ({ router }) => projectHere(router) !== null,
@@ -809,9 +815,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "project.add",
-    title: "New Project",
+    title: () => t("actions.titles.projectAdd"),
     group: "New",
-    keywords: ["repository", "repo", "folder", "add a project", "first"],
+    keywords: () => t("actions.keywords.projectAdd"),
     shortcuts: everywhere(),
     run: () => useNew.getState().setAddingProject(true),
   },
@@ -821,25 +827,25 @@ export const actions: readonly Action[] = [
 
   {
     id: "theme.dark",
-    title: "Use the dark appearance",
+    title: () => t("actions.titles.themeDark"),
     group: "Appearance",
-    keywords: ["theme", "colour", "color", "night"],
+    keywords: () => t("actions.keywords.themeDark"),
     shortcuts: everywhere(),
     run: show("dark"),
   },
   {
     id: "theme.light",
-    title: "Use the light appearance",
+    title: () => t("actions.titles.themeLight"),
     group: "Appearance",
-    keywords: ["theme", "colour", "color", "day"],
+    keywords: () => t("actions.keywords.themeLight"),
     shortcuts: everywhere(),
     run: show("light"),
   },
   {
     id: "theme.system",
-    title: "Follow the system's appearance",
+    title: () => t("actions.titles.themeSystem"),
     group: "Appearance",
-    keywords: ["theme", "colour", "color", "auto"],
+    keywords: () => t("actions.keywords.themeSystem"),
     shortcuts: everywhere(),
     run: show("system"),
   },

@@ -153,3 +153,13 @@ export const OnAPhone = meta.story({
     await expect((await form(canvas)).getByRole("button", { name: "Save" })).toBeVisible();
   },
 });
+
+/** In German, on a phone. */
+export const InGermanOnAPhone = meta.story({
+  ...appAt("/projects/loom/settings"),
+  globals: { viewport: { value: "phone" }, language: "de-DE" },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Speichern" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Basis-Branch: main" })).toBeVisible();
+  },
+});

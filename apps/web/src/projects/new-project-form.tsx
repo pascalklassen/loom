@@ -3,6 +3,7 @@
 // An empty Loom shows it as its page, New Project as a dialog, and a question that needs
 // a Project first as a part of it.
 
+import { t } from "@loom/language";
 import type { Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
@@ -11,7 +12,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Folder, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { couldnt, whyFailed } from "../failure.ts";
+import { whyFailed, withReason } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { projectsQuery } from "./projects-query.ts";
@@ -73,7 +74,7 @@ export function NewProjectForm({
   const path = folder?.trim();
   return (
     <form
-      aria-label="New Project"
+      aria-label={t("projects.new")}
       className={cn("flex max-w-xl min-w-0 flex-col items-start", nameOnly ? "gap-2" : "gap-4")}
       onSubmit={(event) => {
         event.preventDefault();
@@ -86,7 +87,7 @@ export function NewProjectForm({
         variant={large ? "large" : "default"}
         // On a touch screen it would open the keyboard over what the page says.
         autoFocus={!nameOnly && !touchSized()}
-        placeholder="A thing you build, a place, a subject"
+        placeholder={t("projects.nameExample")}
         maxLength={200}
         autoComplete="off"
         value={name}
@@ -96,11 +97,9 @@ export function NewProjectForm({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Button type="button" variant="outline" autoFocus={leftOut} onClick={() => void choose()}>
             <Folder />
-            {hasFolderPicker() ? "Choose a repository folder" : "Add a repository folder"}
+            {hasFolderPicker() ? t("projects.chooseRepository") : t("projects.addFolder")}
           </Button>
-          <span className="text-row text-muted-foreground">
-            Only if it has code. You can add one later.
-          </span>
+          <span className="text-row text-muted-foreground">{t("projects.onlyWithCode")}</span>
         </div>
       ) : (
         <RepositoryFolder
@@ -113,8 +112,8 @@ export function NewProjectForm({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Leave the repository out"
-            title="Leave the repository out"
+            aria-label={t("projects.leaveOut")}
+            title={t("projects.leaveOut")}
             onClick={() => change(null)}
           >
             <X />
@@ -123,11 +122,11 @@ export function NewProjectForm({
       )}
       {folder === null && add.isError && (
         <p role="alert" className="text-row wrap-anywhere text-destructive">
-          {couldnt("create the Project", add.error)}
+          {withReason(t("projects.createFailed"), add.error)}
         </p>
       )}
       <Button type="submit" disabled={!name.trim() || add.isPending}>
-        Create Project
+        {t("projects.create")}
       </Button>
     </form>
   );

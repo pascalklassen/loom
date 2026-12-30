@@ -62,7 +62,7 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
       />
       {withheld && (
         <p id={`${ids}-why`} className="text-2xs text-muted-foreground">
-          {withheldWords("Committing", withheld)}
+          {withheldWords("committing", withheld)}
         </p>
       )}
       {commit.isError && (

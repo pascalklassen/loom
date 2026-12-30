@@ -6,6 +6,7 @@
 // A Session answered here stays a few seconds with its card's outcome, so
 // nothing moves under the person's thumb, then leaves the list.
 
+import { t } from "@loom/language";
 import type { Session } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import { touchSized } from "@loom/ui/lib/touch";
@@ -74,19 +75,15 @@ export function InboxPage() {
   };
 
   return (
-    <Page title="Inbox" titleRef={title}>
+    <Page title={t("inbox.title")} titleRef={title}>
       {!sessions ? (
         <p aria-busy="true" className="text-row text-muted-foreground">
-          Loading…
+          {t("inbox.loading")}
         </p>
       ) : listed.length === 0 ? (
-        !lateCopy && (
-          <p className="text-row text-muted-foreground">
-            Nothing needs you. An agent waiting on your answer shows up here.
-          </p>
-        )
+        !lateCopy && <p className="text-row text-muted-foreground">{t("inbox.empty")}</p>
       ) : (
-        <ul ref={list} aria-label="Waiting for you" className="flex flex-col gap-3">
+        <ul ref={list} aria-label={t("inbox.waiting")} className="flex flex-col gap-3">
           {listed.map((session) => (
             <li key={session.id}>
               <WaitingSession session={session} onAnswered={onAnswered} />

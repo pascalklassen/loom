@@ -2,6 +2,7 @@
 // permission, subscribes with the server's VAPID key, and hands the
 // subscription to the server for this Device.
 
+import { t } from "@loom/language";
 import type { PushSubscription as LoomPushSubscription } from "@loom/contract";
 import { host } from "../host.ts";
 
@@ -20,7 +21,7 @@ export function pushSupport(): PushSupport {
 export async function subscribeThisBrowser(publicKey: string): Promise<LoomPushSubscription> {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
-    throw new Error("Notifications aren't allowed for this site in the browser.");
+    throw new Error(t("settings.devices.notAllowed"));
   }
   const registration = await navigator.serviceWorker.ready;
   const key = fromBase64url(publicKey);

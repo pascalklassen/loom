@@ -2,6 +2,7 @@
 // what the Workspace's page offers, for the Workspace the person is at. One the lifecycle withholds is
 // still listed, with its reason in the web app's words, as the buttons say.
 
+import { t } from "@loom/language";
 import {
   workspaceActions,
   workspaceSession,
@@ -13,7 +14,7 @@ import {
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type MutationOptions } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { wholeChangeKey } from "../git/git-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -43,7 +44,7 @@ function lifecycleWords(
   router: Router,
   workspace: Workspace,
   action: WorkspaceAction,
-  doing: string,
+  doing: Doing,
 ): string | null {
   const sessions = router.options.context.queryClient.getQueryData<Session[]>(
     sessionsQuery.queryKey,
@@ -59,15 +60,13 @@ function noCheckCommand(router: Router, workspace: Workspace): string | null {
     projectsQuery.queryKey,
   );
   const project = projects?.find((candidate) => candidate.id === workspace.projectId);
-  return project && !project.checkCommand
-    ? "The Project has no check command: set one in Project settings."
-    : null;
+  return project && !project.checkCommand ? t("actions.noCheckCommand") : null;
 }
 
 /** The Check is in the bar of what changed, which isn't there while nothing has. */
 function nothingChanged(router: Router, workspace: Workspace): string | null {
   const change = router.options.context.queryClient.getQueryData(wholeChangeKey(workspace.id));
-  return change?.files.length === 0 ? "Nothing has changed yet." : null;
+  return change?.files.length === 0 ? t("actions.nothingChanged") : null;
 }
 
 /** Why setup can't run: the Workspace's Project has no setup command. */
@@ -76,9 +75,7 @@ function noSetupCommand(router: Router, workspace: Workspace): string | null {
     projectsQuery.queryKey,
   );
   const project = projects?.find((candidate) => candidate.id === workspace.projectId);
-  return project && !project.setupCommand
-    ? "The Project has no setup command: set one in Project settings."
-    : null;
+  return project && !project.setupCommand ? t("actions.noSetupCommand") : null;
 }
 
 /** Calls the server through Query; a failure says what failed, and why. */
@@ -86,22 +83,24 @@ function call<O, I>(
   router: Router,
   options: MutationOptions<O, Error, I>,
   input: I,
-  attempt: string,
+  failed: string,
   done?: string,
 ): void {
   new MutationObserver(router.options.context.queryClient, options).mutate(input).then(
     () => done && toast.success(done),
-    (error: unknown) => sayFailed(attempt, error),
+    (error: unknown) => sayWithReason(failed, error),
   );
 }
 
+type Doing = Parameters<typeof withheldWords>[0];
+
 interface WorkspaceCommand {
   id: string;
-  title: string;
-  keywords: string[];
+  title: () => string;
+  keywords: () => string;
   /** The lifecycle's action, and the action named as a noun for its withheld words. */
   action: WorkspaceAction;
-  doing: string;
+  doing: Doing;
   /** Another reason it can't run, beyond the lifecycle's. */
   also?: (router: Router, workspace: Workspace) => string | null;
   /** Listed only when this holds; listed always when absent. */
@@ -112,10 +111,10 @@ interface WorkspaceCommand {
 const commands: WorkspaceCommand[] = [
   {
     id: "workspace.runCheck",
-    title: "Run the check",
-    keywords: ["check", "test", "verify", "ci"],
+    title: () => t("actions.titles.workspaceRunCheck"),
+    keywords: () => t("actions.keywords.workspaceRunCheck"),
     action: "runCheck",
-    doing: "Running the check",
+    doing: "runningCheck",
     also: (router, workspace) =>
       noCheckCommand(router, workspace) ?? nothingChanged(router, workspace),
     run: (router, workspace) => {
@@ -124,46 +123,46 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.runCheck.mutationOptions(),
         { workspaceId: workspace.id },
-        "run the check",
+        t("actions.checkFailed"),
       );
     },
   },
   {
     id: "workspace.stopCheck",
-    title: "Stop the check",
-    keywords: ["check", "cancel"],
+    title: () => t("actions.titles.workspaceStopCheck"),
+    keywords: () => t("actions.keywords.workspaceStopCheck"),
     action: "stopCheck",
-    doing: "Stopping the check",
+    doing: "stoppingCheck",
     shown: (workspace) => workspace.check?.state === "running",
     run: (router, workspace) =>
       call(
         router,
         orpc.workspace.stopCheck.mutationOptions(),
         { workspaceId: workspace.id },
-        "stop the check",
+        t("actions.checkStopFailed"),
       ),
   },
   {
     id: "workspace.sendCheck",
-    title: "Send the failed check to Claude",
-    keywords: ["check", "fix", "output"],
+    title: () => t("actions.titles.workspaceSendCheck"),
+    keywords: () => t("actions.keywords.workspaceSendCheck"),
     action: "sendCheck",
-    doing: "Sending the check",
+    doing: "sendingCheck",
     run: (router, workspace) =>
       call(
         router,
         orpc.workspace.sendCheck.mutationOptions(),
         { workspaceId: workspace.id },
-        "send the check output",
-        "The check's output went to Claude",
+        t("actions.checkSendFailed"),
+        t("actions.checkSent"),
       ),
   },
   {
     id: "workspace.land",
-    title: "Land the Workspace…",
-    keywords: ["merge", "squash", "pull request", "pr", "ship"],
+    title: () => t("actions.titles.workspaceLand"),
+    keywords: () => t("actions.keywords.workspaceLand"),
     action: "land",
-    doing: "Landing",
+    doing: "landing",
     run: (router, workspace) => {
       void router.navigate(workspaceLink(workspace));
       askForDialog("landing", workspace.id);
@@ -171,10 +170,10 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.close",
-    title: "Close the Workspace…",
-    keywords: ["remove", "discard", "worktree"],
+    title: () => t("actions.titles.workspaceClose"),
+    keywords: () => t("actions.keywords.workspaceClose"),
     action: "close",
-    doing: "Closing",
+    doing: "closing",
     run: (router, workspace) => {
       void router.navigate(workspaceLink(workspace));
       askForDialog("closing", workspace.id);
@@ -182,46 +181,46 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.retrySetup",
-    title: "Run the setup again",
-    keywords: ["setup", "retry", "install"],
+    title: () => t("actions.titles.workspaceRetrySetup"),
+    keywords: () => t("actions.keywords.workspaceRetrySetup"),
     action: "retrySetup",
-    doing: "Running the setup again",
+    doing: "runningSetupAgain",
     run: (router, workspace) =>
       call(
         router,
         orpc.workspace.retrySetup.mutationOptions(),
         { workspaceId: workspace.id },
-        "run the setup again",
+        t("actions.setupAgainFailed"),
       ),
   },
   {
     // An open Workspace's setup: again, or for the first time when it was skipped.
     id: "workspace.runSetup",
-    title: "Run the setup",
-    keywords: ["setup", "install", "run setup"],
+    title: () => t("actions.titles.workspaceRunSetup"),
+    keywords: () => t("actions.keywords.workspaceRunSetup"),
     action: "runSetup",
-    doing: "Running the setup",
+    doing: "runningSetup",
     also: noSetupCommand,
     run: (router, workspace) =>
       call(
         router,
         orpc.workspace.runSetup.mutationOptions(),
         { workspaceId: workspace.id },
-        "run the setup",
+        t("actions.setupFailed"),
       ),
   },
   {
     id: "workspace.startAnyway",
-    title: "Start anyway",
-    keywords: ["setup", "skip", "without"],
+    title: () => t("actions.titles.workspaceStartAnyway"),
+    keywords: () => t("actions.keywords.workspaceStartAnyway"),
     action: "startAnyway",
-    doing: "Starting anyway",
+    doing: "startingAnyway",
     run: (router, workspace) =>
       call(
         router,
         orpc.workspace.startAnyway.mutationOptions(),
         { workspaceId: workspace.id },
-        "start the Workspace",
+        t("actions.startFailed"),
       ),
   },
 ];

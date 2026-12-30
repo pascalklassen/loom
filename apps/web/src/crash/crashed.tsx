@@ -114,11 +114,7 @@ function Report({ error }: { error: unknown }) {
           >
             {data?.state === "held" ? t("crash.report") : t("crash.sendAgain")}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => copyText(detailsOf(error), t("crash.details"))}
-          >
+          <Button variant="ghost" size="sm" onClick={() => copyText(detailsOf(error), "details")}>
             {t("crash.copyDetails")}
           </Button>
         </Ways>

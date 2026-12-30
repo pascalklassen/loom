@@ -97,7 +97,7 @@ export function ChangeBar({
     ? null
     : landing
       ? `Landing on ${base}…`
-      : withheldWords("Landing", can.land.reason);
+      : withheldWords("landing", can.land.reason);
   const ready = workspaceStatus(workspace, session);
   return (
     <CheckoutContext value={workspace.worktree?.path ?? null}>
@@ -392,7 +392,7 @@ function CheckResult({
           </Button>
           {failed && whyNot && (
             <p id={whyId} className="text-2xs text-muted-foreground">
-              {withheldWords("Sending", whyNot)}
+              {withheldWords("sending", whyNot)}
             </p>
           )}
         </div>

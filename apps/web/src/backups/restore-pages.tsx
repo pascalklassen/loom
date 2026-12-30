@@ -3,9 +3,11 @@
 // there then, so these pages have no sidebar and no way elsewhere.
 
 import type { DatabaseTrouble, RestoredBackup } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GitBranch, LoaderCircle, TriangleAlert } from "lucide-react";
+import { Around } from "../around.tsx";
 import { whyFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { PageSection } from "../shell/page.tsx";
@@ -23,24 +25,19 @@ const longMs = 30_000;
 export function RestoringPage() {
   const long = useAfter(true, longMs);
   return (
-    <WholeWindow title="Going back to the backup">
+    <WholeWindow title={t("backups.goingBack")}>
       <div role="status" className="flex flex-col gap-3 text-row">
         <p className="flex items-center gap-2 text-strong">
           <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />
-          Loom stops Claude, puts the backup in place and starts again.
+          {t("backups.stopsAndStarts")}
         </p>
         <p className="text-muted-foreground">
-          {long
-            ? "This takes longer than it should. If Loom doesn't come back, quit it and start it again."
-            : "This page goes on by itself."}
+          {long ? t("backups.takesLong") : t("backups.goesOn")}
         </p>
       </div>
     </WholeWindow>
   );
 }
-
-const count = (many: number, one: string, more: string) =>
-  many === 1 ? `1 ${one}` : `${many} ${more}`;
 
 export function RestoredPage({ restored }: { restored: RestoredBackup }) {
   const now = useNow();
@@ -51,29 +48,22 @@ export function RestoredPage({ restored }: { restored: RestoredBackup }) {
   });
   const { madeAt, closed, worktrees, damagedFile } = restored;
   return (
-    <WholeWindow title={`Loom is as it was ${backupDay(madeAt, now)}`}>
+    <WholeWindow title={t("backups.isBack", { when: backupDay(madeAt, now) })}>
       <div className="flex flex-col gap-2 text-row wrap-anywhere">
-        <p>Folders and branches are as you left them.</p>
-        {closed > 0 && (
-          <p>
-            {count(closed, "Workspace shows", "Workspaces show")} as closed now, because{" "}
-            {closed === 1 ? "its Worktree is" : "their Worktrees are"} gone.
-          </p>
-        )}
+        <p>{t("backups.foldersAsLeft")}</p>
+        {closed > 0 && <p>{t("backups.closedNow", { count: closed })}</p>}
         {damagedFile && (
           <p>
-            The damaged database is kept as{" "}
-            <span className="font-mono text-code">{damagedFile}</span>.
+            <Around text={(file) => t("backups.damagedKeptAs", { file })}>
+              <span className="font-mono text-code">{damagedFile}</span>
+            </Around>
           </p>
         )}
       </div>
       {worktrees.length > 0 && (
-        <PageSection title="Worktrees the backup doesn't know">
-          <p className="text-row text-muted-foreground">
-            They are still there with everything in them, but no Workspace works in them anymore.
-            Loom lists them only this once.
-          </p>
-          <ul aria-label="Worktrees the backup doesn't know" className="flex flex-col">
+        <PageSection title={t("backups.unknownWorktrees")}>
+          <p className="text-row text-muted-foreground">{t("backups.unknownWorktreesAbout")}</p>
+          <ul aria-label={t("backups.unknownWorktrees")} className="flex flex-col">
             {worktrees.map(({ path, branch }) => (
               <li
                 key={path}
@@ -84,7 +74,7 @@ export function RestoredPage({ restored }: { restored: RestoredBackup }) {
                   {branch ? (
                     <span className="min-w-0 font-mono text-code">{branch}</span>
                   ) : (
-                    "No branch"
+                    t("backups.noBranch")
                   )}
                 </span>
                 <span className="pl-6 font-mono text-code text-muted-foreground">{path}</span>
@@ -103,7 +93,7 @@ export function RestoredPage({ restored }: { restored: RestoredBackup }) {
         disabled={dismiss.isPending}
         onClick={() => dismiss.mutate({})}
       >
-        Open Loom
+        {t("backups.openLoom")}
       </Button>
     </WholeWindow>
   );
@@ -131,20 +121,22 @@ export function TroublePage({
   const path = <span className="font-mono text-code">{file}</span>;
   return (
     <WholeWindow
-      title={kind === "damaged" ? "Loom's database is damaged" : "Loom's database is gone"}
+      title={kind === "damaged" ? t("backups.databaseDamaged") : t("backups.databaseGone")}
     >
       <div className="flex flex-col gap-2 text-row wrap-anywhere">
         {kind === "damaged" ? (
           <p>
-            Loom can't read {path}. {why}
+            <Around text={(at) => t("backups.cantRead", { file: at, why: why ?? "" })}>
+              {path}
+            </Around>
           </p>
         ) : (
-          <p>There is no {path} anymore, although Loom has made backups.</p>
+          <p>
+            <Around text={(at) => t("backups.fileGone", { file: at })}>{path}</Around>
+          </p>
         )}
         <p className="text-muted-foreground">
-          {kind === "damaged"
-            ? "The damaged file is kept, whatever you choose. Folders and branches stay as they are."
-            : "Folders and branches stay as they are, whatever you choose."}
+          {kind === "damaged" ? t("backups.damagedStays") : t("backups.foldersStay")}
         </p>
       </div>
       <div className="flex items-start gap-3 rounded-xl px-4 py-3 text-row shadow-card">
@@ -152,12 +144,12 @@ export function TroublePage({
         <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
           {offer ? (
             <>
-              <p className="text-muted-foreground">The newest backup that opens</p>
+              <p className="text-muted-foreground">{t("backups.newestThatOpens")}</p>
               <p className="text-strong">
                 {backupTitle(offer.madeAt, now)}{" "}
                 <span className="text-muted-foreground">{sizeWords(offer.size)}</span>
               </p>
-              <p className="text-muted-foreground">What came after it isn't in it.</p>
+              <p className="text-muted-foreground">{t("backups.notInIt")}</p>
             </>
           ) : (
             <p className="text-strong">{noOffer}</p>
@@ -173,17 +165,17 @@ export function TroublePage({
       <div className="flex flex-wrap items-center gap-2">
         {offer && (
           <Button disabled={pending} onClick={() => restore.mutate({ name: offer.name })}>
-            Restore this backup
+            {t("backups.restoreThis")}
           </Button>
         )}
         <RestoreFromFolder present="no-database">
           <Button variant={offer ? "ghost" : "default"} disabled={pending}>
-            Restore from {offer ? "another" : "a"} folder
+            {offer ? t("backups.fromAnother") : t("backups.fromAFolder")}
           </Button>
         </RestoreFromFolder>
         {!offer && (
           <Button variant="ghost" disabled={pending} onClick={() => startEmpty.mutate({})}>
-            Start with an empty Loom
+            {t("backups.startEmpty")}
           </Button>
         )}
       </div>

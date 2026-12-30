@@ -74,7 +74,7 @@ function Trouble({
       <div className="mx-auto flex w-full max-w-200 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-14">
         <p className="min-w-0 flex-1 basis-56 text-row">{says}</p>
         {words && (
-          <Button variant="outline" onClick={() => copyText(words, "Text")}>
+          <Button variant="outline" onClick={() => copyText(words, "text")}>
             Copy what wasn't sent
           </Button>
         )}

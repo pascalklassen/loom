@@ -1,3 +1,4 @@
+import { t } from "@loom/language";
 import type * as React from "react";
 import { CheckIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@loom/ui/lib/class-names";
@@ -8,10 +9,10 @@ export type Status = "needs-you" | "working" | "ready";
 /** What only a mark shows, in the caller's words: Loom itself is at work on it, or that failed. */
 export type LoomStatus = "busy" | "failed";
 
-const words: Record<Status, string> = {
-  "needs-you": "Needs you",
-  working: "Working",
-  ready: "Ready to land",
+const words: Record<Status, () => string> = {
+  "needs-you": () => t("ui.needsYou"),
+  working: () => t("ui.working"),
+  ready: () => t("ui.readyToLand"),
 };
 
 const tagColours: Record<Status | "quiet" | "failed", string> = {
@@ -49,7 +50,7 @@ export function StatusTag({
         className,
       )}
     >
-      <span className="truncate">{children ?? words[status as Status]}</span>
+      <span className="truncate">{children ?? words[status as Status]()}</span>
     </span>
   );
 }
@@ -62,7 +63,7 @@ export function StatusTag({
  */
 export function StatusMark({
   status,
-  label = words[status as Status],
+  label = words[status as Status](),
   className,
 }: (
   | { status: Status; label?: undefined }

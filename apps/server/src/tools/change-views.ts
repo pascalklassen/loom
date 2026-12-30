@@ -25,6 +25,7 @@ import {
   columnProperties,
   columnsFrom,
   dayProperties,
+  isTitleNamed,
   daysFrom,
   groupOf,
   groupsFrom,
@@ -32,7 +33,6 @@ import {
   newView,
   optionNamed,
   propertiesOf,
-  sameName,
   shownType,
   totalsOfColumn,
   typeNames,
@@ -161,7 +161,7 @@ export function settingsGiven(
   const { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded, on } = asked;
   const properties = propertiesOf(setup);
   const idOf = (name: string) => propertyNamed(properties, name).id;
-  const columnOf = (name: string) => (sameName(name, "Title") ? titleColumn : idOf(name));
+  const columnOf = (name: string) => (isTitleNamed(name, setup) ? titleColumn : idOf(name));
   const given: ViewPatch = {};
   if (match) given.match = match;
   const propertyOf = (id: string) => properties.find((each) => each.id === id)!;

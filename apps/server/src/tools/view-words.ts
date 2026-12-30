@@ -13,6 +13,7 @@ import {
   skippedBecause,
   skippedGroups,
   sortWays,
+  titleNameOf,
   totalInFull,
   totalsShown,
   viewsOf,
@@ -102,7 +103,7 @@ function lineOf(setup: DatabaseSetup, view: View): string {
       ? [
           `widths ${Object.entries(widths)
             .flatMap(([id, width]) => {
-              const column = id === titleColumn ? "Title" : propertyOf(id)?.name;
+              const column = id === titleColumn ? titleNameOf(setup) : propertyOf(id)?.name;
               return column ? `${column} ${width}` : [];
             })
             .join(", ")}`,

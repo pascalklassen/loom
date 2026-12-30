@@ -2,7 +2,7 @@
 // in its order. They move by dragging, by Alt+↑ and Alt+↓, or by their arrows, and a
 // switch shows or hides each. A press on one leads on to its setup.
 
-import type { Property } from "@loom/contract";
+import { titleColumn, type Property } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Switch } from "@loom/ui/components/switch";
 import { cn } from "@loom/ui/lib/class-names";
@@ -13,8 +13,12 @@ import { TypeSign } from "./property-types.tsx";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
+const lineClass =
+  "flex min-h-row min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
+
 export function PropertyList({
   properties,
+  titleName,
   view,
   change,
   from,
@@ -23,11 +27,13 @@ export function PropertyList({
 }: ViewHandle & {
   /** All of the Database's. */
   properties: readonly Property[];
+  /** What the rows' titles are called. They show in every View, first. */
+  titleName: string;
   /** The one the person comes back from, which has the focus. */
   from: string | undefined;
   /** The Formulas that don't work any more. */
   broken: ReadonlyMap<string, Broken>;
-  /** Goes on to one of them, or with null to a new one. */
+  /** Goes on to one of them, to the titles (`titleColumn`), or with null to a new one. */
   open: (id: string | null) => void;
 }) {
   const lists = useRef<HTMLDivElement>(null);
@@ -80,7 +86,7 @@ export function PropertyList({
           {...withWhy(property, broken.get(id))}
           {...(isShown && order.source(id))}
           onClick={() => open(id)}
-          className="flex min-h-row min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          className={lineClass}
         >
           <TypeSign type={type} />
           <span className="truncate">{name}</span>
@@ -123,9 +129,17 @@ export function PropertyList({
   };
   return (
     <div ref={lists} className="flex flex-col gap-1.5">
-      {properties.length === 0 && (
-        <p className="px-1 text-muted-foreground">Only the title so far.</p>
-      )}
+      <div className="-mx-1 flex">
+        <button
+          type="button"
+          data-property={titleColumn}
+          onClick={() => open(titleColumn)}
+          className={lineClass}
+        >
+          <TypeSign type="text" />
+          <span className="truncate">{titleName}</span>
+        </button>
+      </div>
       {shown.length > 0 && (
         <ul aria-label="In this View" className="-mx-1 flex flex-col">
           {shown.map(lineFor)}

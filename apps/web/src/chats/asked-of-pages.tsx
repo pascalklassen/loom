@@ -338,7 +338,7 @@ function viewInWords(asked: GivenView): string[] {
             : `${called}: sorted by ${sorts.map(({ property, down }) => `${property}${down ? " (the other way round)" : ""}`).join(", then ")}`,
         ]
       : []),
-    ...(shown ? [`${called}: shows ${["Title", ...shown].join(", ")}`] : []),
+    ...(shown ? [`${called}: shows ${["the title", ...shown].join(", ")}`] : []),
     ...(widths ? [`${called}: how wide ${Object.keys(widths).join(", ")} is`] : []),
   ];
 }

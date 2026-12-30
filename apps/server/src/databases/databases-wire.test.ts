@@ -117,6 +117,33 @@ test("no two Properties share a name, whichever way they get it", async () => {
   expect((await open(books)).names).toEqual(["Author", "PAGES"]);
 });
 
+test("the rows' titles get another name, which no Property shares, and Undo gives it back", async () => {
+  const books = await newDatabase("Books");
+  await add(books, "Author", "text");
+  const window = await open(books);
+  const { client } = loom;
+  const rename = (name: string) => client.database.renameTitle({ databaseId: books.id, name });
+  const { changes } = await rename(" Book ");
+  await vi.waitFor(() => expect(window.setup!.titleName).toBe("Book"));
+  expect((await rename("Book")).changes).toEqual([]);
+  expect((await rename(" ")).changes).toEqual([]);
+
+  await expect(rename("author")).rejects.toThrow("There is already a Property called “Author”.");
+  await expect(rename("a [b]")).rejects.toThrow("A name can't hold [ ] or \".");
+  await expect(add(books, "book", "text")).rejects.toThrow(
+    "There is already a Property called “Book”.",
+  );
+
+  await client.database.takeBack({ changes });
+  await vi.waitFor(() => expect(window.setup!.titleName).toBeUndefined());
+  // Its old name may be a Property's by now, and then it keeps the one it has.
+  const again = await rename("Book");
+  await add(books, "Title", "text");
+  const { left } = await client.database.takeBack({ changes: again.changes });
+  expect(left).toEqual([{ page: books.id, left: [{ what: "name", property: "Book" }] }]);
+  expect((await open(books)).setup!.titleName).toBe("Book");
+});
+
 test("a row holds values of each type, and none that doesn't fit", async () => {
   const books = await newDatabase("Books");
   const [author, length, read, due] = [

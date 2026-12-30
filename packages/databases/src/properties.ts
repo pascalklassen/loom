@@ -2,13 +2,15 @@
 
 import {
   maxPropertyName,
+  plainTitleName,
+  titleColumn,
   type DatabaseSetup,
   type Property,
   type PropertyKind,
   type PropertyType,
   type View,
 } from "@loom/contract";
-import { oneCalled, typeNames } from "@loom/formula";
+import { oneCalled, sameName, typeNames } from "@loom/formula";
 import { takenBy } from "./names.ts";
 import { startOf } from "./options.ts";
 import { newView } from "./views.ts";
@@ -46,34 +48,52 @@ export function shownIn(
   return shown.flatMap((id) => there.get(id) ?? []);
 }
 
-/** The name that is there already, as it is written there. The title has its column too. */
-const nameThere = (name: string, properties: readonly Named[], own?: string): string | undefined =>
-  takenBy(name, [{ id: "", name: "Title" }, ...properties.filter((each) => !each.deleted)], own)
-    ?.name;
+/** What the names in a Database are taken by: its Properties, and the column of the titles. */
+interface AllNamed extends Pick<DatabaseSetup, "titleName"> {
+  properties: readonly Named[];
+}
+
+/** What the column of the rows' titles is called. */
+export const titleNameOf = ({ titleName }: Pick<DatabaseSetup, "titleName">): string =>
+  titleName ?? plainTitleName;
+
+/** Whether a name means the rows' titles. "Title" always does, but where a Property has that name. */
+export const isTitleNamed = (name: string, { properties, titleName }: AllNamed): boolean =>
+  sameName(name, titleNameOf({ titleName })) ||
+  (sameName(name, plainTitleName) &&
+    !oneCalled(
+      properties.filter((each) => !each.deleted),
+      name,
+    ));
+
+/** The name that is there already, as it is written there. */
+const nameThere = (
+  name: string,
+  { properties, titleName }: AllNamed,
+  own?: string,
+): string | undefined => {
+  const title = { id: titleColumn, name: titleNameOf({ titleName }) };
+  return takenBy(name, [title, ...properties.filter((each) => !each.deleted)], own)?.name;
+};
 
 /**
  * Why a Property can't have this name, in a sentence to show beside it; null when
- * it can. `own` is the one that is renamed. An empty name is no trouble here: one
+ * it can. `own` is the one that is renamed, or `titleColumn`. An empty name is no trouble here: one
  * that is made is then called after its type, one that is renamed keeps its name.
  */
-export function nameTrouble(
-  name: string,
-  properties: readonly Named[],
-  own?: string,
-): string | null {
+export function nameTrouble(name: string, setup: AllNamed, own?: string): string | null {
   if (/[[\]"]/.test(name)) return "A name can't hold [ ] or \".";
   if (name.trim().length > maxPropertyName) {
     return `A name has at most ${maxPropertyName} characters.`;
   }
-  const there = nameThere(name, properties, own);
+  const there = nameThere(name, setup, own);
   return there === undefined ? null : `There is already a Property called “${there}”.`;
 }
 
 /** The name, or with a number behind it the first that isn't taken: "Text 2". */
-export function freeName(name: string, properties: readonly Named[]): string {
+export function freeName(name: string, setup: AllNamed): string {
   let free = name;
-  for (let count = 2; nameThere(free, properties) !== undefined; count += 1)
-    free = `${name} ${count}`;
+  for (let count = 2; nameThere(free, setup) !== undefined; count += 1) free = `${name} ${count}`;
   return free;
 }
 

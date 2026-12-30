@@ -784,7 +784,7 @@ export const PropertiesOnAPhone = meta.story({
   },
 });
 
-/** The names over a table are its Views' alone: with none but the title there is nothing to set up. */
+/** With no Property yet, the rows' titles are all there is to set up: their name. */
 export const PropertiesOfAnEmptyOne = meta.story({
   ...gardenJobs({ rows: [], properties: [] }),
   play: async ({ canvas, userEvent }) => {
@@ -792,7 +792,12 @@ export const PropertiesOfAnEmptyOne = meta.story({
     await userEvent.click(await more(canvas, "Table"));
     await userEvent.click(await item("Properties"));
     const panel = within(await body().findByRole("dialog", { name: "Properties" }));
-    await expect(panel.getByText("Only the title so far.")).toBeVisible();
     await expect(panel.getByRole("button", { name: "Add a Property" })).toBeVisible();
+    await userEvent.click(panel.getByRole("button", { name: "Title" }));
+    const setup = within(await body().findByRole("dialog", { name: "Property" }));
+    await expect(setup.getByRole("textbox", { name: "Name" })).toHaveValue("Title");
+    await userEvent.click(setup.getByRole("button", { name: "Properties" }));
+    const list = within(await body().findByRole("dialog", { name: "Properties" }));
+    await waitFor(() => expect(list.getByRole("button", { name: "Title" })).toHaveFocus());
   },
 });

@@ -6,7 +6,7 @@ import { beforeInWords, remindersInWords, tidyReminders, usualReminders } from "
 import { Input } from "@loom/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useDevices } from "../settings/devices-query.ts";
 import { devicesLink } from "../shell/links.ts";
 import { databaseNow } from "./database-query.ts";
@@ -31,8 +31,6 @@ export function ReminderSetup({
   property: Property;
 }) {
   const queryClient = useQueryClient();
-  /** The line whose days are typed. */
-  const [typing, setTyping] = useState<number | null>(null);
   const reminders = property.remind ?? [];
   /** Right now: a field that is left keeps what it has as something else is pressed. */
   const now = () =>
@@ -53,68 +51,16 @@ export function ReminderSetup({
             Remind me
           </p>
           <ul aria-labelledby="reminds" className="flex flex-col gap-1.5">
-            {reminders.map(({ before, at }, index) => {
-              const name = `Reminder ${index + 1}`;
-              return (
+            {reminders.map((reminder, index) => (
+              <ReminderLine
                 // oxlint-disable-next-line react/no-array-index-key -- a line stays as its time changes
-                <li key={index} className="flex items-center gap-1.5">
-                  {typing === index ? (
-                    <>
-                      <TypedField
-                        // oxlint-disable-next-line jsx-a11y/no-autofocus -- it was just asked for
-                        autoFocus
-                        label={`${name}: how many days before`}
-                        inputMode="numeric"
-                        className="w-14"
-                        value={String(before)}
-                        keep={(words) => {
-                          setTyping(null);
-                          const days = Number(words);
-                          if (/^\s*\d+\s*$/.test(words) && days <= longestBefore) {
-                            change(index, { before: days });
-                          }
-                        }}
-                      />
-                      <span className="min-w-0 flex-1">days before</span>
-                    </>
-                  ) : (
-                    <span className="flex min-w-0 flex-1">
-                      <Picker
-                        label={`${name}: which day`}
-                        size="default"
-                        now={String(before)}
-                        choices={[
-                          ...[...new Set([...usualDays, before])]
-                            .toSorted((a, b) => a - b)
-                            .map((days) => ({ id: String(days), name: beforeInWords(days) })),
-                          { id: typed, name: "Another number of days…" },
-                        ]}
-                        onPick={(days) =>
-                          days === typed
-                            ? setTyping(index)
-                            : change(index, { before: Number(days) })
-                        }
-                      />
-                    </span>
-                  )}
-                  <TypedField
-                    key={at}
-                    label={`${name}: at which time`}
-                    type="time"
-                    variant="time"
-                    value={at}
-                    keep={(time) => time !== "" && change(index, { at: time.slice(0, 5) })}
-                  />
-                  <Drop
-                    label={`Remove the reminder ${remindersInWords([{ before, at }])}`}
-                    drop={() => {
-                      setTyping(null);
-                      keep(now().toSpliced(index, 1));
-                    }}
-                  />
-                </li>
-              );
-            })}
+                key={index}
+                name={`Reminder ${index + 1}`}
+                reminder={reminder}
+                change={(part) => change(index, part)}
+                drop={() => keep(now().toSpliced(index, 1))}
+              />
+            ))}
           </ul>
         </>
       )}
@@ -131,6 +77,94 @@ export function ReminderSetup({
       )}
       {reminders.length > 0 && <WhereItSays />}
     </div>
+  );
+}
+
+function ReminderLine({
+  name,
+  reminder: { before, at },
+  change,
+  drop,
+}: {
+  name: string;
+  reminder: Reminder;
+  change: (part: Partial<Reminder>) => void;
+  drop: () => void;
+}) {
+  const [isTyping, setIsTyping] = useState(false);
+  /** Why what is typed doesn't count: the field stays open with it. */
+  const [trouble, setTrouble] = useState<{ of: "days" | "time"; why: string } | null>(null);
+  const why = useId();
+  const wrong = (of: "days" | "time") =>
+    trouble?.of === of ? { "aria-invalid": true, "aria-describedby": why } : {};
+  const keepDays = (words: string) => {
+    const days = Number(words);
+    if (!/^\s*\d+\s*$/.test(words) || days > longestBefore) {
+      setTrouble({ of: "days", why: `A number of days, from 0 to ${longestBefore}.` });
+      return;
+    }
+    setTrouble(null);
+    setIsTyping(false);
+    change({ before: days });
+  };
+  const keepTime = (time: string) => {
+    if (time === "") {
+      setTrouble({ of: "time", why: "It needs a time, such as 09:00." });
+      return;
+    }
+    setTrouble(null);
+    change({ at: time.slice(0, 5) });
+  };
+  return (
+    <li className="flex flex-wrap items-center gap-1.5">
+      {isTyping ? (
+        <>
+          <TypedField
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- it was just asked for
+            autoFocus
+            label={`${name}: how many days before`}
+            inputMode="numeric"
+            className="w-14"
+            value={String(before)}
+            keep={keepDays}
+            {...wrong("days")}
+          />
+          <span className="min-w-0 flex-1">days before</span>
+        </>
+      ) : (
+        <span className="flex min-w-0 flex-1">
+          <Picker
+            label={`${name}: which day`}
+            size="default"
+            now={String(before)}
+            choices={[
+              ...[...new Set([...usualDays, before])]
+                .toSorted((a, b) => a - b)
+                .map((days) => ({ id: String(days), name: beforeInWords(days) })),
+              { id: typed, name: "Another number of days…" },
+            ]}
+            onPick={(days) =>
+              days === typed ? setIsTyping(true) : change({ before: Number(days) })
+            }
+          />
+        </span>
+      )}
+      <TypedField
+        key={at}
+        label={`${name}: at which time`}
+        type="time"
+        variant="time"
+        value={at}
+        keep={keepTime}
+        {...wrong("time")}
+      />
+      <Drop label={`Remove the reminder ${remindersInWords([{ before, at }])}`} drop={drop} />
+      {trouble && (
+        <p id={why} role="alert" className="basis-full px-1 text-xs text-destructive">
+          {trouble.why}
+        </p>
+      )}
+    </li>
   );
 }
 
@@ -156,7 +190,7 @@ function TypedField({
   ...props
 }: Pick<
   React.ComponentProps<typeof Input>,
-  "type" | "variant" | "inputMode" | "className" | "autoFocus"
+  "type" | "variant" | "inputMode" | "className" | "autoFocus" | "aria-invalid" | "aria-describedby"
 > & {
   label: string;
   value: string;

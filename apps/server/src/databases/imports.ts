@@ -103,7 +103,8 @@ export class Imports {
       for (const [index, value] of values.entries()) {
         if (value !== null && read[index]) held[properties[index]!.id] = read[index](value);
       }
-      return pages.create({ ...place, title: asLine(title), from: null, values: held }).id;
+      const row = { ...place, title: asLine(title), from: null, values: held, asGiven: true };
+      return pages.create(row).id;
     });
     return { databaseId, properties, rowIds: rowIds.toReversed() };
   }

@@ -647,6 +647,18 @@ no Save button and nothing that says "saved".
   the block, arrows go on, `Alt` with an arrow moves it.
 - Marked blocks have the chosen fill, and what is marked is what an action is
   about. A drag shows where it lands as a line in ink, as far in as the list.
+- A section that folds is its title in the text's size, `font-semibold`, with a chevron before
+  it, and what is in it one step in, whichever block that is (`section-blocks.ts`,
+  `fold-view.ts`). Which are open is each device's own (`open-sections.ts`) and no change to
+  the Page: they start shut, but for one just made. The caret, a match of Find in Page and a
+  block that lands in one open it. An old Version, a changed passage and an export show all
+  of it. Without words its title says "Untitled section".
+- Columns are two or three beside each other, equally wide, 2rem apart and without a line
+  between them. Where the text is narrower than 28rem, or 40rem for three, they stand under
+  each other in the same order, so also on a phone. "Add a column" and "Stack the columns" are
+  in the menu of the columns; there is no "+" between two of them. A drag lands in the
+  column under the pointer, and `Alt` with an arrow goes through them one after the other.
+  A column that loses its last block keeps an empty line; Backspace there takes it away.
 - A callout is its icon, a button for another, beside its lines, on the soft
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.
@@ -1014,6 +1026,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press". A new line starts with what is likely: Done, the day, a tick.
+- When Loom puts today in a Date by itself is in its `Panel` too (`TodaySetup`): a tick for
+  "Today in each new row", and under "Today when one of these changes" a line for each
+  Property that it follows. The day then comes in the same moment as the value, and one
+  `Ctrl+Z` takes back both. Nothing on a row says that Loom filled it in.
 - What a Date reminds of, or a Formula that gives one, is under "Remind me" in its
   `Panel`: a line for each reminder with its day, picked or typed as a number of days, and
   its time (`ReminderSetup`). While no

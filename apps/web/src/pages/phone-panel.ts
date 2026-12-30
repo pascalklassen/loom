@@ -16,7 +16,7 @@ import {
 import { closeHistory } from "@tiptap/pm/history";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { giveCaretBack } from "./block-editing.ts";
-import { held, mark, MarkedBlocks } from "./blocks.ts";
+import { held, holdsBlocks, mark, MarkedBlocks } from "./blocks.ts";
 import { selectedWords } from "./link-editing.ts";
 import { cellIn } from "./table-editing.ts";
 
@@ -142,7 +142,7 @@ export function withheldDent(state: EditorState, way: "in" | "out"): string | nu
   const { $from } = state.selection;
   const item = $from.nodeAfter!.type;
   if (way === "in") return sinkListItem(item)(state) ? null : "No item above it.";
-  if ($from.depth === 1) return "It's all the way out.";
+  if (holdsBlocks($from.node(-1))) return "It's all the way out.";
   // Out of a list in an item of another kind it would be no item any more.
   return $from.node($from.depth - 1).type === item ? null : "The list around it is another kind.";
 }

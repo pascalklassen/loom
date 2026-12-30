@@ -13,6 +13,7 @@ import type {
 import { t, listed } from "@loom/language";
 import { sameValue } from "./conditions.ts";
 import { heldValue, hasOptions, optionOf, optionsOf } from "./options.ts";
+import { todayIn } from "./today-when.ts";
 import { fittingValue, valueInWords, type Around } from "./values.ts";
 import type { GivenValues } from "./views.ts";
 
@@ -117,7 +118,7 @@ export type Press =
   | { is: "empty" }
   /** The row holds all of it. */
   | { is: "done" }
-  /** The row holds these then, by Property: those that are another now. */
+  /** The row holds these then, by Property: those that are another now, Dates that follow too. */
   | { is: "ready"; values: GivenValues };
 
 export function pressOf(
@@ -136,14 +137,18 @@ export function pressOf(
   );
   if (isDone) return { is: "done" };
   const next = all.map(({ property, to }) => ({ property, to: setsToday(to) ? today : to }));
-  return {
-    is: "ready",
-    values: Object.fromEntries(
-      next.flatMap(({ property, to }) =>
-        sameSet(held(property), to) ? [] : [[property.id, to === false ? null : to]],
-      ),
+  const set: GivenValues = Object.fromEntries(
+    next.flatMap(({ property, to }) =>
+      sameSet(held(property), to) ? [] : [[property.id, to === false ? null : to]],
     ),
-  };
+  );
+  const follows = todayIn(setup, {
+    held: { ...values, ...set } as RowValues,
+    given: all.map(({ property }) => property.id),
+    changed: Object.keys(set),
+    today,
+  });
+  return { is: "ready", values: { ...set, ...follows } };
 }
 
 /** The order that Tags or links were given in is no difference. */

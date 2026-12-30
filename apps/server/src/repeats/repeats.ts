@@ -423,6 +423,7 @@ export class Repeats {
           title: String(title),
           position: (last.position ?? 0) + index + 1,
           values: ownOn(day),
+          asGiven: true,
         });
         const inside = db.get<{ pages: number }>(
           `WITH RECURSIVE under (id) AS (

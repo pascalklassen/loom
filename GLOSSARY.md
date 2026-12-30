@@ -65,7 +65,7 @@ Something written in Loom: a title, an icon and a body. It has exactly one place
 _Avoid_: document, note, page (for any other place in Loom, such as a chat or Settings)
 
 **Block**:
-One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View.
+One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View. A folding section and columns hold Blocks themselves.
 _Avoid_: element, section, line
 
 **Attachment**:
@@ -85,7 +85,7 @@ A Page whose Pages share Properties. The Pages directly in it are its rows, in o
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and a Button holds none. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and a Button holds none. A Date can have Loom put today in it, as a row is made or as another Property of the row changes. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:

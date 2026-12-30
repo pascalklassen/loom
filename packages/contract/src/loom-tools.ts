@@ -19,6 +19,7 @@ import {
   numberLook,
   propertyType,
   reminders,
+  maxFollowed,
   chartKind,
   groupStep,
   repeat,
@@ -114,6 +115,21 @@ const csvNewType = propertyType.extract([
 const remind = reminders.describe(
   "For a Date, or a Formula that gives one: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
 );
+const setToToday = z
+  .strictObject({
+    newRows: z
+      .boolean()
+      .describe("Whether each new row gets the day it is made, unless it is given another."),
+    whenChanged: z
+      .array(propertyName)
+      .max(maxFollowed)
+      .describe(
+        "The Properties, by name, whose change puts today in the Date, whoever makes it. Once all of them are empty the Date is too.",
+      ),
+  })
+  .describe(
+    "For a Date that Loom fills in by itself: when it gets today. For a day the person would otherwise have to type each time, such as when something was bought or last updated.",
+  );
 const hidden = z
   .boolean()
   .describe(
@@ -148,6 +164,7 @@ const newProperty = z.strictObject({
     .optional()
     .describe(`${sets.description} The Properties it sets have to come before it.`),
   remind: remind.optional(),
+  setToToday: setToToday.optional(),
   hidden: hidden.optional(),
 });
 const viewName = z.string().max(maxViewName);
@@ -599,6 +616,11 @@ export const loomToolInputs = {
             .optional()
             .describe(
               "For a Date, or a Formula that gives one: its reminders, in place of all it has now; [] for none.",
+            ),
+          setToToday: setToToday
+            .optional()
+            .describe(
+              `${setToToday.description} It takes the place of what the Date has now; false and [] for never.`,
             ),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),

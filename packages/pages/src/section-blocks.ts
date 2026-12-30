@@ -1,0 +1,197 @@
+// What puts a Page's text in parts: a section that folds, with a title over its blocks, and
+// columns side by side. Both hold blocks as the text itself does. Whether a section is
+// folded shut is no part of the text: each device keeps that (apps/web/src/pages/folds.ts).
+//
+// Markdown has a sign for neither, so they are written as tags on lines of their own, with
+// Markdown between them: `<details>` as GitHub has it, and `<columns>` for Loom alone.
+
+import {
+  type JSONContent,
+  type MarkdownLexerConfiguration,
+  type MarkdownParseHelpers,
+  type MarkdownToken,
+  type MarkdownTokenizer,
+  Node,
+} from "@tiptap/core";
+
+/** As many columns as have room for words beside each other. */
+export const mostColumns = 3;
+
+const Fold = Node.create({
+  name: "fold",
+  group: "block",
+  content: "foldTitle block+",
+  defining: true,
+  parseHTML: () => [{ tag: "details" }],
+  // Open, so that another program shows all of it.
+  renderHTML: () => ["details", { open: "" }, 0],
+  renderMarkdown: ({ content: [title, ...blocks] = [] }, { renderChildren }) =>
+    [
+      "<details>",
+      renderChildren(title ? [title] : []),
+      ...within(blocks, renderChildren),
+      "</details>",
+    ].join("\n"),
+  markdownTokenizer: tagged("fold", "details"),
+  parseMarkdown: (token, helpers) => {
+    const { title, inside } = token as TaggedToken;
+    return helpers.createNode("fold", {}, [
+      helpers.createNode("foldTitle", {}, helpers.parseInline(title ?? [])),
+      ...blocksIn(inside, helpers),
+    ]);
+  },
+});
+
+const FoldTitle = Node.create({
+  name: "foldTitle",
+  content: "inline*",
+  defining: true,
+  selectable: false,
+  parseHTML: () => [{ tag: "summary" }],
+  renderHTML: () => ["summary", 0],
+  renderMarkdown: ({ attrs, content = [] }, { renderChildren }) => {
+    // Readers of Markdown take it as HTML, in which its signs would show (written-out.ts).
+    const words = attrs?.["plain"]
+      ? content.map(({ text = "" }) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;"))
+      : [renderChildren(content)];
+    return `<summary>${words.join("").replaceAll(/\s*\n\s*/g, " ")}</summary>`;
+  },
+});
+
+const Columns = Node.create({
+  name: "columns",
+  group: "block",
+  content: `column{2,${mostColumns}}`,
+  // Nothing goes into one or out of it by Backspace at its edge.
+  isolating: true,
+  parseHTML: () => [{ tag: "div[data-columns]" }],
+  // Two boxes: the inner one lays the columns out by how wide the outer one is.
+  renderHTML: () => ["div", { "data-columns": "" }, ["div", 0]],
+  renderMarkdown: ({ content = [] }, { renderChildren }) =>
+    ["<columns>", ...content.map((column) => renderChildren([column])), "</columns>"].join("\n"),
+  markdownTokenizer: tagged("columns", "columns"),
+  parseMarkdown: (token, helpers) => {
+    const { inside } = token as TaggedToken;
+    const all = inside.flatMap((each) => {
+      if (each.type === "column") return [blocksIn((each as TaggedToken).inside, helpers)];
+      // Whatever an agent wrote between two of them.
+      const blocks = helpers.parseChildren([each]);
+      return blocks.length > 0 ? [blocks] : [];
+    });
+    // One is no columns, and what is too many goes on in the last one.
+    if (all.length < 2) return all.flat();
+    const columns = [...all.slice(0, mostColumns - 1), all.slice(mostColumns - 1).flat()].filter(
+      (blocks) => blocks.length > 0,
+    );
+    return helpers.createNode(
+      "columns",
+      {},
+      columns.map((blocks) => helpers.createNode("column", {}, blocks)),
+    );
+  },
+});
+
+const Column = Node.create({
+  name: "column",
+  content: "block+",
+  isolating: true,
+  selectable: false,
+  parseHTML: () => [{ tag: "div[data-column]" }],
+  renderHTML: () => ["div", { "data-column": "" }, 0],
+  renderMarkdown: ({ content = [] }, { renderChildren }) =>
+    ["<column>", ...within(content, renderChildren), "</column>"].join("\n"),
+  markdownTokenizer: tagged("column", "column"),
+  parseMarkdown: (token, helpers) => blocksIn((token as TaggedToken).inside, helpers),
+});
+
+export const sectionBlocks = [Fold, FoldTitle, Columns, Column];
+
+// ---------------------------------------------------------------- as Markdown
+
+/** What stands for a line without words, which would be nothing between two tags. */
+const emptyLine = "&nbsp;";
+
+/** The blocks between two tags, with an empty line around each. */
+const within = (
+  blocks: readonly JSONContent[],
+  render: (nodes: JSONContent[]) => string,
+): string[] => [
+  "",
+  ...blocks.flatMap((block) => [render([block]).replaceAll(/^\n+|\n+$/g, "") || emptyLine, ""]),
+];
+
+interface TaggedToken extends MarkdownToken {
+  /** What is in `<summary>`. */
+  title?: MarkdownToken[];
+  inside: MarkdownToken[];
+}
+
+const blocksIn = (tokens: MarkdownToken[], helpers: MarkdownParseHelpers): JSONContent[] => {
+  const blocks = helpers.parseChildren(tokens);
+  return blocks.length > 0 ? blocks : [helpers.createNode("paragraph")];
+};
+
+/** Reads a tag that starts a line, to the end tag that belongs to it. Without one it stays words. */
+function tagged(name: string, tag: string): MarkdownTokenizer {
+  const opens = new RegExp(`^ {0,3}<${tag}(?:\\s[^<>]*)?>`, "i");
+  return {
+    name,
+    level: "block",
+    start: (text) => text.search(new RegExp(`^ {0,3}<${tag}[\\s>]`, "im")),
+    tokenize: (text, _tokens, lexer) => {
+      const [opening] = opens.exec(text) ?? [];
+      if (opening === undefined) return undefined;
+      const length = lengthOfTagged(text, tag);
+      if (length === null) return undefined;
+      const raw = text.slice(0, length);
+      const all = raw.slice(opening.length, raw.toLowerCase().lastIndexOf(`</${tag}`));
+      return tag === "details"
+        ? { type: name, raw, ...foldParts(all, lexer) }
+        : { type: name, raw, inside: lexer.blockTokens(all.replace(/^\s*\n/, "")) };
+    },
+  };
+}
+
+function foldParts(
+  text: string,
+  lexer: MarkdownLexerConfiguration,
+): Pick<TaggedToken, "title" | "inside"> {
+  const found = /^\s*<summary(?:\s[^<>]*)?>([\s\S]*?)<\/summary>/i.exec(text);
+  const title = found?.[1]!.replaceAll(/\s+/g, " ").trim() ?? "";
+  const rest = text.slice(found?.[0].length ?? 0).replace(/^\s*\n/, "");
+  return { title: lexer.inlineTokens(title), inside: lexer.blockTokens(rest) };
+}
+
+/** How far it goes, by the lines that start and end one, but for those in code. */
+function lengthOfTagged(text: string, tag: string): number | null {
+  const [opens, closes] = [
+    new RegExp(`<${tag}(?=[\\s>])`, "gi"),
+    new RegExp(`</${tag}\\s*>`, "gi"),
+  ];
+  let depth = 0;
+  let at = 0;
+  let fence: string | null = null;
+  for (const line of text.split("\n")) {
+    const sign = /^\s*(?:[-*+>]\s+|\d+[.)]\s+)*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence !== null) {
+      if (sign?.[1]!.startsWith(fence) && sign[2]!.trim() === "") fence = null;
+    } else if (sign && !(sign[1]!.startsWith("`") && sign[2]!.includes("`"))) fence = sign[1]!;
+    else {
+      const words = line.replaceAll(/(`+)(?!`).*?(?<!`)\1(?!`)/g, (code) =>
+        " ".repeat(code.length),
+      );
+      depth += words.match(opens)?.length ?? 0;
+      const ends = [...words.matchAll(closes)];
+      depth -= ends.length;
+      if (depth <= 0) {
+        const last = ends.at(-1);
+        if (!last) return null;
+        const end = at + last.index + last[0].length;
+        // What stands behind it in its line isn't lost.
+        return line.slice(last.index + last[0].length).trim() === "" ? at + line.length : end;
+      }
+    }
+    at += line.length + 1;
+  }
+  return null;
+}

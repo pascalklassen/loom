@@ -13,7 +13,7 @@ import {
   type QuickNoteAnswer,
   type QuickRow,
   type RowDatabase,
-  type RowValues,
+  type StoredValue,
   type TaskDatabases,
 } from "@loom/contract";
 import { dueDateOf, propertiesOf, quickEntryOf, readQuickValue, statusOf } from "@loom/databases";
@@ -203,11 +203,15 @@ export class QuickNotes {
     }
     const there = new Map(propertiesOf(setup).map((property) => [property.id, property]));
     const today = dayAt(Math.min(note.writtenAt, now()));
-    const read: RowValues = {};
+    const read: Record<string, StoredValue | null> = {};
     const misfits: QuickMisfit[] = [];
     for (const each of values) {
-      if (each.words.trim() === "") continue;
       const property = there.get(each.property);
+      if (each.words.trim() === "") {
+        // The person took the day out, so none comes by itself.
+        if (property?.type === "date") read[each.property] = null;
+        continue;
+      }
       const is = property
         ? forThePerson(db, () => readQuickValue(property, each, today))
         : goneProperty;
@@ -222,7 +226,7 @@ export class QuickNotes {
   #rowIn(
     database: Page,
     { text, files }: QuickNote,
-    values: RowValues,
+    values: Record<string, StoredValue | null>,
     by: ChangedBy,
   ): QuickNoteAnswer {
     const [first = "", ...rest] = text.trim().split(/\r\n?|\n/);

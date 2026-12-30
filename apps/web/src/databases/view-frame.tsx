@@ -13,10 +13,11 @@ import {
   type Day,
   type Page,
   type Property,
+  type RowColour,
   type RowValues,
 } from "@loom/contract";
 import {
-  titleNameOf,
+  colourIn,
   columnOfNew,
   columnProperties,
   columnsFrom,
@@ -38,6 +39,7 @@ import {
   shownIn,
   sortsOf,
   stepNames,
+  titleNameOf,
   valueInColumn,
   valueOfNew,
   valuesOverTemplate,
@@ -73,6 +75,7 @@ import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
 import { useBoardColumns } from "./use-board-columns.ts";
+import { ColoursPanel } from "./colours-panel.tsx";
 import { useCardMoves } from "./use-card-moves.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
@@ -119,6 +122,8 @@ export interface ShownRows {
   valuesOf: (rowId: string) => RowValues;
   /** Whether a Formula has no value yet, for any row. */
   waits: (propertyId: string) => boolean;
+  /** The colour a rule of the View gives a row. */
+  colourOf: (rowId: string) => RowColour | null;
   /** Which rows fit isn't known yet, so none show and none are counted. */
   unsure: boolean;
   today: Day;
@@ -212,6 +217,7 @@ export function ViewFrame({
   const broken = useBroken(page.id, database);
   const more = useRef<HTMLButtonElement>(null);
   const [totalsAt, setTotalsAt] = useState<HTMLElement | null>(null);
+  const [coloursAt, setColoursAt] = useState<HTMLElement | null>(null);
   /** The values of a Choice are a board's columns, so one without any goes on to them. */
   const setUpColumns = (property: Property) => {
     if (property.type === "choice") panels.open(property, more.current!);
@@ -290,6 +296,11 @@ export function ViewFrame({
     start(at, { column, template });
   };
 
+  const colourOf = useMemo(() => {
+    const colourWith = colourIn({ setup, view, waits, today, page: thisPage });
+    return (rowId: string) => colourWith(valuesOf(rowId));
+  }, [setup, view, waits, today, thisPage, valuesOf]);
+
   const filtered = all.length > 0 && conditionsOf(setup, view).length > 0;
   const working = slow && `Working out which rows fit this ${filtered ? "filter" : "View"}…`;
   const noRows = unsure ? working : filtered ? "No row fits this filter." : "No rows yet.";
@@ -300,6 +311,7 @@ export function ViewFrame({
     properties,
     valuesOf,
     waits,
+    colourOf,
     unsure,
     today,
     naming,
@@ -405,6 +417,7 @@ export function ViewFrame({
                   { label: "Totals", run: () => setTotalsAt(more.current) },
                 ]
               : []),
+            { label: "Colours", run: () => setColoursAt(more.current) },
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
             ...(tabs?.items ?? []),
             ...(inPage?.items ?? []),
@@ -458,6 +471,14 @@ export function ViewFrame({
         change={change}
         at={totalsAt}
         close={() => setTotalsAt(null)}
+      />
+      <ColoursPanel
+        setup={setup}
+        view={view}
+        change={change}
+        inPage={inPage !== undefined}
+        at={coloursAt}
+        close={() => setColoursAt(null)}
       />
       <div
         {...valuesTogether}

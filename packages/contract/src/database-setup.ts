@@ -108,6 +108,19 @@ export const buttonSet = z.object({
 export type ButtonSet = z.infer<typeof buttonSet>;
 const buttonSets = z.array(buttonSet).max(maxSets);
 
+/** How many reminders a Date can have. */
+export const maxReminders = 5;
+/** How many days before one can be. */
+export const longestBefore = 365;
+export const reminder = z.strictObject({
+  /** So many days before the day; 0 for on it. */
+  before: z.int().min(0).max(longestBefore),
+  /** At which time, by the clock of the computer Loom runs on. */
+  at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, { error: "A time is like 09:00" }),
+});
+export type Reminder = z.infer<typeof reminder>;
+export const reminders = z.array(reminder).max(maxReminders);
+
 export const property = z.object({
   id: propertyId,
   /** A lower one comes first, on a row's page and in lists of Properties. */
@@ -137,6 +150,8 @@ export const property = z.object({
    * that are gone by now: `setsOf` (`@loom/databases`) says which count.
    */
   sets: buttonSets.optional(),
+  /** Of a Date: when Loom says that a row's day is near, each once. */
+  remind: reminders.optional(),
 });
 export type Property = z.infer<typeof property>;
 
@@ -150,6 +165,7 @@ export const propertyKind = property.pick({
   decimals: true,
   formula: true,
   sets: true,
+  remind: true,
 });
 export type PropertyKind = z.infer<typeof propertyKind>;
 
@@ -190,6 +206,15 @@ export const viewCondition = z.object({
   value: z.union([option.shape.id, statusPart, z.number()]).optional(),
 });
 export type ViewCondition = z.infer<typeof viewCondition>;
+
+/** What a rule can give a row: a fill, or for "faint" a text that steps back. */
+export const rowColours = ["red", "amber", "green", "faint"] as const;
+export const rowColour = z.enum(rowColours);
+export type RowColour = z.infer<typeof rowColour>;
+
+/** One rule of a View's colours: the rows for which the condition holds have this one. */
+export const viewColour = viewCondition.extend({ colour: rowColour });
+export type ViewColour = z.infer<typeof viewColour>;
 
 export const viewSort = z.object({
   property: propertyId,
@@ -285,6 +310,8 @@ export const viewSettings = z.object({
   groups: viewGroups.nullable().default(null),
   /** What is worked out over the rows, in order, once for each Property. */
   totals: z.array(viewTotal).max(100).default([]),
+  /** Which rows have a colour. The first rule that holds for a row counts. */
+  colours: z.array(viewColour).max(100).default([]),
 });
 export type ViewSettings = z.infer<typeof viewSettings>;
 
@@ -401,6 +428,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "linksTo", z.uuid().nullable()),
     setting("property", "single", z.boolean()),
     setting("property", "sets", buttonSets),
+    setting("property", "remind", reminders),
   ]),
   z.discriminatedUnion("field", [
     optionSetting("there", option.nullable()),
@@ -423,6 +451,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("on"),
     viewSetting("groups"),
     viewSetting("totals"),
+    viewSetting("colours"),
   ]),
   /** What it is told by is the Database's, as every row it makes is. */
   z.discriminatedUnion("field", [setting("template", "repeat", repeat.nullable())]),

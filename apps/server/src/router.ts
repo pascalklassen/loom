@@ -47,6 +47,7 @@ import type { Themes } from "./themes/themes.ts";
 import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
+import type { Reminders } from "./reminders/reminders.ts";
 import type { Repeats } from "./repeats/repeats.ts";
 import type { Today } from "./today.ts";
 import type { Trash } from "./trash/trash.ts";
@@ -82,6 +83,7 @@ export interface RouterDeps {
   imports: Imports;
   dailyNotes: DailyNotes;
   repeats: Repeats;
+  reminders: Reminders;
   quickNotes: QuickNotes;
   openTasks: OpenTasks;
   search: Search;
@@ -174,6 +176,7 @@ export function createRouter({
   imports,
   dailyNotes,
   repeats,
+  reminders,
   quickNotes,
   openTasks,
   search,
@@ -477,6 +480,12 @@ export function createRouter({
       taskDatabases: base.quickNote.taskDatabases.handler(({ lastEventId, signal }) =>
         quickNotes.stream.follow(lastEventId, signal),
       ),
+    },
+    reminder: {
+      open: base.reminder.open.handler(({ lastEventId, signal }) =>
+        reminders.live.follow(lastEventId, signal),
+      ),
+      seen: base.reminder.seen.handler(({ input }) => reminders.seen(input.id)),
     },
     trash: {
       list: base.trash.list.handler(({ lastEventId, signal }) =>

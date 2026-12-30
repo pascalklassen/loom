@@ -4,6 +4,7 @@
 // later a filter's "today") goes by this one, on every device.
 
 import type { Day } from "@loom/contract";
+import type { Moment } from "@loom/databases";
 import type { Clock } from "./clock.ts";
 import { LiveStream } from "./live-stream.ts";
 
@@ -45,6 +46,12 @@ export function dayAt(moment: number): Day {
   const at = new Date(moment);
   const year = String(at.getFullYear()).padStart(4, "0");
   return `${year}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
+
+/** The day and the time at a moment, by the same clock: "2027-01-05T09:00". */
+export function momentAt(moment: number): Moment {
+  const at = new Date(moment);
+  return `${dayAt(moment)}T${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
 const two = (part: number) => String(part).padStart(2, "0");

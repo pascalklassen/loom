@@ -11,6 +11,7 @@
 //   notifications for the others. A test push goes out whatever the presence.
 // - A push service that no longer knows a subscription (404, 410) turns that
 //   Device's push off.
+// - What a Date reminds of goes to every Device with push, whatever the presence.
 //
 // Logs carry a Device's id and the push service's status, never a payload.
 
@@ -39,8 +40,11 @@ export interface NotifierDeps {
     pushSubscription(id: string): PushSubscription | null;
     setPush(id: string, subscription: null): unknown;
   };
-  /** Sends one payload; resolves to the push service's status. */
-  send(subscription: PushSubscription, payload: string): Promise<number>;
+  /**
+   * Sends one payload; resolves to the push service's status. The service tries again for
+   * so many seconds where the Device can't be reached, or for a few minutes.
+   */
+  send(subscription: PushSubscription, payload: string, ttlSeconds?: number): Promise<number>;
   log?: (line: string) => void;
   cooldownMs?: number;
 }
@@ -96,6 +100,19 @@ export class Notifier {
       path: "/settings",
       open: this.#openTags(),
     });
+  }
+
+  /** Tells every Device that a day is near. It is worth so many seconds from now. */
+  remind(message: Omit<PushMessage, "open">, ttlSeconds: number): void {
+    const whole = {
+      ...message,
+      title: shorten(message.title, titleLimit),
+      body: shorten(message.body, bodyLimit),
+      open: this.#openTags(),
+    };
+    for (const { id, subscription } of this.#deps.devices.pushTargets()) {
+      this.#track(this.#deliver(id, subscription, whole, ttlSeconds));
+    }
   }
 
   /** Never rejects: a failure to notify must not take the server down. */
@@ -160,10 +177,11 @@ export class Notifier {
     deviceId: string,
     subscription: PushSubscription,
     message: PushMessage,
+    ttlSeconds?: number,
   ): Promise<boolean> {
     let status: number;
     try {
-      status = await this.#deps.send(subscription, JSON.stringify(message));
+      status = await this.#deps.send(subscription, JSON.stringify(message), ttlSeconds);
     } catch (error) {
       this.#log(`[push] device ${deviceId}: not sent (${(error as Error).name})`);
       return false;

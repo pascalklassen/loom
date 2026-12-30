@@ -1,0 +1,130 @@
+// When Loom says that a row's day is near, and what it says. What time it is, and what was
+// said before, is the caller's to know.
+
+import {
+  pageTitle,
+  type DatabaseSetup,
+  type Day,
+  type Reminded,
+  type Reminder,
+  type RowValues,
+  type ValuesOfRow,
+} from "@loom/contract";
+import { addDays, dayInWords } from "./days.ts";
+import { optionsOf, statusOf } from "./options.ts";
+import { propertiesOf } from "./properties.ts";
+
+/** A day and a time by the clock where Loom runs, such as "2027-01-05T09:00": the later, the greater. */
+export type Moment = string;
+
+const dayAt = (moment: Moment): Day => moment.slice(0, 10);
+const momentOf = (day: Day, { before, at }: Reminder): Moment => `${addDays(day, -before)}T${at}`;
+
+/** What is offered first. */
+export const usualReminders: readonly Reminder[] = [
+  { before: 0, at: "09:00" },
+  { before: 1, at: "18:00" },
+  { before: 1, at: "09:00" },
+  { before: 2, at: "09:00" },
+  { before: 7, at: "09:00" },
+];
+
+/** Each once. They stay in the order they were given, so none moves under the person's hand. */
+export const tidyReminders = (reminders: readonly Reminder[]): Reminder[] =>
+  reminders.filter(
+    (one, index) =>
+      reminders.findIndex(({ before, at }) => before === one.before && at === one.at) === index,
+  );
+
+/** As they come, the earliest first. */
+const asTheyCome = (reminders: readonly Reminder[]): Reminder[] =>
+  reminders.toSorted((a, b) => b.before - a.before || (a.at < b.at ? -1 : 1));
+
+/** "On the day", "The day before", "3 days before", "A week before". */
+export function beforeInWords(before: number): string {
+  if (before === 0) return "On the day";
+  if (before === 1) return "The day before";
+  if (before === 7) return "A week before";
+  return before % 7 === 0 ? `${before / 7} weeks before` : `${before} days before`;
+}
+
+const listed = new Intl.ListFormat("en-GB");
+/** "a week before at 09:00 and on the day at 09:00" */
+export const remindersInWords = (reminders: readonly Reminder[]): string =>
+  listed.format(
+    asTheyCome(reminders).map(({ before, at }) => {
+      const words = beforeInWords(before);
+      return `${words[0]!.toLowerCase()}${words.slice(1)} at ${at}`;
+    }),
+  );
+
+/** Whether anything here can be due after `from` until `to`, whatever the rows hold. */
+export function mayBeDue(
+  setup: Pick<DatabaseSetup, "properties">,
+  from: Moment,
+  to: Moment,
+): boolean {
+  const [first, last] = [dayAt(from), dayAt(to)];
+  const isInOne = (at: string) =>
+    addDays(first, 1) < last ||
+    [first, last].some((day) => `${day}T${at}` > from && `${day}T${at}` <= to);
+  return propertiesOf(setup).some(({ remind = [] }) => remind.some(({ at }) => isInOne(at)));
+}
+
+export interface DueReminder {
+  property: string;
+  page: string;
+  day: Day;
+  reminder: Reminder;
+}
+
+/** Whether a row of a Database with a Status counts as done. */
+export function isDone(setup: Pick<DatabaseSetup, "properties">, values: RowValues): boolean {
+  const status = statusOf(setup);
+  if (!status) return false;
+  return optionsOf(status).some(({ id, part }) => id === values[status.id] && part === "done");
+}
+
+/**
+ * What became due after `from` and until `to`: a row's day once for each Date, by the last
+ * of its reminders. Nothing for a day that is over, or for a row that is done.
+ */
+export function dueReminders(
+  { setup, rows }: { setup: Pick<DatabaseSetup, "properties">; rows: readonly ValuesOfRow[] },
+  from: Moment,
+  to: Moment,
+): DueReminder[] {
+  return propertiesOf(setup).flatMap((property) => {
+    if (property.type !== "date" || !property.remind) return [];
+    const last = asTheyCome(property.remind).toReversed();
+    return rows.flatMap(({ page, values }): DueReminder[] => {
+      const day = values[property.id];
+      if (typeof day !== "string" || day < dayAt(to) || isDone(setup, values)) return [];
+      const reminder = last.find((each) => {
+        const moment = momentOf(day, each);
+        return moment > from && moment <= to;
+      });
+      return reminder ? [{ property: property.id, page, day, reminder }] : [];
+    });
+  });
+}
+
+const namedAtMost = 5;
+
+/** "Tomorrow: Return the books", or "3 for tomorrow" over the titles. */
+export function remindedInWords(
+  { rows, day, database }: Pick<Reminded, "rows" | "day" | "database">,
+  today: Day,
+): { title: string; body: string } {
+  const words = dayInWords(day, today);
+  if (rows.length === 1) {
+    return { title: `${words}: ${pageTitle(rows[0]!)}`, body: pageTitle(database) };
+  }
+  const isNear = words === "Today" || words === "Tomorrow";
+  const more = rows.length - namedAtMost;
+  const named = rows.slice(0, namedAtMost).map(pageTitle);
+  return {
+    title: `${rows.length} for ${isNear ? words.toLowerCase() : words}`,
+    body: [...named, ...(more > 0 ? [`and ${more} more`] : [])].join(", "),
+  };
+}

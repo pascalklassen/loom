@@ -197,6 +197,32 @@
 }
 
 /*
+ * A row of a Database in the colour a rule of its View gives it (row-colours.ts). What the
+ * row and its fixed ends are set on takes the fill, whether that is the page or a card, and
+ * a caption steps up as on a chosen row. A faint one has no fill: its text steps back.
+ */
+@utility row-red {
+  --background: var(--row-red);
+  --popover: var(--row-red);
+  --muted-foreground: var(--foreground);
+}
+@utility row-amber {
+  --background: var(--row-amber);
+  --popover: var(--row-amber);
+  --muted-foreground: var(--foreground);
+}
+@utility row-green {
+  --background: var(--row-green);
+  --popover: var(--row-green);
+  --muted-foreground: var(--foreground);
+}
+@utility row-faint {
+  --foreground: var(--muted-foreground);
+  --strong: var(--muted-foreground);
+  color: var(--foreground);
+}
+
+/*
  * What opens over a page starts below the notice that hangs from a narrow top bar
  * (apps/web/src/shell/top-bar.tsx), while that is there. A border, since what scrolls
  * in it would go under the notice again.

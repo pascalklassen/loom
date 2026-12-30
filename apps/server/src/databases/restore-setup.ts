@@ -220,6 +220,10 @@ function kindSteps(
     const now = byId(properties, id);
     if (!now || now.deleted) throw noSuchProperty();
     if (isSameKind(then, now)) return;
+    if (then.type === "date" && now.type === "date") {
+      changeSettings(pages, databaseId, id, { remind: then.remind ?? [] });
+      return;
+    }
     // Known before a copy of it is made.
     if (kindTrouble(now, then.type, properties) !== null) {
       throw new PageError("conflict", oneStatus);
@@ -312,6 +316,7 @@ function bringSettings(
     filters: then.filters.filter((each) => viewTrouble(setup, now, { filters: [each] }) === null),
     sorts: then.sorts.filter((each) => viewTrouble(setup, now, { sorts: [each] }) === null),
     groups: viewTrouble(setup, now, { groups: then.groups }) === null ? then.groups : null,
+    colours: then.colours.filter((each) => viewTrouble(setup, now, { colours: [each] }) === null),
     totals: then.totals.filter((each) => viewTrouble(setup, now, { totals: [each] }) === null),
     shown: then.shown.filter(isThere),
   });

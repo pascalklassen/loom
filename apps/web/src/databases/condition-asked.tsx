@@ -1,0 +1,77 @@
+// What a condition asks of a Property, picked in a line of a panel: the question, and the
+// value or the number it takes. A View's filter has such lines, and so have its colours.
+
+import { statusParts, type ConditionTest, type Property, type ViewCondition } from "@loom/contract";
+import {
+  asksForNumber,
+  asksForValue,
+  conditionValueInWords,
+  optionsOf,
+  shownType,
+  testsFor,
+  testsInPage,
+  testWords,
+} from "@loom/databases";
+import { NumberAsked } from "./number-asked.tsx";
+import { Picker } from "./picker.tsx";
+
+export function ConditionAsked({
+  property,
+  asked,
+  inPage,
+  keep,
+}: {
+  property: Property;
+  asked: ViewCondition;
+  /** In a Page's text it can also ask for links to that Page. */
+  inPage: boolean;
+  keep: (next: ViewCondition) => void;
+}) {
+  return (
+    <>
+      <Picker
+        label={`What ${property.name} must be`}
+        now={asked.test}
+        choices={testsOf(property, inPage).map((id) => ({ id, name: testWords[id] }))}
+        onPick={(test) => keep(retested(property, asked, test))}
+      />
+      {asksForValue(asked.test) && (
+        <Picker
+          label={`Which ${property.name}`}
+          now={String(asked.value)}
+          choices={valuesOf(property)}
+          onPick={(value) => keep({ ...asked, value })}
+        />
+      )}
+      {asksForNumber(asked.test) && (
+        <NumberAsked
+          property={property}
+          value={Number(asked.value)}
+          keep={(value) => keep({ ...asked, value })}
+        />
+      )}
+    </>
+  );
+}
+
+/** Without values there is none that it could be. */
+const testsOf = (property: Property, inPage: boolean): ConditionTest[] => {
+  const type = shownType(property);
+  return (inPage ? testsInPage(type) : testsFor[type]).filter(
+    (test) => !asksForValue(test) || optionsOf(property).length > 0,
+  );
+};
+
+/** The same condition with another question, and the value it had if that takes one. */
+function retested(property: Property, was: ViewCondition, test: ConditionTest): ViewCondition {
+  if (asksForNumber(test)) return { property: was.property, test, value: Number(was.value ?? 0) };
+  const value = was.value ?? optionsOf(property)[0]?.id;
+  return { property: was.property, test, ...(asksForValue(test) && value ? { value } : {}) };
+}
+
+/** What a condition can name: a whole part of a Status first, then each value. */
+const valuesOf = (property: Property) =>
+  [
+    ...(property.type === "status" ? statusParts : []),
+    ...optionsOf(property).map(({ id }) => id),
+  ].map((id) => ({ id: id as string, name: conditionValueInWords(property, id)! }));

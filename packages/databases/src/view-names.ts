@@ -21,6 +21,7 @@ export function withoutGone<Of extends ViewSettings>(
     on: view.on !== null && there.has(view.on) ? view.on : null,
     groups: view.groups && isThere(view.groups) ? view.groups : null,
     totals: view.totals.filter(isThere),
+    colours: view.colours.filter(isThere),
   };
 }
 
@@ -33,6 +34,7 @@ export function neededBy(view: ViewSettings): Pick<ViewCondition, "property" | "
   return [
     ...view.filters,
     ...view.sorts,
+    ...view.colours,
     ...(layout === "board" && by !== null ? [{ property: by }] : []),
     ...(layout === "calendar" && on !== null ? [{ property: on }] : []),
     ...(layout === "table" && groups ? [{ property: groups.property }] : []),

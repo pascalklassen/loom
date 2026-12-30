@@ -287,18 +287,24 @@ function holds(
   return has === (test === "is");
 }
 
+/** Whether one condition, which counts, is true for a row. */
+export function holdsIn(
+  setup: Properties,
+  condition: ViewCondition,
+  at: Pick<Viewed, "today" | "page">,
+): (values: RowValues) => boolean {
+  const property = propertyIn(setup, condition.property)!;
+  return (values) => holds(property, condition, values[property.id] ?? null, at);
+}
+
 /** Whether a row fits a View's filter. */
 function fitsIn({ setup, view, ...at }: Omit<Viewed, "valuesOf">): (values: RowValues) => boolean {
-  const asked = conditionsOf(setup, view).map((condition) => ({
-    condition,
-    property: propertyIn(setup, condition.property)!,
-  }));
+  const asked = conditionsOf(setup, view).map((condition) => holdsIn(setup, condition, at));
   if (asked.length === 0) return () => true;
-  return (values) => {
-    const isTrue = ({ condition, property }: (typeof asked)[number]) =>
-      holds(property, condition, values[property.id] ?? null, at);
-    return view.match === "all" ? asked.every(isTrue) : asked.some(isTrue);
-  };
+  return (values) =>
+    view.match === "all"
+      ? asked.every((isTrue) => isTrue(values))
+      : asked.some((isTrue) => isTrue(values));
 }
 
 // -- sorting
@@ -511,6 +517,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   on: null,
   groups: null,
   totals: [],
+  colours: [],
 };
 
 export const newView = (
@@ -578,7 +585,7 @@ const isKept = (all: readonly unknown[], asked: object) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
 type Settings = Pick<View, "filters" | "sorts"> &
-  Partial<Pick<View, "by" | "on" | "groups" | "totals">>;
+  Partial<Pick<View, "by" | "on" | "groups" | "totals" | "colours">>;
 
 /**
  * What is wrong with what a View is to be set to, or null. What stands in it already may
@@ -604,6 +611,10 @@ export function viewFault(
     const fault = conditionFault(propertyIn(setup, condition.property), condition, inPage);
     // A View without a Page never had that.
     if (fault && (fault.is === "this-page" || !isKept(was.filters, condition))) return fault;
+  }
+  for (const rule of to.colours ?? []) {
+    const fault = conditionFault(propertyIn(setup, rule.property), rule, inPage);
+    if (fault && (fault.is === "this-page" || !isKept(was.colours ?? [], rule))) return fault;
   }
   if (to.groups && !isKept([was.groups], to.groups)) {
     const property = propertyIn(setup, to.groups.property);

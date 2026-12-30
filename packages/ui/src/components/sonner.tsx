@@ -35,6 +35,7 @@ function Toaster(props: ToasterProps) {
       toastOptions={{
         classNames: {
           toast: "shadow-float!",
+          description: "text-muted-foreground!",
           // Its buttons are Sonner's own: drawn as the kit's small ones, the way
           // back quiet beside what the toast says.
           actionButton: cn(toastButton, "border! border-solid! border-input!"),

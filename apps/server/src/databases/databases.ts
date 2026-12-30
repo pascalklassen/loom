@@ -55,6 +55,7 @@ import {
   workedOut,
   type NamedDatabase,
   type WorkedOut,
+  tidyReminders,
 } from "@loom/databases";
 import type { z } from "zod";
 import { dailyDatabase, refuseNotesDay } from "../daily-notes/daily-table.ts";
@@ -564,7 +565,11 @@ export function changeSettings(
     decimals,
     formula,
     sets,
-  }: Pick<Asked<"changeProperty">, "linksTo" | "single" | "look" | "decimals" | "formula" | "sets">,
+    remind,
+  }: Pick<
+    Asked<"changeProperty">,
+    "linksTo" | "single" | "look" | "decimals" | "formula" | "sets" | "remind"
+  >,
 ): void {
   const was = propertyIn(pages, databaseId, id);
   const setting = { type: "setup", of: "property", id } as const;
@@ -587,6 +592,11 @@ export function changeSettings(
   if (sets !== undefined && !isDeepStrictEqual(sets, was.sets ?? [])) {
     if (was.type !== "button") throw new PageError("invalid", "Only a Button sets values.");
     pages.setUp(databaseId, { ...setting, field: "sets", to: sets });
+  }
+  const reminders = remind && tidyReminders(remind);
+  if (reminders && !isDeepStrictEqual(reminders, was.remind ?? [])) {
+    if (was.type !== "date") throw new PageError("invalid", "Only a Date reminds.");
+    pages.setUp(databaseId, { ...setting, field: "remind", to: reminders });
   }
 }
 

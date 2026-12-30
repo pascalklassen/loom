@@ -15,10 +15,12 @@ import { typeNames, type Formulas } from "@loom/formula";
 import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { setInWords, setsInWords } from "./buttons.ts";
 import { daysFrom } from "./calendars.ts";
+import { colourNames, coloursOf } from "./colours.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom, stepNames } from "./groups.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
+import { remindersInWords } from "./reminders.ts";
 import { repeatInWords } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { totalNames, totalsIn, type CountingTotal } from "./totals.ts";
@@ -101,6 +103,8 @@ export function setupInWords(
           return edit.to ? `Grouped “${view}” by ${property}` : `Took the groups out of “${view}”`;
         case "totals":
           return `Changed the totals of “${view}”`;
+        case "colours":
+          return `Changed the colours of “${view}”`;
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
@@ -121,6 +125,10 @@ export function setupInWords(
           return `Changed the Formula of ${property}`;
         case "sets":
           return `Changed what ${property} sets`;
+        case "remind":
+          return edit.to.length > 0
+            ? `${property} reminds ${remindersInWords(edit.to)}`
+            : `${property} reminds of nothing any more`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":
@@ -269,6 +277,9 @@ export function heldInWords(
     });
     return sets.length > 0 ? `Sets ${setsInWords(sets)}` : "Sets nothing yet";
   }
+  if (type === "date") {
+    return property.remind?.length ? `Reminds ${remindersInWords(property.remind)}` : "";
+  }
   const digits =
     decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;
   return [
@@ -290,7 +301,7 @@ export const layoutNames: Record<ViewLayout, string> = {
 export function viewInWords(
   setup: DatabaseSetup,
   view: ViewSettings,
-): { layout: string; rows: string; order: string; shown: string } {
+): { layout: string; rows: string; order: string; shown: string; colours: string } {
   const folded = foldedIn(setup, view);
   const asked = askedIn(setup, view);
   const sorted = sortsOf(setup, view).map(({ property: id, down }) => {
@@ -309,6 +320,9 @@ export function viewInWords(
       shown.join(", ") || "Only the title",
       ...(totals.length > 0 ? [`totals: ${totals.join(", ")}`] : []),
     ].join("; "),
+    colours: coloursOf(setup, view)
+      .map((each) => `${colourNames[each.colour]} where ${conditionInWords(setup, each)}`)
+      .join(", "),
   };
 }
 

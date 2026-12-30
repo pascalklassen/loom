@@ -29,6 +29,7 @@ import {
   viewId,
   viewLayout,
   viewSettings,
+  reminders,
 } from "./database-setup.ts";
 import { csvHeader, csvImport, csvPicks } from "./csv-import.ts";
 import { liveListOutput } from "./live-list.ts";
@@ -143,6 +144,7 @@ export const viewPatch = z.object({
   on: viewSettings.shape.on.unwrap().optional(),
   groups: viewSettings.shape.groups.unwrap().optional(),
   totals: viewSettings.shape.totals.unwrap().optional(),
+  colours: viewSettings.shape.colours.unwrap().optional(),
 });
 export type ViewPatch = z.infer<typeof viewPatch>;
 
@@ -223,7 +225,8 @@ export const databaseContract = defineContract({
    * while a row has a link that doesn't fit; null lets it link to any Page again.
    * `look` and `decimals` are a Number's or a Formula's; null for a plain one, or all
    * decimals. `formula` is a Formula's line as it is kept, with ids for names: one that
-   * doesn't work is refused. `sets` is all that a Button sets.
+   * doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
+   * reminders of a Date.
    */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -237,6 +240,7 @@ export const databaseContract = defineContract({
         decimals: property.shape.decimals.unwrap().nullable().optional(),
         formula: formulaLine.optional(),
         sets: sets.optional(),
+        remind: reminders.optional(),
       }),
     )
     .output(did),

@@ -163,6 +163,7 @@ const ofProperty: Record<
   limit: (name) => `what ${name} links to`,
   formula: (name) => `the Formula of ${name}`,
   sets: (name) => `what ${name} sets`,
+  remind: (name) => `when ${name} reminds`,
 };
 
 const listed = new Intl.ListFormat("en-GB");

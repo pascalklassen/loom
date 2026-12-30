@@ -1,7 +1,7 @@
 // A View where there is no room for a table: each row its title and up to three of
 // its Properties. All of it opens the row, where the values are changed, but for its "…".
 
-import { pageTitle, type Page } from "@loom/contract";
+import { pageTitle, type Page, type RowColour } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
@@ -10,6 +10,7 @@ import { pageLink } from "../shell/links.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { isNewIn, NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
 import { RowButtons } from "./row-buttons.tsx";
+import { colouredListRow } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
@@ -42,6 +43,7 @@ export function ViewList({
   properties,
   valuesOf,
   waits,
+  colourOf,
   today,
   naming,
   order,
@@ -103,6 +105,7 @@ export function ViewList({
                         key={row.id}
                         row={row}
                         facts={factsOf(row.id).slice(0, factsShown)}
+                        colour={colourOf(row.id)}
                         isDragged={moves.isDragged(row.id)}
                         line={moves.lineAt(row.id)}
                         {...moves.source(row.id)}
@@ -140,6 +143,7 @@ export function ViewList({
           key={row.id}
           row={row}
           facts={factsOf(row.id).slice(0, factsShown)}
+          colour={colourOf(row.id)}
           isDragged={order.isDragged(row.id)}
           line={order.lineAt(row.id)}
           {...order.source(row.id)}
@@ -168,6 +172,7 @@ export const NewListRow = ({ naming }: { naming: Naming }) => (
 export function ListRow({
   row,
   facts,
+  colour,
   isDragged,
   line,
   children,
@@ -175,6 +180,7 @@ export function ListRow({
 }: Omit<ComponentProps<"li">, "className"> & {
   row: Page;
   facts: readonly string[];
+  colour: RowColour | null;
   isDragged: boolean;
   /** Where a dragged one would go. */
   line: Edge | null;
@@ -185,6 +191,7 @@ export function ListRow({
       {...props}
       className={cn(
         "group/row relative flex items-center gap-1 border-b",
+        colour && colouredListRow[colour],
         isDragged && "opacity-50",
       )}
     >

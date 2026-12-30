@@ -96,7 +96,7 @@ _Avoid_: rollup, calculated field
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one.
 
 **View**:
-A way of looking at one Database, as a table, a board or a calendar, with its own filter, sorting, Groups, Totals and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a board or a calendar, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
 Whether a View shows its rows as a table, as a board or as a calendar. In the View's own settings, where nothing else could be meant, it is just "Layout".
@@ -124,6 +124,10 @@ _Avoid_: to-do, ticket, task (for a Workspace)
 **Due date**:
 The Date Property that says when a Database's Tasks are due. The person marks it, and a Database has at most one; without one its Tasks have no due date, however many Dates they hold.
 _Avoid_: deadline
+
+**Reminder**:
+That a Date Property says when a row's day is near, so many days before and at a time. It goes once to each Device with notifications on, and stays in an open Loom until the person has seen it. A row that is done has none.
+_Avoid_: alarm, alert, notification (that is how it reaches a Device)
 
 **Daily note**:
 The row for one day in the Database the person keeps for daily notes. A day has at most one, and a skipped day has none.

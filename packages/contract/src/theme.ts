@@ -90,6 +90,10 @@ const themeSide = z
     addedEdge: colour,
     removedLine: colour,
     removedEdge: colour,
+    /** A row of a Database that a rule of its View colours. */
+    rowRed: colour,
+    rowAmber: colour,
+    rowGreen: colour,
     /** The Projects' marks. */
     project1: colour,
     project2: colour,

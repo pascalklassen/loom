@@ -157,6 +157,18 @@ export {
   statusOf,
 } from "./options.ts";
 export {
+  beforeInWords,
+  dueReminders,
+  isDone,
+  mayBeDue,
+  remindedInWords,
+  remindersInWords,
+  tidyReminders,
+  usualReminders,
+  type DueReminder,
+  type Moment,
+} from "./reminders.ts";
+export {
   aheads,
   broughtInLine,
   newRepeat,
@@ -206,6 +218,7 @@ export {
   type Around,
   type ReadValue,
 } from "./values.ts";
+export { colourIn, colourNames, coloursOf } from "./colours.ts";
 export {
   asksForNumber,
   asksForValue,

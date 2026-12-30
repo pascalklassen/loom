@@ -68,6 +68,7 @@ import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
+import { Reminders } from "./reminders/reminders.ts";
 import { Repeats } from "./repeats/repeats.ts";
 import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
@@ -484,15 +485,16 @@ async function startLoom(
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const imports = new Imports({ db: stores.db, pages, databases, trash, now });
   const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
+  const isClosed = (id: string) => {
+    const workspace = workspaces.get(id);
+    return !workspace || workspaceStateFacts[workspace.state].ended;
+  };
   const repeats = new Repeats({
     db: stores.db,
     pages,
     trash,
     today,
-    isClosed: (id) => {
-      const workspace = workspaces.get(id);
-      return !workspace || workspaceStateFacts[workspace.state].ended;
-    },
+    isClosed,
   });
   const quickNotes = new QuickNotes({ db: stores.db, pages, projects, trash, dailyNotes, now });
   const openTasks = new OpenTasks({
@@ -525,17 +527,19 @@ async function startLoom(
     projects,
     presence,
     devices,
-    send: (subscription, payload) => {
+    send: (subscription, payload, ttlSeconds = 300) => {
       if (!acceptableEndpoint(subscription.endpoint)) return Promise.resolve(400);
       return sendPush(subscription, payload, {
         keys: vapidKeys,
         // Push services want a contact; this names none, by choice.
         subject: "mailto:loom@localhost",
-        ttlSeconds: 300,
+        ttlSeconds,
         urgency: "high",
       });
     },
   });
+  const reminders = new Reminders({ db: stores.db, pages, trash, clock, isClosed, notifier });
+  if (!stores.db.readOnly) reminders.start();
   if (!stores.db.readOnly) {
     void workspaces
       .recover()
@@ -557,6 +561,7 @@ async function startLoom(
     imports,
     dailyNotes,
     repeats,
+    reminders,
     quickNotes,
     openTasks,
     search,
@@ -641,6 +646,7 @@ async function startLoom(
       stopPruning();
       search.stop();
       repeats.stop();
+      reminders.stop();
       sourceNews.stop();
       attachments.stop();
       linkedFiles.stop();

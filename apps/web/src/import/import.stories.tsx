@@ -184,7 +184,7 @@ export const Imported = meta.story({
     await screen.findByText("Imported 6 rows");
     await play.userEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() =>
-      expect(asked).toHaveBeenLastCalledWith({ changes: [100, 101], withPages: true, restore: [] }),
+      expect(asked).toHaveBeenLastCalledWith({ changes: [100, 101], withPages: true }),
     );
   },
 });

@@ -56,6 +56,7 @@ import { NumberSetup } from "./number-setup.tsx";
 import { PropertyOptions } from "./property-options.tsx";
 import { PropertyTypeSetup } from "./property-type-setup.tsx";
 import { TypeSign } from "./property-types.tsx";
+import { ReminderSetup } from "./reminder-setup.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
 /** Marks the button with a Property's name, where a panel for it opens. */
@@ -508,6 +509,7 @@ function PropertySetup({
       {shownType(property) === "number" && (
         <NumberSetup databaseId={databaseId} property={property} />
       )}
+      {property.type === "date" && <ReminderSetup databaseId={databaseId} property={property} />}
       {hasOptions(property.type) && (
         <PropertyOptions databaseId={databaseId} property={property} isNew={isNew} />
       )}

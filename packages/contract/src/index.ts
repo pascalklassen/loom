@@ -13,6 +13,7 @@ import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
 import { quickNoteContract } from "./quick-note.ts";
+import { reminderContract } from "./reminder.ts";
 import { searchContract } from "./search.ts";
 import { sessionContract } from "./session.ts";
 import { settingsContract } from "./settings.ts";
@@ -40,6 +41,7 @@ export const contract = defineContract({
   presence: presenceContract,
   project: projectContract,
   quickNote: quickNoteContract,
+  reminder: reminderContract,
   search: searchContract,
   session: sessionContract,
   settings: settingsContract,
@@ -81,6 +83,7 @@ export * from "./project.ts";
 export * from "./prompt-image.ts";
 export * from "./quick-note.ts";
 export * from "./quick-note-shortcut.ts";
+export * from "./reminder.ts";
 export * from "./search.ts";
 export * from "./search-match.ts";
 export * from "./search-order.ts";

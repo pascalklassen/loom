@@ -43,6 +43,8 @@ import {
   optionTrouble,
   partNames,
   propertiesOf,
+  remindersInWords,
+  tidyReminders,
   readValue,
   repeatDateOf,
   repeatInWords,
@@ -269,6 +271,7 @@ export function propertyGiven(
     decimals,
     formula,
     sets,
+    remind,
   }: GivenProperty,
   which: string,
   home: FormulaHome,
@@ -302,6 +305,7 @@ export function propertyGiven(
   const odd =
     (formula !== undefined && !worked && "`formula` is for a Formula") ||
     (sets && type !== "button" && "`sets` is for a Button") ||
+    (remind && type !== "date" && "`remind` is for a Date") ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
     (statuses && type !== "status" && "`statuses` is for a Status") ||
     ((linksTo !== undefined || single !== undefined) &&
@@ -321,6 +325,7 @@ export function propertyGiven(
     ...(decimals === undefined ? {} : { decimals }),
     ...(worked ? { formula: worked.formula } : {}),
     ...(sets ? { sets: setsGiven(sets, beside, reading) } : {}),
+    ...(remind?.length ? { remind: tidyReminders(remind) } : {}),
   };
 }
 
@@ -433,6 +438,7 @@ export function propertiesForAgent(
     }
     if (single) about.push("one at most");
     if (property.id === dueDate) about.push("the due date");
+    if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
     if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
     if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
     return `${name} (${about.join("; ")})`;

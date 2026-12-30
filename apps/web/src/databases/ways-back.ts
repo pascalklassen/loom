@@ -198,7 +198,7 @@ export function didWithPages(
 async function takenBack(
   queryClient: QueryClient,
   changes: readonly number[],
-  { withPages = false, restore = [] }: PagesOfIt = {},
+  { withPages, restore }: PagesOfIt = {},
 ): Promise<{ changes: number[]; left: LeftAlone[]; trashed: string[] } | null> {
   // Without a connection a call fails now, and doesn't wait for one without a word.
   const taking = new MutationObserver(
@@ -208,8 +208,8 @@ async function takenBack(
   try {
     const { left, ...back } = await taking.mutate({
       changes: [...changes],
-      withPages,
-      restore: [...restore],
+      ...(withPages ? { withPages } : {}),
+      ...(restore?.length ? { restore: [...restore] } : {}),
     });
     return { ...back, left: left.flatMap((each) => each.left) };
   } catch (error) {

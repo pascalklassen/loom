@@ -271,6 +271,9 @@ export async function copyDatabase(path: string, to: string): Promise<void> {
 function applyConnectionPragmas(db: DatabaseSync): void {
   db.exec("PRAGMA busy_timeout = 5000");
   db.exec("PRAGMA foreign_keys = ON");
+  // Up to 64 MB of what was read stay at hand, not 2: Search reads the texts of thousands
+  // of Pages with each letter typed, and asking the system for them takes Windows long.
+  db.exec("PRAGMA cache_size = -65536");
 }
 
 function readUserVersion(db: DatabaseSync): number {

@@ -1,5 +1,5 @@
-// A View of a Database: those of its rows that fit it, in its order, as a table or a
-// board where there is room, and as a list where there isn't. Over them are Filter,
+// A View of a Database: those of its rows that fit it, in its order, as a table, a board
+// or a calendar where there is room, and as a list where there isn't. Over them are Filter,
 // Sort, "…" and New. It takes the View and the way to change it, and never asks where
 // that is kept, so that one in a Page's text can plug in too.
 
@@ -19,8 +19,12 @@ import {
   columnProperties,
   columnsFrom,
   conditionsOf,
+  dayProperties,
+  daysFrom,
+  isDaySettable,
   holdsValues,
   layoutNames,
+  layoutSet,
   optionsOf,
   propertiesOf,
   rowsOf,
@@ -47,11 +51,12 @@ import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { dueDateChoices } from "./due-date.ts";
 import { NewRowButton } from "./new-row-button.tsx";
 import { titleOf, type Naming } from "./new-row.tsx";
-import { NoColumns } from "./no-columns.tsx";
+import { NothingToGoBy } from "./nothing-to-go-by.tsx";
 import { OneColumn } from "./one-column.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
+import { useShownRows } from "./shown-rows.ts";
 import { useBoardColumns } from "./use-board-columns.ts";
 import { useCardMoves } from "./use-card-moves.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
@@ -65,6 +70,7 @@ import {
   type TypedAhead,
 } from "./values/from-value-to-value.ts";
 import { ViewBoard } from "./view-board.tsx";
+import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewList } from "./view-list.tsx";
 import { FilterButton, SortButton } from "./view-panels.tsx";
@@ -142,6 +148,8 @@ export function ViewFrame({
     return rowsOf(all, { setup, view: { ...view, sorts }, valuesOf, today, page: thisPage });
   }, [all, setup, view, valuesOf, waits, unsure, today, thisPage]);
   const slow = useAfter(unsure, spinnerAfterMs);
+  const daysWait = view.layout === "calendar" && view.on !== null && waits(view.on);
+  const slowDays = useAfter(daysWait, spinnerAfterMs);
   const {
     rows: listed,
     stayOnTop,
@@ -158,9 +166,17 @@ export function ViewFrame({
   const isBoard = view.layout === "board";
   const from = columnsFrom(setup, view);
   const by = isBoard ? from.by : null;
-  // The column a card stands in says that value, and nothing is pressed where it is only read.
+  const isCalendar = view.layout === "calendar";
+  const fromDays = daysFrom(setup, view);
+  const on = isCalendar ? fromDays.on : null;
+  const isPlain = !isBoard && !isCalendar;
+  /** What it goes by is there, so it has a place for its rows. */
+  const isLaidOut = isPlain || by !== null || on !== null;
+  // The column a card stands in says that value, and so does the day a row stands on; nothing
+  // is pressed where it is only read.
   const properties = shownIn(setup, view).filter(
-    (property) => property.id !== by?.id && (!onlyToRead || holdsValues(property)),
+    (property) =>
+      property.id !== by?.id && property.id !== on?.id && (!onlyToRead || holdsValues(property)),
   );
   const panels = usePropertyPanel({
     databaseId: page.id,
@@ -184,8 +200,9 @@ export function ViewFrame({
   const newValues = (template: Page | null) =>
     valuesOverTemplate(setup, view, today, heldBy(template), thisPage);
   const { naming, start } = useNaming(
-    async (title, pressed, { column, template = every ?? null }) => {
+    async (title, pressed, { column, day, template = every ?? null }) => {
       const values = newValues(template);
+      if (on && day) values[on.id] = day;
       const made = await makeRow(queryClient, page, title, {
         template,
         values: by && column ? valuesOfNewIn(values, by, column) : values,
@@ -194,8 +211,8 @@ export function ViewFrame({
       if (made && pressed) stayOnTop(made.id);
       return made;
     },
-    // On a card no value is changed where it stands.
-    isBoard ? undefined : properties[0],
+    // On a card or a day no value is changed where it stands.
+    isPlain ? properties[0] : undefined,
   );
   const columns = useBoardColumns({
     view,
@@ -236,8 +253,7 @@ export function ViewFrame({
       picked: layout === view.layout,
       run: () => {
         if (layout === view.layout) return;
-        const first = columnProperties(setup)[0]?.id ?? view.by;
-        change(layout === "board" ? { layout, by: from.by?.id ?? first } : { layout });
+        change(layoutSet(setup, layout, view));
       },
     })),
   };
@@ -248,6 +264,14 @@ export function ViewFrame({
       label: name,
       picked: id === by?.id,
       run: () => change({ by: id }),
+    })),
+  };
+  const daysComeFrom: MenuOfChoices = {
+    label: "Days from",
+    choices: dayProperties(setup).map(({ id, name }) => ({
+      label: name,
+      picked: id === on?.id,
+      run: () => change({ on: id }),
     })),
   };
   const tools = (
@@ -285,14 +309,15 @@ export function ViewFrame({
             { label: "Properties", run: () => panels.openList(more.current!) },
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
+            ...(isCalendar && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
             ...(tabs?.items ?? []),
             ...(inPage?.items ?? []),
           ]}
         />
       </DropdownMenu>
-      {/* A board without columns has no place for a card. */}
-      {mayAdd && (by || !isBoard) && (
+      {/* A board without columns has no place for a card, nor a calendar without days. */}
+      {mayAdd && isLaidOut && (
         <NewRowButton
           database={page}
           templates={templates}
@@ -300,10 +325,21 @@ export function ViewFrame({
           start={(at, template) => {
             // A day has at most one note.
             if (keepsDailyNotes && template === undefined) return void openToday(router);
-            if (!by) return start(at, { template });
-            const column = narrow ? columns.picked?.id : undefined;
             const used = template === undefined ? (every ?? null) : template;
             const values = { ...heldBy(used), ...newValues(used) };
+            if (on) {
+              if (!isDaySettable(on)) return start(at, { day: null, template });
+              const held = values[on.id];
+              const day = dayOfNew(typeof held === "string" ? held : null, {
+                at: dayAt(view.id, today),
+                today,
+                narrow,
+              });
+              useShownRows.getState().goTo(view.id, day);
+              return start(at, { day, template });
+            }
+            if (!by) return start(at, { template });
+            const column = narrow ? columns.picked?.id : undefined;
             startIn(column ?? columnOfNew(by, values), at, template);
           }}
         />
@@ -323,7 +359,7 @@ export function ViewFrame({
         {...(tabs && { role: "tabpanel", "aria-label": view.name })}
         className="flex flex-col"
       >
-        {(isBoard ? by : narrow) && (
+        {(isPlain ? narrow : isLaidOut) && (
           <BrokenLines
             properties={properties}
             broken={broken}
@@ -331,14 +367,32 @@ export function ViewFrame({
           />
         )}
         {isBoard && !from.by ? (
-          <NoColumns
+          <NothingToGoBy
+            {...{ layout: "board", setup, view, change, narrow }}
             databaseId={page.id}
-            setup={setup}
-            view={view}
-            change={change}
             lost={from.lost}
-            narrow={narrow}
             onAdded={setUpColumns}
+          />
+        ) : isCalendar && !fromDays.on ? (
+          <NothingToGoBy
+            {...{ layout: "calendar", setup, view, change, narrow }}
+            databaseId={page.id}
+            lost={fromDays.lost}
+          />
+        ) : on ? (
+          <ViewCalendar
+            key={view.id}
+            {...shown}
+            {...{ on, stay, letGo, staying, narrow }}
+            viewId={view.id}
+            // Which day a row is on isn't known while the Formula that gives it waits.
+            rows={daysWait ? [] : listed}
+            unsure={unsure || daysWait}
+            startOn={
+              mayAdd && !keepsDailyNotes && isDaySettable(on)
+                ? (day, at) => start(at, { day })
+                : null
+            }
           />
         ) : by && narrow ? (
           <OneColumn
@@ -378,13 +432,16 @@ export function ViewFrame({
             Add values to {by.name}
           </Button>
         )}
-        {listed.length === 0 && !naming && noRows && (by || !isBoard) && (
+        {daysWait && slowDays && (
+          <p className="px-2 py-3 text-row text-muted-foreground">Working out the days…</p>
+        )}
+        {listed.length === 0 && !naming && noRows && isLaidOut && (
           <p className={cn("py-3 text-row text-muted-foreground", !narrow && !isBoard && "px-2")}>
             {noRows}
           </p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}
-        {narrow && !onlyToRead && !isBoard && propertiesOf(setup).length === 0 && (
+        {narrow && !onlyToRead && isPlain && propertiesOf(setup).length === 0 && (
           <Button
             variant="ghost"
             size="sm"
@@ -396,7 +453,7 @@ export function ViewFrame({
             Add a Property
           </Button>
         )}
-        {!isBoard && (
+        {isPlain && (
           <ShowMoreRows
             of={view.id}
             hidden={listed.slice(most).map(({ id }) => id)}
@@ -413,6 +470,8 @@ export function ViewFrame({
 interface Start {
   /** On a board: the column it is made in. */
   column?: string | undefined;
+  /** On a calendar: the day it is made on, or null where a Formula gives its day. */
+  day?: Day | null | undefined;
   /** The Template it starts from, or null for none; else what every row starts from. */
   template?: Page | null | undefined;
 }
@@ -455,16 +514,16 @@ function useNaming(
       ...naming,
       keep: (title, by) => {
         already.current = null;
-        const { column, template } = naming;
+        const { column, day, template } = naming;
+        const from = { column, day, template };
         setNaming({
           title,
-          column,
-          template,
+          ...from,
           making: true,
           goesOn: by === "tab" && first !== undefined && isTyped(first),
         });
-        void make(title, by, { column, template }).then((row) => {
-          if (!row) return setNaming({ title, column, template, making: false });
+        void make(title, by, from).then((row) => {
+          if (!row) return setNaming({ title, ...from, making: false });
           // Another New may have been pressed meanwhile.
           setNaming((now) => (now?.making ? null : now));
           setMade({ id: row.id, by });

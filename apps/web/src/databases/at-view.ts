@@ -19,6 +19,16 @@ export const inView = (selector: string): HTMLElement | null =>
   (at?.isConnected ? at.querySelector<HTMLElement>(selector) : null) ??
   document.querySelector<HTMLElement>(selector);
 
+/** What of a row has the focus, to give it back where the row goes: a Button, its "…" or its title. */
+export function partWithFocus(): string {
+  const { activeElement } = document;
+  const pressed = activeElement?.closest<HTMLElement>("[data-press]")?.dataset["press"];
+  if (pressed) return `[data-press="${pressed}"]`;
+  return activeElement?.matches("[data-row-more], [role^=menuitem]")
+    ? "[data-row-more]"
+    : "[data-row-title]";
+}
+
 /** Whether something stands in this View and in no other one. */
 export const isInView = (element: Element, viewId: string): boolean =>
   element.closest<HTMLElement>("[data-view-frame]")?.dataset["viewFrame"] === viewId;

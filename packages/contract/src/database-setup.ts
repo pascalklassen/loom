@@ -199,8 +199,11 @@ export const columnWidth = z.int().min(narrowestColumn).max(widestColumn);
 /** Names the column of the rows' titles, which is no Property's. */
 export const titleColumn = "title";
 
-/** A table, or a board: a column for each value of a Status or a Choice, with the rows as cards. */
-export const viewLayouts = ["table", "board"] as const;
+/**
+ * A table; a board: a column for each value of a Status or a Choice, with the rows as cards;
+ * or a calendar: a month with the rows on their days.
+ */
+export const viewLayouts = ["table", "board", "calendar"] as const;
 export const viewLayout = z.enum(viewLayouts);
 export type ViewLayout = z.infer<typeof viewLayout>;
 
@@ -226,6 +229,8 @@ export const viewSettings = z.object({
   shown: z.array(propertyId),
   /** In pixels, by the Property's id or `titleColumn`; a column without one fits what is in it. */
   widths: z.record(z.union([propertyId, z.literal(titleColumn)]), columnWidth).default({}),
+  /** Of a calendar: the Date whose days its rows stand on, or a Formula that gives one. */
+  on: propertyId.nullable().default(null),
 });
 export type ViewSettings = z.infer<typeof viewSettings>;
 
@@ -331,6 +336,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("layout"),
     viewSetting("by"),
     viewSetting("folded"),
+    viewSetting("on"),
   ]),
 ]);
 export type SetupEdit = z.infer<typeof setupEdit>;

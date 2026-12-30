@@ -221,6 +221,43 @@ test("Claude can't make a board without a Status or a Choice, but adds one in th
   expect(text).toContain("- Table: a board with columns from Use; all rows");
 });
 
+test("Claude makes a calendar and picks its days, and it is undone", async () => {
+  const { chat, databaseId, idOf, view, call, undo } = await yard("Tide");
+  const table = view("Table")!;
+  const add = [
+    { name: "Launched", type: "date" as const },
+    { name: "Checked", type: "formula" as const, formula: "[Launched]+30" },
+  ];
+  await did(chat, "change_database", { database: databaseId, add });
+  const { turn, made } = await turnOf(chat, [
+    ...call([
+      { name: "Months", layout: "calendar" },
+      { view: "Table", layout: "calendar", on: "checked" },
+    ]),
+  ]);
+  expect(made[0]!.change).toEqual({
+    type: "setup",
+    did: [
+      "Added the View “Months”",
+      "Made “Table” a calendar",
+      "“Table” takes its days from Checked",
+    ],
+  });
+  await vi.waitFor(() => expect(view("Table")!.on).toBe(idOf("Checked")));
+  // The first Date, as none is marked as the due date.
+  expect(view("Months")).toMatchObject({ layout: "calendar", on: idOf("Due") });
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("- Months: a calendar with its rows on the days of Due; all rows");
+
+  const no = async (views: Views) => refused(chat, ...call(views));
+  expect(await no([{ view: "Months", on: "Wood" }])).toContain("from a Date, or a Formula");
+  expect(await no([{ name: "List", on: "Due" }])).toContain("`layout` is “calendar”");
+
+  await undo(turn);
+  await vi.waitFor(() => expect(view("Months")).toBeUndefined());
+  expect(view("Table")).toMatchObject({ layout: table.layout, on: null });
+});
+
 test("Undo of a turn takes a new View back, and a deleted one comes back as it was", async () => {
   const { chat, names, view, call, undo } = await yard("Mast");
   const table = view("Table")!;

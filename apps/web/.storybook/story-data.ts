@@ -20,10 +20,11 @@ import {
   type ViewLayout,
 } from "@loom/contract";
 import {
-  columnProperties,
   freeName,
   freeViewName,
   insteadOf,
+  layoutNames,
+  layoutSet,
   newView,
   positionAtEnd,
   propertiesOf,
@@ -288,11 +289,9 @@ const answers = new Map<string, Answer>(
             layout?: ViewLayout;
           };
           const { setup } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
-          const isBoard = layout === "board";
           const asked = {
-            layout,
-            by: isBoard ? (columnProperties(setup)[0]?.id ?? null) : null,
-            name: freeViewName(isBoard ? "Board" : "Table", setup),
+            ...layoutSet(setup, layout),
+            name: freeViewName(layoutNames[layout], setup),
             shown: propertiesOf(setup).map(({ id }) => id),
           };
           const view = newView(asked, viewPositionAtEnd(setup), crypto.randomUUID());

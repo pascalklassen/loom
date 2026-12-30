@@ -222,6 +222,33 @@ test("a View is a board, with its columns and those that are folded, in every wi
   expect((await add()).layout).toBe("table");
 });
 
+test("a View is a calendar by the due date, and keeps a Date that is taken back", async () => {
+  const { page, window, ids, change, view } = await books(["Bought", "date"], ["Shelf", "choice"]);
+  const { client } = loom;
+  const databaseId = page.id;
+  const { property: due, changes } = await client.database.addProperty({
+    databaseId,
+    name: "Back by",
+    type: "date",
+  });
+  await client.database.addProperty({ databaseId, type: "status" });
+  const marked = await client.database.setDueDate({ databaseId, propertyId: due.id });
+  const { view: calendar } = await client.database.addView({ databaseId, layout: "calendar" });
+  expect(calendar).toMatchObject({ name: "Calendar", layout: "calendar", on: due.id });
+  await expect(change(calendar, { on: ids["Shelf"]! })).rejects.toThrow(
+    "A calendar's days come from a Date, or a Formula that gives one, not from Shelf.",
+  );
+  const { left } = await client.database.takeBack({ changes: [...changes, ...marked.changes] });
+  expect(left).toEqual([{ page: page.id, left: [{ what: "property", property: "Back by" }] }]);
+  await change(calendar, { on: ids["Bought"]! });
+  await vi.waitFor(() => expect(view(calendar.id)!.on).toBe(ids["Bought"]));
+  expect(window.names).toContain("Back by");
+  // Without a Date it is a calendar all the same, until there is one.
+  const plain = await books();
+  const none = await client.database.addView({ databaseId: plain.page.id, layout: "calendar" });
+  expect(none.view).toMatchObject({ layout: "calendar", on: null });
+});
+
 test("a Property that is taken back stays while a board has its columns from it", async () => {
   const { page, window, change, view } = await books();
   const [first] = window.setup!.views as [View];

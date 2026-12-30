@@ -1,11 +1,12 @@
 // A Database's Views as an agent reads them: by the names of the Properties, and in
 // the words it gives them back with.
 
-import { titleColumn, type DatabaseSetup, type View } from "@loom/contract";
+import { titleColumn, type DatabaseSetup, type View, type ViewLayout } from "@loom/contract";
 import {
   columnName,
   columnsFrom,
   conditionInWords,
+  daysFrom,
   foldedOf,
   shownIn,
   skippedBecause,
@@ -34,6 +35,21 @@ function boardInWords(setup: DatabaseSetup, view: View): string {
   return `a board with columns from ${by.name}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`;
 }
 
+/** "a calendar with its rows on the days of Due" */
+function calendarInWords(setup: DatabaseSetup, view: View): string {
+  const from = daysFrom(setup, view);
+  if (from.on) return `a calendar with its rows on the days of ${from.on.name}`;
+  return from.lost
+    ? `a calendar without days [skipped: ${from.lost.name} was deleted, or gives no day now]`
+    : "a calendar without days [it takes them from no Property]";
+}
+
+const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => string> = {
+  table: () => "a table",
+  board: boardInWords,
+  calendar: calendarInWords,
+};
+
 function lineOf(setup: DatabaseSetup, view: View): string {
   const { name, layout, match, filters, sorts, widths } = view;
   const propertyOf = (id: string) => setup.properties.find((each) => each.id === id);
@@ -42,7 +58,7 @@ function lineOf(setup: DatabaseSetup, view: View): string {
       ? " [skipped: that Property or value was deleted, or is of another type now]"
       : "";
   const about = [
-    layout === "board" ? boardInWords(setup, view) : "a table",
+    layoutInWords[layout](setup, view),
     ...(filters.length > 0
       ? [
           `rows where ${match} of these ${match === "all" ? "are" : "is"} true: ${filters

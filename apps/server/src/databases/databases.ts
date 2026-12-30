@@ -24,13 +24,14 @@ import type {
 } from "@loom/contract";
 import {
   asLine,
-  columnProperties,
   emptyButton,
   freeName,
   freeViewName,
   hasOptions,
   insteadOf,
   kindTrouble,
+  layoutNames,
+  layoutSet,
   listIn,
   nameTrouble,
   newProperty,
@@ -348,18 +349,16 @@ export class Databases {
     });
   }
 
-  /** Adds a View after the others, a table or a board of everything there is. */
+  /** Adds a View after the others, of everything there is. */
   addView(
     { databaseId, name, layout = "table" }: Asked<"addView">,
     by: ChangedBy,
   ): Did & { view: View } {
     return this.#pages.together(by, (pages) => {
-      const setup = pages.setup(databaseId);
-      const isBoard = layout === "board";
+      const setup = this.gives(databaseId, pages.setup(databaseId));
       const view = addViewTo(pages, databaseId, {
-        name: asLine(name ?? "") || freeViewName(isBoard ? "Board" : "Table", setup),
-        layout,
-        by: isBoard ? (columnProperties(setup)[0]?.id ?? null) : null,
+        name: asLine(name ?? "") || freeViewName(layoutNames[layout], setup),
+        ...layoutSet(setup, layout),
       });
       return { changes: pages.changes(), view };
     });

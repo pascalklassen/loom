@@ -13,6 +13,7 @@ import {
 import { typeNames, type Formulas } from "@loom/formula";
 import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { setInWords, setsInWords } from "./buttons.ts";
+import { daysFrom } from "./calendars.ts";
 import { lineOf } from "./formulas.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
@@ -28,7 +29,7 @@ export type SetupTold = SetupEdit extends infer Edit
   : never;
 
 export interface SetupNames {
-  /** What the Property is called that it is about, or whose value it is about; a board's columns and the due date, too. */
+  /** What the Property is called that it is about, or whose value it is about; a board's columns, a calendar's days and the due date, too. */
   property?: string | undefined;
   /** What the View is called that it is about. */
   view?: string | undefined;
@@ -80,6 +81,8 @@ export function setupInWords(
           return `“${view}” takes its columns from ${edit.to === null ? "nothing" : property}`;
         case "folded":
           return `Changed which columns of “${view}” are folded`;
+        case "on":
+          return `“${view}” takes its days from ${edit.to === null ? "nothing" : property}`;
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
@@ -155,8 +158,11 @@ const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each
 /** What the things are called that a change is about, by their names after it. */
 function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
   if (edit.of === "view") {
-    const by = edit.field === "by" ? named(String(edit.to), to.properties, from.properties) : null;
-    return { view: named(edit.id, to.views, from.views)?.name, property: by?.name };
+    const goesBy =
+      edit.field === "by" || edit.field === "on"
+        ? named(String(edit.to), to.properties, from.properties)
+        : null;
+    return { view: named(edit.id, to.views, from.views)?.name, property: goesBy?.name };
   }
   if (edit.of === "database") {
     return edit.field === "dueDate"
@@ -247,7 +253,11 @@ export function heldInWords(
     .join(", ");
 }
 
-export const layoutNames: Record<ViewLayout, string> = { table: "Table", board: "Board" };
+export const layoutNames: Record<ViewLayout, string> = {
+  table: "Table",
+  board: "Board",
+  calendar: "Calendar",
+};
 
 /** What a View is, and shows of which rows, in which order. What is skipped says nothing. */
 export function viewInWords(
@@ -290,9 +300,9 @@ export function viewInALine(setup: DatabaseSetup, view: ViewSettings): string {
 const columnsBy = (setup: DatabaseSetup, view: ViewSettings) =>
   view.layout === "board" ? columnsFrom(setup, view).by : null;
 
-/** "Table", "Board by State" */
+/** "Table", "Board by State", "Calendar by Due" */
 function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
-  const by = columnsBy(setup, view);
+  const by = view.layout === "calendar" ? daysFrom(setup, view).on : columnsBy(setup, view);
   return `${layoutNames[view.layout]}${by ? ` by ${by.name}` : ""}`;
 }
 

@@ -21,6 +21,8 @@ import {
   asLine,
   columnProperties,
   columnsFrom,
+  dayProperties,
+  daysFrom,
   newView,
   optionNamed,
   propertiesOf,
@@ -132,7 +134,7 @@ export const refusingUnseen =
     const rows = rowsIn(sight.pages(), { id: databaseId });
     if (!goesByUnseen(worked, id, rows, { kept: true })) return;
     throw new ToolRefusal(
-      `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it.\n${asContent(name)}`,
+      `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it, nor take days from it.\n${asContent(name)}`,
     );
   };
 
@@ -143,9 +145,9 @@ type AskedSettings = Omit<AskedOfView, "view" | "name" | "before" | "delete" | "
 
 /** What this comes to, by ids. `view` is what it is set to until then. */
 export function settingsGiven(
-  { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded }: AskedSettings,
+  { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded, on }: AskedSettings,
   setup: DatabaseSetup,
-  view: Pick<View, "filters" | "sorts" | "widths" | "layout" | "by">,
+  view: Pick<View, "filters" | "sorts" | "widths" | "layout" | "by" | "on">,
   refuseUnseen: RefuseUnseen,
 ): ViewPatch {
   const properties = propertiesOf(setup);
@@ -182,6 +184,24 @@ export function settingsGiven(
     given.widths = all;
   }
   if (layout) given.layout = layout;
+  if ((layout ?? view.layout) !== "calendar") {
+    if (on !== undefined) {
+      throw new ToolRefusal("`on` is for a View whose `layout` is “calendar”.");
+    }
+  } else if (on !== undefined) {
+    given.on = idOf(on);
+    refuseFault({ on: given.on });
+    if (given.on !== view.on) refuseUnseen(propertyOf(given.on));
+  } else if (layout && !daysFrom(setup, view).on) {
+    const [first] = dayProperties(setup);
+    if (!first) {
+      throw new ToolRefusal(
+        "A calendar needs a Date for its days. change_database can `add` one, in the same call too.",
+      );
+    }
+    given.on = first.id;
+    refuseUnseen(first);
+  }
   if ((layout ?? view.layout) !== "board") {
     if (columns === undefined && folded === undefined) return given;
     throw new ToolRefusal("`columnsFrom` and `folded` are for a View whose `layout` is “board”.");
@@ -246,6 +266,8 @@ function faulty(fault: ViewFault): ToolRefusal {
       return about("Rows can't be sorted by a Button, which holds no value.");
     case "columns":
       return about("A board's columns come from a Status or a Choice.");
+    case "days":
+      return about("A calendar's days come from a Date, or a Formula that gives one.");
   }
 }
 

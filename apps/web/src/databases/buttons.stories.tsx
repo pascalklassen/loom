@@ -263,6 +263,25 @@ export const OnACard = meta.story({
   },
 });
 
+const calendar: SampleView = {
+  name: "Calendar",
+  layout: "calendar",
+  on: finished.id,
+  shown: [finish.id],
+};
+/** A press gives the row its day, so it goes there with the focus. */
+export const OnACalendar = meta.story({
+  ...toFinish({ views: [calendar] }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await button(canvas, /without a day$/));
+    await userEvent.click(await button(canvas, "Finish of Mend the fence"));
+    const day = within(await canvas.findByRole("list", { name: "Tuesday, 15 December 2026" }));
+    await waitFor(() =>
+      expect(day.getByRole("button", { name: "Finish of Mend the fence: done" })).toHaveFocus(),
+    );
+  },
+});
+
 const second = property(33, "Put off", "button", {
   sets: [{ property: state.id, to: optionIn(state, "Waiting for parts").id }],
 });

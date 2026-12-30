@@ -336,6 +336,16 @@ export const ABoard = meta.story({
   },
 });
 
+/** The month of the days its rows have, in the middle of the text. */
+export const ACalendar = meta.story({
+  ...planning(around(viewOf({ layout: "calendar", on: jobs.due.id, shown: [jobs.who.id] }))),
+  play: async ({ canvas }) => {
+    await expect(await nameOf(canvas)).toBeVisible();
+    await expect(await canvas.findByRole("button", { name: "Today" })).toBeVisible();
+    await expect(await canvas.findByRole("link", { name: /^Mend the fence/ })).toBeVisible();
+  },
+});
+
 /** What it is set up to show is this block's; a value is the row's, wherever it shows. */
 export const ItsSettingsAreTheBlocks = meta.story({
   ...planning(around(aTable, heading(1, "Done"), viewOf({ shown: [state.id], filters: [isDone] }))),

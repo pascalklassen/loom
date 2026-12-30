@@ -23,11 +23,18 @@ export {
   columnsOf,
   foldedOf,
   makesColumns,
-  toldIn,
   valueInColumn,
   valuesOfNewIn,
   type BoardColumn,
 } from "./boards.ts";
+export {
+  dayProperties,
+  daysFrom,
+  givesDays,
+  isDaySettable,
+  rowsByDay,
+  type RowsByDay,
+} from "./calendars.ts";
 export {
   emptyButton,
   holdsValues,
@@ -63,6 +70,7 @@ export {
   type ToWorkOut,
   type WorkedOut,
 } from "./formulas.ts";
+export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
 export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";
 export {
   freeName,

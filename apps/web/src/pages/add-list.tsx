@@ -1,12 +1,12 @@
 // The list of blocks that "/" and "+" open under the caret (block-editing.ts), and the
 // two after it that a View of a Database starts from (view-choices.ts).
 
-import { pageTitle, type Project, type Page } from "@loom/contract";
+import { pageTitle, type Project, type Page, type ViewLayout } from "@loom/contract";
 import { layoutNames } from "@loom/databases";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useQuery } from "@tanstack/react-query";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Plus, SquareKanban, Table2 } from "lucide-react";
+import { CalendarDays, Plus, SquareKanban, Table2 } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { databaseQuery } from "../databases/database-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -90,6 +90,12 @@ export function AddList({
   );
 }
 
+const layoutSigns: Record<ViewLayout, typeof Table2> = {
+  table: Table2,
+  board: SquareKanban,
+  calendar: CalendarDays,
+};
+
 const titleIn = (pages: readonly Page[], id: string): string => {
   const page = pages.find((each) => each.id === id);
   return page ? pageTitle(page) : "Database";
@@ -125,7 +131,7 @@ function optionOf(
     }
     case "view": {
       const { name, layout } = choice.view;
-      const Sign = layout === "board" ? SquareKanban : Table2;
+      const Sign = layoutSigns[layout];
       const what = layoutNames[layout];
       return named(<Sign aria-hidden />, name, name === what ? undefined : what);
     }

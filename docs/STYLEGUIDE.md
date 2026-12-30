@@ -691,7 +691,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   title and up to three of its values, and a press opens the row (`useNarrow`). It
   has no names of columns, so "Properties" in the View's "…" leads to their setup.
 - The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
-  which makes a table or a board. The first one opens first; which one shows is in the
+  which makes a table, a board or a calendar. The first one opens first; which one shows is in the
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
   right, and wrap under the pills where it is narrow; there Filter and Sort have their
   count in place of their sign. A pill, a column's name and a row
@@ -725,6 +725,22 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   card's status moves it.
 - A board without columns says why, and offers each Property that could make some, or
   "Add a Status" and "Add a Choice". It never picks another one by itself.
+- A calendar is a month of whole weeks, Monday first, by a Date or a Formula that gives
+  days. Its name, back, forward and "Today" stand at the left over it, and
+  the month is kept as the scroll is. A day is a cell between hairlines with its number;
+  today's is in a filled circle, and one of another month is in secondary text. A row on it
+  is a card as on a board. Three show, then "2 more" opens that day in place, and "Show
+  fewer" closes it. "+" comes under the pointer and makes a row of that day.
+- A dragged row fills the day that would take it. `Alt` and an arrow moves it a day or a
+  week, and so do its "…" and the day picked there. A calendar by a Formula, or by when a
+  row was made, moves nothing and has no "+".
+- Rows without a day are counted under the month, "2 rows without a day", and a press
+  lists them there; one dragged off the month loses its day.
+- Under `narrowUnder` a calendar is the kit's `Calendar` with a dot under each day that has
+  rows, and the picked day's rows as a list under it.
+- A calendar without a Date says why, and offers each Property it could go by, or "Add a
+  Date". One whose Date is in the Trash has Restore first. Like a board, it never picks
+  another one by itself.
 - "Properties" lists all of them, those the View shows first, each with arrows and a
   switch. A press goes on to one's setup in the same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
@@ -817,11 +833,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   this filter…", and a board's columns have no count until then. A list and a card say
   "Hours …", as there nothing would mean an empty value.
 - A Button is an outlined `Button` with its Property's name, where any value stands and,
-  on a card and in a list, over the way to the row (`RowButtons`). Once its row holds all it
-  sets it has a check and no line around it, is as wide as before, keeps the focus, and a
-  press does nothing. Without anything to set it is disabled and says why, in words on the
-  row's page and on a touch screen, in its tooltip elsewhere. A toast says what a press set,
-  with Undo.
+  on a card, a calendar's day and in a list, over the way to the row (`RowButtons`). Once its
+  row holds all it sets it has a check and no line around it, is as wide as before, keeps the
+  focus, and a press does nothing. Without anything to set it is disabled and says why, in
+  words on the row's page and on a touch screen, in its tooltip elsewhere. A toast says what a
+  press set, with Undo.
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press". A new line starts with what is likely: Done, the day, a tick.

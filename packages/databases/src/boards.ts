@@ -12,7 +12,7 @@ import {
   type View,
 } from "@loom/contract";
 import { optionOf, optionsOf, settled } from "./options.ts";
-import { propertiesOf, shownIn } from "./properties.ts";
+import { propertiesOf } from "./properties.ts";
 import type { GivenValues } from "./views.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
@@ -40,16 +40,6 @@ export function columnsFrom(
 ): { by: Property } | { by: null; lost: Property | null } {
   const named = properties.find(({ id }) => id === by) ?? null;
   return named && !named.deleted && makesColumns(named) ? { by: named } : { by: null, lost: named };
-}
-
-/**
- * Those a View says something of, where its rows stand in a table: what it shows, and
- * of a board also what its columns come from, as a card stands in the column of its value.
- */
-export function toldIn(setup: Properties, view: Pick<View, "layout" | "by" | "shown">): Property[] {
-  const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
-  const shown = shownIn(setup, view);
-  return by && !shown.includes(by) ? [by, ...shown] : shown;
 }
 
 export interface BoardColumn<Row> {

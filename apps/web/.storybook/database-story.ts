@@ -62,7 +62,7 @@ export function gardenJobs({
       const queryClient = loaded.queryClient as QueryClient;
       const undo = seedSidebar(queryClient);
       // As in a window that was just opened, whatever the story before did.
-      useShownRows.setState({ most: {}, aside: {}, column: {} });
+      useShownRows.setState({ most: {}, aside: {}, column: {}, day: {} });
       queryClient.setQueryData(pagesQuery.queryKey, [
         { ...readingList, linksTo: linked ? [databasePage.id] : [] },
         ...others,

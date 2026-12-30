@@ -20,11 +20,10 @@ import {
   type LinesSaid,
 } from "@loom/contract";
 import {
-  columnsFrom,
-  columnsOf,
   conditionsOf,
   holdsValues,
   propertiesOf,
+  rowsAsDrawn,
   rowsOf,
   toldIn,
   viewsOf,
@@ -251,7 +250,7 @@ const spreadsheet = (database: Worked, rows: readonly Page[], pageOf: PageOf): s
 /**
  * A View as the table of the rows it shows, in its order, whichever way it shows them in
  * Loom: a Database's own, or one in the text of `page`, which a filter by “this Page” means.
- * A board goes column by column, also those that are folded.
+ * A board goes column by column, also those that are folded, and a calendar day by day.
  */
 function viewWritten(
   view: ViewSettings,
@@ -275,14 +274,10 @@ function viewWritten(
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
     return lineOf(isFiltered ? "No row fits this filter." : "No rows.");
   }
-  const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
-  const inOrder = by
-    ? columnsOf(fitting, { by, valuesOf }).flatMap((column) => column.rows)
-    : fitting;
   const shown = toldIn(setup, view).filter(holdsValues);
   return tableOf(
     ["Title", ...shown.map(({ name }) => name)],
-    inOrder.map(({ id }) => [
+    rowsAsDrawn(fitting, { setup, view, valuesOf }).map(({ id }) => [
       [pageOf(id)],
       ...shown.map((property) => valueToRead(property, database, id, pageOf)),
     ]),

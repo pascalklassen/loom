@@ -410,8 +410,9 @@ function MoreToCome({ show }: { show: () => void }) {
   useEffect(() => {
     if (!end.current) return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) latest.current();
+      (entries) => {
+        // A busy window tells of several changes at once: the last is how it is now.
+        if (entries.at(-1)?.isIntersecting) latest.current();
       },
       { root: end.current.closest("[cmdk-list]"), rootMargin: "200px" },
     );

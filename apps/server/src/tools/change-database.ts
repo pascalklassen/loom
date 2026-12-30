@@ -127,7 +127,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
               showIn(told.pages, page.id, view.id, added);
             });
           }
-          if (dueDate !== undefined) markDue(told, dueDate, knows);
+          if (dueDate !== undefined) markDue(told, dueDate, knows, tools);
           for (const asked of views) changeView(told, asked, knows, tools);
           if (isAboutRows) {
             if (pages.setup(page.id).everyTemplate !== knows.everyTemplate) {
@@ -207,13 +207,18 @@ function renameTitle(
   told.run(() => renameTitleOf(pages, databaseId, name));
 }
 
-/** Has the Date of this name say when the Tasks are due, or none. */
-function markDue(told: Told, name: string | null, knows: DatabaseSetup): void {
+/** Has the Property of this name say when the Tasks are due, or none. */
+function markDue(
+  told: Told,
+  name: string | null,
+  knows: DatabaseSetup,
+  { databases }: SessionTools,
+): void {
   const { pages, databaseId } = told;
-  const setup = pages.setup(databaseId);
+  const setup = databases.gives(databaseId, pages.setup(databaseId));
   if (setup.dueDate !== knows.dueDate) {
     throw new ToolRefusal(
-      "Another Date is the due date since you read this. Read the Database again.",
+      "Another Property is the due date since you read this. Read the Database again.",
     );
   }
   const to = name === null ? null : dueDateNamed(propertiesOf(setup), name).id;
@@ -317,9 +322,6 @@ function changeProperty(
         ).formula;
   if (asked && told.property(id).type !== "button") {
     throw new ToolRefusal("`sets` is for a Button.");
-  }
-  if (settings.remind && told.property(id).type !== "date") {
-    throw new ToolRefusal("`remind` is for a Date.");
   }
   const beside = propertiesOf(pages.setup(databaseId));
   const sets = asked && setsGiven(asked, beside, { sight, today: today() });

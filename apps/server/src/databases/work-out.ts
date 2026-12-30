@@ -2,13 +2,13 @@
 
 import type { DatabaseSetup, Day, Page, RowValues } from "@loom/contract";
 import { workedOut, type NamedDatabase, type WorkedOut } from "@loom/databases";
-import { setupOf, valuesOf, valuesOfRows, type Reader } from "./database-table.ts";
+import { everyDatabase, setupOf, valuesOf, valuesOfRows, type Reader } from "./database-table.ts";
 
 /** What one Database's Formulas are worked out with. */
 export interface WorkedWith {
   databaseId: string;
-  /** Every Database there is, this one too. */
-  all: readonly NamedDatabase[];
+  /** Every Database there is, this one too; those of loom.db without it. */
+  all?: readonly NamedDatabase[];
   /** Every Page but those in the Trash. */
   pages: () => Iterable<Pick<Page, "id" | "title" | "parentId" | "template">>;
   today: Day;
@@ -22,7 +22,7 @@ export interface WorkedWith {
 /** Null when there is no such Database. */
 export function workedOutIn(
   db: Reader,
-  { databaseId, all, held, heldBy, ...looked }: WorkedWith,
+  { databaseId, all = everyDatabase(db), held, heldBy, ...looked }: WorkedWith,
 ): WorkedOut<DatabaseSetup> | null {
   const setup = setupOf(db, databaseId);
   const own = all.find(({ id }) => id === databaseId);

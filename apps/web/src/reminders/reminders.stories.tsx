@@ -8,6 +8,7 @@ import {
   databasePage,
   jobs,
   picked,
+  ready,
   tenRows,
   tenTasks,
   type SampleRow,
@@ -50,7 +51,7 @@ const reminding = (
   }: { open?: Reminded[]; push?: boolean; at?: Page } = {},
 ) => {
   const due: Property = { ...jobs.due, ...(remind.length > 0 ? { remind } : {}) };
-  const garden = gardenJobs({ at, rows, properties: [picked.state, due, jobs.who] });
+  const garden = gardenJobs({ at, rows, properties: [picked.state, due, jobs.who, ready] });
   return {
     ...garden,
     beforeEach: ({ loaded }: { loaded: Loaded }) => {
@@ -62,8 +63,8 @@ const reminding = (
     },
   };
 };
-const remindNow = (loaded: Loaded) =>
-  known(loaded).setup.properties.find(({ id }) => id === jobs.due.id)?.remind;
+const remindNow = (loaded: Loaded, of = jobs.due) =>
+  known(loaded).setup.properties.find(({ id }) => id === of.id)?.remind;
 type User = Pick<UserEventObject, "click" | "clear" | "type" | "keyboard">;
 const item = (name: string) => body().findByRole("menuitem", { name });
 
@@ -78,6 +79,18 @@ export const RemindMe = meta.story({
       await panel.findByRole("button", { name: "Reminder 1: which day: The day before" }),
     ).toBeVisible();
     await expect(remindNow(loaded)).toEqual([theEvening]);
+  },
+});
+
+/** A Formula that gives a Date reminds too: under its line. */
+export const OfAFormula = meta.story({
+  ...reminding([]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Ready by", "Formula");
+    await userEvent.click(panel.getByRole("button", { name: "Remind me" }));
+    await userEvent.click(await item("On the day at 09:00"));
+    await waitFor(() => expect(remindNow(loaded, ready)).toEqual([theDay]));
+    await expect(panel.getByRole("listitem")).toBeVisible();
   },
 });
 
@@ -169,7 +182,7 @@ export const AllFive = meta.story({
   ]),
   play: async ({ canvas, userEvent }) => {
     const panel = await editColumn(canvas, userEvent, "Due");
-    await expect(panel.getByText("A Date has 5 reminders at most.")).toBeVisible();
+    await expect(panel.getByText("There can be 5 reminders at most.")).toBeVisible();
     await expect(panel.queryByRole("button", { name: "Another reminder" })).toBeNull();
   },
 });

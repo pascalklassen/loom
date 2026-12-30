@@ -111,7 +111,7 @@ const csvNewType = propertyType.extract([
   "web",
 ]);
 const remind = reminders.describe(
-  "For a Date: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
+  "For a Date, or a Formula that gives one: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
 );
 const newProperty = z.object({
   name: propertyName,
@@ -421,7 +421,9 @@ export const loomToolInputs = {
                 .describe("Its Properties, in order. A row's title is there anyway."),
               dueDate: propertyName
                 .optional()
-                .describe(`The one of these, a Date, that ${saysWhenDue}`),
+                .describe(
+                  `The one of these, a Date or a Formula that gives one, that ${saysWhenDue}`,
+                ),
             })
             .optional()
             .describe(
@@ -542,7 +544,9 @@ export const loomToolInputs = {
             .describe("For a Button: what it sets, in place of all that it sets now."),
           remind: remind
             .optional()
-            .describe("For a Date: its reminders, in place of all it has now; [] for none."),
+            .describe(
+              "For a Date, or a Formula that gives one: its reminders, in place of all it has now; [] for none.",
+            ),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
           choices: z
@@ -581,7 +585,7 @@ export const loomToolInputs = {
       .nullable()
       .optional()
       .describe(
-        `The Property, a Date, that ${saysWhenDue} One at most; null for none. It may be one that \`add\` makes, and goes by the names after \`change\`.`,
+        `The Property, a Date or a Formula that gives one, that ${saysWhenDue} One at most; null for none. It may be one that \`add\` makes, and goes by the names after \`change\`.`,
       ),
     views: z
       .array(changedView)

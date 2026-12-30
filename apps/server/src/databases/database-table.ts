@@ -27,6 +27,7 @@ import {
   freeName,
   freeOptionName,
   freeViewName,
+  givesDays,
   hasOptions,
   isLastOfPart,
   kindOf,
@@ -193,6 +194,12 @@ export const givesIn = (db: Reader, id: string, setup: DatabaseSetup): DatabaseS
   setup.properties.some(({ type }) => type === "formula")
     ? withGives(setup, formulasAmong(databasesWith(db, id, setup)))
     : setup;
+
+/** Whether the values of one of its Properties are days, a Formula's too. */
+function givesDayIn(db: Reader, id: string, setup: DatabaseSetup, propertyId: string): boolean {
+  const property = givesIn(db, id, setup).properties.find((each) => each.id === propertyId);
+  return property !== undefined && givesDays(property);
+}
 
 /** A Property, and the Database it is one of; also one that was taken back. */
 export function propertyOf(
@@ -478,8 +485,11 @@ export function changeSetup(
     if (change.to !== null) {
       const date = setup.properties.find(({ id, deleted }) => id === change.to && !deleted);
       if (!date) throw noSuchProperty();
-      if (date.type !== "date") {
-        throw new PageError("invalid", "Only a Date can be the due date.");
+      if (!givesDayIn(tx, pageId, setup, date.id)) {
+        throw new PageError(
+          "invalid",
+          "Only a Date, or a Formula that gives one, can be the due date.",
+        );
       }
     }
     const { properties: _p, views: _v, dueDate = null, ...own } = setup;
@@ -627,7 +637,9 @@ function changeProperty(
     return { ...change, before: before.sets ?? [] };
   }
   if (change.field === "remind") {
-    if (before.type !== "date") throw new PageError("invalid", "Only a Date reminds.");
+    if (change.to.length > 0 && !givesDayIn(tx, databaseId, setup, before.id)) {
+      throw new PageError("invalid", "Only a Date, or a Formula that gives one, reminds.");
+    }
     writeSetup(tx, { ...before, remind: change.to.length > 0 ? change.to : undefined });
     return { ...change, before: before.remind ?? [] };
   }

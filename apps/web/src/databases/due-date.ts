@@ -1,9 +1,9 @@
-// Which Date of a Database says when its Tasks are due: the person picks it in that
-// Date's column, or in the "…" of a View. Offered where rows are Tasks, as "All tasks"
-// lists no others, and wherever one is marked already.
+// Which Date of a Database says when its Tasks are due, or which Formula that gives one:
+// the person picks it in that column, or in the "…" of a View. Offered where rows are
+// Tasks, as "All tasks" lists no others, and wherever one is marked already.
 
 import type { DatabaseSetup, Property } from "@loom/contract";
-import { dueDateOf, propertiesOf, statusOf } from "@loom/databases";
+import { dueDateOf, givesDays, propertiesOf, statusOf } from "@loom/databases";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
 import type { MenuOfChoices, TreeMenuItem } from "../shell/tree-menu.tsx";
@@ -17,13 +17,13 @@ interface Where {
 const isOffered = (setup: DatabaseSetup) =>
   statusOf(setup) !== undefined || dueDateOf(setup) !== undefined;
 
-/** For the menu of a Date's column; nothing for any other. */
+/** For the menu of a column of days; nothing for any other. */
 export function dueDateItems(
   queryClient: QueryClient,
   { databaseId, setup }: Where,
   property: Property,
 ): TreeMenuItem[] {
-  if (property.type !== "date" || !isOffered(setup)) return [];
+  if (!givesDays(property) || !isOffered(setup)) return [];
   const isMarked = dueDateOf(setup)?.id === property.id;
   return [
     {
@@ -38,7 +38,7 @@ export function dueDateItems(
 /** For the "…" of a View: every Date, and none of them. */
 export function dueDateChoices(queryClient: QueryClient, where: Where): MenuOfChoices[] {
   const { setup } = where;
-  const dates = propertiesOf(setup).filter(({ type }) => type === "date");
+  const dates = propertiesOf(setup).filter(givesDays);
   if (dates.length === 0 || !isOffered(setup)) return [];
   const marked = dueDateOf(setup);
   return [

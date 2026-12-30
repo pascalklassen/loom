@@ -52,6 +52,8 @@ export interface Surroundings {
   reads: {
     property: (id: string) => void;
     link: (property: string, way: "out" | "in") => void;
+    /** Every row of a Database. */
+    all: (database: string) => void;
     title: () => void;
     today: () => void;
   };
@@ -68,10 +70,22 @@ export function partOf(node: Node, around: Surroundings): Part {
   if (made.height > highest) {
     throw new Wrong("Too many Formulas read one another here, one through the next.", node);
   }
-  return made;
+  if (!made.fixed || node.is === "number" || node.is === "checkbox" || node.is === "text") {
+    return made;
+  }
+  const { run, perPage } = made;
+  return {
+    ...made,
+    run: (work) => work.same(run),
+    perPage: perPage && { ...perPage, run: (work) => work.same(perPage.run) },
+  };
 }
 
+const allFixed = (parts: readonly Part[]) =>
+  parts.every(({ fixed }) => fixed) ? { fixed: true as const } : {};
+
 const constant = (node: Node, kind: PartKind, value: One): Part => ({
+  fixed: true,
   kind,
   node,
   height: 1,
@@ -89,7 +103,8 @@ function give(node: Node, around: Surroundings): Part {
       if (token.value) valueName(token, around.names);
       // What it is compared with can still tie it to a value, called a little differently.
       const run = () => token.text || null;
-      return { kind: { of: token.text === "" ? "nothing" : "text" }, node, height: 1, run };
+      const kind: PartKind = { of: token.text === "" ? "nothing" : "text" };
+      return { kind, node, height: 1, run, fixed: true };
     }
     case "name":
       return along(node, around);
@@ -108,7 +123,12 @@ function give(node: Node, around: Surroundings): Part {
       if (name === "TODAY") around.reads.today();
       const args = node.args.map((arg) => partOf(arg, around));
       const { names, line } = around;
-      return { ...given({ name, node, args, names, line }), node, height: heightOver(args) };
+      return {
+        ...given({ name, node, args, names, line }),
+        ...allFixed(args),
+        node,
+        height: heightOver(args),
+      };
     }
     case "minus":
     case "percent": {
@@ -117,6 +137,7 @@ function give(node: Node, around: Surroundings): Part {
       const parts = node.is === "minus" ? -1 : 100 ** node.times;
       return {
         kind: { of: "number", many: of.kind.many },
+        ...allFixed([of]),
         node,
         height: of.height + 1,
         run: (work, page) =>
@@ -152,7 +173,7 @@ function signs(node: Node & { is: "chain" }, around: Surroundings): Part {
   if (firstSign === "=" || firstSign === "<>") tieTexts(parts[0]!, parts[1]!, around.names);
 
   const made = aboutTags(node, parts) ?? perPageToo(parts, (some) => inTurn(node, some));
-  return { ...made, node, parts, height: heightOver(parts) };
+  return { ...made, ...allFixed(parts), node, parts, height: heightOver(parts) };
 }
 
 /** What the signs give, one after the other. */
@@ -314,6 +335,13 @@ function along(node: Node & { is: "name" }, around: Surroundings): Part {
   /** The same of what the last name is read from. */
   let ofLast: string | undefined;
   let path = "";
+  if (node.all) {
+    const way = allOf(node.all, around);
+    ways.push(way);
+    before = { way, token: node.all };
+    database = way.kind.database;
+    many = path = `all:${database}`;
+  }
   for (const token of node.steps) {
     if (before && before.way.kind.of !== "pages") {
       throw new Wrong(
@@ -322,7 +350,8 @@ function along(node: Node & { is: "name" }, around: Surroundings): Part {
       );
     }
     const way = wayOf(token, database, before?.token, around);
-    path += `.${token.meaning!.is}:${token.meaning!.is === "title" ? "" : token.meaning!.property}`;
+    const meaning = token.meaning!;
+    path += `.${meaning.is}:${"property" in meaning ? meaning.property : ""}`;
     ofLast = many;
     if (way.several) many = path;
     ways.push(way);
@@ -331,6 +360,7 @@ function along(node: Node & { is: "name" }, around: Surroundings): Part {
   }
   const last = ways.at(-1)!;
   return {
+    ...(node.all ? { fixed: true } : {}),
     kind: { ...last.kind, many },
     node,
     height: Math.max(...ways.map(({ height }) => height)) + 1,
@@ -394,6 +424,41 @@ function onwards(work: Work, from: Value, { run, several }: Way): Value {
   return found;
 }
 
+/** Every row of the Database that a name in ALL means. */
+function allOf(token: NameToken, { names, place, reads }: Surroundings): Way {
+  if (!token.meaning) {
+    const found = names.findDatabase(place.database, token.name);
+    if (!("id" in found)) throw new Wrong(found.message, token, { deleted: found.deleted });
+    token.meaning = { is: "database", database: found.id };
+  }
+  const id = token.meaning.is === "database" ? token.meaning.database : "";
+  refuseGone(id, token, names);
+  reads.all(id);
+  return {
+    kind: { of: "pages", database: id },
+    several: true,
+    run: (work) => {
+      const pages = work.source.rows(id);
+      work.spend(pages.length + 1);
+      return pages;
+    },
+    height: 1,
+  };
+}
+
+/** Says so when a Database that a line reads isn't there any more. */
+function refuseGone(id: string, token: NameToken, names: Names) {
+  const home = names.databases.get(id);
+  if (home && !home.deleted) return;
+  throw new Wrong(
+    home
+      ? `${home.name.trim() || "Untitled"} was deleted.`
+      : "The Database it reads was deleted for good.",
+    token,
+    home ? { deleted: { database: id } } : { gone: true },
+  );
+}
+
 function wayOf(
   token: NameToken,
   database: string | undefined,
@@ -405,17 +470,7 @@ function wayOf(
     const { unseen } = names.databases.get(id) ?? {};
     if (unseen !== undefined) throw new Wrong(unseen, token);
   };
-  const deletedOr = (id: string) => {
-    const home = names.databases.get(id);
-    if (home && !home.deleted) return;
-    throw new Wrong(
-      home
-        ? `${home.name.trim() || "Untitled"} was deleted.`
-        : "The Database it reads was deleted for good.",
-      token,
-      home ? { deleted: { database: id } } : { gone: true },
-    );
-  };
+  const deletedOr = (id: string) => refuseGone(id, token, names);
   if (!token.meaning) {
     const isTitle = sameName(token.name, plainTitle);
     if (database === undefined && isTitle) token.meaning = { is: "title" };
@@ -435,7 +490,7 @@ function wayOf(
     reads.title();
     return { kind: { of: "text" }, several: false, run: titleOf, height: 1 };
   }
-  if (!meaning || database === undefined) {
+  if (!meaning || meaning.is === "database" || database === undefined) {
     throw new Wrong(
       `${link?.name ?? "This link"} can hold any Page. Limit it to one Database to read a Property through it.`,
       token,

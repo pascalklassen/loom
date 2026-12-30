@@ -130,6 +130,7 @@ describe("Formulas that read Formulas", () => {
     title: () => null,
     value: () => 1,
     linksTo: () => [],
+    rows: () => [],
   };
   function last(count: number, line: (index: number) => string, at = source) {
     const { formula, problem } = formulasOf(chain(count, line)).of(`f${count - 1}`);
@@ -172,6 +173,7 @@ describe("what grows", () => {
     title: () => "a".repeat(30_000),
     value: (_, property) => (property === "waits" ? everyone : null),
     linksTo: () => everyone,
+    rows: () => everyone,
   });
 
   test("Pages that all link to one another", () => {
@@ -267,6 +269,7 @@ test("what the caller answers is taken for what it is, or for nothing", () => {
       title: () => "",
       value: () => value,
       linksTo: () => ["a", "a"],
+      rows: () => ["a"],
     });
     expect(given("[Price]")).toBe(typeof value === "number" && Number.isFinite(value) ? 0 : null);
     expect(given("[Due date]")).toBeNull();
@@ -312,6 +315,8 @@ test("20,000 lines put together at random", () => {
     "[Tasks]",
     "[Total]",
     "[Title]",
+    "ALL([Tasks])",
+    "ALL([Specs]).[Budget]",
     "[Spec].[Tasks]",
     "[Waits for].[Price]",
     "[Waits for].[Status]",
@@ -342,6 +347,9 @@ test("20,000 lines put together at random", () => {
       "IFERROR",
       "ISBLANK",
       "WEEKDAY",
+      "SWITCH",
+      "ROUNDUP",
+      "TEXT",
     ].map((name) => `${name}(`),
     "TODAY()",
     ")",
@@ -383,6 +391,7 @@ const taskPages = (count: number): Source => {
     value: (_, property) =>
       property === "hours" ? 1 : property === "spec" ? "s" : property === "waits" ? pages : null,
     linksTo: () => pages,
+    rows: () => pages,
   };
 };
 

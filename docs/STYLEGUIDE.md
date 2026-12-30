@@ -261,7 +261,10 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name (heavier for the current Project), and at its
   end a `StatusMark` or a count.
-  "…" and "+" show under the pointer and while the row has the focus. To a screen reader
+  The arrow answers on all of the row before the icon, and it alone folds: a press on the
+  name opens the place and never folds it.
+  "…" and "+" show under the pointer and while the row has the focus, at its very end, and
+  a `StatusMark` moves over before them. To a screen reader
   every "…" is "More for" and what it is about: "More for Beds". The row
   of the place that shows is a `chosen-row`; a place without a row marks the
   nearest one above it.
@@ -678,8 +681,11 @@ no Save button and nothing that says "saved".
 - A Template opens as a Page with one line on `card` over its icon: what it is for, whether
   every new row starts from it, and that Pages made from it stay as they are
   (`TemplateLine`). A Database's has a second line, when it makes a row by itself in
-  `strong` after the sign, with "Change…", or else only "Repeat…" (`TemplateRepeat`). A row
-  that came by itself has one line over its icon, `text-xs` and muted, that leads to its
+  `strong` after the sign, with "Change…", or else only "Repeat…" (`TemplateRepeat`).
+  Beside that stands "Value in title", a menu that puts `{Due}` where the title's caret
+  was, or a Date's month. Once there is one the line says that rows fill it in, and in
+  `destructive` which names mean nothing and stay as they are (`TemplateTitle`). A row that
+  came by itself has one line over its icon, `text-xs` and muted, that leads to its
   Template (`MadeByItself`).
 - When a Template repeats is set up in one panel, from its line, from the menu of a row and
   from "…" of its page (`RepeatPanel`). Nothing counts before
@@ -832,7 +838,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   days. Its name, back, forward and "Today" stand at the left over it, and
   the month is kept as the scroll is. A day is a cell between hairlines with its number;
   today's is in a filled circle, and one of another month is in secondary text. A row on it
-  is a card as on a board. Three show, then "2 more" opens that day in place, and "Show
+  is a card as on a board, clear of the next one, and its "…" stands clear of the card's
+  edges. Three show, then "2 more" opens that day in place, and "Show
   fewer" closes it. "+" comes under the pointer and makes a row of that day.
 - A dragged row fills the day that would take it. `Alt` and an arrow moves it a day or a
   week, and so do its "…" and the day picked there. A calendar by a Formula, or by when a

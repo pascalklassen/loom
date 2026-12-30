@@ -25,6 +25,7 @@ export function RowMenu({
   order,
   into,
   days = [],
+  size = "icon-sm",
 }: {
   row: Page;
   /** Where the rows stand in one order: its place there. */
@@ -33,6 +34,8 @@ export function RowMenu({
   into?: MenuOfChoices | undefined;
   /** On a calendar: the ways to another day. */
   days?: readonly TreeMenuItem[];
+  /** Smaller where the row itself is small: on a day of a month. */
+  size?: "icon-sm" | "icon-xs";
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -43,7 +46,7 @@ export function RowMenu({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon-sm"
+            size={size}
             data-row-more=""
             aria-label={`More for ${pageTitle(row)}`}
           >

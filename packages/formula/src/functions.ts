@@ -14,9 +14,11 @@ import {
   whatItIs,
   type Part,
 } from "./parts.ts";
+import { tieTexts } from "./tied.ts";
 import type { Node } from "./tree.ts";
 import {
   asText,
+  comparing,
   dayInMonth,
   dayOf,
   Failed,
@@ -32,6 +34,7 @@ import {
   type Value,
 } from "./values.ts";
 import { listOf, together, type Run, type Work } from "./work.ts";
+import { noPattern, patternOf } from "./written-as.ts";
 import { Wrong } from "./wrong.ts";
 
 export interface FunctionArgument {
@@ -228,15 +231,19 @@ function shift(value: number, by: number): number {
   return Number(`${digits}e${Number(power) + by}`);
 }
 
-/** Half away from zero, by the digits one sees: 1.005 to two is 1.01, as in Excel. */
-function rounded([number, digits]: [number, number]): One {
-  const places = Math.trunc(digits);
-  if (number === 0 || places > 300) return number;
-  if (places < -308) return 0;
-  const shifted = shift(Number(Math.abs(number).toPrecision(15)), places);
-  if (!Number.isFinite(shifted)) return number;
-  return finite(Math.sign(number) * shift(Math.round(shifted), -places) + 0);
-}
+/** By the digits one sees: 1.005 to two is 1.01, as in Excel. `whole` is given what is above 0. */
+const rounding =
+  (whole: (value: number) => number) =>
+  ([number, digits]: [number, number]): One => {
+    const places = Math.trunc(digits);
+    if (number === 0 || places > 300) return number;
+    // Further to the left than any number goes: the first one there, if it goes up at all.
+    const far = places < -308;
+    if (far) return whole(Number.MIN_VALUE) === 0 ? 0 : failures.tooLarge;
+    const shifted = shift(Number(Math.abs(number).toPrecision(15)), places);
+    if (!Number.isFinite(shifted)) return number;
+    return finite(Math.sign(number) * shift(whole(shifted), -places) + 0);
+  };
 
 /** What is left has the divisor's sign, as in Excel. */
 function leftOver(number: number, by: number): number {
@@ -354,7 +361,23 @@ const all: LoomFunction[] = [
     arguments: [plain("number"), plain("digits")],
     about: "Rounds a number to so many digits after the point.",
     example: "ROUND([Price]*1.19,2)",
-    give: single(["number", "number"], "number", rounded),
+    give: single(["number", "number"], "number", rounding(Math.round)),
+  },
+  {
+    name: "ROUNDUP",
+    group: "Numbers",
+    arguments: [plain("number"), plain("digits")],
+    about: "Rounds a number up to so many digits after the point, away from 0.",
+    example: "ROUNDUP([Budget]/[Price],0)",
+    give: single(["number", "number"], "number", rounding(Math.ceil)),
+  },
+  {
+    name: "ROUNDDOWN",
+    group: "Numbers",
+    arguments: [plain("number"), plain("digits")],
+    about: "Rounds a number down to so many digits after the point, towards 0.",
+    example: "ROUNDDOWN([Price],0)",
+    give: single(["number", "number"], "number", rounding(Math.floor)),
   },
   {
     name: "ABS",
@@ -373,6 +396,17 @@ const all: LoomFunction[] = [
     give: single(["number", "number"], "number", ([number, by]: [number, number]) => {
       return by === 0 ? failures.divides : leftOver(number, by);
     }),
+  },
+  {
+    name: "ALL",
+    group: "Lists",
+    arguments: [plain("Database")],
+    about: "Every row of a Database, whether it links here or not. A dot reads a Property of each.",
+    example: "SUM(ALL([Tasks]).[Hours])",
+    // Not a function to the rest of the language, as it takes a name and no value (`all` in tree.ts).
+    give: ({ node }) => {
+      throw new Wrong("ALL needs the name of a Database in [ ]: ALL([Tasks]).", node);
+    },
   },
   {
     name: "COUNT",
@@ -559,6 +593,54 @@ const all: LoomFunction[] = [
             if (held === true) return values[index]!.run(work, page);
           }
           return failures.noneTrue;
+        },
+      };
+    },
+  },
+  {
+    name: "SWITCH",
+    group: "Logic",
+    arguments: [plain("value"), again("is"), again("then")],
+    about:
+      "Looks a value up in pairs: what it can be, and what to give then. One more at the end is for all the rest.",
+    example: 'SWITCH([Status],"Done","🟢","🟡")',
+    give: (call) => {
+      const { name, args, names } = call;
+      const [value, ...others] = args as [Part, ...Part[]];
+      const rest = others.length % 2 === 1 ? others.at(-1) : undefined;
+      const pairs = Array.from({ length: Math.floor(others.length / 2) }, (_, index) => ({
+        is: others[index * 2]!,
+        gives: others[index * 2 + 1]!,
+      }));
+      for (const part of [value, ...pairs.map(({ is }) => is)]) {
+        if (part.kind.many === undefined) continue;
+        throw new Wrong(
+          `${name} looks one value up, and these are ${kindInWords(part.kind)}.`,
+          part.node,
+        );
+      }
+      const { of } = value.kind;
+      const tests = pairs.map(({ is, gives }) => {
+        if (of !== "nothing") wants(`${name} compares with what comes first, so it`, [of], is);
+        tieTexts(value, is, names);
+        return { is, gives, isSame: comparing("=", of === "nothing" ? is.kind.of : of) };
+      });
+      const ways = [...pairs.map(({ gives }) => gives), ...(rest ? [rest] : [])];
+      return {
+        kind: oneKind(ways, wordsOf(call)),
+        ways,
+        run: (work, page) => {
+          const found = value.run(work, page) as One;
+          if (found instanceof Failed) return passedOn(found);
+          for (const { is, gives, isSame } of tests) {
+            const each = is.run(work, page) as One;
+            if (each instanceof Failed) return passedOn(each);
+            work.spend(typeof each === "string" ? each.length >> 3 : 0);
+            if (isSame(found, each)) return gives.run(work, page);
+          }
+          if (rest) return rest.run(work, page);
+          // As everywhere, what is made of an empty value is empty.
+          return found === null ? null : failures.notAmong;
         },
       };
     },
@@ -763,6 +845,36 @@ const all: LoomFunction[] = [
       "A text with one piece changed for another, everywhere or only where it comes up again so many times.",
     example: 'SUBSTITUTE([Title],"-"," ")',
     give: single(["text", "text", "text", "number"], "text", substituted, true),
+  },
+  {
+    name: "TEXT",
+    group: "Text",
+    arguments: [plain("number or date"), plain("pattern")],
+    about:
+      'Writes a number or a date out as a pattern says, such as "0.00", "dd.mm.yyyy" or "mmmm yyyy". [$-de-DE] in front has the names of months and days in German.',
+    example: 'TEXT([Due date],"mmmm yyyy")',
+    give: ({ name, args }) => {
+      const [value, pattern] = args as [Part, Part];
+      wants(name, ["number", "date"], value);
+      wants(name, ["text"], pattern);
+      const of = value.kind.of === "date" ? "date" : "number";
+      if (pattern.node.is === "text") {
+        const { trouble } = patternOf(pattern.node.token.text, of);
+        if (trouble !== undefined) throw new Wrong(trouble, pattern.node);
+      }
+      const many = sharedRows([value, pattern]);
+      return {
+        kind: { of: "text", many },
+        run: (work, page) =>
+          together(work, [value.run(work, page), pattern.run(work, page)], ([one, by]) => {
+            if (one === null || by === null) return null;
+            work.spend(8);
+            const { write, trouble } = patternOf(by as string, of);
+            if (trouble !== undefined) return noPattern(trouble);
+            return madeText(write(one as number));
+          }),
+      };
+    },
   },
   {
     name: "TEXTJOIN",

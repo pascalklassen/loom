@@ -22,7 +22,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { ChevronDown, Ellipsis, LoaderCircle, Plus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { databaseQuery } from "../databases/database-query.ts";
 import { TemplateRepeat } from "../repeats/repeat-lines.tsx";
 import { useProjects } from "../projects/projects-query.ts";
@@ -33,6 +33,7 @@ import { deletePage } from "../trash/deleting.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { PageIcon } from "./page-icon.tsx";
 import { newPage, usePages } from "./pages-query.ts";
+import { TemplateTitle } from "./template-title.tsx";
 import { newTemplate, setEveryTemplate, startFrom } from "./template-changes.ts";
 
 /** The Database a Template is of, and whether every new row there starts from it. */
@@ -188,7 +189,18 @@ export function ProjectTemplates({ projectId }: { projectId: string }) {
 }
 
 /** Over a Template that is open. */
-export function TemplateLine({ page, readOnly }: { page: Page; readOnly: boolean }) {
+export function TemplateLine({
+  page,
+  title,
+  titleField,
+  readOnly,
+}: {
+  page: Page;
+  /** Its title as it is typed right now. */
+  title: string;
+  titleField: RefObject<HTMLTextAreaElement | null>;
+  readOnly: boolean;
+}) {
   const projects = useProjects() ?? [];
   const { database, every, repeats } = useHomeOf(page);
   if (!isTemplate(page)) return null;
@@ -205,7 +217,12 @@ export function TemplateLine({ page, readOnly }: { page: Page; readOnly: boolean
           ? "Pages already made from it stay as they are, and rows still to come follow it."
           : "Pages already made from it stay as they are."}
       </p>
-      {database && <TemplateRepeat template={page} database={database} readOnly={readOnly} />}
+      {database && (
+        <div className="flex w-full flex-wrap items-start gap-2">
+          <TemplateRepeat template={page} database={database} readOnly={readOnly} />
+          <TemplateTitle title={title} database={database} field={titleField} readOnly={readOnly} />
+        </div>
+      )}
     </div>
   );
 }

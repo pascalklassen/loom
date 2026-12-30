@@ -42,6 +42,7 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
+import { titleTold } from "./template-titles.ts";
 import { aboutViews, areOfView, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 type Asked = LoomToolInput<"edit">["edits"][number];
@@ -76,7 +77,9 @@ export function editTool(tools: SessionTools): AgentTool {
             if (!before.has(page.id)) before.set(page.id, tools.pages.read(page.id));
             const { change, knows: after } = edit(tools, pages, page, asked, knows);
             learnt.set(page.id, after);
-            return { page: { ...page, title: after.title }, change };
+            const now = { ...page, title: after.title };
+            const titled = asked.title === undefined ? undefined : titleTold(tools, now);
+            return { page: now, change, ...(titled ? { about: `. ${titled}` } : {}) };
           });
         }),
       );

@@ -195,7 +195,7 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
       <UnsentWords pageId={page.id} />
       {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
       <InAClosedWorkspace page={page} />
-      <TemplateLine page={page} readOnly={closed} />
+      <TemplateLine page={page} title={title} titleField={titleField} readOnly={closed} />
       <MadeByItself page={page} />
       <PageHeadIcon
         icon={picked ? picked.icon : page.icon}

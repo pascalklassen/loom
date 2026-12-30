@@ -1,6 +1,7 @@
 // "New" over the rows, and the arrow beside it: the Templates a row can start from.
 
 import { insideOf, type Page } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { useRouter } from "@tanstack/react-router";
@@ -38,16 +39,16 @@ export function NewRowButton({
     <span className="ml-1.5 flex gap-px">
       <Button
         size="sm-split"
-        aria-label="New row"
+        aria-label={t("databases.view.newRow")}
         {...newRowButton}
         onClick={({ currentTarget }) => start(currentTarget)}
       >
-        New
+        {t("databases.view.newShort")}
       </Button>
       <Button
         ref={arrow}
         size="icon-split"
-        aria-label="Templates"
+        aria-label={t("databases.view.templates")}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
@@ -57,7 +58,7 @@ export function NewRowButton({
       <Panel
         open={open}
         anchor={arrow.current}
-        title="Templates"
+        title={t("databases.view.templates")}
         kind="lines"
         onClose={() => setOpen(false)}
       >

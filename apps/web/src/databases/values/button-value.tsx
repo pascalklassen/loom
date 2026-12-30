@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import type { Page, Property, StoredValue } from "@loom/contract";
 import { pageTitle } from "@loom/contract";
+import { t } from "@loom/language";
 import { pressButton, usePress } from "../pressing.ts";
 import type { ValueProps } from "./row-value.tsx";
 
@@ -32,7 +33,7 @@ export function PressedButton({
 }) {
   const queryClient = useQueryClient();
   const press = usePress(row, button);
-  const label = `${button.name} of ${pageTitle(row)}`;
+  const label = t("databases.cell.of", { property: button.name, row: pageTitle(row) });
   const name = <span className="truncate">{button.name}</span>;
   if (press?.is === "empty") {
     const why = emptyButton(button);
@@ -44,7 +45,7 @@ export function PressedButton({
           variant="outline"
           size="sm"
           disabled
-          aria-label={`${label}: ${why}`}
+          aria-label={t("databases.cell.says", { cell: label, value: why })}
           className="min-w-0"
         >
           {name}
@@ -63,9 +64,11 @@ export function PressedButton({
     <Button
       variant={isDone ? "done" : "outline"}
       size="sm"
-      aria-label={isDone ? `${label}: done` : label}
+      aria-label={
+        isDone ? t("databases.cell.says", { cell: label, value: t("databases.cell.done") }) : label
+      }
       aria-disabled={isDone || undefined}
-      title={isDone ? "The row holds all that it sets" : undefined}
+      title={isDone ? t("databases.cell.holdsAll") : undefined}
       className="max-w-56 min-w-0 shrink"
       data-press={button.id}
       onClick={() => void pressButton(queryClient, row, button, onPressed)}

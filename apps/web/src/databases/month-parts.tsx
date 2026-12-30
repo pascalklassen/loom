@@ -1,8 +1,9 @@
 // What a calendar has with and without room for rows on its days: the button back to today,
 // and under the month the rows without a day.
 
-import { counted, type Day, type Page, type Property } from "@loom/contract";
+import { type Day, type Page, type Property } from "@loom/contract";
 import { isDaySettable, type RowsByDay } from "@loom/databases";
+import { inFigures, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -42,7 +43,7 @@ export interface MonthProps extends CalendarProps {
 
 export const TodayButton = ({ onClick }: { onClick: () => void }) => (
   <Button variant="ghost" size="sm" onClick={onClick}>
-    Today
+    {t("databases.view.today")}
   </Button>
 );
 
@@ -80,12 +81,15 @@ export function WithoutDay({
           onClick={() => useShownRows.getState().show(key, isOpen ? undefined : withoutAtOnce)}
         >
           {isOpen ? <ChevronDown /> : <ChevronRight />}
-          {counted(none.length, "row")} without a day
+          {t("databases.view.rowsWithoutDay", {
+            count: none.length,
+            number: inFigures(none.length),
+          })}
         </Button>
       )}
       {(rows.length > 0 || newRow) && (
         <ul
-          aria-label="Without a day"
+          aria-label={t("databases.view.withoutDay")}
           className={cn("mt-1 flex flex-col border-t", !narrow && "mx-2")}
         >
           {newRow && <NewListRow naming={newRow} />}

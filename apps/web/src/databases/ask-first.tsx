@@ -2,17 +2,20 @@
 // where the change was asked for, with the way on beside the way out.
 
 import type { PropertyFit } from "@loom/contract";
-import { counted } from "@loom/contract";
+import { either, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /** "12 of 58 values of Length don't fit, such as “about 300”." */
 export function misfitsInWords({ values, misfits, examples }: PropertyFit, property = ""): string {
-  const of = property && ` of ${property}`;
-  const which = misfits === 1 ? "doesn't fit: " : "don't fit, such as ";
-  const said = examples.map((each) => `“${each}”`).join(" or ");
-  return `${misfits} of ${counted(values, "value")}${of} ${which}${said}.`;
+  return t("databases.setup.misfits", {
+    count: misfits,
+    values: property
+      ? t("databases.setup.valuesOf", { count: values, property })
+      : t("databases.setup.values", { count: values }),
+    examples: either(examples.map((title) => t("common.quoted", { title }))),
+  });
 }
 
 export function AskFirst({
@@ -58,7 +61,7 @@ export function AskFirst({
       </div>
       <div className="flex flex-wrap justify-end gap-1.5">
         <Button variant="ghost" size="sm" disabled={waiting} onClick={cancel}>
-          Cancel
+          {t("common.cancel")}
         </Button>
         <Button variant="outline" size="sm" disabled={waiting} onClick={change}>
           {goOn}

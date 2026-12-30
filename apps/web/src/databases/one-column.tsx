@@ -2,6 +2,7 @@
 // pills on top. A press on a card's value moves it to another.
 
 import { noValueColumn } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useEffect } from "react";
 import { isNewIn } from "./new-row.tsx";
@@ -96,7 +97,7 @@ export function OneColumn({
                       property={by}
                       value={valuesOf(row.id)[by.id]}
                       today={today}
-                      empty={`No ${by.name}`}
+                      empty={t("databases.without", { property: by.name })}
                       setUp={setUp}
                       onKept={(value) => moves.goes(row.id, String(value ?? noValueColumn))}
                     />
@@ -116,7 +117,9 @@ export function OneColumn({
       )}
       {/* Where no column has any, the View says why. */}
       {picked.rows.length === 0 && !newRow && all.some(({ rows }) => rows.length > 0) && (
-        <p className="py-3 text-row text-muted-foreground">Nothing in {picked.name}.</p>
+        <p className="py-3 text-row text-muted-foreground">
+          {t("databases.view.nothingIn", { group: picked.name })}
+        </p>
       )}
       <ShowMoreRows of={cardsOf(view.id, picked.id)} hidden={picked.hidden} atOnce={cardsAtOnce} />
     </div>

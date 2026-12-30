@@ -1,8 +1,10 @@
 // When a Date, or a Formula that gives one, reminds of a row's day, in its Property's panel: a line for each reminder, with
 // how many days before and at which time. Each change counts at once.
 
-import { counted, longestBefore, maxReminders, type Property, type Reminder } from "@loom/contract";
+import { Filled, slot } from "../filled.tsx";
+import { longestBefore, maxReminders, type Property, type Reminder } from "@loom/contract";
 import { beforeInWords, remindersInWords, tidyReminders, usualReminders } from "@loom/databases";
+import { t } from "@loom/language";
 import { Input } from "@loom/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -48,14 +50,14 @@ export function ReminderSetup({
       {reminders.length > 0 && (
         <>
           <p id="reminds" className="px-1 text-muted-foreground">
-            Remind me
+            {t("databases.setup.remind.me")}
           </p>
           <ul aria-labelledby="reminds" className="flex flex-col gap-1.5">
             {reminders.map((reminder, index) => (
               <ReminderLine
                 // oxlint-disable-next-line react/no-array-index-key -- a line stays as its time changes
                 key={index}
-                name={`Reminder ${index + 1}`}
+                name={t("databases.setup.remind.name", { number: String(index + 1) })}
                 reminder={reminder}
                 change={(part) => change(index, part)}
                 drop={() => keep(now().toSpliced(index, 1))}
@@ -66,13 +68,15 @@ export function ReminderSetup({
       )}
       {reminders.length < maxReminders ? (
         <AddFrom
-          label={reminders.length === 0 ? "Remind me" : "Another reminder"}
+          label={t(
+            reminders.length === 0 ? "databases.setup.remind.me" : "databases.setup.remind.another",
+          )}
           choices={left.map((each) => ({ id: inOneLine(each), name: inOneLine(each) }))}
           onAdd={(id) => keep([...now(), left.find((each) => inOneLine(each) === id)!])}
         />
       ) : (
         <p className="px-1 text-xs text-muted-foreground">
-          There can be {counted(maxReminders, "reminder")} at most.
+          {t("databases.setup.remind.most", { most: String(maxReminders) })}
         </p>
       )}
       {reminders.length > 0 && <WhereItSays />}
@@ -100,7 +104,10 @@ function ReminderLine({
   const keepDays = (words: string) => {
     const days = Number(words);
     if (!/^\s*\d+\s*$/.test(words) || days > longestBefore) {
-      setTrouble({ of: "days", why: `A number of days, from 0 to ${longestBefore}.` });
+      setTrouble({
+        of: "days",
+        why: t("databases.setup.remind.daysTrouble", { most: String(longestBefore) }),
+      });
       return;
     }
     setTrouble(null);
@@ -109,7 +116,7 @@ function ReminderLine({
   };
   const keepTime = (time: string) => {
     if (time === "") {
-      setTrouble({ of: "time", why: "It needs a time, such as 09:00." });
+      setTrouble({ of: "time", why: t("databases.setup.remind.timeTrouble") });
       return;
     }
     setTrouble(null);
@@ -122,26 +129,26 @@ function ReminderLine({
           <TypedField
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- it was just asked for
             autoFocus
-            label={`${name}: how many days before`}
+            label={t("databases.setup.remind.howMany", { reminder: name })}
             inputMode="numeric"
             className="w-14"
             value={String(before)}
             keep={keepDays}
             {...wrong("days")}
           />
-          <span className="min-w-0 flex-1">days before</span>
+          <span className="min-w-0 flex-1">{t("databases.setup.remind.daysBefore")}</span>
         </>
       ) : (
         <span className="flex min-w-0 flex-1">
           <Picker
-            label={`${name}: which day`}
+            label={t("databases.setup.remind.whichDay", { reminder: name })}
             size="default"
             now={String(before)}
             choices={[
               ...[...new Set([...usualDays, before])]
                 .toSorted((a, b) => a - b)
                 .map((days) => ({ id: String(days), name: beforeInWords(days) })),
-              { id: typed, name: "Another number of days…" },
+              { id: typed, name: t("databases.setup.remind.otherDays") },
             ]}
             onPick={(days) =>
               days === typed ? setIsTyping(true) : change({ before: Number(days) })
@@ -151,14 +158,17 @@ function ReminderLine({
       )}
       <TypedField
         key={at}
-        label={`${name}: at which time`}
+        label={t("databases.setup.remind.whichTime", { reminder: name })}
         type="time"
         variant="time"
         value={at}
         keep={keepTime}
         {...wrong("time")}
       />
-      <Drop label={`Remove the reminder ${remindersInWords([{ before, at }])}`} drop={drop} />
+      <Drop
+        label={t("databases.setup.remind.remove", { when: remindersInWords([{ before, at }]) })}
+        drop={drop}
+      />
       {trouble && (
         <p id={why} role="alert" className="basis-full px-1 text-xs text-destructive">
           {trouble.why}
@@ -174,10 +184,11 @@ function WhereItSays() {
   if (!devices || devices.some(({ push }) => push)) return null;
   return (
     <p className="px-1 text-xs text-muted-foreground">
-      No device has notifications on, so it only shows in an open Loom.{" "}
-      <Link {...devicesLink} className="text-link underline underline-offset-4">
-        Turn them on in Settings
-      </Link>
+      <Filled text={t("databases.setup.remind.nowhere", { settings: slot })}>
+        <Link {...devicesLink} className="text-link underline underline-offset-4">
+          {t("databases.setup.remind.turnOn")}
+        </Link>
+      </Filled>
     </p>
   );
 }

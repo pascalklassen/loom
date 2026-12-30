@@ -3,6 +3,7 @@
 
 import { insideOf, pageTitle, rowsIn, type Page } from "@loom/contract";
 import { listIn } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { Withheld } from "@loom/ui/components/withheld";
@@ -141,7 +142,9 @@ function Pages({
   const projectOf = ({ projectId }: Page) =>
     projectId === row.projectId ? undefined : projects.find(({ id }) => id === projectId)?.name;
   const linesFor = (words: string): PickLine[] => {
-    const name = words ? `New Page “${words}”` : "New Page";
+    const name = words
+      ? t("databases.cell.newPageCalled", { name: words })
+      : t("databases.cell.newPage");
     return [
       ...pagesToLink(from, words, {
         projectId: row.projectId,
@@ -177,7 +180,10 @@ function Pages({
   return (
     <div ref={inside} className="flex flex-col gap-1.5" onKeyDown={byTab}>
       {linked.length > 0 && (
-        <ul aria-label="Linked now" className="-mx-2 flex flex-col border-b px-2 pb-1.5">
+        <ul
+          aria-label={t("databases.cell.linked")}
+          className="-mx-2 flex flex-col border-b px-2 pb-1.5"
+        >
           {linked.map((id) => (
             <li key={id} className="flex items-center">
               <Link
@@ -190,8 +196,8 @@ function Pages({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Take out ${nameOf(id)}`}
-                title="Take out"
+                aria-label={t("databases.cell.takeOutPage", { page: nameOf(id) })}
+                title={t("databases.cell.takeOut")}
                 onClick={() => takeOut(id)}
               >
                 <X />
@@ -202,8 +208,12 @@ function Pages({
       )}
       <PickList
         label={label}
-        placeholder={home ? `Find a Page in ${pageTitle(home)}` : "Find a Page"}
-        nothing="No Page by that name."
+        placeholder={
+          home
+            ? t("databases.cell.findPageIn", { home: pageTitle(home) })
+            : t("databases.cell.findPage")
+        }
+        nothing={t("databases.cell.noPage")}
         linesFor={linesFor}
         takeLast={linked.length > 0 ? () => takeOut(linked.at(-1)!) : undefined}
       />

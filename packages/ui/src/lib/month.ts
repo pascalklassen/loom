@@ -6,6 +6,7 @@ import { dateFormat, weekStart } from "@loom/language";
 
 const inUtc = (options: Intl.DateTimeFormatOptions) => dateFormat({ ...options, timeZone: "UTC" });
 const weekdayFormat = inUtc({ weekday: "long" });
+const shortWeekdayFormat = inUtc({ weekday: "short" });
 
 const dateOf = (day: string) => new Date(`${day}T00:00:00Z`);
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
@@ -26,11 +27,12 @@ export const monthsOn = (day: string, by: number) => {
 /** How many days into its week. */
 const intoWeek = (day: string) => (dateOf(day).getUTCDay() + 7 - weekStart()) % 7;
 
-/** What the days of a week are called, the first one first. */
-export const weekdays = (): string[] => {
+/** What the days of a week are called, the first one first; `short` as over a month: "Mon". */
+export const weekdays = (form: "long" | "short" = "long"): string[] => {
+  const says = form === "long" ? weekdayFormat : shortWeekdayFormat;
   // A Monday.
   const first = daysOn("2027-01-04", weekStart() - 1);
-  return [0, 1, 2, 3, 4, 5, 6].map((at) => weekdayFormat(dateOf(daysOn(first, at))));
+  return [0, 1, 2, 3, 4, 5, 6].map((at) => says(dateOf(daysOn(first, at))));
 };
 
 const monthFormat = inUtc({ month: "long", year: "numeric" });

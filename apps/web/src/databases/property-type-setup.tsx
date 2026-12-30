@@ -3,6 +3,7 @@
 
 import { propertyTypes, type Property, type PropertyFit, type PropertyType } from "@loom/contract";
 import { kindTrouble, typeName } from "@loom/databases";
+import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { AskFirst, misfitsInWords } from "./ask-first.tsx";
@@ -36,9 +37,9 @@ export function PropertyTypeSetup({
   return (
     <>
       <div ref={row} className="flex min-h-row items-center gap-2 px-1">
-        <span className="w-18 shrink-0 text-muted-foreground">Type</span>
+        <span className="w-18 shrink-0 text-muted-foreground">{t("databases.setup.type")}</span>
         <Picker
-          label="Type"
+          label={t("databases.setup.type")}
           now={property.type}
           size="default"
           disabled={changing}
@@ -53,15 +54,15 @@ export function PropertyTypeSetup({
       </div>
       {asked && (
         <AskFirst
-          label={`Change to ${typeName(asked.type)}?`}
-          goOn={`Change to ${typeName(asked.type)}`}
+          label={t("databases.setup.askChangeTo", { type: typeName(asked.type) })}
+          goOn={t("databases.setup.changeTo", { type: typeName(asked.type) })}
           waiting={changing}
           cancel={over}
           change={() => void change(asked.type, asked.fit.misfits).then(over)}
         >
           <p>
-            {misfitsInWords(asked.fit)} {asked.fit.misfits === 1 ? "It" : "Those"} will be empty.
-            The old Property goes to the Trash with all its values.
+            {misfitsInWords(asked.fit)}{" "}
+            {t("databases.setup.oldToTrash", { count: asked.fit.misfits })}
           </p>
         </AskFirst>
       )}

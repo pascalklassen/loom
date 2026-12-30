@@ -2,9 +2,9 @@
 // why, and the way back. What it reads comes out of the Trash, or gets the type again
 // that the line worked with, which the server knows for as long as single changes are kept.
 
-import type { Property, PropertyFit, PropertyType, TypeBefore } from "@loom/contract";
-import { typeName } from "@loom/databases";
+import type { Property, PropertyFit, TypeBefore } from "@loom/contract";
 import { namedIn } from "@loom/formula";
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -59,7 +59,7 @@ export function useBroken(
   /** With its Database, for one of another: that can have the name of one here. */
   const called = (id: string, name: string) => {
     const home = homeOf(id);
-    return home ? `${name} of ${home.name}` : name;
+    return home ? t("databases.setup.formula.of", { name, database: home.name }) : name;
   };
   const nameNow = (id: string) =>
     [setup, homeOf(id)].flatMap((each) => each?.properties ?? []).find((each) => each.id === id)
@@ -81,23 +81,21 @@ export function useBroken(
       if (deleted) {
         const goneId = deleted.property ?? deleted.database;
         const entry = trash?.find((each) => each.id === goneId);
-        const name = (entry && entryTitle(entry)) ?? nameNow(goneId) ?? "it";
+        const name =
+          (entry && entryTitle(entry)) ?? nameNow(goneId) ?? t("databases.setup.formula.it");
         return [id, { databaseId, why, gone: { id: goneId, name: called(goneId, name) } }];
       }
       const changed = before[index]?.data;
       if (!changed) return [id, { databaseId, why }];
       const { id: changedId, name, type } = changed.property;
       const known = { ...changed, called: called(changedId, name) };
-      const reason = `${known.called} is ${oneOf(type)} now.`;
+      const reason = t(`databases.setup.formula.isNow.${type}`, { name: known.called });
       const of = atFault && nameNow(atFault);
-      const all = of ? `${of} doesn't work: ${reason}` : reason;
+      const all = of ? t("databases.setup.formula.atFault", { name: of, why: reason }) : reason;
       return [id, { databaseId, why: all, changed: known }];
     }),
   );
 }
-
-/** "a Number"; Tags are several. */
-const oneOf = (type: PropertyType) => (type === "tags" ? "" : "a ") + typeName(type);
 
 /** What takes a broken Formula back to working: what a button for it says, and does. */
 export interface WayBack {
@@ -116,7 +114,7 @@ export function useWayBack(broken: Broken | undefined): WayBack | undefined {
   const [changing, setChanging] = useState(false);
   if (gone) {
     return {
-      label: `Restore ${gone.name}`,
+      label: t("databases.setup.restore", { name: gone.name }),
       waiting: restoring,
       go: async () => {
         await restore(queryClient, gone.id, at);
@@ -126,7 +124,7 @@ export function useWayBack(broken: Broken | undefined): WayBack | undefined {
   }
   if (!changed) return undefined;
   return {
-    label: `Make ${changed.called} ${oneOf(changed.was)} again`,
+    label: t(`databases.setup.formula.backTo.${changed.was}`, { name: changed.called }),
     waiting: changing,
     go: async (emptying = 0) => {
       setChanging(true);
@@ -186,7 +184,7 @@ export function BrokenLines({
     </>
   );
   return (
-    <ul aria-label="Formulas that don't work" className="flex flex-col pb-1.5">
+    <ul aria-label={t("databases.view.brokenFormulas")} className="flex flex-col pb-1.5">
       {shown.map((property) => (
         <li key={property.id} className={onlyToRead ? line : undefined}>
           {onlyToRead ? (

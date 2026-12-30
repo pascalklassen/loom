@@ -3,9 +3,11 @@
 // before it works and is saved; leaving the panel saves one that works, and stays at one
 // that doesn't.
 
+import { Filled, slot } from "../filled.tsx";
 import { pageTitle, rowsIn, type Property, type PropertyFit } from "@loom/contract";
 import { databasesRead, typeGiven, valueInWords, type Gives } from "@loom/databases";
 import type { Formula, Suggestion, Suggestions } from "@loom/formula";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { MarkedTextarea } from "@loom/ui/components/textarea";
 import { cn } from "@loom/ui/lib/class-names";
@@ -178,14 +180,14 @@ export function FormulaField({
         ref={field}
         // A thumb came to look at it first, as at any other in a panel.
         autoFocus={!touchSized()}
-        aria-label="Formula"
+        aria-label={t("databases.types.formula")}
         aria-autocomplete="list"
         aria-describedby={`${own}says`}
         aria-invalid={wrong !== undefined || undefined}
         {...(items.length > 0
           ? { "aria-controls": `${own}list`, "aria-activedescendant": `${own}${here}` }
           : {})}
-        placeholder="[Price]*[Amount]"
+        placeholder={t("databases.setup.formula.example")}
         value={line}
         marked={wrong}
         onChange={({ target }) => {
@@ -215,9 +217,7 @@ export function FormulaField({
           ) : call ? (
             <Signature call={call} />
           ) : (
-            line.trim() === "" &&
-            items.length === 0 &&
-            "Names of Properties go in [ ]. Type a letter for suggestions."
+            line.trim() === "" && items.length === 0 && t("databases.setup.formula.hint")
           )}
         </p>
         {typed !== null && wrong?.deleted && (
@@ -243,11 +243,11 @@ export function FormulaField({
               if (!touchSized()) field.current?.focus();
             }}
           >
-            Cancel
+            {t("common.cancel")}
           </Button>
         )}
         <Button size="sm" disabled={!ready} onClick={() => ready && save(ready, "save")}>
-          Save
+          {t("common.save")}
         </Button>
       </div>
       {back && asked && (
@@ -262,8 +262,8 @@ export function FormulaField({
           change={() => void back.go(asked.misfits).then(setAsked)}
         >
           <p>
-            {misfitsInWords(asked, broken?.changed?.called)} {asked.misfits === 1 ? "It" : "Those"}{" "}
-            will be empty. The Property as it is goes to the Trash with all its values.
+            {misfitsInWords(asked, broken?.changed?.called)}{" "}
+            {t("databases.setup.asIsToTrash", { count: asked.misfits })}
           </p>
         </AskFirst>
       )}
@@ -293,7 +293,7 @@ function SuggestionList({
       ref={list}
       id={`${id}list`}
       role="listbox"
-      aria-label="Suggestions"
+      aria-label={t("databases.setup.formula.suggestions")}
       // It can scroll. Tab never gets here: in the line it takes one, as Enter does.
       tabIndex={0}
       className="-mx-1 max-h-54 overflow-y-auto overscroll-contain outline-none"
@@ -349,7 +349,7 @@ function Tried({
   const database = useDatabase(databaseId, databasesRead(formula));
   const rows = rowsIn(usePages() ?? [], { id: databaseId });
   const row = rows.find(({ id }) => id === rowId) ?? rows[0];
-  if (!row) return "It works. There is no row to try it on yet.";
+  if (!row) return t("databases.setup.formula.noRow");
   const given = database?.give(formula, row.id);
   const shownAs: Property & Gives = {
     ...(property ?? { id: "", position: 0, name: "", deleted: false }),
@@ -364,7 +364,11 @@ function Tried({
       : valueInWords(shownAs, given.value, { today, titleOf, whole: true });
   return (
     <>
-      “{pageTitle(row)}” gives <span className="font-medium text-strong">{words || "nothing"}</span>
+      <Filled text={t("databases.setup.formula.gives", { row: pageTitle(row), value: slot })}>
+        <span className="font-medium text-strong">
+          {words || t("databases.setup.formula.nothing")}
+        </span>
+      </Filled>
       {given && "error" in given && `. ${given.why}`}
     </>
   );
@@ -397,7 +401,7 @@ function Restore({ id }: { id: string }) {
       disabled={restoring}
       onClick={() => void restore(queryClient, id)}
     >
-      Restore
+      {t("trash.restore")}
     </Button>
   );
 }

@@ -12,6 +12,7 @@ import {
   testsInPage,
   testInWords,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { NumberAsked } from "./number-asked.tsx";
 import { Picker } from "./picker.tsx";
 
@@ -30,14 +31,14 @@ export function ConditionAsked({
   return (
     <>
       <Picker
-        label={`What ${property.name} must be`}
+        label={t("databases.lines.whatMustBe", { property: property.name })}
         now={asked.test}
         choices={testsOf(property, inPage).map((id) => ({ id, name: testInWords(id) }))}
         onPick={(test) => keep(retested(property, asked, test))}
       />
       {asksForValue(asked.test) && (
         <Picker
-          label={`Which ${property.name}`}
+          label={t("databases.lines.which", { property: property.name })}
           now={String(asked.value)}
           choices={valuesOf(property)}
           onPick={(value) => keep({ ...asked, value })}

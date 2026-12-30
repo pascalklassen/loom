@@ -2,6 +2,7 @@
 // in its order, with a switch that shows or hides each. A press on one leads on to its setup.
 
 import { titleColumn, type Property } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Plus } from "lucide-react";
@@ -10,8 +11,6 @@ import type { Broken } from "./broken-formula.tsx";
 import { lineClass, pressedLine, PropertyLines } from "./property-lines.tsx";
 import { TypeSign } from "./property-types.tsx";
 import type { ViewHandle } from "./view-changes.ts";
-
-const words = { picked: "In this View", others: "Not in this View", pick: "Show" };
 
 export function PropertyList({
   properties,
@@ -55,7 +54,11 @@ export function PropertyList({
       <PropertyLines
         properties={properties}
         picked={view.shown}
-        words={words}
+        words={{
+          picked: t("databases.setup.inView"),
+          others: t("databases.setup.notInView"),
+          pick: (property) => t("databases.setup.show", { property }),
+        }}
         place={(id, before) => change({ column: { id, before } })}
         pick={(id, shown) => change({ column: { id, shown } })}
         broken={broken}
@@ -68,7 +71,7 @@ export function PropertyList({
         onClick={() => open(null)}
       >
         <Plus />
-        Add a Property
+        {t("databases.setup.add")}
       </Button>
     </div>
   );

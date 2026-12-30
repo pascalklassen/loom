@@ -13,6 +13,7 @@ import {
   totalsIn,
   type Chart,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { use, useState } from "react";
@@ -58,7 +59,7 @@ export function ViewChart({
   if (failed?.waits) {
     return (
       <p className="min-h-60 py-3 text-row text-muted-foreground">
-        {slow && "Working out the numbers…"}
+        {slow && t("databases.view.workingNumbers")}
       </p>
     );
   }
@@ -67,7 +68,11 @@ export function ViewChart({
     const { came, words } = place.points[series]!;
     setBehind({
       at,
-      title: `${place.name}, ${figureName(came)}: ${words}`,
+      title: t("databases.view.figureAt", {
+        place: place.name,
+        total: figureName(came),
+        value: words,
+      }),
       property: came.property,
       failure: "failure" in came ? words : undefined,
       rows: rowsBehind(place.rows, came, valuesOf),
@@ -86,7 +91,7 @@ export function ViewChart({
               variant="outline"
               onClick={() => change({ chart: { ...view.chart, kind: "bars" } })}
             >
-              Draw it as bars
+              {t("databases.view.drawBars")}
             </Button>
           )}
         </div>
@@ -95,7 +100,9 @@ export function ViewChart({
         <>
           {/* The table has its own heads, and no colours. */}
           {asTable ? (
-            running && <p className="text-row text-muted-foreground">{addedUp}.</p>
+            running && (
+              <p className="text-row text-muted-foreground">{t("databases.view.addedUp")}.</p>
+            )
           ) : (
             <Legend chart={chart} />
           )}
@@ -120,7 +127,7 @@ export function ViewChart({
       )}
       {totalsIn(setup, view).length === 0 && !onlyToRead && (
         <div className="text-row">
-          <p className="text-muted-foreground">This chart counts its rows until you add a total.</p>
+          <p className="text-muted-foreground">{t("databases.view.chartCountsRows")}</p>
           <AddTotal setup={setup} view={view} change={change} />
         </div>
       )}
@@ -135,22 +142,20 @@ export function ViewChart({
   );
 }
 
-const addedUp = "Added up from one to the next";
-
 /** What is drawn: one total by its name, several each beside its colour. */
 function Legend({ chart: { series, running, whole } }: { chart: Chart<Page> }) {
   if (series.length === 1) {
+    const total = figureName(series[0]!);
+    const drawn = running ? t("databases.view.drawnAddedUp", { total }) : total;
     return (
       <p className="text-row text-muted-foreground">
-        {figureName(series[0]!)}
-        {running && `, ${addedUp.toLowerCase()}`}
-        {whole !== undefined && `, ${whole} in all`}
+        {whole === undefined ? drawn : t("databases.view.inAll", { total: drawn, whole })}
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-1 text-row text-muted-foreground">
-      <ul aria-label="What is drawn" className="flex flex-wrap gap-x-4 gap-y-1">
+      <ul aria-label={t("databases.view.drawn")} className="flex flex-wrap gap-x-4 gap-y-1">
         {series.map((total, index) => (
           <li key={index} className="flex items-center gap-1.5">
             <span aria-hidden className={cn("size-2.5 rounded-sm", seriesColours[index]!.bg)} />
@@ -158,7 +163,7 @@ function Legend({ chart: { series, running, whole } }: { chart: Chart<Page> }) {
           </li>
         ))}
       </ul>
-      {running && <p>{addedUp}</p>}
+      {running && <p>{t("databases.view.addedUp")}</p>}
     </div>
   );
 }

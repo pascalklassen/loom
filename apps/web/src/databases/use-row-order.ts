@@ -2,6 +2,7 @@
 // shows: by dragging a row, by Alt+↑ and Alt+↓ in it, or from its "…".
 
 import type { Page } from "@loom/contract";
+import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, type KeyboardEvent, type PointerEvent } from "react";
 import { movePageTo } from "../pages/pages-query.ts";
@@ -56,10 +57,10 @@ export function useRowOrder({
     );
   };
   const withheld = (id: string, by: 1 | -1) => {
-    if (sorted) return "This View is sorted.";
+    if (sorted) return t("databases.view.sorted");
     if (stepped(ids, id, by) !== undefined) return null;
-    if (by === -1) return "It is the first one.";
-    return next ? "It is the last one that shows." : "It is the last one.";
+    if (by === -1) return t("databases.view.first");
+    return next ? t("databases.view.lastShown") : t("databases.view.last");
   };
   const step = (id: string, by: 1 | -1) => {
     if (withheld(id, by) !== null) return;

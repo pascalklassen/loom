@@ -4,6 +4,7 @@
 
 import type { DatabaseSetup, Property, PropertyType } from "@loom/contract";
 import { columnProperties, dayProperties, groupProperties, newGroups } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,45 +19,43 @@ import type { ViewHandle } from "./view-changes.ts";
 const layouts = {
   board: {
     setting: "by",
-    took: "This board took its columns from",
-    needs: "A board needs a Status or a Choice for its columns.",
+    needs: "boardNeeds",
     offered: columnProperties,
     toAdd: [
-      ["status", "Add a Status"],
-      ["choice", "Add a Choice"],
+      ["status", "addStatus"],
+      ["choice", "addChoice"],
     ],
   },
   calendar: {
     setting: "on",
-    took: "This calendar took its days from",
-    needs: "A calendar needs a Date for its days.",
+    needs: "calendarNeeds",
     offered: dayProperties,
-    toAdd: [["date", "Add a Date"]],
+    toAdd: [["date", "addDate"]],
   },
   chart: {
     setting: "groups",
-    took: "This chart went by",
-    needs: "A chart needs a Date, a Status, a Choice or a Checkbox to go by.",
+    needs: "chartNeeds",
     offered: groupProperties,
     toAdd: [
-      ["date", "Add a Date"],
-      ["choice", "Add a Choice"],
+      ["date", "addDate"],
+      ["choice", "addChoice"],
     ],
   },
 } as const satisfies Record<
   string,
   {
     setting: "by" | "on" | "groups";
-    took: string;
-    needs: string;
+    needs: `${"board" | "calendar" | "chart"}Needs`;
     offered: (setup: DatabaseSetup) => Property[];
-    toAdd: readonly (readonly [PropertyType, string])[];
+    toAdd: readonly (readonly [PropertyType, "addStatus" | "addChoice" | "addDate"])[];
   }
 >;
 
 const became = ({ type, deleted }: Property): string => {
-  if (deleted) return "was deleted";
-  return type === "formula" ? "doesn't give one now" : "is of another type now";
+  if (deleted) return t("databases.view.nothing.deleted");
+  return t(
+    type === "formula" ? "databases.view.nothing.givesNone" : "databases.view.nothing.anotherType",
+  );
 };
 
 export function NothingToGoBy({
@@ -82,7 +81,7 @@ export function NothingToGoBy({
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
   const [adding, setAdding] = useState(false);
-  const { setting, took, needs, offered, toAdd } = layouts[layout];
+  const { setting, needs, offered, toAdd } = layouts[layout];
   const others = offered(setup);
   const restoring = useRestoring(lost?.id ?? "");
   const goingBy = (property: Property) =>
@@ -108,7 +107,9 @@ export function NothingToGoBy({
   return (
     <div className={cn("flex flex-col items-start gap-3 py-4 text-row", !narrow && "px-2")}>
       <p className="text-muted-foreground">
-        {lost ? `${took} ${lost.name}, which ${became(lost)}.` : needs}
+        {lost
+          ? t(`databases.view.nothing.${layout}`, { property: lost.name, became: became(lost) })
+          : t(`databases.view.nothing.${needs}`)}
       </p>
       {!onlyToRead && (
         <div className="flex flex-wrap gap-2">
@@ -118,19 +119,19 @@ export function NothingToGoBy({
               disabled={restoring}
               onClick={() => void restore(queryClient, lost.id)}
             >
-              Restore {lost.name}
+              {t("databases.setup.restore", { name: lost.name })}
             </Button>
           )}
           {others.map((property) => (
             <Button key={property.id} variant="outline" onClick={() => change(goingBy(property))}>
-              Use {property.name}
+              {t("databases.view.nothing.use", { property: property.name })}
             </Button>
           ))}
           {others.length === 0 &&
             toAdd.map(([type, label]) => (
               <Button key={type} variant="outline" disabled={adding} onClick={() => void add(type)}>
                 <Plus />
-                {label}
+                {t(`databases.view.nothing.${label}`)}
               </Button>
             ))}
         </div>

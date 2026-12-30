@@ -3,6 +3,7 @@
 
 import { pagesInReachOf, pageTitle, rowsIn, type Page, type Property } from "@loom/contract";
 import { limitTrouble, listIn } from "@loom/databases";
+import { t } from "@loom/language";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -60,14 +61,14 @@ export function PagesSetup({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex min-h-row items-center gap-2 px-1">
-        <span className="w-18 shrink-0 text-muted-foreground">Links to</span>
+        <span className="w-18 shrink-0 text-muted-foreground">{t("databases.setup.linksTo")}</span>
         <Picker
-          label="Links to"
+          label={t("databases.setup.linksTo")}
           now={linksTo ?? null}
           words={linksTo && nameOf(linksTo)}
           size="default"
           choices={[
-            { id: null, name: "Any Page" },
+            { id: null, name: t("databases.setup.anyPage") },
             ...databases.map(({ page, project }) => ({
               id: page.id,
               name: `${project && `${project} / `}${pageTitle(page)}`,
@@ -79,7 +80,7 @@ export function PagesSetup({
       </div>
       {troubleOf("linksTo")}
       <Checkbox className="mx-1" checked={single} onCheckedChange={(on) => limit({ single: on })}>
-        Only one Page
+        {t("databases.setup.onePage")}
       </Checkbox>
       {troubleOf("single")}
     </div>

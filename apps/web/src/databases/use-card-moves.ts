@@ -5,6 +5,7 @@
 
 import type { BesidePage, Page, Property, StoredValue } from "@loom/contract";
 import type { NamedGroup } from "@loom/databases";
+import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, type DragEvent, type KeyboardEvent } from "react";
 import { formatChord } from "../keyboard/chords.ts";
@@ -137,10 +138,10 @@ export function useCardMoves({
   const drag = useRowDrag<Aim>((id, aim) => void put(id, aim));
 
   const withheld = (id: string, way: 1 | -1) => {
-    if (isSorted) return "This View is sorted.";
+    if (isSorted) return t("databases.view.sorted");
     if (stepped(shownBeside(id), id, way) !== undefined) return null;
-    if (way === -1) return "It is the first one.";
-    return columnOf(id)?.hidden.length ? "It is the last one that shows." : "It is the last one.";
+    if (way === -1) return t("databases.view.first");
+    return columnOf(id)?.hidden.length ? t("databases.view.lastShown") : t("databases.view.last");
   };
   const step = (id: string, way: 1 | -1) => {
     const column = columnOf(id);
@@ -185,7 +186,7 @@ export function useCardMoves({
     into: (id) => {
       if (into.length === 0) return undefined;
       return {
-        label: `Change ${by?.name}`,
+        label: t("databases.view.change", { property: by?.name ?? "" }),
         keys: [formatChord("Alt+ArrowLeft", platform), formatChord("Alt+ArrowRight", platform)],
         choices: into.map(({ id: column, name }) => ({
           label: name,

@@ -3,6 +3,7 @@
 // the row is there; Esc makes none.
 
 import { maxPageTitle, pageTitle, type Day, type Property } from "@loom/contract";
+import { t } from "@loom/language";
 import { Input } from "@loom/ui/components/input";
 import { useRef, useState } from "react";
 import { inView } from "./at-view.ts";
@@ -48,7 +49,7 @@ export function NewRowTitle({ naming }: { naming: Naming }) {
       variant="inPlace"
       autoFocus
       aria-label={naming.label}
-      placeholder="Untitled"
+      placeholder={t("common.untitled")}
       autoCapitalize="sentences"
       enterKeyHint="done"
       maxLength={maxPageTitle}

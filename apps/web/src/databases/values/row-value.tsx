@@ -6,6 +6,7 @@
 import type { Day, Page, Property, PropertyType, StoredValue } from "@loom/contract";
 import { pageTitle } from "@loom/contract";
 import { sameValue, type Failure } from "@loom/databases";
+import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, type ComponentType } from "react";
 import { setValue } from "../database-query.ts";
@@ -91,7 +92,7 @@ export function RowValue({
       value={now}
       failure={failure}
       today={today}
-      label={`${property.name} of ${pageTitle(row)}`}
+      label={t("databases.cell.of", { property: property.name, row: pageTitle(row) })}
       spot={valueSpot(row.id, property.id)}
       empty={empty}
       keep={(next) => {

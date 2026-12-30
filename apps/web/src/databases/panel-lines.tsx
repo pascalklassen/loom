@@ -3,6 +3,7 @@
 // X. One whose Property is gone says so and is skipped, and the Property comes back from there.
 
 import type { Property } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,12 +28,12 @@ export const Line = ({
   children,
 }: {
   name: string;
-  /** What its X does, before the name. */
+  /** What its X does: "Stop sorting by Hours". */
   dropLabel: string;
   drop: () => void;
   children: ReactNode;
 }) => (
-  <OpenLine name={name} end={<Drop label={`${dropLabel} ${name}`} drop={drop} />}>
+  <OpenLine name={name} end={<Drop label={dropLabel} drop={drop} />}>
     {children}
   </OpenLine>
 );
@@ -96,7 +97,7 @@ export const inTrash = (
 /** A line that counts for nothing now, and why, with the way back if there is one. */
 export function Skipped({
   skipped: { name, why },
-  dropLabel = "Remove what asks for",
+  dropLabel = t("databases.lines.removeAsked", { property: name }),
   drop,
   inTrash: propertyId,
 }: {
@@ -111,7 +112,7 @@ export function Skipped({
         <span className="font-medium text-strong">{name}</span> {why}
       </p>
       {propertyId && <Restore name={name} propertyId={propertyId} />}
-      <Drop label={`${dropLabel} ${name}`} drop={drop} />
+      <Drop label={dropLabel} drop={drop} />
     </li>
   );
 }
@@ -124,11 +125,11 @@ export function Restore({ name, propertyId }: { name: string; propertyId: string
     <Button
       variant="outline"
       size="sm"
-      aria-label={`Restore ${name}`}
+      aria-label={t("databases.setup.restore", { name })}
       disabled={restoring}
       onClick={() => void restore(queryClient, propertyId)}
     >
-      Restore
+      {t("trash.restore")}
     </Button>
   );
 }

@@ -14,6 +14,7 @@ import {
   type Total,
 } from "@loom/databases";
 import type { Property, RowColour, View } from "@loom/contract";
+import { t } from "@loom/language";
 import { useMemo } from "react";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import type { OpenDatabase } from "./database-query.ts";
@@ -98,7 +99,10 @@ export function totalChoices(
     run: () => change({ column: { id: column, total } }),
   });
   return {
-    label: "Total",
-    choices: [choice("None", null), ...kinds.map((kind) => choice(totalKindName(kind), kind))],
+    label: t("databases.lines.total"),
+    choices: [
+      choice(t("databases.lines.noTotal"), null),
+      ...kinds.map((kind) => choice(totalKindName(kind), kind)),
+    ],
   };
 }

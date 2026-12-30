@@ -423,7 +423,8 @@ export async function makeRow(
     // The cache tells its readers a moment later, each by itself. What the row holds is
     // read again now, or a card would first stand among those without a value.
     useAhead.setState(({ changes }) => ({ changes: [...changes] }));
-    if (says) act.saidBy(toast(says(row), { action: { label: "Undo", onClick: act.undo } }));
+    if (says)
+      act.saidBy(toast(says(row), { action: { label: t("common.undo"), onClick: act.undo } }));
     return row;
   } catch (error) {
     sayWithReason(t("databases.failed.makeRow"), error);

@@ -3,6 +3,7 @@
 
 import type { Property } from "@loom/contract";
 import { readTyped, shownType, valueToEdit } from "@loom/databases";
+import { t } from "@loom/language";
 import { Input } from "@loom/ui/components/input";
 import { cn } from "@loom/ui/lib/class-names";
 import { useId, useState } from "react";
@@ -11,7 +12,7 @@ import { useToday } from "./database-query.ts";
 export function NumberAsked({
   property,
   value,
-  label = `Which ${property.name}`,
+  label = t("databases.lines.which", { property: property.name }),
   faultOf = () => null,
   size = "sm",
   keep,

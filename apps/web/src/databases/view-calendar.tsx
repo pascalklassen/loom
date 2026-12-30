@@ -4,6 +4,7 @@
 
 import { pageTitle, type Day, type Page, type RowColour } from "@loom/contract";
 import { longDay, rowsByDay } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ledBy, monthName, monthsOn, weekdays, weeksOf } from "@loom/ui/lib/month";
@@ -84,6 +85,7 @@ function WholeMonth(props: MonthProps) {
     colourOf,
   } = props;
   const factsOf = useRowFacts(props);
+  const shortly = weekdays("short");
   const opened = useShownRows((state) => state.most);
   // A key may lead to a day of a month that has yet to show.
   const led = useRef(false);
@@ -100,7 +102,7 @@ function WholeMonth(props: MonthProps) {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="The month before"
+          aria-label={t("databases.view.monthBefore")}
           onClick={() => goTo(monthsOn(at, -1))}
         >
           <ChevronLeft />
@@ -108,7 +110,7 @@ function WholeMonth(props: MonthProps) {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="The month after"
+          aria-label={t("databases.view.monthAfter")}
           onClick={() => goTo(monthsOn(at, 1))}
         >
           <ChevronRight />
@@ -118,14 +120,14 @@ function WholeMonth(props: MonthProps) {
       <table aria-label={monthName(at)} className="w-full table-fixed border-collapse">
         <thead>
           <tr>
-            {weekdays().map((name) => (
+            {weekdays().map((name, index) => (
               <th
                 key={name}
                 scope="col"
                 abbr={name}
                 className="h-7 px-2 text-left text-2xs font-normal text-muted-foreground"
               >
-                {name.slice(0, 3)}
+                {shortly[index]}
               </th>
             ))}
           </tr>
@@ -157,8 +159,8 @@ function WholeMonth(props: MonthProps) {
                             {...dayMark(day)}
                             // The arrows go from day to day, as in the date picker.
                             tabIndex={day === at ? 0 : -1}
-                            aria-label={`New on ${longDay(day)}`}
-                            title={`New on ${longDay(day)}`}
+                            aria-label={t("databases.view.newOn", { day: longDay(day) })}
+                            title={t("databases.view.newOn", { day: longDay(day) })}
                             onClick={({ currentTarget }) => startOn(day, currentTarget)}
                             onKeyDown={(event) => {
                               const next = event.altKey ? undefined : ledBy(event.key, day);
@@ -202,8 +204,13 @@ function WholeMonth(props: MonthProps) {
                           useShownRows.getState().show(key, isOpen ? undefined : rows.length)
                         }
                       >
-                        {isOpen ? "Show fewer" : `${rows.length - shown.length} more`}
-                        <span className="sr-only"> on {longDay(day)}</span>
+                        {isOpen
+                          ? t("databases.view.fewer")
+                          : t("databases.view.moreOnDay", { count: rows.length - shown.length })}
+                        <span className="sr-only">
+                          {" "}
+                          {t("databases.view.on", { day: longDay(day) })}
+                        </span>
                       </Button>
                     )}
                   </td>

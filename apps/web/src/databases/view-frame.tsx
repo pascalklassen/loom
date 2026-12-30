@@ -49,6 +49,7 @@ import {
   type GivenValues,
   type ThisPage,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { toast } from "@loom/ui/components/sonner";
@@ -220,7 +221,7 @@ export function ViewFrame({
     change,
     row: rows[0]?.id,
     // A list has no place for it before a row has a value.
-    onMade: ({ name }) => toast(`Every row has the Property “${name}” now.`),
+    onMade: ({ name }) => toast(t("databases.view.everyRowHas", { property: name })),
   });
   const broken = useBroken(page.id, database);
   const more = useRef<HTMLButtonElement>(null);
@@ -313,8 +314,11 @@ export function ViewFrame({
   }, [setup, view, waits, today, thisPage, valuesOf]);
 
   const filtered = all.length > 0 && conditionsOf(setup, view).length > 0;
-  const working = slow && `Working out which rows fit this ${filtered ? "filter" : "View"}…`;
-  const noRows = unsure ? working : filtered ? "No row fits this filter." : "No rows yet.";
+  const working =
+    slow && t(filtered ? "databases.view.workingFilter" : "databases.view.workingView");
+  const noRows = unsure
+    ? working
+    : t(filtered ? "databases.view.noneFit" : "databases.view.noRows");
 
   const shown: ShownRows = {
     label: view.name,
@@ -333,7 +337,7 @@ export function ViewFrame({
   const shownTotals = fitting.length > 0 || unsure ? totals : { ...totals, all: [] };
   const inGroups = { view, change, groups, moves, startIn: mayStart, totals: shownTotals };
   const layouts: MenuOfChoices = {
-    label: "Layout",
+    label: t("databases.view.layout"),
     choices: viewLayouts.map((layout) => ({
       label: layoutName(layout),
       picked: layout === view.layout,
@@ -345,11 +349,17 @@ export function ViewFrame({
   };
   const groupBy: TreeMenuLine[] = [
     {
-      label: isChart ? "Goes by" : "Group by",
+      label: t(isChart ? "databases.view.goesBy" : "databases.view.groupBy"),
       choices: [
         ...(isChart
           ? []
-          : [{ label: "None", picked: !grouped.by, run: () => change({ groups: null }) }]),
+          : [
+              {
+                label: t("databases.view.noGroups"),
+                picked: !grouped.by,
+                run: () => change({ groups: null }),
+              },
+            ]),
         ...groupProperties(setup).map((property) => ({
           label: property.name,
           picked: property.id === grouped.by?.id,
@@ -361,7 +371,7 @@ export function ViewFrame({
     ...(grouped.by && grouped.step
       ? [
           {
-            label: "One group for each",
+            label: t("databases.view.groupForEach"),
             choices: groupSteps.map((step) => ({
               label: stepName(step),
               picked: step === grouped.step,
@@ -374,7 +384,7 @@ export function ViewFrame({
   const { chart } = view;
   const drawnAs: TreeMenuLine[] = [
     {
-      label: "Draw as",
+      label: t("databases.view.drawAs"),
       choices: chartKinds.map((kind) => ({
         label: chartName(kind),
         picked: kind === chart.kind,
@@ -385,7 +395,7 @@ export function ViewFrame({
       ? []
       : [
           {
-            label: "Added up from one to the next",
+            label: t("databases.view.addedUp"),
             picked: chart.running,
             run: () => change({ chart: { ...chart, running: !chart.running } }),
           },
@@ -393,7 +403,7 @@ export function ViewFrame({
   ];
   const others = columnProperties(setup);
   const comeFrom: MenuOfChoices = {
-    label: "Columns from",
+    label: t("databases.view.columnsFrom"),
     choices: others.map(({ id, name }) => ({
       label: name,
       picked: id === by?.id,
@@ -401,7 +411,7 @@ export function ViewFrame({
     })),
   };
   const daysComeFrom: MenuOfChoices = {
-    label: "Days from",
+    label: t("databases.view.daysFrom"),
     choices: dayProperties(setup).map(({ id, name }) => ({
       label: name,
       picked: id === on?.id,
@@ -436,36 +446,38 @@ export function ViewFrame({
             variant="ghost"
             size="icon-sm"
             data-block-more=""
-            aria-label={`More for the View ${view.name}`}
+            aria-label={t("databases.view.more", { view: view.name })}
           >
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
         <TreeDropdownItems
           items={[
-            { label: "Properties", run: () => panels.openList(more.current!) },
+            { label: t("things.properties"), run: () => panels.openList(more.current!) },
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
             ...(isCalendar && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
             ...(isChart ? drawnAs : []),
             ...((isPlain || isChart) && groupProperties(setup).length > 0 ? groupBy : []),
             ...(isPlain || isFigures || isChart
-              ? [{ label: "Totals", run: () => setTotalsAt(more.current) }]
+              ? [{ label: t("databases.lines.totals"), run: () => setTotalsAt(more.current) }]
               : []),
             ...(isChart
               ? [
                   {
-                    label: asTable ? "Show the drawing" : "Show as a table",
+                    label: t(asTable ? "databases.view.asDrawing" : "databases.view.asTable"),
                     run: () => setAsTable(!asTable),
                   },
                 ]
               : // Its rules are for rows, and it shows none.
-                [{ label: "Colors", run: () => setColoursAt(more.current) }]),
+                [{ label: t("databases.view.colors"), run: () => setColoursAt(more.current) }]),
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
             // A quick note for a day goes into that day's note.
             ...(keepsDailyNotes
               ? []
-              : [{ label: "Quick note", run: () => setQuickAt(more.current) }]),
+              : [
+                  { label: t("actions.titles.quickNoteOpen"), run: () => setQuickAt(more.current) },
+                ]),
             ...(tabs?.items ?? []),
             ...(inPage?.items ?? []),
           ]}
@@ -636,11 +648,13 @@ export function ViewFrame({
         )}
         {by && !onlyToRead && optionsOf(by).length === 0 && (
           <Button variant="outline" className="self-start" onClick={() => setUpColumns(by)}>
-            Add values to {by.name}
+            {t("databases.view.addValues", { property: by.name })}
           </Button>
         )}
         {daysWait && slowDays && (
-          <p className="px-2 py-3 text-row text-muted-foreground">Working out the days…</p>
+          <p className="px-2 py-3 text-row text-muted-foreground">
+            {t("databases.view.workingDays")}
+          </p>
         )}
         {listed.length === 0 &&
           !naming &&
@@ -665,7 +679,7 @@ export function ViewFrame({
             onClick={(event) => panels.open(null, event.currentTarget)}
           >
             <Plus />
-            Add a Property
+            {t("databases.setup.add")}
           </Button>
         )}
         {isPlain && !groups && (

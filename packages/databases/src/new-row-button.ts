@@ -13,6 +13,7 @@ import {
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { hasOptions, optionOf, settled } from "./options.ts";
 import { newProperty, propertiesOf, titleNameOf } from "./properties.ts";
 import { isQuick, quickEntryOf, quickProperties, readQuickValue } from "./quick-entry.ts";
@@ -48,7 +49,7 @@ export function newRowAsks(setup: Setup, { asks }: Pick<NewRowSettings, "asks">)
 export const newRowLabel = (
   { label }: Pick<NewRowSettings, "label">,
   database: Pick<Page, "title">,
-): string => label.trim() || `New in ${pageTitle(database)}`;
+): string => label.trim() || t("shell.newIn", { place: pageTitle(database) });
 
 /**
  * What stands in a field at first: what its Template `held`, or for a Date today and for a

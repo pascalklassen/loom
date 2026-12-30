@@ -4,6 +4,7 @@
 
 import { rowColours, type RowColour, type ViewColour } from "@loom/contract";
 import { colourName, isAskable, newCondition, propertiesOf, skippedBecause } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
@@ -36,7 +37,13 @@ export function ColoursPanel({
   close: () => void;
 }) {
   return (
-    <Panel open={at !== null} anchor={at} title="Colors" kind="lines" onClose={close}>
+    <Panel
+      open={at !== null}
+      anchor={at}
+      title={t("databases.view.colors")}
+      kind="lines"
+      onClose={close}
+    >
       <Colours {...of} />
     </Panel>
   );
@@ -100,7 +107,7 @@ function Colours({ setup, view, change, inPage }: Of) {
   return (
     <>
       {colours.length > 0 && (
-        <ul ref={list} aria-label="Rules" className="flex flex-col gap-2">
+        <ul ref={list} aria-label={t("databases.lines.rules")} className="flex flex-col gap-2">
           {colours.map((rule, index) => {
             const id = String(index);
             const skipped = skippedBecause(setup, rule);
@@ -139,7 +146,7 @@ function Colours({ setup, view, change, inPage }: Of) {
                     {deleted && <Restore name={name} propertyId={deleted} />}
                     <Picker<RowColour>
                       bySign
-                      label={`Color where this is true of ${name}`}
+                      label={t("databases.lines.rule", { property: name })}
                       now={colour}
                       choices={swatches}
                       onPick={(next) => set(colours.with(index, { ...rule, colour: next }))}
@@ -150,7 +157,7 @@ function Colours({ setup, view, change, inPage }: Of) {
                           variant="ghost"
                           size="icon-sm"
                           data-more=""
-                          aria-label={`More for the rule on ${name}`}
+                          aria-label={t("databases.lines.moreForRule", { property: name })}
                         >
                           <Ellipsis />
                         </Button>
@@ -158,18 +165,18 @@ function Colours({ setup, view, change, inPage }: Of) {
                       <TreeDropdownItems
                         items={[
                           {
-                            label: "Move up",
+                            label: t("shell.moveUp"),
                             keys: formatChord("Alt+ArrowUp", platform),
-                            withheld: index === 0 ? "It is the first one." : null,
+                            withheld: index === 0 ? t("databases.view.first") : null,
                             run: () => step(id, -1),
                           },
                           {
-                            label: "Move down",
+                            label: t("shell.moveDown"),
                             keys: formatChord("Alt+ArrowDown", platform),
-                            withheld: index === ids.length - 1 ? "It is the last one." : null,
+                            withheld: index === ids.length - 1 ? t("databases.view.last") : null,
                             run: () => step(id, 1),
                           },
-                          { label: "Remove", separated: true, run: () => drop(index) },
+                          { label: t("common.remove"), separated: true, run: () => drop(index) },
                         ]}
                       />
                     </DropdownMenu>
@@ -194,16 +201,14 @@ function Colours({ setup, view, change, inPage }: Of) {
         </ul>
       )}
       {askable.length === 0 ? (
-        <p className="px-1 text-muted-foreground">There is no Property to ask about yet.</p>
+        <p className="px-1 text-muted-foreground">{t("databases.lines.noProperty")}</p>
       ) : (
         <>
           <p className="px-1 text-xs text-muted-foreground">
-            {colours.length > 1
-              ? "The first rule that is true for a row gives it its color."
-              : "A rule colors the rows for which it is true."}
+            {colours.length > 1 ? t("databases.lines.firstRule") : t("databases.lines.aRule")}
           </p>
           <AddFrom
-            label="Add a rule"
+            label={t("databases.lines.addRule")}
             choices={askable.map(signed)}
             onAdd={(id) =>
               set([

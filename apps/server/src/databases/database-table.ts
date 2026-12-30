@@ -39,6 +39,7 @@ import {
   plainView,
   repeatOf,
   setTrouble,
+  todayWhenTrouble,
   staysAsItIs,
   typeTrouble,
   viewNameTrouble,
@@ -128,6 +129,8 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
   const there = new Set(properties.map(({ id }) => id));
   for (const property of properties) {
     property.sets &&= property.sets.filter((set) => there.has(set.property));
+    const { todayWhen } = property;
+    if (todayWhen) todayWhen.changed = todayWhen.changed.filter((id) => there.has(id));
   }
   const views = db
     .all<ViewRow>("SELECT * FROM views WHERE database_id = ? ORDER BY position, id", databaseId)
@@ -642,6 +645,12 @@ function changeProperty(
     }
     writeSetup(tx, { ...before, remind: change.to.length > 0 ? change.to : undefined });
     return { ...change, before: before.remind ?? [] };
+  }
+  if (change.field === "todayWhen") {
+    const trouble = change.to && todayWhenTrouble(setup, before, change.to);
+    if (trouble) throw new PageError("conflict", trouble);
+    writeSetup(tx, { ...before, todayWhen: change.to ?? undefined });
+    return { ...change, before: before.todayWhen ?? null };
   }
   if (before.type !== "pages") {
     throw new PageError("invalid", "Only a Property for Pages can be limited.");

@@ -29,6 +29,7 @@ import {
   propertiesOf,
   repeatOf,
   setTrouble,
+  todayWhenTrouble,
   setupChanges,
   titleNameOf,
   viewTrouble,
@@ -230,7 +231,16 @@ function kindSteps(
     if (!now || now.deleted) throw noSuchProperty();
     if (isSameKind(then, now)) return;
     if (then.type === "date" && now.type === "date") {
-      changeSettings(pages, databaseId, id, { remind: then.remind ?? [] });
+      const setup = pages.setup(databaseId);
+      const { made = false, changed = [] } = then.todayWhen ?? {};
+      // What is gone for good is followed no more.
+      const left = changed.filter(
+        (each) => todayWhenTrouble(setup, now, { made, changed: [each] }) === null,
+      );
+      changeSettings(pages, databaseId, id, {
+        remind: then.remind ?? [],
+        todayWhen: { made, changed: left },
+      });
       return;
     }
     // Known before a copy of it is made.

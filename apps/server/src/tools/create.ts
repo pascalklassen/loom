@@ -6,12 +6,13 @@ import {
   pagesAtOnce,
   pageIdFrom,
   pageTitle,
+  type DatabaseSetup,
   type Page,
   type ToolPageChange,
 } from "@loom/contract";
 import { linkTargetOf, pageFormat, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
-import { fromLooms, loomTemplateNamed, loomTemplates } from "@loom/databases";
+import { fromLooms, loomTemplateNamed, loomTemplates, propertiesOf } from "@loom/databases";
 import type { Node } from "@tiptap/pm/model";
 import { randomUUID } from "node:crypto";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -25,6 +26,7 @@ import {
   propertiesForAgent,
   setupAround,
   setupGiven,
+  todayTold,
   valuesForChat,
   valuesGiven,
 } from "./row-values.ts";
@@ -118,7 +120,10 @@ export function createTool(tools: SessionTools): AgentTool {
                     setup: databases.setup(page.id) ?? undefined,
                   };
               const says = madeFrom ? tools.pages.read(page.id) : doc;
-              return { page, doc: says, setup, given, knows, from: madeFrom, own };
+              // What a Template said of a Date is no news of Loom's.
+              const days =
+                around && !madeFrom ? daysPut(around, page.id, Object.keys(held), databases) : "";
+              return { page, doc: says, setup, given, knows, from: madeFrom, own, days };
             }),
           )
           .toReversed();
@@ -126,7 +131,7 @@ export function createTool(tools: SessionTools): AgentTool {
         const now = places();
         return {
           all: seen,
-          done: made.map(({ page, doc, setup, given, knows, from, own }): Created => {
+          done: made.map(({ page, doc, setup, given, knows, from, own, days }): Created => {
             const values = valuesForChat(given, titlesFor(tools));
             const change: ToolPageChange = {
               type: "created",
@@ -148,7 +153,8 @@ export function createTool(tools: SessionTools): AgentTool {
                 ? `, from the Template ${linkToPage(from)}`
                 : "";
             const titled = titleTold(tools, page);
-            return { page, change, knows, about: titled ? `${about}. ${titled}` : about };
+            const more = [titled, days].filter(Boolean).map((each) => `. ${each}`);
+            return { page, change, knows, about: `${about}${more.join("")}` };
           }),
         };
       });
@@ -165,6 +171,20 @@ export function createTool(tools: SessionTools): AgentTool {
       );
     },
   });
+}
+
+/** What Loom put into the Dates of a new row that the agent gave no day. */
+function daysPut(
+  around: DatabaseSetup,
+  rowId: string,
+  given: readonly string[],
+  databases: Pick<SessionTools["databases"], "values">,
+): string {
+  const held = databases.values(rowId);
+  const own = propertiesOf(around).filter(
+    ({ id, todayWhen }) => todayWhen && !given.includes(id) && held[id] !== undefined,
+  );
+  return todayTold(around, Object.fromEntries(own.map(({ id }) => [id, held[id]!])));
 }
 
 type Created = Done & { knows: KnownPage };

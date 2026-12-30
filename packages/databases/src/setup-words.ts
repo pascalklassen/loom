@@ -25,6 +25,7 @@ import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
 import { remindersInWords } from "./reminders.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
+import { todayWhenInWords } from "./today-when.ts";
 import { totalNames, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookNames, valueInWords } from "./values.ts";
 import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";
@@ -135,6 +136,10 @@ export function setupInWords(
           return edit.to.length > 0
             ? `${property} reminds ${remindersInWords(edit.to)}`
             : `${property} reminds of nothing anymore`;
+        case "todayWhen":
+          return edit.to === null
+            ? `Loom no longer puts today in ${property}`
+            : `Changed when Loom puts today in ${property}`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":
@@ -254,7 +259,8 @@ const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).join()
 
 /**
  * What a Property holds, as far as it was set up: its values, a limit, a look, a Formula's
- * line by the names of `formulas`, what a Button sets of these `properties`. "" for any other.
+ * line by the names of `formulas`, what a Button sets of these `properties`, or which of them
+ * a Date follows. "" for any other.
  */
 export function heldInWords(
   property: Property,
@@ -286,7 +292,10 @@ export function heldInWords(
     return sets.length > 0 ? `Sets ${setsInWords(sets)}` : "Sets nothing yet";
   }
   if (type === "date") {
-    return property.remind?.length ? `Reminds ${remindersInWords(property.remind)}` : "";
+    const today = todayWhenInWords(property, properties);
+    const reminds = property.remind?.length ? `reminds ${remindersInWords(property.remind)}` : "";
+    const words = [today && `is set to today ${today}`, reminds].filter(Boolean).join(", ");
+    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
   }
   const digits =
     decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;

@@ -313,7 +313,7 @@ function askedOnceBack(views: readonly View[], edits: readonly Edit[]): Asked[] 
   });
 }
 
-/** The same for the lines of the Formulas and for what Buttons set, but for those of Properties that go and those in the Trash. */
+/** The same for the lines of the Formulas, what Buttons set and what Dates follow, but for those of Properties that go and those in the Trash. */
 function readOnceBack(
   properties: readonly Property[],
   edits: readonly Edit[],
@@ -326,6 +326,9 @@ function readOnceBack(
     if (edit.type !== "setup" || edit.of !== "property") continue;
     if (edit.field === "formula") asked.set(edit.id, askedByProperty({ formula: edit.to }));
     if (edit.field === "sets") asked.set(edit.id, askedByProperty({ sets: edit.to }));
+    if (edit.field === "todayWhen") {
+      asked.set(edit.id, askedByProperty({ todayWhen: edit.to ?? undefined }));
+    }
     if (edit.field === "there" && edit.to) asked.set(edit.id, askedByProperty(edit.to));
     if (edit.field === "deleted" && !edit.to) {
       const back = properties.find(({ id }) => id === edit.id);
@@ -338,10 +341,12 @@ function readOnceBack(
 function askedByProperty({
   formula = "",
   sets = [],
-}: Partial<Pick<Property, "formula" | "sets">>): Asked[] {
+  todayWhen,
+}: Partial<Pick<Property, "formula" | "sets" | "todayWhen">>): Asked[] {
   return [
     ...namedIn(formula).map((property) => ({ property })),
     ...valuesNamedIn(formula),
+    ...(todayWhen?.changed ?? []).map((property) => ({ property })),
     ...sets.flatMap(({ property, to }) => [
       { property },
       // Whatever is no option's id is none that could go.
@@ -557,6 +562,7 @@ const leftOfProperty = {
   formula: "formula",
   sets: "sets",
   remind: "remind",
+  todayWhen: "today-when",
 } as const;
 
 /** The edits that give a View its filter from before, of the parts that are another by now. */

@@ -7,6 +7,7 @@ import {
   pagesAtOnce,
   type LoomToolInput,
   type Page,
+  type StoredValue,
   type ToolPageChange,
 } from "@loom/contract";
 import { oneCalled, propertiesOf, sameValue } from "@loom/databases";
@@ -28,6 +29,7 @@ import {
   knownValues,
   linksSeen,
   setupAround,
+  todayTold,
   valuesGiven,
   valuesInLine,
 } from "./row-values.ts";
@@ -75,11 +77,12 @@ export function editTool(tools: SessionTools): AgentTool {
           return part(named(page), () => {
             const knows = learnt.get(page.id) ?? known.get(page.id)!;
             if (!before.has(page.id)) before.set(page.id, tools.pages.read(page.id));
-            const { change, knows: after } = edit(tools, pages, page, asked, knows);
+            const { change, knows: after, days } = edit(tools, pages, page, asked, knows);
             learnt.set(page.id, after);
             const now = { ...page, title: after.title };
             const titled = asked.title === undefined ? undefined : titleTold(tools, now);
-            return { page: now, change, ...(titled ? { about: `. ${titled}` } : {}) };
+            const about = [titled, days].filter(Boolean).map((each) => `. ${each}`);
+            return { page: now, change, ...(about.length > 0 ? { about: about.join("") } : {}) };
           });
         }),
       );
@@ -147,7 +150,7 @@ function edit(
   page: Page,
   { title: given, icon: givenIcon, values = {}, passages = [] }: Asked,
   knows: KnownPage,
-): { change: Edited; knows: KnownPage } {
+): { change: Edited; knows: KnownPage; days: string } {
   const { sight, pages: kept, databases, today } = tools;
   const names = Object.keys(values);
   if (given === undefined && givenIcon === undefined && !passages.length && !names.length) {
@@ -178,12 +181,14 @@ function edit(
     }
   }
   const valuesKnown = new Map(knows.values);
+  let days = "";
   if (names.length > 0) {
     const setup = setupAround(databases, page);
     if (!setup) throw new ToolRefusal("Only a row, a Page directly in a Database, has values.");
     const held = databases.values(page.id);
     const changed: Edited["values"] = [];
     const reading = { today: today(), sight, held, ofTemplate: isTemplate(page) };
+    const next: Record<string, StoredValue | null> = {};
     for (const { property, value } of valuesGiven(setup, values, reading)) {
       const { id } = property;
       const was = held[id] ?? null;
@@ -193,14 +198,22 @@ function edit(
         );
       }
       valuesKnown.set(id, value);
+      next[id] = value;
       if (sameValue(value, was)) continue;
-      pages.setValue(page.id, id, value);
       changed.push(changeForChat(property, was, value, titlesFor(tools)));
+    }
+    // Those it gives as they are already count as given too, so none of them follows.
+    const follows = pages.giveValues(page.id, next);
+    days = todayTold(setup, follows);
+    for (const [id, day] of Object.entries(follows)) {
+      const property = propertiesOf(setup).find((each) => each.id === id)!;
+      valuesKnown.set(id, day);
+      changed.push(changeForChat(property, held[id] ?? null, day, titlesFor(tools)));
     }
     if (changed.length > 0) change.values = changed;
   }
   if (passages.length === 0)
-    return { change, knows: { ...knows, title, text, values: valuesKnown } };
+    return { change, knows: { ...knows, title, text, values: valuesKnown }, days };
   const before = kept.read(page.id);
   let now = before;
   const views = viewWords(tools, () => [now, text]);
@@ -214,7 +227,7 @@ function edit(
     text = did.text;
     if (did.steps.length > 0) change.passages.push({ before: did.before, after: did.came });
   }
-  return { change, knows: { ...knows, title, text, values: valuesKnown } };
+  return { change, knows: { ...knows, title, text, values: valuesKnown }, days };
 }
 
 function passageOf(

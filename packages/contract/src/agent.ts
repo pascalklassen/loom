@@ -18,6 +18,14 @@ export const permissionMode = z.enum(["own", "ask", "accept-edits", "auto", "ful
 export type PermissionMode = z.infer<typeof permissionMode>;
 
 /**
+ * How much an agent thinks before and while it answers, the least first. Sessions and
+ * Workspaces store it, so never rename a value. A model that lacks one runs at the next
+ * lower one it has.
+ */
+export const reasoning = z.enum(["low", "medium", "high", "xhigh", "max"]);
+export type Reasoning = z.infer<typeof reasoning>;
+
+/**
  * Which tools a Session's agent has. It is fixed when the Session starts, whatever
  * becomes of its Project; Sessions store it, so never rename a value. No permission
  * mode and no setting of the person's adds to it.

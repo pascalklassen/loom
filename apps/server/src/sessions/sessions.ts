@@ -11,6 +11,7 @@ import {
   hasRepository,
   midTurn,
   providerHandle,
+  reasoning as knownReasoning,
   titleFrom,
   toolSet as knownToolSet,
   waitingPoint,
@@ -22,6 +23,7 @@ import {
   type PermissionMode,
   type Project,
   type ProviderHandle,
+  type Reasoning,
   type SentAttachment,
   type Session,
   type SessionDelta,
@@ -115,6 +117,8 @@ interface SessionRow {
   /** A `ToolSet`, or one only a newer Loom knows. */
   tool_set: string;
   model: string | null;
+  /** A `Reasoning`, or one only a newer Loom knows; null for the agent's own. */
+  reasoning: string | null;
   last_verdict: TurnVerdict | null;
   last_error: string | null;
   last_turn_at: number | null;
@@ -122,6 +126,12 @@ interface SessionRow {
   updated_at: number;
   workspace_id: string | null;
   cwd: string | null;
+}
+
+/** A level only a newer Loom knows is left to the agent. */
+export function reasoningIn(row: { reasoning: string | null }): { reasoning?: Reasoning } {
+  const { data } = knownReasoning.safeParse(row.reasoning);
+  return data ? { reasoning: data } : {};
 }
 
 const fromRow = (row: SessionRow): Session => ({
@@ -135,6 +145,7 @@ const fromRow = (row: SessionRow): Session => ({
   permissionMode: row.permission_mode,
   toolSet: knownToolSet.safeParse(row.tool_set).data ?? null,
   ...(row.model ? { model: row.model } : {}),
+  ...reasoningIn(row),
   lastTurn:
     row.last_verdict && row.last_turn_at !== null
       ? {
@@ -153,6 +164,7 @@ export interface NewSession {
   projectId: string | null;
   permissionMode?: PermissionMode;
   model?: string;
+  reasoning?: Reasoning;
   /** A workspace's Session: it works in the workspace's Worktree, `cwd`. */
   workspace?: { id: string; cwd: string };
 }
@@ -387,8 +399,8 @@ export class Sessions {
     this.#db.write((tx) =>
       tx.run(
         `INSERT INTO sessions (id, project_id, kind, title, agent, handle, state, permission_mode,
-           tool_set, model, last_verdict, last_error, last_turn_at, created_at, updated_at, workspace_id, cwd)
-         VALUES (?, ?, 'chat', ?, ?, NULL, 'idle', ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
+           tool_set, model, reasoning, last_verdict, last_error, last_turn_at, created_at, updated_at, workspace_id, cwd)
+         VALUES (?, ?, 'chat', ?, ?, NULL, 'idle', ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
         id,
         input.projectId ?? noProject,
         input.title,
@@ -396,6 +408,7 @@ export class Sessions {
         input.permissionMode ?? "ask",
         toolSet,
         input.model ?? null,
+        input.reasoning ?? null,
         now,
         now,
         input.workspace?.id ?? null,
@@ -511,6 +524,34 @@ export class Sessions {
       throw new SessionError("conflict", "This Session isn't interrupted.");
     }
     return this.send(id, resumeMessage);
+  }
+
+  /**
+   * Sets how much the Session's agent reasons, from the next message on; null leaves it
+   * to the agent's own settings. Only a start reads those, so an idle agent is closed for
+   * it. One in the middle of a turn takes its model's default until it next starts.
+   */
+  async setReasoning(id: string, reasoning: Reasoning | null): Promise<Session> {
+    this.#require(id);
+    const runtime = this.#runtime(id);
+    // In its turn among the messages: the next one waits for this.
+    const { promise: isSet, resolve: set } = Promise.withResolvers<void>();
+    const before = runtime.sending;
+    runtime.sending = isSet;
+    try {
+      await before;
+      const { agent } = runtime;
+      const startsAnew = reasoning === null && !midTurn(this.#require(id).state);
+      if (agent && !startsAnew) await agent.setOption({ key: "reasoning", value: reasoning });
+      this.#db.write((tx) =>
+        tx.run("UPDATE sessions SET reasoning = ? WHERE id = ?", reasoning, id),
+      );
+      this.#tell(id);
+      if (agent && startsAnew) await agent.close();
+    } finally {
+      set();
+    }
+    return this.#require(id);
   }
 
   /** Stops the running turn. An interrupted Session is set back to idle. */
@@ -731,6 +772,7 @@ export class Sessions {
           permissionMode: row.permission_mode,
           toolSet,
           ...(row.model ? { model: row.model } : {}),
+          ...reasoningIn(row),
           ...(resume ? { resume } : {}),
           ...(this.#tools ? { tools: this.#tools(id) } : {}),
           ...(opensFiles ? { readable: copies.folderOf(id) } : {}),

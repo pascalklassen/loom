@@ -370,6 +370,10 @@ message box, in `text-chat`.
   bar: what goes with the message at its start, Send at its end. Send and Stop
   are round (`size="send"`) and share one place; Stop moves beside Send once
   there are words to send.
+- How Claude works is picked in that bar (`AgentChoice`): the model, the reasoning and the
+  permissions, each a quiet menu whose button names the choice, "High reasoning". In a chat
+  that is there only the reasoning can still be picked, and holds from the next message on.
+  A narrow box says "Model" and "Reasoning" for the defaults (`MessageBoxChoices`).
 - `@` in it lists Pages, then at most three files under a hairline
   (`mention-list.tsx`): a `CaretList`, at the caret, and on a phone on top
   of the message box and as wide. On Home a phone has no room over the box: with less

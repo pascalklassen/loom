@@ -10,6 +10,7 @@ import {
   type GithubSource,
   type Page,
   type PermissionMode,
+  type Reasoning,
   type Workspace,
 } from "@loom/contract";
 import { create } from "zustand";
@@ -86,6 +87,8 @@ export interface NewWorkspaceDraft {
   runSetup: boolean;
   /** The first Session's model; null for the agent's own. */
   model: string | null;
+  /** How much it reasons; null for what the agent's own settings say. */
+  reasoning: Reasoning | null;
   permissionMode: PermissionMode;
 }
 
@@ -98,6 +101,7 @@ export const emptyDraft: NewWorkspaceDraft = {
   branchName: null,
   runSetup: true,
   model: null,
+  reasoning: null,
   permissionMode: "ask",
 };
 
@@ -136,8 +140,8 @@ export const useNewWorkspaceStore = create<NewWorkspaceState>()((set, get) => ({
     })),
   take: (projectId) => {
     const draft = get().drafts[projectId] ?? emptyDraft;
-    const { tab, baseBranch, runSetup, model, permissionMode } = draft;
-    const left = { ...emptyDraft, tab, baseBranch, runSetup, model, permissionMode };
+    const { tab, baseBranch, runSetup, model, reasoning, permissionMode } = draft;
+    const left = { ...emptyDraft, tab, baseBranch, runSetup, model, reasoning, permissionMode };
     set((state) => ({ drafts: { ...state.drafts, [projectId]: left } }));
     return { draft, left };
   },

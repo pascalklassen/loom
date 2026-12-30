@@ -330,6 +330,29 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(log.all("waiting")).toEqual([]);
     });
 
+    test("the reasoning set mid-session holds from the next message on, and from a start", async () => {
+      const { session, log } = await open();
+      const says = async (level: string) => {
+        const mark = log.events.length;
+        await session.send("reasoning");
+        await log.until("turn-ended", () => true, mark);
+        expect(finalTexts(log).at(-1)).toBe(`Reasoning: ${level}.`);
+      };
+      await says("default");
+      await session.setOption({ key: "reasoning", value: "max" });
+      await says("max");
+      await session.setOption({ key: "reasoning", value: null });
+      await says("default");
+
+      const second = new EventLog();
+      const spec = { cwd, permissionMode: "ask", toolSet: "everything", reasoning: "low" } as const;
+      const low = await adapter.start(spec, second.emit);
+      sessions.push(low);
+      await low.send("reasoning");
+      await second.until("turn-ended");
+      expect(finalTexts(second)).toEqual(["Reasoning: low."]);
+    });
+
     test("stop ends a running turn as cancelled, and the session goes on", async () => {
       const { session, log } = await open();
       await session.send("hang");

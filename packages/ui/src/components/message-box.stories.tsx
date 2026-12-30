@@ -1,8 +1,8 @@
-import { ArrowUp, Paperclip } from "lucide-react";
+import { ArrowUp, ChevronDown, Paperclip } from "lucide-react";
 import { expect } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
-import { MessageBox, MessageBoxBar, MessageBoxField } from "./message-box.tsx";
+import { MessageBox, MessageBoxBar, MessageBoxChoices, MessageBoxField } from "./message-box.tsx";
 
 const meta = preview.meta({
   component: MessageBox,
@@ -15,7 +15,15 @@ const meta = preview.meta({
   ],
 });
 
-function Box({ text, dropping }: { text?: string; dropping?: boolean }) {
+function Box({
+  text,
+  dropping,
+  choices = [],
+}: {
+  text?: string;
+  dropping?: boolean;
+  choices?: string[];
+}) {
   return (
     <MessageBox data-dropping={dropping || undefined}>
       <MessageBoxField placeholder={text ? undefined : "What should change?"}>
@@ -34,7 +42,14 @@ function Box({ text, dropping }: { text?: string; dropping?: boolean }) {
         <Button variant="ghost" size="icon-sm" aria-label="Attach files">
           <Paperclip />
         </Button>
-        <span className="flex-1" />
+        <MessageBoxChoices>
+          {choices.map((choice) => (
+            <Button key={choice} variant="ghost" size="xs">
+              {choice}
+              <ChevronDown />
+            </Button>
+          ))}
+        </MessageBoxChoices>
         <Button size="send" aria-label="Send" disabled={!text}>
           <ArrowUp />
         </Button>
@@ -55,6 +70,18 @@ export const Written = meta.story({
     await userEvent.type(field, "{Shift>}{Enter}{Enter}{/Shift}Then measure it.");
     await expect(field).toHaveFocus();
     await expect(field.getBoundingClientRect().height).toBeGreaterThan(height);
+  },
+});
+
+/** How the message is worked on is picked in the bar; what doesn't fit beside the rest goes below. */
+export const Choices = meta.story({
+  render: () => <Box choices={["Opus", "Extra high reasoning", "Accept edits"]} />,
+  play: async ({ canvas }) => {
+    const [first, second, third] = ["Opus", "Extra high reasoning", "Accept edits"].map((name) =>
+      canvas.getByRole("button", { name }).getBoundingClientRect(),
+    );
+    await expect(second!.top).toBe(first!.top);
+    await expect(third!.top).toBeGreaterThanOrEqual(first!.bottom);
   },
 });
 

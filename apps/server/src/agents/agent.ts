@@ -8,6 +8,7 @@ import type {
   ImageMediaType,
   PermissionMode,
   ProviderHandle,
+  Reasoning,
   ToolSet,
   WaitingAnswer,
 } from "@loom/contract";
@@ -34,6 +35,8 @@ export interface StartSpec {
   toolSet: ToolSet;
   /** A model id the agent knows; its default when absent. */
   model?: string;
+  /** How much it reasons; what its own settings say when absent. */
+  reasoning?: Reasoning;
   /** Continues that conversation; a new one starts without it. */
   resume?: ProviderHandle;
   /**
@@ -78,7 +81,9 @@ export type AnswerOutcome = "answered" | "not-open";
 
 export type AgentOption =
   | { key: "permissionMode"; value: PermissionMode }
-  | { key: "model"; value: string };
+  | { key: "model"; value: string }
+  /** From the next message on, at the latest. Null for the model's own default. */
+  | { key: "reasoning"; value: Reasoning | null };
 
 export interface AgentSession {
   /** Known from the start, so a crash right after it loses nothing. */

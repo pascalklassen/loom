@@ -616,6 +616,11 @@ function changeProperty(
     writeSetup(tx, { ...before, sets: change.to });
     return { ...change, before: before.sets ?? [] };
   }
+  if (change.field === "remind") {
+    if (before.type !== "date") throw new PageError("invalid", "Only a Date reminds.");
+    writeSetup(tx, { ...before, remind: change.to.length > 0 ? change.to : undefined });
+    return { ...change, before: before.remind ?? [] };
+  }
   if (before.type !== "pages") {
     throw new PageError("invalid", "Only a Property for Pages can be limited.");
   }

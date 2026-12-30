@@ -66,7 +66,7 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, and has a Template make rows by itself, again and again. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, and has a Template make rows by itself, again and again. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
     run: ({
       database: address,
@@ -293,6 +293,9 @@ function changeProperty(
         ).formula;
   if (asked && told.property(id).type !== "button") {
     throw new ToolRefusal("`sets` is for a Button.");
+  }
+  if (settings.remind && told.property(id).type !== "date") {
+    throw new ToolRefusal("`remind` is for a Date.");
   }
   const beside = propertiesOf(pages.setup(databaseId));
   const sets = asked && setsGiven(asked, beside, { sight, today: today() });

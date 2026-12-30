@@ -125,6 +125,10 @@ _Avoid_: to-do, ticket, task (for a Workspace)
 The Date Property that says when a Database's Tasks are due. The person marks it, and a Database has at most one; without one its Tasks have no due date, however many Dates they hold.
 _Avoid_: deadline
 
+**Reminder**:
+That a Date Property says when a row's day is near, so many days before and at a time. It goes once to each Device with notifications on, and stays in an open Loom until the person has seen it. A row that is done has none.
+_Avoid_: alarm, alert, notification (that is how it reaches a Device)
+
 **Daily note**:
 The row for one day in the Database the person keeps for daily notes. A day has at most one, and a skipped day has none.
 _Avoid_: journal entry

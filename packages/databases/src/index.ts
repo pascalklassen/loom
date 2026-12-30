@@ -139,6 +139,18 @@ export {
   statusOf,
 } from "./options.ts";
 export {
+  beforeInWords,
+  dueReminders,
+  isDone,
+  mayBeDue,
+  remindedInWords,
+  remindersInWords,
+  tidyReminders,
+  usualReminders,
+  type DueReminder,
+  type Moment,
+} from "./reminders.ts";
+export {
   aheads,
   broughtInLine,
   newRepeat,

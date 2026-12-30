@@ -220,6 +220,10 @@ function kindSteps(
     const now = byId(properties, id);
     if (!now || now.deleted) throw noSuchProperty();
     if (isSameKind(then, now)) return;
+    if (then.type === "date" && now.type === "date") {
+      changeSettings(pages, databaseId, id, { remind: then.remind ?? [] });
+      return;
+    }
     // Known before a copy of it is made.
     if (kindTrouble(now, then.type, properties) !== null) {
       throw new PageError("conflict", oneStatus);

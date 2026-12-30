@@ -55,7 +55,7 @@ export type PushSubscription = z.infer<typeof pushSubscription>;
 export interface PushMessage {
   title: string;
   body: string;
-  /** `waiting:<id>`, or `test`: a newer push with the same tag replaces the older. */
+  /** `waiting:<id>`, `remind:<id>` or `test`: a newer push with the same tag replaces the older. */
   tag: string;
   /** The place a click opens. */
   path: string;

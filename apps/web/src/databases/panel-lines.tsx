@@ -46,7 +46,7 @@ export function Line({
 }
 
 /** The focus goes on to the X of the line after it, or to what adds another. */
-function Drop({ label, drop }: { label: string; drop: () => void }) {
+export function Drop({ label, drop }: { label: string; drop: () => void }) {
   return (
     <Button
       variant="ghost"

@@ -23,6 +23,7 @@ export const trashLink = { to: "/trash" } as const;
 export const settingsLink = { to: "/settings" } as const;
 /** Sections of Settings, by their anchors. */
 export const backupsLink = { to: "/settings", hash: "backups" } as const;
+export const devicesLink = { to: "/settings", hash: "devices" } as const;
 export const doctorLink = { to: "/settings", hash: "doctor" } as const;
 
 export function projectLink(projectId: string) {

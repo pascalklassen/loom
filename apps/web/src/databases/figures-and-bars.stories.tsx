@@ -68,7 +68,7 @@ const item = (name: string | RegExp) => body().findByRole("menuitem", { name });
 export const OneFigure = meta.story({
   ...figuresOf({ totals: five.slice(0, 1) }),
   play: async ({ canvas, userEvent }) => {
-    const sum = await figure(canvas, /^30\.5 ?Hours$/);
+    const sum = await figure(canvas, /^30,5 ?Hours$/);
     await userEvent.click(sum);
     const panel = within(await body().findByRole("dialog", { name: "Hours: 30,5" }));
     const those = within(panel.getByRole("list")).getAllByRole("link");
@@ -116,7 +116,7 @@ export const TheFirstTotal = meta.story({
     await userEvent.click(await canvas.findByRole("button", { name: "Add a total" }));
     await userEvent.click(await item("Hours"));
     await waitFor(() => expect(viewNow(loaded).totals).toEqual(five.slice(0, 1)));
-    await expect(await figure(canvas, /^30\.5 ?Hours$/)).toBeVisible();
+    await expect(await figure(canvas, /^30,5 ?Hours$/)).toBeVisible();
     await expect(canvas.queryByText(/counts its rows/)).toBeNull();
   },
 });

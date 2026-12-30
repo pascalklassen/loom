@@ -560,6 +560,6 @@ export const LineOnAPhone = meta.story({
       keys: "[TouchA]",
       target: await point(canvas, "July 2026, Kilos: 53,4"),
     });
-    await expect(await body().findByRole("dialog", { name: /53\.4/ })).toBeVisible();
+    await expect(await body().findByRole("dialog", { name: /53,4/ })).toBeVisible();
   },
 });

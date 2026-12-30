@@ -425,7 +425,7 @@ export const HowItLooks = meta.story({
     await panel();
     await userEvent.click(button("Looks like: Euro"));
     await userEvent.click(await body().findByRole("menuitem", { name: "Percent" }));
-    await says("“Seed potatoes” gives 1.350 %");
+    await says("“Seed potatoes” gives 1.350\u00a0%");
     const gravel = canvas.getByRole("button", { name: /^Total of Gravel: /, hidden: true });
     await expect(gravel).toHaveTextContent("16.800 %");
   },

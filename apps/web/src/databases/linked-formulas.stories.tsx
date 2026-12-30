@@ -102,7 +102,7 @@ export const FinishedShare = meta.story({
     await shows(canvas, "Hours of Search in every Page", "15");
     await userEvent.click(await value(canvas, "Finished of Search in every Page"));
     await expect(field()).toHaveValue('COUNTIF([Tasks].[State],"Done")/COUNTA([Tasks])');
-    await says("“Search in every Page” gives 50 %");
+    await says("“Search in every Page” gives 50\u00a0%");
   },
 });
 

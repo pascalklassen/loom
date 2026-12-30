@@ -314,7 +314,7 @@ test("Edit changes values it knows, all or none, and none the person changed sin
       type: "edited",
       passages: [],
       values: [
-        { property: "Pages", type: "number", from: "272", to: "1,250" },
+        { property: "Pages", type: "number", from: "272", to: "1.250" },
         { property: "Due", type: "date", from: "", to: "29 Dec 2026" },
         { property: "Read", type: "checkbox", from: "Yes", to: "" },
       ],

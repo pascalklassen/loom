@@ -163,6 +163,7 @@ export async function changeProperty(
     formula?: string;
     sets?: ButtonSet[];
     remind?: Reminder[];
+    hidden?: boolean;
   },
   /** What the person loses when it fails. */
   lost = "",
@@ -190,9 +191,11 @@ export async function changeProperty(
           ? `change what ${property.name} sets`
           : to.remind !== undefined
             ? `change when ${property.name} reminds`
-            : property.type === "pages"
-              ? `change what ${property.name} links to`
-              : `change how ${property.name} looks`,
+            : to.hidden !== undefined
+              ? `${to.hidden ? "hide" : "show"} ${property.name}`
+              : property.type === "pages"
+                ? `change what ${property.name} links to`
+                : `change how ${property.name} looks`,
     lost,
   );
 }

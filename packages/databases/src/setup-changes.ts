@@ -98,6 +98,7 @@ function propertyChanges(was: Property, now: Property): SetupEdit[] {
   return [
     ...change("deleted", false, was.deleted),
     ...change("name", now.name, was.name),
+    ...change("hidden", now.hidden ?? false, was.hidden ?? false),
     ...(was.type === now.type
       ? [
           ...change("look", now.look ?? null, was.look ?? null),
@@ -181,6 +182,6 @@ function changed<Thing extends { id: string }>(
 
 /** What a Property has besides its kind. */
 const ofAnyType = (thing: object): object => {
-  const { id, position, name, deleted } = thing as Property;
-  return { id, position, name, deleted };
+  const { id, position, name, deleted, hidden } = thing as Property;
+  return { id, position, name, deleted, ...(hidden ? { hidden } : {}) };
 };

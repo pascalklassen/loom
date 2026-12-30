@@ -129,6 +129,7 @@ export {
   newSetup,
   propertiesOf,
   titleNameOf,
+  shownAtFirst,
   shownIn,
   typeTrouble,
   type NewProperty,

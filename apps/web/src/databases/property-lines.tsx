@@ -1,6 +1,6 @@
 // Properties to pick from and to put in order: those that are picked first, in their order,
 // and the others under a heading. The picked ones move by dragging, by Alt+↑ and Alt+↓, or
-// by their arrows, and a switch picks or drops each.
+// by their arrows, where their order can be another, and a switch picks or drops each.
 
 import type { Property } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -15,6 +15,8 @@ import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order
 export const lineClass = "flex min-h-row min-w-0 flex-1 items-center gap-2 rounded-lg px-2";
 export const pressedLine =
   "text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
+
+const stay = () => {};
 
 export function PropertyLines({
   properties,
@@ -36,7 +38,8 @@ export function PropertyLines({
     /** What a switch does to one, before its name: "Show". */
     pick: string;
   };
-  place: (id: string, before: string | null) => void;
+  /** Without it they stay in the order they have. */
+  place?: (id: string, before: string | null) => void;
   pick: (id: string, isPicked: boolean) => void;
   /** The Formulas that don't work any more. */
   broken?: ReadonlyMap<string, Broken>;
@@ -48,7 +51,7 @@ export function PropertyLines({
   const others = properties.filter((each) => !picked.includes(each));
   const shownIds = picked.map(({ id }) => id);
   const focusAfter = useFocusAfter(shownIds);
-  const order = useDragOrder({ ids: shownIds, place });
+  const order = useDragOrder({ ids: shownIds, place: place ?? stay });
   const partOf = (id: string, part = "") =>
     lists.current?.querySelector<HTMLElement>(`[data-line="${id}"] ${part}`);
   const step = (id: string, by: 1 | -1) => {
@@ -61,13 +64,14 @@ export function PropertyLines({
         ? activeElement
         : partOf(id, "button:enabled"),
     );
-    place(id, before);
+    place?.(id, before);
   };
 
   const lineFor = (property: Property) => {
     const { id, name, type } = property;
     const at = shownIds.indexOf(id);
     const isPicked = at >= 0;
+    const moves = isPicked && place !== undefined;
     const says = (
       <>
         <TypeSign type={type} />
@@ -80,10 +84,10 @@ export function PropertyLines({
         key={id}
         data-line={id}
         className={cn("relative flex items-center gap-0.5", order.isDragged(id) && "opacity-50")}
-        {...(isPicked && order.target(id))}
+        {...(moves && order.target(id))}
         onKeyDown={(event) => {
           const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-          if (!isPicked || !event.altKey || !by) return;
+          if (!moves || !event.altKey || !by) return;
           event.preventDefault();
           step(id, by);
         }}
@@ -94,18 +98,18 @@ export function PropertyLines({
             type="button"
             data-property={id}
             {...withWhy(property, broken?.get(id))}
-            {...(isPicked && order.source(id))}
+            {...(moves && order.source(id))}
             onClick={() => open(id)}
             className={cn(lineClass, pressedLine)}
           >
             {says}
           </button>
         ) : (
-          <span className={lineClass} {...(isPicked && order.source(id))}>
+          <span className={lineClass} {...(moves && order.source(id))}>
             {says}
           </span>
         )}
-        {isPicked && (
+        {moves && (
           <>
             <Button
               variant="ghost"

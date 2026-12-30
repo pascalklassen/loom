@@ -612,11 +612,17 @@ function changeProperty(
       tx.run(
         "UPDATE properties SET type = ?, setup = ? WHERE id = ?",
         type,
-        JSON.stringify(rest satisfies Omit<PropertyKind, "type">),
+        JSON.stringify({
+          ...(rest satisfies Omit<PropertyKind, "type">),
+          ...(before.hidden ? { hidden: true } : {}),
+        }),
         change.id,
       );
       return { ...change, before: kindOf(before) };
     }
+    case "hidden":
+      writeSetup(tx, { ...before, hidden: change.to || undefined });
+      return { ...change, before: before.hidden ?? false };
     case "look":
       refuseLook(before);
       writeSetup(tx, { ...before, look: change.to ?? undefined });

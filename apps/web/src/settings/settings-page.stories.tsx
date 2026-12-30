@@ -21,6 +21,7 @@ import { devicesQuery } from "./devices-query.ts";
 import { DevicesSection } from "./devices-section.tsx";
 import { FormatsSection } from "./formats-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
+import { LanguageSection } from "./language-section.tsx";
 import { ownThemesQuery } from "./own-themes.ts";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
 import { saveSettingsKey } from "./save-settings.ts";
@@ -83,6 +84,22 @@ export const Appearance = meta.story({
     await expect(
       (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.appearance,
     ).toBe("dark");
+  },
+});
+
+/** Each language in its own words, whichever is spoken; the pick is saved. */
+export const LanguageOfLoom = meta.story({
+  render: () => <LanguageSection />,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const choices = within(canvas.getByRole("group", { name: "Language" }));
+    await expect(choices.getByRole("button", { name: "English", pressed: true })).toBeVisible();
+    await userEvent.click(choices.getByRole("button", { name: "Deutsch" }));
+    await expect(
+      await choices.findByRole("button", { name: "Deutsch", pressed: true }),
+    ).toBeVisible();
+    await expect(
+      (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.language,
+    ).toBe("de-DE");
   },
 });
 
@@ -571,6 +588,12 @@ export const InGerman = meta.story({
   ...settingsPage,
   parameters: { ...settingsPage.parameters, layout: "fullscreen" },
   globals: german,
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData<Settings>(settingsQuery.queryKey, {
+      ...defaultSettings,
+      language: "de-DE",
+    }),
+  ),
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole("heading", { name: "Einstellungen", level: 1 }),
@@ -581,6 +604,7 @@ export const InGerman = meta.story({
     await expect(titles).toEqual([
       "Design",
       "Darstellung",
+      "Sprache",
       "Zahlen und Datum",
       "Tastatur",
       "Worktrees",
@@ -590,6 +614,12 @@ export const InGerman = meta.story({
       "Fernzugriff",
       "Doctor",
     ]);
+    await expect(
+      within(canvas.getByRole("group", { name: "Sprache" })).getByRole("button", {
+        name: "Deutsch",
+        pressed: true,
+      }),
+    ).toBeVisible();
   },
 });
 

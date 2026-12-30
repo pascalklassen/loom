@@ -689,6 +689,7 @@ export const en = {
       ownUntilFixed: "Loom shows its own Theme until the file is fixed.",
       keepsLast: "Loom keeps the last version that worked.",
     },
+    language: "Language",
     formats: {
       title: "Numbers and dates",
       german: "German",

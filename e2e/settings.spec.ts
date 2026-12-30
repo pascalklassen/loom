@@ -243,3 +243,19 @@ test("the appearance, the theme, a shortcut and the Project order survive a rest
     await second.close();
   }
 });
+
+test("a language chosen in Settings is spoken at once, and after a reload", async ({ ui }) => {
+  await openSettings(ui);
+  await ui.getByRole("button", { name: "Deutsch", exact: true }).click();
+  const title = ui.getByRole("main").getByRole("heading", { level: 1, name: "Einstellungen" });
+  await expect(title).toBeVisible();
+  await expect(html(ui)).toHaveAttribute("lang", "de-DE");
+  const german = ui
+    .getByRole("group", { name: "Sprache" })
+    .getByRole("button", { name: "Deutsch", pressed: true });
+  await expect(german).toBeFocused();
+  await ui.reload();
+  await expect(title).toBeVisible();
+  await ui.getByRole("button", { name: "English", exact: true }).click();
+  await expect(settingsHeading(ui)).toBeVisible();
+});

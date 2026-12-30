@@ -3,7 +3,7 @@
 // writes a number asks as it is drawn, so another choice draws the window anew.
 
 import { defaultSettings, formats as formatsSetting, type Settings } from "@loom/contract";
-import { writeLike, writtenLike, type Formats } from "@loom/language";
+import { spoken, writeLike, writtenLike, type Formats } from "@loom/language";
 import { QueryObserver, type QueryClient } from "@tanstack/react-query";
 import { createElement, Fragment, useSyncExternalStore, type ReactNode } from "react";
 import { settingsQuery } from "./settings-query.ts";
@@ -19,14 +19,20 @@ export function followFormats(queryClient: QueryClient): void {
     if (!data || data.formats === writtenLike()) return;
     writeLike(data.formats);
     writeHint(data.formats);
-    for (const tell of followers) tell();
+    drawAnew();
   });
 }
 
-/** Draws what is in it anew once numbers and dates are written another way. */
+export function drawAnew(): void {
+  for (const tell of followers) tell();
+}
+
+const now = () => `${writtenLike()} ${spoken()}`;
+
+/** Draws what is in it anew once numbers and dates are written another way, or `drawAnew` says so. */
 export function InChosenFormats({ children }: { children: ReactNode }) {
-  const now = useSyncExternalStore(follow, writtenLike);
-  return createElement(Fragment, { key: now }, children);
+  const key = useSyncExternalStore(follow, now);
+  return createElement(Fragment, { key }, children);
 }
 
 function follow(tell: () => void) {

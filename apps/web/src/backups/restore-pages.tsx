@@ -6,42 +6,16 @@ import type { DatabaseTrouble, RestoredBackup } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GitBranch, LoaderCircle, TriangleAlert } from "lucide-react";
-import { useRef, type ReactNode } from "react";
 import { whyFailed } from "../failure.ts";
-import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
-import { Page, PageSection } from "../shell/page.tsx";
-import { useTitleBarLook } from "../shell/title-bar.ts";
+import { PageSection } from "../shell/page.tsx";
+import { WholeWindow } from "../shell/whole-window.tsx";
 import { useAfter } from "../use-after.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { backupDay, backupTitle, sizeWords } from "./backup-words.ts";
 import { backupsQuery } from "./backups-query.ts";
 import { RestoreFromFolder } from "./restore-from-folder.tsx";
 import { RestoreProgress, useRestore } from "./restore-question.tsx";
-
-function WholeWindow({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="flex h-svh flex-col overflow-hidden bg-background text-foreground">
-      {host.titleBar && <WindowBar />}
-      <main className="min-h-0 flex-1 overflow-auto">
-        <Page title={title}>{children}</Page>
-      </main>
-    </div>
-  );
-}
-
-/** Where the page draws the window's title bar: it moves the window, and its buttons sit on it. */
-function WindowBar() {
-  const bar = useRef<HTMLElement>(null);
-  useTitleBarLook(bar);
-  return (
-    <header
-      ref={bar}
-      data-title-bar
-      className="min-h-11.5 shrink-0 bg-background text-foreground"
-    />
-  );
-}
 
 /** From then on something may have gone wrong. */
 const longMs = 30_000;

@@ -30,6 +30,7 @@ import type { DailyNotes } from "./daily-notes/daily-notes.ts";
 import type { Databases } from "./databases/databases.ts";
 import type { Imports } from "./databases/imports.ts";
 import type { OpenTasks } from "./databases/open-tasks.ts";
+import type { CrashReports } from "./crashes/crash-reports.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { Exports } from "./export/exports.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
@@ -93,6 +94,7 @@ export interface RouterDeps {
   linkedFiles: LinkedFiles;
   messages: MessageAttachments;
   doctor: Doctor;
+  crashes: CrashReports;
   attachments: Attachments;
   pictures: PictureFetcher;
   backups: BackupDesk;
@@ -186,6 +188,7 @@ export function createRouter({
   linkedFiles,
   messages,
   doctor,
+  crashes,
   attachments,
   pictures,
   backups,
@@ -219,6 +222,9 @@ export function createRouter({
     doctor: {
       run: base.doctor.run.handler(() => doctor.run()),
       fix: base.doctor.fix.handler(({ input }) => doctor.fix(input.action)),
+    },
+    crash: {
+      report: base.crash.report.handler(({ input }) => crashes.report(input)),
     },
     attachment: {
       states: base.attachment.states.handler(({ input }) => attachments.states(input.ids)),

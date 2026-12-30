@@ -317,9 +317,11 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - What Loom can't work without, such as Claude Code, shows over the page Loom
   opens on, with its fix, only while it is missing. The rest of what Doctor
   checks is in Settings.
-- Only a Loom without a database, or going back to a backup, has no frame: one
-  page fills the window and says what is wrong or what happens
-  (`backups/restore-pages.tsx`).
+- Only a Loom without a database, going back to a backup, or that crashed itself has no
+  frame: one page fills the window and says what is wrong or what happens
+  (`shell/whole-window.tsx`).
+- A page that crashes takes only its own place (`crash/crashed.tsx`): it offers Try again
+  and Back, and links the issue that the crash was reported as.
 - A page starts with one `h1`, its name. `Page` (`apps/web/src/shell/page.tsx`)
   gives it the column and the title, and a Project's mark over it. Home alone
   greets the person instead.

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { parseSync, Visitor } from "oxc-parser";
 import { repoPath, shippedSourceFiles } from "./module-specifiers.mjs";
 
-const finished = ["apps/web/src/trash"];
+const finished = ["apps/web/src/crash", "apps/web/src/trash"];
 
 const shownAttributes = new Set([
   "alt",

@@ -19,10 +19,12 @@ import type {
   RowValues,
   SetupEdit,
   StatusPart,
+  StoredValue,
   View,
 } from "@loom/contract";
 import {
   asLine,
+  emptyButton,
   freeName,
   freeViewName,
   hasOptions,
@@ -39,6 +41,7 @@ import {
   optionOf,
   placed,
   positionAtEnd,
+  pressOf,
   propertiesOf,
   typeNames,
   viewPlaced,
@@ -68,6 +71,7 @@ import {
   areRowsTogether,
   isTemplateOf,
   givesIn,
+  homeIn,
   noSuchOption,
   noSuchProperty,
   noSuchView,
@@ -219,7 +223,7 @@ export class Databases {
 
   /** Adds a Property after the others, and at the end of a View when one is named. */
   addProperty(
-    { databaseId, name = "", type, formula, view }: Asked<"addProperty">,
+    { databaseId, name = "", type, formula, sets, view }: Asked<"addProperty">,
     by: ChangedBy,
   ): Did & { property: Property } {
     return this.#pages.together(by, (pages) => {
@@ -230,6 +234,7 @@ export class Databases {
         name: name.trim() || freeName(typeNames[type], setup.properties),
         type,
         ...(formula === undefined ? {} : { formula }),
+        ...(sets === undefined ? {} : { sets }),
       });
       if (view !== undefined) showIn(pages, databaseId, view, property);
       return { changes: pages.changes(), property };
@@ -391,6 +396,29 @@ export class Databases {
     });
   }
 
+  /** Has a row hold all that one of its Buttons sets, and says what is another value now. */
+  press(
+    { page, propertyId }: Asked<"press">,
+    by: ChangedBy,
+  ): Did & { values: Record<string, StoredValue | null> } {
+    return this.#pages.together(by, (pages) => {
+      const homeOf = homeIn(this.#db);
+      const databaseId = homeOf(page);
+      if (!databaseId) throw new PageError("not-found", "This Page is no row any more.");
+      const button = propertyIn(pages, databaseId, propertyId);
+      if (button.type !== "button") throw new PageError("invalid", "Only a Button is pressed.");
+      const press = pressOf(pages.setup(databaseId), button, {
+        values: valuesOf(this.#db, page),
+        today: this.#today(),
+        homeOf,
+      });
+      if (press.is === "empty") throw new PageError("conflict", emptyButton(button));
+      const values = press.is === "ready" ? press.values : {};
+      for (const [id, value] of Object.entries(values)) pages.setValue(page, id, value);
+      return { changes: pages.changes(), values };
+    });
+  }
+
   /** Takes back what single changes did, but for what was changed again since: that is named. */
   takeBack(
     changes: readonly number[],
@@ -500,7 +528,8 @@ export function changeSettings(
     look,
     decimals,
     formula,
-  }: Pick<Asked<"changeProperty">, "linksTo" | "single" | "look" | "decimals" | "formula">,
+    sets,
+  }: Pick<Asked<"changeProperty">, "linksTo" | "single" | "look" | "decimals" | "formula" | "sets">,
 ): void {
   const was = propertyIn(pages, databaseId, id);
   const setting = { type: "setup", of: "property", id } as const;
@@ -519,6 +548,10 @@ export function changeSettings(
   if (formula !== undefined && formula !== was.formula) {
     if (was.type !== "formula") throw new PageError("invalid", "Only a Formula has a line.");
     pages.setUp(databaseId, { ...setting, field: "formula", to: formula });
+  }
+  if (sets !== undefined && !isDeepStrictEqual(sets, was.sets ?? [])) {
+    if (was.type !== "button") throw new PageError("invalid", "Only a Button sets values.");
+    pages.setUp(databaseId, { ...setting, field: "sets", to: sets });
   }
 }
 

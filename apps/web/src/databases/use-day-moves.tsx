@@ -3,7 +3,7 @@
 // day can be picked. Each is one act, so one Undo takes it back. A row whose day a Formula
 // gives stays where that puts it.
 
-import type { Day, Page, Property } from "@loom/contract";
+import type { Day, Page, Property, StoredValue } from "@loom/contract";
 import { addDays, isDaySettable, type RowsByDay } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -39,6 +39,8 @@ export interface DayMoves {
   /** For all that takes a row for a day, or with null for none. */
   target: (day: Day | null) => ReturnType<DragOrder["target"]> & { "data-over"?: true | undefined };
   onKeyDown: (id: string) => (event: KeyboardEvent) => void;
+  /** What a Button gave this row: another day may be among it. */
+  onPressed: (id: string) => (values: Record<string, StoredValue | null>) => void;
   /** For its "…". */
   items: (row: Page) => TreeMenuItem[];
   /** The panel where a day is picked, while it is open. */
@@ -79,17 +81,19 @@ export function useDayMoves({
     stay(id);
     if (!(await setValue(queryClient, place.row, on, day))) letGo(id);
   };
-  /** By a key or its menu: it is shown where it went, and has the focus there. */
+  /** It is shown where it goes, and has the focus there. */
+  const goes = (id: string, day: Day | null, by: "title" | "more") => {
+    focusAfter(
+      () =>
+        inView(`[data-row="${id}"]`)?.querySelector<HTMLElement>(`[data-row-${by}]`) ?? markOf(day),
+    );
+    if (day) follow(day);
+  };
+  /** By a key or its menu. */
   const go = (id: string, day: Day | null) => {
     if (places.get(id)?.day === day) return;
     const wasMenu = document.activeElement?.closest("[data-row-title]") === null;
-    focusAfter(
-      () =>
-        inView(`[data-row="${id}"]`)?.querySelector<HTMLElement>(
-          wasMenu ? "[data-row-more]" : "[data-row-title]",
-        ) ?? markOf(day),
-    );
-    if (day) follow(day);
+    goes(id, day, wasMenu ? "more" : "title");
     void put(id, day);
   };
   const drag = useRowDrag<{ day: Day | null }>((id, { day }) => void put(id, day));
@@ -112,6 +116,11 @@ export function useDayMoves({
       event.preventDefault();
       const day = places.get(id)?.day;
       if (day) go(id, addDays(day, step.days));
+    },
+    onPressed: (id) => (values) => {
+      if (!(on.id in values)) return;
+      const day = values[on.id] ?? null;
+      if (day !== places.get(id)?.day) goes(id, day === null ? null : String(day), "title");
     },
     items: (row) => {
       const day = places.get(row.id)?.day;

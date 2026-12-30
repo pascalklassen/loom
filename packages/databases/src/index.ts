@@ -6,6 +6,7 @@
 export {
   anotherType,
   broughtBack,
+  buttonsPutRight,
   converted,
   fitOf,
   kindAgain,
@@ -34,6 +35,21 @@ export {
   rowsByDay,
   type RowsByDay,
 } from "./calendars.ts";
+export {
+  emptyButton,
+  holdsValues,
+  isSettable,
+  newSet,
+  pressOf,
+  setInWords,
+  setsInWords,
+  setsOf,
+  setsToday,
+  setTrouble,
+  type HomeOf,
+  type Press,
+  type SetNow,
+} from "./buttons.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { oneCalled, sameName, typeNames } from "@loom/formula";
 export { addDays, dayInWords, longDay, readDay } from "./days.ts";

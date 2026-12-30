@@ -16,6 +16,7 @@ import type {
   ViewSettings,
   ViewSort,
 } from "@loom/contract";
+import { setsToday } from "@loom/databases";
 import { namedIn, valuesNamedIn } from "@loom/formula";
 import { takenBack, viewsIn, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
@@ -314,31 +315,41 @@ function askedBy({ filters, sorts, layout, by, on }: ViewSettings): Asked[] {
   return [...filters, ...sorts, ...columns, ...days];
 }
 
-/** The same for the lines of the Formulas, but for those of Properties that go and those in the Trash. */
+/** The same for the lines of the Formulas and for what Buttons set, but for those of Properties that go and those in the Trash. */
 function readOnceBack(
   properties: readonly Property[],
   edits: readonly Edit[],
   goes: ReadonlySet<string>,
 ): Asked[] {
-  const lines = new Map(
-    properties.flatMap(({ id, formula, deleted }) =>
-      formula === undefined || deleted ? [] : [[id, formula]],
-    ),
+  const asked = new Map(
+    properties.flatMap((each) => (each.deleted ? [] : [[each.id, askedByProperty(each)]])),
   );
   for (const edit of edits) {
     if (edit.type !== "setup" || edit.of !== "property") continue;
-    if (edit.field === "formula") lines.set(edit.id, edit.to);
-    if (edit.field === "there" && edit.to?.formula) lines.set(edit.id, edit.to.formula);
+    if (edit.field === "formula") asked.set(edit.id, askedByProperty({ formula: edit.to }));
+    if (edit.field === "sets") asked.set(edit.id, askedByProperty({ sets: edit.to }));
+    if (edit.field === "there" && edit.to) asked.set(edit.id, askedByProperty(edit.to));
     if (edit.field === "deleted" && !edit.to) {
       const back = properties.find(({ id }) => id === edit.id);
-      if (back?.formula) lines.set(edit.id, back.formula);
+      if (back) asked.set(edit.id, askedByProperty(back));
     }
   }
-  return [...lines].flatMap(([id, line]) =>
-    goes.has(id)
-      ? []
-      : [...namedIn(line).map((property) => ({ property })), ...valuesNamedIn(line)],
-  );
+  return [...asked].flatMap(([id, each]) => (goes.has(id) ? [] : each));
+}
+
+function askedByProperty({
+  formula = "",
+  sets = [],
+}: Partial<Pick<Property, "formula" | "sets">>): Asked[] {
+  return [
+    ...namedIn(formula).map((property) => ({ property })),
+    ...valuesNamedIn(formula),
+    ...sets.flatMap(({ property, to }) => [
+      { property },
+      // Whatever is no option's id is none that could go.
+      ...(setsToday(to) ? [] : [to].flat().map((value) => ({ property, value: String(value) }))),
+    ]),
+  ];
 }
 
 /**
@@ -540,6 +551,7 @@ const leftOfProperty = {
   linksTo: "limit",
   single: "limit",
   formula: "formula",
+  sets: "sets",
 } as const;
 
 /** The edits that give a View its filter from before, of the parts that are another by now. */

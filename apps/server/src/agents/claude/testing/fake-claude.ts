@@ -8,7 +8,8 @@
 //   --session-id, --resume   the conversation's id
 //   --permission-mode        default, acceptEdits, bypassPermissions, …
 //   --settings               a JSON object, for its permission rules and folders;
-//                            an apply_flag_settings request replaces them
+//                            an apply_flag_settings request replaces those it names
+//   --effort                 how much it reasons, which that request sets too
 //   --tools                  the names of the only built-in tools there are
 //                            (all, with FAKE_CLAUDE_ALL_TOOLS, as if it knew no such flag)
 //   --setting-sources        whose settings it reads: user, project, local; all without it
@@ -39,7 +40,14 @@ import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { writeFileAtomic } from "../../../atomic-file.ts";
-import { chunks, fakeHunk, fakeTurn, heard, type FakeStep } from "../../fake/scenarios.ts";
+import {
+  chunks,
+  fakeHunk,
+  fakeTurn,
+  heard,
+  reasonsAt,
+  type FakeStep,
+} from "../../fake/scenarios.ts";
 
 type Frame = Record<string, unknown>;
 type PermissionReply = {
@@ -66,6 +74,7 @@ if (args.includes("--version")) {
 
 const sessionId = flag("--session-id") ?? flag("--resume") ?? randomUUID();
 let mode = flag("--permission-mode") ?? "default";
+let effort = flag("--effort") ?? null;
 /** Allow rules, as settings write them: `Tool` or `Tool(content)`. */
 const rules = new Set<string>();
 const folders = new Set([process.cwd()]);
@@ -256,11 +265,17 @@ function onControlRequest(frame: Frame): void {
       mode = String(request.mode);
       reply(frame.request_id);
       return;
-    case "apply_flag_settings":
-      denied = deniedBy(request.settings as PermissionSettings);
-      deniedTools = deniedWhole(request.settings as PermissionSettings);
+    case "apply_flag_settings": {
+      // Key by key: one that isn't named stays as it was.
+      const settings = request.settings as PermissionSettings & { effortLevel?: string | null };
+      if (settings.permissions) {
+        denied = deniedBy(settings);
+        deniedTools = deniedWhole(settings);
+      }
+      if (settings.effortLevel !== undefined) effort = settings.effortLevel;
       reply(frame.request_id);
       return;
+    }
     default:
       reply(frame.request_id);
   }
@@ -416,6 +431,11 @@ async function play(
     case "say-told": {
       const loom = hostServers.sdkMcpServerManifests?.loom?.initializeResult;
       said.lastText = asTold(loom?.instructions ?? "");
+      await say(said.lastText, signal);
+      return null;
+    }
+    case "say-reasoning": {
+      said.lastText = reasonsAt(effort);
       await say(said.lastText, signal);
       return null;
     }

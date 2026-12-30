@@ -9,6 +9,7 @@ import {
   CircleDot,
   Globe,
   Hash,
+  MousePointerClick,
   SquareCheck,
   SquareFunction,
   Tags,
@@ -27,6 +28,7 @@ const signs: Record<PropertyType, LucideIcon> = {
   status: CircleCheck,
   pages: AtSign,
   formula: SquareFunction,
+  button: MousePointerClick,
 };
 
 /** In place of a Date's own sign, on the one that says when Tasks are due. */

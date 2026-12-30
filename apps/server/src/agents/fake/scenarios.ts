@@ -19,6 +19,7 @@
 //               "/pages/made" is the first Page this turn made: only the fake adapter
 //               knows which, as a model reads it in the answer
 //   told        what the agent was told of Loom's tools from the start
+//   reasoning   how much the agent was told to reason: "Reasoning: high."
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
@@ -57,6 +58,8 @@ export type FakeStep =
   | { kind: "say-answer" }
   /** Says the instructions that came with Loom's tools. */
   | { kind: "say-told" }
+  /** Says how much it was told to reason, by `reasonsAt`. */
+  | { kind: "say-reasoning" }
   /** Streams "1 2 3 …" until the turn is stopped. */
   | { kind: "stream-until-stopped" }
   | { kind: "fail"; error: string };
@@ -75,6 +78,9 @@ export function heard(text: string, images: number, files: readonly string[] = [
     ...files.map((file) => `[${file}]`),
   ].join(" ");
 }
+
+/** What the fake agents say of how much they were told to reason; null for nothing told. */
+export const reasonsAt = (level: string | null): string => `Reasoning: ${level ?? "default"}.`;
 
 export function fakeTurn(message: string): FakeStep[] {
   const spoken = withoutMentions(message);
@@ -199,6 +205,8 @@ export function fakeTurn(message: string): FakeStep[] {
       ];
     case "told":
       return [{ kind: "say-told" }];
+    case "reasoning":
+      return [{ kind: "say-reasoning" }];
     case "ask":
       return [
         {

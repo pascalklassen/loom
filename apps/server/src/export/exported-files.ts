@@ -21,6 +21,7 @@ import {
 } from "@loom/contract";
 import {
   conditionsOf,
+  holdsValues,
   propertiesOf,
   rowsAsDrawn,
   rowsOf,
@@ -236,7 +237,7 @@ function propertiesWritten(database: Worked, rowId: string, pageOf: PageOf): Blo
 
 /** All rows with all they hold, in the order they were put in by hand. */
 const spreadsheet = (database: Worked, rows: readonly Page[], pageOf: PageOf): string => {
-  const properties = propertiesOf(database.setup);
+  const properties = propertiesOf(database.setup).filter(holdsValues);
   return csvOf([
     ["Title", ...properties.map(({ name }) => name)],
     ...rows.map((row) => [
@@ -273,7 +274,7 @@ function viewWritten(
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
     return lineOf(isFiltered ? "No row fits this filter." : "No rows.");
   }
-  const shown = toldIn(setup, view);
+  const shown = toldIn(setup, view).filter(holdsValues);
   return tableOf(
     ["Title", ...shown.map(({ name }) => name)],
     rowsAsDrawn(fitting, { setup, view, valuesOf }).map(({ id }) => [

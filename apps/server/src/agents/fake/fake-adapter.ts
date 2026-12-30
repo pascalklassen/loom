@@ -12,6 +12,7 @@ import {
   type AgentEvent,
   type LoomToolName,
   type PermissionMode,
+  type Reasoning,
   type ToolEdit,
   type ToolSet,
   type WaitingAnswer,
@@ -34,7 +35,7 @@ import { callTool, type AgentTool } from "../agent-tool.ts";
 import { writeFileAtomic } from "../../atomic-file.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
 import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
-import { chunks, fakeHunk, fakeTurn, heard, type FakeStep } from "./scenarios.ts";
+import { chunks, fakeHunk, fakeTurn, heard, reasonsAt, type FakeStep } from "./scenarios.ts";
 
 export const fakeAgentDefinition: AgentDefinition = {
   id: "fake",
@@ -99,6 +100,7 @@ class FakeSession implements AgentSession {
   readonly #told: string;
   readonly #toolSet: ToolSet;
   #mode: PermissionMode;
+  #reasoning: Reasoning | null;
   #queue: string[] = [];
   #draining: Promise<void> | null = null;
   #turn: { controller: AbortController; ended: Promise<void> } | null = null;
@@ -129,6 +131,7 @@ class FakeSession implements AgentSession {
     this.#told = spec.tools?.instructions ?? "";
     this.#toolSet = spec.toolSet;
     this.#mode = spec.permissionMode;
+    this.#reasoning = spec.reasoning ?? null;
   }
 
   async send(
@@ -155,6 +158,7 @@ class FakeSession implements AgentSession {
 
   async setOption(option: AgentOption): Promise<void> {
     if (option.key === "permissionMode") this.#mode = option.value;
+    if (option.key === "reasoning") this.#reasoning = option.value;
   }
 
   async stop(): Promise<void> {
@@ -219,6 +223,9 @@ class FakeSession implements AgentSession {
       case "say-told":
         // At once: it is long, and nobody watches it come.
         this.#emit({ type: "text", blockId, kind: "text", text: this.#told });
+        return null;
+      case "say-reasoning":
+        await this.#say(blockId, reasonsAt(this.#reasoning), signal);
         return null;
       case "stream-until-stopped":
         for (let count = 1; ; count++) {

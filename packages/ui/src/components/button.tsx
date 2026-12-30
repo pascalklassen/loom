@@ -47,6 +47,9 @@ const buttonVariants = cva(
         // (apps/web/src/pages/claude-is-editing.tsx).
         working:
           "bg-working text-working-foreground hover:bg-[color-mix(in_oklch,var(--working),var(--working-foreground)_8%)]",
+        // A Button of a row whose row holds all that it sets (apps/web/src/databases/values/
+        // button-value.tsx): it takes the room it had, and a press does nothing.
+        done: "cursor-default text-muted-foreground active:not-aria-[haspopup]:translate-y-0",
         // The branch in Code's status line (apps/web/src/workbench/status-bar.tsx).
         status: "text-2xs font-normal hover:bg-accent hover:text-accent-foreground",
         // When a Workspace landed and as what, on its line in a Page, which folds open

@@ -15,10 +15,11 @@ import { pageLink } from "../shell/links.ts";
 import { TodayButton, WithoutDay, type CalendarProps, type MonthProps } from "./month-parts.tsx";
 import { NewRowTitle, titleMark } from "./new-row.tsx";
 import { OneMonth } from "./one-month.tsx";
+import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { useShownRows } from "./shown-rows.ts";
-import { dayMark, markOf, useDayMoves, type DayMoves } from "./use-day-moves.tsx";
+import { dayMark, markOf, useDayMoves } from "./use-day-moves.tsx";
 import { rowMark } from "./use-staying-row.ts";
 
 /** How many rows of a day show until it is opened. */
@@ -66,7 +67,8 @@ export function ViewCalendar(props: CalendarProps) {
 }
 
 function WholeMonth(props: MonthProps) {
-  const { label, viewId, at, goTo, byDay, moves, today, naming, startOn, staying } = props;
+  const { label, viewId, at, goTo, byDay, moves, today, naming, startOn, staying, properties } =
+    props;
   const factsOf = useRowFacts(props);
   const opened = useShownRows((state) => state.most);
   // A key may lead to a day of a month that has yet to show.
@@ -165,7 +167,13 @@ function WholeMonth(props: MonthProps) {
                           </li>
                         )}
                         {shown.map((row) => (
-                          <DayRow key={row.id} row={row} facts={factsOf(row.id)} moves={moves} />
+                          <DayRow
+                            key={row.id}
+                            row={row}
+                            facts={factsOf(row.id)}
+                            properties={properties}
+                            moves={moves}
+                          />
                         ))}
                       </ul>
                     )}
@@ -210,14 +218,19 @@ const DayNumber = ({ day, today, isOutside }: { day: Day; today: Day; isOutside:
 );
 
 /** All of it opens the row, but for its "…". */
-function DayRow({ row, facts, moves }: { row: Page; facts: string[]; moves: DayMoves }) {
+function DayRow({
+  row,
+  facts,
+  properties,
+  moves,
+}: Pick<MonthProps, "properties" | "moves"> & { row: Page; facts: string[] }) {
   return (
     <li
       {...rowMark(row.id)}
       {...moves.source(row.id)}
       onKeyDown={moves.onKeyDown(row.id)}
       className={cn(
-        "group/row relative flex items-center rounded-md bg-popover shadow-card touch:min-h-11",
+        "group/row relative flex flex-wrap items-center rounded-md bg-popover shadow-card touch:min-h-11",
         moves.isDragged(row.id) && "opacity-50",
       )}
     >
@@ -241,6 +254,12 @@ function DayRow({ row, facts, moves }: { row: Page; facts: string[]; moves: DayM
       <span className="absolute top-0 right-0 z-10 rounded-md group-focus-within/row:bg-popover group-hover/row:bg-popover touch:static touch:bg-transparent">
         <RowMenu row={row} days={moves.items(row)} />
       </span>
+      <RowButtons
+        row={row}
+        properties={properties}
+        onPressed={moves.onPressed(row.id)}
+        className="basis-full px-1 pb-1"
+      />
     </li>
   );
 }

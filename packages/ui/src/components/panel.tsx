@@ -110,8 +110,11 @@ function OpenPanel({
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
-      // What it led to, a new column say, may have taken the focus on.
-      if (document.activeElement === document.body) anchor?.focus({ preventScroll: true });
+      // What it led to, a new column say, may have taken the focus on. A panel it stood over
+      // took it only so that it isn't lost.
+      const now = document.activeElement;
+      const isPanel = now?.matches("[data-slot=panel]") && now.contains(anchor);
+      if (now === document.body || isPanel) anchor?.focus({ preventScroll: true });
     },
     onEscapeKeyDown: (event: Event) => {
       event.preventDefault();

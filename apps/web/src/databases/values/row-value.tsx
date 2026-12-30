@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { use, type ComponentType } from "react";
 import { setValue } from "../database-query.ts";
 import { OnlyToRead } from "../only-to-read.ts";
+import { ButtonValue } from "./button-value.tsx";
 import { DateValue } from "./date-value.tsx";
 import { FormulaValue } from "./formula-value.tsx";
 import { valueSpot } from "./from-value-to-value.ts";
@@ -20,6 +21,7 @@ import { TypedValue } from "./typed-value.tsx";
 import { WordsOfValue } from "./words-of-value.tsx";
 
 export interface ValueProps {
+  /** The Page that holds it: the row, or for what is set up the Database (`inSetup`). */
   row: Page;
   property: Property;
   value: StoredValue | null;
@@ -38,9 +40,11 @@ export interface ValueProps {
    * not everywhere.
    */
   setUp?: ((at: HTMLElement) => void) | undefined;
+  /** It is no row's value, but one that is set up, as what a Button sets: what it is right now. */
+  inSetup?: { now: () => StoredValue | null } | undefined;
 }
 
-const ways: Record<PropertyType, ComponentType<ValueProps>> = {
+export const ways: Record<PropertyType, ComponentType<ValueProps>> = {
   text: TypedValue,
   number: TypedValue,
   checkbox: TickedValue,
@@ -51,6 +55,7 @@ const ways: Record<PropertyType, ComponentType<ValueProps>> = {
   status: PickedValue,
   pages: PagesValue,
   formula: FormulaValue,
+  button: ButtonValue,
 };
 
 export function RowValue({

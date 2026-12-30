@@ -20,6 +20,7 @@ export const propertyTypes = [
   "status",
   "pages",
   "formula",
+  "button",
 ] as const;
 export const propertyType = z.enum(propertyTypes);
 export type PropertyType = z.infer<typeof propertyType>;
@@ -35,7 +36,7 @@ export const maxInValue = 1000;
  * Pages, some of which may be in the Trash or gone for good. An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
  * What a Formula gives is worked out by whoever looks (`@loom/databases`) and is
- * never a value that is kept or sent.
+ * never a value that is kept or sent. A Button has none.
  */
 export const storedValue = z.union([
   z.number(),
@@ -95,6 +96,18 @@ const decimals = z.int().min(0).max(mostDecimals);
  */
 export const formulaLine = z.string().max(250_000);
 
+/** How many Properties one Button sets at most. */
+export const maxSets = 50;
+
+/** What a press of a Button does to one Property of its row. */
+export const buttonSet = z.object({
+  property: propertyId,
+  /** What the row holds then: a value, the day of the press, or with null nothing. */
+  to: z.union([storedValue, z.object({ today: z.literal(true) })]).nullable(),
+});
+export type ButtonSet = z.infer<typeof buttonSet>;
+const buttonSets = z.array(buttonSet).max(maxSets);
+
 export const property = z.object({
   id: propertyId,
   /** A lower one comes first, on a row's page and in lists of Properties. */
@@ -119,6 +132,11 @@ export const property = z.object({
   decimals: decimals.optional(),
   /** Of a Formula, and each has one. */
   formula: formulaLine.optional(),
+  /**
+   * Of a Button: what a press sets, each Property once. It may name Properties and values
+   * that are gone by now: `setsOf` (`@loom/databases`) says which count.
+   */
+  sets: buttonSets.optional(),
 });
 export type Property = z.infer<typeof property>;
 
@@ -131,6 +149,7 @@ export const propertyKind = property.pick({
   look: true,
   decimals: true,
   formula: true,
+  sets: true,
 });
 export type PropertyKind = z.infer<typeof propertyKind>;
 
@@ -297,6 +316,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "formula", formulaLine),
     setting("property", "linksTo", z.uuid().nullable()),
     setting("property", "single", z.boolean()),
+    setting("property", "sets", buttonSets),
   ]),
   z.discriminatedUnion("field", [
     optionSetting("there", option.nullable()),

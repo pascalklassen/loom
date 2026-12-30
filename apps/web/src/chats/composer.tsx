@@ -6,7 +6,7 @@
 // (message-field.tsx).
 
 import { Button } from "@loom/ui/components/button";
-import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
+import { MessageBox, MessageBoxBar, MessageBoxChoices } from "@loom/ui/components/message-box";
 import {
   hasRepository,
   midTurn,
@@ -23,7 +23,7 @@ import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
-import { AgentChoice } from "./agent-choice.tsx";
+import { AgentChoice, ReasoningChoice } from "./agent-choice.tsx";
 import { ChatColumn } from "./chat-column.tsx";
 import { AttachFiles, ChipList } from "./chip-list.tsx";
 import {
@@ -41,6 +41,7 @@ import { ownDropAttribute } from "../workbench/drops.ts";
 import { MessageField } from "./message-field.tsx";
 import {
   useMessageIn,
+  useReasoning,
   useSendMessage,
   useStartChat,
   useStartInWorkspace,
@@ -171,8 +172,7 @@ function ComposerBox({
           <OpensOthers mentions={message.mentions} projectId={checkout?.projectId} />
           <MessageBoxBar>
             <AttachFiles composerKey={composerKey} opensFiles={opensFiles} />
-            {/* On a phone they take a second line rather than lose their words. */}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</div>
+            <MessageBoxChoices>{children}</MessageBoxChoices>
             {stop && (
               <Button
                 type="button"
@@ -310,6 +310,7 @@ export function ChatComposer({
     ...orpc.session.resume.mutationOptions(),
     onError: (error) => sayFailed("resume the chat", error),
   });
+  const { reasoning, pick } = useReasoning(session);
   const running = midTurn(session?.state);
   const opensFiles = !session || session.toolSet === "everything";
 
@@ -366,7 +367,11 @@ export function ChatComposer({
         }
         opensFiles={opensFiles}
         onSend={send}
-      />
+      >
+        {session && (
+          <ReasoningChoice reasoning={reasoning} onChange={(picked) => pick(sessionId, picked)} />
+        )}
+      </ComposerBox>
     </ChatColumn>
   );
 }

@@ -3,7 +3,13 @@
 // (composer.tsx), and what waits for its files after the person has gone elsewhere
 // (waiting-messages.tsx).
 
-import { saysSomething, workspaceActions, type Session, type Workspace } from "@loom/contract";
+import {
+  saysSomething,
+  workspaceActions,
+  type Reasoning,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -116,6 +122,19 @@ export function useSendMessage(sessionId: string) {
   };
 }
 
+/** How much a chat's agent reasons, from the next message on. */
+export function useReasoning(session: Session | undefined) {
+  const set = useMutation({
+    ...orpc.session.setReasoning.mutationOptions(),
+    onError: (error) => sayFailed("change the reasoning", error),
+  });
+  return {
+    // What was picked shows at once.
+    reasoning: set.isPending ? set.variables.reasoning : (session?.reasoning ?? null),
+    pick: (sessionId: string, reasoning: Reasoning | null) => set.mutate({ sessionId, reasoning }),
+  };
+}
+
 /** What a chat is started from: its box, unless that doesn't show any more, and what shows the chat instead of its page. */
 interface StartedFrom {
   composerKey: string;
@@ -156,6 +175,7 @@ export function useStartChat(
         ...message,
         permissionMode: projectId === null ? defaultAgentWay.permissionMode : choice.permissionMode,
         ...(choice.model ? { model: choice.model } : {}),
+        ...(choice.reasoning ? { reasoning: choice.reasoning } : {}),
       }),
   };
 }
@@ -168,6 +188,7 @@ export function useStartInWorkspace(
   const workspace = useWorkspace(workspaceId);
   const { picked, choice, onChange } = useAgentWay(composerKey, {
     model: workspace?.model ?? defaultAgentWay.model,
+    reasoning: workspace?.reasoning ?? defaultAgentWay.reasoning,
     permissionMode: workspace?.permissionMode ?? defaultAgentWay.permissionMode,
   });
   const router = useRouter();

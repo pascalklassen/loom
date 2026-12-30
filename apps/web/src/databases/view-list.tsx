@@ -8,6 +8,7 @@ import type { ComponentProps } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
+import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { DropLine, type Edge } from "./use-drag-order.tsx";
@@ -42,6 +43,7 @@ export function ViewList({
           {...order.target(row.id)}
           onKeyDown={order.onKeyDown(row.id)}
         >
+          <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
           <RowMenu row={row} order={order} />
         </ListRow>
       ))}

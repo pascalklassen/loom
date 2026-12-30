@@ -67,6 +67,7 @@ import {
   answered,
   changeType,
   giveTypeBack,
+  press,
   removeProperty,
   restoreProperty,
   takeBack,
@@ -278,6 +279,7 @@ const answers = new Map<string, Answer>(
       ],
       [orpc.database.changeProperty.mutationKey(), () => ({ changes: [4] })],
       [orpc.database.setValues.mutationKey(), () => ({ changes: [5] })],
+      [orpc.database.press.mutationKey(), press],
       [orpc.database.setDueDate.mutationKey(), () => ({ changes: [12] })],
       [
         orpc.database.addView.mutationKey(),

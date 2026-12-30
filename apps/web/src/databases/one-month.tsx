@@ -5,6 +5,7 @@ import { counted } from "@loom/contract";
 import { longDay } from "@loom/databases";
 import { Calendar } from "@loom/ui/components/calendar";
 import { TodayButton, WithoutDay, type MonthProps } from "./month-parts.tsx";
+import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ListRow, NewListRow } from "./view-list.tsx";
@@ -13,7 +14,7 @@ import { ListRow, NewListRow } from "./view-list.tsx";
 const factsShown = 3;
 
 export function OneMonth(props: MonthProps) {
-  const { label, at, goTo, byDay, moves, today, naming, unsure } = props;
+  const { label, at, goTo, byDay, moves, today, naming, unsure, properties } = props;
   const factsOf = useRowFacts(props);
   const rows = byDay.days.get(at) ?? [];
   const newRow = naming?.day === at ? naming : null;
@@ -46,6 +47,12 @@ export function OneMonth(props: MonthProps) {
               {...moves.source(row.id)}
               onKeyDown={moves.onKeyDown(row.id)}
             >
+              <RowButtons
+                row={row}
+                properties={properties}
+                onPressed={moves.onPressed(row.id)}
+                className="max-w-1/2 justify-end"
+              />
               <RowMenu row={row} days={moves.items(row)} />
             </ListRow>
           ))}

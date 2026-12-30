@@ -2,13 +2,13 @@
 // what that Version changed marked.
 
 import { counted, type OpenedVersion, type Property, type StoredValue } from "@loom/contract";
-import { sameValue, valueInWords } from "@loom/databases";
+import { holdsValues, sameValue, valueInWords } from "@loom/databases";
 import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 import { TypeSign } from "./property-types.tsx";
 
-/** What a Formula gave is kept nowhere. */
-const isKept = ({ type }: Property) => type !== "formula";
+/** What a Formula gave is kept nowhere, and a Button has nothing. */
+const isKept = (property: Property) => property.type !== "formula" && holdsValues(property);
 
 /** Nothing for a Page that was no row. */
 export function ValuesThen({

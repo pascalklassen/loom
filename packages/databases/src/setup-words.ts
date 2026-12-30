@@ -12,6 +12,7 @@ import {
 } from "@loom/contract";
 import { typeNames, type Formulas } from "@loom/formula";
 import { columnName, columnsFrom, foldedOf } from "./boards.ts";
+import { setInWords, setsInWords } from "./buttons.ts";
 import { daysFrom } from "./calendars.ts";
 import { lineOf } from "./formulas.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
@@ -100,6 +101,8 @@ export function setupInWords(
           return `Changed how ${property} looks`;
         case "formula":
           return `Changed the Formula of ${property}`;
+        case "sets":
+          return `Changed what ${property} sets`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":
@@ -208,12 +211,13 @@ const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).join()
 
 /**
  * What a Property holds, as far as it was set up: its values, a limit, a look, a Formula's
- * line by the names of `formulas`. "" for any other.
+ * line by the names of `formulas`, what a Button sets of these `properties`. "" for any other.
  */
 export function heldInWords(
   property: Property,
   titleOf: (pageId: string) => string,
   formulas: Formulas,
+  properties: readonly Property[],
 ): string {
   const { type, linksTo, single, look, decimals } = property;
   if (hasOptions(type)) {
@@ -230,6 +234,13 @@ export function heldInWords(
   if (type === "pages") {
     if (linksTo === undefined) return single ? "Only one Page" : "Any Page";
     return `${single ? "Only one Page" : "Pages"} from ${titleOf(linksTo)}`;
+  }
+  if (type === "button") {
+    const sets = (property.sets ?? []).flatMap(({ property: id, to }) => {
+      const of = named(id, properties);
+      return of ? setInWords(of, to, { titleOf }) : [];
+    });
+    return sets.length > 0 ? `Sets ${setsInWords(sets)}` : "Sets nothing yet";
   }
   const digits =
     decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;

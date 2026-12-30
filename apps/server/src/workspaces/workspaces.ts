@@ -18,6 +18,7 @@ import type {
   FromPages,
   Page,
   PermissionMode,
+  Reasoning,
   Session,
   WorkspaceChanges,
   WorkspaceCommand,
@@ -55,7 +56,7 @@ import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
-import { titleOf, type Sessions } from "../sessions/sessions.ts";
+import { reasoningIn, titleOf, type Sessions } from "../sessions/sessions.ts";
 import {
   WorktreeError,
   type CommandRun as WorktreeCommandRun,
@@ -179,6 +180,8 @@ interface WorkspaceRow {
   prompt_from_pages: string | null;
   permission_mode: PermissionMode;
   model: string | null;
+  /** As a Session's. */
+  reasoning: string | null;
   state: WorkspaceState;
   worktree_id: string | null;
   session_id: string | null;
@@ -324,8 +327,8 @@ export class Workspaces {
     const insert = (tx: WriteTransaction) => {
       tx.run(
         `INSERT INTO workspaces (id, project_id, title, prompt, prompt_attachments, prompt_from_pages,
-           permission_mode, model, state, source, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'creating', ?, ?, ?)`,
+           permission_mode, model, reasoning, state, source, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', ?, ?, ?)`,
         id,
         input.projectId,
         title,
@@ -336,6 +339,7 @@ export class Workspaces {
           : null,
         input.permissionMode ?? "ask",
         input.model ?? null,
+        input.reasoning ?? null,
         source ? JSON.stringify(source) : null,
         now,
         now,
@@ -426,6 +430,8 @@ export class Workspaces {
       permissionMode?: PermissionMode;
       /** Null for the agent's own default. */
       model?: string | null;
+      /** Null for what the agent's own settings say. */
+      reasoning?: Reasoning | null;
     },
   ): Promise<Session> {
     const row = this.#allow(id, "startSession");
@@ -438,6 +444,7 @@ export class Workspaces {
       title: titleOf(input.text, input.attachments ?? []),
       permissionMode: input.permissionMode ?? row.permission_mode,
       ...(model ? { model } : {}),
+      ...reasoningIn(input.reasoning === undefined ? row : { reasoning: input.reasoning }),
       workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { session_id: session.id });
@@ -1063,6 +1070,7 @@ export class Workspaces {
       title: row.title,
       permissionMode: row.permission_mode,
       ...(row.model ? { model: row.model } : {}),
+      ...reasoningIn(row),
       workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { state: "open", session_id: session.id, last_error: null });
@@ -1411,6 +1419,7 @@ export class Workspaces {
       ...(hasFirstMessage(row) && !row.session_id ? { firstMessageWaits: true } : {}),
       permissionMode: row.permission_mode,
       ...(row.model ? { model: row.model } : {}),
+      ...reasoningIn(row),
       setup: setup && setup.state !== "running" ? contractRun(setup) : null,
       check: check ? contractRun(check) : null,
       landing: row.landing ? (JSON.parse(row.landing) as WorkspaceLanding) : null,

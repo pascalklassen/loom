@@ -6,6 +6,7 @@ import { isDaySettable, type RowsByDay } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
@@ -98,6 +99,12 @@ export function WithoutDay({
               {...moves.source(row.id)}
               onKeyDown={moves.onKeyDown(row.id)}
             >
+              <RowButtons
+                row={row}
+                properties={shown.properties}
+                onPressed={moves.onPressed(row.id)}
+                className="max-w-1/2 justify-end"
+              />
               <RowMenu row={row} days={moves.items(row)} />
             </ListRow>
           ))}

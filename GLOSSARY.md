@@ -85,12 +85,15 @@ A Page whose Pages share Properties. The Pages directly in it are its rows, in o
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and a Button holds none. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:
 A Property that Loom works out for each row, from the row's other Properties and those of the Pages it links to or that link to it. It always gives one kind of value, such as a number or a date.
 _Avoid_: rollup, calculated field
+
+**Button**:
+A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one.
 
 **View**:
 A way of looking at one Database, as a table, a board or a calendar, with its own filter, sorting and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.

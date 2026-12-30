@@ -5,6 +5,7 @@
 import {
   maxOptionName,
   maxOptions,
+  type ButtonSet,
   type Day,
   type Option,
   type Property,
@@ -12,6 +13,7 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
+import { setsToday } from "./buttons.ts";
 import { asLine } from "./conditions.ts";
 import {
   freeOptionName,
@@ -43,9 +45,10 @@ export function kindTrouble(
 
 /**
  * What no Property becomes, nor stops being. What a link leads to is no word, and no word
- * says which Page it means; what a Formula gives was never kept.
+ * says which Page it means; what a Formula gives was never kept; a Button has no values.
  */
-export const staysAsItIs = (type: PropertyType): boolean => type === "pages" || type === "formula";
+export const staysAsItIs = (type: PropertyType): boolean =>
+  type === "pages" || type === "formula" || type === "button";
 
 /** A value in words, whole, so that nothing is lost on the way to another type. */
 const wordsOf = (kind: PropertyKind, value: StoredValue): string =>
@@ -141,6 +144,7 @@ export function converted(
       return from.type === "number" ? undefined : read(to, words, today);
     case "pages":
     case "formula":
+    case "button":
       return undefined;
     default:
       return read(to, words, today);
@@ -151,6 +155,27 @@ const read = (kind: PropertyKind, words: string, today: Day) => {
   const found = readValue(kind, words, today);
   return "value" in found ? found.value : undefined;
 };
+
+/**
+ * The Buttons that set a Property which became another type, with what they set become that
+ * too. What has no place there stays as it is, and is skipped.
+ */
+export function buttonsPutRight(
+  properties: readonly Property[],
+  id: string,
+  { from, to }: { from: PropertyKind; to: PropertyKind },
+  today: Day,
+): { id: string; sets: ButtonSet[] }[] {
+  return properties.flatMap((button) => {
+    if (button.deleted || !button.sets?.some(({ property }) => property === id)) return [];
+    const sets = button.sets.map((set): ButtonSet => {
+      if (set.property !== id || set.to === null || setsToday(set.to)) return set;
+      return { ...set, to: converted(from, to, set.to, today) ?? set.to };
+    });
+    return isDeepSame(sets, button.sets) ? [] : [{ id: button.id, sets }];
+  });
+}
+const isDeepSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The values of a Choice, Tags or a Status that say the same: by id, or by name. */
 function pickedIn(

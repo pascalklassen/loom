@@ -22,6 +22,7 @@ import {
   dayProperties,
   daysFrom,
   isDaySettable,
+  holdsValues,
   layoutNames,
   layoutSet,
   optionsOf,
@@ -171,8 +172,12 @@ export function ViewFrame({
   const isPlain = !isBoard && !isCalendar;
   /** What it goes by is there, so it has a place for its rows. */
   const isLaidOut = isPlain || by !== null || on !== null;
-  // The column a card stands in says that value, and so does the day a row stands on.
-  const properties = shownIn(setup, view).filter(({ id }) => id !== by?.id && id !== on?.id);
+  // The column a card stands in says that value, and so does the day a row stands on; nothing
+  // is pressed where it is only read.
+  const properties = shownIn(setup, view).filter(
+    (property) =>
+      property.id !== by?.id && property.id !== on?.id && (!onlyToRead || holdsValues(property)),
+  );
   const panels = usePropertyPanel({
     databaseId: page.id,
     database,
@@ -405,6 +410,7 @@ export function ViewFrame({
             {...shown}
             columns={columns}
             moves={moves}
+            by={by}
             view={view}
             change={change}
             startIn={mayAdd && !keepsDailyNotes ? startIn : null}

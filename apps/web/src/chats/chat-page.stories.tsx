@@ -1,7 +1,7 @@
 import type { Page, Session, TrashEntry, UndonePage } from "@loom/contract";
 import { Toaster } from "@loom/ui/components/sonner";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import { writtenIn } from "../../.storybook/message-box.ts";
 import type { Canvas } from "../../.storybook/page-story.ts";
@@ -193,7 +193,7 @@ export const TypedWhileAChatFailsToStart = meta.story({
   },
 });
 
-/** The model and the permissions a new chat starts with are picked in its message box, by keyboard too. */
+/** The model, the reasoning and the permissions a new chat starts with are picked in its message box, by keyboard too. */
 export const PickingHowAChatWorks = meta.story({
   render: () => <NewChatPage checkout={{ projectId: "loom" }} />,
   play: async ({ canvas, userEvent }) => {
@@ -207,6 +207,13 @@ export const PickingHowAChatWorks = meta.story({
     await waitFor(() => expect(model).toHaveFocus());
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Extra high" }));
+    const reasoning = await within(form).findByRole("button", {
+      name: "Reasoning: Extra high reasoning",
+    });
+    await waitFor(() => expect(reasoning).toHaveFocus());
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
     await userEvent.click(await screen.findByRole("menuitem", { name: "Accept edits" }));
     await expect(
       await within(form).findByRole("button", { name: "Permissions: Accept edits" }),
@@ -214,8 +221,90 @@ export const PickingHowAChatWorks = meta.story({
     // What the chat then starts with.
     await expect(useComposerStore.getState().ways[newChatComposerKey("loom")]).toEqual({
       model: "opus",
+      reasoning: "xhigh",
       permissionMode: "accept-edits",
     });
+  },
+});
+
+const setsReasoning = fn(async (_input: unknown): Promise<Session> => {
+  const session: Session = { ...idle, reasoning: "high" };
+  // The chat hears of it before the answer comes.
+  tell(idle, { session });
+  return session;
+});
+
+/** In a chat that is there the reasoning can be picked again, for the messages from then on. */
+export const PickingTheReasoningOfAChat = meta.story({
+  beforeEach: seeded((queryClient) => {
+    setsReasoning.mockClear();
+    queryClient.setMutationDefaults(orpc.session.setReasoning.mutationKey(), {
+      mutationFn: (input) => setsReasoning(input),
+    });
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const form = await canvas.findByRole("form", { name: "Send a message" });
+    const reasoning = await within(form).findByRole("button", {
+      name: "Reasoning: Default reasoning",
+    });
+    await userEvent.click(reasoning);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "High" }));
+    await waitFor(() => expect(reasoning).toHaveAccessibleName("Reasoning: High reasoning"));
+    await expect(setsReasoning).toHaveBeenCalledExactlyOnceWith({
+      sessionId: idle.id,
+      reasoning: "high",
+    });
+    // Another window picks another: this one follows.
+    tell(idle, { session: { ...idle, reasoning: "low" } });
+    await waitFor(() => expect(reasoning).toHaveAccessibleName("Reasoning: Low reasoning"));
+  },
+});
+
+/** The levels there are, and the one in use. */
+export const TheReasoningThereIs = meta.story({
+  // Radix hides the page behind an open menu from screen readers and keeps the focus in the menu.
+  parameters: { a11y: { config: { rules: [{ id: "aria-hidden-focus", enabled: false }] } } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Reasoning: Default reasoning" }),
+    );
+    const levels = await screen.findAllByRole("menuitem");
+    await expect(levels.map((level) => level.textContent)).toEqual([
+      "Default reasoning",
+      "Low",
+      "Medium",
+      "High",
+      "Extra high",
+      "Max",
+    ]);
+  },
+});
+
+/** It couldn't be changed: a toast says so, and the message box shows what still holds. */
+export const TheReasoningCouldntChange = meta.story({
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  beforeEach: seeded((queryClient) =>
+    queryClient.setMutationDefaults(orpc.session.setReasoning.mutationKey(), {
+      mutationFn: () => Promise.reject(new Error("The server is gone")),
+    }),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Reasoning: Default reasoning" }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Max" }));
+    const said = await screen.findByText(/^Couldn't change the reasoning/);
+    await waitFor(() => expect(said).toBeVisible());
+    await expect(
+      await canvas.findByRole("button", { name: "Reasoning: Default reasoning" }),
+    ).toBeVisible();
   },
 });
 

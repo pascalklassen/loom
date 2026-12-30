@@ -13,13 +13,23 @@ import { goToValue } from "./from-value-to-value.ts";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
 
-export function DateValue({ property, value, today, label, spot, empty, keep }: ValueProps) {
+export function DateValue({
+  property,
+  value,
+  today,
+  label,
+  spot,
+  empty,
+  keep,
+  inSetup,
+}: ValueProps) {
   const [at, setAt] = useState<HTMLElement | null>(null);
   return (
     <>
       <ValueButton
         label={label}
-        words={valueInWords(property, value, { today })}
+        // "Tomorrow" would read as if a day that is set up moved on.
+        words={valueInWords(property, value, inSetup ? {} : { today })}
         spot={spot}
         empty={empty}
         aria-haspopup="dialog"

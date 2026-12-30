@@ -73,7 +73,7 @@ export const Open = meta.story({
     // Nothing to switch it to a Project with.
     const box = within(canvas.getByRole("form", { name: "Send a message" }));
     await expect(box.getAllByRole("button").map((each) => each.getAttribute("aria-label"))).toEqual(
-      ["Attach files", "Send"],
+      ["Attach files", "Reasoning: Default reasoning", "Send"],
     );
   },
 });

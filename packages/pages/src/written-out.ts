@@ -16,6 +16,7 @@ import {
 } from "./attachment-blocks.ts";
 import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
+import { newRowIn } from "./new-row-block.ts";
 import { viewIn, type ViewAttrs } from "./view-block.ts";
 
 /** Words, and where they lead: an address as Markdown has it, or null for words alone. */
@@ -85,6 +86,8 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
     if (file) return attachmentWritten(node.type.name, file, how.attachment(file));
     const view = viewIn(node);
     if (view) return how.view(view);
+    // It is there to be pressed, which a file can't be.
+    if (newRowIn(node)) return [];
     const to = linkTargetOf(node);
     if (to) {
       const words = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;

@@ -65,7 +65,7 @@ Something written in Loom: a title, an icon and a body. It has exactly one place
 _Avoid_: document, note, page (for any other place in Loom, such as a chat or Settings)
 
 **Block**:
-One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View. A folding section and columns hold Blocks themselves.
+One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section and columns hold Blocks themselves.
 _Avoid_: element, section, line
 
 **Attachment**:
@@ -94,6 +94,10 @@ _Avoid_: rollup, calculated field
 
 **Button**:
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
+
+**New row button**:
+A Block that adds a row to one Database with a press, and asks for a few of its values first. It has its own words, the Properties it asks for, and the Template its rows start from. In the lists of Blocks it is "Button for new rows".
+_Avoid_: button alone (that is a Property), form
 
 **View**:
 A way of looking at one Database, as a table, a board, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
@@ -229,6 +233,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Property      | die Eigenschaft            | never Spalte, which is what a Table View shows one in |
 | Formula       | die Formel                 | its functions keep their English names                |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
+| New row button | der Button für neue Zeilen |                                                      |
 | View          | die Ansicht                |                                                       |
 | Group         | die Gruppe                 |                                                       |
 | Total         | die Auswertung             | "Summe" is only the total that adds up                |

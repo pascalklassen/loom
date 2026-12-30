@@ -41,7 +41,7 @@ export const WhenAnotherChanges = meta.story({
   ...itself(),
   play: async ({ canvas, userEvent, loaded }) => {
     const panel = await editColumn(canvas, userEvent, "Finished");
-    await add(userEvent, "Today when something changes", "State");
+    await add(userEvent, "Today when another Property changes", "State");
     await panel.findByRole("list", { name: "Today when one of these changes" });
     await add(userEvent, "Another Property", "Hours");
     await waitFor(() =>
@@ -49,7 +49,16 @@ export const WhenAnotherChanges = meta.story({
     );
     // There is no other left.
     await expect(panel.queryByRole("button", { name: "Another Property" })).toBeNull();
-    await userEvent.click(panel.getByRole("button", { name: "Stop going by State" }));
+  },
+});
+
+export const StopsGoingByOne = meta.story({
+  ...itself(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Finished");
+    await add(userEvent, "Today when another Property changes", "State");
+    await add(userEvent, "Another Property", "Hours");
+    await userEvent.click(await panel.findByRole("button", { name: "Stop going by State" }));
     await waitFor(() => expect(whenNow(loaded)).toEqual({ made: false, changed: [jobs.hours.id] }));
   },
 });

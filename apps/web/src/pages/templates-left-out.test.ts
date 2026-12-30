@@ -34,7 +34,7 @@ const viewed = (from: Page) =>
   titles(
     viewChoices(
       { pages, workspaces: [], setup: newSetup([], () => id(9)) },
-      { pageId: from.id, step: { is: "databases" }, words: "release" },
+      { pageId: from.id, step: { is: "databases", puts: "view" }, words: "release" },
     ),
   );
 

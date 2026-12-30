@@ -294,7 +294,8 @@ test("Read gives every kind of block as Markdown", async () => {
         { type: "column", content: [line("Sun")] },
       ],
     },
-    // What it says of one it sees: views-in-text-wire.test.ts.
+    // What it says of one it sees: new-row-in-text-wire.test.ts and views-in-text-wire.test.ts.
+    { type: "newRow", attrs: { database: nowhere } },
     { type: "view", attrs: { database: nowhere } },
   ];
   // A new kind belongs in here, or an agent may never see it.
@@ -379,6 +380,11 @@ Sun
 
 </column>
 </columns>
+
+\`\`\`new-row
+database: /pages/${nowhere}
+kept: {"label":"","asks":null,"template":null}
+\`\`\`
 
 \`\`\`view
 database: /pages/${nowhere}

@@ -140,6 +140,7 @@ function linesOf(node: Node): string[] {
     case "file":
       return [attrs["name"] as string];
     case "view":
+    case "newRow":
       return [textContent];
     case "blockquote":
       return inside().map((line) => `> ${line}`);

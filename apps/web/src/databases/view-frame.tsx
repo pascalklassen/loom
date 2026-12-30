@@ -435,7 +435,7 @@ export function ViewFrame({
             ref={more}
             variant="ghost"
             size="icon-sm"
-            data-view-more=""
+            data-block-more=""
             aria-label={`More for the View ${view.name}`}
           >
             <Ellipsis />

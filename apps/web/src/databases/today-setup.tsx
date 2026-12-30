@@ -72,7 +72,7 @@ export function TodaySetup({
       )}
       {left.length > 0 && (
         <AddFrom
-          label={changed.length === 0 ? "Today when something changes" : "Another Property"}
+          label={changed.length === 0 ? "Today when another Property changes" : "Another Property"}
           choices={left.map(signed)}
           onAdd={(id) => keep({ changed: [...now().changed, id] })}
         />

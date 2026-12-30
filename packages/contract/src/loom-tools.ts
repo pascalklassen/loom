@@ -20,6 +20,8 @@ import {
   propertyType,
   reminders,
   maxFollowed,
+  maxNewRowAsks,
+  newRowSettings,
   chartKind,
   groupStep,
   repeat,
@@ -354,6 +356,15 @@ export const viewInText = changedView
       .optional(),
   });
 export type ViewInText = z.infer<typeof viewInText>;
+
+/** A button for new rows in a Page's text, in the same way. */
+export const newRowInText = z.strictObject({
+  label: newRowSettings.shape.label.optional(),
+  /** By their names; what the column of the titles is called is the title. */
+  asks: z.array(propertyName).max(maxNewRowAsks).optional(),
+  template: pageAddress("A Template").optional(),
+});
+export type NewRowInText = z.infer<typeof newRowInText>;
 
 /** What an agent says of a Property it makes. */
 export type GivenProperty = z.infer<typeof newProperty>;

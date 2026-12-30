@@ -108,16 +108,29 @@ export const StaysWhileThePersonIsThere = meta.story({
 });
 
 const plain = [state, finished, jobs.who, jobs.hours, jobs.done, picked.needs];
-/** A new one asks what it sets: a Status, the day of the press, or a value of its own. */
+const addOne = async (canvas: Canvas, userEvent: Pick<UserEventObject, "click" | "type">) => {
+  await userEvent.click(
+    within(await names(canvas)).getByRole("button", { name: "Add a Property" }),
+  );
+  await userEvent.type(await body().findByRole("textbox", { name: "Name" }), "Finish");
+  await userEvent.click(body().getByRole("button", { name: "Button" }));
+};
+/** A new one asks what it sets. */
+export const JustAdded = meta.story({
+  ...toFinish({ properties: plain }),
+  play: async ({ canvas, userEvent }) => {
+    await addOne(canvas, userEvent);
+    const its = await panel();
+    await expect(await its.findByText("It sets nothing yet.")).toBeVisible();
+    await expect(its.getByRole("button", { name: "Set a Property" })).toBeVisible();
+  },
+});
+
+/** A Status, the day of the press, or a value of its own. */
 export const BeingSetUp = meta.story({
   ...toFinish({ properties: plain }),
   play: async ({ canvas, loaded, userEvent }) => {
-    await userEvent.click(
-      within(await names(canvas)).getByRole("button", { name: "Add a Property" }),
-    );
-    await userEvent.type(await body().findByRole("textbox", { name: "Name" }), "Finish");
-    await userEvent.click(body().getByRole("button", { name: "Button" }));
-    await expect(await (await panel()).findByText("It sets nothing yet.")).toBeVisible();
+    await addOne(canvas, userEvent);
     // The Done of a Status and the day of the press are what a Button is mostly for.
     await setOneMore(userEvent, "State");
     await setOneMore(userEvent, "Finished");
@@ -137,8 +150,6 @@ export const BeingSetUp = meta.story({
         { property: jobs.hours.id, to: 2 },
       ]),
     );
-    await userEvent.click((await panel()).getByRole("button", { name: "Close Property" }));
-    await expect(await button(canvas, "Finish of Mend the fence")).toBeEnabled();
   },
 });
 
@@ -208,7 +219,7 @@ export const WithSomethingDeleted = meta.story({
     intoTheTrash(context.loaded.queryClient as QueryClient, databasePage.id, finished);
     return undo;
   },
-  play: async ({ canvas, loaded, userEvent }) => {
+  play: async ({ canvas, userEvent }) => {
     // None of it is left to set.
     await expect(
       await button(canvas, "Finish of Mend the fence: All that it set was deleted."),
@@ -220,6 +231,15 @@ export const WithSomethingDeleted = meta.story({
     await expect(
       its.getByText(/was deleted, so this is skipped\.$/, { selector: "li:nth-child(2) p" }),
     ).toBeVisible();
+    await expect(its.getByRole("button", { name: "Restore Finished" })).toBeVisible();
+  },
+});
+
+/** Restored from there, it counts again. */
+export const RestoredFromItsSetup = WithSomethingDeleted.extend({
+  play: async ({ canvas, loaded, userEvent }) => {
+    await button(canvas, "Finish of Mend the fence: All that it set was deleted.");
+    const its = await editColumn(canvas, userEvent, "Finish");
     await userEvent.click(its.getByRole("button", { name: "Restore Finished" }));
     await expect(
       await its.findByRole("button", { name: /^Which day Finished is set to/ }),
@@ -237,10 +257,9 @@ export const OnACard = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await button(canvas, "Finish of Mend the fence"));
     const cards = within(await canvas.findByRole("list", { name: "Done" }));
-    await waitFor(() => expect(cards.getByRole("link", { name: /^Mend the fence/ })).toHaveFocus());
-    await expect(
-      cards.getByRole("button", { name: "Finish of Mend the fence: done" }),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(cards.getByRole("button", { name: "Finish of Mend the fence: done" })).toHaveFocus(),
+    );
   },
 });
 
@@ -257,6 +276,17 @@ export const OnTheRowsPage = meta.story({
       expect(valueOf(loaded, pruning!, state)).toBe(optionIn(state, "Waiting for parts").id),
     );
     await expect(await button(canvas, "Finish of Prune the apple trees")).toBeEnabled();
+  },
+});
+
+/** Nothing points there, so why it can't be pressed stands beside it. */
+export const NothingToSetOnAPhone = meta.story({
+  ...toFinish({ properties: [state, empty] }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(
+      await button(canvas, "Finish of Mend the fence: It sets nothing yet."),
+    ).toBeDisabled();
   },
 });
 

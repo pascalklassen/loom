@@ -799,9 +799,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   "Hours …", as there nothing would mean an empty value.
 - A Button is an outlined `Button` with its Property's name, where any value stands and,
   on a card and in a list, over the way to the row (`RowButtons`). Once its row holds all it
-  sets it has a check and no line around it, keeps the focus, and a press does nothing.
-  Without anything to set it is disabled and says why, in words on the row's page and in its
-  tooltip elsewhere. A toast says what a press set, with Undo.
+  sets it has a check and no line around it, is as wide as before, keeps the focus, and a
+  press does nothing. Without anything to set it is disabled and says why, in words on the
+  row's page and on a touch screen, in its tooltip elsewhere. A toast says what a press set,
+  with Undo.
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press". A new line starts with what is likely: Done, the day, a tick.

@@ -37,6 +37,12 @@ const atLeft =
 /** What stays at the right. The table fades out under it while it goes on there. */
 const atRight =
   "sticky right-0 z-10 bg-background before:absolute before:inset-y-0 before:right-full before:w-3 before:bg-linear-to-l before:from-background before:to-transparent before:opacity-0 group-data-more/table:before:opacity-100";
+/**
+ * The browser paints each row by itself. Without it, a cell that changes under the pointer,
+ * as each one does while the table scrolls sideways, has every cell of the table painted
+ * again, also those out of sight.
+ */
+const rowByItself = "isolate";
 /** What is brought into sight isn't left under them. */
 const clearOfBoth = "scroll-pr-12 scroll-pl-56";
 
@@ -221,7 +227,7 @@ export function ViewTable({
                   {...order.target(row.id)}
                   data-line={order.lineAt(row.id) ?? undefined}
                   onKeyDown={order.onKeyDown(row.id)}
-                  className={cn("group/row", order.isDragged(row.id) && "opacity-50")}
+                  className={cn(rowByItself, "group/row", order.isDragged(row.id) && "opacity-50")}
                 >
                   <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
                     <Link

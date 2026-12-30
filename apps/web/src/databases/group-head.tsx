@@ -64,7 +64,7 @@ export const NewInGroup = ({
   group: Pick<RowGroup, "id" | "name">;
   startIn: NonNullable<GroupActs["startIn"]>;
 }) => (
-  <span className="flex justify-end opacity-0 group-focus-within/head:opacity-100 group-hover/head:opacity-100 touch:opacity-100">
+  <span className="flex min-h-8 items-center justify-end opacity-0 group-focus-within/head:opacity-100 group-hover/head:opacity-100 touch:opacity-100">
     <Button
       variant="ghost"
       size="icon-sm"

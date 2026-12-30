@@ -113,7 +113,7 @@ export const TotalsOfAWideTable = meta.story({
     await expect(total.getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
     const sideways = canvas.getByRole("region", { name: "Jobs" });
     const over = sideways.querySelector(`thead [data-column="${jobs.hours.id}"]`)!;
-    for (const to of [0, 120, 300]) {
+    for (const to of [120, 300, 0]) {
       sideways.scrollLeft = to;
       await waitFor(() =>
         expect(Math.abs(rightOf(total.parentElement!) - rightOf(over))).toBeLessThan(2),
@@ -223,8 +223,13 @@ export const GroupsByAChoice = meta.story({
 
 /** Days stand in their months, the first one first, and those without a day last. */
 export const GroupsByMonth = meta.story({
-  ...jobsIn({ groups: byMonth, totals }),
+  ...jobsIn({ groups: { ...byMonth, step: "quarter" }, totals }),
   play: async ({ canvas, userEvent, loaded }) => {
+    await group(canvas, "Q4 2026");
+    await expect(groupNames(canvas)).toEqual(["Q4 2026", "Q1 2027", "No Due"]);
+    await userEvent.click(await more(canvas));
+    await into(userEvent, "One group for each");
+    await userEvent.click(await item("Month"));
     await group(canvas, "December 2026");
     await expect(groupNames(canvas)).toEqual([
       "December 2026",
@@ -232,11 +237,7 @@ export const GroupsByMonth = meta.story({
       "March 2027",
       "No Due",
     ]);
-    await userEvent.click(await more(canvas));
-    await into(userEvent, "One group for each");
-    await userEvent.click(await item("Quarter"));
-    await waitFor(() => expect(groupNames(canvas)).toEqual(["Q4 2026", "Q1 2027", "No Due"]));
-    await expect(viewNow(loaded).groups).toEqual({ ...byMonth, step: "quarter" });
+    await expect(viewNow(loaded).groups).toEqual(byMonth);
   },
 });
 
@@ -268,6 +269,9 @@ export const FoldedGroups = meta.story({
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(titles(canvas)).toContain("Turn the compost"));
     await expect(await group(canvas, "Small")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(await group(canvas, "Half a day"));
+    await waitFor(() => expect(titles(canvas)).toEqual([]));
   },
 });
 
@@ -368,6 +372,22 @@ export const LongGroups = meta.story({
     await expect(titles(canvas)).toHaveLength(40);
     await userEvent.click(canvas.getByRole("button", { name: "Show 20 more in Not Done" }));
     await waitFor(() => expect(titles(canvas)).toHaveLength(60));
+    // The page scrolls, and the window around it doesn't.
+    const window = document.scrollingElement!;
+    await expect(window.scrollHeight).toBe(window.clientHeight);
+    // What the focus goes to isn't under the line of totals.
+    const line = (await foot(canvas)).getBoundingClientRect();
+    const links = canvas.getAllByRole("link").filter((each: HTMLElement) => each.matches("th a"));
+    const under = links.find(
+      (each: HTMLElement) => each.getBoundingClientRect().bottom > line.top,
+    )!;
+    links[links.indexOf(under) - 1]!.focus();
+    for (let tabs = 0; tabs < 9 && document.activeElement !== under; tabs++) {
+      await userEvent.tab();
+    }
+    await expect(under).toHaveFocus();
+    const bottom = () => under.getBoundingClientRect().bottom;
+    await waitFor(() => expect(bottom()).toBeLessThanOrEqual(line.top));
   },
 });
 
@@ -382,7 +402,7 @@ export const NoRowsToTotal = meta.story({
 
 /** Where there is room for a list only, the totals are lines under it. */
 export const TotalsOnAPhone = meta.story({
-  ...jobsIn({ totals }),
+  ...jobsIn({ totals }, { rows: rows.slice(0, 5) }),
   globals: phone,
   play: async ({ canvas }) => {
     const list = await canvas.findByRole("list", { name: "Totals" });
@@ -390,7 +410,7 @@ export const TotalsOnAPhone = meta.story({
       within(list)
         .getAllByRole("listitem")
         .map((each) => each.textContent),
-    ).toEqual(["Count: 10", "Hours: 30.5", "Earliest Due: 5 Dec", "Done: 2"]);
+    ).toEqual(["Count: 5", "Hours: 15", "Earliest Due: 5 Dec", "Done: 2"]);
   },
 });
 
@@ -407,7 +427,20 @@ export const GroupsOnAPhone = meta.story({
 });
 
 const long: ViewCondition = { property: jobs.hours.id, test: "more-than", value: 2 };
-/** A Number is asked for in the words it is typed in. What can't be read stays, with why. */
+/** What isn't a number stays as it was typed, with why under it. */
+export const NoNumberToFilterBy = meta.story({
+  ...jobsIn({ filters: [long] }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Filter/ }));
+    const panel = within(await body().findByRole("dialog", { name: "Filter" }));
+    const field = await panel.findByRole("textbox", { name: "Which Hours" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "a few{Enter}");
+    await expect(field).toHaveAccessibleDescription("This isn't a number.");
+  },
+});
+
+/** A Number is asked for in the words it is typed in. */
 export const FilterByANumber = meta.story({
   ...jobsIn({ filters: [long], totals }),
   play: async ({ canvas, userEvent, loaded }) => {
@@ -416,9 +449,6 @@ export const FilterByANumber = meta.story({
     const panel = within(await body().findByRole("dialog", { name: "Filter" }));
     const field = await panel.findByRole("textbox", { name: "Which Hours" });
     await expect(field).toHaveValue("2");
-    await userEvent.clear(field);
-    await userEvent.type(field, "a few{Enter}");
-    await expect(field).toHaveAccessibleDescription("This isn't a number.");
     await userEvent.clear(field);
     await userEvent.type(field, "4.5{Enter}");
     await waitFor(() => expect(viewNow(loaded).filters).toEqual([{ ...long, value: 4.5 }]));

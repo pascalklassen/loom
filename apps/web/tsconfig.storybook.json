@@ -4,6 +4,11 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": ["vite/client"],
     "jsx": "react-jsx",
+    // Nothing refers to the stories, so their types are checked and never written out.
+    "composite": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true,
+    "incremental": true,
     // The ui kit's stories live beside its components, outside this folder.
     "rootDir": "../..",
     "tsBuildInfoFile": "${configDir}/.tsbuild/storybook.tsbuildinfo"

@@ -441,3 +441,21 @@ test("no migration is numbered any more: two branches would take the same number
     "0044-templates",
   );
 });
+
+test("a copy is made while a write goes on", async () => {
+  const db = openDatabase({ path: join(dir, "loom.db"), migrations: loomMigrations() });
+  const path = join(dir, "copy.db");
+  const copying = db.copyTo(path);
+  // The copy's first step runs beside this, and finds the file taken.
+  db.write((tx) => {
+    tx.run("CREATE TABLE notes (text TEXT)");
+    tx.run("INSERT INTO notes VALUES ('written meanwhile')");
+    const until = performance.now() + 100;
+    while (performance.now() < until);
+  });
+  await copying;
+  const copy = new DatabaseSync(path);
+  expect(copy.prepare("SELECT text FROM notes").all()).toEqual([{ text: "written meanwhile" }]);
+  copy.close();
+  db.close();
+});

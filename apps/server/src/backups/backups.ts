@@ -6,6 +6,7 @@
 import { stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import type { BackupFile, BackupStatus, KeptBackup, SecondCopy } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Clock } from "../clock.ts";
 import { copyDatabase, needsMigration, type Database } from "../db/database.ts";
 import { databaseFile, loomMigrations } from "../db/stores.ts";
@@ -24,9 +25,11 @@ import {
   type StagedRestore,
 } from "./restore.ts";
 import { daysBetween } from "./retention.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 /** The database is older than this Loom, and couldn't be backed up before changing it. */
-export class UpdateStoppedError extends Error {
+export class UpdateStoppedError extends SpokenError {
   override name = "UpdateStoppedError";
 }
 
@@ -48,11 +51,9 @@ export async function backUpBeforeUpdate(dataDir: string, clock: Clock): Promise
     const store = await BackupStore.open(dataDir);
     await store.add(clock.now(), (to) => copyDatabase(path, to));
   } catch (error) {
-    throw new UpdateStoppedError(
-      `This version of Loom has to change its database, and couldn't back it up first. ${inWords(error)} ` +
-        "Nothing was changed. Loom tries again when you start it.",
-      { cause: error },
-    );
+    throw new UpdateStoppedError(() => t("server.backups.cantUpdate", { why: inWords(error) }), {
+      cause: error,
+    });
   }
 }
 
@@ -86,7 +87,7 @@ export interface BackupsOptions {
   /** What a restore leaves as it is today. */
   present: Omit<Present, "signIns">;
   /** In a sentence, why Loom can't be stopped right now, or null. */
-  cannotStop: () => string | null;
+  cannotStop: () => (() => string) | null;
   restart: Restart;
   /** Why the restore Loom was just stopped for didn't happen. */
   restoreFailure: string | null;
@@ -100,10 +101,10 @@ export class Backups implements BackupDesk {
   readonly #store: BackupStore;
   readonly #options: BackupsOptions;
   #doing: BackupStatus["doing"] = null;
-  #failure: string | null = null;
-  #copyProblem: string | null = null;
+  #failure: (() => string) | null = null;
+  #copyProblem: (() => string) | null = null;
   /** Why the newest backup has no copy of some Attachment yet. */
-  #attachmentsProblem: string | null = null;
+  #attachmentsProblem: (() => string) | null = null;
   /** When every Attachment was last read, also when that couldn't be noted. */
   #checkedAt = 0;
   /** `Database.writes` when the last backup was made or found unnecessary. */
@@ -139,11 +140,15 @@ export class Backups implements BackupDesk {
   }
 
   status(): BackupStatus {
+    return forThePerson(this.#db, () => this.#inWords());
+  }
+
+  #inWords(): BackupStatus {
     const { folder } = this.#store.state;
     return {
       doing: this.#doing,
       madeAt: this.#store.backups[0]?.madeAt ?? null,
-      failure: this.#failure ?? this.#attachmentsProblem,
+      failure: (this.#failure ?? this.#attachmentsProblem)?.() ?? null,
       secondCopy: folder ? this.#secondCopy(folder) : null,
       trouble: null,
       restoredAt: this.#store.state.restoredAt,
@@ -158,11 +163,12 @@ export class Backups implements BackupDesk {
    */
   #secondCopy(folder: string): SecondCopy {
     const { copiedAt, goodAt } = this.#store.state;
-    const why =
-      this.#copyProblem ?? (this.#failure && `Loom couldn't make a new backup. ${this.#failure}`);
+    const problem = this.#copyProblem?.() ?? null;
+    const failure = this.#failure?.();
+    const why = problem ?? (failure ? t("server.backups.noNew", { why: failure }) : null);
     const days = daysBetween(goodAt, this.#clock.now());
     const lateDays = why && days >= lateAfterDays ? days : null;
-    return { folder, copiedAt, problem: lateDays ? why : this.#copyProblem, lateDays };
+    return { folder, copiedAt, problem: lateDays ? why : problem, lateDays };
   }
 
   /** The folder the person picked for the second copy. */
@@ -192,7 +198,7 @@ export class Backups implements BackupDesk {
   async pickFolder(input: string): Promise<BackupStatus> {
     const folder = await folderAt(input);
     if (await leadsInto(this.#dataDir, folder)) {
-      throw new BackupError("invalid", "That is Loom's own folder. Pick one on another disk.");
+      throw new BackupError("invalid", () => t("refused.backups.folder"));
     }
     await this.#inTurn(async () => {
       await this.#store.pickFolder(folder, this.#clock.now());
@@ -203,14 +209,14 @@ export class Backups implements BackupDesk {
     return this.status();
   }
 
-  list(): Promise<{ backups: KeptBackup[]; problem: string | null }> {
-    return this.#store.list();
+  async list(): Promise<{ backups: KeptBackup[]; problem: string | null }> {
+    const { backups, problem } = await this.#store.list();
+    return { backups, problem: problem && forThePerson(this.#db, problem) };
   }
 
   /** Backs up the present, then goes back to a backup; Loom restarts for it. */
   async restore(wanted: { name: string; folder?: string | undefined }): Promise<BackupStatus> {
-    if (this.#restoring)
-      throw new BackupError("conflict", "Loom is already going back to a backup.");
+    if (this.#restoring) throw new BackupError("conflict", () => t("refused.backups.leaving"));
     this.#restoring = true;
     try {
       this.#requireStoppable();
@@ -224,9 +230,8 @@ export class Backups implements BackupDesk {
         const error = await this.#make({ onlyIfChanged: true });
         damaged = isDamage(error);
         if (error && !damaged) {
-          throw new BackupError(
-            "conflict",
-            `Loom couldn't back up the present first, so it changed nothing. ${inWords(error)}`,
+          throw new BackupError("conflict", () =>
+            t("refused.backups.presentFirst", { why: inWords(error) }),
           );
         }
       });
@@ -251,12 +256,13 @@ export class Backups implements BackupDesk {
   }
 
   startEmpty(): Promise<BackupStatus> {
-    return Promise.reject(new BackupError("conflict", "Loom's database is fine."));
+    return Promise.reject(new BackupError("conflict", () => t("refused.backups.databaseFine")));
   }
 
   #requireStoppable(): void {
     const why = this.#options.cannotStop();
-    if (why) throw new BackupError("conflict", `${why} Restore the backup once that is done.`);
+    if (why)
+      throw new BackupError("conflict", () => t("refused.backups.restoreAfter", { busy: why() }));
   }
 
   /** Stops looking, and lets what runs come to its end. */
@@ -296,7 +302,7 @@ export class Backups implements BackupDesk {
       this.#failure = null;
     } catch (error) {
       console.error("[backups] A backup failed:", error);
-      this.#failure = inWords(error);
+      this.#failure = () => inWords(error);
       failed = error;
     }
     this.#now(null);
@@ -314,7 +320,7 @@ export class Backups implements BackupDesk {
       this.#attachmentsProblem = null;
     } catch (error) {
       console.error("[backups] Not every Attachment could be copied:", error);
-      this.#attachmentsProblem = `It is without some pictures and files. ${inWords(error)}`;
+      this.#attachmentsProblem = () => t("server.backups.withoutFiles", { why: inWords(error) });
     }
     if (this.#doing || this.#attachmentsProblem !== before) this.#now(null);
   }
@@ -334,7 +340,7 @@ export class Backups implements BackupDesk {
       this.#copyProblem = null;
     } catch (error) {
       console.error(`[backups] No copy in ${this.folder}:`, error);
-      this.#copyProblem = noFolder(error);
+      this.#copyProblem = () => noFolder(error);
     }
     this.#now(null);
   }
@@ -357,11 +363,12 @@ export class Backups implements BackupDesk {
 /** A folder the person names, which has to be there. */
 export async function folderAt(input: string): Promise<string> {
   if (!isAbsolute(input)) {
-    throw new BackupError("invalid", `Give the full path to the folder, not ${input}`);
+    throw new BackupError("invalid", () => t("refused.projects.notAPath", { given: input }));
   }
   const folder = resolve(input);
   const info = await stat(folder).catch(() => null);
-  if (!info?.isDirectory()) throw new BackupError("invalid", `There's no folder at ${folder}`);
+  if (!info?.isDirectory())
+    throw new BackupError("invalid", () => t("refused.projects.noFolder", { path: folder }));
   return folder;
 }
 
@@ -373,7 +380,9 @@ export async function lookForBackups(
   try {
     return { folder, backups: await readBackupSizes(folder) };
   } catch (error) {
-    throw new BackupError("invalid", `Loom can't look into ${folder}. ${inWords(error)}`);
+    throw new BackupError("invalid", () =>
+      t("refused.backups.unreadableFolder", { path: folder, why: inWords(error) }),
+    );
   }
 }
 
@@ -414,7 +423,9 @@ async function keepLast(dataDir: string, store: BackupStore, now: number): Promi
     carryLastSignIns(dataDir);
   } catch (error) {
     if (isDamage(error)) return false;
-    throw new Error(`Loom couldn't back up the present first. ${inWords(error)}`, { cause: error });
+    throw new SpokenError(() => t("server.backups.presentLost", { why: inWords(error) }), {
+      cause: error,
+    });
   }
   try {
     // Now, as the restored Loom may not know that something holds them, and remove them.

@@ -5,20 +5,23 @@
 // still fails names the file in its way.
 
 import { rm } from "node:fs/promises";
+import { t } from "@loom/language";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 const transient = new Set(["EBUSY", "EPERM", "ENOTEMPTY", "EACCES"]);
 export const removeRetryDelaysMs = [250, 500, 1000, 2000];
 
-export class TreeRemovalError extends Error {
+export class TreeRemovalError extends SpokenError {
   /** The file that couldn't be deleted, when the OS said. */
   readonly blockedPath: string | undefined;
 
   constructor(folder: string, cause: NodeJS.ErrnoException) {
     const blocked = cause.path && cause.path !== folder ? cause.path : undefined;
     super(
-      blocked
-        ? `${blocked} is open in another program. Close that program and try again.`
-        : `Loom couldn't delete ${folder}: ${cause.message}`,
+      () =>
+        blocked
+          ? t("refused.worktrees.fileOpen", { path: blocked })
+          : t("refused.worktrees.cantDelete", { path: folder, why: cause.message }),
       { cause },
     );
     this.name = "TreeRemovalError";

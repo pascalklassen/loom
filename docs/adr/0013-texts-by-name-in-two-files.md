@@ -16,5 +16,9 @@ What Claude reads stays English whatever the person chose: the tools, their desc
 - A text is a whole sentence. One put together from pieces, as "Couldn't " and what failed, can't be put into German, so a feature that moves gives up such pieces.
 - `t` is called where a text is shown. A constant of a module would keep the language Loom started in.
 - A window speaks one language from its first render on; choosing another loads it anew.
+- The server has the choice in its settings, and writes for the person and for Claude side by side. What the person reads is written within `forThePerson`, which speaks their language for that moment; everything else it says is English.
+- An error the person may read is a `SpokenError`: it takes a function that says it, so that its `message`, for Claude and the logs, is English and an answer over the wire is in the person's language.
+- What the server keeps as a text, such as why a Workspace stopped or what Loom did to a Task, stays in the language it was written in.
+- What runs without the database reads the language from the file `language` in the data folder: the desktop app before its server is up, and a server that can't open its data.
 - `tools/ratchets/texts-by-name.ratchet.mjs` refuses a text that is written into the web app's code.
 - How numbers and dates are written is a choice of its own, not part of the language.

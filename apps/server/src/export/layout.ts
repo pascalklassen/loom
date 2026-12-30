@@ -8,11 +8,11 @@ import {
   pageHolder,
   pagesByHolder,
   pagesOfExport,
-  pageTitle,
   type ExportOf,
   type Page,
   type Project,
 } from "@loom/contract";
+import { titleInWords } from "../pages/title-in-words.ts";
 import { longestFolder, nameFrom, Names } from "./file-names.ts";
 
 /** The folder at the top that the pictures and files of all Pages go into. */
@@ -63,11 +63,11 @@ export function layoutOf(of: ExportOf, tree: Tree): Layout | null {
 
   /** A Page and all in it; `inside` is where that goes, when it isn't a folder of the Page's own. */
   const place = (page: Page, folder: Folder, inside?: Folder): void => {
-    const name = folder.names.take(nameFrom(pageTitle(page)), ["", ".md", ".csv"]);
+    const name = folder.names.take(nameFrom(titleInWords(page)), ["", ".md", ".csv"]);
     const within = held.get(page.id) ?? [];
     let into = inside ?? folderIn(folder, name);
     const tooDeep = within.length > 0 && into.path.length > longestFolder;
-    if (tooDeep) into = folderIn(top, top.names.take(nameFrom(pageTitle(page)), [""]));
+    if (tooDeep) into = folderIn(top, top.names.take(nameFrom(titleInWords(page)), [""]));
     placed.set(page.id, {
       page,
       file: `${at(folder, name)}.md`,
@@ -98,7 +98,7 @@ export function layoutOf(of: ExportOf, tree: Tree): Layout | null {
       if (!page) return null;
       // The export's folder has its name already.
       place(page, top, top);
-      return done(pageTitle(page));
+      return done(titleInWords(page));
     }
     case "project": {
       const project = tree.projects.find(({ id }) => id === of.id);

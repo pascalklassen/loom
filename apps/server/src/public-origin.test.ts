@@ -3,7 +3,8 @@
 // origin stops it from starting.
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { normalizePublicOrigin, publicOriginProblem } from "@loom/contract";
+import { normalizePublicOrigin } from "@loom/contract";
+import { originProblem } from "./public-origin.ts";
 import { classifyAddress, sourceOf } from "./source-class.ts";
 import { rawRequest, spawnServer, type SpawnedServer } from "./testing/spawn-server.ts";
 import { connectClient } from "./testing/ws-client.ts";
@@ -112,11 +113,11 @@ test.each([
 });
 
 test("public origins are checked and normalised as people type them", () => {
-  expect(publicOriginProblem(origin)).toBeNull();
-  expect(publicOriginProblem(`${origin}:8443`)).toBeNull();
-  expect(publicOriginProblem(`http://${name}`)).toMatch(/https/);
-  expect(publicOriginProblem(`${origin}/x`)).toMatch(/nothing after the host/);
-  expect(publicOriginProblem(`https://me:pw@${name}`)).toMatch(/user name/);
+  expect(originProblem(origin)).toBeNull();
+  expect(originProblem(`${origin}:8443`)).toBeNull();
+  expect(originProblem(`http://${name}`)).toMatch(/https/);
+  expect(originProblem(`${origin}/x`)).toMatch(/nothing after the host/);
+  expect(originProblem(`https://me:pw@${name}`)).toMatch(/user name/);
   expect(normalizePublicOrigin(`  https://DESK.Example-Tailnet.ts.net/ `)).toBe(origin);
   expect(normalizePublicOrigin(`${origin}/x`)).toBe(`${origin}/x`);
   expect(normalizePublicOrigin(`${origin}/?`)).toBe(`${origin}/?`);

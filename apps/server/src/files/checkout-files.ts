@@ -18,6 +18,7 @@ import {
   type FileTree,
   type FoundInCode,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { writeFileAtomic } from "../atomic-file.ts";
 import { runGitIn } from "../git/git-runner.ts";
 import type { Projects } from "../projects/projects.ts";
@@ -96,11 +97,7 @@ export class CheckoutFiles {
   ): Promise<FileSaved> {
     if ("projectId" in checkout) {
       this.root(checkout);
-      throw new WorkspaceError(
-        "conflict",
-        "A Project's main checkout is read-only. Edit its files in a workspace.",
-        "main-checkout",
-      );
+      throw new WorkspaceError("conflict", () => t("refused.files.mainCheckout"), "main-checkout");
     }
     const root = this.#workspaces.savablePath(checkout.workspaceId);
     const existing = await insideCheckout(root, path);
@@ -110,7 +107,7 @@ export class CheckoutFiles {
     if (current !== base) {
       throw new WorkspaceError(
         "conflict",
-        `${path} changed on disk since the draft started.`,
+        () => t("refused.files.changed", { path }),
         "changed-on-disk",
       );
     }
@@ -132,10 +129,10 @@ export class CheckoutFiles {
     return Promise.all(
       images.map(async ({ name, path }) => {
         if (!checkout) {
-          throw new WorkspaceError("invalid", `This chat opens no files, so not ${path}.`);
+          throw new WorkspaceError("invalid", () => t("refused.files.chatOpensNone", { path }));
         }
         if (!imageMediaTypeOf(path)) {
-          throw new WorkspaceError("invalid", `${path} isn't an image the agent can take.`);
+          throw new WorkspaceError("invalid", () => t("refused.files.noImage", { path }));
         }
         const file = await insideCheckout(this.root(checkout), path);
         if (file === null || !(await stat(file)).isFile()) throw notFound(path);
@@ -169,5 +166,5 @@ async function hashOf(file: string): Promise<string> {
 }
 
 function notFound(path: string): WorkspaceError {
-  return new WorkspaceError("not-found", `There's no file ${path} in the checkout.`);
+  return new WorkspaceError("not-found", () => t("refused.files.none", { path }));
 }

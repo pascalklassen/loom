@@ -4,6 +4,7 @@
 // lets Loom take the focus only until they press another key there. The page
 // (apps/web/src/quick-note/quick-note-window.tsx) says when it has painted, and when it closes.
 
+import { t } from "@loom/language";
 import { BrowserWindow, nativeTheme, screen } from "electron";
 import { appIcon, keepInLoom, loadWithRetry, pagePreferences } from "./loom-page.ts";
 import { boundsOn, leave, moveTo, windowKind } from "./quick-note-placing.ts";
@@ -38,7 +39,7 @@ export function quickNoteWindow({
   const make = () => {
     const made = new BrowserWindow({
       ...windowKind(process.platform),
-      title: "Quick note",
+      title: t("quickNote.title"),
       show: false,
       frame: false,
       minimizable: false,

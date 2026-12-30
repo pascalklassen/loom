@@ -18,18 +18,20 @@ import {
   type Page,
   type UndonePage,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Database } from "../db/database.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
 import type { Sessions } from "../sessions/sessions.ts";
 import type { KnownPages } from "../tools/known-pages.ts";
 import type { Trash } from "../trash/trash.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
-export class TurnUndoError extends Error {
+export class TurnUndoError extends SpokenError {
   readonly reason: "not-found" | "conflict";
 
-  constructor(reason: TurnUndoError["reason"], message: string) {
-    super(message);
+  constructor(reason: TurnUndoError["reason"], say: () => string) {
+    super(say);
     this.name = "TurnUndoError";
     this.reason = reason;
   }
@@ -170,7 +172,7 @@ export class TurnUndo {
   #didIn(sessionId: string, turn: string): { did: Map<string, Did>; at: number } {
     const { db, pages, trash, sessions, now } = this.#options;
     if (sessions.isInTurn(sessionId, turn)) {
-      throw new TurnUndoError("conflict", "Claude is still at work in this turn.");
+      throw new TurnUndoError("conflict", () => t("refused.others.turnRuns"));
     }
     const changed = pages.changedInTurn(sessionId, turn);
     const deleted = trash.deletedInTurn(sessionId, turn);
@@ -184,7 +186,7 @@ export class TurnUndo {
       ...[...undone.values()].map((row) => row.turn_at),
     );
     if (at < keptWholeSince(now())) {
-      throw new TurnUndoError("conflict", "This was more than 30 days ago, so it can't be undone.");
+      throw new TurnUndoError("conflict", () => t("refused.others.turnTooOld"));
     }
     const did = new Map<string, Did>();
     const add = (pageId: string, what: Pick<Did, "made" | "setUp" | "settled" | "deleted">) => {
@@ -207,7 +209,7 @@ export class TurnUndo {
     }
     for (const id of undone.keys()) if (!did.has(id)) add(id, nothing);
     if (did.size === 0) {
-      throw new TurnUndoError("not-found", "Nothing that this turn changed in Pages is left.");
+      throw new TurnUndoError("not-found", () => t("refused.others.turnNothingLeft"));
     }
     return { did, at };
   }

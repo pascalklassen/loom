@@ -6,10 +6,7 @@ import { open } from "node:fs/promises";
 import { basename } from "node:path/posix";
 import { setImmediate } from "node:timers/promises";
 import {
-  deletedName,
   linkedFilePath,
-  counted,
-  pageTitle,
   rowsIn,
   type DatabaseSetup,
   type Day,
@@ -20,6 +17,7 @@ import {
   type ViewSettings,
   type LinesSaid,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   titleNameOf,
   conditionsOf,
@@ -65,6 +63,7 @@ import { everyDatabase, setupOf, valuesOfRows } from "../databases/database-tabl
 import type { Database } from "../db/database.ts";
 import { filesNow, linkKey, type FilesNow } from "../files/files-now.ts";
 import { linkNameIn } from "../pages/link-names.ts";
+import { nameOfGone, titleInWords } from "../pages/title-in-words.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
 import { csvOf } from "./csv.ts";
 import { fileNameFrom, Names } from "./file-names.ts";
@@ -116,13 +115,14 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
   const placed = new Map<string, string | null>();
   const filesOf = finder(source.fileNow, signal);
   const databaseOf = databasesIn(source);
+  const said = (write: () => string): string => forThePerson(db, write);
 
   for (const { page, file, table, elsewhere } of layout.pages.values()) {
     // A Page is written in one go, so others get their turn between two.
     await setImmediate();
     signal.throwIfAborted();
     const doc = source.textOf(page.id);
-    if (!doc) told.unread(pageTitle(page));
+    if (!doc) told.unread(said(() => titleInWords(page)));
     for (const attached of doc ? attachmentsOf(doc) : []) {
       const which = `${attached.id} ${attached.name}`;
       if (placed.has(which)) continue;
@@ -151,8 +151,12 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
         return { text: linkedFilePath(today.get(linkKey(to, words)) ?? to), address: null };
       }
       const there = to.kind === "page" ? layout.pages.get(to.id) : undefined;
-      if (there) return { text: pageTitle(there.page), address: addressFrom(file, there.file) };
-      return { text: linkNameIn(db, to) ?? deletedName[to.kind], address: null };
+      if (there)
+        return {
+          text: said(() => titleInWords(there.page)),
+          address: addressFrom(file, there.file),
+        };
+      return { text: linkNameIn(db, to) ?? said(() => nameOfGone(to.kind)), address: null };
     };
     const pageOf: PageOf = (id) => link({ kind: "page", id }, null);
     const attachment = ({ id, name }: FileAttrs): string | null => {
@@ -161,7 +165,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     };
 
     const icon = page.icon === null ? "" : `${page.icon} `;
-    const blocks: Block[] = [title(icon + pageTitle(page))];
+    const blocks: Block[] = [title(icon + said(() => titleInWords(page)))];
     const around = page.parentId === null ? null : databaseOf(page.parentId);
     if (around) {
       blocks.push(...forThePerson(db, () => propertiesWritten(around, page.id, pageOf)));
@@ -170,9 +174,12 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       const database = databaseOf(page.id)!;
       const { setup } = database;
       const rows = rowsIn(source.pages, page);
-      yield { path: table, content: spreadsheet(database, rows, pageOf) };
+      yield { path: table, content: forThePerson(db, () => spreadsheet(database, rows, pageOf)) };
       blocks.push(
-        lineOf("For a spreadsheet: ", { text: basename(table), address: addressFrom(file, table) }),
+        lineOf(
+          said(() => t("server.exports.spreadsheet")),
+          { text: basename(table), address: addressFrom(file, table) },
+        ),
         ...forThePerson(db, () =>
           viewsOf(setup).flatMap((view) => [
             ...(setup.views.length > 1 ? [title(view.name, 2)] : []),
@@ -186,7 +193,15 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       const database = viewed && databaseOf(viewed.id);
       if (!database) {
         const name = linkNameIn(db, { kind: "page", id: shown.database });
-        return [lineOf(`This View's Database${name === null ? "" : `, “${name}”,`} was deleted.`)];
+        return [
+          lineOf(
+            said(() =>
+              name === null
+                ? t("server.exports.viewGone")
+                : t("server.exports.viewGoneNamed", { database: name }),
+            ),
+          ),
+        ];
       }
       const rows = rowsIn(source.pages, viewed);
       return [
@@ -199,11 +214,16 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     blocks.push(
       ...(doc
         ? writtenOut(doc, { link, attachment, view })
-        : [lineOf("The text of this Page is missing: Loom couldn't read it.")]),
+        : [lineOf(said(() => t("server.exports.textMissing")))]),
     );
     if (elsewhere.length > 0) {
       const inside = elsewhere.flatMap((each) => [", ", pageOf(each.id)]).slice(1);
-      blocks.push(lineOf("Pages inside: ", ...inside));
+      blocks.push(
+        lineOf(
+          said(() => t("server.exports.inside")),
+          ...inside,
+        ),
+      );
     }
     yield { path: file, content: markdownFile(blocks) };
     told.pageDone();
@@ -260,7 +280,7 @@ const spreadsheet = (database: Worked, rows: readonly Page[], pageOf: PageOf): s
   return csvOf([
     [titleNameOf(database.setup), ...properties.map(({ name }) => name)],
     ...rows.map((row) => [
-      pageTitle(row),
+      titleInWords(row),
       ...properties.map((property) => valueToCount(property, database, row.id, pageOf)),
     ]),
   ]);
@@ -299,7 +319,7 @@ function viewWritten(
   if (view.layout === "chart") {
     const titleOf = (id: string) => pageOf(id).text;
     const chart = chartOf(fitting, { ...database, view, today, titleOf });
-    if (!chart) return [lineOf("This chart has nothing to go by.")];
+    if (!chart) return [lineOf(t("server.exports.chartEmpty"))];
     const { head, lines } = chartAsTable(chart);
     return [
       ...(chart.refused ? [lineOf(plainWords(chart.refused))] : []),
@@ -310,13 +330,13 @@ function viewWritten(
               lines.map((cells) => cells.map((cell) => [plainWords(cell)])),
             ),
           ]
-        : [lineOf("No rows.")]),
+        : [lineOf(t("server.exports.noRows"))]),
       ...chart.notes.map((note) => lineOf(plainWords(note))),
     ];
   }
   if (fitting.length === 0) {
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
-    return [lineOf(isFiltered ? "No row fits this filter." : "No rows.")];
+    return [lineOf(isFiltered ? t("server.exports.noneFits") : t("server.exports.noRows"))];
   }
   const shown = toldIn(setup, view).filter(holdsValues);
   const totals = totalsShown(setup, view);
@@ -346,10 +366,10 @@ function viewWritten(
   const all = groups.length > 1 ? totalled(fitting) : [];
   return [
     ...groups.flatMap(({ name, rows: its }) => [
-      lineOf(plainWords(`${name}: ${counted(its.length, "row")}`)),
+      lineOf(plainWords(t("server.exports.group", { group: name, count: its.length }))),
       ...written(its),
     ]),
-    ...(all.length > 0 ? [lineOf("All rows:"), ...all] : []),
+    ...(all.length > 0 ? [lineOf(t("server.exports.allRows")), ...all] : []),
   ];
 }
 

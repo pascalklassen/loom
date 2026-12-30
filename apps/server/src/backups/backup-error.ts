@@ -1,14 +1,16 @@
 // What the backups refuse, and why something failed, in words for the person.
 
+import { t } from "@loom/language";
 import { DamagedBackupError } from "./backup-files.ts";
+import { saidBy, SpokenError } from "../settings/spoken-error.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
-export class BackupError extends Error {
+export class BackupError extends SpokenError {
   override name = "BackupError";
   readonly reason: "invalid" | "conflict";
 
-  constructor(reason: BackupError["reason"], message: string) {
-    super(message);
+  constructor(reason: BackupError["reason"], say: () => string) {
+    super(say);
     this.reason = reason;
   }
 }
@@ -25,17 +27,19 @@ export function isDamage(error: unknown): boolean {
   return cause !== undefined && isDamage(cause);
 }
 
-export const folderGone = "The folder isn't there.";
+/** Whether it failed because a file or its folder isn't there. */
+export const isGone = (error: unknown): boolean =>
+  ["ENOENT", "ENOTDIR"].includes((error as { code?: string }).code ?? "");
 
-/** Why something failed, as a sentence for the person. */
+/** Why something failed, as a sentence for the person, in the language that is spoken. */
 export function inWords(error: unknown): string {
   const { code, errcode } = error as { code?: string; errcode?: number };
-  if (code === "ENOENT" || code === "ENOTDIR") return folderGone;
+  if (isGone(error)) return t("server.failed.folderGone");
   // 13 is SQLite's own word for a full disk.
-  if (code === "ENOSPC" || errcode === 13) return "The disk is full.";
+  if (code === "ENOSPC" || errcode === 13) return t("server.failed.diskFull");
   if (code === "EACCES" || code === "EPERM" || code === "EROFS") {
-    return "Loom isn't allowed to write there.";
+    return t("server.failed.notAllowed");
   }
-  const message = error instanceof Error ? error.message : String(error);
+  const message = saidBy(error);
   return /[.!?]$/.test(message) ? message : `${message}.`;
 }

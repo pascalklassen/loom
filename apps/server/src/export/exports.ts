@@ -11,7 +11,6 @@ import { lstat, mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import {
-  deletedName,
   hasRepository,
   workspaceStateFacts,
   type CheckoutRef,
@@ -24,6 +23,7 @@ import {
   type Page,
   type Workspace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { FileLinkIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { moveFinished, writeUnfinished } from "../atomic-file.ts";
@@ -40,13 +40,16 @@ import { exportedFiles, type ExportedFile } from "./exported-files.ts";
 import { numbered } from "./file-names.ts";
 import { layoutOf, type Layout, type Tree } from "./layout.ts";
 import { zipOf } from "./zip.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
+import { nameOfGone } from "../pages/title-in-words.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 
 /** An export the server refuses, with a message fit to show the person. */
-export class ExportError extends Error {
+export class ExportError extends SpokenError {
   readonly reason: "invalid" | "conflict" | "not-found";
 
-  constructor(reason: ExportError["reason"], message: string) {
-    super(message);
+  constructor(reason: ExportError["reason"], say: () => string) {
+    super(say);
     this.name = "ExportError";
     this.reason = reason;
   }
@@ -121,10 +124,7 @@ export class Exports {
     anyName?: boolean | undefined;
   }): Promise<ExportStarted> {
     if (this.#beginning || this.#run || this.#closed) {
-      throw new ExportError(
-        "conflict",
-        "Loom makes one export at a time. Stop the other one first.",
-      );
+      throw new ExportError("conflict", () => t("refused.others.oneExport"));
     }
     this.#beginning = true;
     try {
@@ -132,8 +132,8 @@ export class Exports {
       const db = this.#options.db.asOfNow();
       try {
         const held = this.#heldIn(db);
-        const layout = layoutOf(of, held);
-        if (!layout) throw new ExportError("not-found", "There is no Page to export.");
+        const layout = forThePerson(db, () => layoutOf(of, held));
+        if (!layout) throw new ExportError("not-found", () => t("refused.others.nothingToExport"));
         if (into !== null && !anyName && (await isThere(join(into, layout.name)))) {
           db.close();
           const free = await freeName(into, layout.name);
@@ -152,7 +152,7 @@ export class Exports {
   async #folderAt(input: string): Promise<string> {
     const folder = await folderAt(input);
     if (await leadsInto(this.#options.dataDir, folder)) {
-      throw new ExportError("invalid", "That is Loom's own folder. Pick another one.");
+      throw new ExportError("invalid", () => t("refused.others.exportFolder"));
     }
     return folder;
   }
@@ -179,7 +179,7 @@ export class Exports {
         }
       },
       workspaceTitle: (id: string) =>
-        linkNameIn(db, { kind: "workspace", id }) ?? deletedName.workspace,
+        linkNameIn(db, { kind: "workspace", id }) ?? nameOfGone("workspace"),
     };
   }
 
@@ -228,7 +228,11 @@ export class Exports {
     this.#run = run;
     if (into === null) {
       run.waiting = setTimeout(
-        () => this.#end(run, { state: "failed", why: "Your browser never fetched the file." }),
+        () =>
+          this.#end(run, {
+            state: "failed",
+            why: this.#say(() => t("server.exports.neverFetched")),
+          }),
         fetchedWithinMs,
       );
     } else run.over = this.#writeInto(run, into);
@@ -272,12 +276,19 @@ export class Exports {
     clearTimeout(timer);
   }
 
+  #say(say: () => string): string {
+    return forThePerson(this.#options.db, say);
+  }
+
   // -- into a folder
 
   async #writeInto(run: Run, into: string): Promise<void> {
     let unfinished: string | null = null;
     try {
-      unfinished = await newFolder(into, `${run.layout.name} (unfinished)`);
+      unfinished = await newFolder(
+        into,
+        this.#say(() => t("server.exports.unfinished", { name: run.layout.name })),
+      );
       const made = new Set([unfinished]);
       for await (const { path, content } of run.files) {
         const to = join(unfinished, ...path.split("/"));
@@ -296,7 +307,7 @@ export class Exports {
       const left = unfinished === null ? null : await leftOf(unfinished);
       if (run.stopping.signal.aborted) return this.#end(run, { state: "stopped", left });
       console.error("[export] It failed:", error);
-      this.#end(run, { state: "failed", why: inWords(error), left });
+      this.#end(run, { state: "failed", why: this.#say(() => inWords(error)), left });
     }
   }
 
@@ -325,7 +336,7 @@ export class Exports {
     run.sending = Readable.from(this.#zipped(run), { objectMode: false });
     run.sending.once("close", () => {
       // Nothing happens when it came to its end.
-      this.#end(run, { state: "failed", why: "The download was cut off." });
+      this.#end(run, { state: "failed", why: this.#say(() => t("server.exports.cutOff")) });
       over.resolve();
     });
     return { name, bytes: run.sending };
@@ -343,7 +354,7 @@ export class Exports {
     } catch (error) {
       if (!run.stopping.signal.aborted && !run.sending?.destroyed) {
         console.error("[export] It failed:", error);
-        this.#end(run, { state: "failed", why: inWords(error) });
+        this.#end(run, { state: "failed", why: this.#say(() => inWords(error)) });
       }
       // Not a proper end, or the browser would keep half a file as a whole one.
       throw error;

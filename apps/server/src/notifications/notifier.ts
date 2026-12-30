@@ -16,12 +16,12 @@
 // Logs carry a Device's id and the push service's status, never a payload.
 
 import {
-  allProjects,
   type PushMessage,
   type PushSubscription,
   type Session,
   type WaitingPoint,
 } from "@loom/contract";
+import { t } from "@loom/language";
 
 export interface NotifierDeps {
   sessions: {
@@ -45,6 +45,8 @@ export interface NotifierDeps {
    * so many seconds where the Device can't be reached, or for a few minutes.
    */
   send(subscription: PushSubscription, payload: string, ttlSeconds?: number): Promise<number>;
+  /** Writes what a push says for the person, in their language. */
+  say: (write: () => string) => string;
   log?: (line: string) => void;
   cooldownMs?: number;
 }
@@ -95,7 +97,7 @@ export class Notifier {
     if (!subscription) return false;
     return this.#deliver(deviceId, subscription, {
       title: "Loom",
-      body: "Notifications from Loom reach this device.",
+      body: this.#deps.say(() => t("server.notifications.test")),
       tag: "test",
       path: "/settings",
       open: this.#openTags(),
@@ -152,13 +154,19 @@ export class Notifier {
     if (!session) return null;
     const { projectId, workspaceId } = session;
     const project =
-      projectId === null ? allProjects : (this.#deps.projects.get(projectId)?.name ?? "Loom");
+      projectId === null ? null : (this.#deps.projects.get(projectId)?.name ?? "Loom");
     // Up to the Session's own page.
     const inProject = projectId === null ? "" : `/projects/${projectId}`;
     const body =
-      point.kind === "approval" ? point.title : (point.questions[0]?.question ?? "A question");
+      point.kind === "approval"
+        ? point.title
+        : (point.questions[0]?.question ??
+          this.#deps.say(() => t("server.notifications.question")));
     return {
-      title: shorten(`${project}: ${session.title}`, titleLimit),
+      title: shorten(
+        `${project ?? this.#deps.say(() => t("things.allProjects"))}: ${session.title}`,
+        titleLimit,
+      ),
       body: shorten(body, bodyLimit),
       tag: `waiting:${point.id}`,
       path: `${inProject}${workspaceId ? `/workspaces/${workspaceId}` : ""}/chats/${session.id}`,

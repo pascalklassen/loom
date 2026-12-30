@@ -53,6 +53,7 @@ import type { Repeats } from "./repeats/repeats.ts";
 import type { Today } from "./today.ts";
 import type { Trash } from "./trash/trash.ts";
 import type { TurnUndo } from "./undo/turn-undo.ts";
+import type { Reader } from "./databases/database-table.ts";
 
 /** Who is calling. Set from the credential, never from params. */
 export interface Caller {
@@ -63,6 +64,8 @@ export interface Caller {
 
 export interface RpcContext {
   caller: Caller;
+  /** Knows how the person has things written. */
+  db: Reader;
   /** The WebSocket the call came over; absent for plain HTTP calls. */
   client?: { id: string };
 }
@@ -119,7 +122,7 @@ const base = implement(contract)
     try {
       return await next();
     } catch (error) {
-      throw wireError(error) ?? error;
+      throw wireError(error, context.db) ?? error;
     }
   });
 

@@ -14,17 +14,22 @@ export type Appearance = z.infer<typeof appearance>;
 /** `Mod+Shift+K`: modifiers in the order Mod, Ctrl, Alt, Shift, then one key. */
 export const chord = z.string().regex(/^(?:(?:Mod|Ctrl|Alt|Shift)\+)*[^+]+$/);
 
+/** What keeps a text from being a public origin; `more` names the one it holds. */
+export type OriginFault =
+  | { is: "notAnAddress" | "notHttps" | "userName" }
+  | { is: "more"; address: string };
+
 /**
  * Why `text` is not a public origin, or null when it is: `https:`, with a host
  * and maybe a port, and nothing after them. Written exactly as `URL.origin`
  * writes it.
  */
-export function publicOriginProblem(text: string): string | null {
-  if (!URL.canParse(text)) return "Not a web address.";
+export function publicOriginFault(text: string): OriginFault | null {
+  if (!URL.canParse(text)) return { is: "notAnAddress" };
   const url = new URL(text);
-  if (url.protocol !== "https:") return "A public origin must start with https://.";
-  if (url.username || url.password) return "A public origin can't carry a user name.";
-  if (url.origin !== text) return `Write it as ${url.origin}, with nothing after the host.`;
+  if (url.protocol !== "https:") return { is: "notHttps" };
+  if (url.username || url.password) return { is: "userName" };
+  if (url.origin !== text) return { is: "more", address: url.origin };
   return null;
 }
 
@@ -40,9 +45,13 @@ export function normalizePublicOrigin(text: string): string {
   return bare && !trimmed.includes("?") && !trimmed.includes("#") ? url.origin : trimmed;
 }
 
-export const publicOrigin = z.string().refine((text) => publicOriginProblem(text) === null, {
-  error: (issue) => publicOriginProblem(String(issue.input)) ?? "Not a public origin.",
+export const publicOrigin = z.string().refine((text) => publicOriginFault(text) === null, {
+  error: "Not a public origin",
 });
+
+/** What keeps a text from being a prefix. */
+export type PrefixFault = "signs" | "ending";
+const fault = (is: PrefixFault) => ({ error: is });
 
 /** One or more parts of a branch name, joined by `/`, as git takes them. */
 export const branchPrefixText = z
@@ -50,13 +59,15 @@ export const branchPrefixText = z
   .trim()
   .min(1)
   .max(60)
-  .regex(
-    /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/,
-    "Letters, digits, `.`, `_`, `-` and `/` between parts",
-  )
-  .refine((text) => !text.includes("..") && !/(?:\.|\.lock)(?:\/|$)/.test(text), {
-    error: "A part can't end in `.` or `.lock`, or hold `..`",
-  });
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/, fault("signs"))
+  .refine((text) => !text.includes("..") && !/(?:\.|\.lock)(?:\/|$)/.test(text), fault("ending"));
+
+/** Why `text` can't be a prefix, or null when it can, or is empty. */
+export function branchPrefixFault(text: string): PrefixFault | null {
+  if (text.trim() === "") return null;
+  const { error } = branchPrefixText.safeParse(text);
+  return error ? (error.issues.at(-1)!.message === "ending" ? "ending" : "signs") : null;
+}
 
 /** What goes before the slug of a branch Loom makes: `<prefix>/<slug>`. */
 export const branchPrefixSetting = z.discriminatedUnion("kind", [
@@ -70,10 +81,16 @@ export type BranchPrefixSetting = z.infer<typeof branchPrefixSetting>;
 /** Whose way of writing numbers and dates: 1.234,50 € and 5 Jan 2027, or €1,234.50 and Jan 5, 2027. */
 export const formats = z.enum(["de-DE", "en-US"]);
 
+/** The language Loom speaks. What Claude reads and writes for itself stays English. */
+export const language = z.enum(["en-US", "de-DE"]);
+/** The file in the data folder that names it for whoever can't read the database. */
+export const languageFile = "language";
+
 export const settings = z.object({
   /** The Theme's id: one Loom ships, or the name of a file of the person's own. A client that knows none of this id shows Loom's own. */
   theme: z.string().min(1),
   appearance,
+  language,
   /** How numbers and dates are written for the person, whichever language Loom speaks. */
   formats,
   /**
@@ -119,6 +136,7 @@ export type SettingsPatch = z.infer<typeof settingsPatch>;
 export const defaultSettings: Settings = {
   theme: "loom",
   appearance: "system",
+  language: "en-US",
   formats: "de-DE",
   keybindings: {},
   projectOrder: [],

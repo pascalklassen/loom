@@ -15,11 +15,13 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
+import { t } from "@loom/language";
 import { writeFileAtomic } from "./atomic-file.ts";
 import type { Credentials } from "./credentials.ts";
 import { deviceNameFrom } from "./devices/device-name.ts";
 import type { Devices } from "./devices/devices.ts";
 import { guards, type GuardEnv } from "./guards.ts";
+import { forThePerson } from "./settings/for-the-person.ts";
 import type { RpcContext } from "./router.ts";
 import {
   installFiles,
@@ -29,6 +31,7 @@ import {
   securityHeaders,
   serveWeb,
 } from "./web.ts";
+import type { Reader } from "./databases/database-table.ts";
 
 const publicRoutes = new Set([
   "GET /login",
@@ -53,6 +56,8 @@ export interface FrontOptions {
   devices: Devices;
   // oxlint-disable-next-line typescript/no-explicit-any
   router: Router<any, RpcContext>;
+  /** Knows how the person has things written. */
+  db: Reader;
   /** Routes besides the RPC's, behind the same guards. */
   routes?: (app: Hono<GuardEnv>) => void;
   /** A client's WebSocket closed. */
@@ -81,11 +86,12 @@ export async function openFront(options: FrontOptions): Promise<Front> {
       extraOrigins: options.extraOrigins,
       publicOrigins,
       credentials,
+      db: options.db,
       isPublic: (method, path) => publicRoutes.has(`${method} ${path}`),
     }),
   );
 
-  app.get("/login", (c) => c.html(loginPage));
+  app.get("/login", (c) => c.html(forThePerson(options.db, loginPage)));
   app.get("/login.js", (c) =>
     c.body(loginScript, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
   );
@@ -95,7 +101,10 @@ export async function openFront(options: FrontOptions): Promise<Front> {
   // The sign-in page asks this first: a browser already signed in keeps its
   // Device and leaves the code unspent.
   app.get("/auth/status", (c) =>
-    c.json({ server: `Loom on ${hostname()}`, signedIn: c.get("caller") !== null }),
+    c.json({
+      server: forThePerson(options.db, () => t("server.signIn.serverOn", { computer: hostname() })),
+      signedIn: c.get("caller") !== null,
+    }),
   );
   app.post("/auth/exchange", async (c) => {
     const body = z.object({ code: z.string() }).safeParse(await c.req.json().catch(() => null));
@@ -103,7 +112,9 @@ export async function openFront(options: FrontOptions): Promise<Front> {
       return c.text("Invalid or expired code", 401);
     }
     const replaced = c.get("caller")?.deviceId;
-    const { token } = devices.create(deviceNameFrom(c.req.header("user-agent")));
+    const { token } = devices.create(
+      forThePerson(options.db, () => deviceNameFrom(c.req.header("user-agent"))),
+    );
     if (replaced !== undefined) devices.revoke(replaced);
     // Through a public origin the page is on HTTPS, so the cookie can say Secure.
     const secure = publicOrigins.includes(c.req.header("origin") ?? "");
@@ -114,7 +125,7 @@ export async function openFront(options: FrontOptions): Promise<Front> {
   options.routes?.(app);
 
   app.all("/rpc/*", async (c) => {
-    const context: RpcContext = { caller: c.get("caller")! };
+    const context: RpcContext = { caller: c.get("caller")!, db: options.db };
     const { matched, response } = await httpRpc.handle(c.req.raw, { prefix: "/rpc", context });
     return matched ? response : c.notFound();
   });
@@ -132,7 +143,7 @@ export async function openFront(options: FrontOptions): Promise<Front> {
       const caller = c.get("caller")!;
       // One client per socket: what it reports lasts as long as the socket.
       const client = { id: randomUUID() };
-      const context: RpcContext = { caller, client };
+      const context: RpcContext = { caller, client, db: options.db };
       return {
         onClose: () => options.onClientGone?.(client.id),
         onOpen: (_event, ws) => {

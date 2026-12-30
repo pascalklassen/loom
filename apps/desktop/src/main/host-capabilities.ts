@@ -10,6 +10,7 @@ import {
   powerMonitor,
   type IpcMainInvokeEvent,
 } from "electron";
+import { t } from "@loom/language";
 import type { KeptShortcut } from "./quick-note-shortcut.ts";
 import type { QuickNoteWindow } from "./quick-note-window.ts";
 import type { StartAtSignIn } from "./start-at-sign-in.ts";
@@ -40,7 +41,7 @@ export function installHostCapabilities(
     const window = trustedWindow(event, origin());
     if (!window) throw new Error("Not available to this page");
     const result = await dialog.showOpenDialog(window, {
-      title: "Choose a folder",
+      title: t("desktop.pickFolder"),
       properties: ["openDirectory"],
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);

@@ -7,6 +7,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { t } from "@loom/language";
 import { copyFileAtomic, moveFile } from "../atomic-file.ts";
 import {
   attachmentPath,
@@ -51,7 +52,7 @@ export async function stageBackup(
   present: Present,
   now: number,
 ): Promise<StagedRestore> {
-  let refusal: unknown = new BackupError("invalid", "That backup isn't there anymore.");
+  let refusal: unknown = new BackupError("invalid", () => t("refused.backups.gone"));
   const copies = [...new Set(paths.map((path) => join(dirname(path), sharedAttachmentsDir)))];
   for (const path of paths) {
     try {
@@ -62,11 +63,10 @@ export async function stageBackup(
     }
   }
   if (refusal instanceof BackupError) throw refusal;
-  throw new BackupError(
-    "invalid",
+  throw new BackupError("invalid", () =>
     isDamage(refusal)
-      ? "This backup is damaged and doesn't open. Try another one."
-      : `Loom couldn't read this backup. ${inWords(refusal)}`,
+      ? t("refused.backups.damaged")
+      : t("refused.backups.unreadable", { why: inWords(refusal) }),
   );
 }
 
@@ -89,10 +89,7 @@ async function stage(
   now: number,
 ): Promise<StagedRestore> {
   if (isNewerBackup(from)) {
-    throw new BackupError(
-      "invalid",
-      "This backup is from a newer Loom, and this one can't read all of it. Update Loom, then restore it.",
-    );
+    throw new BackupError("invalid", () => t("refused.backups.newer"));
   }
   await removeStaged(dataDir);
   await copyFileAtomic(from, join(dataDir, stagedFile), checkBackupFile);

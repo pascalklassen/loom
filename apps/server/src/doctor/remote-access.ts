@@ -4,7 +4,8 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { DoctorCheck } from "@loom/contract";
+import { t } from "@loom/language";
+import type { Found } from "./doctor.ts";
 import { runHostCommand, type HostResult } from "./host-command.ts";
 
 export interface RemoteAccessDeps {
@@ -17,9 +18,6 @@ export interface RemoteAccessDeps {
   /** Runs `tailscale` with these arguments. */
   tailscale: (args: readonly string[]) => Promise<HostResult>;
 }
-
-const title = "Remote access";
-const guide = "See docs/remote-access.md in Loom's repository.";
 
 /** Runs the installed `tailscale` CLI, found on the PATH or where its installer puts it. */
 export function runTailscale(args: readonly string[]): Promise<HostResult> {
@@ -38,7 +36,7 @@ function tailscaleCommand(): string {
   return "tailscale";
 }
 
-export async function checkRemoteAccess(deps: RemoteAccessDeps): Promise<DoctorCheck> {
+export async function checkRemoteAccess(deps: RemoteAccessDeps): Promise<Found> {
   const { port, active, stored } = deps;
   const status = await deps.tailscale(["status", "--json"]);
   const installed = status.failure !== "spawn";
@@ -46,45 +44,48 @@ export async function checkRemoteAccess(deps: RemoteAccessDeps): Promise<DoctorC
   const serveCommand = `tailscale serve --bg ${port}`;
 
   if (active.length === 0 && stored.length === 0) {
-    const howTo = !installed
-      ? "To open it on your phone, install Tailscale on this computer and the phone (https://tailscale.com/download), then check again."
-      : self.running && self.dnsName
-        ? `To open it on your phone, run \`${serveCommand}\` in a terminal, then set https://${self.dnsName} as the public origin in Settings and restart Loom.`
-        : "To open it on your phone, sign in to Tailscale on this computer, then check again.";
-    return skip(`Loom is reachable from this computer only. ${howTo}`);
+    if (!installed) return skip(() => t("server.doctor.remote.installBoth"));
+    const { running, dnsName } = self;
+    return running && dnsName
+      ? skip(() =>
+          t("server.doctor.remote.serve", { command: serveCommand, address: `https://${dnsName}` }),
+        )
+      : skip(() => t("server.doctor.remote.signIn"));
   }
 
   if (stored.some((origin) => !active.includes(origin))) {
     return fail(
-      `The public origin in Settings, ${stored[0]}, isn't in force yet.`,
-      "Restart Loom, then check again.",
+      () => t("server.doctor.remote.notYet", { address: stored[0]! }),
+      () => t("server.doctor.remote.restart"),
     );
   }
 
   const origin = active.find((candidate) => new URL(candidate).hostname.endsWith(".ts.net"));
   if (!origin) {
-    return skip(
-      `Loom is reachable at ${active.join(", ")} through a proxy that isn't Tailscale Serve, which Loom doesn't check.`,
-    );
+    return skip(() => t("server.doctor.remote.otherProxy", { address: active.join(", ") }));
   }
   const url = new URL(origin);
 
   if (!installed) {
     return fail(
-      `${origin} is a Tailscale name, but Loom can't find \`tailscale\` on this computer.`,
-      `Install Tailscale (https://tailscale.com/download) and sign in, then run \`${serveCommand}\`. ${guide}`,
+      () => t("server.doctor.remote.noTailscale", { address: origin }),
+      () => t("server.doctor.remote.install", { command: serveCommand }),
     );
   }
   if (!self.running) {
     return fail(
-      `Tailscale isn't running and signed in${self.state ? ` (it says ${self.state})` : ""}.`,
-      "Open Tailscale and sign in, then check again.",
+      () =>
+        self.state
+          ? t("server.doctor.remote.signedOutSays", { state: self.state })
+          : t("server.doctor.remote.signedOut"),
+      () => t("server.doctor.remote.openTailscale"),
     );
   }
-  if (self.dnsName && self.dnsName !== url.hostname) {
+  const own = self.dnsName;
+  if (own && own !== url.hostname) {
     return fail(
-      `The public origin names ${url.hostname}, but this computer is ${self.dnsName} on the tailnet.`,
-      `Set https://${self.dnsName} as the public origin in Settings, then restart Loom.`,
+      () => t("server.doctor.remote.otherName", { name: url.hostname, own }),
+      () => t("server.doctor.remote.setOwn", { address: `https://${own}` }),
     );
   }
 
@@ -95,17 +96,17 @@ export async function checkRemoteAccess(deps: RemoteAccessDeps): Promise<DoctorC
     httpsPort === "443" ? serveCommand : `tailscale serve --bg --https=${httpsPort} ${port}`;
   if (target === null || !pointsAt(target, port)) {
     return fail(
-      target === null
-        ? `Tailscale Serve isn't serving ${origin}.`
-        : `Tailscale Serve sends ${origin} to ${target}, not to Loom on port ${port}.`,
-      `Run \`${command}\` in a terminal, then check again. ${guide}`,
+      () =>
+        target === null
+          ? t("server.doctor.remote.notServing", { address: origin })
+          : t("server.doctor.remote.elsewhere", { address: origin, target, port: String(port) }),
+      () => t("server.doctor.remote.run", { command }),
     );
   }
   return {
     id: "remote-access",
-    title,
     status: "pass",
-    detail: `${origin} reaches Loom through Tailscale Serve. Open it on a device on your tailnet with a sign-in link from Settings, Devices.`,
+    detail: () => t("server.doctor.remote.works", { address: origin }),
     fix: null,
     action: null,
   };
@@ -150,10 +151,10 @@ export function pointsAt(target: string, port: number): boolean {
   return pattern.test(target);
 }
 
-function skip(detail: string): DoctorCheck {
-  return { id: "remote-access", title, status: "skip", detail, fix: null, action: null };
+function skip(detail: Found["detail"]): Found {
+  return { id: "remote-access", status: "skip", detail, fix: null, action: null };
 }
 
-function fail(detail: string, fix: string): DoctorCheck {
-  return { id: "remote-access", title, status: "fail", detail, fix, action: null };
+function fail(detail: Found["detail"], fix: () => string): Found {
+  return { id: "remote-access", status: "fail", detail, fix, action: null };
 }

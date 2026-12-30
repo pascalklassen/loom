@@ -7,10 +7,12 @@
 // is no Task, is in the Trash or has moved elsewhere, stays as it is.
 
 import type { Option, Property, StatusPart, StoredValue } from "@loom/contract";
+import { t } from "@loom/language";
 import { optionOf, optionsOf, settled, statusOf } from "@loom/databases";
 import { setupOf, valueOf } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import type { Pages } from "../pages/pages.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 
 /** What Loom did to a Task as its Workspace started: all that is needed to put it back. */
 export interface Moved {
@@ -53,7 +55,10 @@ export class SourceTasks {
     if (this.#pages.wasGivenSince(pageId, moved.property, moved.change)) return;
     const before = optionOf(status.property, settled(status.property, moved.before));
     if (!before || before.id === status.held) return;
-    this.#give(pageId, status.property, before, `Moved back to ${before.name}`, workspaceId);
+    const what = forThePerson(this.#db, () =>
+      t("server.history.movedBack", { status: before.name }),
+    );
+    this.#give(pageId, status.property, before, what, workspaceId);
   }
 
   #moveTo(part: StatusPart, pageId: string, workspaceId: string): Moved | null {
@@ -62,7 +67,8 @@ export class SourceTasks {
     const first = optionsOf(status.property).find((option) => option.part === part);
     if (!first) return null;
     const { property, held: before } = status;
-    const change = this.#give(pageId, property, first, `Moved to ${first.name}`, workspaceId);
+    const what = forThePerson(this.#db, () => t("server.history.movedTo", { status: first.name }));
+    const change = this.#give(pageId, property, first, what, workspaceId);
     return { property: property.id, before, to: first.id, change };
   }
 

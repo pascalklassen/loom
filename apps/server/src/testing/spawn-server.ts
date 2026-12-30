@@ -66,7 +66,10 @@ ${stderr.slice(-4_000)}`);
     const queue: ServerToHost[] = [];
     let wake: (() => void) | null = null;
     child.on("message", (data) => {
-      queue.push(serverToHost.parse(data));
+      const message = serverToHost.parse(data);
+      // It is told before anything else, and no test asks for it.
+      if (message.type === "language") return;
+      queue.push(message);
       wake?.();
     });
     for (;;) {

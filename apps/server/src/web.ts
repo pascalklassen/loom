@@ -4,6 +4,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import type { MiddlewareHandler } from "hono";
+import { spoken, t } from "@loom/language";
 
 /** Starts at `default-src 'self'`. */
 export const contentSecurityPolicy =
@@ -95,19 +96,46 @@ export function serveWeb(root: string): MiddlewareHandler {
  * and opens the app. A browser already signed in opens the app at once and
  * leaves the code unspent.
  */
-export const loginPage = `<!doctype html>
-<html lang="en">
+export const loginPage = (): string =>
+  statusPage({
+    title: t("server.signIn.title"),
+    script: "/login.js",
+    status: t("server.signIn.now"),
+    says: {
+      to: t("server.signIn.to", { server: serverHere }),
+      already: t("server.signIn.already", { server: serverHere }),
+      expired: t("server.signIn.expired", { server: serverHere }),
+    },
+  });
+
+/** Stands in a page's words where its script puts the server's name. */
+const serverHere = "{server}";
+
+/** A page of one line, and what its script may put there instead. */
+function statusPage(page: {
+  title: string;
+  script: string;
+  status: string;
+  says: Record<string, string>;
+}): string {
+  const says = Object.entries(page.says).map(([name, text]) => ` data-${name}="${escaped(text)}"`);
+  return `<!doctype html>
+<html lang="${spoken().slice(0, 2)}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Loom: signing in</title>
-    <script type="module" src="/login.js"></script>
+    <title>${escaped(page.title)}</title>
+    <script type="module" src="${page.script}"></script>
   </head>
   <body>
-    <p id="status">Signing in…</p>
+    <p id="status"${says.join("")}>${escaped(page.status)}</p>
   </body>
 </html>
 `;
+}
+
+const escaped = (text: string): string =>
+  text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
 export const loginScript = `const code = location.hash.slice(1);
 history.replaceState(null, "", "/login");
@@ -115,11 +143,12 @@ const status = document.getElementById("status");
 const said = await fetch("/auth/status")
   .then((response) => response.json())
   .catch(() => ({ server: "Loom", signedIn: false }));
+const say = (text) => (status.textContent = text.replace("{server}", said.server));
 if (said.signedIn) {
-  status.textContent = "This browser is already signed in to " + said.server + ". Opening it…";
+  say(status.dataset.already);
   location.replace("/");
 } else {
-  status.textContent = "Signing in to " + said.server + "…";
+  say(status.dataset.to);
   const response = await fetch("/auth/exchange", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -128,9 +157,7 @@ if (said.signedIn) {
   if (response.ok) {
     location.replace("/");
   } else {
-    status.textContent =
-      "This sign-in link for " + said.server + " was already used or has expired. " +
-      "Make a new one in Loom: Settings, then Devices.";
+    say(status.dataset.expired);
   }
 }
 `;
@@ -141,19 +168,13 @@ if (said.signedIn) {
  * asked from here, the server sees it. Signed in after all, the page opens
  * itself again from inside, with the cookie. Otherwise it says so.
  */
-export const notSignedInPage = `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Loom</title>
-    <script type="module" src="/relaunch.js"></script>
-  </head>
-  <body>
-    <p id="status">Not signed in.</p>
-  </body>
-</html>
-`;
+export const notSignedInPage = (): string =>
+  statusPage({
+    title: "Loom",
+    script: "/relaunch.js",
+    status: t("server.signIn.signedOut"),
+    says: { reload: t("server.signIn.reload"), signedout: t("server.signIn.openNew") },
+  });
 
 export const relaunchScript = `const status = document.getElementById("status");
 const said = await fetch("/auth/status")
@@ -171,8 +192,6 @@ if (said?.signedIn && Date.now() - last > 10000) {
   } catch {}
   location.replace(location.href);
 } else {
-  status.textContent = said?.signedIn
-    ? "Loom couldn't open this page. Reload to try again."
-    : "Not signed in. Open a new sign-in link from Loom: Settings, then Devices.";
+  status.textContent = said?.signedIn ? status.dataset.reload : status.dataset.signedout;
 }
 `;

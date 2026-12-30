@@ -8,6 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { PageAuthor, Project, Restored, TrashEntry } from "@loom/contract";
+import { t } from "@loom/language";
 import { propertiesInTrash } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import type { Layouts } from "../layouts/layouts.ts";
@@ -17,13 +18,14 @@ import { comesOrGoes, type ChangedBy, type PageChanged, type Pages } from "../pa
 import type { Projects } from "../projects/projects.ts";
 import type { Workspaces } from "../workspaces/workspaces.ts";
 import type { Deletion } from "./trash-table.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
-export class TrashError extends Error {
+export class TrashError extends SpokenError {
   readonly reason = "not-found";
 
-  constructor(message: string) {
-    super(message);
+  constructor(say: () => string) {
+    super(say);
     this.name = "TrashError";
   }
 }
@@ -197,7 +199,7 @@ export class Trash {
   restore(id: string, by: ChangedBy): Restored {
     const entries = this.list();
     const entry = entries.find((each) => each.id === id);
-    if (!entry) throw new TrashError("That isn't in the Trash anymore.");
+    if (!entry) throw new TrashError(() => t("refused.others.notInTrash"));
     if (entry.kind === "property") return this.#restoreProperty(entry, by);
     if (entry.kind === "project") {
       return { page: null, project: this.#restoreProject(id), property: null, rows: null };

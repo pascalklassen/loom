@@ -160,11 +160,15 @@ test("a row holds values of each type, and none that doesn't fit", async () => {
   // One delta for the row, one for its three values.
   expect(window.deltas).toHaveLength(2);
 
-  await expect(fill(row, { [length.id]: "about 300" })).rejects.toThrow("This isn't a Number.");
-  await expect(fill(row, { [due.id]: "2027-02-30" })).rejects.toThrow("This isn't a Date.");
+  await expect(fill(row, { [length.id]: "about 300" })).rejects.toThrow(
+    "This doesn't fit a Property of the type Number.",
+  );
+  await expect(fill(row, { [due.id]: "2027-02-30" })).rejects.toThrow(
+    "This doesn't fit a Property of the type Date.",
+  );
   // All or none.
   await expect(fill(row, { [author.id]: "Nobody", [read.id]: 5 })).rejects.toThrow(
-    "This isn't a Checkbox.",
+    "This doesn't fit a Property of the type Checkbox.",
   );
   const other = await newDatabase("Films");
   await expect(fill(await newRow(other, "Alien"), { [length.id]: 5 })).rejects.toThrow(

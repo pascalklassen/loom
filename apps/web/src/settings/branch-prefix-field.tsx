@@ -5,6 +5,7 @@
 
 import {
   branchNameFor,
+  branchPrefixFault,
   branchPrefixText,
   hasRepository,
   type BranchPrefixSetting,
@@ -36,8 +37,7 @@ export function BranchPrefixField({
   const [kind, setKind] = useState(setting.kind);
   const [custom, setCustom] = useState(setting.kind === "custom" ? setting.prefix : "");
   const parsed = branchPrefixText.safeParse(custom);
-  const problem =
-    kind === "custom" && custom !== "" && !parsed.success ? parsed.error.issues[0]?.message : null;
+  const fault = kind === "custom" ? branchPrefixFault(custom) : null;
 
   // The username as the server works it out, for the first Project with a repository.
   const first = useProjects()?.find(hasRepository);
@@ -96,8 +96,8 @@ export function BranchPrefixField({
             aria-label={t("settings.worktrees.customPrefix")}
             placeholder={t("settings.worktrees.prefixExample")}
             value={custom}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? errorId : undefined}
+            aria-invalid={fault ? true : undefined}
+            aria-describedby={fault ? errorId : undefined}
             onChange={(event) => setCustom(event.target.value)}
             className="w-48"
           />
@@ -106,9 +106,9 @@ export function BranchPrefixField({
           {t("common.save")}
         </Button>
       </form>
-      {problem && (
+      {fault && (
         <p id={errorId} role="alert" className="text-2xs text-destructive">
-          {problem}
+          {t(`settings.wrongPrefix.${fault}`)}
         </p>
       )}
       <p className="text-2xs text-muted-foreground">

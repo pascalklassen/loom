@@ -25,6 +25,7 @@ import {
   type StoredValue,
   type VersionReason,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   emptyPage,
   formatAfter,
@@ -484,7 +485,7 @@ export class PageHistory {
       versionId,
     );
     if (version?.id !== versionId) {
-      throw new PageError("not-found", "This Version is no longer in the Page's history.");
+      throw new PageError("not-found", () => t("refused.pages.versionGone"));
     }
     return [version, before];
   }

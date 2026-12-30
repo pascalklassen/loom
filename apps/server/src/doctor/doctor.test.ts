@@ -31,6 +31,7 @@ const project = (path: string): Project => ({
 
 function doctor(root: string, projects: Project[] = []) {
   return new Doctor({
+    say: (write) => write(),
     worktreeRoot: () => root,
     projects: () => projects,
     defenderExcludedRoot: () => null,

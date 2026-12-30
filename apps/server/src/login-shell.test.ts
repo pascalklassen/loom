@@ -49,6 +49,12 @@ test("off Linux, nothing is read and PATH stays", async () => {
   expect(env.PATH).toBe("/own");
 });
 
+/** Why Loom got no PATH from a shell, or false when it did. */
+async function whyNot(path: string) {
+  const read = await readLoginShellPath(path);
+  return "why" in read && read.why();
+}
+
 describe.runIf(process.platform === "linux")("a real shell", { timeout: 15_000 }, () => {
   let dir: string;
   beforeEach(() => {
@@ -86,15 +92,15 @@ describe.runIf(process.platform === "linux")("a real shell", { timeout: 15_000 }
     const started = Date.now();
     const source = await adoptLoginShellPath({ platform: "linux", env, timeoutMs: 300 });
     expect(Date.now() - started).toBeLessThan(5000);
-    expect(source).toEqual({ from: "own", why: `${hangs} didn't finish within 0.3 s` });
+    expect("why" in source && source.why?.()).toBe(`${hangs} didn't finish within 0.3 s`);
     expect(env.PATH).toBe("/own");
   });
 
   test("a shell that fails, or isn't there, leaves PATH as it was and says why", async () => {
     const fails = shell("fails", "exit 2");
-    expect(await readLoginShellPath(fails)).toEqual({ why: `${fails} exited with 2` });
+    expect(await whyNot(fails)).toBe(`${fails} exited with 2`);
     const missing = join(dir, "missing");
-    expect(await readLoginShellPath(missing)).toEqual({ why: `${missing} couldn't be started` });
+    expect(await whyNot(missing)).toBe(`${missing} couldn't be started`);
   });
 
   test("the system's own sh gives a PATH", async () => {

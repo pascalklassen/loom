@@ -50,6 +50,7 @@ import {
   type StoredValue,
   type Workspace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   emptyPage,
   formatAfter,
@@ -563,7 +564,7 @@ export class Pages {
     const { from, parentId, template, setup, doc, addsToTemplate = false } = page;
     if (from === null) return undefined;
     if (from !== undefined) {
-      if (setup) throw new PageError("invalid", "What a Template is, is its own to say.");
+      if (setup) throw new PageError("invalid", () => t("refused.pages.templateSays"));
       return this.#template(from);
     }
     const around = parentId === null || template || setup ? null : setupOf(this.#db, parentId);
@@ -577,7 +578,7 @@ export class Pages {
   #template(pageId: string): Page {
     const template = this.find(pageId);
     if (template && isTemplate(template)) return template;
-    throw new PageError("not-found", "There's no such Template anymore.");
+    throw new PageError("not-found", () => t("refused.pages.noTemplate"));
   }
 
   /** A Page with everything inside it, but for the rows of its Databases where those stay behind. */
@@ -648,7 +649,7 @@ export class Pages {
       const page = fromRow(row);
       const text = this.#docOf(row);
       if (row.database || !isEmpty(text)) {
-        throw new PageError("conflict", "This Page isn't empty anymore.");
+        throw new PageError("conflict", () => t("refused.pages.notEmpty"));
       }
       const template = this.#template(templateId);
       // First, as each change tells of the Page as it is by then.
@@ -732,7 +733,10 @@ export class Pages {
         },
         setup: (databaseId) => {
           const setup = setupOf(this.#db, databaseId);
-          if (!setup) throw new PageError("not-found", `There's no Database ${databaseId}`);
+          if (!setup)
+            throw new PageError("not-found", () =>
+              t("refused.pages.noDatabase", { id: databaseId }),
+            );
           return setup;
         },
         givenSince: (propertyId, from) =>
@@ -817,18 +821,17 @@ export class Pages {
   #misfit(property: Property, value: StoredValue | null): PageError {
     if (hasOptions(property.type)) return noSuchOption();
     if (property.type === "formula") {
-      return new PageError(
-        "invalid",
-        "Loom works out what a Formula gives. Change its line instead.",
-      );
+      return new PageError("invalid", () => t("refused.databases.formulaValue"));
     }
     if (property.type === "button") {
-      return new PageError("invalid", "A Button holds no value. Press it, or set what it sets.");
+      return new PageError("invalid", () => t("refused.databases.buttonValue"));
     }
     if (property.type === "pages" && Array.isArray(value)) {
-      return new PageError("invalid", "This Property links to one Page at most.");
+      return new PageError("invalid", () => t("refused.databases.onePage"));
     }
-    return new PageError("invalid", `This isn't a ${typeName(property.type)}.`);
+    return new PageError("invalid", () =>
+      t("refused.databases.notOfType", { type: typeName(property.type) }),
+    );
   }
 
   /**
@@ -1108,7 +1111,7 @@ export class Pages {
     );
     const isWaiting = (edit: Edit) => typed.has(typeBehind(edit) ?? "");
     const back: Settling = (pageId, edit) => {
-      if (isWaiting(edit)) throw new PageError("conflict", "Its Property is of another type.");
+      if (isWaiting(edit)) throw new PageError("conflict", () => t("refused.databases.otherType"));
       change(pageId, edit, edit.type === "setup" ? getBack.get(edit.id) : undefined);
       if (edit.type === "setup" && edit.field === "type") typed.delete(edit.id);
     };
@@ -1473,7 +1476,7 @@ export class Pages {
       try {
         read = steps.map((step) => Step.fromJSON(pageSchema, step));
       } catch {
-        throw new PageError("invalid", "This change isn't one Loom knows.");
+        throw new PageError("invalid", () => t("refused.pages.unknownChange"));
       }
       change(pageId, { type: "steps", steps: read }, by);
       return { accepted: true };
@@ -1533,7 +1536,7 @@ export class Pages {
   #takenBefore({ client, nth }: ChangedBy): CopyRow | undefined {
     const copy = client === null ? undefined : this.#copy(client);
     if (copy?.ended) {
-      throw new PageError("conflict", "What this window had was carried on by another one.");
+      throw new PageError("conflict", () => t("refused.pages.carriedOn"));
     }
     return copy && nth !== undefined && nth <= copy.taken ? copy : undefined;
   }
@@ -2043,9 +2046,10 @@ export class Pages {
    */
   #putInPlace(tx: WriteTransaction, pageId: string, to: MoveTarget): Page[] {
     const moved = movePage(this.#around(pageId, to), pageId, to);
-    if (moved === "not-found") throw new PageError("not-found", `There's no Page ${pageId}`);
+    if (moved === "not-found")
+      throw new PageError("not-found", () => t("refused.pages.noPage", { id: pageId }));
     if (moved === "inside-itself") {
-      throw new PageError("conflict", "A Page can't go into itself, or into a Page inside it.");
+      throw new PageError("conflict", () => t("refused.pages.intoItself"));
     }
     if (moved === "template") throw noTemplateThere();
     for (const { id, projectId, workspaceId, parentId, position, template = null } of moved) {
@@ -2147,7 +2151,7 @@ export class Pages {
 
   #refuseInTrash({ id }: Pick<PageRow, "id">): void {
     if (!this.#isInTrash(id)) return;
-    throw new PageError("conflict", "This Page is in the Trash. Restore it first.");
+    throw new PageError("conflict", () => t("refused.pages.inTrash"));
   }
 
   #row(pageId: string): PageRow {
@@ -2155,7 +2159,7 @@ export class Pages {
       `SELECT *, ${linkedIds}, ${pageIsDatabase} AS database FROM pages WHERE id = ?`,
       pageId,
     );
-    if (!row) throw new PageError("not-found", `There's no Page ${pageId}`);
+    if (!row) throw new PageError("not-found", () => t("refused.pages.noPage", { id: pageId }));
     return row;
   }
 
@@ -2204,18 +2208,18 @@ export class Pages {
   /** The place a Page would go to, which has to be there and to take Pages. */
   #placeOf(to: MoveTarget): PagePlace {
     const place = placeOfTarget(this.#there(pageNamed(to)), to);
-    if (!place) throw new PageError("not-found", "There's no such Page to put it in or beside.");
+    if (!place) throw new PageError("not-found", () => t("refused.pages.noPlace"));
     const { projectId, workspaceId } = place;
     if (!this.#hasProject(projectId)) {
-      throw new PageError("not-found", `There's no Project ${projectId}`);
+      throw new PageError("not-found", () => t("refused.pages.noProject", { id: projectId }));
     }
     if (workspaceId === null) return place;
     const workspace = this.#workspace(workspaceId);
     if (!workspace || workspace.projectId !== projectId) {
-      throw new PageError("not-found", `There's no Workspace ${workspaceId} in that Project`);
+      throw new PageError("not-found", () => t("refused.pages.noWorkspace", { id: workspaceId }));
     }
     if (workspaceStateFacts[workspace.state].ended) {
-      throw new PageError("conflict", "That Workspace is closed, so it takes no new Pages.");
+      throw new PageError("conflict", () => t("refused.pages.workspaceClosed"));
     }
     return place;
   }
@@ -2363,17 +2367,11 @@ const spotOf = ({ projectId, workspaceId, parentId, position }: Page) => ({
   position,
 });
 
-const noTemplateThere = () =>
-  new PageError(
-    "conflict",
-    "A Template is for a Project or a Database, so it stays directly in one.",
-  );
+const noTemplateThere = () => new PageError("conflict", () => t("refused.pages.templateStays"));
 
-const noTextInDatabase = () =>
-  new PageError("conflict", "A Database has no text of its own: only its rows do.");
+const noTextInDatabase = () => new PageError("conflict", () => t("refused.pages.noTextInDatabase"));
 
-const fromNewerLoom = () =>
-  new PageError("conflict", "A newer Loom wrote this Page, and this one can't read it.");
+const fromNewerLoom = () => new PageError("conflict", () => t("refused.pages.newerLoom"));
 
 /** The document after the steps, which all have to fit. */
 function withSteps(doc: Node, steps: readonly Step[]): Node {
@@ -2387,6 +2385,6 @@ function withSteps(doc: Node, steps: readonly Step[]): Node {
     after.check();
     return after;
   } catch {
-    throw new PageError("invalid", "This change doesn't fit the Page.");
+    throw new PageError("invalid", () => t("refused.pages.noFit"));
   }
 }

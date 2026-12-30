@@ -164,9 +164,13 @@ export const Theme = meta.story({
 const themesFolder = "C:\\Users\\me\\loom\\themes";
 
 /** A file of the person's own, as the server reads it. */
-function ownTheme(id: string, file: { name: string } & Record<string, unknown>): OwnTheme {
+function ownTheme(
+  id: string,
+  file: { name: string } & Record<string, unknown>,
+  problems: OwnTheme["problems"] = [],
+): OwnTheme {
   const path = `${themesFolder}\\${id}`;
-  return { id, name: file.name, path, broken: null, ...readTheme(file) };
+  return { id, name: file.name, path, broken: null, theme: readTheme(file).theme, problems };
 }
 
 const dusk = ownTheme("dusk.json", {
@@ -324,11 +328,18 @@ export const AThemeWithTwoProblems = meta.story({
   render: () => <ThemeSection />,
   beforeEach: withThemes(
     "dusk.json",
-    ownTheme("dusk.json", {
-      name: "Dusk",
-      density: "tight",
-      light: { page: "#ffffff", text: "#33302b", colour: "#8a4513" },
-    }),
+    ownTheme(
+      "dusk.json",
+      {
+        name: "Dusk",
+        density: "tight",
+        light: { page: "#ffffff", text: "#33302b", colour: "#8a4513" },
+      },
+      [
+        { at: "density", message: "Use compact, normal or roomy." },
+        { at: "light.colour", message: "Loom knows no value of this name." },
+      ],
+    ),
   ),
   play: async ({ canvas }) => {
     const problems = within(canvas.getByRole("list", { name: "Values that fall back" }));

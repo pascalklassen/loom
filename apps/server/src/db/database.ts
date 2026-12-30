@@ -17,6 +17,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { backup, DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
+import { t } from "@loom/language";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 export interface Migration {
   /** The file's name without `.sql`: what a database remembers it by. */
@@ -41,11 +43,9 @@ export type DatabaseMode =
   /** What it held at one moment, on a connection of its own (`Database.asOfNow`). */
   | "as-of-then";
 
-export class ReadOnlyDatabaseError extends Error {
+export class ReadOnlyDatabaseError extends SpokenError {
   constructor(path: string) {
-    super(
-      `${path} was written by a newer version of Loom. This version can read it but not change it.`,
-    );
+    super(() => t("refused.files.databaseNewer", { path }));
     this.name = "ReadOnlyDatabaseError";
   }
 }

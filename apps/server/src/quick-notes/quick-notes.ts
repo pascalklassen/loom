@@ -6,7 +6,6 @@ import {
   insideOf,
   maxPageTitle,
   outsideTemplates,
-  pageTitle,
   type Page,
   type QuickMisfit,
   type QuickNote,
@@ -16,6 +15,7 @@ import {
   type StoredValue,
   type TaskDatabases,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { dueDateOf, propertiesOf, quickEntryOf, readQuickValue, statusOf } from "@loom/databases";
 import { fileAsBlock, linesAsBlocks } from "@loom/pages";
 import { docOf } from "@loom/pages/markdown";
@@ -25,6 +25,7 @@ import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { ChangedBy, PageChanged, Pages } from "../pages/pages.ts";
 import type { Projects } from "../projects/projects.ts";
+import { titleInWords } from "../pages/title-in-words.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
 import { dayAt } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
@@ -102,7 +103,12 @@ export class QuickNotes {
       if (!setup) return [];
       const { id, projectId } = page;
       const projectName = names.get(projectId) ?? "";
-      return [{ about: { id, title: pageTitle(page), projectId, projectName }, setup }];
+      return [
+        {
+          about: { id, title: forThePerson(db, () => titleInWords(page)), projectId, projectName },
+          setup,
+        },
+      ];
     });
     all.sort(
       ({ about: a }, { about: b }) =>
@@ -214,7 +220,7 @@ export class QuickNotes {
       }
       const is = property
         ? forThePerson(db, () => readQuickValue(property, each, today))
-        : goneProperty;
+        : { trouble: forThePerson(db, () => t("refused.databases.itsGone")) };
       if ("trouble" in is) misfits.push({ ...each, why: is.trouble });
       else if (is.value !== null) read[each.property] = is.value;
     }
@@ -252,8 +258,6 @@ export class QuickNotes {
     return { outcome: "written", page, day: null };
   }
 }
-
-const goneProperty = { trouble: "It isn't in this Database anymore." };
 
 /** "14:05", in the computer's own time zone, as its days are. */
 function timeAt(moment: number): string {

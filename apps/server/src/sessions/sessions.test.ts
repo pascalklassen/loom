@@ -182,8 +182,8 @@ test("a failed turn leaves the Session idle with a failure verdict", async () =>
 test("an agent that can't start is reported in the Transcript and the verdict", async () => {
   const broken: AgentAdapter = {
     definition: fakeAgentDefinition,
-    start: () => Promise.reject(new AgentStartError("Claude Code 2.1.1 is too old.")),
-    complete: () => Promise.reject(new AgentStartError("Claude Code 2.1.1 is too old.")),
+    start: () => Promise.reject(new AgentStartError(() => "Claude Code 2.1.1 is too old.")),
+    complete: () => Promise.reject(new AgentStartError(() => "Claude Code 2.1.1 is too old.")),
   };
   const list = open(broken);
   const created = await list.create({ projectId, text: "hello" });

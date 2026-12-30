@@ -903,6 +903,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   the type says how many, with an example, and what becomes of them; it takes the focus,
   and "Change to Number" is what goes on. The old Property is then in the Trash whole, as
   "Takes (Text)". A type it can't have stays in the menu, faint, with the reason.
+- Delete puts a Property into the Trash at once. A View that went by it shows other rows then, so
+  the toast says what it lost: "“Open” is no longer filtered by “Paid is ticked”."
 - A row that is moved where some of its Properties aren't says so in a toast that names
   them and holds Undo. It doesn't ask before.
 - What a Choice, Tags or a Status can be is a list of names in that `Panel`, typed in

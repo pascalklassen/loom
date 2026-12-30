@@ -2,6 +2,7 @@
 // A refusal shows in the dialog, and nothing is gone then.
 
 import type { TrashEntry } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -69,7 +70,7 @@ export function ForGoodDialog({
             <DialogFooter>
               {/* First, so the dialog opens on it. */}
               <Button variant="outline" disabled={deleting.isPending} onClick={close}>
-                Cancel
+                {t("trash.cancel")}
               </Button>
               <Button
                 variant="destructive"
@@ -80,7 +81,7 @@ export function ForGoodDialog({
                   })
                 }
               >
-                {"one" in last ? "Delete for good" : "Empty trash"}
+                {"one" in last ? t("trash.deleteForGood") : t("trash.empty")}
               </Button>
             </DialogFooter>
           </>
@@ -96,7 +97,7 @@ function Words({ asked }: { asked: Asked }) {
   return (
     <DialogHeader>
       <DialogTitle className="mr-6 wrap-anywhere">
-        {"one" in asked ? `Delete “${entryTitle(asked.one)}” for good?` : "Empty the Trash?"}
+        {"one" in asked ? t("trash.askOne", { title: entryTitle(asked.one) }) : t("trash.askAll")}
       </DialogTitle>
       <DialogDescription>
         {"one" in asked ? forGoodWords(asked.one, trash, known) : emptyWords(asked.all)}

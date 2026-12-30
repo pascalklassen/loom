@@ -5,6 +5,7 @@ import "../src/zod-config.ts";
 import { connectToNothing } from "./no-server.ts";
 import "@loom/ui/styles.css";
 import { definePreview } from "@storybook/tanstack-react";
+import { firstLanguage, languages, speak, type Language } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { followKeyboard } from "@loom/ui/lib/keyboard-focus";
 import { styleScrollbars } from "@loom/ui/lib/scrollbars";
@@ -80,6 +81,10 @@ export default definePreview({
     },
   ],
   beforeEach: [
+    // A story in German has `globals: { language: "de-DE" }`.
+    ({ globals }) => {
+      speak(globals.language as Language);
+    },
     // No story starts with the last one's ring.
     () => {
       document.documentElement.removeAttribute("data-keyboard");
@@ -124,8 +129,9 @@ export default definePreview({
     },
   ],
   decorators: [
-    (Story, { loaded }) => (
-      <QueryClientProvider client={loaded.queryClient}>
+    (Story, { loaded, globals }) => (
+      // Another language draws all of it anew, as Loom does.
+      <QueryClientProvider key={String(globals.language)} client={loaded.queryClient}>
         <TranscriptStoreContext value={loaded.transcripts}>
           {/* Images come from bundled samples, never from the server's image route. */}
           <ImageSourceContext value={storyImageSource}>
@@ -190,5 +196,11 @@ export default definePreview({
       },
     },
   },
-  initialGlobals: { backgrounds: { value: "background" } },
+  globalTypes: {
+    language: {
+      description: "The language Loom speaks",
+      toolbar: { icon: "globe", items: [...languages], dynamicTitle: true },
+    },
+  },
+  initialGlobals: { backgrounds: { value: "background" }, language: firstLanguage },
 });

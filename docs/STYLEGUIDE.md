@@ -184,6 +184,26 @@ need, so nothing shifts when it changes.
 - US English: "Favorites", "Colors", "anymore", "checked". `pnpm ratchets` refuses a British
   spelling in words that show. Names in the code and in what is stored keep theirs.
 
+### Two languages
+
+Loom speaks US English and German. What it says stands in `packages/language/src/en.ts` and
+`de.ts`, by name and grouped by feature; why is in `docs/adr/0013-texts-by-name-in-two-files.md`.
+Features move there one at a time. In one that is listed as `finished` in
+`tools/ratchets/texts-by-name.ratchet.mjs`, a new text goes into both files, in the same
+change; in any other, write the English where it is shown, as before.
+
+- A text is a whole sentence or a whole label, with `{{arguments}}` for what changes. Never put
+  one together from pieces: German orders its words in another way.
+- One with a count has two texts, `rows_one` and `rows_other`, and is asked for as
+  `t("trash.rows", { count })`. `listed` joins names to "Beds, Paths and Tools".
+- Call `t` in what draws the text, never for a constant of a module.
+- For what failed use `withReason(t("…"), error)` and `sayWithReason`, not `couldnt`.
+- What Claude reads is English: `inEnglish`, or the text as it is.
+- German says "du" and is as short as the English. Loom's own words are in `GLOSSARY.md`, In
+  German. Quotes are „…“, and "…" has a space before it.
+- German runs about a third longer. The story of a screen's fullest state has one in German,
+  with `globals: { language: "de-DE" }`, and one on a phone where buttons share a line.
+
 ## A way back out
 
 Every action has a quiet way back:

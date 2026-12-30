@@ -1,5 +1,7 @@
 // First: configures zod before any imported module builds a schema.
 import "./zod-config.ts";
+// And speaks the person's language before any of it is drawn.
+import "./language.ts";
 import "@loom/ui/styles.css";
 import { followKeyboard } from "@loom/ui/lib/keyboard-focus";
 import { styleScrollbars } from "@loom/ui/lib/scrollbars";

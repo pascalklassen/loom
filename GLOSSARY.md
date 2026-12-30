@@ -202,3 +202,48 @@ Something a person can do to a Workspace (read its changes, run, stop or send a 
 
 **Busy**:
 A Workspace is busy while work on it is in progress (being created, set up, landed or closed); a Workspace that waits on the person is not busy.
+
+## In German
+
+What Loom calls these things when it speaks German. A word that isn't here is the everyday German one; a new word of Loom's own gets its line with its first German text.
+
+| English       | German                     | Beside it                                             |
+| ------------- | -------------------------- | ----------------------------------------------------- |
+| Project       | das Projekt                |                                                       |
+| Workspace     | der Workspace              | die Workspaces; never Arbeitsbereich                  |
+| Worktree      | der Worktree               |                                                       |
+| Chat          | der Chat                   | die Chats; never Unterhaltung                         |
+| Code          | der Code                   |                                                       |
+| Base branch   | der Basis-Branch           |                                                       |
+| Source        | die Quelle                 |                                                       |
+| Result        | das Ergebnis               |                                                       |
+| Check         | der Check                  |                                                       |
+| Landing       | das Übernehmen             | "Workspace übernehmen"; never Landung                 |
+| Draft         | der Entwurf                |                                                       |
+| Page          | die Seite                  |                                                       |
+| Block         | der Block                  |                                                       |
+| Attachment    | der Anhang                 |                                                       |
+| Mention       | die Erwähnung              |                                                       |
+| Database      | die Datenbank              |                                                       |
+| Row           | die Zeile                  |                                                       |
+| Property      | die Eigenschaft            | never Spalte, which is what a Table View shows one in |
+| Formula       | die Formel                 | its functions keep their English names                |
+| Button        | der Button                 | never Knopf or Schaltfläche                           |
+| View          | die Ansicht                |                                                       |
+| Group         | die Gruppe                 |                                                       |
+| Total         | die Auswertung             | "Summe" is only the total that adds up                |
+| Template      | die Vorlage                |                                                       |
+| Repeat        | die Wiederholung           |                                                       |
+| Task          | die Aufgabe                |                                                       |
+| Due date      | die Fälligkeit             | "fällig am 5. Januar"                                 |
+| Reminder      | die Erinnerung             |                                                       |
+| Daily note    | die Tagesnotiz             |                                                       |
+| Quick note    | die Schnellnotiz           |                                                       |
+| Search        | die Suche                  |                                                       |
+| Find in Page  | auf der Seite suchen       |                                                       |
+| Version       | die Version                |                                                       |
+| History       | der Verlauf                |                                                       |
+| Trash         | der Papierkorb             |                                                       |
+| Backup        | das Backup                 | die Backups                                           |
+| Theme         | das Design                 |                                                       |
+| Appearance    | die Darstellung            | Hell, Dunkel, System                                  |

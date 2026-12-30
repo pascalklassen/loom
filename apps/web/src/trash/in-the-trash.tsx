@@ -3,6 +3,7 @@
 
 import type { TrashEntry } from "@loom/contract";
 import { pageTitle } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { Database, FileText } from "lucide-react";
@@ -43,6 +44,14 @@ export function InTheTrash({
   const page = entry.pages.find(({ id }) => id === pageId);
   const itsProject = entry.kind === "page" && entryOfProject(trash, entry.pages[0]!.projectId);
   const along = wentAlong(entry, known);
+  const wentWith =
+    page &&
+    page.id !== entry.id &&
+    (entry.kind === "project" ? "trash.wentWithProject" : "trash.wentWith");
+  const since = {
+    day: backupDay(entry.at, now),
+    author: authorWords(entry.by, known.sessions),
+  };
   const Sign = page?.database ? Database : FileText;
   return (
     <Page>
@@ -62,20 +71,22 @@ export function InTheTrash({
           {page ? pageTitle(page) : entryTitle(entry)}
         </h1>
         <p className="text-row wrap-anywhere text-muted-foreground">
-          {page && page.id !== entry.id && (
-            <>
-              It went with {entry.kind === "project" && "its Project "}“{entryTitle(entry)}”.{" "}
-            </>
-          )}
-          In the Trash since {backupDay(entry.at, now)}, deleted by{" "}
-          {authorWords(entry.by, known.sessions)}
-          {(!page || page.id === entry.id) && along && `, with ${along}`}.
-          {itsProject && ` Its Project “${entryTitle(itsProject)}” comes back with it.`}
+          {[
+            ...(wentWith ? [t(wentWith, { title: entryTitle(entry) })] : []),
+            (!page || page.id === entry.id) && along
+              ? t("trash.sinceWith", { ...since, along })
+              : t("trash.since", since),
+            ...(itsProject
+              ? [t("trash.projectComesToo", { project: entryTitle(itsProject) })]
+              : []),
+          ].join(" ")}
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button disabled={restoring} onClick={() => void restoreAndSay(queryClient, entry.id)}>
-          Restore{page?.id !== entry.id && page && ` “${entryTitle(entry)}”`}
+          {page && page.id !== entry.id
+            ? t("trash.restoreQuoted", { title: entryTitle(entry) })
+            : t("trash.restore")}
         </Button>
         {others}
       </div>

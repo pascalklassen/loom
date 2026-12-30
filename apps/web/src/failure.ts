@@ -30,7 +30,19 @@ export function whyFailed(error: unknown): string {
   return asSentence((error as Error).message);
 }
 
-/** "Couldn't create the Project: Loom can't be reached." */
+/** What failed in a sentence of its own, and why: "Couldn't restore “Beds”: Loom can't be reached." */
+export const withReason = (failed: string, error: unknown): string =>
+  `${failed}: ${whyFailed(error)}`;
+
+/** The same in a toast. */
+export function sayWithReason(failed: string, error: unknown): void {
+  toast.error(failed, { description: whyFailed(error) });
+}
+
+/**
+ * "Couldn't create the Project: Loom can't be reached." Only for a feature whose texts are
+ * not in packages/language yet: German has no place for an attempt after "Couldn't".
+ */
 export const couldnt = (attempt: string, error: unknown): string =>
   `Couldn't ${attempt}: ${whyFailed(error)}`;
 

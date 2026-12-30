@@ -1,0 +1,12 @@
+{
+  "name": "@loom/language",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "i18next": "^27.2.17"
+  }
+}

@@ -4,6 +4,7 @@
     { "path": "packages/contract" },
     { "path": "packages/databases" },
     { "path": "packages/formula" },
+    { "path": "packages/language" },
     { "path": "packages/pages" },
     { "path": "packages/ui" },
     { "path": "packages/ui/tsconfig.test.json" },

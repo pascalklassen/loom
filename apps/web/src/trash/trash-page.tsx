@@ -2,6 +2,7 @@
 // each. It leaves only by the person's word: restored here, or deleted for good.
 
 import type { TrashEntry } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -15,7 +16,7 @@ import { Ellipsis, Rows3 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { backupTitle } from "../backups/backup-words.ts";
 import { TypeSign } from "../databases/property-types.tsx";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { useFoundInTrash } from "../palette/found.ts";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
@@ -45,7 +46,7 @@ export function TrashPage({ find }: { find?: string | undefined }) {
   const [asked, setAsked] = useState<Asked | null>(null);
   const [back, setBack] = useState<Back[]>([]);
   if (!trash || (find && !searched.ids && !searched.failure)) {
-    return <Note busy>Loading the Trash…</Note>;
+    return <Note busy>{t("trash.loading")}</Note>;
   }
   const { ids } = searched;
   const listed = find && ids ? trash.filter(({ id }) => ids.includes(id)) : trash;
@@ -68,11 +69,11 @@ export function TrashPage({ find }: { find?: string | undefined }) {
     <Page>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 ref={title} tabIndex={-1} className="text-page-title text-strong outline-none">
-          Trash
+          {t("trash.title")}
         </h1>
         {trash.length > 0 && !find && (
           <Button variant="outline" onClick={() => ask({ all: trash })}>
-            Empty trash
+            {t("trash.empty")}
           </Button>
         )}
       </div>
@@ -80,23 +81,21 @@ export function TrashPage({ find }: { find?: string | undefined }) {
         <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg bg-card py-1 pr-1.5 pl-3 text-row">
           <p className="min-w-0 wrap-anywhere">
             {searched.failure
-              ? `${couldnt(`search for “${find}”`, searched.failure)} This is everything.`
-              : `Only what has “${find}” in it.`}
+              ? `${withReason(t("trash.searchFailed", { find }), searched.failure)} ${t("trash.thisIsAll")}`
+              : t("trash.onlyFound", { find })}
           </p>
           <Button variant="ghost" size="sm" className="shrink-0" asChild>
-            <Link {...trashLink}>Show everything</Link>
+            <Link {...trashLink}>{t("trash.showAll")}</Link>
           </Button>
         </div>
       )}
       <Restored back={back} />
       {listed.length === 0 ? (
         <p className="text-row text-muted-foreground">
-          {trash.length > 0
-            ? `Nothing in the Trash has “${find}” in it anymore.`
-            : "Nothing in the Trash. What you delete stays here until you delete it for good."}
+          {find && trash.length > 0 ? t("trash.nothingFound", { find }) : t("trash.nothing")}
         </p>
       ) : (
-        <ul aria-label="Deleted" className="-mx-2 flex flex-col max-sm:divide-y">
+        <ul aria-label={t("trash.deleted")} className="-mx-2 flex flex-col max-sm:divide-y">
           {listed.map((entry) => (
             <Row
               key={entry.id}
@@ -127,7 +126,7 @@ function Restored({ back }: { back: Back[] }) {
   return (
     <ul
       ref={list}
-      aria-label="Restored"
+      aria-label={t("trash.restored")}
       aria-live="polite"
       className="flex flex-col gap-1 empty:hidden"
     >
@@ -138,7 +137,7 @@ function Restored({ back }: { back: Back[] }) {
         >
           <span className="min-w-0 wrap-anywhere">{words}</span>
           <Button variant="ghost" size="sm" asChild>
-            <Link {...link}>Open</Link>
+            <Link {...link}>{t("trash.open")}</Link>
           </Button>
         </li>
       ))}
@@ -165,9 +164,11 @@ function Row({
   const thing = isInside ? undefined : thingOf(step[entry.kind](entry.id), everything);
   const title = entryTitle(entry);
   const from = isInside
-    ? `${entry.kind === "rows" ? "Rows" : "Property"} of ${databaseTitle(entry.databaseId, everything)}`
+    ? t(entry.kind === "rows" ? "trash.rowsOf" : "trash.propertyOf", {
+        database: databaseTitle(entry.databaseId, everything),
+      })
     : entry.kind === "project"
-      ? "Project"
+      ? t("trash.project")
       : thing?.within.join(" › ");
   const along = wentAlong(entry, known);
   return (
@@ -179,31 +180,31 @@ function Row({
           {title}
         </span>
         <span className="text-2xs wrap-anywhere text-muted-foreground">
-          {[from, along && `with ${along}`].filter(Boolean).join(", ")}
+          {[from, along && t("trash.withAlong", { along })].filter(Boolean).join(", ")}
         </span>
       </span>
       <span className="max-w-56 text-right text-2xs text-muted-foreground max-sm:max-w-none max-sm:flex-1 max-sm:pl-6.5 max-sm:text-left">
-        <time dateTime={new Date(entry.at).toISOString()}>{backupTitle(entry.at, now)}</time>, by{" "}
-        {authorWords(entry.by, known.sessions)}
+        <time dateTime={new Date(entry.at).toISOString()}>{backupTitle(entry.at, now)}</time>,{" "}
+        {t("trash.by", { author: authorWords(entry.by, known.sessions) })}
       </span>
       <Button
         variant="outline"
         size="sm"
-        aria-label={`Restore ${title}`}
+        aria-label={t("trash.restoreNamed", { title })}
         disabled={restoring}
         onClick={onRestore}
       >
-        Restore
+        {t("trash.restore")}
       </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={`More for ${title}`}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("trash.moreFor", { title })}>
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-            Delete for good
+            {t("trash.deleteForGood")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

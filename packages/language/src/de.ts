@@ -1,0 +1,110 @@
+// What Loom says, in German. It says "du", and Loom's own words are those that GLOSSARY.md
+// names for German. How the two files belong together stands in en.ts.
+
+import type { en } from "./en.ts";
+import type { AsIn } from "./same-texts.ts";
+
+export const de = {
+  trash: {
+    title: "Papierkorb",
+    loading: "Der Papierkorb wird geladen …",
+    empty: "Papierkorb leeren",
+    nothing: "Der Papierkorb ist leer. Was du löschst, bleibt hier, bis du es endgültig löschst.",
+    nothingFound: "Im Papierkorb enthält nichts mehr „{{find}}“.",
+    onlyFound: "Nur, was „{{find}}“ enthält.",
+    searchFailed: "Die Suche nach „{{find}}“ ist fehlgeschlagen",
+    thisIsAll: "Das ist alles.",
+    showAll: "Alles anzeigen",
+    deleted: "Gelöscht",
+    restored: "Wiederhergestellt",
+    open: "Öffnen",
+    restore: "Wiederherstellen",
+    restoreNamed: "{{title}} wiederherstellen",
+    restoreQuoted: "„{{title}}“ wiederherstellen",
+    moreFor: "Mehr für {{title}}",
+    deleteForGood: "Endgültig löschen",
+    cancel: "Abbrechen",
+    undo: "Rückgängig",
+
+    project: "Projekt",
+    rowsOf: "Zeilen aus {{database}}",
+    propertyOf: "Eigenschaft von {{database}}",
+    aDatabase: "einer Datenbank",
+    withAlong: "mit {{along}}",
+    by: "von {{author}}",
+    you: "dir",
+    claudeIn: "Claude in „{{chat}}“",
+
+    pages_one: "{{count}} Seite",
+    pages_other: "{{count}} Seiten",
+    chats_one: "{{count}} Chat",
+    chats_other: "{{count}} Chats",
+    workspaces_one: "{{count}} Workspace",
+    workspaces_other: "{{count}} Workspaces",
+    rows_one: "{{count}} Zeile",
+    rows_other: "{{count}} Zeilen",
+    values_one: "{{count}} Wert",
+    values_other: "{{count}} Werte",
+    pagesInside_one: "die Seite darin",
+    pagesInside_other: "die {{count}} Seiten darin",
+    itsRows_one: "die Zeile darin",
+    itsRows_other: "die {{count}} Zeilen darin",
+
+    askOne: "„{{title}}“ endgültig löschen?",
+    askAll: "Papierkorb leeren?",
+    alsoHistory: "Auch der Verlauf wird gelöscht.",
+    alsoWithHistory: "Auch {{inside}} und der ganze Verlauf werden gelöscht.",
+    alsoItsWithHistory: "Auch der Inhalt wird gelöscht, mit dem ganzen Verlauf: {{holds}}.",
+    alsoItsValues: "Auch der Inhalt wird gelöscht: {{values}}.",
+    noValues: "In keiner Zeile steht dafür ein Wert.",
+    alsoTheirHistory: "Auch der Verlauf der Zeilen wird gelöscht.",
+    alsoInsideThem: "Auch der Inhalt der Zeilen wird gelöscht, mit dem ganzen Verlauf: {{inside}}.",
+    rowsLeft_one: "Eine vorher gelöschte Zeile bleibt im Papierkorb, ohne ihre Werte.",
+    rowsLeft_other: "{{count}} vorher gelöschte Zeilen bleiben im Papierkorb, ohne ihre Werte.",
+    undoneRows_one: "Auch die Zeile, die durch „Rückgängig“ entfernt wurde, wird gelöscht.",
+    undoneRows_other:
+      "Auch die {{count}} Zeilen, die durch „Rückgängig“ entfernt wurden, werden gelöscht.",
+    filesStay: "Dateien und Branches bleiben erhalten.",
+    everything: "Alles darin wird endgültig gelöscht, mit dem ganzen Verlauf.",
+    allFilesStay: "Die Dateien und Branches der Projekte bleiben erhalten.",
+    inBackups: "In Backups bleibt es bis zu 12 Monate erhalten.",
+
+    pageBack: "„{{title}}“ ist wieder da.",
+    pageBackIn: "„{{title}}“ ist wieder in {{place}}.",
+    pageBackWithProject: "„{{title}}“ ist wieder da, und auch das Projekt „{{project}}“.",
+    pageBackInWithProject:
+      "„{{title}}“ ist wieder in {{place}}, und auch das Projekt „{{project}}“ ist wieder da.",
+    projectBack: "Das Projekt „{{project}}“ ist wieder da.",
+    propertyBack: "„{{property}}“ ist wieder in {{database}}.",
+    propertyBackWith: "„{{property}}“ ist wieder in {{database}}. Auch {{also}} ist wieder da.",
+    propertyBackWithBoth:
+      "„{{property}}“ ist wieder in {{database}}. Auch {{also}} sind wieder da.",
+    rowsBack_one: "{{count}} Zeile ist wieder in {{database}}.",
+    rowsBack_other: "{{count}} Zeilen sind wieder in {{database}}.",
+    rowsBackWith_one: "{{count}} Zeile ist wieder in {{database}}. Auch {{also}} ist wieder da.",
+    rowsBackWith_other:
+      "{{count}} Zeilen sind wieder in {{database}}. Auch {{also}} ist wieder da.",
+    rowsBackWithBoth_one:
+      "{{count}} Zeile ist wieder in {{database}}. Auch {{also}} sind wieder da.",
+    rowsBackWithBoth_other:
+      "{{count}} Zeilen sind wieder in {{database}}. Auch {{also}} sind wieder da.",
+    quoted: "„{{title}}“",
+    theProject: "das Projekt „{{project}}“",
+
+    pageDeleted: "„{{title}}“ gelöscht",
+    itsInTheTrash: "Im Papierkorb.",
+    itsInTheTrashWith: "Im Papierkorb, zusammen mit dem Inhalt: {{inside}}.",
+    projectRemoved: "{{project}} entfernt",
+    filesUntouched: "Im Papierkorb. Die Dateien bleiben unverändert.",
+    deleteFailed: "„{{title}}“ konnte nicht gelöscht werden",
+    removeFailed: "{{project}} konnte nicht entfernt werden",
+    restoreFailed: "„{{title}}“ konnte nicht wiederhergestellt werden",
+    restoreItFailed: "Das Wiederherstellen ist fehlgeschlagen",
+
+    wentWith: "Zusammen mit „{{title}}“ gelöscht.",
+    wentWithProject: "Zusammen mit dem Projekt „{{title}}“ gelöscht.",
+    since: "Im Papierkorb seit {{day}}, gelöscht von {{author}}.",
+    sinceWith: "Im Papierkorb seit {{day}}, gelöscht von {{author}}, mit {{along}}.",
+    projectComesToo: "Das Projekt „{{project}}“ kommt mit zurück.",
+  },
+} as const satisfies AsIn<typeof en>;

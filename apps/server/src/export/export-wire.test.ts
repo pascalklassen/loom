@@ -3,19 +3,18 @@
 
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmdirSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   exportFileUrl,
   type ExportOf,
@@ -31,6 +30,7 @@ import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { file, idOf, picture, send } from "../testing/send-attachment.ts";
 import { rawRequest, spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { standInGit } from "../testing/stand-in-git.ts";
 import { readZip } from "../testing/read-zip.ts";
 import {
   lineOf,
@@ -1136,12 +1136,13 @@ test("one that is stopped has no say in the next, however late it ends", async (
 
 test("what became of it is known only while its folder can be reached", async () => {
   const of = await large("Slides");
-  const folder = newFolder();
+  const [drive, folder] = [newFolder(), join(newFolder(), "drive")];
+  symlinkSync(drive, folder, "junction");
   const started = await loom.client.export.start({ of, folder });
   if (!started.began) throw new Error("There is nothing yet");
   for await (const { data } of await loom.client.export.status()) if (data!.size > 0) break;
-  // As if the drive was pulled out.
-  renameSync(folder, `${folder} elsewhere`);
+  // As if the drive was pulled out: Windows moves no folder in which a file is written.
+  unlinkSync(folder);
   expect(await over(started.status.id)).toMatchObject({
     state: "failed",
     why: "The folder isn't there.",
@@ -1177,20 +1178,8 @@ test.skipIf(looksAnywhere)(
 );
 
 test("one that waits for git is stopped at once", async () => {
-  const bin = newFolder();
-  const held = join(bin, "held");
-  const real = (await runGit(["--exec-path"], { cwd: bin, kind: "read" })).stdout.trim();
-  writeFileSync(
-    join(bin, "git"),
-    `#!/bin/sh
-case "$*" in *" log "*) : > "${held}"; while [ -e "${held}" ]; do sleep 0.05; done;; esac
-exec "${real}/git" "$@"
-`,
-    { mode: 0o755 },
-  );
-  const own = await spawnServer(["--agent", "fake"], {
-    env: { PATH: `${bin}${delimiter}${process.env["PATH"]}` },
-  });
+  const git = await standInGit(newFolder());
+  const own = await spawnServer(["--agent", "fake"], { env: { PATH: git.path } });
   const mine = await connectClient(own);
   try {
     const repo = await makeRepo("ropes", "main", outside);
@@ -1198,15 +1187,16 @@ exec "${real}/git" "$@"
     const gone = { kind: "file", projectId, path: "gone.ts", lines: null } as const;
     await writtenPage(mine, { projectId }, "Ropes", [lineOf(linkOf(gone))]);
     const of = { kind: "project", id: projectId } as const;
+    await git.holdUp();
     const started = await mine.client.export.start({ of, folder: newFolder() });
     if (!started.began) throw new Error("There is nothing yet");
-    await vi.waitFor(() => expect(existsSync(held)).toBe(true), 5_000);
+    await vi.waitFor(() => expect(git.asked().join("\n")).toContain(" log "), 5_000);
     const asked = performance.now();
     const status = await mine.client.export.stop({ id: started.status.id });
     expect(status).toMatchObject({ state: "stopped", left: null });
     expect(performance.now() - asked).toBeLessThan(3_000);
   } finally {
-    rmSync(held, { force: true });
+    git.goOn();
     mine.close();
     await own.stop();
   }

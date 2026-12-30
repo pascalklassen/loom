@@ -2,7 +2,7 @@ name: checks
 
 # The whole check on one operating system, its parts beside each other on a
 # machine each (tools/scripts/check-changed.mjs says what each part holds).
-# check.yml calls it, for `fast` and for the full suite.
+# check.yml calls it, for `fast` and for the full suite; release.yml before a release.
 #
 # A part grew too slow? Give it one more share here: nothing else names them.
 on:
@@ -65,6 +65,14 @@ jobs:
       # has the libraries, and apt, for a few fonts, now and then hangs for minutes.
       - if: startsWith(matrix.part, 'stories')
         run: pnpm exec playwright install --only-shell chromium
+
+      # The server's tests wait for the disk hundreds of times each, in the temp folder.
+      # Windows machines have that on C:, which is far slower than the checkout's disk.
+      # The journeys keep it there, as a person's Loom has it.
+      - if: runner.os == 'Windows'
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
 
       - run: >-
           pnpm check:changed --part ${{ matrix.part }}

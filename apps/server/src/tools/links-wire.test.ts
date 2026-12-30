@@ -14,13 +14,15 @@ import {
   type LinesSaid,
 } from "@loom/contract";
 import { fileLinksIn, readPage } from "@loom/pages";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { runGit } from "../git/git-runner.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { lineOf, linkOf, styled, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 let server: SpawnedServer;
 let loom: WsClient;
@@ -387,21 +389,25 @@ describe("across all Projects, from a link Claude gets", () => {
     expect(await wordsKept(page.id)).toEqual(["line 2\nline 3"]);
   });
 
-  test("of a Workspace in any Project the name and the state, also once it landed", async () => {
-    const [here, there] = [await project("Weir"), await project("Lock")];
-    const chat = await AgentChat.start(loom, null);
-    for (const projectId of [here, there]) {
+  test.each([
+    ["the Page's own", "Weir"],
+    ["another", "Lock"],
+  ])(
+    "of a Workspace in %s Project the name and the state, also once it landed",
+    async (_, name) => {
+      const here = await project("Weir");
+      const projectId = name === "Weir" ? here : await project(name);
+      const chat = await AgentChat.start(loom, null);
       const work = await workspace(projectId, "Higher gates");
-      // Also where the Page isn't in the Workspace's own Project.
-      const page = await pageWith(here, workspaceAt(work.id), `Gates of ${projectId}`);
+      const page = await pageWith(here, workspaceAt(work.id), "Gates");
       const link = `[Higher gates](/workspaces/${work.id})`;
       const open = await getsAcross(chat, page);
       expect(open).toContain(`See ${link}.`);
       expect(open).toContain(`- ${link}: open`);
       await land(work.id);
       expect(await getsAcross(chat, page)).toContain(`- ${link}: landed`);
-    }
-  });
+    },
+  );
 
   test("of a chat the name, and nothing of what was said", async () => {
     const [here, there] = [await project("Belfry"), await project("Crypt")];

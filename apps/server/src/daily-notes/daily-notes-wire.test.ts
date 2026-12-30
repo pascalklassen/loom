@@ -12,7 +12,7 @@ import {
   type Page,
   type PagePlace,
 } from "@loom/contract";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { did, refused, turnOf } from "../testing/claude-calls.ts";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
@@ -344,6 +344,8 @@ test("moved into a Template or a Workspace it keeps them no longer, until it is 
   const directly = { projectId, workspaceId: null, parentId: null };
   const template = await client.page.create({ ...directly, title: "Move house", template: true });
   const repo = await makeRepo("house");
+  // Once the server is gone: until then its git may be at work in there.
+  onTestFinished(() => rmSync(dirname(repo), { recursive: true, force: true }));
   await client.project.addRepository({ id: projectId, path: repo });
   const workspace = await client.workspace.create({ projectId, name: "Paint the hall" });
   const moveTo = (place: PagePlace) => client.page.move({ pageId: database.id, to: { in: place } });
@@ -383,7 +385,6 @@ test("moved into a Template or a Workspace it keeps them no longer, until it is 
   const third = await client.dailyNotes.keepIn({ projectId });
   expect([database.id, second.id]).not.toContain(third.id);
   expect(await today()).toMatchObject({ parentId: third.id });
-  rmSync(dirname(repo), { recursive: true, force: true });
 });
 
 test("the first Database from Loom's own Template keeps them, and any other is an ordinary one", async () => {

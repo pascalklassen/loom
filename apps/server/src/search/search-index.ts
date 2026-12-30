@@ -323,7 +323,7 @@ export class SearchIndex implements FindableTexts {
       ),
     ].values();
     for (let next = work.next(); !next.done && !this.#stopped; await setImmediate()) {
-      this.#db.write((tx) => {
+      this.#db.writeUnhurried((tx) => {
         const until = performance.now() + 20;
         for (; !next.done && performance.now() < until; next = work.next()) next.value(tx);
       });

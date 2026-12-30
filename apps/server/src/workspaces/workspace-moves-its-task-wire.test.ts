@@ -391,46 +391,60 @@ test("when the status Loom set was deleted, the one the Task got instead stays",
   expect(await now()).toBe("In review");
 });
 
-test("without a status any more, or in the Trash, the Page stays as it is and stops nothing", async () => {
-  const { client } = loom;
+test("a Page that is no Task stays as it is and stops nothing", async () => {
   const asPage = await writtenPage(loom, { projectId: shop }, "Only a Page");
   await land(await atWork(asPage));
   expect(await didBy(asPage)).toEqual([]);
+});
 
-  const movedOut = async ({ task }: Jobs) =>
-    void (await client.page.move({ pageId: task.id, to: { in: place() } }));
-  const elsewhere = await client.page.create({ ...place(), title: "Books", database: true });
-  const toAnother = async ({ task }: Jobs) =>
-    void (await client.page.move({ pageId: task.id, to: { in: place(elsewhere.id) } }));
-  const deleted = async ({ task }: Jobs) => void (await client.page.remove({ pageId: task.id }));
-  const withItsDatabase = async ({ database }: Jobs) =>
-    void (await client.page.remove({ pageId: database.id }));
-  const forGood = async ({ task }: Jobs) => {
-    await client.page.remove({ pageId: task.id });
-    await client.trash.deleteForGood({ ids: [task.id] });
-  };
-  const itsStatus = async ({ of }: Jobs) => void (await client.database.removeProperty(of));
-  const toChoice = async ({ of }: Jobs) =>
-    void (await client.database.changeType({ ...of, type: "choice" }));
-  for (const goes of [
-    movedOut,
-    toAnother,
-    deleted,
-    withItsDatabase,
-    forGood,
-    itsStatus,
-    toChoice,
-  ]) {
-    for (const end of [close, land]) {
-      const jobs = await taskIn("To do");
-      const workspace = await atWork(jobs.task);
-      await goes(jobs);
-      expect(await end(workspace)).toMatchObject({ state: "closed", lastError: null });
-      if (goes === forGood) continue;
-      if (goes === deleted) await client.trash.restore({ id: jobs.task.id });
-      if (goes === withItsDatabase) await client.trash.restore({ id: jobs.database.id });
-      expect(await didBy(jobs.task)).toEqual([["Moved to In progress", workspace.id]]);
-    }
+const remove = ({ id: pageId }: Page) => loom.client.page.remove({ pageId });
+const restore = ({ id }: Page) => loom.client.trash.restore({ id });
+
+/** What can happen to a Task meanwhile, and what makes its Page readable again. */
+const goings: [string, (jobs: Jobs) => Promise<unknown>, again?: (jobs: Jobs) => unknown][] = [
+  [
+    "moved out of its Database",
+    ({ task }) => loom.client.page.move({ pageId: task.id, to: { in: place() } }),
+  ],
+  [
+    "moved to a Database without a Status",
+    async ({ task }) => {
+      const { client } = loom;
+      const other = await client.page.create({ ...place(), title: "Books", database: true });
+      await client.page.move({ pageId: task.id, to: { in: place(other.id) } });
+    },
+  ],
+  ["in the Trash", ({ task }) => remove(task), ({ task }) => restore(task)],
+  [
+    "in the Trash with its Database",
+    ({ database }) => remove(database),
+    ({ database }) => restore(database),
+  ],
+  ["without its Status Property", ({ of }) => loom.client.database.removeProperty(of)],
+  [
+    "with a choice in place of its Status",
+    ({ of }) => loom.client.database.changeType({ ...of, type: "choice" }),
+  ],
+];
+
+test.each(goings)("a Task that is %s stays as it is and stops nothing", async (_, goes, again) => {
+  for (const end of [close, land]) {
+    const jobs = await taskIn("To do");
+    const workspace = await atWork(jobs.task);
+    await goes(jobs);
+    expect(await end(workspace)).toMatchObject({ state: "closed", lastError: null });
+    await again?.(jobs);
+    expect(await didBy(jobs.task)).toEqual([["Moved to In progress", workspace.id]]);
+  }
+});
+
+test("a Task that is deleted for good stops nothing", async () => {
+  for (const end of [close, land]) {
+    const { task } = await taskIn("To do");
+    const workspace = await atWork(task);
+    await remove(task);
+    await loom.client.trash.deleteForGood({ ids: [task.id] });
+    expect(await end(workspace)).toMatchObject({ state: "closed", lastError: null });
   }
 });
 

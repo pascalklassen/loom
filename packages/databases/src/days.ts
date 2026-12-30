@@ -42,6 +42,9 @@ export function longDay(day: Day): string {
   return `${weekdayAt(at)}, ${ofMonth} ${months[month - 1]!.name} ${year}`;
 }
 
+/** "January" for 1. */
+export const monthOf = (month: number): string => months[month - 1]!.name;
+
 /** The first of January 1970 was a Thursday. */
 const weekdayAt = (at: number): string => weekdays[(((at + 3) % 7) + 7) % 7]!;
 

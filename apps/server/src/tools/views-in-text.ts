@@ -9,6 +9,8 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  day,
+  noValueColumn,
   pageAddressOf,
   pageIdFrom,
   titleColumn,
@@ -23,12 +25,18 @@ import {
   columnsFrom,
   daysFrom,
   foldedOf,
+  groupsFrom,
+  hasOptions,
   optionOf,
   plainView,
   propertiesOf,
   shownIn,
+  shownType,
   skippedBecause,
   sortsOf,
+  stepStart,
+  totalsShown,
+  type GroupedBy,
 } from "@loom/databases";
 import { viewsIn, type ViewAttrs } from "@loom/pages";
 import type { ViewWords } from "@loom/pages/markdown";
@@ -38,13 +46,13 @@ import { conditionGiven, refusingUnseen, settingsGiven } from "./change-views.ts
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, folded, match, filters, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, totals, folded, match, filters, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
 
 type Line = keyof ViewInText;
 const lineNames = Object.keys(viewInText.shape) as Line[];
 const isLine = (name: string): name is Line => (lineNames as string[]).includes(name);
 /** They say together how the rows are laid out. */
-const layoutLines: readonly Line[] = ["layout", "columnsFrom", "folded", "on"];
+const layoutLines: readonly Line[] = ["layout", "columnsFrom", "groups", "totals", "folded", "on"];
 
 /** The Database a View looks at, while the Session sees it. */
 export interface SeenDatabase {
@@ -166,8 +174,14 @@ const noSuchLine = () =>
 function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
   const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
+  const grouped = view.layout === "table" ? groupsFrom(setup, view) : { by: null };
   const { on } = view.layout === "calendar" ? daysFrom(setup, view) : { on: null };
-  const folded = by ? foldedOf(by, view).map(({ option }) => option?.name ?? null) : [];
+  const folded = by
+    ? foldedOf(by, view).map(({ option }) => option?.name ?? null)
+    : grouped.by
+      ? foldedGroups(grouped, view.folded)
+      : [];
+  const totals = totalsShown(setup, view);
   const widths = Object.entries(view.widths).flatMap(([id, width]) => {
     const column = id === titleColumn ? titleNameOf(setup) : nameOf(id);
     return column === undefined ? [] : [[column, width]];
@@ -175,6 +189,17 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
   const said: ViewInText = {
     layout: view.layout,
     ...(by ? { columnsFrom: by.name } : {}),
+    ...(grouped.by
+      ? { groups: { property: grouped.by.name, ...(grouped.step ? { step: grouped.step } : {}) } }
+      : {}),
+    ...(totals.length > 0
+      ? {
+          totals: totals.map(({ property, total }) => ({
+            property: property?.name ?? titleNameOf(setup),
+            total,
+          })),
+        }
+      : {}),
     ...(folded.length > 0 ? { folded } : {}),
     ...(on ? { on: on.name } : {}),
     ...(view.match === "any" ? { match: view.match } : {}),
@@ -184,7 +209,8 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
             const { property: id, test, value } = condition;
             const property = setup.properties.find((each) => each.id === id);
             if (!property || skippedBecause(setup, condition)) return { skipped: condition };
-            const option = asksForValue(test) ? optionOf(property, value) : undefined;
+            if (typeof value === "number") return { property: property.name, test, number: value };
+            const option = asksForValue(test) ? optionOf(property, value ?? null) : undefined;
             return {
               property: property.name,
               test,
@@ -206,6 +232,17 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
     ...(widths.length > 0 ? { widths: Object.fromEntries(widths) } : {}),
   };
   return Object.entries(said).map(([name, value]) => [name as Line, JSON.stringify(value)]);
+}
+
+/** The folded groups of a table as an agent names them: those that can still be there. */
+function foldedGroups({ by, step }: GroupedBy, folded: readonly string[]): (string | null)[] {
+  return folded.flatMap((id) => {
+    if (id === noValueColumn) return [null];
+    if (shownType(by) === "pages") return pageAddressOf(id);
+    if (hasOptions(by.type)) return optionOf(by, id)?.name ?? [];
+    if (step) return day.safeParse(id).success && stepStart(id, step) === id ? [id] : [];
+    return id === "true" || id === "false" ? [id] : [];
+  });
 }
 
 /** A line's value as JSON; a word alone is that word. */
@@ -258,20 +295,29 @@ function settingsIn(
       throw new ToolRefusal("`skipped` can only stay as read gave it.");
     }) ?? [];
   const laidOut = () => {
-    const { by, on, folded } = like?.view ?? plain;
+    const { by, on, folded, groups, totals } = like?.view ?? plain;
     const layout = of("layout") ?? "table";
+    const isTable = layout === "table";
     const asked = {
       layout,
       ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
       ...(layout === "calendar" ? { on: of("on") } : {}),
+      ...(isTable ? { groups: of("groups"), totals: of("totals"), folded: of("folded") } : {}),
     };
+    // What is folded of a table's groups is no line where it can't be said.
+    const isFoldedAsBefore = isTable
+      ? !lines.has("folded") && !lines.has("groups")
+      : layout === "calendar";
     return {
       layout,
       // What only another layout goes by is there again once the View has that again.
       by,
       on,
-      folded: layout === "board" ? [] : folded,
+      groups: isTable ? null : groups,
+      totals: isTable ? [] : totals,
+      folded: [],
       ...settingsGiven(asked, setup, { ...plain, by, on }, refuseUnseen),
+      ...(isFoldedAsBefore ? { folded } : {}),
     };
   };
   return {
@@ -284,6 +330,8 @@ function settingsIn(
       ? {
           layout: like.view.layout,
           by: like.view.by,
+          groups: like.view.groups,
+          totals: like.view.totals,
           folded: like.view.folded,
           on: like.view.on,
         }

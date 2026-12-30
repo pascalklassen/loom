@@ -4,6 +4,8 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  day,
+  pageIdFrom,
   rowsIn,
   noValueColumn,
   titleColumn,
@@ -17,6 +19,7 @@ import {
   type ViewSort,
 } from "@loom/contract";
 import {
+  asksForNumber,
   asksForValue,
   asLine,
   columnProperties,
@@ -24,15 +27,20 @@ import {
   dayProperties,
   isTitleNamed,
   daysFrom,
+  groupOf,
+  groupsFrom,
+  newGroups,
   newView,
   optionNamed,
   propertiesOf,
   shownType,
+  totalsOfColumn,
   typeNames,
   viewFault,
   viewNamed,
   viewNameTrouble,
   viewsOf,
+  type GroupedBy,
   type ViewFault,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
@@ -145,13 +153,15 @@ type AskedSettings = Omit<AskedOfView, "view" | "name" | "before" | "delete" | "
 
 /** What this comes to, by ids. `view` is what it is set to until then. */
 export function settingsGiven(
-  { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded, on }: AskedSettings,
+  asked: AskedSettings,
   setup: DatabaseSetup,
-  view: Pick<View, "filters" | "sorts" | "widths" | "layout" | "by" | "on">,
+  view: Pick<View, "filters" | "sorts" | "widths" | "layout" | "by" | "on" | "groups" | "totals">,
   refuseUnseen: RefuseUnseen,
 ): ViewPatch {
+  const { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded, on } = asked;
   const properties = propertiesOf(setup);
   const idOf = (name: string) => propertyNamed(properties, name).id;
+  const columnOf = (name: string) => (isTitleNamed(name, setup) ? titleColumn : idOf(name));
   const given: ViewPatch = {};
   if (match) given.match = match;
   const propertyOf = (id: string) => properties.find((each) => each.id === id)!;
@@ -177,14 +187,15 @@ export function settingsGiven(
   if (widths) {
     const all: Record<string, number> = { ...view.widths };
     for (const [name, width] of Object.entries(widths)) {
-      const column = isTitleNamed(name, setup) ? titleColumn : idOf(name);
+      const column = columnOf(name);
       if (width === null) delete all[column];
       else all[column] = width;
     }
     given.widths = all;
   }
   if (layout) given.layout = layout;
-  if ((layout ?? view.layout) !== "calendar") {
+  const drawn = layout ?? view.layout;
+  if (drawn !== "calendar") {
     if (on !== undefined) {
       throw new ToolRefusal("`on` is for a View whose `layout` is “calendar”.");
     }
@@ -202,9 +213,18 @@ export function settingsGiven(
     given.on = first.id;
     refuseUnseen(first);
   }
-  if ((layout ?? view.layout) !== "board") {
-    if (columns === undefined && folded === undefined) return given;
-    throw new ToolRefusal("`columnsFrom` and `folded` are for a View whose `layout` is “board”.");
+  if (drawn !== "board" && columns !== undefined) {
+    throw new ToolRefusal("`columnsFrom` is for a View whose `layout` is “board”.");
+  }
+  if (drawn !== "table" && (asked.groups || asked.totals?.length)) {
+    throw new ToolRefusal("`groups` and `totals` are for a View whose `layout` is “table”.");
+  }
+  if (drawn === "table") {
+    return { ...given, ...rowsOfTable(asked, { setup, view, idOf, columnOf, refuseFault }) };
+  }
+  if (drawn === "calendar") {
+    if (folded?.length) throw new ToolRefusal("A calendar has nothing to fold.");
+    return given;
   }
   if (columns !== undefined) {
     given.by = idOf(columns);
@@ -230,6 +250,74 @@ export function settingsGiven(
     given.folded = [...new Set(ids)];
   }
   return given;
+}
+
+/** The groups of a table, those that are folded, and its totals. */
+function rowsOfTable(
+  { groups, totals, folded }: AskedSettings,
+  {
+    setup,
+    view,
+    idOf,
+    columnOf,
+    refuseFault,
+  }: {
+    setup: DatabaseSetup;
+    view: Pick<View, "groups">;
+    idOf: (name: string) => string;
+    columnOf: (name: string) => string;
+    refuseFault: (to: ViewPatch) => void;
+  },
+): ViewPatch {
+  const given: ViewPatch = {};
+  if (groups !== undefined) {
+    given.groups = null;
+    if (groups) {
+      const { step } = groups;
+      const property = idOf(groups.property);
+      refuseFault({ groups: { property, ...(step ? { step } : {}) } });
+      const { step: usual } = newGroups(setup.properties.find(({ id }) => id === property)!);
+      const counts = step ?? usual;
+      given.groups = { property, ...(counts ? { step: counts } : {}) };
+    }
+  }
+  if (totals) {
+    given.totals = totals.map(({ property, total }) => ({ property: columnOf(property), total }));
+    refuseFault({ totals: given.totals });
+  }
+  if (folded) {
+    const from = groupsFrom(setup, {
+      groups: given.groups === undefined ? view.groups : given.groups,
+    });
+    if (!from.by && folded.length > 0) {
+      throw new ToolRefusal("A table folds only its `groups`, and this one has none.");
+    }
+    given.folded = [...new Set(folded.map((name) => (from.by ? groupGiven(from, name) : "")))];
+  }
+  return given;
+}
+
+/** The group an agent names. */
+function groupGiven(from: GroupedBy, name: string | null): string {
+  if (name === null) return noValueColumn;
+  const type = shownType(from.by);
+  if (type === "status" || type === "choice") {
+    const option = optionNamed(from.by, name);
+    if (!option) throw noSuchOption(from.by);
+    return option.id;
+  }
+  const held =
+    type === "checkbox"
+      ? ({ true: true, false: false } as Record<string, boolean>)[name]
+      : type === "date"
+        ? day.safeParse(name).data
+        : [pageIdFrom(name) ?? []].flat();
+  if (held === undefined || (Array.isArray(held) && held.length === 0)) {
+    throw new ToolRefusal(
+      "`folded` names a group by a day in it, by “true” or “false”, or by the address of its Page.",
+    );
+  }
+  return groupOf(from, held);
 }
 
 /** What is wrong with a View, in the agent's words. */
@@ -268,13 +356,31 @@ function faulty(fault: ViewFault): ToolRefusal {
       return about("A board's columns come from a Status or a Choice.");
     case "days":
       return about("A calendar's days come from a Date, or a Formula that gives one.");
+    case "number":
+      return new ToolRefusal("“less-than”, “more-than” and “exactly” need a `number`.");
+    case "groups":
+      return about(
+        "Rows can't be grouped by this: `groups` takes a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick.",
+      );
+    case "step":
+      return new ToolRefusal("`step` is only for a Date.");
+    case "total": {
+      const can = totalsOfColumn(fault.property);
+      return about(
+        can.length === 0 ? "This has no totals." : `The totals of this are: ${can.join(", ")}.`,
+      );
+    }
+    case "total-of-titles":
+      return new ToolRefusal("“Title” has only the total “count”.");
+    case "total-twice":
+      return new ToolRefusal("`totals` names each Property once.");
   }
 }
 
 /** `had` is what the View asks already. */
 export function conditionGiven(
   setup: DatabaseSetup,
-  { property: name, test, value, part }: AskedCondition,
+  { property: name, test, value, part, number }: AskedCondition,
   {
     inPage = false,
     had,
@@ -283,7 +389,11 @@ export function conditionGiven(
 ): ViewCondition {
   const property = propertyNamed(propertiesOf(setup), name);
   // A value that isn't there leaves none.
-  const wanted = value === undefined ? part : optionNamed(property, value)?.id;
+  const wanted = asksForNumber(test)
+    ? number
+    : value === undefined
+      ? part
+      : optionNamed(property, value)?.id;
   const condition: ViewCondition = {
     property: property.id,
     test,
@@ -294,6 +404,9 @@ export function conditionGiven(
   // `value` and `part` are both about the one value of a condition, so which it is has to be clear.
   if (!asksForValue(test) && (value !== undefined || part !== undefined)) {
     throw new ToolRefusal("`value` and `part` are for the tests “is” and “not”.");
+  }
+  if (!asksForNumber(test) && number !== undefined) {
+    throw new ToolRefusal("`number` is for the tests “less-than”, “more-than” and “exactly”.");
   }
   if (asksForValue(test) && (value === undefined) === (part === undefined)) {
     throw new ToolRefusal(

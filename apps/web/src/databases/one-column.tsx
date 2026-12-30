@@ -4,6 +4,7 @@
 import { noValueColumn } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useEffect } from "react";
+import { isNewIn } from "./new-row.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
@@ -12,7 +13,7 @@ import { useShownRows } from "./shown-rows.ts";
 import { cardsAtOnce, cardsOf } from "./use-board-columns.ts";
 import { columnMark } from "./use-card-moves.ts";
 import { RowValue } from "./values/row-value.tsx";
-import { goesBy, isNewIn, type BoardProps } from "./view-board.tsx";
+import { goesBy, type BoardProps } from "./view-board.tsx";
 import { ListRow, NewListRow } from "./view-list.tsx";
 
 /** One less than in a list: the value that moves it stands beside them. */

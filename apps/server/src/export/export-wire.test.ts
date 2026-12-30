@@ -484,6 +484,57 @@ No row fits this filter.
   expect(text("Jobs.csv").match(/^\w+/gm)).toEqual(["Mow", "Sweep", "Paint"]);
 });
 
+test("a grouped table is a table for each group, with the totals under them", async () => {
+  const projectId = await newProject("Garden");
+  const jobs = await newDatabase(projectId, "Beds");
+  const databaseId = jobs.id;
+  const ids = await withProperties(jobs, { Hours: "number", Due: "date" });
+  const [hours, due] = [ids["Hours"]!, ids["Due"]!];
+  await newRow(jobs, "Rake", { [hours]: 3, [due]: "2020-01-02" });
+  await newRow(jobs, "Sow", { [hours]: 1.5 });
+  await newRow(jobs, "Dig", { [hours]: 2, [due]: "2020-01-30" });
+  const add = async (name: string, to: object) => {
+    const { view } = await loom.client.database.addView({ databaseId, name });
+    await loom.client.database.changeView({ databaseId, viewId: view.id, shown: [hours], ...to });
+  };
+  const totals = [{ property: hours, total: "sum" as const }];
+  await add("By month", { groups: { property: due, step: "month" }, totals });
+  await add("Added up", { totals });
+
+  const { text } = await read({ kind: "project", id: projectId });
+  expect(text("Beds.md").split("## By month\n\n")[1]).toBe(`January 2020: 2 rows
+
+| Title | Hours |
+| --- | --- |
+| [Dig](Beds/Dig.md) | 2 |
+| [Rake](Beds/Rake.md) | 3 |
+
+- **Sum of Hours:** 5
+
+No Due: 1 row
+
+| Title | Hours |
+| --- | --- |
+| [Sow](Beds/Sow.md) | 1.5 |
+
+- **Sum of Hours:** 1.5
+
+All rows:
+
+- **Sum of Hours:** 6.5
+
+## Added up
+
+| Title | Hours |
+| --- | --- |
+| [Dig](Beds/Dig.md) | 2 |
+| [Sow](Beds/Sow.md) | 1.5 |
+| [Rake](Beds/Rake.md) | 3 |
+
+- **Sum of Hours:** 6.5
+`);
+});
+
 const view = (database: string, setup: Partial<ViewSettings> = {}): Block => ({
   type: "view",
   attrs: { database, ...setup },

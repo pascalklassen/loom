@@ -20,6 +20,14 @@ export interface RowOrder extends DragOrder {
   onKeyDown: (id: string) => (event: KeyboardEvent) => void;
 }
 
+/** Words are picked with the pointer in a field, not the row it stands in. */
+export const notFromFields = (source: ReturnType<DragOrder["source"]>) => ({
+  ...source,
+  onPointerDown: ({ currentTarget, target }: PointerEvent<HTMLElement>) => {
+    currentTarget.draggable = source.draggable && !(target instanceof HTMLInputElement);
+  },
+});
+
 export function useRowOrder({
   rows,
   next,
@@ -67,14 +75,7 @@ export function useRowOrder({
   const drag = useDragOrder({ ids, withheld: sorted, place });
   return {
     ...drag,
-    source: (id) => ({
-      ...drag.source(id),
-      // Words are picked with the pointer in a field, not the row it stands in.
-      onPointerDown: ({ currentTarget, target }) => {
-        currentTarget.draggable =
-          drag.source(id).draggable && !(target instanceof HTMLInputElement);
-      },
-    }),
+    source: (id) => notFromFields(drag.source(id)),
     withheld,
     step,
     onKeyDown: (id) => (event) => {

@@ -54,6 +54,39 @@ export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { oneCalled, sameName, typeNames } from "@loom/formula";
 export { addDays, dayInWords, longDay, readDay } from "./days.ts";
 export {
+  groupNamed,
+  groupOf,
+  groupProperties,
+  groupsFrom,
+  groupsOf,
+  groupsToPutInto,
+  makesGroups,
+  newGroups,
+  nextStep,
+  skippedGroups,
+  stepInWords,
+  stepNames,
+  stepStart,
+  valueOfNew,
+  type Group,
+  type GroupedBy,
+  type NamedGroup,
+} from "./groups.ts";
+export {
+  looksLikeValues,
+  totalInWords,
+  totalName,
+  totalNames,
+  totalsFor,
+  totalsIn,
+  totalsOfColumn,
+  withTotal,
+  workTotal,
+  type CountingTotal,
+  type OverRows,
+  type Total,
+} from "./totals.ts";
+export {
   databasesRead,
   formulasAmong,
   formulasPutRight,
@@ -107,10 +140,13 @@ export {
 } from "./options.ts";
 export { setupChanges, withSetupEdit } from "./setup-changes.ts";
 export {
+  groupsInWords,
   heldInWords,
   layoutNames,
   setupChangesInWords,
   setupInWords,
+  totalInFull,
+  totalsShown,
   viewInALine,
   viewInWords,
   type SetupNames,
@@ -137,6 +173,7 @@ export {
   type ReadValue,
 } from "./values.ts";
 export {
+  asksForNumber,
   asksForValue,
   conditionsOf,
   conditionInWords,
@@ -171,3 +208,4 @@ export {
   type ThisPage,
   type ViewFault,
 } from "./views.ts";
+export { neededBy, withoutGone } from "./view-names.ts";

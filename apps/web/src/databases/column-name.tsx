@@ -37,6 +37,7 @@ import { nameOf } from "./property-panel.tsx";
 import { DueSign, TypeSign } from "./property-types.tsx";
 import type { DragOrder } from "./use-drag-order.tsx";
 import { DropLine, stepped } from "./use-drag-order.tsx";
+import { totalChoices } from "./use-totals.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
 const platform = detectPlatform();
@@ -100,7 +101,7 @@ function MenuName({
   );
 }
 
-/** The titles' column: it is always there and always first, so only its name and width change. */
+/** The titles' column: it is always there and always first, so only its name, total and width change. */
 export function TitleName({
   name,
   isEdited,
@@ -116,6 +117,7 @@ export function TitleName({
 }) {
   const items: (TreeMenuItem | MenuOfChoices)[] = [
     { label: "Edit", run: () => edit(inView(`[data-property-name="${titleColumn}"]`)!) },
+    totalChoices(handle, undefined)!,
     { label: "Width", choices: widthChoices(handle, titleColumn) },
   ];
   return (
@@ -183,6 +185,7 @@ export function ColumnName({
     focusAfter(() => inView(beside ? `[data-property-name="${beside}"]` : "[data-add-property]"));
   };
   const sort = view.sorts.find((each) => each.property === id);
+  const total = totalChoices({ view, change }, property);
   const back = useWayBack(broken);
   const items: (TreeMenuItem | MenuOfChoices)[] = [
     ...(back
@@ -202,6 +205,7 @@ export function ColumnName({
           run: () => change({ sorts: [{ property: id, down: index === 1 }] }),
         }))
       : []),
+    ...(total ? [total] : []),
     ...due,
     {
       label: "Move left",

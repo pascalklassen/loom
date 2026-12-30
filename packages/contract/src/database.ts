@@ -23,6 +23,7 @@ import {
   statusPart,
   storedValue,
   titleColumn,
+  totalKind,
   view,
   viewId,
   viewLayout,
@@ -138,6 +139,8 @@ export const viewPatch = z.object({
   by: viewSettings.shape.by.unwrap().optional(),
   folded: viewSettings.shape.folded.unwrap().optional(),
   on: viewSettings.shape.on.unwrap().optional(),
+  groups: viewSettings.shape.groups.unwrap().optional(),
+  totals: viewSettings.shape.totals.unwrap().optional(),
 });
 export type ViewPatch = z.infer<typeof viewPatch>;
 
@@ -150,6 +153,8 @@ export const viewColumn = z.object({
   before: propertyId.nullable().optional(),
   /** With null it fits what is in it. */
   width: columnWidth.nullable().optional(),
+  /** What is worked out over its values; with null nothing is. */
+  total: totalKind.nullable().optional(),
 });
 export type ViewColumn = z.infer<typeof viewColumn>;
 

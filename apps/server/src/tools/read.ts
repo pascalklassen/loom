@@ -33,6 +33,7 @@ import {
 import type { SessionTools } from "./session-tools.ts";
 import { rowsOfViews, textInParts, tableInParts } from "./rows-in-parts.ts";
 import { howItIsDoing, type Sight } from "./sight.ts";
+import { totalsForAgent } from "./view-totals.ts";
 import { viewsForAgent } from "./view-words.ts";
 import { viewWords } from "./views-in-text.ts";
 
@@ -84,7 +85,7 @@ export function readTool(
       const worked = setup && databases.workedOut(page.id, { sees, held });
       const { parts, shown } = worked
         ? tableInParts({
-            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup, (view) => totalsForAgent(view, { worked, today: tools.today(), seen, database: page }))}${templatesForAgent(worked.setup, page, seen)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
             worked,
             rows,
             held,

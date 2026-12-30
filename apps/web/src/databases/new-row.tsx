@@ -12,7 +12,7 @@ export interface Naming {
   /** What titles are called in its Database. */
   label: string;
   title: string;
-  /** On a board: the column it is made in. */
+  /** On a board the column, else the group, it is made in. */
   column?: string | undefined;
   /** On a calendar: the day it is made on, or null where a Formula gives its day. */
   day?: Day | null | undefined;
@@ -23,6 +23,10 @@ export interface Naming {
   /** Tab went on to its first value while it is made: what is typed there is kept until then. */
   onWith?: (typed: TypedAhead) => void;
 }
+
+/** The new row of a column or a group: New in it has it start there. */
+export const isNewIn = (naming: Naming | null, { id }: { id: string }): Naming | null =>
+  naming?.column === id ? naming : null;
 
 /** Marks a row's title, the way to its page. */
 export const titleMark = (rowId: string) => ({ "data-row-title": rowId });

@@ -11,6 +11,7 @@ import {
   type StoredValue,
 } from "@loom/contract";
 import { pressOf, setInWords, setsInWords, type Press } from "@loom/databases";
+import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { nameOfLinked, linkableNow } from "../pages/linked.ts";
 import { pagesQuery, usePages } from "../pages/pages-query.ts";
@@ -81,7 +82,7 @@ export async function pressButton(
       ({ values } = answer);
       return answer;
     },
-    `press ${button.name} of “${pageTitle(row)}”`,
+    t("databases.failed.press", { button: button.name, row: pageTitle(row) }),
   );
   pressed?.(values);
   const answer = await answering;
@@ -93,5 +94,5 @@ export async function pressButton(
     const to = answer.values[property.id];
     return to === undefined ? [] : [setInWords(property, to, { titleOf, today: now.today! })];
   });
-  did(queryClient, `Set ${setsInWords(words)}.`, answer.changes);
+  did(queryClient, t("databases.done.pressed", { sets: setsInWords(words) }), answer.changes);
 }

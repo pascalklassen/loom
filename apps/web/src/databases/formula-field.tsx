@@ -376,9 +376,9 @@ function Signature({ call: { of, argument } }: { call: NonNullable<Suggestions["
     <span className="font-mono text-code">
       {of.name}(
       {of.arguments.map(({ name, repeats }, index) => (
-        <Fragment key={name}>
+        <Fragment key={index}>
           {index > 0 && ", "}
-          <span className={index === argument ? "text-strong" : undefined}>{name}</span>
+          <span className={index === argument ? "text-strong" : undefined}>{name()}</span>
           {repeats && index === of.arguments.length - 1 && ", …"}
         </Fragment>
       ))}

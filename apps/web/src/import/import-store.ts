@@ -2,6 +2,7 @@
 // dialog, so every menu, Search and "New Database" open the same one.
 
 import type { Page, PagePlace } from "@loom/contract";
+import { t } from "@loom/language";
 import { create } from "zustand";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
@@ -41,7 +42,7 @@ export const importItem = (
   { id }: Pick<Page, "id">,
   { view, withheld = null }: { view?: () => string | undefined; withheld?: string | null } = {},
 ): TreeMenuItem => ({
-  label: "Import…",
+  label: t("imports.item"),
   run: () => askToImport({ databaseId: id, view: view?.() }),
   withheld,
 });

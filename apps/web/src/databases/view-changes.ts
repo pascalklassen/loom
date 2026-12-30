@@ -3,8 +3,9 @@
 
 import type { DatabaseSnapshot, View, ViewColumn, ViewLayout, ViewPatch } from "@loom/contract";
 import { viewPlaced, withColumn } from "@loom/databases";
+import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { aheadOf, atOnce, change, did } from "./database-query.ts";
 import { rememberChanges } from "./ways-back.ts";
@@ -45,7 +46,7 @@ export async function addView(
   try {
     ({ view } = await call);
   } catch (error) {
-    sayFailed("add a View", error);
+    sayWithReason(t("databases.failed.addView"), error);
     return null;
   }
   // The server's own word of it may have come first.
@@ -87,16 +88,16 @@ export async function changeView(
       },
     },
     () => changing.mutate({ databaseId, viewId: view.id, ...to }),
-    attemptOf(view, to),
+    failedTo(view, to),
   );
 }
 
-const attemptOf = ({ name }: View, to: { name?: string; before?: string | null }) =>
+const failedTo = ({ name }: View, to: { name?: string; before?: string | null }) =>
   to.name !== undefined
-    ? `rename ${name}`
+    ? t("databases.failed.rename", { name })
     : to.before === undefined
-      ? `change ${name}`
-      : `move ${name}`;
+      ? t("databases.failed.change", { name })
+      : t("databases.failed.move", { name });
 
 /** Deletes a View; a line says so and offers Undo. The rows stay as they are. */
 export async function removeView(
@@ -119,7 +120,7 @@ export async function removeView(
         ),
     },
     () => removing.mutate({ databaseId, viewId: view.id }),
-    `delete ${view.name}`,
+    t("databases.failed.delete", { name: view.name }),
   );
-  if (answer) did(queryClient, `${view.name} is deleted.`, answer.changes);
+  if (answer) did(queryClient, t("databases.done.deleted", { name: view.name }), answer.changes);
 }

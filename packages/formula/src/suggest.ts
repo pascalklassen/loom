@@ -1,7 +1,8 @@
 // What can stand at the caret of a line that isn't finished.
 
+import { t } from "@loom/language";
 import { functionNamed, functions, type FunctionHelp } from "./functions.ts";
-import { firstNames, plainTitle, type Named, type Names } from "./names.ts";
+import { firstNames, type Named, type Names } from "./names.ts";
 import type { PartKind } from "./parts.ts";
 import { typeName, type FormulaPlace } from "./setup.ts";
 import { asWanted } from "./tied.ts";
@@ -94,7 +95,7 @@ export function completions(
     }
     const all: readonly Named[] =
       database === undefined
-        ? [{ name: plainTitle, meaning: { is: "title" } }]
+        ? [{ name: t("databases.title"), meaning: { is: "title" } }]
         : around.names.in(database).names;
     const usable = all.filter(
       ({ property, meaning }) =>
@@ -112,16 +113,16 @@ export function completions(
             .filter(({ name }) => folded(name).startsWith(folded(asked.trim())))
             .map(({ name }): Suggestion => {
               const text = `ALL(${inBrackets(name)})`;
-              const about = "every row of a Database";
+              const about = t("formula.suggested.everyRow");
               return { is: "name", name: text, about, text, from, to, caret: text.length };
             });
     const own = fitting([...title, ...rest], asked).map(({ name, meaning, property }) => {
       const text = inBrackets(name);
       const about =
         meaning.is === "title"
-          ? "Text"
+          ? typeName("text")
           : meaning.is === "linked"
-            ? `Pages, linked by ${property!.name}`
+            ? t("formula.suggested.linkedBy", { property: property!.name })
             : typeName(property!.type);
       return { is: "name" as const, name, about, text, from, to, caret: text.length };
     });
@@ -164,7 +165,9 @@ export function completions(
     }
     const values = words && around.kindOf(line.slice(words.from, words.to))?.values;
     if (values === undefined || around.names.unseen(values) !== undefined) return [];
-    const about = `a value of ${around.names.property(values)!.property.name}`;
+    const about = t("formula.suggested.valueOf", {
+      property: around.names.property(values)!.property.name,
+    });
     return fitting(around.names.valuesOf(values), asked).map(({ name }) => {
       const text = inQuotes(asWanted(name, written));
       return { is: "value", name, about, text, from, to, caret: text.length };
@@ -183,7 +186,7 @@ export function completions(
         return {
           is: "function",
           name,
-          about,
+          about: about(),
           text: open ? `${name}(` : text,
           from,
           to: open ? to + 1 : to,

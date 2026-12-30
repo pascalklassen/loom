@@ -1,8 +1,9 @@
 // Checks a line's tree against the names there are: what each part means, which
 // kind it gives, and how it is worked out. What was typed is tied to ids on the way.
 
+import { t } from "@loom/language";
 import { functionNamed, functions, given } from "./functions.ts";
-import { nearest, plainTitle, type Names } from "./names.ts";
+import { isPlainTitle, nearest, shownName, type Names } from "./names.ts";
 import {
   heightOver,
   kindInWords,
@@ -14,7 +15,6 @@ import {
   type Part,
   type PartKind,
 } from "./parts.ts";
-import { sameName } from "./same-name.ts";
 import type { FormulaPlace, PropertySetup } from "./setup.ts";
 import type { NameToken, Node } from "./tree.ts";
 import {
@@ -32,7 +32,7 @@ import {
 } from "./values.ts";
 import { tieTexts, valueName } from "./tied.ts";
 import { both, kindOfType, listOf, reading, together, type Run, type Work } from "./work.ts";
-import { Wrong, type Problem } from "./wrong.ts";
+import { Wrong, type Problem, withHint } from "./wrong.ts";
 
 /** What another Formula turned out to be, for the line that reads it. */
 export type Other =
@@ -68,7 +68,7 @@ export const highest = 600;
 export function partOf(node: Node, around: Surroundings): Part {
   const made = give(node, around);
   if (made.height > highest) {
-    throw new Wrong("Too many Formulas read one another here, one through the next.", node);
+    throw new Wrong(t("formula.wrong.tooMany"), node);
   }
   if (!made.fixed || node.is === "number" || node.is === "checkbox" || node.is === "text") {
     return made;
@@ -117,8 +117,9 @@ function give(node: Node, around: Surroundings): Part {
           name,
           functions.map((each) => each.name),
         );
-        const hint = close ? ` Did you mean ${close}?` : "";
-        throw new Wrong(`Loom has no function called ${node.word.word}.${hint}`, node.word);
+        const hint = close ? t("formula.hints.close", { name: close }) : "";
+        const message = t("formula.wrong.noFunction", { name: node.word.word });
+        throw new Wrong(withHint(message, hint), node.word);
       }
       if (name === "TODAY") around.reads.today();
       const args = node.args.map((arg) => partOf(arg, around));
@@ -133,7 +134,11 @@ function give(node: Node, around: Surroundings): Part {
     case "minus":
     case "percent": {
       const of = partOf(node.of, around);
-      wants(node.is === "minus" ? "“-”" : "“%”", ["number", "checkbox"], of);
+      wants(
+        t("formula.sign", { sign: node.is === "minus" ? "-" : "%" }),
+        ["number", "checkbox"],
+        of,
+      );
       const parts = node.is === "minus" ? -1 : 100 ** node.times;
       return {
         kind: { of: "number", many: of.kind.many },
@@ -155,10 +160,10 @@ function give(node: Node, around: Surroundings): Part {
 
 function aboutWord(word: string, { names, place }: Surroundings): string {
   const called = functionNamed(word);
-  if (called) return `After ${called.name} comes a (.`;
+  if (called) return t("formula.wrong.noParenthesis", { name: called.name });
   const property = names.find(place.database, word);
-  if (property) return `A Property's name goes in brackets: [${property.name}].`;
-  return `“${word}” isn't a function. A Property's name goes in [ ], and text in " ".`;
+  if (property) return t("formula.wrong.noBrackets", { name: property.name });
+  return t("formula.wrong.notAFunction", { word });
 }
 
 // ---------------------------------------------------------------- signs
@@ -242,12 +247,21 @@ function compared(sign: Comparison, left: Part, right: Part): [PartKind["of"], S
   if (right.kind.of !== of && right.kind.of !== "nothing") {
     const hint = wayTo([right.kind.of], left) || wayTo([of], right);
     throw new Wrong(
-      `This compares ${kindInWords(left.kind)} with ${kindInWords(right.kind)}.${hint}`,
+      withHint(
+        t("formula.wrong.notComparable", {
+          left: kindInWords(left.kind),
+          right: kindInWords(right.kind),
+        }),
+        hint,
+      ),
       right.node,
     );
   }
   if (of === "pages" && sign !== "=" && sign !== "<>") {
-    throw new Wrong(`Pages have no order for “${sign}”.${wayTo(["text"], left)}`, left.node);
+    throw new Wrong(
+      withHint(t("formula.wrong.noOrder", { sign }), wayTo(["text"], left)),
+      left.node,
+    );
   }
   const compare = comparing(sign, of);
   return ["checkbox", (work, a, b) => both(work, a, b, compare)];
@@ -256,7 +270,8 @@ function compared(sign: Comparison, left: Part, right: Part): [PartKind["of"], S
 function joined(left: Part, right: Part): [PartKind["of"], Step] {
   for (const part of [left, right]) {
     if (part.kind.of === "pages") {
-      throw new Wrong(`“&” joins texts, and ${whatItIs(part)}.${wayTo(["text"], part)}`, part.node);
+      const message = t("formula.wrong.joinsTexts", { what: whatItIs(part) });
+      throw new Wrong(withHint(message, wayTo(["text"], part)), part.node);
     }
   }
   const [a, b] = [left.kind.of, right.kind.of];
@@ -284,27 +299,23 @@ const difference = (a: number, b: number): One => (sameNumber(a, b) ? 0 : finite
 
 function reckoned(sign: string, left: Part, right: Part): [PartKind["of"], Step] {
   const [a, b] = [left.kind.of, right.kind.of];
-  const who = `“${sign}”`;
   let of: PartKind["of"] = "number";
   let sum = sums[sign]!;
   if ((a === "date" || b === "date") && (sign === "+" || sign === "-")) {
     if (sign === "-" && b === "date") {
-      wants(`${who} before a date`, ["date"], left);
+      wants(t("formula.beforeDate", { sign }), ["date"], left);
     } else {
-      if (a === "date") wants(`${who} after a date`, ["number"], right);
-      else wants(`${who} before a date`, ["number"], left);
+      if (a === "date") wants(t("formula.afterDate", { sign }), ["number"], right);
+      else wants(t("formula.beforeDate", { sign }), ["number"], left);
       of = "date";
       sum = (x, y) => madeDay(sign === "+" ? x + y : x - y);
     }
   } else {
     for (const part of [left, right]) {
       if (part.kind.of === "date") {
-        throw new Wrong(
-          `${who} needs a number, and ${whatItIs(part)}. Days can be added to a date or taken away.`,
-          part.node,
-        );
+        throw new Wrong(t("formula.wrong.noReckoning", { sign, what: whatItIs(part) }), part.node);
       }
-      wants(who, ["number", "checkbox"], part);
+      wants(t("formula.sign", { sign }), ["number", "checkbox"], part);
     }
   }
   return [
@@ -345,7 +356,10 @@ function along(node: Node & { is: "name" }, around: Surroundings): Part {
   for (const token of node.steps) {
     if (before && before.way.kind.of !== "pages") {
       throw new Wrong(
-        `A dot follows a link, and ${before.token.name} is ${kindInWords(before.way.kind)}.`,
+        t("formula.wrong.dotFollows", {
+          name: before.token.name,
+          kind: kindInWords(before.way.kind),
+        }),
         token,
       );
     }
@@ -452,8 +466,8 @@ function refuseGone(id: string, token: NameToken, names: Names) {
   if (home && !home.deleted) return;
   throw new Wrong(
     home
-      ? `${home.name.trim() || "Untitled"} was deleted.`
-      : "The Database it reads was deleted for good.",
+      ? t("formula.wrong.deleted", { name: shownName(home.name) })
+      : t("formula.wrong.databaseGone"),
     token,
     home ? { deleted: { database: id } } : { gone: true },
   );
@@ -472,7 +486,7 @@ function wayOf(
   };
   const deletedOr = (id: string) => refuseGone(id, token, names);
   if (!token.meaning) {
-    const isTitle = sameName(token.name, plainTitle);
+    const isTitle = isPlainTitle(token.name);
     if (database === undefined && isTitle) token.meaning = { is: "title" };
     else if (database !== undefined) {
       const found = names.find(database, token.name);
@@ -492,27 +506,34 @@ function wayOf(
   }
   if (!meaning || meaning.is === "database" || database === undefined) {
     throw new Wrong(
-      `${link?.name ?? "This link"} can hold any Page. Limit it to one Database to read a Property through it.`,
+      t("formula.wrong.anyPage", { name: link?.name ?? t("formula.wrong.thisLink") }),
       token,
     );
   }
 
   const found = names.property(meaning.property);
-  if (!found) throw new Wrong("A Property it reads was deleted for good.", token, { gone: true });
+  if (!found) throw new Wrong(t("formula.wrong.propertyGone"), token, { gone: true });
   const { property } = found;
   const home = found.database.id;
   deletedOr(home);
   if (property.deleted) {
     // One elsewhere can have the name of one here.
-    const of = home === around.place.database ? "" : ` of ${found.database.name}`;
-    throw new Wrong(`${property.name}${of} was deleted.`, token, {
+    const { name } = property;
+    const message =
+      home === around.place.database
+        ? t("formula.wrong.deleted", { name })
+        : t("formula.wrong.deletedIn", { name, database: found.database.name });
+    throw new Wrong(message, token, {
       deleted: { database: home, property: property.id },
     });
   }
   if (meaning.is === "linked") {
     if (property.type !== "pages" || property.linksTo !== database) {
       throw new Wrong(
-        `${found.database.name} no longer link here: ${property.name} isn't limited to this Database.`,
+        t("formula.wrong.noLinkHere", {
+          database: found.database.name,
+          property: property.name,
+        }),
         token,
       );
     }
@@ -526,12 +547,16 @@ function wayOf(
   }
   if (home !== database) {
     throw new Wrong(
-      `${property.name} is a Property of ${found.database.name}, and ${link?.name ?? "this"} doesn't lead there anymore.`,
+      t("formula.wrong.leadsElsewhere", {
+        property: property.name,
+        database: found.database.name,
+        link: link?.name ?? t("formula.wrong.thisOne"),
+      }),
       token,
     );
   }
   if (property.type === "button") {
-    throw new Wrong(`${property.name} is a Button, which holds no value.`, token);
+    throw new Wrong(t("formula.wrong.button", { name: property.name }), token);
   }
   reads.property(property.id);
   if (property.type === "formula") return throughFormula(property, token, around);
@@ -564,11 +589,14 @@ function throughFormula(property: PropertySetup, token: NameToken, around: Surro
     const told = others
       .slice(0, others.length > 9 ? 3 : 9)
       .map(nameOf)
-      .join(", which reads ");
-    const rest =
-      others.length > 9 ? `, and so on through ${others.length - 3} more` : `, which reads ${own}`;
-    const way = others.length === 0 ? "" : `: it reads ${told}${rest}`;
-    const message = `${own} would read itself${way}.`;
+      .join(t("formula.wrong.whichReads"));
+    const said = { name: own, through: told };
+    const message =
+      others.length === 0
+        ? t("formula.wrong.readsItself", { name: own })
+        : others.length > 9
+          ? t("formula.wrong.readsItselfLong", { ...said, more: others.length - 3 })
+          : t("formula.wrong.readsItselfThrough", said);
     throw new Wrong(message, token, { loop });
   }
   const { part, problem } = around.other(property.id);
@@ -577,7 +605,7 @@ function throughFormula(property: PropertySetup, token: NameToken, around: Surro
     const { broken = property.id, deleted, gone } = problem;
     const message = problem.broken
       ? problem.message
-      : `${nameOf(broken)} doesn't work: ${problem.message}`;
+      : t("formula.wrong.broken", { name: nameOf(broken), why: problem.message });
     throw new Wrong(message, token, { broken, deleted, gone });
   }
   const { run } = part;
@@ -595,16 +623,13 @@ function throughFormula(property: PropertySetup, token: NameToken, around: Surro
 /** What a whole line gives, which is always one kind and one value. */
 export function whole(part: Part) {
   const { of, many } = part.kind;
-  if (of === "nothing") throw new Wrong("This never gives anything.", part.node);
+  if (of === "nothing") throw new Wrong(t("formula.wrong.nothing"), part.node);
   if (many === undefined || of === "pages") return of;
-  const way = {
-    number: "SUM or MAX makes one of them",
-    date: "MIN or MAX makes one of them",
-    text: "TEXTJOIN makes one text of them, and COUNTIF counts them",
-    checkbox: "AND or OR makes one of them",
-  }[of];
-  throw new Wrong(
-    `This can be several values, and a Formula gives one. A function such as ${way}.`,
-    part.node,
-  );
+  const called = {
+    number: "severalNumbers",
+    date: "severalDates",
+    text: "severalTexts",
+    checkbox: "severalAnswers",
+  } as const;
+  throw new Wrong(t(`formula.wrong.${called[of]}`), part.node);
 }

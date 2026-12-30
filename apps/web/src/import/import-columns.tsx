@@ -11,6 +11,7 @@ import {
   type CsvPlan,
   type CsvTable,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { Picker } from "../databases/picker.tsx";
 import { TypeSign } from "../databases/property-types.tsx";
 import { exampleOf } from "./csv-file.ts";
@@ -53,7 +54,7 @@ export function ImportColumns({
     });
   };
   return (
-    <ul aria-label="Columns" className="flex flex-col divide-y">
+    <ul aria-label={t("imports.columns")} className="flex flex-col divide-y">
       {table.names.map((name, column) => {
         const to = targets[column]!;
         const isNew = to !== null && typeof to === "object" && "new" in to;
@@ -64,14 +65,14 @@ export function ImportColumns({
                 {name}
               </span>
               <span className="truncate text-2xs text-muted-foreground">
-                {exampleOf(table, column) || "Empty"}
+                {exampleOf(table, column) || t("imports.empty")}
               </span>
             </span>
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               <Picker
-                label={`${name} goes to`}
+                label={t("imports.goesTo", { column: name })}
                 now={idOf(to)}
-                words={isNew ? `New: ${to.new.name}` : undefined}
+                words={isNew ? t("imports.new", { name: to.new.name }) : undefined}
                 choices={[
                   { id: "title", name: titleNameOf(setup) },
                   ...properties.map((property) => ({
@@ -79,8 +80,8 @@ export function ImportColumns({
                     name: property.name,
                     sign: <TypeSign type={property.type} />,
                   })),
-                  { id: "new", name: "A new Property" },
-                  { id: "nowhere", name: "Nowhere" },
+                  { id: "new", name: t("imports.newProperty") },
+                  { id: "nowhere", name: t("imports.nowhere") },
                 ]}
                 onPick={(id) =>
                   put(
@@ -97,7 +98,7 @@ export function ImportColumns({
               />
               {isNew && (
                 <Picker<PropertyType>
-                  label={`Type of ${to.new.name}`}
+                  label={t("imports.typeOf", { name: to.new.name })}
                   now={to.new.type}
                   choices={typesFromCsv.map((type) => ({
                     id: type,

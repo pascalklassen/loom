@@ -35,10 +35,18 @@ export function whyFailed(error: unknown): string {
 export const withReason = (failed: string, error: unknown): string =>
   `${failed}: ${whyFailed(error)}`;
 
-/** The same in a toast. */
-export function sayWithReason(failed: string, error: unknown): void {
-  toast.error(failed, { description: whyFailed(error) });
+/** The same in a toast, with what became of the person's words `before` or `after` the reason. */
+export function sayWithReason(
+  failed: string,
+  error: unknown,
+  { before, after, ...options }: Besides = {},
+): void {
+  toast.error(failed, {
+    ...options,
+    description: [before, whyFailed(error), after].filter(Boolean).join(" "),
+  });
 }
+type Besides = { before?: string; after?: string } & ExternalToast;
 
 /**
  * "Couldn't create the Project: Loom can't be reached." Only for a feature whose texts are
@@ -47,14 +55,6 @@ export function sayWithReason(failed: string, error: unknown): void {
 export const couldnt = (attempt: string, error: unknown): string =>
   `Couldn't ${attempt}: ${whyFailed(error)}`;
 
-/** Says it in a toast, with what became of the person's words `before` or `after` the reason. */
-export function sayFailed(
-  attempt: string,
-  error: unknown,
-  { before, after, ...options }: { before?: string; after?: string } & ExternalToast = {},
-): void {
-  toast.error(`Couldn't ${attempt}`, {
-    ...options,
-    description: [before, whyFailed(error), after].filter(Boolean).join(" "),
-  });
-}
+/** The same in a toast. */
+export const sayFailed = (attempt: string, error: unknown, besides?: Besides): void =>
+  sayWithReason(`Couldn't ${attempt}`, error, besides);

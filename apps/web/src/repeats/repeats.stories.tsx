@@ -455,3 +455,22 @@ export const ForEachOnAPhone = meta.story({
     await nextIs(its, "They are for 2 of the 3 rows in Plots.");
   },
 });
+/** In German on a phone, with all it asks. */
+export const InGermanOnAPhone = meta.story({
+  ...ofPlots(forEach),
+  globals: { ...phone, language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Ändern…" }));
+    const shown = await body().findByRole("dialog", { name: "Wiederholen" });
+    await waitFor(() => expect(shown).toBeVisible());
+    const its = within(shown);
+    await expect(
+      its.getByRole("button", { name: "Was erstellt wird: Eine je Plot" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(its.getByText(/^Als Nächstes:/)).toHaveTextContent(
+        "Das gilt für 2 der 3 Zeilen in Plots.",
+      ),
+    );
+  },
+});

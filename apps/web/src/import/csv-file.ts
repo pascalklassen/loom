@@ -4,6 +4,7 @@
 
 import { maxCsvBytes, type CsvPicks } from "@loom/contract";
 import { csvText, readCsv, type CsvTable } from "@loom/databases";
+import { t } from "@loom/language";
 
 export interface CsvFile {
   name: string;
@@ -15,20 +16,23 @@ export interface CsvFile {
 /** What to look for in a folder: spreadsheets write all of these. */
 export const csvFiles = ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain";
 
-const megabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
+const megabytes = (bytes: number) => Math.round(bytes / 1024 / 1024);
 
 /** Its text, or in a sentence why it can't come in. */
 export async function readFile(file: File): Promise<CsvFile | { trouble: string }> {
   if (file.size > maxCsvBytes) {
     return {
-      trouble: `This file has ${megabytes(file.size)}. Loom takes up to ${megabytes(maxCsvBytes)} at once.`,
+      trouble: t("imports.tooLarge", {
+        size: megabytes(file.size),
+        most: megabytes(maxCsvBytes),
+      }),
     };
   }
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
-    return { trouble: "This file can't be read. It may have been moved or deleted." };
+    return { trouble: t("imports.unreadable") };
   }
   const read = csvText(bytes);
   if ("trouble" in read) return read;

@@ -3,7 +3,6 @@
 // where this window can tell what it does, and is kept at once.
 
 import {
-  counted,
   plainTitleName,
   rowsIn,
   type ButtonSet,
@@ -31,8 +30,10 @@ import {
   viewsThatLost,
 } from "@loom/databases";
 import type { Formula } from "@loom/formula";
+import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
+import { asSentence } from "../words.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import {
@@ -84,7 +85,7 @@ export async function addProperty(
   try {
     ({ property, changes } = await call);
   } catch (error) {
-    sayFailed("add the Property", error, { before: lost });
+    sayWithReason(t("databases.failed.addProperty"), error, { before: lost });
     return null;
   }
   const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
@@ -139,14 +140,12 @@ export async function renameTitle(
       },
     },
     () => renaming.mutate({ databaseId, name }),
-    `rename ${titleNameOf(setup)}`,
+    t("databases.failed.rename", { name: titleNameOf(setup) }),
   );
 }
 
-const tasksNow = (rows: number) =>
-  rows === 1 ? "Its row is a Task now." : `Its ${rows} rows are Tasks now.`;
-const noTasks = (rows: number) =>
-  rows === 1 ? "Its row is no longer a Task." : `Its ${rows} rows are no longer Tasks.`;
+const tasksNow = (count: number) => t("databases.done.tasksNow", { count });
+const noTasks = (count: number) => t("databases.done.noTasks", { count });
 
 /**
  * Another name, what a Pages Property may link to, how a number looks, a Formula's line by
@@ -156,19 +155,7 @@ export async function changeProperty(
   queryClient: QueryClient,
   databaseId: string,
   property: Property,
-  to: {
-    name?: string;
-    linksTo?: string | null;
-    single?: boolean;
-    look?: NumberLook | null;
-    decimals?: number | null;
-    bar?: number | null;
-    formula?: string;
-    sets?: ButtonSet[];
-    remind?: Reminder[];
-    todayWhen?: TodayWhen;
-    hidden?: boolean;
-  },
+  to: PropertyChange,
   /** What the person loses when it fails. */
   lost = "",
 ): Promise<{ changes: number[] } | null> {
@@ -187,27 +174,42 @@ export async function changeProperty(
       apply: (known) => withProperty(known, property.id, (each) => ({ ...each, ...settings })),
     },
     () => changing.mutate({ databaseId, propertyId: property.id, ...to }),
-    to.name !== undefined
-      ? `rename ${property.name}`
-      : to.formula !== undefined
-        ? `change the Formula of ${property.name}`
-        : to.sets !== undefined
-          ? `change what ${property.name} sets`
-          : to.remind !== undefined
-            ? `change when ${property.name} reminds`
-            : to.todayWhen !== undefined
-              ? `change when ${property.name} is set to today`
-              : to.hidden !== undefined
-                ? `${to.hidden ? "hide" : "show"} ${property.name}`
-                : property.type === "pages"
-                  ? `change what ${property.name} links to`
-                  : `change how ${property.name} looks`,
+    failedTo(property, to),
     lost,
   );
 }
 
+interface PropertyChange {
+  name?: string;
+  linksTo?: string | null;
+  single?: boolean;
+  look?: NumberLook | null;
+  decimals?: number | null;
+  bar?: number | null;
+  formula?: string;
+  sets?: ButtonSet[];
+  remind?: Reminder[];
+  todayWhen?: TodayWhen;
+  hidden?: boolean;
+}
+
+function failedTo({ name, type }: Property, to: PropertyChange): string {
+  if (to.name !== undefined) return t("databases.failed.rename", { name });
+  if (to.formula !== undefined) return t("databases.failed.formula", { property: name });
+  if (to.sets !== undefined) return t("databases.failed.sets", { property: name });
+  if (to.remind !== undefined) return t("databases.failed.reminds", { property: name });
+  if (to.todayWhen !== undefined) return t("databases.failed.today", { property: name });
+  if (to.hidden !== undefined) {
+    return t(to.hidden ? "databases.failed.hide" : "databases.failed.show", { name });
+  }
+  return t(type === "pages" ? "databases.failed.links" : "databases.failed.looks", {
+    property: name,
+  });
+}
+
 /** What to say when a line that works can't be kept. */
-export const lostLine = ({ line }: Pick<Formula, "line">) => `“${line}” wasn't kept.`;
+export const lostLine = ({ line }: Pick<Formula, "line">) =>
+  t("databases.failed.notKept", { value: line });
 
 /** Another line for a Formula; a line says so and offers Undo. */
 export async function changeFormula(
@@ -220,7 +222,11 @@ export async function changeFormula(
   const lost = lostLine(formula);
   const answer = await changeProperty(queryClient, databaseId, property, to, lost);
   if (!answer || answer.changes.length === 0) return;
-  did(queryClient, `Changed the Formula of ${property.name}.`, answer.changes);
+  did(
+    queryClient,
+    asSentence(t("databases.did.formula", { property: property.name })),
+    answer.changes,
+  );
 }
 
 /**
@@ -259,14 +265,19 @@ export async function changeType(
     const about = [
       ...(type === "status" && rows.length > 0 ? [tasksNow(rows.length)] : []),
       ...(was === "status" ? [noTasks(rows.length)] : []),
-      ...(kept ? ["The old one is in the Trash."] : []),
+      ...(kept ? [t("databases.done.oldInTrash")] : []),
     ].join(" ");
-    did(queryClient, `Changed ${name} to ${typeName(type)}.`, changes, {
-      description: about || undefined,
-      inTrash: kept,
-    });
+    did(
+      queryClient,
+      asSentence(t("databases.did.typed", { property: name, type: typeName(type) })),
+      changes,
+      {
+        description: about || undefined,
+        inTrash: kept,
+      },
+    );
   } catch (error) {
-    sayFailed(`change ${name} to ${typeName(type)}`, error);
+    sayWithReason(t("databases.failed.type", { name, type: typeName(type) }), error);
   }
   return null;
 }
@@ -289,12 +300,12 @@ export async function removeProperty(
     queryClient,
     { databaseId, apply: isGone },
     () => removing.mutate({ databaseId, propertyId: id }),
-    `delete ${name}`,
+    t("databases.failed.delete", { name }),
   );
   if (!answer) return;
   const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
   const about = [...(type === "status" && rows.length > 0 ? [noTasks(rows.length)] : []), ...lost];
-  did(queryClient, `${name} is in the Trash.`, answer.changes, {
+  did(queryClient, t("databases.done.inTrash", { name }), answer.changes, {
     description: about.join(" ") || undefined,
     inTrash: id,
   });
@@ -305,10 +316,12 @@ function lostInWords(before: DatabaseSetup, after: DatabaseSetup): string[] {
   const views = viewsThatLost(before, after);
   const more = views.length - 2;
   return [
-    ...views.slice(0, 2).map(({ name, lost }) => `“${name}” ${lost.join(", and ")}.`),
-    ...(more > 0
-      ? [`${counted(more, "more View")} ${more === 1 ? "goes" : "go"} without it too.`]
-      : []),
+    ...views
+      .slice(0, 2)
+      .map(({ name, lost }) =>
+        t("databases.done.lost", { view: name, what: lost.join(t("databases.done.lostAnd")) }),
+      ),
+    ...(more > 0 ? [t("databases.done.moreLost", { count: more })] : []),
   ];
 }
 
@@ -339,7 +352,7 @@ export async function addOption(
   try {
     ({ option } = await call);
   } catch (error) {
-    sayFailed(`make “${name}”`, error);
+    sayWithReason(t("databases.failed.makeOption", { name }), error);
     return null;
   }
   change(queryClient, databaseId, (known) => {
@@ -369,7 +382,9 @@ export async function changeOption(
       apply: (known) => withProperty(known, property.id, (each) => withOption(each, option.id, to)),
     },
     () => changing.mutate({ databaseId, propertyId: property.id, optionId: option.id, ...to }),
-    to.name === undefined ? `move “${option.name}”` : `rename “${option.name}”`,
+    t(to.name === undefined ? "databases.failed.move" : "databases.failed.rename", {
+      name: t("common.quoted", { title: option.name }),
+    }),
   );
 }
 
@@ -419,16 +434,16 @@ export async function removeOption(
     queryClient,
     { databaseId, apply: (known) => withoutOption(known, property.id, option.id) },
     () => removing.mutate({ databaseId, propertyId: property.id, optionId: option.id }),
-    `delete “${option.name}”`,
+    t("databases.failed.delete", { name: t("common.quoted", { title: option.name }) }),
   );
   if (!answer) return;
   const { rows, changes } = answer;
   const words =
     rows === 0
-      ? `${option.name} is deleted.`
+      ? t("databases.done.deleted", { name: option.name })
       : property.type === "status"
-        ? `${option.name} is deleted. Its ${rows === 1 ? "Task" : `${rows} Tasks`} moved to ${instead}.`
-        : `${option.name} is deleted, also from ${rows === 1 ? "1 row" : `${rows} rows`}.`;
+        ? t("databases.done.tasksMoved", { count: rows, option: option.name, to: instead ?? "" })
+        : t("databases.done.deletedFrom", { count: rows, option: option.name });
   did(queryClient, words, changes);
 }
 

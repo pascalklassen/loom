@@ -3,11 +3,12 @@
 
 import { databaseOf, pageTitle, type Page, type Repeat } from "@loom/contract";
 import { repeatInWords, repeatNames, tidyRepeat, withRepeat } from "@loom/databases";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { aheadOf, atOnce, databaseNow, did } from "../databases/database-query.ts";
 import { remember, wayBackFrom, type Way } from "../databases/ways-back.ts";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { allSent } from "../pages/unsent-store.ts";
@@ -33,15 +34,16 @@ export async function setRepeat(
       apply: (known) => ({ ...known, setup: withRepeat(known.setup, template.id, to) }),
     },
     () => setting.mutate({ databaseId, template: template.id, repeat: to }),
-    "change when it repeats",
+    t("databases.failed.repeat"),
   );
   if (!answer || answer.changes.length === 0) return;
   const title = pageTitle(template);
-  if (to)
-    did(queryClient, `“${title}” repeats ${inWords(queryClient, databaseId, to)}`, answer.changes);
-  else {
-    const description = "Rows still to come that nobody changed are in the Trash.";
-    did(queryClient, `“${title}” doesn't repeat anymore`, answer.changes, { description });
+  if (to) {
+    const when = inWords(queryClient, databaseId, to);
+    did(queryClient, t("repeats.panel.repeats", { title, when }), answer.changes);
+  } else {
+    const description = t("repeats.panel.stoppedWhy");
+    did(queryClient, t("repeats.panel.stopped", { title }), answer.changes, { description });
   }
 }
 
@@ -54,8 +56,8 @@ export async function repeatRow(
   const title = pageTitle(row);
   // The server copies what it has, so the last words have to be there.
   if (!(await allSent(row.id))) {
-    toast.error(`Couldn't repeat “${title}”`, {
-      description: "What you typed last isn't sent yet.",
+    toast.error(t("repeats.panel.failed", { title }), {
+      description: t("repeats.panel.notSent"),
     });
     return false;
   }
@@ -74,14 +76,14 @@ export async function repeatRow(
     addMade(queryClient, pagesQuery, template);
     const undo = act?.undo ?? (() => void goes.then((way) => way?.()));
     const words = home ? inWords(queryClient, home.id, repeat) : repeatInWords(repeat);
-    const line = toast(`“${title}” repeats ${words}`, {
-      description: "Made a Template from it. This row is the first.",
-      action: { label: "Undo", onClick: undo },
+    const line = toast(t("repeats.panel.repeats", { title, when: words }), {
+      description: t("repeats.panel.madeTemplate"),
+      action: { label: t("common.undo"), onClick: undo },
     });
     act?.saidBy(line);
     return true;
   } catch (error) {
-    sayFailed(`repeat “${title}”`, error);
+    sayWithReason(t("repeats.panel.failed", { title }), error);
     return false;
   }
 }

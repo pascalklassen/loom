@@ -1,13 +1,16 @@
 // How a file can be read, in words.
 
 import type { CsvDays, CsvDelimiter, CsvNumbers } from "@loom/contract";
+import { t } from "@loom/language";
 
-export const delimiterNames: Record<CsvDelimiter, string> = {
-  ",": "Comma",
-  ";": "Semicolon",
-  "\t": "Tab",
-  "|": "Upright line",
-};
+const delimiters = {
+  ",": "comma",
+  ";": "semicolon",
+  "\t": "tab",
+  "|": "line",
+} as const satisfies Record<CsvDelimiter, string>;
+export const delimiterName = (delimiter: CsvDelimiter): string =>
+  t(`imports.delimiters.${delimiters[delimiter]}`);
 export const numberExamples: Record<CsvNumbers, string> = {
   comma: "1.234,56",
   point: "1,234.56",

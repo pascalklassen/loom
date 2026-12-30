@@ -13,6 +13,7 @@ import {
   viewsOf,
   whatComes,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -104,13 +105,13 @@ function Import({
       <DialogHeader>
         <DialogTitle className="mr-6 wrap-anywhere">
           {"place" in into
-            ? "New Database from a CSV file"
-            : `Import into ${page ? `“${pageTitle(page)}”` : "a Database"}`}
+            ? t("imports.newDatabase")
+            : page
+              ? t("imports.into", { page: pageTitle(page) })
+              : t("imports.intoOne")}
         </DialogTitle>
         <DialogDescription>
-          {file
-            ? `${file.name}. Nothing is made until you press Import.`
-            : "Each line of a CSV file becomes a row. You see them before anything is made."}
+          {file ? t("imports.nothingYet", { file: file.name }) : t("imports.about")}
         </DialogDescription>
       </DialogHeader>
       <input
@@ -118,7 +119,7 @@ function Import({
         type="file"
         accept={csvFiles}
         hidden
-        aria-label="CSV file"
+        aria-label={t("imports.file")}
         onChange={(event) => {
           const [picked] = event.target.files ?? [];
           event.target.value = "";
@@ -146,13 +147,13 @@ function Import({
               {trouble}
             </p>
           ) : (
-            <p className="touch:hidden">Drop a file here, or pick one.</p>
+            <p className="touch:hidden">{t("imports.drop")}</p>
           )}
           <Button autoFocus onClick={pick}>
             <FileUp />
-            {trouble ? "Choose another file…" : "Choose a file…"}
+            {trouble ? t("imports.chooseOther") : t("imports.choose")}
           </Button>
-          <p className="text-2xs">Any spreadsheet and most programs can save a CSV file.</p>
+          <p className="text-2xs">{t("imports.which")}</p>
         </div>
       )}
     </DialogContent>
@@ -221,7 +222,7 @@ const Reading = () => {
       {waits && (
         <>
           <LoaderCircle className="size-4 animate-spin" />
-          Reading the file…
+          {t("imports.reading")}
         </>
       )}
     </p>
@@ -314,10 +315,10 @@ function Preview({
     });
     onDone();
     didWithPages(queryClient, databaseId, {
-      words: `Imported ${rowsCounted(count)}`,
+      words: t("imports.done", { rows: rowsCounted(count) }),
       description: page
-        ? `They are on top of “${pageTitle(page)}”.`
-        : `They are in a new Database, “${title || "Untitled"}”.`,
+        ? t("imports.onTop", { page: pageTitle(page) })
+        : t("imports.inNew", { title: title || t("common.untitled") }),
       changes,
     });
     const link = pageLink({ id: databaseId });
@@ -329,17 +330,17 @@ function Preview({
     <>
       {"place" in into && (
         <label htmlFor={nameId} className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">Name</span>
+          <span className="text-xs text-muted-foreground">{t("imports.name")}</span>
           <Input
             id={nameId}
             value={title}
-            placeholder="Untitled"
+            placeholder={t("common.untitled")}
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
       )}
       <Questions plan={plan} picks={picks} today={today} onPick={change} />
-      <Part title="Columns">
+      <Part title={t("imports.columns")}>
         <ImportColumns
           table={table}
           setup={setup}
@@ -374,7 +375,7 @@ function Preview({
         />
       )}
       {count > 0 && !waits && !plan.trouble && (
-        <Part title={count > 5 ? "The first rows" : "The rows"}>
+        <Part title={count > 5 ? t("imports.firstRows") : t("imports.theRows")}>
           <ImportPreview plan={plan} titleName={titleNameOf(setup)} today={today} />
         </Part>
       )}
@@ -391,17 +392,17 @@ function Preview({
             plan.trouble && "text-destructive",
           )}
         >
-          {plan.trouble ?? (waits ? "Loom needs an answer first." : whatComes(plan))}
+          {plan.trouble ?? (waits ? t("imports.answerFirst") : whatComes(plan))}
         </p>
         <Button variant="outline" disabled={importing.isPending} onClick={onAnother}>
-          Another file…
+          {t("imports.another")}
         </Button>
         <Button
           disabled={waits || count === 0 || plan.trouble !== null || importing.isPending}
           onClick={() => void run().catch(() => {})}
         >
           {looking && <LoaderCircle className="animate-spin" />}
-          {count > 0 ? `Import ${rowsCounted(count)}` : "Import"}
+          {count > 0 ? t("imports.doRows", { rows: rowsCounted(count) }) : t("imports.do")}
         </Button>
       </DialogFooter>
     </>

@@ -1,6 +1,7 @@
 // Ties texts to the Choice's, Status's or Tags' values they name, so that they
 // follow when one is renamed, and says so when a text names none.
 
+import { t } from "@loom/language";
 import type { Names } from "./names.ts";
 import type { Part } from "./parts.ts";
 import { oneCalled } from "./same-name.ts";
@@ -50,7 +51,7 @@ function noValue(token: TextToken, property: string, name: string, names: Names)
     .map((value) => value.name)
     .join(", ");
   return new Wrong(
-    all ? `“${name}” isn't one of its values: ${all}.` : "It has no values to choose from yet.",
+    all ? t("formula.wrong.notItsValue", { name, all }) : t("formula.wrong.noValuesYet"),
     token,
   );
 }
@@ -137,10 +138,7 @@ export function tieWanted(who: string, token: TextToken, list: Part, names: Name
     if (!tied) {
       if (ordered && rest !== "") {
         const called = names.nameOf({ is: "property", property: values }, undefined);
-        throw new Wrong(
-          `${who} looks for values of ${called} with = or <> only, not with ${sign}.`,
-          token,
-        );
+        throw new Wrong(t("formula.wrong.equalsOnly", { who, property: called, sign }), token);
       }
       if (ordered || givesText(ends, name!)) return;
       throw noValue(token, values, name!, names);
@@ -157,10 +155,10 @@ export function valueName(token: TextToken, names: Names): string {
   if (named) return named.name;
   const found = names.property(property);
   if (!found) {
-    const message = "It names a value of a Property that was deleted for good.";
+    const message = t("formula.wrong.valueOfGone");
     throw new Wrong(message, token, { gone: true });
   }
   const { name, values } = found.property;
-  if (!values) throw new Wrong(`It names a value of ${name}, which has none now.`, token);
-  throw new Wrong(`It names a value of ${name} that was deleted.`, token, { gone: true });
+  if (!values) throw new Wrong(t("formula.wrong.hasNoValues", { property: name }), token);
+  throw new Wrong(t("formula.wrong.valueDeleted", { property: name }), token, { gone: true });
 }

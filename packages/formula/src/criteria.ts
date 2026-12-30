@@ -1,6 +1,7 @@
 // What COUNTIF and SUMIF look for: a value, or in quotes a sign and a value, as
 // Excel has it: "Done", ">5", "<>", "Ap*", "<"&TODAY().
 
+import { t } from "@loom/language";
 import type { Names } from "./names.ts";
 import { kindInWords, severalOf, whatItIs, wants, wayTo, type Part } from "./parts.ts";
 import { signIn, tieTexts, tieWanted, valueName, withoutWildcards } from "./tied.ts";
@@ -16,7 +17,7 @@ import {
   type One,
 } from "./values.ts";
 import type { Work } from "./work.ts";
-import { Wrong } from "./wrong.ts";
+import { Wrong, withHint } from "./wrong.ts";
 
 export type Test = (value: Exclude<One, Failed>) => boolean;
 /** The test for one Page; what it is compared with can be worked out from it. */
@@ -33,11 +34,11 @@ export function criterion(who: string, list: Part, wanted: Part, names: Names): 
   const [sign, value] = joined ?? ["=" as const, wanted];
   if (value.kind.many !== undefined) {
     throw new Wrong(
-      `${who} looks for one value, and these are ${kindInWords(value.kind)}.`,
+      t("formula.wrong.looksForOne", { who, kinds: kindInWords(value.kind) }),
       value.node,
     );
   }
-  wants(`${who} looks through ${severalOf(of)}, so it`, [of], value);
+  wants(t("formula.looksThrough", { who, kinds: severalOf(of) }), [of], value);
   if (sign === "=" || sign === "<>") tieTexts(list, value, names);
   return (work, page) => {
     const other = value.run(work, page) as One;
@@ -89,7 +90,8 @@ function written(who: string, of: KindName, list: Part, wanted: Part, names: Nam
       testing(work, sign, of, value);
   if (token.value) return against(valueName(token, names));
   if (rest === "") {
-    if (sign !== "=" && sign !== "<>") throw new Wrong(`After ${sign} comes a value.`, wanted.node);
+    if (sign !== "=" && sign !== "<>")
+      throw new Wrong(t("formula.wrong.noValueAfter", { sign }), wanted.node);
     return against(null);
   }
   switch (of) {
@@ -97,7 +99,7 @@ function written(who: string, of: KindName, list: Part, wanted: Part, names: Nam
       const plain = sign === "=" || sign === "<>" ? withoutWildcards(rest) : rest;
       if (plain !== undefined) return against(plain);
       if (rest.length > longestPattern) {
-        throw new Wrong(`With * or ? it can have up to ${longestPattern} characters.`, wanted.node);
+        throw new Wrong(t("formula.wrong.longSearch", { most: longestPattern }), wanted.node);
       }
       const pattern = patternOf(rest);
       return (work) => (one) => {
@@ -120,8 +122,11 @@ function written(who: string, of: KindName, list: Part, wanted: Part, names: Nam
       break;
     default:
   }
-  const hint = of === "date" ? ' A date in quotes is written "2026-12-31".' : wayTo(["text"], list);
-  throw new Wrong(`This looks for text, and ${whatItIs(list)}.${hint}`, wanted.node);
+  const hint = of === "date" ? t("formula.hints.quotedDate") : wayTo(["text"], list);
+  throw new Wrong(
+    withHint(t("formula.wrong.looksForText", { what: whatItIs(list) }), hint),
+    wanted.node,
+  );
 }
 
 // "*" is any letters and "?" is one; a "~" before either means the sign itself.

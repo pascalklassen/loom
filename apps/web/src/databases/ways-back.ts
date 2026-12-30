@@ -3,9 +3,10 @@
 // what this window did since it opened. What was changed again since stays as it is.
 
 import type { LeftAlone } from "@loom/contract";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { isCutOff } from "../rpc/connection.ts";
 
@@ -108,12 +109,12 @@ export const wayBackFrom =
     if (!taken) return null;
     const renamed = taken.left.find((each) => each.what === "renamed");
     if (renamed) {
-      toast(`${renamed.name} is back as ${renamed.now}`, {
-        description: "Another one has its name by now.",
+      toast(t("databases.done.renamed", { name: renamed.name, now: renamed.now }), {
+        description: t("databases.done.renamedWhy"),
       });
     }
     if (taken.left.some((each) => each.what !== "renamed")) {
-      toast("Not all of it is undone", { description: "Some of it was changed again since." });
+      toast(t("databases.done.notAll"), { description: t("databases.done.notAllWhy") });
     }
     if (pages.withPages && taken.trashed.length > 0) {
       return wayBackFrom(queryClient, taken.changes, { restore: taken.trashed });
@@ -178,7 +179,7 @@ export function did(
 ): void {
   const act = remembered.get(changes);
   const undo = act?.undo ?? (() => void wayBackFrom(queryClient, changes)().catch(() => {}));
-  const line = toast(words, { description, action: { label: "Undo", onClick: undo } });
+  const line = toast(words, { description, action: { label: t("common.undo"), onClick: undo } });
   act?.saidBy(line);
   if (inTrash) saidGone(inTrash, line);
 }
@@ -191,7 +192,7 @@ export function didWithPages(
 ): void {
   const way = wayBackFrom(queryClient, changes, { withPages: true });
   const act = remember(queryClient, databaseId, Promise.resolve(way));
-  act.saidBy(toast(words, { description, action: { label: "Undo", onClick: act.undo } }));
+  act.saidBy(toast(words, { description, action: { label: t("common.undo"), onClick: act.undo } }));
 }
 
 /** Null when it was refused; throws without a connection. It says either. */
@@ -213,7 +214,7 @@ async function takenBack(
     });
     return { ...back, left: left.flatMap((each) => each.left) };
   } catch (error) {
-    sayFailed("undo it", error);
+    sayWithReason(t("databases.failed.undo"), error);
     if (isCutOff(error)) throw error;
     return null;
   }

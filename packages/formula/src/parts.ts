@@ -1,11 +1,12 @@
 // The parts of a formula once they are checked: what kind each gives, and how
 // it is worked out; with what the signs and the functions ask of them.
 
+import { t } from "@loom/language";
 import type { Node } from "./tree.ts";
 import { inBrackets } from "./tokens.ts";
 import type { KindName, Value } from "./values.ts";
 import type { Run, Work } from "./work.ts";
-import { Wrong } from "./wrong.ts";
+import { Wrong, withHint } from "./wrong.ts";
 
 export interface PartKind {
   /** "nothing" is what "" gives: it is empty, and fits with every kind. */
@@ -42,29 +43,21 @@ export interface Part {
   perPage?: Pick<Part, "kind" | "run"> | undefined;
 }
 
-const words: Record<PartKind["of"], [one: string, several: string]> = {
-  number: ["a number", "numbers"],
-  text: ["text", "texts"],
-  date: ["a date", "dates"],
-  checkbox: ["yes or no", "answers of yes or no"],
-  pages: ["a Page", "Pages"],
-  nothing: ["nothing", "empty values"],
-};
-export const oneOf = (kind: KindName) => words[kind][0];
-export const severalOf = (kind: KindName) => words[kind][1];
-export const kindInWords = ({ of, many }: PartKind) =>
-  many === undefined ? words[of][0] : `several ${words[of][1]}`;
+export const oneOf = (kind: KindName): string => t(`formula.kinds.${kind}`);
+export const severalOf = (kind: KindName): string => t(`formula.manyOf.${kind}`);
+export const kindInWords = ({ of, many }: PartKind): string =>
+  many === undefined
+    ? t(`formula.kinds.${of}`)
+    : t("formula.several", { kinds: t(`formula.manyOf.${of}`) });
 
-/** The name a part goes by in a sentence. */
-function called(part: Part): string {
-  return (part.node.is === "name" && part.node.steps.at(-1)?.name) || "this";
-}
 /** "Price is text", "Hours holds several numbers". */
-export const whatItIs = (part: Part) => {
-  const name = called(part);
-  const verb = part.kind.many !== undefined && name !== "this" ? "holds" : "is";
-  return `${name} ${verb} ${kindInWords(part.kind)}`;
-};
+export function whatItIs({ node, kind: its }: Part): string {
+  const name = node.is === "name" ? node.steps.at(-1)?.name : undefined;
+  const kind = kindInWords(its);
+  const several = its.many !== undefined;
+  if (!name) return t(several ? "formula.theseAre" : "formula.thisIs", { kind });
+  return t(several ? "formula.nameHolds" : "formula.nameIs", { name, kind });
+}
 
 /** How to get what was asked for from what is there, where that is easily said. */
 export function wayTo(wanted: readonly PartKind["of"][], part: Part): string {
@@ -72,18 +65,22 @@ export function wayTo(wanted: readonly PartKind["of"][], part: Part): string {
   if (kind.of === "pages" && wanted.includes("text") && node.is === "name") {
     const steps = node.steps.map(({ name }) => inBrackets(name));
     const names = [...(node.all ? [`ALL(${inBrackets(node.all.name)})`] : []), ...steps].join(".");
-    return ` ${kind.many === undefined ? "Its title is" : "Their titles are"} ${names}.[Title].`;
+    return t(kind.many === undefined ? "formula.hints.titleIs" : "formula.hints.titlesAre", {
+      names,
+    });
   }
   if (wanted.includes("date") && node.is === "text") {
     const day = /^([1-9]\d{3})-(\d{1,2})-(\d{1,2})$/.exec(node.token.text);
-    if (day)
-      return ` A date is written DATE(${Number(day[1])},${Number(day[2])},${Number(day[3])}).`;
+    if (day) {
+      const date = `DATE(${Number(day[1])},${Number(day[2])},${Number(day[3])})`;
+      return t("formula.hints.date", { date });
+    }
   }
   if (wanted.includes("number") && node.is === "text" && node.token.text !== "") {
-    if (Number.isFinite(Number(node.token.text))) return " A number stands without quotes.";
+    if (Number.isFinite(Number(node.token.text))) return t("formula.hints.number");
   }
   if (kind.of === "checkbox" && kind.many !== undefined && wanted.includes("number")) {
-    return " COUNTIF(values,TRUE) counts those that are checked.";
+    return t("formula.hints.checked");
   }
   return "";
 }
@@ -94,10 +91,12 @@ export function wants(who: string, wanted: readonly KindName[], part: Part) {
   if (of === "nothing" || wanted.includes(of)) return;
   // That a tick counts as 1 is more than anyone needs to hear.
   const asked = wanted[0] === "number" && wanted[1] === "checkbox" ? [wanted[0]] : wanted;
-  throw new Wrong(
-    `${who} needs ${asked.map(oneOf).join(" or ")}, and ${whatItIs(part)}.${wayTo(wanted, part)}`,
-    part.node,
-  );
+  const message = t("formula.wrong.needs", {
+    who,
+    wanted: asked.map(oneOf).join(t("formula.orElse")),
+    what: whatItIs(part),
+  });
+  throw new Wrong(withHint(message, wayTo(wanted, part)), part.node);
 }
 
 /**
@@ -112,7 +111,10 @@ export function oneKind(parts: readonly Part[], all: string): PartKind {
   for (const part of filled) {
     if (part.kind.of !== first.kind.of) {
       throw new Wrong(
-        `This can give ${kindInWords(first.kind)}, and here ${kindInWords(part.kind)}. A Formula gives one kind.`,
+        t("formula.wrong.mixed", {
+          first: kindInWords(first.kind),
+          other: kindInWords(part.kind),
+        }),
         part.node,
       );
     }
@@ -134,10 +136,7 @@ export function sharedRows(parts: readonly Part[]): string | undefined {
   for (const { kind, node } of parts) {
     if (kind.many === undefined || kind.many === rows) continue;
     if (rows !== undefined) {
-      throw new Wrong(
-        "These are values of other Pages than the ones before, so there are no pairs to put together.",
-        node,
-      );
+      throw new Wrong(t("formula.wrong.noPairs"), node);
     }
     rows = kind.many;
   }

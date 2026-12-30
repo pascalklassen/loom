@@ -1,6 +1,7 @@
 // Loom's formula language, from the outside: Databases as they are set up go in,
 // and lines can be read, shown and completed against them.
 
+import { t, inFigures } from "@loom/language";
 import { partOf, whole, type Other } from "./check.ts";
 import { lostName, Names } from "./names.ts";
 import type { Part } from "./parts.ts";
@@ -316,9 +317,11 @@ class Reader implements Formulas {
   }
 }
 
-const inThousands = (count: number) => count.toLocaleString("en");
 const tooLong = (line: string): Problem => ({
-  message: `A Formula can have up to ${inThousands(maxLength)} characters, and this one has ${inThousands(line.length)}.`,
+  message: t("formula.wrong.tooLong", {
+    most: inFigures(maxLength),
+    many: inFigures(line.length),
+  }),
   from: maxLength,
   to: line.length,
 });

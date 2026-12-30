@@ -1,7 +1,8 @@
 // A line's words and signs as a tree, bound together as Excel binds them.
 
+import { t } from "@loom/language";
 import type { Token } from "./tokens.ts";
-import { Wrong } from "./wrong.ts";
+import { Wrong, withHint } from "./wrong.ts";
 
 /** Excel's own two limits. */
 export const maxLength = 8192;
@@ -64,7 +65,7 @@ export function treeOf(tokens: readonly Token[]): Node {
   function inside<Read>(opening: Place, read: () => Read): Read {
     depth += 1;
     if (depth > maxDepth) {
-      throw new Wrong(`Parentheses can go ${maxDepth} deep, and these go deeper.`, opening);
+      throw new Wrong(t("formula.wrong.tooDeep", { most: maxDepth }), opening);
     }
     const found = read();
     depth -= 1;
@@ -79,14 +80,14 @@ export function treeOf(tokens: readonly Token[]): Node {
       if (signAt(at) !== ",") break;
       at += 1;
       if (signAt(at) === ")")
-        throw new Wrong("Something is missing after this comma.", tokens[at - 1]!);
+        throw new Wrong(t("formula.wrong.missingAfterComma"), tokens[at - 1]!);
     }
     const close = tokens[at];
     if (signAt(at) !== ")") {
       if (close?.is === "odd") throw new Wrong(close.message, close);
       throw close
-        ? new Wrong(`“${wordsOf(close)}” doesn't fit here.${hintFor(close, tokens[at - 1])}`, close)
-        : new Wrong(`${word.word.toUpperCase()} has no ) at its end.`, word);
+        ? doesntFit(close, tokens[at - 1])
+        : new Wrong(t("formula.wrong.notClosed", { name: word.word.toUpperCase() }), word);
     }
     at += 1;
     return { is: "call", word, args, from: word.from, to: close!.to };
@@ -99,7 +100,7 @@ export function treeOf(tokens: readonly Token[]): Node {
       const step = tokens[at + 1];
       if (step?.is === "odd") throw new Wrong(step.message, step);
       if (step?.is !== "name") {
-        throw new Wrong("After a dot comes a Property's name in [ ].", step ?? tokens[at]!);
+        throw new Wrong(t("formula.wrong.nameAfterDot"), step ?? tokens[at]!);
       }
       found.push(step);
       at += 2;
@@ -113,12 +114,9 @@ export function treeOf(tokens: readonly Token[]): Node {
     if (name?.is === "odd") throw new Wrong(name.message, name);
     if (name?.is !== "name" || (close && signAt(at + 2) !== ")")) {
       const wrong = name?.is === "name" ? close! : name;
-      throw new Wrong(
-        "ALL needs the name of a Database in [ ], and nothing else: ALL([Tasks]).",
-        wrong ?? word,
-      );
+      throw new Wrong(t("formula.wrong.allNeeds"), wrong ?? word);
     }
-    if (!close) throw new Wrong("ALL has no ) at its end.", word);
+    if (!close) throw new Wrong(t("formula.wrong.notClosed", { name: "ALL" }), word);
     at += 3;
     const behind = steps();
     return {
@@ -154,7 +152,7 @@ export function treeOf(tokens: readonly Token[]): Node {
 
   function bare(): Node {
     const token = tokens[at];
-    if (!token) throw new Wrong("Something is missing at the end.", tokens.at(-1)!);
+    if (!token) throw new Wrong(t("formula.wrong.missingAtEnd"), tokens.at(-1)!);
     at += 1;
     const { from, to } = token;
     switch (token.is) {
@@ -184,16 +182,13 @@ export function treeOf(tokens: readonly Token[]): Node {
           if (close?.is === "odd") throw new Wrong(close.message, close);
           if (signAt(at) !== ")") {
             throw close
-              ? new Wrong(
-                  `“${wordsOf(close)}” doesn't fit here.${hintFor(close, tokens[at - 1])}`,
-                  close,
-                )
-              : new Wrong("This ( has no ).", token);
+              ? doesntFit(close, tokens[at - 1])
+              : new Wrong(t("formula.wrong.openParenthesis"), token);
           }
           at += 1;
           return found;
         }
-        throw new Wrong(`Something is missing before “${token.sign}”.`, token);
+        throw new Wrong(t("formula.wrong.missingBefore", { sign: token.sign }), token);
       }
     }
   }
@@ -222,13 +217,17 @@ export function treeOf(tokens: readonly Token[]): Node {
     }
   }
 
-  if (tokens.length === 0) throw new Wrong("Nothing is written yet.", { from: 0, to: 0 });
+  if (tokens.length === 0) throw new Wrong(t("formula.wrong.empty"), { from: 0, to: 0 });
   const node = chain(0);
   const left = tokens[at];
   if (left?.is === "odd") throw new Wrong(left.message, left);
-  if (left)
-    throw new Wrong(`“${wordsOf(left)}” doesn't fit here.${hintFor(left, tokens[at - 1])}`, left);
+  if (left) throw doesntFit(left, tokens[at - 1]);
   return node;
+}
+
+function doesntFit(token: Token, before: Token | undefined): Wrong {
+  const message = t("formula.wrong.doesntFit", { word: wordsOf(token) });
+  return new Wrong(withHint(message, hintFor(token, before)), token);
 }
 
 function wordsOf(token: Token): string {
@@ -242,19 +241,18 @@ function wordsOf(token: Token): string {
     case "sign":
       return token.sign;
     default:
-      return "Text";
+      return t("formula.wrong.text");
   }
 }
 
 function hintFor(token: Token, before: Token | undefined): string {
   if (token.is !== "sign") {
     return token.is === "word" && /^(and|or)$/i.test(token.word)
-      ? ` Conditions go inside: ${token.word.toUpperCase()}( , ).`
-      : " A sign such as + or & is missing before it.";
+      ? t("formula.hints.conditions", { word: token.word.toUpperCase() })
+      : t("formula.hints.noSign");
   }
-  if (token.sign === "," && before?.is === "number")
-    return " A number is written with a point: 2.5.";
-  if (token.sign === ".") return " A dot goes right after a name in [ ].";
-  if (token.sign === ")") return " It has no ( before it.";
+  if (token.sign === "," && before?.is === "number") return t("formula.hints.point");
+  if (token.sign === ".") return t("formula.hints.dot");
+  if (token.sign === ")") return t("formula.hints.notOpened");
   return "";
 }

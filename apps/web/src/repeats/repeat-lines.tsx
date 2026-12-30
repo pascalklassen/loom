@@ -1,8 +1,10 @@
 // What a Page says about repeating: a Template when it makes a row by itself, with the way
 // to change that, and such a row which Template it is from.
 
+import { Filled, slot } from "../filled.tsx";
 import { databaseOf, isTemplate, pageTitle, type Page } from "@loom/contract";
 import { dayInWords, repeatInWords, repeatNames, repeatOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
@@ -46,7 +48,9 @@ export function TemplateRepeat({
       {repeat && (
         <p className="flex min-w-0 flex-1 basis-56 items-start gap-1.5 text-strong">
           <Repeat aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Repeats {repeatInWords(repeat, today, names)}.</span>
+          <span>
+            {t("repeats.panel.repeatsLine", { when: repeatInWords(repeat, today, names) })}
+          </span>
         </p>
       )}
       {!readOnly && (
@@ -57,7 +61,7 @@ export function TemplateRepeat({
           onClick={() => askRepeat(template.id)}
         >
           {!repeat && <Repeat />}
-          {repeat ? "Change…" : "Repeat…"}
+          {repeat ? t("repeats.panel.change") : t("repeats.panel.ask")}
         </Button>
       )}
     </div>
@@ -77,8 +81,14 @@ export function MadeByItself({ page }: { page: Page }) {
   if (!data || !template || !today) return null;
   return (
     <p className="text-xs text-muted-foreground wrap-anywhere">
-      Made by itself for {dayInWords(data.day, today)}, from the Template{" "}
-      <LoomLink to={{ kind: "page", id: template.id }}>{pageTitle(template)}</LoomLink>.
+      <Filled
+        text={t("repeats.panel.madeByItself", {
+          day: dayInWords(data.day, today),
+          template: slot,
+        })}
+      >
+        <LoomLink to={{ kind: "page", id: template.id }}>{pageTitle(template)}</LoomLink>
+      </Filled>
     </p>
   );
 }

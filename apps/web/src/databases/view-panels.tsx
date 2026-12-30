@@ -109,11 +109,7 @@ const theRows = "Rows";
 function TotalLines({ setup, view, change }: Of) {
   const { totals } = view;
   const properties = propertiesOf(setup);
-  const has = (column: string) => totals.some((total) => total.property === column);
   const set = (id: string, total: TotalKind | null) => change({ column: { id, total } });
-  const left = properties.filter(
-    (property) => totalsOfColumn(property).length > 0 && !has(property.id),
-  );
   return (
     <>
       {totals.length > 0 && (
@@ -153,20 +149,31 @@ function TotalLines({ setup, view, change }: Of) {
           })}
         </ul>
       )}
-      {(left.length > 0 || !has(titleColumn)) && (
-        <AddFrom
-          label="Add a total"
-          choices={[
-            ...(has(titleColumn) ? [] : [{ id: titleColumn, name: theRows }]),
-            ...left.map(signed),
-          ]}
-          onAdd={(id) => {
-            const [usual] = totalsOfColumn(properties.find((each) => each.id === id));
-            if (usual) set(id, usual);
-          }}
-        />
-      )}
+      <AddTotal setup={setup} view={view} change={change} />
     </>
+  );
+}
+
+/** One more, with the usual one of the column that is picked; gone when each has one. */
+export function AddTotal({ setup, view, change }: Of) {
+  const properties = propertiesOf(setup);
+  const has = (column: string) => view.totals.some(({ property }) => property === column);
+  const left = properties.filter(
+    (property) => totalsOfColumn(property).length > 0 && !has(property.id),
+  );
+  if (left.length === 0 && has(titleColumn)) return null;
+  return (
+    <AddFrom
+      label="Add a total"
+      choices={[
+        ...(has(titleColumn) ? [] : [{ id: titleColumn, name: theRows }]),
+        ...left.map(signed),
+      ]}
+      onAdd={(id) => {
+        const [usual] = totalsOfColumn(properties.find((each) => each.id === id));
+        if (usual) change({ column: { id, total: usual } });
+      }}
+    />
   );
 }
 

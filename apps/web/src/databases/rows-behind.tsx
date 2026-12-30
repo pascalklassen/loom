@@ -21,6 +21,8 @@ export interface Behind {
   rows: readonly Page[];
   /** Whose value each row says; null where the rows are counted. */
   property: Property | null;
+  /** What each says in place of its value where it can't be worked out: "#DIV/0!". */
+  failure?: string | undefined;
 }
 
 export function RowsBehind({
@@ -53,6 +55,7 @@ function Rows({
   rows,
   property,
   title,
+  failure,
   valuesOf,
   today,
   of,
@@ -75,7 +78,8 @@ function Rows({
               </span>
               {property && (
                 <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {valueInWords(property, valuesOf(row.id)[property.id] ?? null, { today })}
+                  {failure ??
+                    valueInWords(property, valuesOf(row.id)[property.id] ?? null, { today })}
                 </span>
               )}
             </Link>

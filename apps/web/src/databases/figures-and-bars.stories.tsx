@@ -104,14 +104,33 @@ export const WithoutTotals = meta.story({
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.click(await item("Figures"));
     await expect(await figure(canvas, /^10 ?Rows$/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Add a total" }));
-    const panel = within(await body().findByRole("dialog", { name: "Totals" }));
-    await userEvent.click(panel.getByRole("button", { name: "Add a total" }));
+    await expect(canvas.getByRole("button", { name: "Add a total" })).toBeVisible();
+    await expect(viewNow(loaded)).toMatchObject({ layout: "figures", totals: [] });
+  },
+});
+
+/** Its first total takes the place of the count. */
+export const TheFirstTotal = meta.story({
+  ...figuresOf(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a total" }));
     await userEvent.click(await item("Hours"));
     await waitFor(() => expect(viewNow(loaded).totals).toEqual(five.slice(0, 1)));
-    await userEvent.keyboard("{Escape}");
     await expect(await figure(canvas, /^30\.5 ?Hours$/)).toBeVisible();
-    await expect(canvas.queryByText(/^It counts its rows/)).toBeNull();
+    await expect(canvas.queryByText(/counts its rows/)).toBeNull();
+  },
+});
+
+/** A filter that leaves nothing says so, and nothing adds up to 0. */
+export const NothingFits = meta.story({
+  ...figuresOf({
+    totals: five.slice(0, 3),
+    filters: [{ property: hours.id, test: "more-than", value: 999 }],
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("No row fits this filter.")).toBeVisible();
+    await expect(await figure(canvas, /^0 ?Hours$/)).toBeVisible();
+    await expect(await figure(canvas, /^– ?Earliest Due$/)).toBeVisible();
   },
 });
 
@@ -130,6 +149,8 @@ export const LongFigures = meta.story({
     await expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth);
   },
 });
+
+export const LongFiguresOnAPhone = LongFigures.extend({ globals: phone });
 
 /** One that can't be worked out says so, and for which row; one with nothing in it isn't 0. */
 export const FigureThatFails = meta.story({
@@ -154,7 +175,7 @@ export const FigureThatFails = meta.story({
     await expect(await figure(canvas, /Earliest Due$/)).toHaveTextContent(/^–/);
     await userEvent.click(failed);
     const panel = within(await body().findByRole("dialog"));
-    await expect(panel.getByRole("link", { name: /^Garden twine/ })).toBeVisible();
+    await expect(panel.getByRole("link", { name: /^Garden twine/ })).toHaveTextContent("#DIV/0!");
   },
 });
 
@@ -262,6 +283,8 @@ export const BarsOnAPhone = meta.story({
   play: async ({ canvas }) => {
     const row = await canvas.findByRole("link", { name: /^Mend the fence/ });
     await expect(fullOf(row)).toEqual([0.5, 0.4375, 0.4375]);
+    // Three values at most, bars among them.
+    await expect(row).not.toHaveTextContent("A weekend");
   },
 });
 

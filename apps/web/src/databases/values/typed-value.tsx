@@ -4,7 +4,7 @@
 // and a pencil beside it changes it.
 
 import type { PropertyType } from "@loom/contract";
-import { barOf, readValue, valueInWords, valueToEdit } from "@loom/databases";
+import { readValue, valueInWords, valueToEdit } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@loom/ui/components/popover";
@@ -12,6 +12,7 @@ import { Pencil } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { isText } from "../../find/drawn-text.ts";
+import { barBeside } from "../row-bars.tsx";
 import { focusValue, goToValue, typedAhead } from "./from-value-to-value.ts";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
@@ -49,7 +50,7 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
         spot={spot}
         empty={empty}
         atEnd={isNumber}
-        bar={barOf(property, value)}
+        bar={barBeside(property, value)}
         onClick={open}
       />
     );

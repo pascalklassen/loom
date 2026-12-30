@@ -763,14 +763,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   under it (`ViewFigures`). They wrap to further lines, and a number too long for its place
   shrinks before any of it is cut. A press opens the rows it is made of (`RowsBehind`), each
   with what it adds: of the largest, the row that has it. One that can't be worked out has
-  Excel's code with the row and why under its name, and one of nothing a dash. Without
-  totals it counts its rows and has "Add a total". There is no Sort and no New: what adds
+  Excel's code with the row and why under its name, and one of no value a dash, but a sum of
+  nothing is 0. Without totals it counts its rows and has "Add a total". There is no Sort and no New: what adds
   up has no order, and a new row wouldn't show. A rule colours the figure that totals the
   Property it asks about.
 - A Number can have a bar, "Full at" a number its panel asks for (`Bar`): `muted-foreground` on
-  a pale track, before the number, which says how much. In a column every bar is as long as
-  the others. Over full it is full, below zero empty, and without a number there is none. On
-  a card and in a list each stands on a line with its Property's name (`RowBars`), and in a
+  a pale track, before the number, which says how much. Every bar of a column fills it up
+  to the numbers, which have room for what the bar is full at, so all are as long. Over full it is full, below zero empty, and without a number there is none. On
+  a card and in a list each stands on a line with its Property's name (`RowBars`), and is one
+  of the values that may show there, and in a
   calendar the number stands alone.
 - "Colours" in the View's "…" has the rules that colour its rows, as lines like Filter's:
   a condition, its colour as a swatch, and "…" to put it in order, which a drag and

@@ -12,7 +12,7 @@ import { isNewIn, NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
-import { useRowFacts } from "./row-facts.ts";
+import { useFactsAndBars } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { cardsOf } from "./use-board-columns.ts";
@@ -55,17 +55,21 @@ export function ViewList({
   startIn,
   totals,
 }: ShownRows & InGroups) {
-  const factsOf = useRowFacts({ properties, valuesOf, waits, today, bars: true });
-  const barsOf = (rowId: string) => (
-    <RowBars properties={properties} values={valuesOf(rowId)} today={today} />
-  );
+  const saysOf = useFactsAndBars({ properties, valuesOf, waits, today }, factsShown);
+  const says = (rowId: string) => {
+    const { facts, bars } = saysOf(rowId);
+    return {
+      facts,
+      bars: <RowBars properties={bars} values={valuesOf(rowId)} today={today} />,
+    };
+  };
   if (rows.length === 0 && !naming) return null;
   if (groups) {
     return (
       <div role="group" aria-label={label} className="flex flex-col gap-2">
         {groups.all.map((group) => {
           const newRow = isNewIn(naming, group);
-          const says = totals.of(group.fitting).filter(({ property, words }) => property && words);
+          const adds = totals.of(group.fitting).filter(({ property, words }) => property && words);
           return (
             <section
               key={group.id}
@@ -86,13 +90,13 @@ export function ViewList({
                   <NewInGroup group={group} startIn={startIn} />
                 )}
               </div>
-              {says.length > 0 && (
+              {adds.length > 0 && (
                 <p className="pb-1.5 text-xs wrap-anywhere text-muted-foreground">
-                  {says.map(({ name, words }) => `${name}\u00a0${words}`).join(", ")}
+                  {adds.map(({ name, words }) => `${name}\u00a0${words}`).join(", ")}
                 </p>
               )}
               {/* Why one can't be worked out: there is no pointer to rest on it. */}
-              {says.map(
+              {adds.map(
                 ({ column, why }) =>
                   why && (
                     <p key={column} className="pb-1.5 text-xs text-muted-foreground">
@@ -108,8 +112,7 @@ export function ViewList({
                       <ListRow
                         key={row.id}
                         row={row}
-                        facts={factsOf(row.id).slice(0, factsShown)}
-                        bars={barsOf(row.id)}
+                        {...says(row.id)}
                         colour={colourOf(row.id)}
                         isDragged={moves.isDragged(row.id)}
                         line={moves.lineAt(row.id)}
@@ -147,8 +150,7 @@ export function ViewList({
         <ListRow
           key={row.id}
           row={row}
-          facts={factsOf(row.id).slice(0, factsShown)}
-          bars={barsOf(row.id)}
+          {...says(row.id)}
           colour={colourOf(row.id)}
           isDragged={order.isDragged(row.id)}
           line={order.lineAt(row.id)}

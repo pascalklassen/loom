@@ -4,6 +4,7 @@
 import type { Property } from "@loom/contract";
 import { readValue, shownType, valueToEdit } from "@loom/databases";
 import { Input } from "@loom/ui/components/input";
+import { cn } from "@loom/ui/lib/class-names";
 import { useId, useState } from "react";
 import { useToday } from "./database-query.ts";
 
@@ -12,6 +13,7 @@ export function NumberAsked({
   value,
   label = `Which ${property.name}`,
   faultOf = () => null,
+  size = "sm",
   keep,
 }: {
   property: Property;
@@ -19,6 +21,8 @@ export function NumberAsked({
   label?: string;
   /** What is wrong with a number that can be read, in a sentence. */
   faultOf?: (value: number) => string | null;
+  /** As high as the menus beside it. */
+  size?: "sm" | "default";
   keep: (value: number) => void;
 }) {
   const today = useToday();
@@ -41,7 +45,7 @@ export function NumberAsked({
   return (
     <span className="flex min-w-0 flex-col gap-1">
       <Input
-        className="h-7 w-20"
+        className={cn("w-20", size === "sm" && "h-7")}
         aria-label={label}
         aria-invalid={trouble !== null || undefined}
         aria-describedby={trouble === null ? undefined : why}

@@ -2,10 +2,10 @@
 // Where a Formula can't be worked out, Excel's code stands there too, with why on pointing.
 
 import type { Day, Property, StoredValue } from "@loom/contract";
-import { barOf, heldValue, optionOf, shownType, valueInWords, type Failure } from "@loom/databases";
+import { heldValue, optionOf, shownType, valueInWords, type Failure } from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
 import { usePageNames } from "../../pages/linked.ts";
-import { Bar } from "../row-bars.tsx";
+import { Bar, barBeside } from "../row-bars.tsx";
 import { OptionTag } from "./option-tag.tsx";
 
 export function WordsOfValue({
@@ -23,7 +23,7 @@ export function WordsOfValue({
   const isPicked = property.options !== undefined;
   // One of a Choice or a Status, a list of Tags.
   const picked = isPicked ? [heldValue(property, value)].flat() : [];
-  const bar = failure ? null : barOf(property, value);
+  const bar = failure ? null : barBeside(property, value);
   const words = failure?.error ?? valueInWords(property, value, { today, titleOf });
   return (
     <span
@@ -40,12 +40,13 @@ export function WordsOfValue({
         })
       ) : (
         <>
-          {bar !== null && <Bar full={bar} className="w-20" />}
+          {bar && <Bar full={bar.full} className="w-20 in-[td]:grow" />}
           <span
+            style={bar?.number}
             className={cn(
               "truncate in-[td:not([data-set])]:max-w-56",
               failure && "text-muted-foreground",
-              bar !== null && "in-[td]:ml-auto",
+              bar && "shrink-0 in-[td]:text-right",
             )}
           >
             {words}

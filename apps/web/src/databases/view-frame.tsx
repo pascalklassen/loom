@@ -505,7 +505,7 @@ export function ViewFrame({
             figures={totals.all}
             rows={fitting}
             today={today}
-            addTotal={setTotalsAt}
+            change={change}
           />
         ) : isBoard && !from.by ? (
           <NothingToGoBy
@@ -575,8 +575,13 @@ export function ViewFrame({
         {daysWait && slowDays && (
           <p className="px-2 py-3 text-row text-muted-foreground">Working out the days…</p>
         )}
-        {listed.length === 0 && !naming && noRows && isLaidOut && (
-          <p className={cn("py-3 text-row text-muted-foreground", !narrow && !isBoard && "px-2")}>
+        {listed.length === 0 && !naming && noRows && (isLaidOut || (isFigures && filtered)) && (
+          <p
+            className={cn(
+              "py-3 text-row text-muted-foreground",
+              !narrow && !isBoard && !isFigures && "px-2",
+            )}
+          >
             {noRows}
           </p>
         )}

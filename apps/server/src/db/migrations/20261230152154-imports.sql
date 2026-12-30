@@ -11,3 +11,7 @@ CREATE TABLE import_picks (
   at INTEGER NOT NULL,
   PRIMARY KEY (database_id, header)
 );
+
+-- 1 when the turn made rows of a file in this Database: the chat names it alone, so they are
+-- undone with it.
+ALTER TABLE turn_undos ADD COLUMN imported INTEGER NOT NULL DEFAULT 0;

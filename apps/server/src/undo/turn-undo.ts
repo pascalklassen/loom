@@ -61,6 +61,8 @@ interface Did {
   /** Whether it did no more to it than followed from a change to its Database's setup. */
   settled: boolean;
   deleted: boolean;
+  /** Whether rows of a file came into it. */
+  imported: boolean;
   undone: boolean;
   /** The turns of its Undos and Redos, in order. */
   undos: string[];
@@ -74,6 +76,7 @@ interface UndoRow {
   undone: number;
   undos: string;
   deleted: number;
+  imported: number;
   change_id: number;
 }
 
@@ -92,8 +95,9 @@ export class TurnUndo {
     const { db, now } = this.#options;
     db.write((tx) =>
       tx.run(
-        `INSERT OR IGNORE INTO turn_undos (turn, page_id, turn_at, undone, undos, deleted, change_id)
-         VALUES (?, ?, ?, 0, '[]', 0, 0)`,
+        `INSERT OR IGNORE INTO turn_undos
+           (turn, page_id, turn_at, undone, undos, deleted, imported, change_id)
+         VALUES (?, ?, ?, 0, '[]', 0, 1, 0)`,
         turn,
         databaseId,
         now(),
@@ -190,6 +194,7 @@ export class TurnUndo {
         setUp: what.setUp,
         settled: what.settled,
         deleted: what.deleted || row?.deleted === 1,
+        imported: row?.imported === 1,
         undone: row?.undone === 1,
         undos: row ? (JSON.parse(row.undos) as string[]) : [],
         changeId: row?.change_id ?? 0,
@@ -207,28 +212,13 @@ export class TurnUndo {
     return { did, at };
   }
 
-  /** The rows a turn made, those in the Trash too, by their Database if that is there. */
-  #rowsMade(did: ReadonlyMap<string, Did>): Map<string, string[]> {
-    const { pages } = this.#options;
-    const made = new Map<string, string[]>();
-    const list = pages.list();
-    const databases = new Set(list.flatMap(({ id, database }) => (database ? id : [])));
-    for (const { id, parentId } of [...list, ...[...pages.removed().values()].flat()]) {
-      if (parentId === null || !databases.has(parentId) || !did.get(id)?.made) continue;
-      const rows = made.get(parentId);
-      if (rows) rows.push(id);
-      else made.set(parentId, [id]);
-    }
-    return made;
-  }
-
   /**
    * The Pages asked about, of those that aren't undone (or done again) already,
    * with those that can't stay behind: a Page goes into the Trash with what is
    * inside it, and comes back with all that went along. A Database's rows hold
    * what its setup lets them, so those of which the turn changed nothing else are
-   * undone with the setup, and those it made in it too: of an import the chat names the
-   * Database alone. The others keep an Undo of their own.
+   * undone with the setup, and so are those it made where it imported a file, as the chat
+   * then names the Database alone. The others keep an Undo of their own.
    */
   #withThoseAlong(
     asked: readonly string[],
@@ -239,7 +229,6 @@ export class TurnUndo {
     const { pages, trash } = this.#options;
     const removed = pages.removed();
     const list = pages.list();
-    const rowsMade = this.#rowsMade(did);
     const about = new Set<string>();
     const add = (id: string) => {
       const what = did.get(id);
@@ -257,7 +246,11 @@ export class TurnUndo {
           if (did.get(row.id)?.settled) add(row.id);
         }
       }
-      for (const row of rowsMade.get(id) ?? []) add(row);
+      if (what.imported) {
+        for (const page of [...list, ...[...removed.values()].flat()]) {
+          if (page.parentId === id && did.get(page.id)?.made) add(page.id);
+        }
+      }
     };
     for (const id of asked) add(id);
     // In the turn's order, whichever was asked for first.

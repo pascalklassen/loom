@@ -11,6 +11,7 @@ import {
   type Page,
 } from "@loom/contract";
 import { repeatOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -55,14 +56,14 @@ function useHomeOf(template: Page): {
   return { database, every, repeats };
 }
 
-/** "Use for every new row", for the "…" of a Database's Template. */
+/** t("pages.templates.useForEvery"), for the "…" of a Database's Template. */
 export function useEveryRowItem(template: Page): TreeMenuItem[] {
   const queryClient = useQueryClient();
   const { database, every } = useHomeOf(template);
   if (!database) return [];
   return [
     {
-      label: "Use for every new row",
+      label: t("pages.templates.useForEvery"),
       picked: every,
       run: () => void setEveryTemplate(queryClient, database.id, every ? null : template),
     },
@@ -75,15 +76,23 @@ function TemplateMenu({ template, edit }: { template: Page; edit: () => void }) 
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`More for ${pageTitle(template)}`}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("shell.moreFor", { title: pageTitle(template) })}
+        >
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
       <TreeDropdownItems
         items={[
-          { label: "Edit", run: edit },
+          { label: t("common.edit"), run: edit },
           ...every,
-          { label: "Delete", run: () => void deletePage(queryClient, template), separated: true },
+          {
+            label: t("shell.delete"),
+            run: () => void deletePage(queryClient, template),
+            separated: true,
+          },
         ]}
       />
     </DropdownMenu>
@@ -113,7 +122,7 @@ export function TemplateList({
   children?: ReactNode;
 }) {
   return (
-    <ul aria-label="Templates" className="-mx-2 flex flex-col">
+    <ul aria-label={t("pages.templates.title")} className="-mx-2 flex flex-col">
       {templates.map((template) => (
         <li
           key={template.id}
@@ -130,7 +139,9 @@ export function TemplateList({
             <PageIcon {...template} />
             <span className="min-w-0 flex-1 truncate text-strong">{pageTitle(template)}</span>
             {template.id === every?.id && (
-              <span className="shrink-0 text-2xs text-muted-foreground">For every new row</span>
+              <span className="shrink-0 text-2xs text-muted-foreground">
+                {t("pages.templates.forEvery")}
+              </span>
             )}
           </button>
           <TemplateMenu template={template} edit={() => edit(template)} />
@@ -146,7 +157,7 @@ export const EmptyLine = ({ icon, start }: { icon: ReactNode; start: () => void 
   <li className="flex">
     <button type="button" className={line} onClick={start}>
       {icon}
-      Empty
+      {t("pages.templates.empty")}
     </button>
   </li>
 );
@@ -165,7 +176,7 @@ export const NewTemplateButton = ({
     onClick={onClick}
   >
     <Plus />
-    New Template
+    {t("projects.newTemplate")}
   </Button>
 );
 
@@ -176,7 +187,7 @@ export function ProjectTemplates({ projectId }: { projectId: string }) {
   if (templates.length === 0) return null;
   const place = directlyIn(projectId);
   return (
-    <PageSection title="Templates">
+    <PageSection title={t("pages.templates.title")}>
       <TemplateList
         onPage
         templates={templates}
@@ -211,11 +222,8 @@ export function TemplateLine({
   return (
     <div className="flex flex-col items-start gap-2 rounded-lg bg-card px-3 py-2 text-row wrap-anywhere">
       <p>
-        Template for {home}
-        {every && ", used for every new row"}.{" "}
-        {repeats
-          ? "Pages already made from it stay as they are, and rows still to come follow it."
-          : "Pages already made from it stay as they are."}
+        {t(`pages.templates.${every ? "ofEvery" : "of"}`, { home })}{" "}
+        {repeats ? t("pages.templates.madeStayRepeats") : t("pages.templates.madeStay")}
       </p>
       {database && (
         <div className="flex w-full flex-wrap items-start gap-2">
@@ -267,10 +275,12 @@ export function StartFrom({
   return (
     <div
       role="group"
-      aria-label="Start from a Template"
+      aria-label={t("pages.templates.startFromOne")}
       className="flex w-full flex-wrap items-center gap-1.5 pl-2.5 touch:pl-4"
     >
-      <span className="text-xs text-muted-foreground max-sm:basis-full">Start from</span>
+      <span className="text-xs text-muted-foreground max-sm:basis-full">
+        {t("pages.templates.startFrom")}
+      </span>
       {templates.slice(0, asButtons).map((template) => (
         <Button
           key={template.id}
@@ -291,9 +301,9 @@ export function StartFrom({
               variant="ghost"
               size="sm"
               disabled={starting !== null}
-              aria-label="More Templates"
+              aria-label={t("pages.templates.moreTemplates")}
             >
-              More
+              {t("pages.templates.more")}
               {others.some(spins) ? <Spinner /> : <ChevronDown />}
             </Button>
           </DropdownMenuTrigger>

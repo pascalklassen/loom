@@ -1,6 +1,7 @@
 // A section as the editor draws it: a sign that opens and shuts it, beside its title with
 // its blocks under that. Shut, page.css leaves the title alone in sight.
 
+import { t } from "@loom/language";
 import type { NodeViewRenderer } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import type { Decoration } from "@tiptap/pm/view";
@@ -31,7 +32,10 @@ export const foldView: NodeViewRenderer = ({ node, view, getPos, decorations }) 
   const show = (now: Node, drawn: readonly Decoration[]) => {
     open = isOpenBy(drawn);
     sign.setAttribute("aria-expanded", String(open));
-    sign.setAttribute("aria-label", now.firstChild!.textContent.trim() || "Untitled section");
+    sign.setAttribute(
+      "aria-label",
+      now.firstChild!.textContent.trim() || t("pages.block.untitledSection"),
+    );
   };
   show(node, decorations as readonly Decoration[]);
 
@@ -63,6 +67,6 @@ export const foldView: NodeViewRenderer = ({ node, view, getPos, decorations }) 
 export const foldTitleView: NodeViewRenderer = () => {
   const dom = document.createElement("p");
   dom.className = "fold-title";
-  dom.dataset["placeholder"] = "Untitled section";
+  dom.dataset["placeholder"] = t("pages.block.untitledSection");
   return { dom, contentDOM: dom };
 };

@@ -32,8 +32,8 @@ export async function saveAsTemplate(router: AnyRouter, page: Page): Promise<voi
   const queryClient: QueryClient = router.options.context.queryClient;
   // The server copies what it has, so the last words have to be there.
   if (!(await allSent(page.id))) {
-    toast.error("Couldn't save it as a Template", {
-      description: "What you typed last isn't sent yet.",
+    toast.error(t("templates.saveFailed"), {
+      description: t("templates.lastNotSent"),
     });
     return;
   }

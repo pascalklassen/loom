@@ -3,7 +3,6 @@
 // the way there. Where a file is today the server finds out (files/file-now-query.ts).
 
 import {
-  deletedName,
   hasRepository,
   linkAddressOf,
   linkedFileName,
@@ -20,6 +19,7 @@ import {
   type Workspace,
   type LinesSaid,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { NameOf } from "@loom/pages";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter, NavigateOptions } from "@tanstack/react-router";
@@ -32,6 +32,7 @@ import { chatLink, pageLink, workspaceLink, type Checkout } from "../shell/links
 import { trashQuery } from "../trash/trash-query.ts";
 import { fileLink } from "../workbench/file-link.ts";
 import type { CodePlace } from "../workbench/place.ts";
+import { uncapitalized } from "../words.ts";
 import { workspaceStateLabel } from "../workspaces/workspace-summary.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { pagesQuery } from "./pages-query.ts";
@@ -113,10 +114,10 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
     // Until both lists are there, nothing says that it is gone.
     const deleted = !page && pages !== undefined && trash !== undefined;
     return {
-      name: removed ? pageTitle(removed) : deleted ? deletedName.page : null,
+      name: removed ? pageTitle(removed) : deleted ? t("pages.link.deletedPage") : null,
       icon: removed?.icon ?? null,
       database: removed?.database ?? false,
-      became: removed && deleted ? "deleted" : null,
+      became: removed && deleted ? t("pages.link.deleted") : null,
       deleted,
       isThere: removed !== undefined,
       // Its own page says when it was deleted, and has the way back.
@@ -130,7 +131,13 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
   const thing = list?.find(({ id }) => id === to.id);
   if (!thing) {
     const deleted = list !== undefined;
-    return { ...nothingLeft, name: deleted ? deletedName[to.kind] : null, deleted };
+    return {
+      ...nothingLeft,
+      name: deleted
+        ? t(`pages.link.${to.kind === "workspace" ? "deletedWorkspace" : "deletedChat"}`)
+        : null,
+      deleted,
+    };
   }
   const deleted = isGone(thing.projectId, linkable);
   const workspace = to.kind === "workspace" ? (thing as Workspace) : null;
@@ -138,7 +145,11 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
   return {
     ...nothingLeft,
     name: thing.title,
-    became: deleted ? "deleted" : ended ? workspaceStateLabel(workspace).toLowerCase() : null,
+    became: deleted
+      ? t("pages.link.deleted")
+      : ended
+        ? uncapitalized(workspaceStateLabel(workspace))
+        : null,
     deleted,
     isThere: true,
     link: workspace ? workspaceLink(workspace) : chatLink(thing as Session),
@@ -173,7 +184,8 @@ function linkedFileOf(to: LinkedFile, linkable: Linkable, pageOfText: string | n
     isThere: linkable.projects?.some(({ id }) => id === projectId) ?? false,
     link: fileLink(to, checkout),
   };
-  if (isGone(projectId, linkable)) return { ...asLinked, became: "deleted", deleted: true };
+  if (isGone(projectId, linkable))
+    return { ...asLinked, became: t("pages.link.deleted"), deleted: true };
   const file = linkable.fileNow?.(to, checkout) ?? null;
   switch (file?.state) {
     case "there": {
@@ -182,16 +194,17 @@ function linkedFileOf(to: LinkedFile, linkable: Linkable, pageOfText: string | n
       return {
         ...asLinked,
         name: linkedFileName({ path, lines }),
-        became: onlyIn(file, checkout, linkable)?.title ?? (rewritten ? "changed" : null),
+        became:
+          onlyIn(file, checkout, linkable)?.title ?? (rewritten ? t("pages.link.changed") : null),
         link: fileLink({ path, lines, rewritten }, { projectId, workspaceId }),
         file,
       };
     }
     // Its card says when, and by which commit.
     case "deleted":
-      return { ...asLinked, became: "deleted", deleted: true, link: null, file };
+      return { ...asLinked, became: t("pages.link.deleted"), deleted: true, link: null, file };
     case "not-here":
-      return { ...asLinked, became: "not in this Project's code", deleted: true, link: null, file };
+      return { ...asLinked, became: t("pages.link.notInCode"), deleted: true, link: null, file };
     // Nobody knows better than the link.
     case "unknown":
     case undefined:

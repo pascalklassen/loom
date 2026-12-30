@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { kindsFor } from "./block-kinds.ts";
+import { kindsFor, nameOfKind } from "./block-kinds.ts";
 
-const names = (words: string) => kindsFor(words).map(({ name }) => name);
+const names = (words: string) => kindsFor(words).map(nameOfKind);
 
 describe("what is typed after / finds a kind of block", () => {
   test.each([

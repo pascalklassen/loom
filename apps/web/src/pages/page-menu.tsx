@@ -10,6 +10,7 @@ import {
   workspaceStateFacts,
   type Page,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
@@ -63,7 +64,7 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
           ref={button}
           variant="ghost"
           size="icon-sm"
-          aria-label={`More for ${pageTitle(page)}`}
+          aria-label={t("shell.moreFor", { title: pageTitle(page) })}
         >
           <Ellipsis />
         </Button>
@@ -77,21 +78,26 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
             ? []
             : [
                 {
-                  label: "New Page inside",
+                  label: t("pages.menu.newInside"),
                   run: () => void newPage(router, insideOf(page)),
-                  withheld: closed ? "Its Workspace is closed." : null,
+                  withheld: closed ? t("pages.menu.workspaceClosed") : null,
                 },
               ]),
           {
-            label: "Move to…",
+            label: t("shell.moveTo"),
             run: () => askWhereTo(page.id),
             keys: shortcutLabel("page.move", keybindings),
           },
           ...(isTemplate(page)
             ? every
             : [
-                { label: "Save as Template", run: () => void saveAsTemplate(router, page) },
-                ...(isRow && !closed ? [{ label: "Repeat…", run: () => askRepeat(page.id) }] : []),
+                {
+                  label: t("pages.menu.saveAsTemplate"),
+                  run: () => void saveAsTemplate(router, page),
+                },
+                ...(isRow && !closed
+                  ? [{ label: t("pages.menu.repeat"), run: () => askRepeat(page.id) }]
+                  : []),
               ]),
           copyLinkItem(router, pageLink(page)),
           // A phone shows every Page in all its width.
@@ -99,13 +105,13 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
             ? []
             : [
                 {
-                  label: "Full width",
+                  label: t("pages.menu.fullWidth"),
                   picked: page.wide,
                   run: () => void setWide(router.options.context.queryClient, page, !page.wide),
                 },
               ]),
           {
-            label: historyShows ? "Close the history" : "History",
+            label: historyShows ? t("shell.history.close") : t("shell.history.name"),
             run: () => (historyShows ? closeHistory : openHistory)(router, page),
           },
           ...(page.database
@@ -115,13 +121,13 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
                     const { view }: PageSearch = router.state.location.search;
                     return view;
                   },
-                  withheld: closed ? "Its Workspace is closed." : null,
+                  withheld: closed ? t("pages.menu.workspaceClosed") : null,
                 }),
               ]
             : []),
           exportItem({ kind: "page", id: page.id }),
           {
-            label: "Delete",
+            label: t("shell.delete"),
             run: () => void deletePage(router.options.context.queryClient, page),
             separated: true,
           },

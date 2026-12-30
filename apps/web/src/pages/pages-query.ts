@@ -12,10 +12,11 @@ import {
   type PagePlace,
   type PageTarget,
 } from "@loom/contract";
+import { listed, t } from "@loom/language";
 import { hashKey, MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { did, rememberChanges } from "../databases/ways-back.ts";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { pageLink } from "../shell/links.ts";
@@ -77,8 +78,8 @@ export async function makePage(
     addMade(queryClient, pagesQuery, page);
     return page;
   } catch (error) {
-    const what = made.database ? "Database" : made.template ? "Template" : "Page";
-    sayFailed(`make the ${what}`, error, left ? { after: left } : {});
+    const what = made.database ? "makeDatabase" : made.template ? "makeTemplate" : "makePage";
+    sayWithReason(t(`pages.failed.${what}`), error, left ? { after: left } : {});
     return null;
   }
 }
@@ -116,16 +117,19 @@ export async function movePageTo(
     if (home) rememberChanges(queryClient, home.id, calling);
     return calling;
   };
-  const answer = await aheadOf(queryClient, moved, call, "move the Page");
+  const answer = await aheadOf(queryClient, moved, call, t("pages.failed.move"));
   if (!answer) return false;
   if (!page || answer.left.length === 0) return true;
-  const names = listed.format(answer.left);
-  did(queryClient, `“${pageTitle(page)}” moved without ${names}`, answer.changes, {
-    description: `There is no such Property where it is now. It has ${answer.left.length === 1 ? "its value" : "these values"} again once it is back.`,
-  });
+  did(
+    queryClient,
+    t("pages.movedWithout", { title: pageTitle(page), names: listed(answer.left) }),
+    answer.changes,
+    {
+      description: t("pages.movedWithoutWhy", { count: answer.left.length }),
+    },
+  );
   return true;
 }
-const listed = new Intl.ListFormat("en-GB");
 
 /** Shows a Page with this icon, before the server's own word of it. */
 export function showIcon(queryClient: QueryClient, pageId: string, icon: string | null): void {
@@ -138,7 +142,7 @@ export function showIcon(queryClient: QueryClient, pageId: string, icon: string 
 export async function setWide(queryClient: QueryClient, page: Page, wide: boolean): Promise<void> {
   const setting = new MutationObserver(queryClient, orpc.page.setWide.mutationOptions());
   const call = () => setting.mutate({ pageId: page.id, wide });
-  await aheadOf(queryClient, [{ ...page, wide }], call, "change the width");
+  await aheadOf(queryClient, [{ ...page, wide }], call, t("pages.failed.width"));
 }
 
 const pagesNow = (queryClient: QueryClient): Page[] =>
@@ -152,14 +156,15 @@ async function aheadOf<Answer>(
   queryClient: QueryClient,
   changed: readonly Page[],
   call: () => Promise<Answer>,
-  attempt: string,
+  /** What is said if it is refused. */
+  failed: string,
 ): Promise<Answer | null> {
   const putBack = showAhead(queryClient, changed);
   try {
     return await call();
   } catch (error) {
     putBack();
-    sayFailed(attempt, error);
+    sayWithReason(failed, error);
     return null;
   }
 }

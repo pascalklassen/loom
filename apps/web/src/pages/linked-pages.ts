@@ -17,6 +17,7 @@ import {
   type Workspace,
   type LinesSaid,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { NameOf } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -205,7 +206,7 @@ export function whyNoNewPage(
 ): string | null {
   const workspace = workspaces.find(({ id }) => id === inside?.workspaceId);
   const closed = workspace !== undefined && workspaceStateFacts[workspace.state].ended;
-  return closed ? "Its Workspace is closed." : null;
+  return closed ? t("pages.menu.workspaceClosed") : null;
 }
 
 /** The last answer and what it was for: the editor and its list ask the same at each letter. */
@@ -309,7 +310,7 @@ export function pagesAround(
     },
     make: async (title) => {
       const here = linkableNow(queryClient).pages?.find(({ id }) => id === pageId);
-      const left = "What you typed is still there.";
+      const left = t("pages.failed.typedStays");
       return here ? makePage(queryClient, insideOf(here), { title }, left) : null;
     },
   };

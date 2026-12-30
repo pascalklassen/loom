@@ -1,6 +1,7 @@
 // "Ask Claude" where the person writes: on selected words, and on a Page without any.
 // A block's menu has it too (block-menu.tsx), and the top bar (open-page.tsx).
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { wordsOfAttachment, type TextRange } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
@@ -35,12 +36,12 @@ export function AskAboutWords({ editor }: { editor: Editor }) {
       size="sm"
       // From the keyboard the block's menu has it: the bar goes as the text loses the focus.
       tabIndex={-1}
-      aria-label="Ask Claude about this"
-      title="Ask Claude about this"
+      aria-label={t("pages.ask.aboutThis")}
+      title={t("pages.ask.aboutThis")}
       onClick={() => askAbout(selectedWords(editor.state))}
     >
       <Sparkles />
-      <span className="touch:hidden">Ask Claude</span>
+      <span className="touch:hidden">{t("pages.ask.claude")}</span>
     </Button>
   );
 }
@@ -52,7 +53,7 @@ export function AskToWrite() {
   return (
     <Button variant="ghost" size="sm" onClick={() => ask()}>
       <Sparkles />
-      Ask Claude to write it
+      {t("pages.ask.toWrite")}
     </Button>
   );
 }

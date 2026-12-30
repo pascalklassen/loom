@@ -2,6 +2,7 @@
 // Copy, Edit and Remove; in a text that can't be changed with Copy alone. A finger has
 // no way to rest, so there a tap only opens it.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useRef, type RefObject } from "react";
@@ -53,7 +54,7 @@ export function LinkCard({
     <div
       ref={card}
       role="group"
-      aria-label="Link"
+      aria-label={t("pages.link.name")}
       style={place}
       className="absolute z-30 flex w-max max-w-[min(100%,28rem)] items-center gap-1 rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
       onPointerEnter={stay}
@@ -73,7 +74,7 @@ export function LinkCard({
             {href.replace(/^https?:\/\//, "").replace(/\/$/, "")}
           </span>
           <Button variant="ghost" size="sm" onClick={() => copyText(href, "link")}>
-            Copy
+            {t("common.copy")}
           </Button>
           {around && (
             <>
@@ -85,7 +86,7 @@ export function LinkCard({
                   close();
                 }}
               >
-                Edit
+                {t("common.edit")}
               </Button>
               <Button
                 variant="ghost"
@@ -95,7 +96,7 @@ export function LinkCard({
                   close();
                 }}
               >
-                Remove
+                {t("common.remove")}
               </Button>
             </>
           )}

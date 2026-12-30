@@ -9,6 +9,7 @@ import {
   pageTitle,
   type PagePlace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -29,9 +30,9 @@ export function PagesSection({ projectId }: { projectId: string }) {
     .filter((page) => page.projectId === projectId)
     .toSorted((a, b) => b.updatedAt - a.updatedAt);
   return (
-    <PageSection title="Pages">
+    <PageSection title={t("pages.title")}>
       {pages.length > 0 && (
-        <PageRows label="Pages">
+        <PageRows label={t("pages.title")}>
           {pages.map((page) => (
             <PageRow
               key={page.id}
@@ -63,7 +64,7 @@ function NewPageButton({ place }: { place: PagePlace }) {
       onClick={() => void newPage(router, place)}
     >
       <Plus />
-      New Page
+      {t("shell.newPage")}
     </Button>
   );
 }

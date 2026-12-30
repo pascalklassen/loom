@@ -6,6 +6,7 @@
 // within it, or by the caret, which stops at it; from there Tab goes into it.
 
 import { pageTitle, type Page, type TrashEntry } from "@loom/contract";
+import { t } from "@loom/language";
 import { databaseIn } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
@@ -65,8 +66,7 @@ export function DatabaseBlock({
   children,
 }: {
   block: ReactNodeViewProps;
-  /** What says that its Database is gone: "This View". */
-  what: string;
+  what: "view" | "button";
   inWords: (database: Page) => ReactNode;
   children: (database: Page) => ReactNode;
 }) {
@@ -148,7 +148,7 @@ function Deleted({
   canRestore,
 }: {
   id: string;
-  what: string;
+  what: "view" | "button";
   /** Whether it is known to be deleted; until then nothing is said. */
   known: boolean;
   canRestore: boolean;
@@ -166,8 +166,8 @@ function Deleted({
     >
       <p {...notText} className="min-w-0 wrap-anywhere text-muted-foreground">
         {page
-          ? `${what}'s Database, “${pageTitle(page)}”, was deleted.`
-          : `${what}'s Database was deleted.`}
+          ? t(`pages.inText.${what}DeletedNamed`, { title: pageTitle(page) })
+          : t(`pages.inText.${what}Deleted`)}
       </p>
       {entry && canRestore && editable && (
         <Button
@@ -176,7 +176,9 @@ function Deleted({
           disabled={restoring}
           onClick={() => void restoreAndSay(queryClient, entry.id)}
         >
-          Restore{entry.id !== id && ` “${entryTitle(entry)}”`}
+          {entry.id === id
+            ? t("trash.restore")
+            : t("trash.restoreQuoted", { title: entryTitle(entry) })}
         </Button>
       )}
     </div>
@@ -245,20 +247,20 @@ export function useBlockPlace({ editor, getPos }: InText): {
     editable,
     items: [
       {
-        label: "Move up",
+        label: t("shell.moveUp"),
         separated: true,
         keys: formatChord("Alt+ArrowUp", platform),
-        withheld: up ? null : "It's at the top.",
+        withheld: up ? null : t("shell.atTop"),
         run: () => move(-1),
       },
       {
-        label: "Move down",
+        label: t("shell.moveDown"),
         keys: formatChord("Alt+ArrowDown", platform),
-        withheld: down ? null : "It's at the bottom.",
+        withheld: down ? null : t("shell.atBottom"),
         run: () => move(1),
       },
       {
-        label: "Remove from this Page",
+        label: t("pages.inText.remove"),
         separated: true,
         run: () => {
           changeBlock({ editor, getPos }, remove);

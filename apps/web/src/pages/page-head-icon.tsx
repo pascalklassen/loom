@@ -1,5 +1,6 @@
 // A Page's icon over its title: a plain sign until the person picks an emoji.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Popover, PopoverTrigger } from "@loom/ui/components/popover";
 import { Database, FileText } from "lucide-react";
@@ -27,8 +28,8 @@ export function PageHeadIcon({
         <Button
           variant="ghost"
           size="page-icon"
-          aria-label="Change the icon"
-          title="Change the icon"
+          aria-label={t("pages.changeIcon")}
+          title={t("pages.changeIcon")}
           className="-ml-2 self-start"
         >
           {icon ?? (database ? <Database /> : <FileText />)}

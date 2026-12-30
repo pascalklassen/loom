@@ -192,7 +192,7 @@ export const NotSaved = meta.story({
     await userEvent.type(field, "Pictures load late.");
     await userEvent.tab();
     await expect(await row.findByRole("alert")).toHaveTextContent(
-      "Couldn't save: The disk is full.",
+      "Couldn't save it: The disk is full.",
     );
     await expect(field).toHaveValue("Pictures load late.");
     await expect(field).toBeInvalid();

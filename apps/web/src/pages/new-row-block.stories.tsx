@@ -555,3 +555,17 @@ export const SettingItUpOnAPhone = meta.story({
     await expect(settings.getByRole("list", { name: "Asks for" })).toBeVisible();
   },
 });
+
+/** "Set up" in German, on a phone: the button says which Database gets the row. */
+export const SettingItUpInGerman = meta.story({
+  ...household(around(buttonOf()), { held: [...rows, fuel] }),
+  globals: { language: "de-DE", ...phone },
+  play: async ({ canvas }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Mehr für den Button Neu in Expenses" }),
+    );
+    await userEvent.click(await body().findByRole("menuitem", { name: "Einrichten" }));
+    const settings = await panel("Button für neue Zeilen");
+    await expect(settings.getByRole("textbox", { name: "Beschriftung" })).toBeVisible();
+  },
+});

@@ -2,6 +2,7 @@
 // lead. Each has a shortcut, which does the same without it. It shows in quotes,
 // callouts and cells too, and not over code, whose letters have no looks.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -38,7 +39,7 @@ import { kindKeys, lookKeys } from "../keyboard/text-keys.ts";
 import { AddressField } from "./address-field.tsx";
 import { AskAboutWords } from "./ask-claude.tsx";
 import { kindChoices } from "./block-actions.ts";
-import { kindOf } from "./block-kinds.ts";
+import { kindOf, nameOfKind } from "./block-kinds.ts";
 import { held } from "./blocks.ts";
 import { addressingIn, askForAddress, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
@@ -48,11 +49,11 @@ import { seenOf } from "./seen-of.ts";
 const apart = 6;
 
 /** The marks in @loom/pages, whose keys come with them. */
-export const looks: { mark: keyof typeof lookKeys; name: string; sign: LucideIcon }[] = [
-  { mark: "bold", name: "Bold", sign: Bold },
-  { mark: "italic", name: "Italic", sign: Italic },
-  { mark: "strike", name: "Strikethrough", sign: Strikethrough },
-  { mark: "code", name: "Code", sign: Code },
+export const looks: { mark: Exclude<keyof typeof lookKeys, "link">; sign: LucideIcon }[] = [
+  { mark: "bold", sign: Bold },
+  { mark: "italic", sign: Italic },
+  { mark: "strike", sign: Strikethrough },
+  { mark: "code", sign: Code },
 ];
 
 export function SelectionBar({
@@ -129,7 +130,7 @@ export function SelectionBar({
     <div
       ref={bar}
       role={typing ? "group" : "toolbar"}
-      aria-label={typing ? "Link" : "Selected text"}
+      aria-label={typing ? t("pages.link.name") : t("pages.writing.selected")}
       style={place}
       className="absolute z-30 flex w-max max-w-full items-center gap-px rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
       onMouseDown={(event) => {
@@ -142,10 +143,10 @@ export function SelectionBar({
       ) : (
         <>
           <KindMenu state={state} view={view} open={menu} onOpenChange={setMenu} />
-          {looks.map(({ mark, name, sign: Sign }) => (
+          {looks.map(({ mark, sign: Sign }) => (
             <LookButton
               key={mark}
-              name={name}
+              name={t(`pages.writing.${mark}`)}
               keys={lookKeys[mark]}
               pressed={isActive(state, mark)}
               onClick={() => editor.commands.toggleMark(mark)}
@@ -154,7 +155,7 @@ export function SelectionBar({
             </LookButton>
           ))}
           <LookButton
-            name="Link"
+            name={t("pages.link.name")}
             keys={lookKeys.link}
             pressed={isActive(state, "link")}
             onClick={() => askForAddress(view)}
@@ -223,9 +224,13 @@ function KindMenu({
           variant="ghost"
           size="sm"
           tabIndex={-1}
-          aria-label={now ? `Turn into, now ${now.name}` : "Turn into"}
+          aria-label={
+            now
+              ? t("pages.block.turnIntoNow", { kind: nameOfKind(now) })
+              : t("pages.block.turnInto")
+          }
         >
-          {now?.name ?? "Turn into"}
+          {now ? nameOfKind(now) : t("pages.block.turnInto")}
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
@@ -241,7 +246,7 @@ function KindMenu({
           <DropdownMenuItem key={id} onSelect={run}>
             <Sign />
             {name}
-            {isNow && <Check aria-label="Now" />}
+            {isNow && <Check aria-label={t("shell.now")} />}
             {kindKeys[id] && (
               <span className="ml-auto flex pl-4 touch:hidden">
                 <Kbd>{formatChord(kindKeys[id]!, platform)}</Kbd>

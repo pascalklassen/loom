@@ -2,6 +2,7 @@
 // other file is saved.
 
 import { isPdf } from "@loom/contract";
+import { t } from "@loom/language";
 import { sizeInWords, type FileAttrs } from "@loom/pages";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { CloudOff, FileText, FileX, Paperclip } from "lucide-react";
@@ -25,7 +26,7 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
   const Sign = state === "missing" ? FileX : opens ? FileText : Paperclip;
   const takesLong = useTakesLong(state === "sending");
   const words = takesLong
-    ? `${sizeInWords(size * share)} of ${sizeInWords(size)}`
+    ? t("pages.attached.sentOf", { sent: sizeInWords(size * share), size: sizeInWords(size) })
     : state === "unsent"
       ? unsentWords()
       : sizeInWords(size);
@@ -48,7 +49,7 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
             className="file-line"
             href={server.url(id, name, { save: !opens })}
             {...(opens ? { target: "_blank", rel: "noopener" } : { download: name })}
-            title={opens ? "Open" : "Download"}
+            title={opens ? t("common.open") : t("pages.attached.download")}
             draggable={false}
           >
             <Sign aria-hidden />
@@ -100,7 +101,7 @@ export function SendingLine({ name, share }: { name: string; share: number }) {
   return (
     <div
       role="progressbar"
-      aria-label={`Sending ${name}`}
+      aria-label={t("pages.attached.sending", { name })}
       aria-valuenow={Math.round(share * 100)}
       aria-valuemin={0}
       aria-valuemax={100}

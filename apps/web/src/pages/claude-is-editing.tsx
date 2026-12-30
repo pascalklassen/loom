@@ -3,6 +3,7 @@
 // way for the word that the connection is lost, or something isn't sent, which hangs
 // there too.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
@@ -22,10 +23,15 @@ export function ClaudeIsEditing({ pageId }: { pageId: string }) {
         notice && "@max-4xl/bar:hidden",
       )}
     >
-      <Button variant="working" size="sm" title={`Open “${chat.title}”`} asChild>
+      <Button
+        variant="working"
+        size="sm"
+        title={t("pages.openNamed", { title: chat.title })}
+        asChild
+      >
         <Link {...chatLink(chat)}>
           <LoaderCircle aria-hidden className="animate-spin" />
-          Claude is editing
+          {t("pages.claudeIsEditing")}
         </Link>
       </Button>
     </div>

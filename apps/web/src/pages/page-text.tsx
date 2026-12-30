@@ -2,6 +2,7 @@
 // server's by `sync`.
 
 import type { PageSnapshot } from "@loom/contract";
+import { t } from "@loom/language";
 import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -90,7 +91,7 @@ export function PageText({
         class: "page-text",
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Text",
+        "aria-label": t("pages.text"),
         autocapitalize: "sentences",
         spellcheck: "true",
       },

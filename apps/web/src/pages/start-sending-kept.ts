@@ -3,6 +3,7 @@
 // Where what was typed can't be sent, a line says so wherever the person is, and leads
 // to what it was. It comes again with each start until that is removed.
 
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import type { AnyRouter } from "@tanstack/react-router";
 import { loomAttachments } from "../attachments/attachment-server.ts";
@@ -27,12 +28,14 @@ export const sayNotSent =
     // Its own page shows them already.
     if (router.state.location.pathname === router.buildLocation(link).pathname) return;
     toast(
-      `What you ${hasWords(unsent) ? "typed" : "changed"} in “${called.trim() || "Untitled"}” wasn't sent`,
+      t(`pages.unsent.${hasWords(unsent) ? "typedIn" : "changedIn"}`, {
+        title: called.trim() || t("common.untitled"),
+      }),
       {
         id: `unsent-${pageId}`,
-        description: "Loom couldn't add it to the Page. It's still on this device.",
+        description: t("pages.unsent.stillHere"),
         duration: Infinity,
-        action: { label: "Show it", onClick: () => void router.navigate(link) },
+        action: { label: t("pages.unsent.show"), onClick: () => void router.navigate(link) },
       },
     );
   };

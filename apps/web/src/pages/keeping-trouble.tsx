@@ -2,6 +2,7 @@
 // copy. It is part of the frame, over or under the page, so it is there however far the
 // person has scrolled.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -36,7 +37,7 @@ function WordsTrouble({
   main,
 }: Props & NonNullable<ReturnType<typeof useUnsent.getState>["trouble"]>) {
   const nameOf = useLinkNames();
-  return <Trouble says={troubleWords[why]} words={words(nameOf)} main={main} />;
+  return <Trouble says={t(`pages.unsent.${why}`)} words={words(nameOf)} main={main} />;
 }
 
 function Trouble({
@@ -75,7 +76,7 @@ function Trouble({
         <p className="min-w-0 flex-1 basis-56 text-row">{says}</p>
         {words && (
           <Button variant="outline" onClick={() => copyText(words, "text")}>
-            Copy what wasn't sent
+            {t("pages.unsent.copyIt")}
           </Button>
         )}
       </div>
@@ -99,13 +100,7 @@ function caretLine(page: HTMLElement): DOMRect | undefined {
   ).getBoundingClientRect();
 }
 
-const troubleWords = {
-  full: "This device has no room left to keep what you type. You can go on as soon as Loom is reached again. Copy your last words to be safe.",
-  cleared:
-    "Your browser threw away what Loom had kept on this device. It's kept again now, but copy your last words to be safe.",
-};
-
-const noRoomFor = (names: readonly string[]): string => {
-  const [what, it] = names.length === 1 ? [names[0], "it's"] : [`${names.length} files`, "they're"];
-  return `This device has no room left to keep ${what} until ${it} sent. Leave Loom open until it is reached again.`;
-};
+const noRoomFor = (names: readonly string[]): string =>
+  names.length === 1
+    ? t("pages.unsent.noRoomFor", { name: names[0]! })
+    : t("pages.unsent.noRoomForFiles", { count: names.length });

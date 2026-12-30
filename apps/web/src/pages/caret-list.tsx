@@ -2,6 +2,7 @@
 // "@". The caret stays in the text, whose keys go through the list; here it is drawn,
 // and clicked. `CaretList` floats at the caret, `FootList` stands over a phone's bar.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import type { Editor } from "@tiptap/react";
 import { X } from "lucide-react";
@@ -131,7 +132,13 @@ export function FootList({
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
             {list.label}
           </span>
-          <Button variant="ghost" size="icon-sm" tabIndex={-1} aria-label="Close" onClick={onClose}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            tabIndex={-1}
+            aria-label={t("common.close")}
+            onClick={onClose}
+          >
             <X />
           </Button>
         </div>

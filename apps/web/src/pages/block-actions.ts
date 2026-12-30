@@ -4,13 +4,8 @@
 // Tab does elsewhere, stands there.
 
 import { isPdf } from "@loom/contract";
-import {
-  attachmentOf,
-  mostColumns,
-  pictureWidths,
-  type FileAttrs,
-  type PictureWidth,
-} from "@loom/pages";
+import { t } from "@loom/language";
+import { attachmentOf, mostColumns, pictureWidths, type FileAttrs } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -39,7 +34,7 @@ import type { Chord } from "../keyboard/chords.ts";
 import { moveKeys } from "../keyboard/text-keys.ts";
 import { useAskAbout } from "./ask-claude.tsx";
 import { act, grip, grippedIn } from "./block-editing.ts";
-import { kindOf, turnsInto, type KindNow } from "./block-kinds.ts";
+import { kindOf, nameOfKind, turnsInto, type KindNow } from "./block-kinds.ts";
 import {
   addColumn,
   around,
@@ -104,11 +99,13 @@ export interface BlockActions {
   remove: DoingAction;
 }
 
+type Press = "click" | "tap";
+
 /** Of the block the grip holds, or else those that are marked or selected in. */
 export function useBlockActions(
   editor: Editor,
   /** How a cell is gone into. */
-  press: "Click" | "Tap",
+  press: Press,
 ): BlockActions | null {
   const { state, view } = editor;
   const askAbout = useAskAbout(editor);
@@ -122,20 +119,20 @@ export function useBlockActions(
     own: only?.type.name === "table" ? tableActions(state, view, blocks.from, press) : ofFile,
     columns: columnActions(state, view, blocks.from),
     turnInto: kind && {
-      name: "Turn into",
+      name: t("pages.block.turnInto"),
       sign: Type,
       choices: kindChoices(view, kind),
     },
-    duplicate: { name: "Duplicate", sign: Copy, run: () => act(view, duplicate) },
+    duplicate: { name: t("pages.block.duplicate"), sign: Copy, run: () => act(view, duplicate) },
     moves: [move(state, view, blocks, -1), move(state, view, blocks, 1)],
     ask: askAbout && {
-      name: "Ask Claude",
+      name: t("pages.ask.claude"),
       sign: Sparkles,
       goesTo: "chat",
       run: () => askAbout(blocks),
     },
     // Undo brings it back, so it is no more than another action.
-    remove: { name: "Delete", sign: Trash2, run: () => act(view, remove) },
+    remove: { name: t("shell.delete"), sign: Trash2, run: () => act(view, remove) },
   };
 }
 
@@ -146,7 +143,7 @@ export const kindChoices = (
 ): (Choice & Named & { id: string })[] =>
   turnsInto.map((kind) => ({
     id: kind.id,
-    name: kind.name,
+    name: nameOfKind(kind),
     sign: kind.sign,
     isNow: kind.id === now?.id,
     run: () => {
@@ -155,22 +152,18 @@ export const kindChoices = (
   }));
 
 const move = (state: EditorState, view: EditorView, blocks: Held, by: -1 | 1): DoingAction => ({
-  name: by < 0 ? "Move up" : "Move down",
+  name: by < 0 ? t("shell.moveUp") : t("shell.moveDown"),
   sign: by < 0 ? MoveUp : MoveDown,
   keys: by < 0 ? moveKeys.up : moveKeys.down,
-  withheld: canMove(state.doc, blocks, by)
-    ? null
-    : by < 0
-      ? "It's at the top."
-      : "It's at the bottom.",
+  withheld: canMove(state.doc, blocks, by) ? null : by < 0 ? t("shell.atTop") : t("shell.atBottom"),
   run: () => act(view, (tr, each) => moveBy(tr, each, by)),
 });
 
-const tableChanges: (Named & { change: TableChange })[] = [
-  { change: "add-row", name: "Add a row below", sign: Plus },
-  { change: "add-column", name: "Add a column after", sign: Plus },
-  { change: "remove-row", name: "Remove this row", sign: Minus },
-  { change: "remove-column", name: "Remove this column", sign: Minus },
+const tableChanges = (): (Named & { change: TableChange })[] => [
+  { change: "add-row", name: t("pages.block.addRow"), sign: Plus },
+  { change: "add-column", name: t("pages.block.addColumnAfter"), sign: Plus },
+  { change: "remove-row", name: t("pages.block.removeRow"), sign: Minus },
+  { change: "remove-column", name: t("pages.block.removeColumn"), sign: Minus },
 ];
 
 /** They are about the cell the caret is in, which is marked meanwhile. */
@@ -178,13 +171,13 @@ function tableActions(
   state: EditorState,
   view: EditorView,
   table: number,
-  press: string,
+  press: Press,
 ): DoingAction[] {
   const cell = cellIn(state, table);
-  return tableChanges.map(({ change, name, sign }) => ({
+  return tableChanges().map(({ change, name, sign }) => ({
     name,
     sign,
-    withheld: cell === null ? `${press} into a cell first.` : null,
+    withheld: cell === null ? t(`pages.block.${press}Cell`) : null,
     run: () => act(view, (tr) => changeTable(tr, table, cell!, change)),
   }));
 }
@@ -197,25 +190,21 @@ function columnActions(state: EditorState, view: EditorView, at: number): DoingA
   if (columns === null) return [];
   return [
     {
-      name: "Add a column",
+      name: t("pages.block.addColumn"),
       sign: Columns2,
       withheld:
-        doc.nodeAt(columns)!.childCount < mostColumns ? null : `There is room for ${mostColumns}.`,
+        doc.nodeAt(columns)!.childCount < mostColumns
+          ? null
+          : t("pages.block.columnRoom", { most: mostColumns }),
       run: () => act(view, (tr) => addColumn(tr, columns)),
     },
     {
-      name: "Stack the columns",
+      name: t("pages.block.stack"),
       sign: Rows2,
       run: () => act(view, (tr) => stackColumns(tr, columns)),
     },
   ];
 }
-
-const widthNames: Record<PictureWidth, string> = {
-  small: "Small",
-  medium: "Medium",
-  full: "Full",
-};
 
 /** What can be done to a picture or a file by itself; nothing for any other block. */
 function useFileActions(view: EditorView, at: number, block: Node | null): BlockAction[] {
@@ -226,12 +215,12 @@ function useFileActions(view: EditorView, at: number, block: Node | null): Block
   const { id, name } = file;
   const ofPicture: BlockAction[] = [
     {
-      name: "Width",
+      name: t("pages.picture.width"),
       sign: Ruler,
       choices: pictureWidths.map((width) => {
         const isNow = width === block.attrs["shown"];
         return {
-          name: widthNames[width],
+          name: t(`pages.picture.${width}`),
           isNow,
           run: () => {
             if (!isNow) act(view, (tr) => tr.setNodeAttribute(at, "shown", width));
@@ -240,18 +229,20 @@ function useFileActions(view: EditorView, at: number, block: Node | null): Block
       }),
     },
     {
-      name: block.attrs["caption"] ? "Change the caption" : "Add a caption",
+      name: block.attrs["caption"]
+        ? t("pages.picture.changeCaption")
+        : t("pages.picture.addCaption"),
       sign: Captions,
       goesTo: "caption",
       run: () => grip(view, { at, by: "caption" }),
     },
   ];
   const open: BlockAction = {
-    name: "Open",
+    name: t("common.open"),
     sign: ExternalLink,
     link: { href: server.url(id, name), target: "_blank", rel: "noopener" },
   };
-  const download = { name: "Download", sign: Download };
+  const download = { name: t("pages.attached.download"), sign: Download };
   return [
     ...(block.type.name === "picture" ? ofPicture : []),
     ...(isHere && isPdf(name) ? [open] : []),
@@ -259,7 +250,7 @@ function useFileActions(view: EditorView, at: number, block: Node | null): Block
       ? { ...download, link: { href: server.url(id, name, { save: true }), download: name } }
       : {
           ...download,
-          withheld: `Loom doesn't have ${name} yet, or no longer has it.`,
+          withheld: t("pages.attached.notHere", { name }),
           run: () => {},
         },
   ];

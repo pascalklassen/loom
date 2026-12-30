@@ -1,6 +1,7 @@
 // What was typed on this device and couldn't be sent, where the server won't take it any
 // more: the words to copy, and by name what has none, such as a picture.
 
+import { listed, t } from "@loom/language";
 import { changesToName, wordsToCopy, type NamedChange } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
@@ -24,7 +25,7 @@ export function UnsentWords({ pageId }: { pageId: string }) {
   if (here.length === 0) return null;
   const typed = here.some(({ words }) => words !== "");
   return (
-    <PageSection title={`What you ${typed ? "typed" : "changed"} here that wasn't sent`}>
+    <PageSection title={t(`pages.unsent.${typed ? "typed" : "changed"}`)}>
       {here.map(({ entry, words, others }) => (
         <div key={entry} className="flex flex-col gap-3 rounded-xl bg-card p-4">
           {words !== "" && (
@@ -33,18 +34,18 @@ export function UnsentWords({ pageId }: { pageId: string }) {
           {others.length > 0 && (
             <p className="text-row wrap-anywhere text-muted-foreground">
               {asSentence(
-                words === "" ? inOneList.format(others) : `and ${inOneList.format(others)}`,
+                words === "" ? listed(others) : t("pages.unsent.and", { changes: listed(others) }),
               )}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
             {words !== "" && (
               <Button variant="outline" size="sm" onClick={() => copyText(words, "text")}>
-                Copy
+                {t("common.copy")}
               </Button>
             )}
             <Button variant="ghost" size="sm" onClick={() => remove(entry)}>
-              Remove from this device
+              {t("pages.unsent.remove")}
             </Button>
           </div>
         </div>
@@ -53,25 +54,26 @@ export function UnsentWords({ pageId }: { pageId: string }) {
   );
 }
 
-const inOneList = new Intl.ListFormat("en");
 const asSentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}.`;
 
 function nameOfChange(change: NamedChange): string {
   switch (change.is) {
     case "picture":
-      return `the picture ${change.name}`;
+      return t("pages.unsent.picture", { name: change.name });
     case "file":
-      return `the file ${change.name}`;
+      return t("pages.unsent.file", { name: change.name });
     case "icon":
-      return change.icon === null ? "the removal of its icon" : `the icon ${change.icon}`;
+      return change.icon === null
+        ? t("pages.unsent.iconRemoved")
+        : t("pages.unsent.icon", { icon: change.icon });
     case "deletion":
-      return "what you deleted";
+      return t("pages.unsent.deletion");
     case "other":
-      return "how you changed what was there";
+      return t("pages.unsent.other");
   }
 }
 
 function remove(entry: string): void {
   const putBack = removeUndelivered(entry);
-  toast("Removed from this device", { action: { label: "Undo", onClick: putBack } });
+  toast(t("pages.unsent.removed"), { action: { label: t("common.undo"), onClick: putBack } });
 }

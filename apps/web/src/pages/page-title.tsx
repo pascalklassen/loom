@@ -1,6 +1,7 @@
 // A Page's title, typed where it stands. Enter goes on into the text.
 
 import { maxPageTitle } from "@loom/contract";
+import { t } from "@loom/language";
 import { Textarea } from "@loom/ui/components/textarea";
 import { use, useLayoutEffect, useRef, type RefObject } from "react";
 import { FindingInPage, titleCopy } from "./page-find.tsx";
@@ -48,8 +49,8 @@ export function PageTitle({
         variant="title"
         className="block w-full"
         rows={1}
-        aria-label="Page title"
-        placeholder="Untitled"
+        aria-label={t("pages.pageTitle")}
+        placeholder={t("common.untitled")}
         autoCapitalize="sentences"
         enterKeyHint="next"
         maxLength={maxPageTitle}

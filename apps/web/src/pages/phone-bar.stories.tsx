@@ -764,3 +764,38 @@ export const TheFocusStays = meta.story({
     }
   },
 });
+
+const germanPhone = { language: "de-DE", ...phone.globals };
+
+/** What can be done to a block, in German: the longest words the two columns have to hold. */
+export const ThisBlockInGerman = meta.story({
+  ...withoutKeyboard(),
+  globals: germanPhone,
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "Peas, the early");
+    await userEvent.click(await tool(canvas, "Dieser Block"));
+    const box = await canvas.findByRole("group", { name: "Dieser Block" });
+    await expect(labels(box)).toEqual([
+      "Nach oben",
+      "Nach unten",
+      "Einrücken",
+      "AusrückenWeiter ausrücken geht nicht.",
+      "Umwandeln in",
+      "Duplizieren",
+      "Claude fragen",
+      "Löschen",
+    ]);
+  },
+});
+
+/** The kinds of block to add, in German. */
+export const AddingABlockInGerman = meta.story({
+  ...withoutKeyboard(),
+  globals: germanPhone,
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "Peas, the early");
+    await userEvent.click(await tool(canvas, "Block hinzufügen"));
+    const box = await canvas.findByRole("group", { name: "Block hinzufügen" });
+    await expect(within(box).getByText("Ansicht einer Datenbank")).toBeVisible();
+  },
+});

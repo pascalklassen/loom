@@ -24,6 +24,7 @@ const finished = [
   "apps/web/src/import",
   "apps/web/src/keyboard",
   "apps/web/src/needs-you",
+  "apps/web/src/pages",
   "apps/web/src/palette",
   "apps/web/src/projects",
   "apps/web/src/quick-note",

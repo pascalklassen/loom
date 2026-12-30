@@ -1,6 +1,7 @@
 // The panel an icon is picked in: emoji, a field to search them, and the way back
 // to none. The arrows go from the field into the emoji and through them.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
 import { PopoverContent } from "@loom/ui/components/popover";
@@ -26,7 +27,7 @@ export function EmojiPanel({
   const found = emojiNamed(typed);
   return (
     <PopoverContent
-      aria-label="Pick an icon"
+      aria-label={t("pages.icons.pick")}
       className="w-82"
       onCloseAutoFocus={(event) => {
         if (!onClosed) return;
@@ -41,8 +42,8 @@ export function EmojiPanel({
           </InputGroupAddon>
           <InputGroupInput
             ref={field}
-            aria-label="Search icons"
-            placeholder="Search"
+            aria-label={t("pages.icons.search")}
+            placeholder={t("pages.icons.searchShort")}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => {
@@ -59,7 +60,7 @@ export function EmojiPanel({
         </InputGroup>
         {onRemove && (
           <Button variant="ghost" onClick={onRemove}>
-            Remove
+            {t("common.remove")}
           </Button>
         )}
       </div>
@@ -67,7 +68,7 @@ export function EmojiPanel({
         <div
           ref={grid}
           role="group"
-          aria-label="Emoji"
+          aria-label={t("pages.icons.emoji")}
           className="-m-1 grid max-h-56 scroll-room-1 grid-cols-8 overflow-y-auto py-1 pl-1 touch:grid-cols-6"
           onKeyDown={(event) => moveInGrid(event, () => field.current?.focus())}
         >
@@ -86,10 +87,10 @@ export function EmojiPanel({
           ))}
         </div>
       ) : (
-        <p className="px-1 py-3 text-row text-muted-foreground">No icon by that name.</p>
+        <p className="px-1 py-3 text-row text-muted-foreground">{t("pages.icons.none")}</p>
       )}
       <span role="status" className="sr-only">
-        {typed.trim() !== "" && `${found.length} found`}
+        {typed.trim() !== "" && t("pages.found", { count: found.length })}
       </span>
     </PopoverContent>
   );

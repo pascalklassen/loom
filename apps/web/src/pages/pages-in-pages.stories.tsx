@@ -223,7 +223,7 @@ export const MoveTo = meta.story({
     const dialog = await askWhere(canvas, userEvent);
     await expect(placesIn(dialog).slice(0, 5)).toEqual([
       "Garden",
-      "🌱BedsIt’s here now",
+      "🌱BedsIt's here now",
       "By the pathGarden › Beds",
       "🧰Tools to buyGarden",
       "Plants from last yearGarden",
@@ -241,7 +241,7 @@ export const MoveToFound = meta.story({
   play: async ({ canvas, userEvent }) => {
     const dialog = await askWhere(canvas, userEvent);
     await userEvent.type(dialog.getByRole("combobox"), "beds");
-    await expect(placesIn(dialog)).toEqual(["🌱BedsIt’s here now", "By the pathGarden › Beds"]);
+    await expect(placesIn(dialog)).toEqual(["🌱BedsIt's here now", "By the pathGarden › Beds"]);
     await userEvent.clear(dialog.getByRole("combobox"));
     await userEvent.type(dialog.getByRole("combobox"), "readme");
     await expect(placesIn(dialog)).toEqual(["Rewrite the READMEloom-reimagined"]);
@@ -499,5 +499,18 @@ export const AmongTheRecentThings = meta.story({
       "🫘BeansGarden › Beds › Along the fence",
       "Plants from last yearGarden",
     ]);
+  },
+});
+
+/** In German the icons are found by German words. */
+export const TheIconPanelInGerman = meta.story({
+  ...at(beds),
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Symbol ändern" }));
+    const panel = within(await body().findByRole("dialog", { name: "Symbol auswählen" }));
+    await userEvent.keyboard("baum");
+    const found = within(panel.getByRole("group", { name: "Emojis" })).getAllByRole("button");
+    await expect(found.map((each) => each.textContent)).toEqual(["🌳", "🌲"]);
   },
 });

@@ -5,6 +5,7 @@
 // becomes a link to it, which fetching-pictures.ts has Loom's server follow.
 
 import type { LinkTarget } from "@loom/contract";
+import { t } from "@loom/language";
 import { linkAttributes, loomAddressed, webAddress } from "@loom/pages";
 import { isValidElement, type ReactNode } from "react";
 import markdown from "react-markdown";
@@ -203,7 +204,7 @@ function clean(body: HTMLElement, has: Has, pictures: PastedPicture[]): void {
     }
     if (link.matches(ownLink)) {
       // It says the name of what it leads to, whatever words it had. In one piece, as it is one thing.
-      link.textContent = link.textContent.trim() || "Link";
+      link.textContent = link.textContent.trim() || t("pages.link.name");
       continue;
     }
     const href = webAddress(link.getAttribute("href"));
@@ -236,8 +237,13 @@ function toLink(picture: HTMLImageElement): PastedPicture | null {
   } else {
     const link = doc.createElement("a");
     link.setAttribute("href", href);
-    link.append(words || "Picture");
-    linked = { href, words: words || "Picture", isNamed: words !== "", ...sizeOf(picture) };
+    link.append(words || t("pages.attached.picture"));
+    linked = {
+      href,
+      words: words || t("pages.attached.picture"),
+      isNamed: words !== "",
+      ...sizeOf(picture),
+    };
     if (around) {
       around.before(link, " ");
       picture.remove();

@@ -56,12 +56,12 @@ export function LinkList({
   const list: ListToPick = {
     at: Math.min(linking.at, choices.length - 1),
     id: linkListId,
-    label: "Link to",
+    label: t("pages.link.to"),
     options: choices.map((choice) => {
       const id = linkOptionId(choice);
       if (choice.kind !== "new") return { id, content: <Existing {...choice} in={projectOf} /> };
       const { title, withheld } = choice;
-      const name = title ? `New Page “${title}”` : "New Page";
+      const name = title ? t("pages.add.newPage", { title }) : t("shell.newPage");
       return {
         id,
         separated: true,
@@ -74,7 +74,7 @@ export function LinkList({
             ) : (
               <>
                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                <Aside>in this Page</Aside>
+                <Aside>{t("pages.add.inThisPage")}</Aside>
               </>
             )}
           </>

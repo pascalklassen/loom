@@ -1,6 +1,7 @@
 // What a Project's "…" offers about the Project itself, on its row in the
 // sidebar and over its page.
 
+import { t } from "@loom/language";
 import {
   directlyIn,
   hasRepository,
@@ -26,7 +27,7 @@ export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
   const isEmpty = (of: ExportOf) => pagesOfExport(of, pages).length === 0;
   const itemsOf = (project: Project, of: ExportOf): TreeMenuItem[] => [
     {
-      label: "New Template",
+      label: t("projects.newTemplate"),
       run: () => void newTemplate(router, directlyIn(project.id)),
       separated: true,
     },
@@ -34,18 +35,18 @@ export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
       ? []
       : [
           {
-            label: "Add a repository…",
+            label: t("projects.addRepositoryMenu"),
             run: () => useNew.getState().setRepositoryFor(project.id),
           },
         ]),
     {
-      label: "Project settings",
+      label: t("things.projectSettings"),
       run: () => void router.navigate(projectSettingsLink(project.id)),
     },
-    exportItem(of, isEmpty(of) ? "It has no Pages." : null),
+    exportItem(of, isEmpty(of) ? t("projects.noPages") : null),
     {
       // It asks first when it holds Pages.
-      label: hasPages(project) ? "Remove from Loom…" : "Remove from Loom",
+      label: hasPages(project) ? t("projects.removeMenu") : t("projects.remove"),
       run: () => askToRemove(queryClient, project),
       separated: true,
     },

@@ -1,3 +1,4 @@
+import { t } from "@loom/language";
 import * as React from "react";
 import { cn } from "@loom/ui/lib/class-names";
 import { Dialog as DialogPrimitive } from "radix-ui";
@@ -76,7 +77,7 @@ function DialogContent({
               size="icon-sm"
             >
               <XIcon />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{t("ui.close")}</span>
             </Button>
           </DialogPrimitive.Close>
         )}
@@ -119,7 +120,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="outline">{t("ui.close")}</Button>
         </DialogPrimitive.Close>
       )}
     </div>

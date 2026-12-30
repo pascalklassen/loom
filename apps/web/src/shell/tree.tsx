@@ -3,6 +3,7 @@
 // draws them, marks where the person is, folds, drags and hears the keyboard,
 // the same for each.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
@@ -67,12 +68,12 @@ export const draggedPages = "pages";
 export const loomTreeType = "application/x-loom-tree";
 
 export function Tree({
-  label,
+  name,
   nodes,
   trail,
 }: {
-  /** What it is called; the store keeps each tree's Tab stop by it. */
-  label: "Projects" | "Favorites";
+  /** The store keeps each tree's Tab stop by it. */
+  name: "projects" | "favorites";
   nodes: TreeNode[];
   /** The way to the place that shows, as far as this tree marks a row for it. */
   trail: readonly string[];
@@ -80,7 +81,7 @@ export function Tree({
   const list = useRef<HTMLUListElement>(null);
   const unfolded = useSidebar((state) => state.unfolded);
   const setUnfolded = useSidebar((state) => state.setUnfolded);
-  const current = useTreeStore((state) => state.current[label]);
+  const current = useTreeStore((state) => state.current[name]);
   const keybindings = useSettings()?.keybindings;
   const moveKeys = {
     up: shortcutLabel("tree.moveUp", keybindings),
@@ -119,27 +120,27 @@ export function Tree({
   useLayoutEffect(() => {
     useTreeStore
       .getState()
-      .setOrders(label, new Map(shown.flatMap(({ key, order }) => (order ? [[key, order]] : []))));
+      .setOrders(name, new Map(shown.flatMap(({ key, order }) => (order ? [[key, order]] : []))));
   });
-  useLayoutEffect(() => () => useTreeStore.getState().setOrders(label, new Map()), [label]);
+  useLayoutEffect(() => () => useTreeStore.getState().setOrders(name, new Map()), [name]);
 
   // A place reached some other way (the palette, a link) brings its row into view;
   // one opened from the other tree leaves the row that was pressed where it is.
   useLayoutEffect(() => {
     if (!marked) return;
-    useTreeStore.getState().setCurrent(label, marked);
+    useTreeStore.getState().setCurrent(name, marked);
     const pressed = document.activeElement?.closest("[data-tree]");
     if (pressed && pressed !== list.current) return;
     rowIn(list.current, marked)?.scrollIntoView({ block: "nearest" });
-  }, [label, marked]);
+  }, [name, marked]);
 
   return (
     <ul
       ref={list}
-      data-tree={label}
-      aria-label={label}
+      data-tree={name}
+      aria-label={t(`shell.${name}`)}
       // A Project stands apart from the next with all that is under it.
-      className={cn("flex flex-col", label === "Projects" ? "gap-1.5" : "gap-px")}
+      className={cn("flex flex-col", name === "projects" ? "gap-1.5" : "gap-px")}
       onKeyDown={(event) =>
         onTreeKeyDown(event, { setUnfolded: (key, to) => setUnfolded([key], to) })
       }
@@ -147,7 +148,7 @@ export function Tree({
       onBlur={() => (focused.current = null)}
       onFocus={(event) => {
         const key = (event.target as HTMLElement).dataset["treeItem"];
-        if (key) useTreeStore.getState().setCurrent(label, key);
+        if (key) useTreeStore.getState().setCurrent(name, key);
       }}
       // Over a row that doesn't take what is dragged, nothing shows.
       onDragOver={(event) => {
@@ -217,25 +218,27 @@ function Row({ node, ...tree }: RowProps) {
     ...(node.order
       ? [
           {
-            label: "Move up",
+            label: t("shell.moveUp"),
             run: () => node.order?.up?.(),
-            withheld: node.order.up ? null : "It's at the top.",
+            withheld: node.order.up ? null : t("shell.atTop"),
             keys: tree.moveKeys.up,
             separated: true,
           },
           {
-            label: "Move down",
+            label: t("shell.moveDown"),
             run: () => node.order?.down?.(),
-            withheld: node.order.down ? null : "It's at the bottom.",
+            withheld: node.order.down ? null : t("shell.atBottom"),
             keys: tree.moveKeys.down,
           },
         ]
       : []),
-    ...(node.order?.to ? [{ label: "Move to…", run: node.order.to, keys: tree.moveKeys.to }] : []),
+    ...(node.order?.to
+      ? [{ label: t("shell.moveTo"), run: node.order.to, keys: tree.moveKeys.to }]
+      : []),
     ...(favourite
       ? [
           {
-            label: favourite.is ? "Remove from favorites" : "Add to favorites",
+            label: favourite.is ? t("shell.removeFavorite") : t("shell.addFavorite"),
             run: favourite.toggle,
             separated: true,
           },
@@ -248,7 +251,7 @@ function Row({ node, ...tree }: RowProps) {
   return (
     <li className="relative" onFocus={() => tree.onFocused(key)} {...drag.target}>
       {drag.spot && drag.spot !== "into" && <DropLine edge={drag.spot} />}
-      <TreeContextMenu items={menu} label={`More for ${title}`}>
+      <TreeContextMenu items={menu} label={t("shell.moreFor", { title })}>
         <div
           {...drag.source}
           {...drag.rowTarget}
@@ -261,7 +264,7 @@ function Row({ node, ...tree }: RowProps) {
             <button
               type="button"
               tabIndex={-1}
-              aria-label={`${unfolded ? "Fold" : "Unfold"} ${title}`}
+              aria-label={t(unfolded ? "shell.fold" : "shell.unfold", { title })}
               aria-expanded={unfolded}
               aria-controls={listId}
               onClick={() => setUnfolded([key], !unfolded)}
@@ -311,7 +314,7 @@ function Row({ node, ...tree }: RowProps) {
       {holds && (
         <ul
           id={listId}
-          aria-label={`In ${title}`}
+          aria-label={t("shell.in", { title })}
           hidden={!unfolded}
           className="flex flex-col gap-px pt-px pl-3 [&[hidden]]:hidden"
         >
@@ -357,7 +360,7 @@ function RowActions({
             variant="ghost"
             size="icon-xs"
             tabIndex={tabIndex}
-            aria-label={`More for ${title}`}
+            aria-label={t("shell.moreFor", { title })}
           >
             <Ellipsis />
           </Button>

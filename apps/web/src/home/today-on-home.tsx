@@ -1,6 +1,7 @@
 // What is for today, on Home: the day's note, once a Project keeps them, and under it
 // what is due. Not there while there is neither.
 
+import { t } from "@loom/language";
 import { longDay } from "@loom/databases";
 import { CalendarDays } from "lucide-react";
 import { useDailyNotes, useTodaysLink } from "../daily-notes/daily-notes-query.ts";
@@ -17,12 +18,12 @@ export function TodayOnHome() {
   const note = kept && day;
   if (!note && !due) return null;
   return (
-    <PageSection title="Today">
+    <PageSection title={t("home.today")}>
       {note && (
-        <PageRows label="Today's note">
+        <PageRows label={t("home.todaysNote")}>
           <PageRow
             icon={<CalendarDays aria-hidden />}
-            title="Today's note"
+            title={t("home.todaysNote")}
             link={link}
             where={longDay(note)}
           />

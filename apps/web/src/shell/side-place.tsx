@@ -6,6 +6,7 @@
 // `relative`, and what it covers is `inert`. Elsewhere it is `relative` itself, so its
 // edge shows over a positioned page.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { X } from "lucide-react";
 import { cn } from "@loom/ui/lib/class-names";
@@ -14,15 +15,15 @@ import { cardWidth, useCardWidth, useSideWidth } from "./side-width-store.ts";
 import { WidthEdge } from "./width-edge.tsx";
 
 export function SidePlace({
-  label,
+  of,
   title,
   actions,
   floats = false,
   close,
   children,
 }: {
-  /** What it is, for a screen reader and on its Close: "Chat". */
-  label: string;
+  /** What it is, for a screen reader and on its Close. */
+  of: "chat" | "history";
   /** The name of what it shows. */
   title: string;
   /** Buttons about what it shows, before Close. */
@@ -38,7 +39,7 @@ export function SidePlace({
   return (
     <aside
       ref={card}
-      aria-label={label}
+      aria-label={t(`shell.${of}.name`)}
       data-side-place
       data-floats={floats || undefined}
       style={{ "--card-width": width } as CSSProperties}
@@ -58,7 +59,7 @@ export function SidePlace({
       }}
     >
       <WidthEdge
-        label={`Width of the ${label.toLowerCase()}`}
+        label={t(`shell.${of}.width`)}
         of={card}
         width={dragged ?? cardWidth.first}
         range={cardWidth}
@@ -75,8 +76,8 @@ export function SidePlace({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`Close the ${label.toLowerCase()}`}
-          title="Close"
+          aria-label={t(`shell.${of}.close`)}
+          title={t("shell.close")}
           onClick={close}
         >
           <X />

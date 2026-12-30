@@ -1,6 +1,7 @@
 // The dialogs that make a Project or a Workspace, or give a Project its
 // repository, over whatever page shows (`new-store.ts` says which is open).
 
+import { t } from "@loom/language";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@loom/ui/components/dialog";
 import { useNavigate } from "@tanstack/react-router";
 import { AddRepositoryDialog } from "../projects/add-repository-dialog.tsx";
@@ -30,7 +31,7 @@ export function NewDialogs() {
             heading={(nameId) => (
               <DialogHeader>
                 <DialogTitle>
-                  <label htmlFor={nameId}>What is the Project called?</label>
+                  <label htmlFor={nameId}>{t("projects.called")}</label>
                 </DialogTitle>
               </DialogHeader>
             )}

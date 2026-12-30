@@ -130,7 +130,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
       </div>
       {!stageAnswer.allowed && (
         <p id={whyId} className="border-b px-3 py-1.5 text-2xs text-muted-foreground">
-          {withheldWords("Staging", stageAnswer.reason)}
+          {withheldWords("staging", stageAnswer.reason)}
         </p>
       )}
       {staging.isError && (

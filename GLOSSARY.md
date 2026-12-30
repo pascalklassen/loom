@@ -245,5 +245,12 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | History       | der Verlauf                |                                                       |
 | Trash         | der Papierkorb             |                                                       |
 | Backup        | das Backup                 | die Backups                                           |
+| Home | der Start | "Zum Start" |
+| Inbox | der Posteingang | |
+| Favorites | die Favoriten | |
+| Sidebar | die Seitenleiste | |
+| Shortcut | das Tastenkürzel | never Shortcut or Kurzbefehl |
+| Device | das Gerät | |
+| Needs you | braucht dich | the status; "arbeitet" and "bereit zum Übernehmen" beside it |
 | Theme         | das Design                 |                                                       |
 | Appearance    | die Darstellung            | Hell, Dunkel, System                                  |

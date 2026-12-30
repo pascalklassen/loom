@@ -281,7 +281,7 @@ export const AChatBesideAPage = meta.story({
       <main className="min-w-0 flex-1 overflow-auto">
         <OpenPage pageId={page.id} />
       </main>
-      <SidePlace label="Chat" title={sampleEndlessChat.session.title} close={() => {}}>
+      <SidePlace of="chat" title={sampleEndlessChat.session.title} close={() => {}}>
         <ThreadView sessionId={sampleEndlessChat.session.id} checkout={null} />
       </SidePlace>
     </div>

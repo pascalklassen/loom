@@ -6,6 +6,7 @@
 // window's own buttons sit over its right end (data-title-bar in globals.css,
 // and title-bar.ts).
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, useCanGoBack, useRouter, useSearch } from "@tanstack/react-router";
@@ -118,8 +119,8 @@ function LostConnection() {
         >
           <CloudOff aria-hidden className="size-3.5 shrink-0" />
           {notice === "unsent"
-            ? `Not sent yet${trouble?.why === "full" ? "" : ", kept on this device"}`
-            : "Connection lost, trying again…"}
+            ? t(trouble?.why === "full" ? "shell.notSent" : "shell.notSentKept")
+            : t("shell.connectionLost")}
         </span>
       )}
     </div>
@@ -139,8 +140,8 @@ function FavouriteStar() {
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label="Favorite"
-      title={favourite.is ? "Remove from favorites" : "Add to favorites"}
+      aria-label={t("shell.favorite")}
+      title={favourite.is ? t("shell.removeFavorite") : t("shell.addFavorite")}
       aria-pressed={favourite.is}
       onClick={favourite.toggle}
     >
@@ -159,7 +160,11 @@ function SidebarToggle({ shown, toggle }: { shown: boolean; toggle: () => void }
         variant="ghost"
         size="icon-sm"
         aria-label={
-          shown ? "Hide the sidebar" : `Show the sidebar${tells ? ` (${waiting} waiting)` : ""}`
+          shown
+            ? t("shell.hideSidebar")
+            : tells
+              ? t("shell.showSidebarWaiting", { count: waiting })
+              : t("shell.showSidebar")
         }
         onClick={toggle}
       >
@@ -184,7 +189,7 @@ function BackForward() {
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Back"
+        aria-label={t("shell.back")}
         disabled={!canGoBack}
         onClick={() => router.history.back()}
       >
@@ -195,7 +200,7 @@ function BackForward() {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Forward"
+          aria-label={t("shell.forward")}
           disabled={!canGoForward}
           onClick={() => router.history.forward()}
         >
@@ -219,7 +224,7 @@ function Breadcrumb() {
   // In a short bar the Project makes room for the Workspace and what is in it.
   const leavesEarly = (index: number) => index === 0 && steps.length > 2;
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0 pl-1">
+    <nav aria-label={t("shell.breadcrumb")} className="min-w-0 pl-1">
       <ol className="flex min-w-0 items-center gap-1.5 text-row">
         {steps.map(({ key, title, emoji, link }, index) => {
           const last = index === steps.length - 1;
@@ -298,7 +303,7 @@ function AppMenuButton({
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label="Application menu"
+      aria-label={t("shell.appMenu")}
       onClick={(event) => {
         const { left, bottom } = event.currentTarget.getBoundingClientRect();
         void showAppMenu({ x: left, y: bottom });

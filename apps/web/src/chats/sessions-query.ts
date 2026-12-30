@@ -2,9 +2,9 @@
 // does, never for a streamed delta, so the sidebar and the palette that read it
 // stay still while an answer streams.
 
+import { t } from "@loom/language";
 import { useQuery } from "@tanstack/react-query";
 import {
-  allProjects,
   applyListDelta,
   midTurn,
   workspaceSession,
@@ -44,7 +44,7 @@ export function usePlaceOfChat(): (chat: Session) => string {
   const projects = useProjects() ?? [];
   const workspaces = useQuery(workspacesQuery).data ?? [];
   return ({ projectId, workspaceId }) => {
-    if (projectId === null) return allProjects;
+    if (projectId === null) return t("things.allProjects");
     return [
       projects.find(({ id }) => id === projectId)?.name,
       workspaces.find(({ id }) => id === workspaceId)?.title,

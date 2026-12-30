@@ -66,7 +66,7 @@ export function focusSidebar(): void {
   // Once it is on the page.
   requestAnimationFrame(() =>
     document
-      .querySelector<HTMLElement>('[data-tree="Projects"] [data-tree-item][tabindex="0"]')
+      .querySelector<HTMLElement>('[data-tree="projects"] [data-tree-item][tabindex="0"]')
       ?.focus(),
   );
 }

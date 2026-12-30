@@ -37,7 +37,7 @@ export function workspaceMenu(
     {
       label: "Land…",
       run: () => void ask("landing"),
-      withheld: can.land.allowed ? null : withheldWords("Landing", can.land.reason),
+      withheld: can.land.allowed ? null : withheldWords("landing", can.land.reason),
       separated: true,
     },
     {
@@ -47,7 +47,7 @@ export function workspaceMenu(
         ? null
         : workspace.state === "landing"
           ? "Landing closes the Workspace itself."
-          : withheldWords("Closing", can.close.reason),
+          : withheldWords("closing", can.close.reason),
       destructive: true,
     },
   ];

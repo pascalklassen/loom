@@ -4,6 +4,7 @@
 // something new, move a Page, export or take a Project out of Loom, the quick note,
 // and the toasts.
 
+import { t } from "@loom/language";
 import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
 import { Toaster } from "@loom/ui/components/sonner";
 import { useRouter } from "@tanstack/react-router";
@@ -61,7 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
       {!wide && (
         <Drawer open={drawer} onOpenChange={useSidebar.getState().setDrawer}>
-          <DrawerContent label="Sidebar">
+          <DrawerContent label={t("shell.sidebar")}>
             <Sidebar />
           </DrawerContent>
         </Drawer>
@@ -140,7 +141,9 @@ function WaitingAnnouncement() {
   if (count !== heard) {
     setHeard(count);
     if (heard !== undefined && count !== undefined) {
-      setAnnouncement(count === 0 ? "Nothing needs you" : `${count} waiting for you`);
+      setAnnouncement(
+        count === 0 ? t("shell.nothingNeedsYou") : t("shell.waitingForYou", { count }),
+      );
     }
   }
   return (

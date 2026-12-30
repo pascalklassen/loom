@@ -1,9 +1,10 @@
 // What the person keeps on top of the sidebar: a setting, so every device
 // shows the same. A new one goes below the others.
 
+import { t } from "@loom/language";
 import { withFavourite } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { showSettings, useSettings } from "../settings/settings-query.ts";
 import { isThing } from "./things.tsx";
@@ -23,7 +24,7 @@ export function useFavourite(key: string | undefined): Favourite | null {
       showSettings(queryClient, { favourites: withFavourite(favourites ?? [], input) }),
     onError: (error, _input, takeBack) => {
       takeBack?.();
-      sayFailed("change the favorites", error);
+      sayWithReason(t("shell.favoritesFailed"), error);
     },
   });
   if (!favourites || key === undefined || !isThing(key)) return null;

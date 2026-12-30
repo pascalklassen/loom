@@ -32,7 +32,7 @@ export type ComposerMessage = ReturnType<typeof contextMessage>;
 /** Why nothing can be said to Claude in a Workspace now, in words: it is being set up, say. */
 export function whyNotNow(workspace: Workspace | undefined): string | null {
   const answer = workspace && workspaceActions(workspace).startSession;
-  return !answer || answer.allowed ? null : withheldWords("Sending", answer.reason);
+  return !answer || answer.allowed ? null : withheldWords("sending", answer.reason);
 }
 
 /**

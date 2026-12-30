@@ -4,5 +4,6 @@
     // As in packages/contract: what Node and the browser both provide.
     "types": ["node"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "references": [{ "path": "../language" }]
 }

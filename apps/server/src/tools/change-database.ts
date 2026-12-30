@@ -28,8 +28,7 @@ import {
   repeatOf,
   sameValue,
   shownType,
-  typeNames,
-  weekdayNames,
+  typeName,
 } from "@loom/databases";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import {
@@ -265,7 +264,7 @@ function askInQuickNote(told: Told, names: string[] | null, knows: DatabaseSetup
     const property = propertyNamed(propertiesOf(setup), name);
     if (isQuick(property)) return property.id;
     throw new ToolRefusal(
-      `Quick note can't ask for a ${typeNames[property.type]}:\n${asContent(property.name)}`,
+      `Quick note can't ask for a ${typeName(property.type)}:\n${asContent(property.name)}`,
     );
   });
   told.run(() => setQuickEntryOf(pages, databaseId, to ? [...new Set(to)] : null));
@@ -333,7 +332,7 @@ function eachGiven(
         }),
   };
 }
-const weekdayIds = weekdayNames.map((name) => name.toLowerCase());
+const weekdayIds = "monday tuesday wednesday thursday friday saturday sunday".split(" ");
 
 function changeProperty(
   told: Told,
@@ -404,7 +403,7 @@ function losing(
   { values, misfits, examples }: PropertyFit,
 ): ToolRefusal {
   return new ToolRefusal(
-    `${misfits} of ${counted(values, "value")} ${misfits === 1 ? "doesn't" : "don't"} fit ${typeNames[type]}. ${misfits === 1 ? "It" : "They"} would be empty, and the Property as it is now (${typeNames[was]}) would be kept in the Trash. If that is right, call again with \`emptying\`: ${misfits}.\n${asContent(`${name}: ${examples.map((each) => `“${each}”`).join(", ")}`)}`,
+    `${misfits} of ${counted(values, "value")} ${misfits === 1 ? "doesn't" : "don't"} fit ${typeName(type)}. ${misfits === 1 ? "It" : "They"} would be empty, and the Property as it is now (${typeName(was)}) would be kept in the Trash. If that is right, call again with \`emptying\`: ${misfits}.\n${asContent(`${name}: ${examples.map((each) => `“${each}”`).join(", ")}`)}`,
   );
 }
 

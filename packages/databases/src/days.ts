@@ -5,8 +5,6 @@ import type { Day } from "@loom/contract";
 import { dayAsText, dayFrom, dayOf } from "@loom/formula";
 import { dateFormat, isMonthFirst, t } from "@loom/language";
 
-export const weekdayNames = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(" ");
-
 /** The day so many days later, or earlier. */
 export function addDays(day: Day, days: number): Day {
   return dayAsText(dayFrom(day)! + days);
@@ -36,6 +34,9 @@ const inUtc = (options: Intl.DateTimeFormatOptions) => {
   return (at: number) => write(at * 86_400_000);
 };
 const weekday = inUtc({ weekday: "long" });
+/** "Monday" first, or "Montag": 1970 began on a Thursday. */
+export const weekdayNames = (): string[] =>
+  Array.from({ length: 7 }, (_, index) => weekday(index + 4));
 const withYear = inUtc({ day: "numeric", month: "short", year: "numeric" });
 const withoutYear = inUtc({ day: "numeric", month: "short" });
 const inFull = inUtc({ weekday: "long", day: "numeric", month: "long", year: "numeric" });

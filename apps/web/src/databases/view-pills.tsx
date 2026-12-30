@@ -3,7 +3,7 @@
 // phone does that from the View's "…".
 
 import { viewLayouts, type View, type ViewLayout } from "@loom/contract";
-import { layoutNames, viewNameTrouble, viewsOf } from "@loom/databases";
+import { layoutName, viewNameTrouble, viewsOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
@@ -143,7 +143,7 @@ export function useViewTabs({
           <TreeDropdownItems
             align="start"
             items={viewLayouts.map((layout) => ({
-              label: layoutNames[layout],
+              label: layoutName(layout),
               run: () => void add(layout),
             }))}
           />

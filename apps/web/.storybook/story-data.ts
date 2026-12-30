@@ -23,13 +23,13 @@ import {
   freeName,
   freeViewName,
   insteadOf,
-  layoutNames,
+  layoutName,
   layoutSet,
   newView,
   positionAtEnd,
   propertiesOf,
   startOf,
-  typeNames,
+  typeName,
   viewPositionAtEnd,
 } from "@loom/databases";
 import {
@@ -243,7 +243,7 @@ const answers = new Map<string, Answer>(
           const property: Property = {
             id: crypto.randomUUID(),
             position: known.properties.length + 10,
-            name: name ?? freeName(typeNames[type], known),
+            name: name ?? freeName(typeName(type), known),
             type,
             ...startOf(type, () => crypto.randomUUID()),
             ...(formula === undefined ? {} : { formula }),
@@ -305,7 +305,7 @@ const answers = new Map<string, Answer>(
           const { setup } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
           const asked = {
             ...layoutSet(setup, layout),
-            name: freeViewName(layoutNames[layout], setup),
+            name: freeViewName(layoutName(layout), setup),
             shown: propertiesOf(setup).map(({ id }) => id),
           };
           const view = newView(asked, viewPositionAtEnd(setup), crypto.randomUUID());

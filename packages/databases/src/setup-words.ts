@@ -2,7 +2,6 @@
 // also says how it was set up. A new setting has its words here, once, for both.
 
 import {
-  plainTitleName,
   statusParts,
   type DatabaseSetup,
   type Property,
@@ -12,21 +11,21 @@ import {
   type ViewLayout,
   type ViewSettings,
 } from "@loom/contract";
-import { typeNames, type Formulas } from "@loom/formula";
+import { typeName, type Formulas } from "@loom/formula";
+import { t } from "@loom/language";
 import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { setInWords, setsInWords } from "./buttons.ts";
 import { daysFrom } from "./calendars.ts";
-import { chartNames } from "./charts.ts";
-import { colourNames, coloursOf } from "./colours.ts";
+import { colourName, coloursOf } from "./colours.ts";
 import { lineOf } from "./formulas.ts";
-import { groupsFrom, stepNames } from "./groups.ts";
-import { hasOptions, optionsOf, partNames } from "./options.ts";
-import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
+import { groupsFrom } from "./groups.ts";
+import { hasOptions, optionsOf, partName } from "./options.ts";
+import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
 import { remindersInWords } from "./reminders.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
-import { totalNames, totalsIn, type CountingTotal } from "./totals.ts";
-import { lookNames, valueInWords } from "./values.ts";
+import { totalKindName, totalsIn, type CountingTotal } from "./totals.ts";
+import { lookName, valueInWords } from "./values.ts";
 import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";
 
 /** A change to a setup, as far as its words go by it. */
@@ -57,106 +56,127 @@ export function setupInWords(
   switch (edit.of) {
     case "database":
       if (edit.field === "everyTemplate") {
-        if (edit.to === null) return "Every new row starts empty again";
-        return `Every new row starts from the Template “${titleOf(edit.to)}”`;
+        if (edit.to === null) return t("databases.did.startsEmpty");
+        return t("databases.did.startsFrom", { template: titleOf(edit.to) });
       }
       if (edit.field === "dueDate") {
-        return edit.to === null
-          ? `${property} is no longer the due date`
-          : `Made ${property} the due date`;
+        return t(edit.to === null ? "databases.did.noDueDate" : "databases.did.dueDate", {
+          property,
+        });
       }
       if (edit.field === "titleName") {
-        const [was, is] = [edit.before, edit.to].map((name) => name ?? plainTitleName);
-        return `Renamed ${was} to ${is}`;
+        const [from, to] = [edit.before, edit.to].map((name) => name ?? titleNameOf({}));
+        return t("databases.did.renamed", { from: from!, to: to! });
       }
-      if (edit.field === "quickEntry") return "Changed what Quick note asks for";
-      return edit.to ? "Made it a Database" : "Made it a plain Page again";
+      if (edit.field === "quickEntry") return t("databases.did.quickEntry");
+      return t(edit.to ? "databases.did.made" : "databases.did.madePlain");
     case "template":
       return edit.to === null
-        ? `“${template}” makes no rows by itself anymore`
-        : `“${template}” makes a row by itself ${repeatInWords(edit.to, undefined, { by: property || undefined })}`;
+        ? t("databases.did.repeatsNoMore", { template })
+        : t("databases.did.repeats", {
+            template,
+            repeat: repeatInWords(edit.to, undefined, { by: property || undefined }),
+          });
     case "view":
       switch (edit.field) {
         case "there":
           return edit.to
-            ? `Added the View “${edit.to.name}”`
-            : `Deleted the View “${edit.before?.name ?? view}”`;
+            ? t("databases.did.viewAdded", { view: edit.to.name })
+            : t("databases.did.viewDeleted", { view: edit.before?.name ?? view });
         case "name":
-          return `Renamed the View “${edit.before}” to “${edit.to}”`;
+          return t("databases.did.viewRenamed", { from: String(edit.before), to: String(edit.to) });
         case "position":
-          return "Put the Views in order";
+          return t("databases.did.viewsMoved");
         case "match":
         case "filters":
-          return `Changed the filter of “${view}”`;
+          return t("databases.did.filter", { view });
         case "sorts":
-          return `Changed the sorting of “${view}”`;
+          return t("databases.did.sorting", { view });
         case "shown":
-          return `Changed which Properties “${view}” shows`;
+          return t("databases.did.shown", { view });
         case "widths":
-          return `Changed how wide the columns of “${view}” are`;
+          return t("databases.did.widths", { view });
         case "layout":
-          return `Made “${view}” ${asLayout(edit.to as ViewLayout)}`;
+          return t(`databases.did.layouts.${edit.to as ViewLayout}`, { view });
         case "by":
-          return `“${view}” takes its columns from ${edit.to === null ? "nothing" : property}`;
+          return edit.to === null
+            ? t("databases.did.columnsFromNothing", { view })
+            : t("databases.did.columnsFrom", { view, property });
         case "folded":
-          return `Changed what is folded in “${view}”`;
+          return t("databases.did.folded", { view });
         case "on":
-          return `“${view}” takes its days from ${edit.to === null ? "nothing" : property}`;
+          return edit.to === null
+            ? t("databases.did.daysFromNothing", { view })
+            : t("databases.did.daysFrom", { view, property });
         case "groups":
-          return edit.to ? `Grouped “${view}” by ${property}` : `Took the groups out of “${view}”`;
+          return edit.to
+            ? t("databases.did.grouped", { view, property })
+            : t("databases.did.ungrouped", { view });
         case "chart":
-          return `“${view}” draws ${chartInWords(edit.to as ViewChart)}`;
+          return drawnNow(view, edit.to as ViewChart);
         case "totals":
-          return `Changed the totals of “${view}”`;
+          return t("databases.did.totals", { view });
         case "colours":
-          return `Changed the colors of “${view}”`;
+          return t("databases.did.colors", { view });
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
       switch (edit.field) {
         case "there":
-          if (edit.to?.deleted) return `Kept the old values in the Trash, as ${edit.to.name}`;
-          return edit.to ? `Added ${edit.to.name}` : `Deleted ${edit.before?.name ?? property}`;
+          if (edit.to?.deleted) return t("databases.did.keptOld", { property: edit.to.name });
+          return edit.to
+            ? t("databases.did.added", { property: edit.to.name })
+            : t("databases.did.deleted", { property: edit.before?.name ?? property });
         case "name":
-          return `Renamed ${edit.before} to ${edit.to}`;
+          return t("databases.did.renamed", { from: String(edit.before), to: String(edit.to) });
         case "type":
-          return `Changed ${property} to ${typeNames[edit.to.type]}`;
+          return t("databases.did.typed", { property, type: typeName(edit.to.type) });
         case "deleted":
-          return edit.to ? `Deleted ${property}` : `Restored ${property}`;
+          return t(edit.to ? "databases.did.deleted" : "databases.did.restored", { property });
         case "look":
         case "decimals":
         case "bar":
-          return `Changed how ${property} looks`;
+          return t("databases.did.looks", { property });
         case "formula":
-          return `Changed the Formula of ${property}`;
+          return t("databases.did.formula", { property });
         case "sets":
-          return `Changed what ${property} sets`;
+          return t("databases.did.sets", { property });
         case "remind":
           return edit.to.length > 0
-            ? `${property} reminds ${remindersInWords(edit.to)}`
-            : `${property} reminds of nothing anymore`;
+            ? t("databases.did.reminds", { property, when: remindersInWords(edit.to) })
+            : t("databases.did.remindsNoMore", { property });
         case "hidden":
-          return edit.to
-            ? `Hid ${property} on the pages of rows`
-            : `${property} shows on the pages of rows again`;
+          return t(edit.to ? "databases.did.hidden" : "databases.did.shownAgain", { property });
         case "linksTo":
-          return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
+          return edit.to === null
+            ? t("databases.did.linksToAny", { property })
+            : t("databases.did.linksTo", { property, database: titleOf(edit.to) });
         case "single":
-          return `${property} ${edit.to ? "links to one Page" : "can link to several Pages"}`;
+          return t(edit.to ? "databases.did.linksToOne" : "databases.did.linksToSeveral", {
+            property,
+          });
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "option":
       switch (edit.field) {
         case "there":
           return edit.to
-            ? `Added ${edit.to.name} to ${property}`
-            : `Deleted ${edit.before?.name ?? option} from ${property}`;
+            ? t("databases.did.optionAdded", { option: edit.to.name, property })
+            : t("databases.did.optionDeleted", { option: edit.before?.name ?? option, property });
         case "name":
-          return `Renamed ${edit.before} to ${edit.to} in ${property}`;
+          return t("databases.did.optionRenamed", {
+            from: String(edit.before),
+            to: String(edit.to),
+            property,
+          });
         case "part":
-          return `Moved ${option} to ${partNames[edit.to as StatusPart]} in ${property}`;
+          return t("databases.did.optionPart", {
+            option,
+            part: partName(edit.to as StatusPart),
+            property,
+          });
         case "position":
-          return `Put the values of ${property} in order`;
+          return t("databases.did.optionsMoved", { property });
       }
   }
 }
@@ -174,10 +194,10 @@ export function setupChangesInWords(
   titleOf: (pageId: string) => string,
   { whole = false }: { whole?: boolean } = {},
 ): string[] {
-  if (!to) return from ? ["Made it a plain Page again"] : [];
+  if (!to) return from ? [t("databases.did.madePlain")] : [];
   if (!from) {
     const added = setupChangesInWords({ properties: [], views: to.views }, to, titleOf);
-    return ["Made it a Database", ...added];
+    return [t("databases.did.made"), ...added];
   }
   const lines = setupChanges(from, to).flatMap((edit): [SetupEdit, string][] => {
     if (!isWorthALine(edit, from, to)) return [];
@@ -224,7 +244,7 @@ function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
 function isWorthALine(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup): boolean {
   if (edit.of === "property" && edit.field === "there") {
     // One in the Trash from the start keeps what another type of its Property couldn't.
-    return !edit.to?.deleted || from.properties.some((was) => nameOfOld(was) === edit.to!.name);
+    return !edit.to?.deleted || from.properties.some((was) => isNameOfOld(edit.to!.name, was));
   }
   if (edit.of === "option" && edit.field === "position") {
     const orderIn = ({ properties }: DatabaseSetup, other: DatabaseSetup) => {
@@ -269,57 +289,57 @@ export function heldInWords(
   const { type, linksTo, single, look, decimals, bar } = property;
   if (hasOptions(type)) {
     const options = optionsOf(property);
-    if (options.length === 0) return "No values yet";
+    if (options.length === 0) return t("databases.holds.noValues");
     if (type !== "status") return options.map(({ name }) => name).join(", ");
     return statusParts
       .map((part) => {
         const names = options.filter((each) => each.part === part).map(({ name }) => name);
-        return `${partNames[part]}: ${names.join(", ")}`;
+        return `${partName(part)}: ${names.join(", ")}`;
       })
       .join("; ");
   }
   if (type === "pages") {
-    if (linksTo === undefined) return single ? "Only one Page" : "Any Page";
-    return `${single ? "Only one Page" : "Pages"} from ${titleOf(linksTo)}`;
+    if (linksTo === undefined) {
+      return t(single ? "databases.holds.onePage" : "databases.holds.anyPage");
+    }
+    return t(single ? "databases.holds.onePageFrom" : "databases.holds.pagesFrom", {
+      database: titleOf(linksTo),
+    });
   }
   if (type === "button") {
     const sets = (property.sets ?? []).flatMap(({ property: id, to }) => {
       const of = named(id, properties);
       return of ? setInWords(of, to, { titleOf }) : [];
     });
-    return sets.length > 0 ? `Sets ${setsInWords(sets)}` : "Sets nothing yet";
+    return sets.length > 0
+      ? t("databases.holds.sets", { sets: setsInWords(sets) })
+      : t("databases.holds.setsNothing");
   }
   if (type === "date") {
-    return property.remind?.length ? `Reminds ${remindersInWords(property.remind)}` : "";
+    return property.remind?.length
+      ? t("databases.holds.reminds", { when: remindersInWords(property.remind) })
+      : "";
   }
   const digits =
-    decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;
+    decimals === 0
+      ? t("databases.holds.noDecimals")
+      : t("databases.holds.decimals", { count: decimals ?? 0 });
   return [
     type === "formula" && lineOf(formulas, property.id),
-    look && lookNames[look],
+    look && lookName(look),
     decimals !== undefined && digits,
-    bar !== undefined && `a bar up to ${valueInWords(property, bar)}`,
+    bar !== undefined && t("databases.holds.bar", { top: valueInWords(property, bar) }),
   ]
     .filter(Boolean)
     .join(", ");
 }
 
-export const layoutNames: Record<ViewLayout, string> = {
-  table: "Table",
-  board: "Board",
-  calendar: "Calendar",
-  figures: "Figures",
-  chart: "Chart",
-};
-/** What a View becomes: "a table", but "figures". */
-export const asLayout = (layout: ViewLayout): string =>
-  layout === "figures" ? layout : `a ${layout}`;
-
-/** "bars", "a line, each added to those before it" */
-export const chartInWords = ({ kind, running }: ViewChart): string =>
-  `${kind === "line" ? "a line" : chartNames[kind].toLowerCase()}${
-    running && kind !== "parts" ? ", each added to those before it" : ""
-  }`;
+export const layoutName = (layout: ViewLayout): string => t(`databases.layouts.${layout}`);
+/** "“Hours” draws bars", or "“Hours” draws a line, each added to those before it" */
+const drawnNow = (view: string, { kind, running }: ViewChart): string =>
+  running && kind !== "parts"
+    ? t(`databases.did.drawsRunning.${kind}`, { view })
+    : t(`databases.did.draws.${kind}`, { view });
 
 /** What a View is, and shows of which rows, in which order. What is skipped says nothing. */
 export function viewInWords(
@@ -332,20 +352,38 @@ export function viewInWords(
     const property = named(id, setup.properties)!;
     const way = sortWays(property)[down ? 1 : 0];
     // "A to Z" keeps its capital.
-    return `by ${property.name}, ${/^[A-Z] to/.test(way) ? way : way.toLowerCase()}`;
+    return { property: property.name, way: /^[A-Z] /.test(way) ? way : way.toLowerCase() };
   });
   const shown = shownIn(setup, view).map(({ name }) => name);
   const totals = totalsShown(setup, view).map(totalInFull);
   return {
-    layout: `${kindOfView(setup, view)}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`,
-    rows: asked === null ? "Every row" : `Where ${asked}`,
-    order: sorted.length === 0 ? "In the order by hand" : sorted.join(", then ").replace(/^b/, "B"),
+    layout:
+      folded.length > 0
+        ? t("databases.holds.folded", {
+            view: kindOfView(setup, view),
+            columns: folded.join(", "),
+          })
+        : kindOfView(setup, view),
+    rows: asked === null ? t("databases.holds.everyRow") : t("databases.holds.where", { asked }),
+    order:
+      sorted.length === 0
+        ? t("databases.holds.byHand")
+        : sorted
+            .map((by, index) =>
+              t(index === 0 ? "databases.holds.sorted" : "databases.holds.sortedWithin", by),
+            )
+            .join(t("databases.holds.next")),
     shown: [
-      shown.join(", ") || "Only the title",
-      ...(totals.length > 0 ? [`totals: ${totals.join(", ")}`] : []),
+      shown.join(", ") || t("databases.holds.onlyTitle"),
+      ...(totals.length > 0 ? [t("databases.holds.totals", { totals: totals.join(", ") })] : []),
     ].join("; "),
     colours: coloursOf(setup, view)
-      .map((each) => `${colourNames[each.colour]} where ${conditionInWords(setup, each)}`)
+      .map((each) =>
+        t("databases.holds.color", {
+          color: colourName(each.colour),
+          asked: conditionInWords(setup, each),
+        }),
+      )
       .join(", "),
   };
 }
@@ -361,8 +399,10 @@ export function viewInALine(setup: DatabaseSetup, view: ViewSettings): string {
   );
   return [
     kindOfView(setup, view),
-    ...(asked === null ? [] : [`rows where ${asked}`]),
-    ...(sorted.length > 0 ? [`sorted by ${sorted.join(", then ")}`] : []),
+    ...(asked === null ? [] : [t("databases.holds.rowsWhere", { asked })]),
+    ...(sorted.length > 0
+      ? [t("databases.holds.sortedBy", { properties: sorted.join(t("databases.holds.next")) })]
+      : []),
   ].join(", ");
 }
 
@@ -372,14 +412,19 @@ const columnsBy = (setup: DatabaseSetup, view: ViewSettings) =>
 /** "Table", "Table grouped by State", "Board by State", "Calendar by Due" */
 function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
   const by = view.layout === "calendar" ? daysFrom(setup, view).on : columnsBy(setup, view);
-  if (by) return `${layoutNames[view.layout]} by ${by.name}`;
+  if (by)
+    return t("databases.holds.layoutBy", { layout: layoutName(view.layout), property: by.name });
   const groups = groupsInWords(setup, view);
   if (view.layout === "chart") {
     const { kind, running } = view.chart;
-    const drawn = `Chart: ${chartNames[kind].toLowerCase()}${groups ? ` by ${groups}` : ""}`;
-    return running && kind !== "parts" ? `${drawn}, added up` : drawn;
+    const chart = t(`databases.chartsWithin.${kind}`);
+    const drawn = groups
+      ? t("databases.holds.chartBy", { chart, groups })
+      : t("databases.holds.chart", { chart });
+    return running && kind !== "parts" ? t("databases.holds.addedUp", { chart: drawn }) : drawn;
   }
-  return `${layoutNames[view.layout]}${groups ? ` grouped by ${groups}` : ""}`;
+  const layout = layoutName(view.layout);
+  return groups ? t("databases.holds.groupedBy", { layout, groups }) : layout;
 }
 
 /** What a table is grouped by and a chart goes by: "State", "the month of Due"; null for a View without groups. */
@@ -387,7 +432,12 @@ export function groupsInWords(setup: DatabaseSetup, view: ViewSettings): string 
   if (view.layout !== "table" && view.layout !== "chart") return null;
   const from = groupsFrom(setup, view);
   if (!from.by) return null;
-  return from.step ? `the ${stepNames[from.step].toLowerCase()} of ${from.by.name}` : from.by.name;
+  return from.step
+    ? t("databases.holds.stepOf", {
+        step: t(`databases.stepsWithin.${from.step}`),
+        property: from.by.name,
+      })
+    : from.by.name;
 }
 
 /** The totals a View shows: a board shows none, and figures and a chart always one, of the rows if of nothing else. */
@@ -401,8 +451,9 @@ export function totalsShown(setup: DatabaseSetup, view: ViewSettings): CountingT
 
 /** "Sum of Hours", "Count", "Sum of Cost, called “Spent”" */
 export const totalInFull = ({ property, total, label }: CountingTotal): string => {
-  const what = property ? `${totalNames[total]} of ${property.name}` : totalNames[total];
-  return label === undefined ? what : `${what}, called “${label}”`;
+  const kind = totalKindName(total);
+  const what = property ? t("databases.totalOf", { total: kind, property: property.name }) : kind;
+  return label === undefined ? what : t("databases.totalCalled", { total: what, label });
 };
 
 /** The names of a board's folded columns, as they stand. A group may be of any day, so a table's aren't said. */
@@ -414,5 +465,7 @@ function foldedIn(setup: DatabaseSetup, view: ViewSettings): string[] {
 /** "Size is Small and Due is empty", null where it asks nothing. */
 function askedIn(setup: DatabaseSetup, view: ViewSettings): string | null {
   const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
-  return asked.length === 0 ? null : asked.join(view.match === "all" ? " and " : " or ");
+  return asked.length === 0
+    ? null
+    : asked.join(t(view.match === "all" ? "databases.holds.and" : "databases.holds.or"));
 }

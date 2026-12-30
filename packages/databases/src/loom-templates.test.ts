@@ -15,7 +15,7 @@ import {
   rowsOf,
   settled,
   statusOf,
-  typeNames,
+  typeName,
   viewsOf,
 } from "./index.ts";
 
@@ -26,7 +26,7 @@ const setupFrom = (template: LoomTemplate): DatabaseSetup => fromLooms(template,
 const inWords = (setup: DatabaseSetup) =>
   propertiesOf(setup).map((property) => {
     const options = optionsOf(property).map(({ name }) => name);
-    return `${property.name}: ${typeNames[property.type]}${options.length > 0 ? ` (${options.join(", ")})` : ""}`;
+    return `${property.name}: ${typeName(property.type)}${options.length > 0 ? ` (${options.join(", ")})` : ""}`;
   });
 const idsIn = (setup: DatabaseSetup) =>
   JSON.stringify(setup).match(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g)!;
@@ -143,7 +143,7 @@ test.each([
 });
 
 test("what one is called is what the Database is called", () => {
-  const names = Object.values(loomTemplates).map(({ name }) => name);
+  const names = Object.values(loomTemplates).map(({ name }) => name());
   expect(names).toEqual(["Tasks", "Daily notes", "Reading list"]);
   expect(fromLooms("tasks", newId)).toMatchObject({ title: "Tasks", icon: "📋" });
 });

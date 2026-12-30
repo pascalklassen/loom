@@ -63,7 +63,7 @@ export {
 } from "./imports.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { misfitsCounted, rowsCounted, whatComes, withCommas } from "./import-words.ts";
-export { oneCalled, sameName, typeNames } from "@loom/formula";
+export { oneCalled, sameName, typeName } from "@loom/formula";
 export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
 export {
   groupNamed,
@@ -77,7 +77,7 @@ export {
   nextStep,
   skippedGroups,
   stepInWords,
-  stepNames,
+  stepName,
   stepStart,
   valueOfNew,
   type Group,
@@ -88,7 +88,7 @@ export {
   looksLikeValues,
   totalInWords,
   totalName,
-  totalNames,
+  totalKindName,
   figureName,
   rowsBehind,
   totalsFor,
@@ -145,7 +145,7 @@ export {
   optionOf,
   optionsOf,
   optionTrouble,
-  partNames,
+  partName,
   placed,
   positionAtEnd,
   settled,
@@ -194,9 +194,7 @@ export { setupChanges, withSetupEdit } from "./setup-changes.ts";
 export {
   groupsInWords,
   heldInWords,
-  asLayout,
-  chartInWords,
-  layoutNames,
+  layoutName,
   setupChangesInWords,
   setupInWords,
   totalInFull,
@@ -218,7 +216,7 @@ export {
   fittingValue,
   givesDays,
   listIn,
-  lookNames,
+  lookName,
   readTyped,
   readValue,
   shownType,
@@ -227,10 +225,10 @@ export {
   type Around,
   type ReadValue,
 } from "./values.ts";
-export { colourIn, colourNames, colourOfTotal, coloursOf } from "./colours.ts";
+export { colourIn, colourName, colourOfTotal, coloursOf } from "./colours.ts";
 export {
   chartAsTable,
-  chartNames,
+  chartName,
   chartOf,
   chartScale,
   failedInChart,
@@ -263,7 +261,7 @@ export {
   sortWays,
   testsFor,
   testsInPage,
-  testWords,
+  testInWords,
   valuesOfNew,
   valuesOverTemplate,
   viewFault,

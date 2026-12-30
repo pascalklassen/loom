@@ -13,6 +13,7 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { setsToday } from "./buttons.ts";
 import { asLine } from "./conditions.ts";
 import {
@@ -21,7 +22,7 @@ import {
   optionNamed,
   optionOf,
   optionsOf,
-  partNames,
+  partName,
   positionAtEnd,
   settled,
   startOf,
@@ -36,7 +37,7 @@ export function kindTrouble(
   properties: readonly Property[],
 ): string | null {
   if (property.type === to) return null;
-  if (staysAsItIs(property.type) || staysAsItIs(to)) return "Only for a new Property";
+  if (staysAsItIs(property.type) || staysAsItIs(to)) return t("databases.trouble.onlyForNew");
   return typeTrouble(
     to,
     properties.filter(({ id }) => id !== property.id),
@@ -99,7 +100,7 @@ export function anotherType(
     return { type, options: [...kind.options, ...startOf("status", newId).options!] };
   }
   for (const other of ["doing", "done"] as const) {
-    const name = freeOptionName(partNames[other], kind);
+    const name = freeOptionName(partName(other), kind);
     kind.options.push({ ...newOption(kind, name, newId), part: other });
   }
   return kind;

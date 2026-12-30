@@ -13,6 +13,7 @@ import {
   type View,
   type ViewTotal,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Failure, Gives } from "./formulas.ts";
 import { inLook } from "./numbers.ts";
 import { heldValue } from "./options.ts";
@@ -39,18 +40,7 @@ export const totalsFor: Record<PropertyType, readonly TotalKind[]> = {
 /** Of the rows themselves, under their titles. */
 export const totalsOfRows: readonly TotalKind[] = ["count"];
 
-export const totalNames: Record<TotalKind, string> = {
-  count: "Count",
-  filled: "Filled in",
-  empty: "Empty",
-  sum: "Sum",
-  average: "Average",
-  smallest: "Smallest",
-  largest: "Largest",
-  earliest: "Earliest",
-  latest: "Latest",
-  ticked: "Checked",
-};
+export const totalKindName = (kind: TotalKind): string => t(`databases.totals.${kind}`);
 
 type Properties = Pick<DatabaseSetup, "properties">;
 
@@ -195,16 +185,18 @@ export function totalInWords(came: Total, today?: Day): string {
 /** What a total is called where no column stands over it: as the person has it, else "Hours", "Average Hours", "Count". */
 export function totalName({ property, total, label }: CountingTotal): string {
   if (label !== undefined) return label;
-  if (!property) return totalNames[total];
+  if (!property) return totalKindName(total);
   if (total === "sum" || total === "ticked") return property.name;
   return total === "filled" || total === "empty"
-    ? `${property.name} ${totalNames[total].toLowerCase()}`
-    : `${totalNames[total]} ${property.name}`;
+    ? t(total === "filled" ? "databases.totalFilled" : "databases.totalEmpty", {
+        property: property.name,
+      })
+    : t("databases.totalNamed", { total: totalKindName(total), property: property.name });
 }
 
 /** The same where it stands by itself, as a figure: the count of the rows is so many "Rows". */
 export const figureName = (total: CountingTotal): string =>
-  total.property ? totalName(total) : (total.label ?? "Rows");
+  total.property ? totalName(total) : (total.label ?? t("databases.rowsFigure"));
 
 /**
  * A View's totals with that of one column changed; null takes it away. What it is called

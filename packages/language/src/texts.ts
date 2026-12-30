@@ -53,6 +53,10 @@ export const t: TFunction = texts.t;
 /** The same in English, for what Claude reads. */
 export const inEnglish: TFunction = texts.getFixedT("en-US");
 
+/** The same in each language, to know it again whichever it was written in. */
+export const inEachLanguage = (...said: Parameters<TFunction>): string[] =>
+  languages.map((language) => String(texts.getFixedT(language)(...said)));
+
 /** English without a comma before the "and", as in all of Loom's texts. */
 const lists: Record<Language, Intl.ListFormat> = {
   "en-US": new Intl.ListFormat("en-GB"),

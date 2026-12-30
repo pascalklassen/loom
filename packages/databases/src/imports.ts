@@ -25,6 +25,7 @@ import {
   type StoredValue,
 } from "@loom/contract";
 import { plainName, sameName } from "@loom/formula";
+import { t } from "@loom/language";
 import { asLine } from "./conditions.ts";
 import {
   dayIn,
@@ -268,7 +269,7 @@ export function csvPlan(
       own.push({ line, column, cell: cells[column]!, trouble });
     let title = asLine(cells[titleAt] ?? "");
     if (title.length > maxPageTitle) {
-      misfit(titleAt, `A title has at most ${inLook(maxPageTitle)} characters.`);
+      misfit(titleAt, t("databases.csv.titleTooLong", { most: inLook(maxPageTitle) }));
       title = "";
     }
     const values = readers.map(({ index, read }) => {
@@ -320,16 +321,17 @@ function targetsNow(
 
 function troubleOf(table: CsvTable, targets: readonly CsvTarget[], setup: Setup): string | null {
   const count = table.rows.length;
-  if (count === 0) return "There are no rows under the names.";
+  if (count === 0) return t("databases.csv.noRows");
   if (count > maxCsvRows) {
-    const [has, most] = [count, maxCsvRows].map((each) => inLook(each));
-    return `This file has ${has} rows. Loom takes up to ${most} at once.`;
+    const [has, most] = [inLook(count), inLook(maxCsvRows)];
+    return t("databases.csv.tooManyRows", { has, most });
   }
-  if (table.names.length > maxCsvColumns) return `Loom takes up to ${maxCsvColumns} columns.`;
-  if (targets.every((to) => to === null)) return "No column goes anywhere yet.";
+  if (table.names.length > maxCsvColumns)
+    return t("databases.csv.tooManyColumns", { most: maxCsvColumns });
+  if (targets.every((to) => to === null)) return t("databases.csv.nowhere");
   const made = targets.flatMap((to) => (to && typeof to === "object" && "new" in to ? to.new : []));
   const isStatus = [...propertiesOf(setup), ...made].filter(({ type }) => type === "status");
-  return isStatus.length > 1 ? "A Database has only one Status." : null;
+  return isStatus.length > 1 ? t("databases.csv.oneStatus") : null;
 }
 
 type Read = { value: CsvValue | null } | { trouble: string };
@@ -354,12 +356,12 @@ function readCell(property: Holds, cell: string, { numbers, days }: Written, tod
     case "number": {
       const plain = plainNumber(cell, numbers);
       return plain === null
-        ? { trouble: "This isn't a number." }
+        ? { trouble: t("databases.trouble.notANumber") }
         : (readValue(property, plain, today) as Read);
     }
     case "date": {
       const day = dayIn(cell, days, today);
-      return day === null ? { trouble: "This isn't a day." } : { value: day };
+      return day === null ? { trouble: t("databases.trouble.notADay") } : { value: day };
     }
     case "checkbox":
       if (yes.test(cell)) return { value: true };
@@ -377,11 +379,12 @@ function readerOfNames({ type, options }: Holds): (cell: string) => Read {
     const name = asLine(words);
     const there = names.get(plainName(name));
     if (there !== undefined) return there;
-    if (type === "status") return { trouble: "There is no such status." };
+    if (type === "status") return { trouble: t("databases.trouble.noSuchStatus") };
     if (name.length > maxOptionName) {
-      return { trouble: `A value has at most ${maxOptionName} characters.` };
+      return { trouble: t("databases.csv.valueTooLong", { most: maxOptionName }) };
     }
-    if (names.size >= maxOptions) return { trouble: `There are ${maxOptions} values already.` };
+    if (names.size >= maxOptions)
+      return { trouble: t("databases.csv.tooManyValues", { most: maxOptions }) };
     names.set(plainName(name), name);
     return name;
   };

@@ -6,7 +6,7 @@ import {
   importableIn,
   newForColumn,
   titleNameOf,
-  typeNames,
+  typeName,
   typesFromCsv,
   type CsvPlan,
   type CsvTable,
@@ -101,7 +101,7 @@ export function ImportColumns({
                   now={to.new.type}
                   choices={typesFromCsv.map((type) => ({
                     id: type,
-                    name: typeNames[type],
+                    name: typeName(type),
                     sign: <TypeSign type={type} />,
                   }))}
                   onPick={(type) => {

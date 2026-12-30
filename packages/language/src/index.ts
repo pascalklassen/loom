@@ -2,6 +2,7 @@
 
 export {
   firstLanguage,
+  inEachLanguage,
   inEnglish,
   languages,
   listed,

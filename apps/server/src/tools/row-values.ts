@@ -43,7 +43,7 @@ import {
   oneCalled,
   optionsOf,
   optionTrouble,
-  partNames,
+  partName,
   propertiesOf,
   quickEntryOf,
   remindersInWords,
@@ -60,7 +60,7 @@ import {
   setsOf,
   startOf,
   titleNameOf,
-  typeNames,
+  typeName,
   valueInWords,
   shownType,
   withGives,
@@ -99,7 +99,7 @@ export function propertyNamed(properties: readonly Property[], name: string): Pr
   const found = oneCalled(properties, name);
   if (found) return found;
   if (properties.length === 0) throw new ToolRefusal("This Database has no Properties yet.");
-  const names = properties.map((each) => `- ${each.name} (${typeNames[each.type]})`);
+  const names = properties.map((each) => `- ${each.name} (${typeName(each.type)})`);
   throw new ToolRefusal(
     `This Database has no such Property. It has these:\n${asContent(names.join("\n"))}`,
   );
@@ -135,7 +135,7 @@ function valueGiven(
   const read = readValue(property, String(given), today);
   if ("value" in read) return read.value;
   throw new ToolRefusal(
-    `A value doesn't fit its Property, which is a ${typeNames[type]}: ${read.trouble}\n${asContent(name)}`,
+    `A value doesn't fit its Property, which is a ${typeName(type)}: ${read.trouble}\n${asContent(name)}`,
   );
 }
 
@@ -240,7 +240,7 @@ export function dueDateNamed(properties: readonly Property[], name: string): Pro
   const property = propertyNamed(properties, name);
   if (givesDays(property)) return property;
   throw new ToolRefusal(
-    `Only a Date, or a Formula that gives one, can be the due date, and this Property is a ${typeNames[property.type]}:\n${asContent(property.name)}`,
+    `Only a Date, or a Formula that gives one, can be the due date, and this Property is a ${typeName(property.type)}:\n${asContent(property.name)}`,
   );
 }
 
@@ -388,7 +388,7 @@ function optionsGiven(
   const asked =
     type === "status"
       ? statusParts.flatMap((part) =>
-          (statuses[part]?.length ? statuses[part] : [partNames[part]]).map((name) => ({
+          (statuses[part]?.length ? statuses[part] : [partName(part)]).map((name) => ({
             name,
             part,
           })),
@@ -450,12 +450,12 @@ export function propertyForAgent(
   { line = true }: { line?: boolean } = {},
 ): string {
   const { id, name, type, linksTo, single, look, decimals, bar } = property;
-  const about: string[] = [typeNames[type]];
+  const about: string[] = [typeName(type)];
   if (type === "formula") {
     const { line: words, problem } = formulaTold(worked, id);
-    if (line) about[0] = `${typeNames[type]}: ${words}`;
+    if (line) about[0] = `${typeName(type)}: ${words}`;
     about.push(
-      problem ? `doesn't work now: ${problem}` : `gives a ${typeNames[shownType(property)]}`,
+      problem ? `doesn't work now: ${problem}` : `gives a ${typeName(shownType(property))}`,
     );
   }
   if (type === "button") about.push(setsForAgent(worked.setup, property, seen));
@@ -614,7 +614,7 @@ export function valuesAsList({ setup, valuesOf, failureOf }: Rows, row: string, 
       const words = failure
         ? `${failure.error} (${failure.why})`
         : asGiven(property, values[property.id], linkOf);
-      return `- ${property.name} (${typeNames[property.type]}): ${words || "(empty)"}`;
+      return `- ${property.name} (${typeName(property.type)}): ${words || "(empty)"}`;
     })
     .join("\n");
 }

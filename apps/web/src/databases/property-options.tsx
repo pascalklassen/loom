@@ -3,7 +3,7 @@
 // "…". A Status has one list for each part, and each keeps at least one.
 
 import { statusParts, type Option, type Property, type StatusPart } from "@loom/contract";
-import { isLastOfPart, optionsOf, optionTrouble, partNames } from "@loom/databases";
+import { isLastOfPart, optionsOf, optionTrouble, partName } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
@@ -106,7 +106,7 @@ export function PropertyOptions({
                 run: () => step(option, options, 1),
               },
               ...(part ? others : []).map((to, at) => ({
-                label: `Move to ${partNames[to]}`,
+                label: `Move to ${partName(to)}`,
                 separated: at === 0,
                 withheld: stays,
                 run: () => {
@@ -212,7 +212,7 @@ export function PropertyOptions({
   return (
     <div ref={lists} className="flex flex-col gap-1.5">
       {property.type === "status"
-        ? statusParts.map((part) => listOf(part, partNames[part]))
+        ? statusParts.map((part) => listOf(part, partName(part)))
         : listOf(undefined, "Values")}
     </div>
   );

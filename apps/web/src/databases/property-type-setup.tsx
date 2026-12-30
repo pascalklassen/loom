@@ -2,7 +2,7 @@
 // once; where some values don't, it asks first, with how many and an example.
 
 import { propertyTypes, type Property, type PropertyFit, type PropertyType } from "@loom/contract";
-import { kindTrouble, typeNames } from "@loom/databases";
+import { kindTrouble, typeName } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { AskFirst, misfitsInWords } from "./ask-first.tsx";
@@ -44,7 +44,7 @@ export function PropertyTypeSetup({
           disabled={changing}
           choices={propertyTypes.map((type) => ({
             id: type,
-            name: typeNames[type],
+            name: typeName(type),
             sign: <TypeSign type={type} />,
             withheld: kindTrouble(property, type, properties),
           }))}
@@ -53,8 +53,8 @@ export function PropertyTypeSetup({
       </div>
       {asked && (
         <AskFirst
-          label={`Change to ${typeNames[asked.type]}?`}
-          goOn={`Change to ${typeNames[asked.type]}`}
+          label={`Change to ${typeName(asked.type)}?`}
+          goOn={`Change to ${typeName(asked.type)}`}
           waiting={changing}
           cancel={over}
           change={() => void change(asked.type, asked.fit.misfits).then(over)}

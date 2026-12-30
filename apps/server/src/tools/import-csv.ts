@@ -29,7 +29,7 @@ import {
   sameName,
   titleForCsv,
   titleNameOf,
-  typeNames,
+  typeName,
   whatComes,
   type CsvPlan,
   type CsvTable,
@@ -184,7 +184,7 @@ function targetGiven(
     const { id, type: is, name } = propertyNamed(propertiesOf(setup), to);
     if (importableIn(setup).some((each) => each.id === id)) return { property: id };
     throw new ToolRefusal(
-      `No column can go to a ${typeNames[is]} Property. Leave it out:\n${asContent(name)}`,
+      `No column can go to a ${typeName(is)} Property. Leave it out:\n${asContent(name)}`,
     );
   }
   if (to === "") throw new ToolRefusal("A Property needs a name.");
@@ -286,7 +286,7 @@ function lookedAt(
     const cells = [...new Set(table.rows.flatMap((row) => row.cells[index] || []))];
     const examples = cells.slice(0, examplesShown).map(quoted).join(", ") || "empty in every line";
     const looksLike = plan.targets[index] === null ? newForColumn(table, index, into.setup) : null;
-    return `- ${oneLine(name)}: ${examples}${looksLike && cells.length > 0 ? ` (goes nowhere yet; a new Property for it would be: ${typeNames[looksLike.type]})` : ""}`;
+    return `- ${oneLine(name)}: ${examples}${looksLike && cells.length > 0 ? ` (goes nowhere yet; a new Property for it would be: ${typeName(looksLike.type)})` : ""}`;
   });
   const names =
     table.namesIn === null ? "without a line of names" : `under the names in line ${table.namesIn}`;

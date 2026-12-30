@@ -3,7 +3,7 @@
 import { functionNamed, functions, type FunctionHelp } from "./functions.ts";
 import { firstNames, plainTitle, type Named, type Names } from "./names.ts";
 import type { PartKind } from "./parts.ts";
-import { typeNames, type FormulaPlace } from "./setup.ts";
+import { typeName, type FormulaPlace } from "./setup.ts";
 import { asWanted } from "./tied.ts";
 import { inBrackets, inQuotes, nameAt, tokensOf, wordEnd, type Token } from "./tokens.ts";
 import { isAll } from "./tree.ts";
@@ -122,7 +122,7 @@ export function completions(
           ? "Text"
           : meaning.is === "linked"
             ? `Pages, linked by ${property!.name}`
-            : typeNames[property!.type];
+            : typeName(property!.type);
       return { is: "name" as const, name, about, text, from, to, caret: text.length };
     });
     return [...own, ...others];

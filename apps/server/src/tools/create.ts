@@ -138,12 +138,12 @@ export function createTool(tools: SessionTools): AgentTool {
               ...(values.length > 0 ? { values } : {}),
               ...(isTemplate(page) ? { template: true } : {}),
               ...(from ? { from: pageTitle(from) } : {}),
-              ...(own ? { from: loomTemplates[own].name } : {}),
+              ...(own ? { from: loomTemplates[own].name() } : {}),
             };
             const worked = own && databases.workedOut(page.id, { sees: sight.seeing() });
             const isUnused = own === "daily-notes" && !tools.pages.keepsDailyNotes(page.id);
             const about = worked
-              ? `, from Loom's own Template “${loomTemplates[own].name}”. ${isUnused ? "“Today” doesn't put its notes in this one. " : ""}${propertiesForAgent(worked, seen)}`
+              ? `, from Loom's own Template “${loomTemplates[own].name()}”. ${isUnused ? "“Today” doesn't put its notes in this one. " : ""}${propertiesForAgent(worked, seen)}`
               : from
                 ? `, from the Template ${linkToPage(from)}`
                 : "";
@@ -171,9 +171,9 @@ type Created = Done & { knows: KnownPage };
 
 const looms = Object.values(loomTemplates);
 const either = new Intl.ListFormat("en-GB", { type: "disjunction" });
-const namesOfLooms = either.format(looms.map(({ name }) => `“${name}”`));
+const namesOfLooms = either.format(looms.map(({ name }) => `“${name()}”`));
 const loomsInWords = looms
-  .map(({ name, about }) => `“${name}” (${about.charAt(0).toLowerCase()}${about.slice(1)})`)
+  .map(({ name, about }) => `“${name()}” (${about().charAt(0).toLowerCase()}${about().slice(1)})`)
   .join(", ");
 
 /** The Template at an address: one with all that is in it, since that is copied along. */

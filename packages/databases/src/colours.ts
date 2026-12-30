@@ -2,15 +2,11 @@
 // and a colour. The first that holds for a row counts.
 
 import type { RowColour, RowValues, StoredValue, View } from "@loom/contract";
+import { t } from "@loom/language";
 import { looksLikeValues, type Total } from "./totals.ts";
 import { holdsIn, skippedBecause, type Viewed } from "./views.ts";
 
-export const colourNames: Record<RowColour, string> = {
-  red: "Red",
-  amber: "Amber",
-  green: "Green",
-  faint: "Faint",
-};
+export const colourName = (colour: RowColour): string => t(`databases.colors.${colour}`);
 
 type Coloured = Pick<View, "colours">;
 

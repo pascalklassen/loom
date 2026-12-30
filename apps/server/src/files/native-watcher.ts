@@ -51,20 +51,18 @@ function hasGlibc(): boolean {
   return Boolean(report?.header?.glibcVersionRuntime);
 }
 
-let loaded: WatcherBinding | undefined;
-
-/** Loads the binding once. Throws when neither the built nor the installed binary is there. */
-export function watcherBinding(): WatcherBinding {
-  if (loaded) return loaded;
-  const require = createRequire(import.meta.url);
+/** Where the binary is. Throws when neither the built nor the installed one is there. */
+export function watcherBindingPath(): string {
   const beside = fileURLToPath(new URL(`./${watcherBindingName}`, import.meta.url));
-  if (existsSync(beside)) {
-    loaded = require(beside) as WatcherBinding;
-  } else {
-    // Named through a variable, so the bundler leaves the lookup to run time.
-    const watcherModule = "@parcel/watcher";
-    const fromWatcher = createRequire(require.resolve(watcherModule));
-    loaded = fromWatcher(watcherPackage()) as WatcherBinding;
-  }
-  return loaded;
+  if (existsSync(beside)) return beside;
+  // Named through a variable, so the bundler leaves the lookup to run time.
+  const watcherModule = "@parcel/watcher";
+  const { resolve } = createRequire(import.meta.url);
+  return createRequire(resolve(watcherModule)).resolve(watcherPackage());
+}
+
+/** Loads the binding into this process, once: not on Windows (watcher-host.ts). */
+export function watcherBinding(): WatcherBinding {
+  const require = createRequire(import.meta.url);
+  return require(watcherBindingPath()) as WatcherBinding;
 }

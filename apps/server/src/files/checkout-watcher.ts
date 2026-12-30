@@ -15,7 +15,13 @@ import { lstat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { FileChange } from "@loom/contract";
 import { CommandError, runGitIn } from "../git/git-runner.ts";
-import { watcherBinding, type WatcherBinding, type WatcherCallback } from "./native-watcher.ts";
+import {
+  watcherBinding,
+  watcherBindingPath,
+  type WatcherBinding,
+  type WatcherCallback,
+} from "./native-watcher.ts";
+import { WatcherHost } from "./watcher-host.ts";
 
 export interface CheckoutWatch {
   /**
@@ -45,6 +51,10 @@ export type WatchCheckout = (
   onChanges: (changes: FileChange[]) => void,
   onGitChange?: () => void,
 ) => CheckoutWatch;
+
+/** On Windows the binding may take its process down as a watch ends (watcher-host.ts). */
+const systemBinding = (): WatcherBinding =>
+  process.platform === "win32" ? new WatcherHost(watcherBindingPath()) : watcherBinding();
 
 const git = (cwd: string, args: string[], input?: string) =>
   runGitIn(cwd, args, input === undefined ? {} : { input });
@@ -101,7 +111,7 @@ export function watchCheckout(
     timer = setTimeout(flush, wait);
   };
 
-  const binding = options.binding ?? watcherBinding();
+  const binding = options.binding ?? systemBinding();
   const started = (async () => {
     const watcherOptions = { ignorePaths: [join(root, ".git"), ...(await ignoredFolders(root))] };
     await binding.subscribe(root, callback, watcherOptions);

@@ -1,7 +1,7 @@
 // Bundles the server into one ESM file, dist/main.mjs, with its dependencies
-// inlined. dist/pdf-reader.mjs is a second one, which it starts as a process of its
-// own (src/attachments/pdf-text.ts). Electron's utilityProcess and plain Node both
-// run them.
+// inlined. dist/pdf-reader.mjs and dist/watcher-process.mjs are others, which it starts
+// as processes of their own (src/attachments/pdf-text.ts, src/files/watcher-host.ts).
+// Electron's utilityProcess and plain Node both run them.
 // `--mode development` keeps dev-only flags such as --dev-origin. The SQL
 // migrations are copied to dist/migrations, where src/db/stores.ts looks. On
 // Windows and Linux, native/loom-job is built and copied to dist/loom-job.exe
@@ -63,7 +63,11 @@ export default defineConfig(({ mode }) => ({
     sourcemap: true,
     minify: false,
     rollupOptions: {
-      input: { main: "src/main.ts", "pdf-reader": "src/attachments/pdf-reader.ts" },
+      input: {
+        main: "src/main.ts",
+        "pdf-reader": "src/attachments/pdf-reader.ts",
+        "watcher-process": "src/files/watcher-process.ts",
+      },
       // ws loads these native speedups when present; it works without them.
       external: ["bufferutil", "utf-8-validate"],
       output: { format: "es", entryFileNames: "[name].mjs", chunkFileNames: "[name].mjs" },

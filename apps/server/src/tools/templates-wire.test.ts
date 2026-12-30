@@ -83,7 +83,7 @@ test("create makes a row from a Template, which it has to read before it changes
   expect(JSON.stringify(door!.change)).toContain("What happens?");
   const passages = [{ old: "What happens?", new: "It sticks." }];
   expect(await refused(chat, "edit", { edits: [{ page: door!.id, passages }] })).toContain(
-    "Read this Page first.",
+    "Read this Page first",
   );
   const read = await did(chat, "read", { page: door!.id });
   expect(read.text).toContain("What happens?");
@@ -303,4 +303,19 @@ test("the due date of Loom's Tasks is there again after Undo and Redo, and in wh
   expect(await pageOf(row.id)).toBeDefined();
   expect(await pageOf(id)).toBeDefined();
   expect(await dueIn(id)).toBe("Due");
+});
+
+test("a Template's title with braces is told as what it takes, and what in it means nothing", async () => {
+  const title = "Fix {Size}: {Colour}";
+  const { pages: asked } = await did(chat, "create", {
+    pages: [{ title, in: tasks.id, template: true }],
+  });
+  const [made] = asked!;
+  const told = `Its title takes {Size} from each new row. {Colour} stays as it is written: There's no Property called “Colour”.`;
+  expect((await did(chat, "read", { page: made!.id })).text).toContain(told);
+  const { text } = await did(chat, "edit", { edits: [{ page: made!.id, title: "Fix {Size}" }] });
+  expect(text).toContain("Its title takes {Size} from each new row.");
+  const row = { title: "", in: tasks.id, from: made!.id, values: { Size: 3 } };
+  const { pages: rows } = await did(chat, "create", { pages: [row] });
+  expect(rows![0]!.title).toBe("Fix 3");
 });

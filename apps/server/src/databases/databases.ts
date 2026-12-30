@@ -53,7 +53,6 @@ import {
   viewPlaced,
   viewPositionAtEnd,
   withColumn,
-  workedOut,
   type NamedDatabase,
   type WorkedOut,
   tidyReminders,
@@ -73,6 +72,7 @@ import {
 } from "../pages/pages.ts";
 import { asType, giveKind, type KindGiven, type KindToGive } from "./change-type.ts";
 import { giveTypeBack, typeBefore } from "./type-before.ts";
+import { heldInRows, workedOutIn } from "./work-out.ts";
 import {
   everyDatabase,
   areRowsTogether,
@@ -507,25 +507,13 @@ export class Databases {
     databaseId: string,
     { sees, held }: { sees: (pageId: string) => boolean; held?: ReadonlyMap<string, RowValues> },
   ): WorkedOut<DatabaseSetup> | null {
-    const setup = setupOf(this.#db, databaseId);
-    if (!setup) return null;
-    const all = this.everyOne(sees, databaseId);
-    const rowsOf = new Map(held && [[databaseId, held]]);
-    const heldIn = (of: string) => {
-      const rows = rowsOf.get(of) ?? this.valuesOfRows(of);
-      rowsOf.set(of, rows);
-      return rows;
-    };
-    const own = all.find(({ id }) => id === databaseId)!;
-    return workedOut({
-      ...own,
-      setup,
-      others: all.filter(({ id }) => id !== databaseId),
-      valuesOf: (rowId, of) =>
-        of === databaseId && !held ? valuesOf(this.#db, rowId) : (heldIn(of).get(rowId) ?? {}),
+    return workedOutIn(this.#db, {
+      databaseId,
+      all: this.everyOne(sees, databaseId),
       pages: () => this.#pages.list(),
       today: this.#today(),
       sees,
+      held,
     });
   }
 
@@ -536,7 +524,7 @@ export class Databases {
 
   /** The same for every row of a Database that holds anything. */
   valuesOfRows(databaseId: string): Map<string, RowValues> {
-    return new Map(valuesOfRows(this.#db, databaseId).map(({ page, values }) => [page, values]));
+    return heldInRows(this.#db, databaseId);
   }
 }
 
@@ -610,7 +598,6 @@ export function changeSettings(
   }
   const reminders = remind && tidyReminders(remind);
   if (reminders && !isDeepStrictEqual(reminders, was.remind ?? [])) {
-    if (was.type !== "date") throw new PageError("invalid", "Only a Date reminds.");
     pages.setUp(databaseId, { ...setting, field: "remind", to: reminders });
   }
 }

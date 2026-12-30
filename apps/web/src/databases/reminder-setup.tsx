@@ -1,4 +1,4 @@
-// When a Date reminds of a row's day, in its Property's panel: a line for each reminder, with
+// When a Date, or a Formula that gives one, reminds of a row's day, in its Property's panel: a line for each reminder, with
 // how many days before and at which time. Each change counts at once.
 
 import { counted, longestBefore, maxReminders, type Property, type Reminder } from "@loom/contract";
@@ -72,7 +72,7 @@ export function ReminderSetup({
         />
       ) : (
         <p className="px-1 text-xs text-muted-foreground">
-          A Date has {counted(maxReminders, "reminder")} at most.
+          There can be {counted(maxReminders, "reminder")} at most.
         </p>
       )}
       {reminders.length > 0 && <WhereItSays />}

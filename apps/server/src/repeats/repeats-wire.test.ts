@@ -197,6 +197,41 @@ test("rows to come take over what changes in their Template, but for what someon
   expect((await holds(second))[ids.amount]).toBe(42);
 });
 
+test("rows are called by their own day where the Template's title asks for it, and follow it", async () => {
+  const { client } = loom;
+  const { databaseId, template, ids, firsts, byDay } = await bills();
+  await client.database.setRepeat({ databaseId, template: template.id, repeat: firsts });
+  const titles = async () =>
+    [...(await byDay())].map(([day, { title }]) => [day, title]).toSorted();
+  await vi.waitFor(async () => {
+    expect(await titles()).toEqual([
+      ["2027-02-01", "Water"],
+      ["2027-03-01", "Water"],
+    ]);
+  });
+  const retitle = (pageId: string, title: string) =>
+    client.page.update({ pageId, client: "test", title });
+  await retitle(template.id, 'Water {TEXT([Due],"mmmm")}: {Amount}');
+  await vi.waitFor(async () => {
+    expect(await titles()).toEqual([
+      ["2027-02-01", "Water February: 40"],
+      ["2027-03-01", "Water March: 40"],
+    ]);
+  });
+  // One with a title of its own keeps that, and the others go on with the Template's values.
+  const february = (await byDay()).get("2027-02-01")!;
+  await retitle(february.id, "Water, as read");
+  await client.database.setValues({
+    rows: [{ page: template.id, values: { [ids.amount]: 45 } }],
+  });
+  await vi.waitFor(async () => {
+    expect(await titles()).toEqual([
+      ["2027-02-01", "Water, as read"],
+      ["2027-03-01", "Water March: 45"],
+    ]);
+  });
+});
+
 test("rows that aren't planned any more go, and come back with Undo; a changed one stays", async () => {
   const those = await bills();
   const { firsts, repeat, byDay, ids, fill } = those;

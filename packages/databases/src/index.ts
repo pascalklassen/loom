@@ -27,14 +27,7 @@ export {
   valuesOfNewIn,
   type BoardColumn,
 } from "./boards.ts";
-export {
-  dayProperties,
-  daysFrom,
-  givesDays,
-  isDaySettable,
-  rowsByDay,
-  type RowsByDay,
-} from "./calendars.ts";
+export { dayProperties, daysFrom, isDaySettable, rowsByDay, type RowsByDay } from "./calendars.ts";
 export {
   emptyButton,
   holdsValues,
@@ -214,6 +207,7 @@ export {
 } from "./tasks.ts";
 export {
   fittingValue,
+  givesDays,
   listIn,
   lookNames,
   readTyped,
@@ -285,3 +279,15 @@ export {
   readQuickValue,
 } from "./quick-entry.ts";
 export { neededBy, withoutGone } from "./view-names.ts";
+export {
+  blankFor,
+  blanksIn,
+  filledTitle,
+  fillsIn,
+  monthBlankFor,
+  titleParts,
+  titleRetold,
+  type Blank,
+  type TitleHome,
+  type TitleSource,
+} from "./titles.ts";

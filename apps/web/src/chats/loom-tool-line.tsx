@@ -6,7 +6,7 @@
 import {
   attachmentNameFrom,
   imageTypeOf,
-  loomToolInputs,
+  loomToolAsked,
   pageIdFrom,
   pageTitle,
   type LoomToolName,
@@ -139,20 +139,19 @@ const askedToChange: {
   [Name in LoomToolName]?: (input: unknown) => { id: string | null; title?: string }[] | undefined;
 } = {
   create: (input) =>
-    loomToolInputs.create.safeParse(input).data?.pages.map(({ title }) => ({
+    loomToolAsked("create", input)?.pages.map(({ title }) => ({
       id: null,
       title: pageTitle({ title }),
     })),
-  edit: (input) => loomToolInputs.edit.safeParse(input).data?.edits.map(byAddress),
-  move: (input) => loomToolInputs.move.safeParse(input).data?.moves.map(byAddress),
-  delete: (input) =>
-    loomToolInputs.delete.safeParse(input).data?.pages.map((page) => byAddress({ page })),
+  edit: (input) => loomToolAsked("edit", input)?.edits.map(byAddress),
+  move: (input) => loomToolAsked("move", input)?.moves.map(byAddress),
+  delete: (input) => loomToolAsked("delete", input)?.pages.map((page) => byAddress({ page })),
   change_database: (input) => {
-    const { data } = loomToolInputs.change_database.safeParse(input);
+    const data = loomToolAsked("change_database", input);
     return data && [byAddress({ page: data.database })];
   },
   import_csv: (input) => {
-    const { data } = loomToolInputs.import_csv.safeParse(input);
+    const data = loomToolAsked("import_csv", input);
     if (!data) return undefined;
     if (data.database !== undefined) return [byAddress({ page: data.database })];
     return data.columns
@@ -186,7 +185,7 @@ interface Asked {
 
 function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
   if (tool === "read") {
-    const { data } = loomToolInputs.read.safeParse(input);
+    const data = loomToolAsked("read", input);
     const { page, attachment, part = 1 } = data ?? {};
     const file =
       attachment === undefined ? undefined : (attachmentNameFrom(attachment) ?? "a file");
@@ -195,7 +194,7 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
     return { words: null, pages, file, part };
   }
   if (tool === "find") {
-    const { data } = loomToolInputs.find.safeParse(input);
+    const data = loomToolAsked("find", input);
     const inside = pageIdFrom(data?.in ?? "");
     return {
       words: data?.words?.trim() || null,
@@ -205,7 +204,7 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
   }
   const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
   if (tool === "import_csv") {
-    const { data } = loomToolInputs.import_csv.safeParse(input);
+    const data = loomToolAsked("import_csv", input);
     const file = data ? fileNameOf(data.file) : "a file";
     return { words: null, pages, file, looks: data?.columns === undefined, part: 1 };
   }

@@ -4,12 +4,9 @@
 import type { DatabaseSetup, Day, Property, RowValues, View } from "@loom/contract";
 import { propertiesOf } from "./properties.ts";
 import { dueDateOf } from "./tasks.ts";
-import { shownType } from "./values.ts";
+import { givesDays } from "./values.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
-
-/** Whether its values are days: a Date's, or those of a Formula that gives one. */
-export const givesDays = (property: Property): boolean => shownType(property) === "date";
 
 /** Whether a row can be put on another day: what a Formula gives can't be changed. */
 export const isDaySettable = ({ type }: Pick<Property, "type">): boolean => type === "date";

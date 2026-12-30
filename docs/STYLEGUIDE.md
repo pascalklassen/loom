@@ -261,7 +261,10 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name (heavier for the current Project), and at its
   end a `StatusMark` or a count.
-  "…" and "+" show under the pointer and while the row has the focus. To a screen reader
+  The arrow answers on all of the row before the icon, and it alone folds: a press on the
+  name opens the place and never folds it.
+  "…" and "+" show under the pointer and while the row has the focus, at its very end, and
+  a `StatusMark` moves over before them. To a screen reader
   every "…" is "More for" and what it is about: "More for Beds". The row
   of the place that shows is a `chosen-row`; a place without a row marks the
   nearest one above it.
@@ -678,8 +681,11 @@ no Save button and nothing that says "saved".
 - A Template opens as a Page with one line on `card` over its icon: what it is for, whether
   every new row starts from it, and that Pages made from it stay as they are
   (`TemplateLine`). A Database's has a second line, when it makes a row by itself in
-  `strong` after the sign, with "Change…", or else only "Repeat…" (`TemplateRepeat`). A row
-  that came by itself has one line over its icon, `text-xs` and muted, that leads to its
+  `strong` after the sign, with "Change…", or else only "Repeat…" (`TemplateRepeat`).
+  Beside that stands "Value in title", a menu that puts `{Due}` where the title's caret
+  was, or a Date's month. Once there is one the line says that rows fill it in, and in
+  `destructive` which names mean nothing and stay as they are (`TemplateTitle`). A row that
+  came by itself has one line over its icon, `text-xs` and muted, that leads to its
   Template (`MadeByItself`).
 - When a Template repeats is set up in one panel, from its line, from the menu of a row and
   from "…" of its page (`RepeatPanel`). Nothing counts before
@@ -832,7 +838,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   days. Its name, back, forward and "Today" stand at the left over it, and
   the month is kept as the scroll is. A day is a cell between hairlines with its number;
   today's is in a filled circle, and one of another month is in secondary text. A row on it
-  is a card as on a board. Three show, then "2 more" opens that day in place, and "Show
+  is a card as on a board, clear of the next one, and its "…" stands clear of the card's
+  edges. Three show, then "2 more" opens that day in place, and "Show
   fewer" closes it. "+" comes under the pointer and makes a row of that day.
 - A dragged row fills the day that would take it. `Alt` and an arrow moves it a day or a
   week, and so do its "…" and the day picked there. A calendar by a Formula, or by when a
@@ -848,9 +855,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   View shows first, each with arrows and a switch. A press goes on to one's setup in the
   same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
-  width, "Hide in this View", for a Date "Due date" once rows are Tasks, and, last,
-  "Delete". The marked one has a sign of its own (`DueSign`). The View's "…" has the
-  same, as a list has no columns. The titles' column has "Edit", "Total" and its width
+  width, "Hide in this View", for a Date, or a Formula that gives one, "Due date" once rows
+  are Tasks, and, last, "Delete". The marked one has a sign of its own (`DueSign`). The
+  View's "…" has the same, as a list has no columns. The titles' column has "Edit", "Total" and its width
   alone, and its `Panel` a name alone, as it is always there and first. A column's right
   edge drags it wider. Without a width a column fits what is in it, and the titles take
   the room that is left.
@@ -951,8 +958,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press". A new line starts with what is likely: Done, the day, a tick.
-- What a Date reminds of is under "Remind me" in its `Panel`: a line for each reminder with
-  its day, picked or typed as a number of days, and its time (`ReminderSetup`). While no
+- What a Date reminds of, or a Formula that gives one, is under "Remind me" in its
+  `Panel`: a line for each reminder with its day, picked or typed as a number of days, and
+  its time (`ReminderSetup`). While no
   Device has notifications on it says so there, with the way to Settings. In an open Loom a
   reminder is a toast that stays, with "Open" and a quiet "Dismiss" (`RemindersInLoom`):
   "Tomorrow: Return the books" over the Database's name, or "3 for tomorrow" over the

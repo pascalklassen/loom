@@ -153,7 +153,7 @@ export const property = z.object({
    * that are gone by now: `setsOf` (`@loom/databases`) says which count.
    */
   sets: buttonSets.optional(),
-  /** Of a Date: when Loom says that a row's day is near, each once. */
+  /** Of a Date, or a Formula that gives one: when Loom says that a row's day is near, each once. */
   remind: reminders.optional(),
 });
 export type Property = z.infer<typeof property>;
@@ -376,8 +376,8 @@ export const databaseSetup = z.object({
    */
   everyTemplate: z.uuid().optional(),
   /**
-   * The Date that says when its Tasks are due, by the mark the person put on it. It may
-   * be in the Trash or of another type by now: `dueDateOf` (`@loom/databases`) says
+   * The Date that says when its Tasks are due, by the mark the person put on it, or a
+   * Formula that gives one. It may be in the Trash or of another type by now: `dueDateOf` (`@loom/databases`) says
    * whether it counts.
    */
   dueDate: propertyId.optional(),

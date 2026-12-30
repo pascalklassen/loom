@@ -9,18 +9,28 @@ import {
   type Page,
   type ToolPageChange,
 } from "@loom/contract";
-import { sameValue } from "@loom/databases";
+import { oneCalled, propertiesOf, sameValue } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
 import type { ViewWords } from "@loom/pages/markdown";
 import { addAtEnd, PassageError, replacePassage, type NotReplaced } from "@loom/pages/passages";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { TogetherPages } from "../pages/pages.ts";
+import { asContent, linkToPage } from "./content.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
 import { rememberLines } from "./lines-said.ts";
-import { changeForChat, setupAround, valuesGiven } from "./row-values.ts";
+import {
+  asTemplate,
+  changeForChat,
+  isWhole,
+  knownValues,
+  linksSeen,
+  setupAround,
+  valuesGiven,
+  valuesInLine,
+} from "./row-values.ts";
 import {
   answered,
   asTitle,
@@ -32,7 +42,8 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
-import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
+import { titleTold } from "./template-titles.ts";
+import { aboutViews, areOfView, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 type Asked = LoomToolInput<"edit">["edits"][number];
 type Edited = Extract<ToolPageChange, { type: "edited" }>;
@@ -54,6 +65,7 @@ export function editTool(tools: SessionTools): AgentTool {
           ? { ...each, passages: each.passages.map((one) => ({ ...one, new: texts.shift()! })) }
           : each,
       );
+      refuseUnread(tools, edits);
       const before = new Map<string, Node>();
       /** What the Session knows once all of this is done. */
       const learnt = new Map<string, KnownPage>();
@@ -61,12 +73,13 @@ export function editTool(tools: SessionTools): AgentTool {
         edits.map((asked, index): Done => {
           const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(asked.page));
           return part(named(page), () => {
-            const knows = learnt.get(page.id) ?? known.get(page.id);
-            if (!knows) throw new ToolRefusal("Read this Page first.");
+            const knows = learnt.get(page.id) ?? known.get(page.id)!;
             if (!before.has(page.id)) before.set(page.id, tools.pages.read(page.id));
             const { change, knows: after } = edit(tools, pages, page, asked, knows);
             learnt.set(page.id, after);
-            return { page: { ...page, title: after.title }, change };
+            const now = { ...page, title: after.title };
+            const titled = asked.title === undefined ? undefined : titleTold(tools, now);
+            return { page: now, change, ...(titled ? { about: `. ${titled}` } : {}) };
           });
         }),
       );
@@ -76,6 +89,56 @@ export function editTool(tools: SessionTools): AgentTool {
       return answered("Changed.", done, sight.pages());
     },
   });
+}
+
+/**
+ * Refuses a call about Pages the agent hasn't read, all of them at once. A row that only
+ * gets values, and a Page that gets a title or an icon, is told right here as it is now,
+ * so that the same call can follow if it is still right.
+ */
+function refuseUnread({ sight, known, databases }: SessionTools, edits: readonly Asked[]): void {
+  const toRead = new Map<string, Page>();
+  const told = new Map<string, Page>();
+  for (const [index, { page: address, passages = [], values = {} }] of edits.entries()) {
+    const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(address));
+    const knows = known.get(page.id);
+    const setup = setupAround(databases, page);
+    const held = setup ? databases.values(page.id) : {};
+    const unknown = Object.keys(values).flatMap((name) => {
+      const property = setup && oneCalled(propertiesOf(setup), name);
+      return property && !knows?.values?.has(property.id) ? property : [];
+    });
+    const isInText = passages.some(({ old }) => old?.trim());
+    const isLong = unknown.some((property) => !isWhole(property, held[property.id] ?? null));
+    if ((isInText && !knows?.text) || isLong) toRead.set(page.id, page);
+    else if (!knows || unknown.length > 0) told.set(page.id, page);
+  }
+  if (toRead.size > 0) {
+    const which = toRead.size === 1 ? "this Page" : "these Pages";
+    const lines = [...toRead.values()].map((page) => `- ${linkToPage(page)}`);
+    throw new ToolRefusal(
+      `Nothing was changed, in no Page. Read ${which} first:\n${asContent(lines.join("\n"))}`,
+    );
+  }
+  if (told.size === 0) return;
+  const linkOf = linksSeen(sight);
+  const lines = [...told.values()].map((page) => {
+    const setup = setupAround(databases, page);
+    if (!setup || page.parentId === null) {
+      known.saw(page);
+      // Its title is all that this call may write over.
+      return `- ${linkToPage(page)}${page.icon === null ? "" : `, with the icon ${page.icon}`}`;
+    }
+    const worked = databases.workedOut(page.parentId, { sees: sight.seeing() })!;
+    const values = knownValues(setup, databases.values(page.id), { cut: true });
+    known.saw(page, new Map([...(known.get(page.id)?.values ?? []), ...values]));
+    return `- ${linkToPage(page)}${asTemplate(page)}: ${valuesInLine(worked, page.id, linkOf) || "all empty"}`;
+  });
+  const [which, are] =
+    told.size === 1 ? ["one of these Pages", "it is"] : [`${told.size} of these Pages`, "they are"];
+  throw new ToolRefusal(
+    `Nothing was changed, in no Page. You hadn't read ${which}. This is how ${are} now, and what isn't named is empty; make the same call again if it is still right:\n${asContent(lines.join("\n"))}`,
+  );
 }
 
 function edit(
@@ -114,7 +177,7 @@ function edit(
       change.icon = { from: page.icon, to: icon };
     }
   }
-  const knownValues = new Map(knows.values);
+  const valuesKnown = new Map(knows.values);
   if (names.length > 0) {
     const setup = setupAround(databases, page);
     if (!setup) throw new ToolRefusal("Only a row, a Page directly in a Database, has values.");
@@ -124,15 +187,12 @@ function edit(
     for (const { property, value } of valuesGiven(setup, values, reading)) {
       const { id } = property;
       const was = held[id] ?? null;
-      if (!knownValues.has(id)) {
-        throw new ToolRefusal("Read this Page first, or its Database, to know what it holds.");
-      }
-      if (!sameValue(knownValues.get(id) ?? null, was)) {
+      if (!sameValue(valuesKnown.get(id) ?? null, was)) {
         throw new ToolRefusal(
           "One of these values was changed since you read it. Read the Page again.",
         );
       }
-      knownValues.set(id, value);
+      valuesKnown.set(id, value);
       if (sameValue(value, was)) continue;
       pages.setValue(page.id, id, value);
       changed.push(changeForChat(property, was, value, titlesFor(tools)));
@@ -140,7 +200,7 @@ function edit(
     if (changed.length > 0) change.values = changed;
   }
   if (passages.length === 0)
-    return { change, knows: { ...knows, title, text, values: knownValues } };
+    return { change, knows: { ...knows, title, text, values: valuesKnown } };
   const before = kept.read(page.id);
   let now = before;
   const views = viewWords(tools, () => [now, text]);
@@ -154,7 +214,7 @@ function edit(
     text = did.text;
     if (did.steps.length > 0) change.passages.push({ before: did.before, after: did.came });
   }
-  return { change, knows: { ...knows, title, text, values: knownValues } };
+  return { change, knows: { ...knows, title, text, values: valuesKnown } };
 }
 
 function passageOf(
@@ -172,10 +232,16 @@ function passageOf(
     const { now: did, known: text } = replacePassage(known, now, { old, new: words }, views);
     return { ...did.shown, steps: did.steps, after: did.after, text };
   } catch (error) {
-    if (error instanceof PassageError) throw new ToolRefusal(which + why[error.why]);
+    if (error instanceof PassageError) {
+      const isView = error.why === "missing" && areOfView(old);
+      throw new ToolRefusal(which + why[error.why] + (isView ? aboutViewsGone : ""));
+    }
     throw error;
   }
 }
+
+const aboutViewsGone =
+  " What a View says goes by its Database, so it reads otherwise once a Property or a value there is renamed or deleted: read the Page again after that.";
 
 const why: Record<NotReplaced, string> = {
   missing:

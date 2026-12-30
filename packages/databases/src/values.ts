@@ -24,6 +24,10 @@ type OfType = Pick<Property, "type" | "options" | "single" | "look" | "decimals"
 export const shownType = ({ type, gives }: Pick<Property, "type"> & Gives): PropertyType =>
   type === "formula" ? (gives ?? type) : type;
 
+/** Whether its values are days: a Date's, or those of a Formula that gives one. */
+export const givesDays = (property: Pick<Property, "type"> & Gives): boolean =>
+  shownType(property) === "date";
+
 /** The value, null for none; or why the words can't be read, in a sentence to show beside them. */
 export type ReadValue = { value: StoredValue | null } | { trouble: string };
 

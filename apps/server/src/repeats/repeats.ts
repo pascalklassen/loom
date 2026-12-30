@@ -13,6 +13,7 @@ import {
   type Page,
   type Property,
   type Repeat,
+  type RowValues,
   type StoredValue,
 } from "@loom/contract";
 import {
@@ -30,6 +31,7 @@ import { setRepeatOf } from "../databases/databases.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, PageChanged, Pages } from "../pages/pages.ts";
+import type { TitleOf } from "../pages/filled-titles.ts";
 import type { Today } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
 import {
@@ -156,7 +158,7 @@ export class Repeats {
     const its = template && this.#given(template, setup);
     const date = repeat ? repeatDateOf(setup, repeat) : undefined;
     /** What the row of a day is given: what its Template has, and the day. */
-    const given = its && ((day: Day): Given => (date ? { ...its, [date.id]: day } : its));
+    const given = its && givenEachDay(its, date, pages.titlesFrom(template));
     const rows = rowsOf(db, templateId);
     const byDay = new Map(rows.map((row) => [row.day, row]));
     const seen = rows.map((row) => {
@@ -267,7 +269,7 @@ export class Repeats {
             const mayFollow = isSame(held, madeWith.held, key);
             if (!mayFollow || isSame(given, madeWith.given, key)) continue;
             const property = properties.get(key);
-            if (key === "title") together.retitle(page.id, template.title);
+            if (key === "title") together.retitle(page.id, String(to));
             else if (key === "icon") together.setIcon(page.id, template.icon);
             // A link to what is inside the Template stays the row's own.
             else if (linkTrouble(db, property!, linksOf(property!.type, to), page)) continue;
@@ -301,7 +303,7 @@ export class Repeats {
         const { id } = together.create({
           ...insideOf(database),
           from: template.id,
-          title: template.title,
+          title: String(givenOn(day)["title"]),
           position: (last.position ?? 0) + index + 1,
           ...(date ? { values: { [date.id]: day } } : {}),
         });
@@ -319,6 +321,28 @@ export class Repeats {
   }
 }
 
+/** What the row of each day is given, worked out once: the day, and the title it makes. */
+function givenEachDay(
+  its: Given,
+  date: Property | undefined,
+  titled: TitleOf | undefined,
+): (day: Day) => Given {
+  const known = new Map<Day, Given>();
+  return (day) => {
+    const before = known.get(day);
+    if (before) return before;
+    const { title, icon, ...values } = its;
+    const held = date ? { ...values, [date.id]: day } : values;
+    const given = { ...held, icon: icon ?? null, title: titled ? titled(asHeld(held)) : title! };
+    known.set(day, given);
+    return given;
+  };
+}
+/** Without what is empty, as a row holds it. */
+const asHeld = (values: Given): RowValues =>
+  Object.fromEntries(
+    Object.entries(values).flatMap(([id, value]) => (value === null ? [] : [[id, value]])),
+  );
 const titleOf = (template: Page | undefined) => (template ? pageTitle(template) : "");
 const byLoom = (what?: string): ChangedBy => ({
   by: { kind: "loom" },

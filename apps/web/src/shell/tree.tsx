@@ -254,9 +254,10 @@ function Row({ node, ...tree }: RowProps) {
           {...drag.rowTarget}
           data-marked={tree.marked === key || undefined}
           data-drop-into={drag.spot === "into" || undefined}
-          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-2.5 hover:bg-accent keys:has-[[data-tree-item]:focus-visible]:ring-2 keys:has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row data-drop-into:bg-chosen data-drop-into:ring-2 data-drop-into:ring-strong"
+          className="group/row flex h-row items-center rounded-lg pr-1 touch:pr-0 hover:bg-accent keys:has-[[data-tree-item]:focus-visible]:ring-2 keys:has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row data-drop-into:bg-chosen data-drop-into:ring-2 data-drop-into:ring-strong"
         >
-          {holds ? (
+          {holds && (
+            // The whole of the row before its icon, so that it is hard to miss.
             <button
               type="button"
               tabIndex={-1}
@@ -264,15 +265,15 @@ function Row({ node, ...tree }: RowProps) {
               aria-expanded={unfolded}
               aria-controls={listId}
               onClick={() => setUnfolded([key], !unfolded)}
-              className="flex h-5.5 w-4.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none touch:h-11 touch:w-7 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              className="group/fold flex h-full w-8 shrink-0 items-center justify-center text-muted-foreground outline-none touch:w-10"
             >
-              <ChevronRight
-                aria-hidden
-                className={cn("size-3.5 transition-transform", unfolded && "rotate-90")}
-              />
+              <span className="flex size-6 items-center justify-center rounded-md group-hover/fold:bg-accent group-focus-visible/fold:ring-2 group-focus-visible/fold:ring-ring">
+                <ChevronRight
+                  aria-hidden
+                  className={cn("size-3.5 transition-transform", unfolded && "rotate-90")}
+                />
+              </span>
             </button>
-          ) : (
-            <span aria-hidden className="w-4.5 shrink-0 touch:w-7" />
           )}
           <Link
             {...node.link}
@@ -290,15 +291,21 @@ function Row({ node, ...tree }: RowProps) {
             draggable={false}
             tabIndex={tabIndex}
             data-tree-item={key}
-            className="flex h-full min-w-0 flex-1 items-center gap-2 pl-1 text-row outline-none [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
+            className={cn(
+              "flex h-full min-w-0 flex-1 items-center gap-2 text-row outline-none [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+              // With nothing to fold, an arrow's room is the way to the place too.
+              !holds && "pl-8 touch:pl-10",
+            )}
           >
             {node.icon}
             <span className={cn("min-w-0 truncate", tree.top === key && "font-medium")}>
               {title}
             </span>
           </Link>
+          {node.mark && (
+            <span className="flex w-6 shrink-0 items-center justify-center">{node.mark}</span>
+          )}
           <RowActions node={node} menu={menu} tabIndex={tabIndex} />
-          {node.mark}
         </div>
       </TreeContextMenu>
       {holds && (
@@ -316,8 +323,8 @@ function Row({ node, ...tree }: RowProps) {
 }
 
 /**
- * "…" and "+", while the pointer or the focus is on the row or a menu of
- * theirs is open. They take no room until then, but the focus can go back to
+ * "…" and "+" at the row's very end, after its mark, while the pointer or the focus is on
+ * the row or a menu of theirs is open. They take no room until then, but the focus can go back to
  * them. A finger gets "…" alone, always: its menu makes what "+" makes.
  */
 function RowActions({
@@ -369,8 +376,6 @@ function RowActions({
           )}
         </span>
       )}
-      {/* The room of a mark, so that "…" is at one place in every row. */}
-      {!node.mark && <span aria-hidden className="size-4 shrink-0" />}
     </span>
   );
 }

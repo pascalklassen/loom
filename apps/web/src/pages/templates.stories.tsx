@@ -83,7 +83,10 @@ function withTemplates(more: Garden = {}) {
     beforeEach: ({ loaded }: { loaded: Loaded }) => {
       (loaded.pageServers as SamplePageServers).put(
         pruning.page.id,
-        new SamplePageServer(pruning.page.title, steps),
+        new SamplePageServer(
+          more.at?.id === pruning.page.id ? more.at.title : pruning.page.title,
+          steps,
+        ),
       );
       return beforeEach({ loaded });
     },
@@ -230,6 +233,43 @@ export const Open = meta.story({
     // The menu lies over the end of the line on top.
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body().queryByRole("menu")).toBeNull());
+  },
+});
+
+/** What each new row fills in is put into the title from a menu, at the caret, or typed. */
+export const ValuesInItsTitle = meta.story({
+  ...withTemplates({ at: pruning.page }),
+  play: async ({ canvas, userEvent }) => {
+    const title = await titleOf(canvas);
+    await waitFor(() => expect(title).toHaveValue("Prune a tree"));
+    title.focus();
+    title.setSelectionRange(5, 5);
+    await userEvent.click(await canvas.findByRole("button", { name: "Value in title" }));
+    await userEvent.click(await item("Size"));
+    await expect(title).toHaveValue("Prune {Size} a tree");
+    await waitFor(() => expect(title).toHaveFocus());
+    await expect(title.selectionStart).toBe("Prune {Size}".length);
+    await expect(
+      await canvas.findByText("Each new row fills in what stands in { }."),
+    ).toBeVisible();
+    title.setSelectionRange(title.value.length, title.value.length);
+    await userEvent.click(canvas.getByRole("button", { name: "Value in title" }));
+    await userEvent.click(await item(`Month of ${jobs.due.name}`));
+    await expect(title).toHaveValue(`Prune {Size} a tree {TEXT([${jobs.due.name}],"mmmm yyyy")}`);
+    await waitFor(() => expect(body().queryByRole("menu")).toBeNull());
+  },
+});
+
+const named = { ...pruning, page: { ...pruning.page, title: "Prune {Size}, {Height} in {Month}" } };
+/** A name that no Property has stays in the title, and that is said here. */
+export const LostInItsTitle = meta.story({
+  ...withTemplates({ at: named.page, templates: [named, repair] }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("{Height} stays as it is. There's no Property called “Height”."),
+    ).toBeVisible();
+    await expect(canvas.getByText(/^\{Month\} stays as it is/)).toBeVisible();
+    await expect(canvas.getByText("Each new row fills in what stands in { }.")).toBeVisible();
   },
 });
 
@@ -533,6 +573,14 @@ export const OpenOnAPhone = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/^Template for Jobs in the garden/)).toBeVisible();
     await expect(await textOf(canvas)).toHaveTextContent("Look for nests");
+  },
+});
+
+export const LostInItsTitleOnAPhone = meta.story({
+  ...withTemplates({ at: named.page, templates: [named, repair] }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Value in title" })).toBeVisible();
   },
 });
 

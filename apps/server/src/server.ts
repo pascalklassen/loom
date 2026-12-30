@@ -500,8 +500,9 @@ async function startLoom(
   const openTasks = new OpenTasks({
     db: stores.db,
     pages,
-    // What goes into the Trash or comes out of it, and a Workspace that closes.
-    changesWith: [trash.live.stream, workspaces.live.stream],
+    today: () => today.day,
+    // What goes into the Trash or comes out of it, a Workspace that closes, and midnight.
+    changesWith: [trash.live.stream, workspaces.live.stream, today.stream],
   });
   const undo = new TurnUndo({ db: stores.db, pages, trash, sessions, known, now });
   const search = new Search({

@@ -33,6 +33,7 @@ import {
 import type { SessionTools } from "./session-tools.ts";
 import { rowsOfViews, textInParts, tableInParts } from "./rows-in-parts.ts";
 import { howItIsDoing, type Sight } from "./sight.ts";
+import { titleTold } from "./template-titles.ts";
 import { totalsForAgent } from "./view-totals.ts";
 import { viewsForAgent } from "./view-words.ts";
 import { viewWords } from "./views-in-text.ts";
@@ -129,6 +130,7 @@ export function readTool(
         ...(isTemplate(page)
           ? [
               "It is a Template: new Pages are made from it with create, and those that were stay as they are.",
+              ...[titleTold(tools, page) ?? []].flat(),
               ...(around && repeatOf(around, page.id)
                 ? [
                     `It makes rows by itself, ${repeatInWords(repeatOf(around, page.id)!)}: those still to come follow it, where nobody changed them.`,

@@ -203,7 +203,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
   const setAddingProject = useNew((state) => state.setAddingProject);
   const allFolded = nodes.every((node) => !(unfolded[node.key] ?? node.unfoldedAtFirst));
   return (
-    <div className="group/head flex min-h-6.5 items-center pl-2">
+    <div className="group/head flex min-h-6.5 items-center pr-1 pl-2 touch:pr-0">
       <h2 className={cn(groupTitle, "flex-1")}>Projects</h2>
       <span
         className={cn(

@@ -174,17 +174,56 @@ export const RulesInOrder = meta.story({
   },
 });
 
-/** A rule on something deleted says so and is skipped. */
+/** With no rules yet it says what one does. */
+export const PanelWithoutRules = meta.story({
+  ...jobsIn({ colours: [] }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await openColours(canvas, userEvent);
+    await expect(panel.getByText("A rule colours the rows for which it is true.")).toBeVisible();
+    await userEvent.click(panel.getByRole("button", { name: "Add a rule" }));
+    await userEvent.click(await item("Due"));
+    await waitFor(() => expect(coloursNow(loaded)).toHaveLength(1));
+    await expect(coloursNow(loaded)[0]).toMatchObject({ property: due.id, colour: "red" });
+  },
+});
+
+/** Its Database has nothing that a rule could ask about. */
+export const NothingToAskAbout = meta.story({
+  ...jobsIn({ colours: [], shown: [] }, { properties: [] }),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await openColours(canvas, userEvent);
+    await expect(panel.getByText("There is no Property to ask about yet.")).toBeVisible();
+  },
+});
+
+/** The focus on a row and on a card that have a colour. */
+export const WithTheFocus = meta.story({
+  ...jobsIn({ layout: "board", by: size.id, shown: [state.id, due.id, hours.id] }),
+  play: async ({ canvas }) => {
+    const row = await rowOf(canvas, "Fix the water butt");
+    const link = within(row as HTMLElement).getByRole("link");
+    link.focus();
+    await expect(link).toHaveFocus();
+  },
+});
+
+/** A rule on something deleted says so and is skipped, but keeps its colour and its place. */
 export const RuleThatIsSkipped = meta.story({
   ...jobsIn(
     {},
     { properties: properties.map((each) => (each === due ? { ...due, deleted: true } : each)) },
   ),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, userEvent, loaded }) => {
     await isIn(canvas, "Fix the water butt", null);
     const panel = await openColours(canvas, userEvent);
     await expect(panel.getByText("was deleted, so this is skipped")).toBeVisible();
     await expect(panel.getByRole("button", { name: "Restore Due" })).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "Colour where this is true of Due: Red" }),
+    ).toBeVisible();
+    panel.getByRole("button", { name: "More for the rule on Due" }).focus();
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() => expect(coloursNow(loaded)[2]).toEqual(every[1]));
   },
 });
 

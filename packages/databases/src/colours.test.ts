@@ -2,7 +2,7 @@
 
 import type { Property, RowValues, ViewColour } from "@loom/contract";
 import { describe, expect, test } from "vitest";
-import { colourIn, coloursOf, viewTrouble } from "./index.ts";
+import { colourIn, colourOfTotal, coloursOf, viewTrouble } from "./index.ts";
 
 const today = "2026-12-28";
 const property = (id: string, type: Property["type"], more: Partial<Property> = {}): Property => ({
@@ -80,4 +80,32 @@ test("a rule asks only what its Property can be asked, but one that stands may s
   expect(
     viewTrouble(setup, was, { colours: [{ property: "hours", test: "exactly", colour: "red" }] }),
   ).toBe("Hours has to be compared with a number.");
+});
+
+describe("a total by itself has the colour of a rule about its Property", () => {
+  const [, due, hours] = setup.properties;
+  const colours = [
+    ...rules,
+    { property: "due", test: "filled", colour: "green" },
+  ] satisfies ViewColour[];
+  const ofTotal = (total: Parameters<typeof colourOfTotal>[0]) =>
+    colourOfTotal(total, { setup, view: { colours }, today });
+  test.each([
+    ["that holds", { property: hours!, total: "sum", value: 6 }, "amber"],
+    ["none that doesn't", { property: hours!, total: "sum", value: 5 }, null],
+    ["as a day", { property: due!, total: "earliest", value: "2026-12-01" }, "red"],
+    ["the next one that holds", { property: due!, total: "latest", value: "2027-01-01" }, "green"],
+    ["none for how many rows there are", { property: hours!, total: "filled", value: 9 }, null],
+    ["none for the rows", { property: null, total: "count", value: 9 }, null],
+    [
+      "none for what failed",
+      { property: hours!, total: "sum", failure: { error: "#REF!", why: "" }, row: null },
+      null,
+    ],
+  ] satisfies [string, Parameters<typeof colourOfTotal>[0], string | null][])(
+    "%s",
+    (_, total, colour) => {
+      expect(ofTotal(total)).toBe(colour);
+    },
+  );
 });

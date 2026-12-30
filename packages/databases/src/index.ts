@@ -77,6 +77,8 @@ export {
   totalInWords,
   totalName,
   totalNames,
+  figureName,
+  rowsBehind,
   totalsFor,
   totalsIn,
   totalsOfColumn,
@@ -170,6 +172,7 @@ export { setupChanges, withSetupEdit } from "./setup-changes.ts";
 export {
   groupsInWords,
   heldInWords,
+  asLayout,
   layoutNames,
   setupChangesInWords,
   setupInWords,
@@ -200,7 +203,8 @@ export {
   type Around,
   type ReadValue,
 } from "./values.ts";
-export { colourIn, colourNames, coloursOf } from "./colours.ts";
+export { colourIn, colourNames, colourOfTotal, coloursOf } from "./colours.ts";
+export { barOf, hasBar, usualBar } from "./bars.ts";
 export {
   asksForNumber,
   asksForValue,

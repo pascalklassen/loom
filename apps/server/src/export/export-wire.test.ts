@@ -500,6 +500,9 @@ test("a grouped table is a table for each group, with the totals under them", as
   const totals = [{ property: hours, total: "sum" as const }];
   await add("By month", { groups: { property: due, step: "month" }, totals });
   await add("Added up", { totals });
+  const layout = "figures" as const;
+  await add("At a glance", { layout, totals });
+  await add("How many", { layout, filters: [{ property: due, test: "empty" }] });
 
   const { text } = await read({ kind: "project", id: projectId });
   expect(text("Beds.md").split("## By month\n\n")[1]).toBe(`January 2020: 2 rows
@@ -532,6 +535,14 @@ All rows:
 | [Rake](Beds/Rake.md) | 3 |
 
 - **Sum of Hours:** 6.5
+
+## At a glance
+
+- **Hours:** 6.5
+
+## How many
+
+- **Rows:** 1
 `);
 });
 

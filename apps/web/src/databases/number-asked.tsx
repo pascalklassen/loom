@@ -1,4 +1,4 @@
-// The number a condition compares with, typed in its panel. It is read as a value of its
+// The number a condition compares with, or a bar is full at, typed in its panel. It is read as a value of its
 // Property is: 15 is 15% where that shows percent. What can't be read stays, with the reason.
 
 import type { Property } from "@loom/contract";
@@ -10,10 +10,15 @@ import { useToday } from "./database-query.ts";
 export function NumberAsked({
   property,
   value,
+  label = `Which ${property.name}`,
+  faultOf = () => null,
   keep,
 }: {
   property: Property;
   value: number;
+  label?: string;
+  /** What is wrong with a number that can be read, in a sentence. */
+  faultOf?: (value: number) => string | null;
   keep: (value: number) => void;
 }) {
   const today = useToday();
@@ -27,6 +32,8 @@ export function NumberAsked({
     if (typed === null || !today) return;
     const read = readValue(asNumber, typed, today);
     if ("trouble" in read) return setTrouble(read.trouble);
+    const fault = typeof read.value === "number" ? faultOf(read.value) : null;
+    if (fault !== null) return setTrouble(fault);
     // Nothing isn't a number to compare with: the one it had counts still.
     if (typeof read.value === "number" && read.value !== value) keep(read.value);
     setTyped(null);
@@ -35,7 +42,7 @@ export function NumberAsked({
     <span className="flex min-w-0 flex-col gap-1">
       <Input
         className="h-7 w-20"
-        aria-label={`Which ${property.name}`}
+        aria-label={label}
         aria-invalid={trouble !== null || undefined}
         aria-describedby={trouble === null ? undefined : why}
         inputMode="decimal"

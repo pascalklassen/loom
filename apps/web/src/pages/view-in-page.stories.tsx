@@ -1,4 +1,4 @@
-import type { Page, Property, TrashEntry, View } from "@loom/contract";
+import { titleColumn, type Page, type Property, type TrashEntry, type View } from "@loom/contract";
 import { newView } from "@loom/databases";
 import { pageFormat, viewsIn, type ViewAttrs } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
@@ -383,6 +383,33 @@ export const GroupsInAPage = meta.story({
     await waitFor(() => expect(underWay).toHaveAttribute("aria-expanded", "false"));
     const folded = [optionIn(state, "Under way").id];
     await waitFor(() => expect(viewsNow(loaded)[0]).toMatchObject({ groups: byState, folded }));
+  },
+});
+
+/** Its totals as figures, over the text like a headline. */
+export const FiguresInAPage = meta.story({
+  ...planning(
+    docOf(
+      viewOf({
+        layout: "figures",
+        totals: [
+          { property: titleColumn, total: "count" },
+          { property: jobs.due.id, total: "earliest" },
+          { property: jobs.who.id, total: "filled" },
+        ],
+        filters: [{ property: state.id, test: "not", value: "done" }],
+      }),
+      line(before),
+      line(after),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    const all = within(await canvas.findByRole("list", { name: garden.title }));
+    await expect(all.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
+      "9Rows",
+      "YesterdayEarliest Due",
+      "6Who filled in",
+    ]);
   },
 });
 
@@ -839,6 +866,36 @@ export const FormulasInAnOldVersionThatIsWide = FormulasInAnOldVersion.extend({
     const then = within(await version.findByRole("table"));
     await expect(then.getAllByText("#REF!")).toHaveLength(4);
     await expect(then.getByText("50%")).toBeVisible();
+  },
+});
+
+/** Figures and bars are there as they were set then. */
+export const FiguresAndBarsInAnOldVersion = meta.story({
+  ...planning(around(aTable), {
+    more: (queryClient, loaded) => {
+      const withBar = { ...jobs.hours, bar: 8 };
+      const all = { ...setup, properties: [...setup.properties, withBar] };
+      const held = rows.map(({ page, values }, index) => ({
+        page,
+        values: { ...values, [withBar.id]: index * 2 },
+      }));
+      seedDatabase(queryClient, garden.id, all, held);
+      const totals: ViewAttrs["totals"] = [{ property: withBar.id, total: "sum" }];
+      const old = around(viewOf({ layout: "figures", totals }), viewOf({ shown: [withBar.id] }));
+      seedHistory(queryClient, plan, server(loaded), [
+        { at: day(12), content: { title: plan.title, doc: old } },
+        { at: day(14), content: { title: plan.title, doc: around(aTable) } },
+      ]);
+    },
+  }),
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const version = within(await openVersion(canvas, userEvent, "Sat, Dec 12"));
+    await expect(await version.findByRole("button", { name: /^132 ?Hours$/ })).toBeVisible();
+    // Of the ten that show at first.
+    const then = await version.findByRole("table");
+    await expect(then.querySelectorAll("[data-bar='1']")).toHaveLength(6);
   },
 });
 

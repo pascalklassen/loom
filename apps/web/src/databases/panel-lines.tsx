@@ -105,25 +105,30 @@ export function Skipped({
   drop: () => void;
   inTrash: string | null;
 }) {
-  const queryClient = useQueryClient();
-  const restoring = useRestoring(propertyId ?? "");
   return (
     <li className="flex items-start gap-1.5">
       <p className="min-w-0 flex-1 px-1 py-1 text-muted-foreground touch:py-3">
         <span className="font-medium text-strong">{name}</span> {why}
       </p>
-      {propertyId && (
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Restore ${name}`}
-          disabled={restoring}
-          onClick={() => void restore(queryClient, propertyId)}
-        >
-          Restore
-        </Button>
-      )}
+      {propertyId && <Restore name={name} propertyId={propertyId} />}
       <Drop label={`${dropLabel} ${name}`} drop={drop} />
     </li>
+  );
+}
+
+/** Has a Property back from the Trash, where a line names it. */
+export function Restore({ name, propertyId }: { name: string; propertyId: string }) {
+  const queryClient = useQueryClient();
+  const restoring = useRestoring(propertyId);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={`Restore ${name}`}
+      disabled={restoring}
+      onClick={() => void restore(queryClient, propertyId)}
+    >
+      Restore
+    </Button>
   );
 }

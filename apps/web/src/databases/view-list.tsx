@@ -4,11 +4,12 @@
 import { pageTitle, type Page, type RowColour } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { isNewIn, NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
+import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
@@ -54,7 +55,10 @@ export function ViewList({
   startIn,
   totals,
 }: ShownRows & InGroups) {
-  const factsOf = useRowFacts({ properties, valuesOf, waits, today });
+  const factsOf = useRowFacts({ properties, valuesOf, waits, today, bars: true });
+  const barsOf = (rowId: string) => (
+    <RowBars properties={properties} values={valuesOf(rowId)} today={today} />
+  );
   if (rows.length === 0 && !naming) return null;
   if (groups) {
     return (
@@ -105,6 +109,7 @@ export function ViewList({
                         key={row.id}
                         row={row}
                         facts={factsOf(row.id).slice(0, factsShown)}
+                        bars={barsOf(row.id)}
                         colour={colourOf(row.id)}
                         isDragged={moves.isDragged(row.id)}
                         line={moves.lineAt(row.id)}
@@ -143,6 +148,7 @@ export function ViewList({
           key={row.id}
           row={row}
           facts={factsOf(row.id).slice(0, factsShown)}
+          bars={barsOf(row.id)}
           colour={colourOf(row.id)}
           isDragged={order.isDragged(row.id)}
           line={order.lineAt(row.id)}
@@ -172,6 +178,7 @@ export const NewListRow = ({ naming }: { naming: Naming }) => (
 export function ListRow({
   row,
   facts,
+  bars,
   colour,
   isDragged,
   line,
@@ -180,6 +187,8 @@ export function ListRow({
 }: Omit<ComponentProps<"li">, "className"> & {
   row: Page;
   facts: readonly string[];
+  /** Under them, its numbers that have a bar. */
+  bars?: ReactNode;
   colour: RowColour | null;
   isDragged: boolean;
   /** Where a dragged one would go. */
@@ -212,6 +221,7 @@ export function ListRow({
             {facts.join(", ")}
           </span>
         )}
+        {bars}
       </Link>
       {children}
     </li>

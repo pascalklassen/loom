@@ -287,6 +287,44 @@ test("Claude groups rows, sets totals and filters by a number, and reads what th
   await vi.waitFor(() => expect(view("Table")).toEqual({ ...table, shown: expect.anything() }));
 });
 
+test("Claude makes figures and reads what they say", async () => {
+  const { chat, databaseId, idOf, view, call } = await yard("Rib");
+  await did(chat, "change_database", {
+    database: databaseId,
+    add: [{ name: "Hours", type: "number" }],
+  });
+  await did(chat, "create", {
+    pages: [
+      { title: "Tar", in: databaseId, values: { Hours: 2.5 } },
+      { title: "Oars", in: databaseId, values: { Hours: 4 } },
+    ],
+  });
+  await did(chat, ...call([{ name: "At a glance", layout: "figures" }]));
+  await vi.waitFor(() =>
+    expect(view("At a glance")).toMatchObject({ layout: "figures", totals: [] }),
+  );
+  const read = async () => (await did(chat, "read", { page: databaseId })).text;
+  expect(await read()).toContain("At a glance: figures: Count; all rows");
+  await did(
+    chat,
+    ...call([{ view: "At a glance", totals: [{ property: "Hours", total: "sum" }] }]),
+  );
+  await vi.waitFor(() =>
+    expect(view("At a glance")!.totals).toEqual([{ property: idOf("Hours"), total: "sum" }]),
+  );
+  const text = await read();
+  expect(text).toContain("At a glance: figures: Sum of Hours; all rows");
+  expect(text).toContain("Totals: Sum of Hours 6.5");
+
+  const no = async (views: Views) => refused(chat, ...call(views));
+  const [name, layout] = ["At a glance", "calendar" as const];
+  expect(await no([{ view: name, groups: { property: "Wood" } }])).toContain("“table”");
+  expect(await no([{ view: name, folded: ["Oak"] }])).toContain("Figures have nothing to fold");
+  expect(
+    await no([{ view: name, layout, totals: [{ property: "Hours", total: "sum" }] }]),
+  ).toContain("“table” or “figures”");
+});
+
 test("Claude can't make a board without a Status or a Choice, but adds one in the same call", async () => {
   const { chat, databaseId } = await yard("Bow");
   const { pages: made } = await did(chat, "create", {

@@ -2,7 +2,7 @@
 // them: in a list and on a board's cards.
 
 import type { Property, StoredValue } from "@loom/contract";
-import { shownType, valueInWords } from "@loom/databases";
+import { barOf, shownType, valueInWords } from "@loom/databases";
 import { usePageNames } from "../pages/linked.ts";
 import type { ShownRows } from "./view-frame.tsx";
 
@@ -15,7 +15,11 @@ export function useRowFacts({
   valuesOf,
   waits,
   today,
-}: Pick<ShownRows, "properties" | "valuesOf" | "waits" | "today">): (rowId: string) => string[] {
+  bars = false,
+}: Pick<ShownRows, "properties" | "valuesOf" | "waits" | "today"> & {
+  /** Numbers with a bar stand on lines of their own beside it (`RowBars`). */
+  bars?: boolean;
+}): (rowId: string) => string[] {
   const titleOf = usePageNames();
   /** Nothing else says what a bare number is, nor what is ticked. */
   const fact = (property: Property, value: StoredValue) => {
@@ -27,6 +31,7 @@ export function useRowFacts({
   return (rowId) => {
     const values = valuesOf(rowId);
     return properties.flatMap((property) => {
+      if (bars && barOf(property, values[property.id]) !== null) return [];
       if (waits(property.id)) return named(property, "…");
       const value = values[property.id];
       return (value !== undefined && fact(property, value)) || [];

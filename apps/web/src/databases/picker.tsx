@@ -36,7 +36,7 @@ export function Picker<Id extends string | null>({
   now: Id;
   /** What the button says, where that isn't the name of the choice. */
   words?: string | undefined;
-  /** The button shows the sign of what is picked alone. */
+  /** The button shows the sign of what is picked alone, at the end of its line. */
   bySign?: boolean;
   size?: "sm" | "default";
   disabled?: boolean;
@@ -60,7 +60,7 @@ export function Picker<Id extends string | null>({
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-w-72">
+      <DropdownMenuContent align={bySign ? "end" : "start"} className="max-w-72">
         {choices.map(({ id, name, sign, withheld }) => (
           <DropdownMenuItem
             key={id}

@@ -369,7 +369,7 @@ function withoutThoseOfLaterTypes(changes: PageSince["changes"], edits: readonly
     return typed === undefined || firstOf(keyOf(edit)) < typed;
   });
 }
-const ofItsType: ReadonlySet<string> = new Set(["linksTo", "single", "look", "decimals"]);
+const ofItsType: ReadonlySet<string> = new Set(["linksTo", "single", "look", "decimals", "bar"]);
 export const keyOf = ({ of, id, field }: SetupChange) => `${of}:${id}:${field}`;
 
 /** Each thing once, whatever of it stays. */
@@ -550,6 +550,7 @@ const leftOfProperty = {
   type: "type",
   look: "look",
   decimals: "look",
+  bar: "look",
   linksTo: "limit",
   single: "limit",
   formula: "formula",

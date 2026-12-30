@@ -156,6 +156,7 @@ export async function changeProperty(
     single?: boolean;
     look?: NumberLook | null;
     decimals?: number | null;
+    bar?: number | null;
     formula?: string;
     sets?: ButtonSet[];
     remind?: Reminder[];

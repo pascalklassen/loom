@@ -3,6 +3,7 @@
 
 import { pageTitle, titleColumn, type Day, type Page, type TotalKind } from "@loom/contract";
 import {
+  colourOfTotal,
   totalInWords,
   totalName,
   totalNames,
@@ -10,8 +11,9 @@ import {
   totalsShown,
   workTotal,
   type CountingTotal,
+  type Total,
 } from "@loom/databases";
-import type { Property, View } from "@loom/contract";
+import type { Property, RowColour, View } from "@loom/contract";
 import { useMemo } from "react";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import type { OpenDatabase } from "./database-query.ts";
@@ -26,6 +28,10 @@ export interface ShownTotal extends CountingTotal {
   words: string;
   /** Why it can't be worked out, with the row it can't be for. */
   why?: string;
+  /** What came out; not there while which rows fit isn't known. */
+  came?: Total;
+  /** What a rule of the View makes of it where it stands by itself. */
+  colour: RowColour | null;
 }
 
 export interface Totals {
@@ -57,14 +63,18 @@ export function useTotals({
           ...total,
           column: total.property?.id ?? titleColumn,
           name: totalName(total),
+          colour: null,
         };
         if (unsure) return { ...shown, words: waits };
         const worked = workTotal(rows, total, database);
         const words = totalInWords(worked, today);
-        if (!("failure" in worked)) return { ...shown, words };
+        if (!("failure" in worked)) {
+          const colour = colourOfTotal(worked, { setup: database.setup, view, today });
+          return { ...shown, words, came: worked, colour };
+        }
         const row = rows.find(({ id }) => id === worked.row);
         const { why } = worked.failure;
-        return { ...shown, words, why: row ? `“${pageTitle(row)}”: ${why}` : why };
+        return { ...shown, words, came: worked, why: row ? `“${pageTitle(row)}”: ${why}` : why };
       });
     return { all: of(fitting), of };
   }, [view, database, fitting, unsure, today]);

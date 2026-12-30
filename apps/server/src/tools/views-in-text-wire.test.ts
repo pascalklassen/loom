@@ -244,6 +244,27 @@ describe("a View Claude sees the Database of", () => {
     expect(without).toMatchObject({ groups: null, totals: view!.totals });
   });
 
+  test("is figures, which Read says without a table of rows", async () => {
+    await did(chat, "read", { page: plan.id });
+    const placed = written(
+      `database: ${address(own.database)}`,
+      'layout: "figures"',
+      'totals: [{"property":"Berth","total":"filled"},{"property":"Title","total":"count"}]',
+      "shown: []",
+    );
+    await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });
+    expect((await viewsOn(plan)).at(-1)).toMatchObject({
+      layout: "figures",
+      totals: [{ property: own.idOf("Berth"), total: "filled" }, { property: "title" }],
+    });
+    const { text } = await did(chat, "read", { page: plan.id });
+    for (const line of placed.split("\n").slice(1, -1)) expect(text).toContain(line);
+    const told = text.slice(text.indexOf("(The View"));
+    expect(told).toContain("adds up 3 rows now");
+    expect(told).toContain("Totals: Filled in of Berth 2, Count 3");
+    expect(told).not.toContain("| --- |");
+  });
+
   test("goes by what a Formula gives, and shows it", async () => {
     await did(chat, "read", { page: own.database.id });
     await did(chat, "change_database", {

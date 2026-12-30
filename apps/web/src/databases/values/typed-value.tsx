@@ -4,7 +4,7 @@
 // and a pencil beside it changes it.
 
 import type { PropertyType } from "@loom/contract";
-import { readValue, valueInWords, valueToEdit } from "@loom/databases";
+import { barOf, readValue, valueInWords, valueToEdit } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@loom/ui/components/popover";
@@ -49,6 +49,7 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
         spot={spot}
         empty={empty}
         atEnd={isNumber}
+        bar={barOf(property, value)}
         onClick={open}
       />
     );

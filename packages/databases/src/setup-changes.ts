@@ -98,6 +98,7 @@ function propertyChanges(was: Property, now: Property): SetupEdit[] {
       ? [
           ...change("look", now.look ?? null, was.look ?? null),
           ...change("decimals", now.decimals ?? null, was.decimals ?? null),
+          ...change("bar", now.bar ?? null, was.bar ?? null),
           ...change("linksTo", now.linksTo ?? null, was.linksTo ?? null),
           ...change("single", now.single ?? false, was.single ?? false),
           ...(now.type === "formula" ? change("formula", now.formula, was.formula) : []),

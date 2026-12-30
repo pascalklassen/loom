@@ -269,6 +269,7 @@ export function propertyGiven(
     single,
     look,
     decimals,
+    bar,
     formula,
     sets,
     remind,
@@ -311,9 +312,9 @@ export function propertyGiven(
     ((linksTo !== undefined || single !== undefined) &&
       type !== "pages" &&
       "`linksTo` and `single` are for Pages") ||
-    ((look !== undefined || decimals !== undefined) &&
+    ((look !== undefined || decimals !== undefined || bar !== undefined) &&
       (worked?.gives ?? type) !== "number" &&
-      "`look` and `decimals` are for a Number, or a Formula that gives one");
+      "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one");
   if (odd) throw new ToolRefusal(`${which}: ${odd}.`);
   return {
     name,
@@ -323,6 +324,7 @@ export function propertyGiven(
     ...(single ? { single } : {}),
     ...(look === undefined ? {} : { look }),
     ...(decimals === undefined ? {} : { decimals }),
+    ...(bar === undefined ? {} : { bar }),
     ...(worked ? { formula: worked.formula } : {}),
     ...(sets ? { sets: setsGiven(sets, beside, reading) } : {}),
     ...(remind?.length ? { remind: tidyReminders(remind) } : {}),
@@ -421,7 +423,7 @@ export function propertiesForAgent(
 ): string {
   const dueDate = dueDateOf(worked.setup)?.id;
   const each = propertiesOf(worked.setup).map((property) => {
-    const { id, name, type, linksTo, single, look, decimals } = property;
+    const { id, name, type, linksTo, single, look, decimals, bar } = property;
     const about: string[] = [typeNames[type]];
     if (type === "formula") {
       const { line: words, problem } = formulaTold(worked, id);
@@ -441,6 +443,7 @@ export function propertiesForAgent(
     if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
     if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
     if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
+    if (bar !== undefined) about.push(`with a bar that is full at ${bar}`);
     return `${name} (${about.join("; ")})`;
   });
   const { titleName } = worked.setup;

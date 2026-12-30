@@ -104,6 +104,34 @@ export function workTotal(
   return { property, total, value: worked[total](values, rows.length) };
 }
 
+/**
+ * The rows a total is made of, which someone wants to see who asks where it comes from: of a
+ * sum those that have a value, of the largest the one that has it, and of one that can't be
+ * worked out the row it can't be for.
+ */
+export function rowsBehind<Row extends { id: string }>(
+  rows: readonly Row[],
+  came: Total,
+  valuesOf: OverRows["valuesOf"],
+): Row[] {
+  if ("failure" in came) return rows.filter(({ id }) => id === came.row);
+  const { property, total, value } = came;
+  if (!property) return [...rows];
+  const isBehind = behind[total] ?? ((held) => held !== null);
+  return rows.filter(({ id }) =>
+    isBehind(heldValue(property, valuesOf(id)[property.id] ?? null), value),
+  );
+}
+const isIt = (held: unknown, value: unknown) => held !== null && held === value;
+const behind: Partial<Record<TotalKind, (held: unknown, value: unknown) => boolean>> = {
+  empty: (held) => held === null,
+  ticked: (held) => held === true,
+  smallest: isIt,
+  largest: isIt,
+  earliest: isIt,
+  latest: isIt,
+};
+
 const numbers = (values: readonly unknown[]) =>
   values.filter((value): value is number => typeof value === "number");
 const days = (values: readonly unknown[]) =>
@@ -166,6 +194,10 @@ export function totalName({ property, total }: CountingTotal): string {
     ? `${property.name} ${totalNames[total].toLowerCase()}`
     : `${totalNames[total]} ${property.name}`;
 }
+
+/** The same where it stands by itself, as a figure: the count of the rows is so many "Rows". */
+export const figureName = (total: CountingTotal): string =>
+  total.property ? totalName(total) : "Rows";
 
 /** A View's totals with that of one column changed; null takes it away. */
 export function withTotal(

@@ -34,7 +34,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Destructive | `destructive` | actions that can't be undone, and errors; git status `!`, removed lines' count |
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
-| Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card or a calendar entry that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
+| Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
@@ -85,6 +85,7 @@ The body is `text-row`. A Theme can set its size; every step follows in proporti
 | Step | For |
 |---|---|
 | `text-page-title` | a page's own title (a Project, a Page, the Inbox, Settings), a document's title |
+| `text-figure` | a total that stands by itself in a View of figures; a long one shrinks to its place |
 | `text-page-icon` | a Page's icon over its title |
 | `text-section` | a document's sections, a Page's middle headings |
 | `text-workspace-title` | a Workspace's title over its own page, a Page's small headings |
@@ -700,7 +701,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   title and up to three of its values, and a press opens the row (`useNarrow`). It
   has no names of columns, so "Properties" in the View's "…" leads to their setup.
 - The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
-  which makes a table, a board or a calendar. The first one opens first; which one shows is in the
+  which makes a table, a board, a calendar or figures. The first one opens first; which one shows is in the
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
   right, and wrap under the pills where it is narrow; there Filter and Sort have their
   count in place of their sign. A pill, a column's name and a row
@@ -738,6 +739,19 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   Group of a month or of what a Formula gives, as no single value says that. One whose value
   the person changes stays in its Group until they are at something else. In a list
   the Groups are lists one under the other, with their totals in words.
+- Figures are a View's totals alone, as large numbers side by side, each with its name
+  under it (`ViewFigures`). They wrap to further lines, and a number too long for its place
+  shrinks before any of it is cut. A press opens the rows it is made of (`RowsBehind`), each
+  with what it adds: of the largest, the row that has it. One that can't be worked out has
+  Excel's code with the row and why under its name, and one of nothing a dash. Without
+  totals it counts its rows and has "Add a total". There is no Sort and no New: what adds
+  up has no order, and a new row wouldn't show. A rule colours the figure that totals the
+  Property it asks about.
+- A Number can have a bar, "Full at" a number its panel asks for (`Bar`): `muted-foreground` on
+  a pale track, before the number, which says how much. In a column every bar is as long as
+  the others. Over full it is full, below zero empty, and without a number there is none. On
+  a card and in a list each stands on a line with its Property's name (`RowBars`), and in a
+  calendar the number stands alone.
 - "Colours" in the View's "…" has the rules that colour its rows, as lines like Filter's:
   a condition, its colour as a swatch, and "…" to put it in order, which a drag and
   `Alt` with an arrow do too. The first rule that is true for a row counts. A fill lies

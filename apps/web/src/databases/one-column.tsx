@@ -5,6 +5,7 @@ import { noValueColumn } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useEffect } from "react";
 import { isNewIn } from "./new-row.tsx";
+import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
@@ -36,7 +37,7 @@ export function OneColumn({
   /** Opens the panel of the columns' Property. */
   setUp: (at: HTMLElement) => void;
 }) {
-  const factsOf = useRowFacts({ properties, valuesOf, waits, today });
+  const factsOf = useRowFacts({ properties, valuesOf, waits, today, bars: true });
   const { pick } = useShownRows.getState();
   const pickedId = picked?.id;
   // It goes on showing when its last card goes. Before the cards are known none is the first with some.
@@ -78,6 +79,7 @@ export function OneColumn({
               key={row.id}
               row={row}
               facts={factsOf(row.id).slice(0, factsShown)}
+              bars={<RowBars properties={properties} values={valuesOf(row.id)} today={today} />}
               colour={colourOf(row.id)}
               isDragged={moves.isDragged(row.id)}
               line={moves.lineAt(row.id)}

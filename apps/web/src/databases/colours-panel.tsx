@@ -22,7 +22,7 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { ConditionAsked } from "./condition-asked.tsx";
 import type { OpenDatabase } from "./database-query.ts";
-import { inTrash, OpenLine, signed, Skipped } from "./panel-lines.tsx";
+import { inTrash, OpenLine, Restore, signed } from "./panel-lines.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { DropLine, inFrontOf, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
@@ -56,6 +56,8 @@ const swatches = rowColours.map((id) => ({
       aria-hidden
       className={cn(
         "flex size-5 shrink-0 items-center justify-center rounded-md border bg-background text-xs text-strong",
+        // Faint is its words alone, as in the row.
+        id === "faint" ? "border-transparent bg-transparent" : "border-foreground/30",
         colouredCard[id],
       )}
     >
@@ -63,6 +65,10 @@ const swatches = rowColours.map((id) => ({
     </span>
   ),
 }));
+
+/** Another colour than the last rule has. */
+const afterThat = (last: RowColour | undefined) =>
+  rowColours[last ? (rowColours.indexOf(last) + 1) % rowColours.length : 0]!;
 
 /** What of a line can have the focus. */
 const partsOf = (line: Element | undefined) => [
@@ -103,24 +109,15 @@ function Colours({ setup, view, change, inPage }: Of) {
         <ul ref={list} aria-label="Rules" className="flex flex-col gap-2">
           {colours.map((rule, index) => {
             const id = String(index);
-            const property = askable.find((each) => each.id === rule.property);
             const skipped = skippedBecause(setup, rule);
-            if (skipped || !property) {
-              return (
-                <Skipped
-                  key={id}
-                  skipped={skipped!}
-                  dropLabel="Remove the rule on"
-                  drop={() => drop(index)}
-                  inTrash={inTrash(setup, rule)}
-                />
-              );
-            }
+            const property = askable.find((each) => each.id === rule.property);
+            const name = skipped?.name ?? property!.name;
+            const deleted = inTrash(setup, rule);
             const { colour, ...asked } = rule;
             return (
               <OpenLine
                 key={id}
-                name={property.name}
+                name={name}
                 {...order.target(id)}
                 isDragged={order.isDragged(id)}
                 onKeyDownCapture={(event) => {
@@ -145,10 +142,10 @@ function Colours({ setup, view, change, inPage }: Of) {
                 }
                 end={
                   <>
-                    {" "}
+                    {deleted && <Restore name={name} propertyId={deleted} />}
                     <Picker<RowColour>
                       bySign
-                      label={`Colour where this is true of ${property.name}`}
+                      label={`Colour where this is true of ${name}`}
                       now={colour}
                       choices={swatches}
                       onPick={(next) => set(colours.with(index, { ...rule, colour: next }))}
@@ -159,7 +156,7 @@ function Colours({ setup, view, change, inPage }: Of) {
                           variant="ghost"
                           size="icon-sm"
                           data-more=""
-                          aria-label={`More for the rule on ${property.name}`}
+                          aria-label={`More for the rule on ${name}`}
                         >
                           <Ellipsis />
                         </Button>
@@ -185,12 +182,18 @@ function Colours({ setup, view, change, inPage }: Of) {
                   </>
                 }
               >
-                <ConditionAsked
-                  property={property}
-                  asked={asked}
-                  inPage={inPage}
-                  keep={(next) => set(colours.with(index, { ...next, colour }))}
-                />
+                {skipped ? (
+                  <p className="min-w-0 py-1 text-muted-foreground max-md:px-1 touch:py-3">
+                    {skipped.why}
+                  </p>
+                ) : (
+                  <ConditionAsked
+                    property={property!}
+                    asked={asked}
+                    inPage={inPage}
+                    keep={(next) => set(colours.with(index, { ...next, colour }))}
+                  />
+                )}
               </OpenLine>
             );
           })}
@@ -216,8 +219,7 @@ function Colours({ setup, view, change, inPage }: Of) {
                     askable.find((each) => each.id === id)!,
                     inPage,
                   ),
-                  // Another colour than the last one has.
-                  colour: rowColours[colours.length % rowColours.length]!,
+                  colour: afterThat(colours.at(-1)?.colour),
                 },
               ])
             }

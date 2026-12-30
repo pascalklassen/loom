@@ -114,6 +114,11 @@ const csvNewType = propertyType.extract([
 const remind = reminders.describe(
   "For a Date, or a Formula that gives one: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
 );
+const hidden = z
+  .boolean()
+  .describe(
+    "Folds it away on a row's own page, where one press shows it, and leaves it out of new Views: for what is only a step of a calculation, so that the person sees what they fill in. A View there is already shows what its `shown` says.",
+  );
 const newProperty = z.strictObject({
   name: propertyName,
   type: propertyType.describe(
@@ -143,6 +148,7 @@ const newProperty = z.strictObject({
     .optional()
     .describe(`${sets.description} The Properties it sets have to come before it.`),
   remind: remind.optional(),
+  hidden: hidden.optional(),
 });
 const viewName = z.string().max(maxViewName);
 /** What a filter and a rule for a colour ask of a row. */
@@ -276,7 +282,9 @@ const changedView = z.strictObject({
     .array(propertyName)
     .max(500)
     .optional()
-    .describe("The Properties it shows beside the title, in order. A new one shows all."),
+    .describe(
+      "The Properties it shows beside the title, in order. A new one shows all but the `hidden` ones.",
+    ),
   widths: z
     .record(propertyName, columnWidth.nullable())
     .optional()
@@ -594,6 +602,7 @@ export const loomToolInputs = {
             ),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
+          hidden: hidden.optional(),
           choices: z
             .array(
               z.strictObject({

@@ -557,6 +557,7 @@ const leftOfProperty = {
   formula: "formula",
   sets: "sets",
   remind: "remind",
+  hidden: "hidden",
 } as const;
 
 /** The edits that give a View its filter from before, of the parts that are another by now. */

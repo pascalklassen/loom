@@ -11,5 +11,5 @@ export const windowAddress = (router: AnyRouter, link: NavigateOptions): string 
 
 export const copyLinkItem = (router: AnyRouter, link: NavigateOptions): TreeMenuItem => ({
   label: "Copy link",
-  run: () => copyText(windowAddress(router, link), "Link"),
+  run: () => copyText(windowAddress(router, link), "link"),
 });

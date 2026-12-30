@@ -39,7 +39,7 @@ export function UnsentWords({ pageId }: { pageId: string }) {
           )}
           <div className="flex flex-wrap gap-2">
             {words !== "" && (
-              <Button variant="outline" size="sm" onClick={() => copyText(words, "Text")}>
+              <Button variant="outline" size="sm" onClick={() => copyText(words, "text")}>
                 Copy
               </Button>
             )}

@@ -3,6 +3,7 @@
 // and an export goes on when it is closed.
 
 import type { ExportOf, ExportStatus } from "@loom/contract";
+import { t } from "@loom/language";
 import { create } from "zustand";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
@@ -43,7 +44,7 @@ export function askToExport(of: ExportOf): void {
 
 /** "Export…" in the menu of a Page or a Project. */
 export const exportItem = (of: ExportOf, withheld: string | null = null): TreeMenuItem => ({
-  label: "Export…",
+  label: t("export.menu"),
   run: () => askToExport(of),
   withheld,
 });
@@ -54,7 +55,7 @@ export function heardOf(status: ExportStatus | null): ExportStatus | null {
   const now = ((): FollowedExport | null => {
     if (status && status.id === followed?.id) return status;
     if (followed?.state === "running") {
-      return { ...followed, state: "failed", why: "Loom was closed meanwhile.", lost: true };
+      return { ...followed, state: "failed", why: t("export.closedMeanwhile"), lost: true };
     }
     return open && status?.state === "running" ? status : followed;
   })();

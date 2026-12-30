@@ -2,6 +2,7 @@
 // Loom ships has to meet WCAG AA in every pair (tokens.test.ts); of the
 // person's own, Settings lists the pairs that don't.
 
+import { numberFormat, t } from "@loom/language";
 import { contrastRatio, linearSrgbOf, over, parseColour } from "./colour.ts";
 import { textRoles, type Side, type SyntaxPalette, type Theme } from "./theme.ts";
 
@@ -133,58 +134,60 @@ export function codePairs(
   );
 }
 
-const textWords: Record<string, string> = {
-  foreground: "Text",
-  strong: "Strong text",
-  "muted-foreground": "Secondary text",
-  link: "Links",
-  destructive: "Errors",
-  "needs-you-foreground": "“Needs you”",
-  "working-foreground": "“Working”",
-  "ready-foreground": "“Ready to land”",
+const textWords: Record<string, () => string> = {
+  foreground: () => t("contrast.words.text"),
+  strong: () => t("contrast.words.strong"),
+  "muted-foreground": () => t("contrast.words.secondary"),
+  link: () => t("contrast.words.links"),
+  destructive: () => t("contrast.words.errors"),
+  "needs-you-foreground": () => t("contrast.words.needsYou"),
+  "working-foreground": () => t("contrast.words.working"),
+  "ready-foreground": () => t("contrast.words.ready"),
 };
-const surfaceWords: Record<string, string> = {
-  background: "the page",
-  muted: "a fill",
-  popover: "menus and dialogs",
-  sidebar: "the sidebar",
-  "needs-you": "its tag",
-  working: "its tag",
-  ready: "its tag",
-  "added-line": "an added line",
-  "removed-line": "a removed line",
-  "row-red": "a red row",
-  "row-amber": "an amber row",
-  "row-green": "a green row",
+const surfaceWords: Record<string, () => string> = {
+  background: () => t("contrast.surfaces.page"),
+  muted: () => t("contrast.surfaces.fill"),
+  popover: () => t("contrast.surfaces.menus"),
+  sidebar: () => t("contrast.surfaces.sidebar"),
+  "needs-you": () => t("contrast.surfaces.itsTag"),
+  working: () => t("contrast.surfaces.itsTag"),
+  ready: () => t("contrast.surfaces.itsTag"),
+  "added-line": () => t("contrast.surfaces.addedLine"),
+  "removed-line": () => t("contrast.surfaces.removedLine"),
+  "row-red": () => t("contrast.surfaces.redRow"),
+  "row-amber": () => t("contrast.surfaces.amberRow"),
+  "row-green": () => t("contrast.surfaces.greenRow"),
 };
-const rowWords: Record<string, string> = {
-  accent: "a row under the pointer",
-  chosen: "a chosen row",
-  chip: "a chip",
+const rowWords: Record<string, () => string> = {
+  accent: () => t("contrast.surfaces.rowUnderPointer"),
+  chosen: () => t("contrast.surfaces.chosenRow"),
+  chip: () => t("contrast.surfaces.chip"),
 };
-const roleWords: Record<(typeof textRoles)[number], string> = {
-  foreground: "Code",
-  comment: "Comments in code",
-  keyword: "Keywords in code",
-  string: "Strings in code",
-  number: "Numbers in code",
-  function: "Functions in code",
-  type: "Types in code",
-  property: "Properties in code",
-  punctuation: "Punctuation in code",
-  regexp: "Patterns in code",
-  tag: "Tags in code",
-  inserted: "What a diff adds",
-  deleted: "What a diff removes",
+const roleWords: Record<(typeof textRoles)[number], () => string> = {
+  foreground: () => t("contrast.words.code"),
+  comment: () => t("contrast.words.comments"),
+  keyword: () => t("contrast.words.keywords"),
+  string: () => t("contrast.words.strings"),
+  number: () => t("contrast.words.numbers"),
+  function: () => t("contrast.words.functions"),
+  type: () => t("contrast.words.types"),
+  property: () => t("contrast.words.properties"),
+  punctuation: () => t("contrast.words.punctuation"),
+  regexp: () => t("contrast.words.patterns"),
+  tag: () => t("contrast.words.tags"),
+  inserted: () => t("contrast.words.added"),
+  deleted: () => t("contrast.words.removed"),
 };
-const codeSurfaceWords: Record<CodeSurface, string> = {
-  page: "the page",
-  block: "a code block",
-  insertedLine: "an added line",
-  insertedWord: "an added word",
-  deletedLine: "a removed line",
-  deletedWord: "a removed word",
+const codeSurfaceWords: Record<CodeSurface, () => string> = {
+  page: () => t("contrast.surfaces.page"),
+  block: () => t("contrast.surfaces.codeBlock"),
+  insertedLine: () => t("contrast.surfaces.addedLine"),
+  insertedWord: () => t("contrast.surfaces.addedWord"),
+  deletedLine: () => t("contrast.surfaces.removedLine"),
+  deletedWord: () => t("contrast.surfaces.removedWord"),
 };
+
+const toOneDigit = numberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export interface HardToRead {
   /** "Secondary text on the sidebar". */
@@ -201,13 +204,16 @@ export function hardToRead(theme: Theme, side: Side): HardToRead[] {
   const words = missed
     .filter(({ text, on, row }) => !row || !direct.has(`${text} ${on}`))
     .map(({ text, on, row, ratio }) => ({
-      what: `${textWords[text] ?? text} on ${row ? rowWords[row]! : (surfaceWords[on] ?? "a Project’s mark")}`,
+      what: t("contrast.on", {
+        words: textWords[text]?.() ?? text,
+        surface: row ? rowWords[row]!() : (surfaceWords[on]?.() ?? t("contrast.surfaces.mark")),
+      }),
       ratio,
     }));
   const inCode = codePairs(tokens["sidebar"]!, code)
     .filter(({ ratio }) => ratio < readable)
     .map(({ role, on, ratio }) => ({
-      what: `${roleWords[role]} on ${codeSurfaceWords[on]}`,
+      what: t("contrast.on", { words: roleWords[role](), surface: codeSurfaceWords[on]() }),
       ratio,
     }));
   const lowest = new Map<string, number>();
@@ -216,6 +222,6 @@ export function hardToRead(theme: Theme, side: Side): HardToRead[] {
   }
   return [...lowest].map(([what, ratio]) => ({
     what,
-    ratio: (Math.floor(ratio * 10) / 10).toFixed(1),
+    ratio: toOneDigit(Math.floor(ratio * 10) / 10),
   }));
 }

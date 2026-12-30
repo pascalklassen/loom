@@ -1,5 +1,6 @@
 // Settings, a page in sections. A Project's own are in Project settings.
 
+import { t } from "@loom/language";
 import { BackupsSection } from "../backups/backups-section.tsx";
 import { DoctorSection } from "../doctor/doctor-section.tsx";
 import { ExportSection } from "../export/export-section.tsx";
@@ -16,10 +17,7 @@ import { WorktreesSection } from "./worktrees-section.tsx";
 export function SettingsPage() {
   const known = useSettings() !== undefined;
   return (
-    <Page
-      title="Settings"
-      note="Settings are saved by the Loom server, so every window and browser shares them."
-    >
+    <Page title={t("settings.title")} note={t("settings.note")}>
       {known ? (
         <div className="flex flex-col gap-10 pt-2">
           <ThemeSection />
@@ -35,7 +33,7 @@ export function SettingsPage() {
         </div>
       ) : (
         <p aria-busy="true" className="text-row text-muted-foreground">
-          Loading settings…
+          {t("settings.loading")}
         </p>
       )}
     </Page>

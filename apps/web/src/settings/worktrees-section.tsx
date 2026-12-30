@@ -1,6 +1,7 @@
 // Settings → Worktrees: the folder new ones go in, and how their branches are
 // named.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { useState } from "react";
@@ -13,7 +14,7 @@ export function WorktreesSection() {
   const save = useSaveSettings();
   if (!settings) return null;
   return (
-    <Section id="worktrees" title="Worktrees">
+    <Section id="worktrees" title={t("settings.worktrees.title")}>
       <WorktreeRootField
         key={`root ${settings.worktreeRoot ?? ""}`}
         root={settings.worktreeRoot}
@@ -41,7 +42,7 @@ function WorktreeRootField({
   return (
     <section aria-labelledby="root-label" className="flex flex-col gap-2">
       <h3 id="root-label" className="text-row font-medium">
-        Worktree root
+        {t("settings.worktrees.root")}
       </h3>
       <form
         className="flex items-center gap-2"
@@ -52,18 +53,15 @@ function WorktreeRootField({
       >
         <Input
           aria-labelledby="root-label"
-          placeholder="Default: your home folder, then loom\worktrees"
+          placeholder={t("settings.worktrees.rootDefault")}
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
         <Button type="submit" size="sm" variant="outline" disabled={next === root}>
-          Save
+          {t("settings.save")}
         </Button>
       </form>
-      <p className="text-2xs text-muted-foreground">
-        New Workspaces make their Worktrees here, outside every Project. Existing ones stay where
-        they are.
-      </p>
+      <p className="text-2xs text-muted-foreground">{t("settings.worktrees.rootAbout")}</p>
     </section>
   );
 }

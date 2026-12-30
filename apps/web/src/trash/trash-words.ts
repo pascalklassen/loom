@@ -88,7 +88,7 @@ export function backWords({ page, project, property, rows }: Restored, known: Kn
   if (property || rows) {
     const database = databaseTitle((property ?? rows)!.databaseId, known);
     const others = [
-      ...(page ? [t("trash.quoted", { title: pageTitle(page) })] : []),
+      ...(page ? [t("common.quoted", { title: pageTitle(page) })] : []),
       ...(project ? [t("trash.theProject", { project: project.name })] : []),
     ];
     const also = listed(others);

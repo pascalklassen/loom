@@ -226,6 +226,46 @@ export const Everything = meta.story({
   },
 });
 
+const german = { language: "de-DE" };
+
+/** The same in German, up to where it lies. */
+export const InGerman = meta.story({
+  ...appAt("/settings#export"),
+  globals: german,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Alles exportieren …" }));
+    const dialog = await dialogNamed("Alles exportieren");
+    await userEvent.click(dialog.getByRole("button", { name: "Ordner wählen …" }));
+    await dialogNamed("Alles wird exportiert");
+    says({
+      ...done,
+      name: "Loom",
+      folder: `${folder}\\Loom`,
+      unread: ["Beds", "Paths", "Soil", "Wood", "Tools"],
+    });
+    const ended = await dialogNamed("Alles exportiert");
+    await expect(ended.getByRole("status")).toHaveTextContent(
+      `340 Seiten, 1,2 GB, in ${folder}\\Loom`,
+    );
+    await expect(
+      ended.getByText(
+        /^Der Text von „Beds“, „Paths“, „Soil“ und 2 weiteren Seiten fehlt: Dieses Loom kann ihn/,
+      ),
+    ).toBeVisible();
+  },
+});
+
+/** Its longer words on a phone. */
+export const InGermanOnAPhone = meta.story({
+  ...appAt("/settings#export"),
+  globals: { ...phone, ...german },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Alles exportieren …" }));
+    const dialog = await dialogNamed("Alles exportieren");
+    await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeVisible();
+  },
+});
+
 /** Loom has no Pages yet. */
 export const NothingToExport = meta.story({
   ...appAt("/settings#export"),

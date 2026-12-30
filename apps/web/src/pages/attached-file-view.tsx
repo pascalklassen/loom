@@ -27,7 +27,7 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
   const words = takesLong
     ? `${sizeInWords(size * share)} of ${sizeInWords(size)}`
     : state === "unsent"
-      ? unsentWords
+      ? unsentWords()
       : sizeInWords(size);
   const line =
     state === "missing" ? (
@@ -89,7 +89,7 @@ export function NotSent({
   return (
     <div {...notText} role="status" className="not-sent">
       <CloudOff aria-hidden />
-      <span>{failedWords[trouble]}</span>
+      <span>{failedWords(trouble)}</span>
       <SendAgain id={id} name={name} />
     </div>
   );

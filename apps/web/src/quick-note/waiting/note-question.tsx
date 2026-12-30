@@ -5,6 +5,7 @@
 
 import { longDay } from "@loom/databases";
 import { pageTitle, type QuickNoteAsks, type TaskDatabase } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -51,7 +52,7 @@ export function NoteQuestion({
 }) {
   const later = (
     <Button type="button" variant="ghost" size="sm" onClick={onLater}>
-      Later
+      {t("common.later")}
     </Button>
   );
   if (asks === "project" || asks === "daily-notes") {
@@ -111,22 +112,24 @@ function TaskQuestion({
     <section aria-labelledby={headingId} className="flex flex-col gap-3 px-1">
       <div className="flex flex-col gap-1">
         <Heading id={headingId} className="text-row font-medium wrap-anywhere text-strong">
-          Where does “{nameOfNote(waiting.note)}” go?
+          {t("quickNote.whereTo", { note: nameOfNote(waiting.note) })}
         </Heading>
         <p className="text-row wrap-anywhere text-muted-foreground">
           {asks === "database"
-            ? `${name} takes no Tasks anymore.`
-            : `${name} has no due date anymore, and this was due ${task?.due ? longDay(task.due) : "on a day"}.`}
+            ? t("quickNote.noTasks", { database: name })
+            : task?.due
+              ? t("quickNote.noDueDateFor", { database: name, day: longDay(task.due) })
+              : t("quickNote.noDueDateForIts", { database: name })}
         </p>
       </div>
       {picks ? (
-        <ul aria-label="Places" className="-mx-2 flex flex-col">
+        <ul aria-label={t("quickNote.places")} className="-mx-2 flex flex-col">
           {others.map((database) => (
             <PlaceRow
               key={database.id}
               disabled={isPlacing}
               onPick={() => void place(database)}
-              note={task?.due && !database.hasDueDate ? "without its due date" : null}
+              note={task?.due && !database.hasDueDate ? t("quickNote.withoutDueDate") : null}
             >
               {placeName({ projectName: database.projectName, title: pageTitle(database) })}
             </PlaceRow>
@@ -134,9 +137,9 @@ function TaskQuestion({
           <PlaceRow
             disabled={isPlacing}
             onPick={() => void place(null)}
-            note={task?.due ? "without its due date" : null}
+            note={task?.due ? t("quickNote.withoutDueDate") : null}
           >
-            The note of its day
+            {t("quickNote.noteOfItsDay")}
           </PlaceRow>
         </ul>
       ) : (
@@ -148,10 +151,10 @@ function TaskQuestion({
             disabled={isPlacing}
             onClick={() => void place(itself)}
           >
-            Leave the date out
+            {t("quickNote.leaveDateOut")}
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => setPicks(true)}>
-            Put it elsewhere
+            {t("quickNote.putElsewhere")}
           </Button>
         </div>
       )}
@@ -179,7 +182,7 @@ function useWorkOnIt(): { isWorking: boolean; lost: React.ReactNode; run: Run } 
   };
   const lost = isLost && (
     <p role="alert" className="text-row text-destructive">
-      Couldn't change it on this device. It still waits here.
+      {t("quickNote.changeLost")}
     </p>
   );
   return { isWorking, lost, run };
@@ -198,14 +201,15 @@ function RowQuestion({ waiting, later, heading: Heading }: AskedOfRow) {
     <section aria-labelledby={headingId} className="flex flex-col gap-3 px-1">
       <div className="flex flex-col gap-1">
         <Heading id={headingId} className="text-row font-medium wrap-anywhere text-strong">
-          Where does “{nameOfNote(waiting.note)}” go?
+          {t("quickNote.whereTo", { note: nameOfNote(waiting.note) })}
         </Heading>
         <p className="text-row wrap-anywhere text-muted-foreground">
-          {quoted(waiting.database)} isn't there anymore.
-          {isFilledIn && " What you filled in goes along in the text."}
+          {t(isFilledIn ? "quickNote.goneFilledIn" : "quickNote.gone", {
+            database: quoted(waiting.database),
+          })}
         </p>
       </div>
-      <ul aria-label="Places" className="-mx-2 flex flex-col">
+      <ul aria-label={t("quickNote.places")} className="-mx-2 flex flex-col">
         {[...others, null].map((database) => (
           <PlaceRow
             key={database?.id ?? "note"}
@@ -215,7 +219,7 @@ function RowQuestion({ waiting, later, heading: Heading }: AskedOfRow) {
           >
             {database
               ? placeName({ projectName: database.projectName, title: pageTitle(database) })
-              : "The note of its day"}
+              : t("quickNote.noteOfItsDay")}
           </PlaceRow>
         ))}
       </ul>
@@ -235,10 +239,10 @@ function MisfitQuestion({ waiting, later, heading: Heading }: AskedOfRow) {
     <section aria-labelledby={headingId} className="flex flex-col gap-3 px-1">
       <div className="flex flex-col gap-1">
         <Heading id={headingId} className="text-row font-medium wrap-anywhere text-strong">
-          Not all of “{nameOfNote(waiting.note)}” fits
+          {t("quickNote.notAllFits", { note: nameOfNote(waiting.note) })}
         </Heading>
         <p className="text-row wrap-anywhere text-muted-foreground">
-          {quoted(waiting.database)} was changed since you wrote it.
+          {t("quickNote.changedSince", { database: quoted(waiting.database) })}
         </p>
       </div>
       <ul className="flex flex-col gap-1.5">
@@ -257,7 +261,7 @@ function MisfitQuestion({ waiting, later, heading: Heading }: AskedOfRow) {
           disabled={isWorking}
           onClick={() => void run(() => putMisfitsIntoText(waiting))}
         >
-          Put {misfits.length === 1 ? "it" : "them"} into its text
+          {t("quickNote.putIntoText", { count: misfits.length })}
         </Button>
         <Button
           type="button"
@@ -266,7 +270,7 @@ function MisfitQuestion({ waiting, later, heading: Heading }: AskedOfRow) {
           disabled={isWorking}
           onClick={() => void run(() => takeBackNote(id))}
         >
-          Back in the box
+          {t("quickNote.backInBox")}
         </Button>
       </div>
       {lost}

@@ -59,7 +59,7 @@ function Picture({ sent, alone }: { sent: SentPicture; alone: boolean }) {
     return (
       <p className="flex items-center gap-2 text-row text-muted-foreground">
         <ImageOff aria-hidden className="size-4 shrink-0" />
-        {state === "missing" ? missingWords(name) : `${name}: ${unsentWords}`}
+        {state === "missing" ? missingWords(name) : `${name}: ${unsentWords()}`}
       </p>
     );
   }

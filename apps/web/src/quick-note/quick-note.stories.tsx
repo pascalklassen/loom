@@ -830,3 +830,21 @@ export const TheFirstQuestionOnAPhone = meta.story({
   ...TheFirstQuestion.input,
   globals: phone,
 });
+
+/** A Task in German, and another Database is wanted for it. */
+export const ItsDatabaseIsGoneInGerman = meta.story({
+  globals: { language: "de-DE" },
+  beforeEach: [
+    words("Hand over the keys"),
+    () => useQuickNote.setState({ as: "task", due: "2026-12-16" }),
+    () => write.mockResolvedValue({ outcome: "asks", asks: "database" }),
+  ],
+  play: async ({ userEvent }) => {
+    const at = within(await screen.findByRole("dialog", { name: "Schnellnotiz" }));
+    await expect(await at.findByRole("button", { name: "Fälligkeit: Morgen" })).toBeVisible();
+    await userEvent.click(at.getByRole("button", { name: "Speichern" }));
+    await expect(await at.findByRole("alert")).toHaveTextContent(
+      "„Tasks“ nimmt keine Aufgaben mehr an. Wähle, wohin die Aufgabe soll, und speichere noch einmal.",
+    );
+  },
+});

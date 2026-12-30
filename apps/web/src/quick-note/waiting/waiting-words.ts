@@ -1,6 +1,7 @@
 // What a quick note that waits is called, and what there is to say about it.
 
 import type { QuickNote } from "@loom/contract";
+import { t } from "@loom/language";
 import { capitalized } from "../../words.ts";
 import { dayInWords, timeInWords } from "../../day-words.ts";
 import type { WaitingNote } from "./kept-notes.ts";
@@ -15,12 +16,16 @@ export function nameOfNote({ text, files }: QuickNote): string {
 export function filesInWords({ files }: Pick<QuickNote, "files">): string | null {
   if (files.length === 0) return null;
   const isPhotos = files.every(({ width }) => width !== undefined);
-  return `${files.length} ${isPhotos ? "photo" : "file"}${files.length === 1 ? "" : "s"}`;
+  return t(isPhotos ? "quickNote.photos" : "quickNote.files", { count: files.length });
 }
 
 /** "Yesterday, 22:41 · for Tasks · 1 photo" */
 export function aboutNote({ note, database }: WaitingNote, now: number): string {
   const when = `${capitalized(dayInWords(note.writtenAt, now))}, ${timeInWords(note.writtenAt)}`;
-  const goesTo = database ? `for ${database}` : note.task ? "a Task" : note.row && "a row";
+  const goesTo = database
+    ? t("quickNote.forDatabase", { database })
+    : note.task
+      ? t("quickNote.aTask")
+      : note.row && t("quickNote.aRow");
   return [when, goesTo, filesInWords(note)].filter(Boolean).join(" · ");
 }

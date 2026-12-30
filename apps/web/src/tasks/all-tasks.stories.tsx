@@ -260,3 +260,22 @@ export const OnAPhone = meta.story({
     await expect(isStruck(main, "Mend the fence")).toBe(true);
   },
 });
+
+/** The names of the groups and the days are German, and what the person wrote stays as it is. */
+export const InGerman = meta.story({
+  ...allTasks(someTasks),
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    const main = within(await canvas.findByRole("main"));
+    await expect(await main.findByRole("heading", { name: "Alle Aufgaben" })).toBeVisible();
+    await expect(groups(main).map((group: string[]) => group[0])).toEqual([
+      "Überfällig",
+      "Heute",
+      "Nächste 7 Tage",
+      "Später",
+      "Kein Datum",
+    ]);
+    const tour = within(rowOf(main, "Record a short tour"));
+    await expect(tour.getByText("Morgen")).toBeVisible();
+  },
+});

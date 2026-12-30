@@ -4,6 +4,7 @@
 
 import { longDay, addDays, newProperty } from "@loom/databases";
 import type { Day, Page, Property, TaskDatabase } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Kbd } from "@loom/ui/components/kbd";
 import { MessageBox, MessageBoxBar } from "@loom/ui/components/message-box";
@@ -138,6 +139,7 @@ export function QuickNoteBox({
     useShallow((state) => files.flatMap(({ id }) => state.notKept[id] ?? [])),
   );
   const spinner = useAfter(saving, spinnerAfterMs);
+  const asked = { database: outcome?.kind === "asks" ? quoted(outcome.database) : "" };
 
   const save = () => {
     const isWrong =
@@ -171,7 +173,7 @@ export function QuickNoteBox({
       <form
         ref={form}
         className={cn(fills && "flex min-h-40 flex-1 flex-col")}
-        aria-label="Quick note"
+        aria-label={t("quickNote.title")}
         aria-busy={saving}
         {...{ [ownDropAttribute]: true }}
         onSubmit={(event) => {
@@ -201,7 +203,7 @@ export function QuickNoteBox({
           <ChipList
             composerKey={quickNoteKey}
             chips={chips ?? []}
-            label="Files"
+            label={t("quickNote.attached")}
             className="px-3 pt-3"
           />
           <Textarea
@@ -209,8 +211,8 @@ export function QuickNoteBox({
             variant="message"
             className={cn(fills && "max-h-none flex-1")}
             rows={3}
-            aria-label={kindNames[is]}
-            placeholder={is === "note" ? "Write something down" : "The first line is its title"}
+            aria-label={t(`quickNote.kinds.${is}`)}
+            placeholder={t(is === "note" ? "quickNote.write" : "quickNote.firstLine")}
             readOnly={saving}
             value={text}
             onChange={({ target }) => {
@@ -245,10 +247,11 @@ export function QuickNoteBox({
               )}
             </>
           )}
-          <MessageBoxBar>
+          {/* Save takes a second line where the kinds leave it no room: German words are longer. */}
+          <MessageBoxBar className="flex-wrap">
             <AttachFiles composerKey={quickNoteKey} opensFiles={false} />
             {(is !== "note" || canBe.task || canBe.row) && (
-              <div role="group" aria-label="Save it as" className="flex gap-0.5">
+              <div role="group" aria-label={t("quickNote.saveAs")} className="flex gap-0.5">
                 {kinds.map((kind) =>
                   canBe[kind] || is === kind ? (
                     <Button
@@ -260,7 +263,7 @@ export function QuickNoteBox({
                       disabled={saving}
                       onClick={() => useQuickNote.setState({ as: kind })}
                     >
-                      {kindNames[kind]}
+                      {t(`quickNote.kinds.${kind}`)}
                     </Button>
                   ) : null,
                 )}
@@ -276,7 +279,9 @@ export function QuickNoteBox({
               aria-keyshortcuts={ariaShortcut("Mod+Enter", platform)}
             >
               <span className="grid place-items-center">
-                <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>Save</span>
+                <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>
+                  {t("common.save")}
+                </span>
                 {spinner && (
                   <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />
                 )}
@@ -298,7 +303,7 @@ export function QuickNoteBox({
               )}
               {goesTo.hasDueDate && today && (
                 <DayButton
-                  property={dueDate}
+                  property={{ ...dueDate, name: t("quickNote.dueDate") }}
                   day={due}
                   today={today}
                   disabled={saving}
@@ -312,36 +317,37 @@ export function QuickNoteBox({
       {isWritten && as !== "note" && places?.areUnknown && (
         <p role="status" className="px-1 text-row text-muted-foreground">
           {is === "note"
-            ? `This phone doesn't know now where a ${inSentence[as]} can go. Saved now, this becomes a note.`
-            : is === "task"
-              ? "It stays a Task. Its Database shows here again once this phone is signed in."
-              : "It stays a row with all that you filled in. That shows here again once this phone is signed in."}
+            ? t(as === "task" ? "quickNote.taskUnknown" : "quickNote.rowUnknown")
+            : t(is === "task" ? "quickNote.staysTask" : "quickNote.staysRow")}
         </p>
       )}
       {notKept.length > 0 && !saving && (
         <Trouble>
-          {`This device has no room to keep ${notKept.join(", ")}. Leave Quick note open until Loom has ${notKept.length === 1 ? "it" : "them"}.`}
+          {t("quickNote.noRoom", { count: notKept.length, files: notKept.join(", ") })}
         </Trouble>
       )}
       {outcome?.kind === "saved" && !isWritten && (
         <Saved outcome={outcome} today={today} onOpen={onOpen} />
       )}
-      {outcome?.kind === "failed" && <Trouble>Couldn't save it: {asSentence(outcome.why)}</Trouble>}
+      {outcome?.kind === "failed" && (
+        <Trouble>{t("quickNote.notSaved", { why: asSentence(outcome.why) })}</Trouble>
+      )}
       {outcome?.kind === "asks" && outcome.asks === "database" && (
         <Trouble>
           {as === "row"
-            ? `${quoted(outcome.database)} isn't there anymore. ${is === "row" ? "Pick where it goes, and save it again." : "Without another Database it can only be a note."}`
-            : `${quoted(outcome.database)} takes no Tasks anymore. ${is === "task" ? "Pick where it goes, and save it again." : "Without another Database for Tasks it can only be a note."}`}
+            ? t(is === "row" ? "quickNote.gonePick" : "quickNote.goneOnlyNote", asked)
+            : t(is === "task" ? "quickNote.noTasksPick" : "quickNote.noTasksOnlyNote", asked)}
         </Trouble>
       )}
       {outcome?.kind === "asks" && outcome.asks === "due-date" && (
-        <Trouble>
-          {`${quoted(outcome.database)} has no due date anymore. Save it again to leave the date out.`}
-        </Trouble>
+        <Trouble>{t("quickNote.noDueDate", asked)}</Trouble>
       )}
       {outcome?.kind === "asks" && outcome.asks === "values" && (
         <Trouble>
-          {`${quoted(outcome.database)} was changed meanwhile, and ${(outcome.misfits ?? []).map(misfitInWords).join(", ")} doesn't fit anymore. It stands in the text now. Save it again.`}
+          {t("quickNote.misfits", {
+            ...asked,
+            values: (outcome.misfits ?? []).map(misfitInWords).join(", "),
+          })}
         </Trouble>
       )}
       {unsettled && <FirstSettle asks={unsettled} onSettled={save} heading={heading} />}
@@ -353,8 +359,6 @@ export const placeName = ({ projectName, title }: Pick<TaskDatabase, "projectNam
   `${projectName} › ${title}`;
 
 const kinds: readonly QuickKind[] = ["note", "task", "row"];
-const kindNames: Record<QuickKind, string> = { note: "Note", task: "Task", row: "Row" };
-const inSentence: Record<QuickKind, string> = { note: "note", task: "Task", row: "row" };
 
 function PlacePicker({
   databases,
@@ -366,14 +370,14 @@ function PlacePicker({
   onPick: (id: string) => void;
 }) {
   const choices = databases.map((each) => ({ id: each.id, name: placeName(each) }));
-  return <Picker label="Database" choices={choices} {...picker} />;
+  return <Picker label={t("things.database")} choices={choices} {...picker} />;
 }
 
 /** A Database in a sentence that starts with it; null where this device can't name it. */
 export const quoted = (database: string | null) =>
-  database === null ? "Its Database" : `“${database}”`;
+  database === null ? t("quickNote.itsDatabase") : t("common.quoted", { title: database });
 
-const dueDate = newProperty({ name: "Due date", type: "date" }, 0, () => "due");
+const dueDate = newProperty({ name: "", type: "date" }, 0, () => "due");
 
 /** What was saved, with the way to it. */
 export function Saved({
@@ -388,20 +392,24 @@ export function Saved({
   return (
     <div role="status" className="flex min-w-0 items-center gap-1 px-1 text-row">
       <span className="min-w-0 truncate text-muted-foreground">
-        Saved to {day === null ? (database ?? "its Database") : dayWords(day, today)}
+        {savedInWords(day, database, today)}
       </span>
       {page && onOpen && (
         <Button type="button" variant="link" className="-ml-1.5" onClick={() => onOpen(page)}>
-          Open
+          {t("common.open")}
         </Button>
       )}
     </div>
   );
 }
 
-function dayWords(day: Day, today: Day | undefined): string {
-  if (day === today) return "today";
-  return today && day === addDays(today, -1) ? "yesterday" : longDay(day);
+function savedInWords(day: Day | null, database: string | null, today: Day | undefined): string {
+  if (day === null) {
+    return database === null ? t("quickNote.savedToIts") : t("quickNote.savedTo", { database });
+  }
+  if (day === today) return t("quickNote.savedToday");
+  if (today && day === addDays(today, -1)) return t("quickNote.savedYesterday");
+  return t("quickNote.savedToDay", { day: longDay(day) });
 }
 
 function Trouble({ children }: { children: ReactNode }) {

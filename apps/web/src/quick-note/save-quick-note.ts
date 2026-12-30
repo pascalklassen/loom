@@ -10,7 +10,7 @@ import {
   type QuickNoteAnswer,
   type QuickValue,
 } from "@loom/contract";
-import { inFigures } from "@loom/language";
+import { inFigures, t } from "@loom/language";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
@@ -32,7 +32,7 @@ const answerMs = 15_000;
 
 function inTime<Answer>(answer: Promise<Answer>): Promise<Answer> {
   const late = Promise.withResolvers<never>();
-  const timer = setTimeout(() => late.reject(new Error("Loom doesn't answer")), answerMs);
+  const timer = setTimeout(() => late.reject(new Error(t("failure.noAnswer"))), answerMs);
   return Promise.race([answer, late.promise]).finally(() => clearTimeout(timer));
 }
 
@@ -53,7 +53,7 @@ export async function saveQuickNote(
   if (saving || !hasSomething(written)) return;
   if (written.text.length > maxQuickNoteWords) {
     const most = inFigures(maxQuickNoteWords);
-    const why = `a quick note takes ${most} characters at most, a Page more`;
+    const why = t("quickNote.tooLong", { most });
     useQuickNote.setState({ outcome: { kind: "failed", why } });
     return;
   }

@@ -2,11 +2,12 @@
 // daily notes in, or their Database back from the Trash. Settling it saves the note.
 
 import type { QuickNoteAsks } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useDailyNotes } from "../daily-notes/daily-notes-query.ts";
-import { ProjectsToKeepThem, whichProject } from "../daily-notes/which-project.tsx";
+import { ProjectsToKeepThem } from "../daily-notes/which-project.tsx";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { entryTitle } from "../trash/trash-words.ts";
@@ -46,10 +47,10 @@ export function FirstSettle({
           tabIndex={-1}
           className="text-row font-medium text-strong outline-none"
         >
-          {picks ? whichProject.question : "Your daily notes are in the Trash"}
+          {t(picks ? "dailyNotes.which" : "quickNote.inTrash")}
         </Heading>
         <p className="text-row text-muted-foreground">
-          {picks ? whichProject.note : "This one is saved once they have a place again."}
+          {t(picks ? "dailyNotes.whichNote" : "quickNote.inTrashNote")}
         </p>
       </div>
       {picks ? (
@@ -69,11 +70,11 @@ export function FirstSettle({
                 if (await restore(queryClient, entry.id)) onSettled();
               }}
             >
-              Restore “{entryTitle(entry)}”
+              {t("trash.restoreQuoted", { title: entryTitle(entry) })}
             </Button>
           )}
           <Button type="button" size="sm" variant="outline" onClick={() => setPicks(true)}>
-            {whichProject.another}
+            {t("dailyNotes.another")}
           </Button>
         </div>
       )}

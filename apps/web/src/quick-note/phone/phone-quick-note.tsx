@@ -3,6 +3,7 @@
 // kept on the phone first and sent from there, so Save never waits for the computer.
 
 import { pageTitle, type Day, type Page } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useEffect, useState, type ReactNode } from "react";
@@ -64,18 +65,12 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-4 bg-background px-4 pt-4 pb-8 text-foreground">
-      <h1 className="text-base font-medium text-strong">Quick note</h1>
+      <h1 className="text-base font-medium text-strong">{t("quickNote.title")}</h1>
       {keeps === false && (
-        <Notice title="Nothing can wait on this phone">
-          This browser keeps nothing for later, as in a private window or without room. What you
-          save goes only while your computer is awake.
-        </Notice>
+        <Notice title={t("quickNote.nothingWaits")}>{t("quickNote.nothingWaitsWhy")}</Notice>
       )}
       {isSignedOut && (
-        <Notice title="This phone is signed out">
-          What you save waits here until you sign in again. On your computer, open Loom's Settings,
-          then Devices, and scan the code of “Open on another device”.
-        </Notice>
+        <Notice title={t("quickNote.signedOut")}>{t("quickNote.signedOutWhy")}</Notice>
       )}
       <QuickNoteBox
         places={places}
@@ -90,7 +85,7 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
       )}
       {!isWritten && sent.length > 1 && (
         <p role="status" className="px-1 text-row text-muted-foreground">
-          {sent.length} saved to Loom
+          {t("quickNote.savedToLoom", { many: sent.length })}
         </p>
       )}
       {asked && !isPutOff && (
@@ -117,18 +112,16 @@ function NewPageNotice() {
   if (!isWaiting) return null;
   return (
     <Notice
-      title="A new version of Quick note is here"
+      title={t("quickNote.newVersion")}
       action={
         waitsFor === "person" && (
           <Button type="button" variant="outline" size="sm" onClick={open}>
-            Open it now
+            {t("quickNote.openNow")}
           </Button>
         )
       }
     >
-      {waitsFor === "person"
-        ? "It opens the next time you come back to this page."
-        : "Not all of what is on this page is kept yet. Leave this page open until it is."}
+      {t(waitsFor === "person" ? "quickNote.opensNextTime" : "quickNote.notKeptYet")}
     </Notice>
   );
 }

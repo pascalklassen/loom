@@ -272,7 +272,7 @@ function Running({ status, what }: { status: ExportStatus; what: string | null }
           {t("export.stop")}
         </Button>
         <Button autoFocus onClick={close}>
-          {t("export.close")}
+          {t("common.close")}
         </Button>
       </DialogFooter>
     </>
@@ -327,10 +327,10 @@ function NotDone({ status, what }: { status: FollowedExport; what: string | null
       </DialogHeader>
       <DialogFooter>
         <Button variant="outline" onClick={close}>
-          {t("export.close")}
+          {t("common.close")}
         </Button>
         <Button autoFocus onClick={() => useExport.setState({ of: status.of, followed: null })}>
-          {failed ? t("export.tryAgain") : t("export.startAgain")}
+          {failed ? t("common.tryAgain") : t("export.startAgain")}
         </Button>
       </DialogFooter>
     </>

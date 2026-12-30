@@ -15,6 +15,14 @@ export const de = {
     justNow: "gerade eben",
   },
   common: {
+    loading: "Wird geladen …",
+    tryAgain: "Erneut versuchen",
+    close: "Schließen",
+    save: "Speichern",
+    remove: "Entfernen",
+    later: "Später",
+    none: "Kein Wert",
+    untitled: "Ohne Titel",
     cancel: "Abbrechen",
     undo: "Rückgängig",
     quoted: "„{{title}}“",
@@ -23,6 +31,8 @@ export const de = {
     showMore_other: "{{count}} weitere anzeigen",
   },
   things: {
+    projects: "Projekte",
+    properties: "Eigenschaften",
     project: "Projekt",
     projectSettings: "Projekteinstellungen",
     workspace: "Workspace",
@@ -35,6 +45,7 @@ export const de = {
     allChats: "Alle Chats",
   },
   failure: {
+    noAnswer: "Loom antwortet nicht",
     inLoom: "In Loom ist etwas schiefgegangen.",
     cutOff: "Loom ist nicht erreichbar.",
     inBrowser: "Dieser Browser konnte das nicht.",
@@ -437,9 +448,7 @@ export const de = {
     goesOn: "Es geht weiter, wenn du das hier schließt.",
     stop: "Anhalten",
     stopFailed: "Der Export konnte nicht angehalten werden",
-    close: "Schließen",
     finish: "Fertig",
-    tryAgain: "Erneut versuchen",
     startAgain: "Neu starten",
 
     inFolder: "{{amount}}, in {{folder}}",
@@ -461,7 +470,6 @@ export const de = {
     nothingLeft: "Im Ordner ist nichts davon übrig.",
   },
   home: {
-    loading: "Wird geladen …",
     firstProject: "Wie heißt dein erstes Projekt?",
     usedBefore: "Hast du Loom schon genutzt?",
     morning: "Guten Morgen",
@@ -477,7 +485,6 @@ export const de = {
   },
   inbox: {
     title: "Posteingang",
-    loading: "Wird geladen …",
     empty: "Nichts braucht dich. Ein Agent, der auf deine Antwort wartet, erscheint hier.",
     waiting: "Wartet auf dich",
   },
@@ -634,12 +641,10 @@ export const de = {
     now: "Jetzt",
     codeIn: "Code in {{place}}",
 
-    close: "Schließen",
     chat: { name: "Chat", width: "Breite des Chats", close: "Chat schließen" },
     history: { name: "Verlauf", width: "Breite des Verlaufs", close: "Verlauf schließen" },
   },
   ui: {
-    close: "Schließen",
     closeNamed: "{{title}} schließen",
     monthBefore: "Vorheriger Monat",
     monthAfter: "Nächster Monat",
@@ -652,7 +657,6 @@ export const de = {
     note: "Der Loom-Server speichert die Einstellungen, sie gelten also in jedem Fenster und Browser.",
     loading: "Die Einstellungen werden geladen …",
     saveFailed: "Die Einstellung konnte nicht gespeichert werden",
-    save: "Speichern",
     appearance: { title: "Darstellung", system: "System", light: "Hell", dark: "Dunkel" },
     theme: {
       title: "Design",
@@ -785,6 +789,175 @@ export const de = {
       about:
         "Die Adresse, die Tailscale Serve diesem Computer gibt, um Loom auf dem Handy zu öffnen. Eine Änderung gilt ab dem nächsten Start von Loom. Doctor, weiter unten, prüft die Adresse.",
     },
+  },
+  attachments: {
+    missing: "{{name}} fehlt. Kein Backup hat die Datei.",
+    unsent: "Noch nicht gesendet",
+    refused: "Nicht gesendet",
+    unreadable: "Nicht gesendet: Die Datei wurde geändert oder ist weg",
+    trySending: "{{name}} erneut senden",
+    pictureLarge: "Das Bild in groß",
+    unnamed: "Datei",
+    notSmaller:
+      "{{name}} wurde nicht hinzugefügt: Dieser Browser konnte das Bild nicht verkleinern.",
+    notRead: "{{name}} wurde nicht hinzugefügt: Die Datei kann nicht gelesen werden.",
+    tooLarge: "{{name}} ist zu groß. Höchstens 100 MB sind möglich.",
+  },
+  dailyNotes: {
+    which: "In welches Projekt kommen deine Tagesnotizen?",
+    whichNote: "Loom legt dort eine Datenbank für sie an. Du kannst sie später verschieben.",
+    another: "Anderes Projekt wählen",
+    soFar: "Deine bisherigen Notizen bleiben im Papierkorb.",
+    makeFailed: "Die Datenbank konnte nicht angelegt werden",
+    opening: "Die heutige Notiz wird geöffnet …",
+    openFailed: "Die heutige Notiz konnte nicht geöffnet werden",
+  },
+  find: {
+    inPage: "Auf der Seite suchen",
+    placeholder: "Suchen",
+    previous: "Vorheriger",
+    previousMatch: "Vorheriger Treffer",
+    next: "Nächster",
+    nextMatch: "Nächster Treffer",
+    close: "Suche schließen",
+    tooShort: "Mindestens 3 Buchstaben",
+    nothing: "Keine Treffer",
+    at: "{{at}} von {{all}}",
+  },
+  quickNote: {
+    title: "Schnellnotiz",
+    attached: "Dateien",
+    write: "Schreib etwas auf",
+    firstLine: "Die erste Zeile ist der Titel",
+    saveAs: "Speichern als",
+    kinds: { note: "Notiz", task: "Aufgabe", row: "Zeile" },
+    dueDate: "Fälligkeit",
+    noDate: "Kein Datum",
+
+    savedTo: "In {{database}} gespeichert",
+    savedToIts: "In der Datenbank gespeichert",
+    savedToday: "In der heutigen Tagesnotiz gespeichert",
+    savedYesterday: "In der gestrigen Tagesnotiz gespeichert",
+    savedToDay: "In der Tagesnotiz von {{day}} gespeichert",
+    notSaved: "Das konnte nicht gespeichert werden: {{why}}",
+    tooLong: "In eine Schnellnotiz passen höchstens {{most}} Zeichen, in eine Seite mehr",
+    notSavedYet: "Deine Schnellnotiz ist noch nicht gespeichert",
+    openIt: "Öffnen",
+
+    taskUnknown:
+      "Dieses Handy weiß gerade nicht, wohin eine Aufgabe kann. Jetzt gespeichert, wird daraus eine Notiz.",
+    rowUnknown:
+      "Dieses Handy weiß gerade nicht, wohin eine Zeile kann. Jetzt gespeichert, wird daraus eine Notiz.",
+    staysTask:
+      "Es bleibt eine Aufgabe. Die Datenbank dazu steht wieder hier, sobald dieses Handy angemeldet ist.",
+    staysRow:
+      "Es bleibt eine Zeile mit allem, was du ausgefüllt hast. Das steht wieder hier, sobald dieses Handy angemeldet ist.",
+    noRoom_one:
+      "Dieses Gerät hat keinen Platz für {{files}}. Lass die Schnellnotiz offen, bis Loom die Datei hat.",
+    noRoom_other:
+      "Dieses Gerät hat keinen Platz für {{files}}. Lass die Schnellnotiz offen, bis Loom die Dateien hat.",
+
+    itsDatabase: "Die Datenbank",
+    gone: "{{database}} gibt es nicht mehr.",
+    goneFilledIn: "{{database}} gibt es nicht mehr. Was du ausgefüllt hast, kommt mit in den Text.",
+    gonePick:
+      "{{database}} gibt es nicht mehr. Wähle, wohin die Zeile soll, und speichere noch einmal.",
+    goneOnlyNote:
+      "{{database}} gibt es nicht mehr. Ohne eine andere Datenbank kann es nur eine Notiz sein.",
+    noTasks: "{{database}} nimmt keine Aufgaben mehr an.",
+    noTasksPick:
+      "{{database}} nimmt keine Aufgaben mehr an. Wähle, wohin die Aufgabe soll, und speichere noch einmal.",
+    noTasksOnlyNote:
+      "{{database}} nimmt keine Aufgaben mehr an. Ohne eine andere Datenbank für Aufgaben kann es nur eine Notiz sein.",
+    noDueDate:
+      "{{database}} hat keine Fälligkeit mehr. Speichere noch einmal, um das Datum wegzulassen.",
+    noDueDateFor: "{{database}} hat keine Fälligkeit mehr, und fällig war das hier am {{day}}.",
+    noDueDateForIts:
+      "{{database}} hat keine Fälligkeit mehr, und das hier war an einem Tag fällig.",
+    misfits:
+      "{{database}} wurde inzwischen geändert, und {{values}} passt nicht mehr. Es steht jetzt im Text. Speichere noch einmal.",
+    misfit: "{{property}} „{{words}}“",
+
+    inTrash: "Deine Tagesnotizen sind im Papierkorb",
+    inTrashNote: "Diese Notiz wird gespeichert, sobald sie wieder einen Platz haben.",
+
+    whereTo: "Wohin soll „{{note}}“?",
+    places: "Orte",
+    noteOfItsDay: "In die Notiz des Tages",
+    withoutDueDate: "ohne Fälligkeit",
+    leaveDateOut: "Datum weglassen",
+    putElsewhere: "Woanders ablegen",
+    changeLost: "Das konnte auf diesem Gerät nicht geändert werden. Die Notiz wartet weiter hier.",
+    notAllFits: "Nicht alles aus „{{note}}“ passt",
+    changedSince: "{{database}} wurde geändert, seit du das geschrieben hast.",
+    putIntoText_one: "In den Text übernehmen",
+    putIntoText_other: "Alle in den Text übernehmen",
+    backInBox: "Zurück ins Feld",
+
+    waitedMisfit: "Eine Schnellnotiz von diesem Gerät passt nicht ganz",
+    lookAtIt: "Ansehen",
+    waitedPlace: "Eine Schnellnotiz von diesem Gerät braucht einen Ort",
+    pickOne: "Auswählen",
+    waitedSaved_one: "Eine Schnellnotiz, die auf diesem Gerät gewartet hat, ist gespeichert",
+    waitedSaved_other:
+      "{{count}} Schnellnotizen, die auf diesem Gerät gewartet haben, sind gespeichert",
+
+    sendingNow: "Wird von diesem Handy gesendet: {{many}}",
+    waitingNow: "Wartet auf diesem Handy: {{many}}",
+    sentLater_one:
+      "Gesendet wird sie, sobald die Schnellnotiz oder Loom wieder offen ist, während dein Computer wach ist.",
+    sentLater_other:
+      "Gesendet werden sie, sobald die Schnellnotiz oder Loom wieder offen ist, während dein Computer wach ist.",
+    restSentLater:
+      "Der Rest wird gesendet, sobald die Schnellnotiz oder Loom wieder offen ist, während dein Computer wach ist.",
+    mayBeRemoved_one:
+      "Dieser Browser entfernt die Notiz vielleicht, wenn auf dem Handy der Platz ausgeht.",
+    mayBeRemoved_other:
+      "Dieser Browser entfernt die Notizen vielleicht, wenn auf dem Handy der Platz ausgeht.",
+    stillOnTheWay: "{{about}}, noch auf dem Weg zur Seite",
+    refused: "Loom hat die Notiz so nicht angenommen, deshalb bleibt sie hier.",
+    filesGone_one: "{{files}} ist nicht mehr auf diesem Handy, und Loom hat die Datei nicht.",
+    filesGone_other: "{{files}} sind nicht mehr auf diesem Handy, und Loom hat die Dateien nicht.",
+    trySending: "„{{note}}“ erneut senden",
+    removeNamed: "„{{note}}“ entfernen",
+    sendWithout: "Ohne sie senden",
+    sendWithoutNamed: "Ohne das senden, was weg ist: „{{note}}“",
+    putBackNamed: "„{{note}}“ zurück ins Feld holen",
+    pickItsPlace: "Ort auswählen",
+    forDatabase: "für {{database}}",
+    aTask: "eine Aufgabe",
+    aRow: "eine Zeile",
+    photos_one: "{{count}} Foto",
+    photos_other: "{{count}} Fotos",
+    files_one: "{{count}} Datei",
+    files_other: "{{count}} Dateien",
+
+    nothingWaits: "Auf diesem Handy kann nichts warten",
+    nothingWaitsWhy:
+      "Dieser Browser behält nichts für später, wie in einem privaten Fenster oder ohne freien Platz. Was du speicherst, kommt nur an, während dein Computer wach ist.",
+    signedOut: "Dieses Handy ist abgemeldet",
+    signedOutWhy:
+      "Was du speicherst, wartet hier, bis du dich wieder anmeldest. Öffne auf deinem Computer in Loom die Einstellungen, dann Geräte, und scanne den Code unter „Auf anderem Gerät öffnen“.",
+    savedToLoom: "{{many}} in Loom gespeichert",
+    newVersion: "Eine neue Version der Schnellnotiz ist da",
+    openNow: "Jetzt öffnen",
+    opensNextTime: "Wenn du das nächste Mal auf diese Seite zurückkommst, öffnet sie sich.",
+    notKeptYet: "Noch ist nicht alles auf dieser Seite gesichert. Lass sie so lange offen.",
+  },
+  tasks: {
+    title: "Alle Aufgaben",
+    loading: "Deine Aufgaben werden geladen …",
+    empty:
+      "Keine offenen Aufgaben. Jede Zeile mit einem Status steht hier, bis sie erledigt ist, in welchem Projekt sie auch ist.",
+    today: "Heute",
+    groups: {
+      overdue: "Überfällig",
+      today: "Heute",
+      "next-7-days": "Nächste 7 Tage",
+      later: "Später",
+      none: "Kein Datum",
+    },
+    moreOf: "aus {{group}}",
   },
   trash: {
     title: "Papierkorb",

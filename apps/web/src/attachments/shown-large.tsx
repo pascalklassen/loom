@@ -1,6 +1,7 @@
 // A picture shown large, over everything else, once what stands for it is clicked: in a
 // Page and in a chat's message.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -37,7 +38,7 @@ export function ShownLarge({
             <Button
               variant="on-picture"
               size="icon-sm"
-              aria-label="Close"
+              aria-label={t("common.close")}
               className="absolute top-1 right-1 touch:top-0 touch:right-0"
             >
               <X />
@@ -45,7 +46,7 @@ export function ShownLarge({
           </DialogClose>
         </div>
         <DialogDescription className={caption ? "max-sm:mx-2 max-sm:mb-2" : "sr-only"}>
-          {caption || "The picture, large"}
+          {caption || t("attachments.pictureLarge")}
         </DialogDescription>
       </DialogContent>
     </Dialog>

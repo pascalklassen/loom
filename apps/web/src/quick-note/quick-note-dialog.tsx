@@ -1,6 +1,7 @@
 // The Quick note box over any page: from the pencil on Home and from Search. Esc closes
 // it and keeps what is written.
 
+import { t } from "@loom/language";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@loom/ui/components/dialog";
 import { toast } from "@loom/ui/components/sonner";
 import { useNavigate } from "@tanstack/react-router";
@@ -29,7 +30,7 @@ export function QuickNoteDialog() {
         }}
       >
         <DialogHeader>
-          <DialogTitle>Quick note</DialogTitle>
+          <DialogTitle>{t("quickNote.title")}</DialogTitle>
         </DialogHeader>
         <QuickNote
           autoFocus
@@ -52,8 +53,8 @@ function useSaysWhatFailed(open: boolean): void {
     if (said.current === outcome) return;
     said.current = outcome;
     if (open || !outcome || outcome.kind === "saved") return;
-    toast.error("Your quick note isn't saved yet", {
-      action: { label: "Open it", onClick: openQuickNote },
+    toast.error(t("quickNote.notSavedYet"), {
+      action: { label: t("quickNote.openIt"), onClick: openQuickNote },
     });
   }, [open, outcome]);
 }

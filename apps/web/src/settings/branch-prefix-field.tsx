@@ -103,7 +103,7 @@ export function BranchPrefixField({
           />
         )}
         <Button type="submit" size="sm" variant="outline" disabled={next === null || unchanged}>
-          {t("settings.save")}
+          {t("common.save")}
         </Button>
       </form>
       {problem && (

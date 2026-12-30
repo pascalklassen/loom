@@ -13,7 +13,10 @@ const texts = [
   ["error", "destructive"],
 ] as const;
 
-/** What `theme` has, but of its colours only page and text, and what those two leave hard to read. */
+/**
+ * What `theme` has, but of its colours only page and text, the button's if it names one, and
+ * what page and text leave hard to read.
+ */
 export function newThemeFrom(theme: Theme): NewTheme {
   const { file } = theme;
   return {
@@ -46,5 +49,6 @@ function sideFrom(theme: Theme, side: Side): NewTheme[Side] {
     );
     return share === undefined ? [] : [[name, mix(colour, text, share)] as const];
   });
-  return { page, text, ...Object.fromEntries(nearer) };
+  const button = theme.file[side]?.button;
+  return { page, text, ...(button && { button }), ...Object.fromEntries(nearer) };
 }

@@ -10,7 +10,7 @@ import atomOne from "../themes/atom-one.json";
 import github from "../themes/github.json";
 import loom from "../themes/loom.json";
 import notion from "../themes/notion.json";
-import { atStrength, mix, translucent } from "./colour.ts";
+import { atStrength, contrastRatio, linearSrgbOf, mix, translucent } from "./colour.ts";
 
 export type Side = "light" | "dark";
 const sides = ["light", "dark"] as const;
@@ -184,7 +184,12 @@ export const textRoles = [
 /** Every colour of a side: its own, or mixed from its page and text, or Loom's. */
 function coloursOf(own: ThemeSide, side: Side): Required<ThemeSide> {
   const theirs = base[side];
-  const colours = { ...theirs, ...own, code: { ...theirs.code, ...own.code } };
+  const colours = {
+    ...theirs,
+    ...own,
+    button: own.button ?? own.link ?? theirs.button,
+    code: { ...theirs.code, ...own.code },
+  };
   // With neither of the two there is nothing to mix from: Loom's look stands as it was picked.
   if (own.page === undefined && own.text === undefined) return colours;
   const { page, text } = colours;
@@ -197,8 +202,19 @@ function coloursOf(own: ThemeSide, side: Side): Required<ThemeSide> {
   return colours;
 }
 
+/**
+ * What is written on a button's colour: white where that reads well (WCAG AA), else black,
+ * which then does. Under the pointer the button moves away from its text, so it reads no worse.
+ */
+function onButton(button: string): { text: string; hover: string } {
+  const [white, black] = ["#ffffff", "#000000"] as const;
+  const isWhite = contrastRatio(linearSrgbOf(white), linearSrgbOf(button)) >= 4.5;
+  return { text: isWhite ? white : black, hover: mix(button, isWhite ? black : white, 0.12) };
+}
+
 /** The colours under the names tokens.css gives them. */
 function tokensOf(colours: Required<ThemeSide>, line: string): Record<string, string> {
+  const button = onButton(colours.button);
   return {
     background: colours.page,
     foreground: colours.text,
@@ -213,6 +229,9 @@ function tokensOf(colours: Required<ThemeSide>, line: string): Record<string, st
     border: line,
     input: colours.outline,
     link: colours.link,
+    primary: colours.button,
+    "primary-foreground": button.text,
+    "primary-hover": button.hover,
     "needs-you": colours.needsYou,
     "needs-you-foreground": colours.needsYouText,
     working: colours.working,

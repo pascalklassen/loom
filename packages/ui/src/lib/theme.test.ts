@@ -111,6 +111,36 @@ describe("what a file leaves out", () => {
   });
 });
 
+describe("the main button", () => {
+  test("has the theme's own colour, else its link's, else Loom's", () => {
+    expect(light({ light: { button: "#1f883d", link: "#aa0000" } })["primary"]).toBe("#1f883d");
+    expect(light({ light: { page: "#f4ecd8", link: "#aa0000" } })["primary"]).toBe("#aa0000");
+    expect(light({ light: { page: "#f4ecd8" } })["primary"]).toBe(
+      loomTheme.light.tokens["primary"],
+    );
+  });
+
+  test.each([
+    ["white where that reads well", "#1f883d", "#ffffff", "#1b7836"],
+    ["black on a light one", "#7db4ee", "#000000", "#8dbdf0"],
+  ])(
+    "what is on it is %s, and it moves away from that under the pointer",
+    (_, button, on, hover) => {
+      expect(dark({ dark: { button } })).toMatchObject({
+        "primary-foreground": on,
+        "primary-hover": hover,
+      });
+    },
+  );
+
+  test("a new theme keeps the one of the theme it starts from", () => {
+    expect(newThemeFrom(shippedThemes["github"]!)).toMatchObject({
+      light: { button: "#1f883d" },
+      dark: { button: "#347d39" },
+    });
+  });
+});
+
 describe("one control each", () => {
   test.each([
     [0, "0rem"],
@@ -178,8 +208,8 @@ describe("a theme's CSS", () => {
   });
 
   test("what differs on one side is written for both, as one lies over the other", () => {
-    expect(themeCss(resolveTheme({ light: { link: "#aa0000" } }))).toBe(
-      `html:root{--link:#aa0000;}html:root.dark{--link:${loomTheme.dark.tokens["link"]};}`,
+    expect(themeCss(resolveTheme({ light: { error: "#aa0000" } }))).toBe(
+      `html:root{--destructive:#aa0000;}html:root.dark{--destructive:${loomTheme.dark.tokens["destructive"]};}`,
     );
   });
 });

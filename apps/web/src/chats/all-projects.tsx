@@ -3,6 +3,7 @@
 // to another website by itself. A link there has no address a browser could open or
 // fetch ahead; it asks first, and shows the whole address.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -54,15 +55,12 @@ function AcrossProjects({ children }: { children: ReactNode }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent onCloseAutoFocus={() => asked.current?.focus()}>
           <DialogHeader>
-            <DialogTitle>Open this address?</DialogTitle>
-            <DialogDescription>
-              This chat can read every Page you have, and an address can carry words from them to
-              whoever it leads to.
-            </DialogDescription>
+            <DialogTitle>{t("chats.address.ask")}</DialogTitle>
+            <DialogDescription>{t("chats.address.why")}</DialogDescription>
           </DialogHeader>
           <p
             role="region"
-            aria-label="Address"
+            aria-label={t("chats.address.name")}
             tabIndex={0}
             className="max-h-60 overflow-y-auto rounded-lg bg-muted px-3 py-2 font-mono text-code wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -70,7 +68,7 @@ function AcrossProjects({ children }: { children: ReactNode }) {
           </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button asChild>
               <a
@@ -79,7 +77,7 @@ function AcrossProjects({ children }: { children: ReactNode }) {
                 rel="noopener noreferrer"
                 onClick={() => setOpen(false)}
               >
-                Open
+                {t("common.open")}
               </a>
             </Button>
           </DialogFooter>

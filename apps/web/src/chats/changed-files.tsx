@@ -2,7 +2,7 @@
 // takes the place of its edits when it ends. A click on one folds what changed in it
 // open and closed right there.
 
-import { counted } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useRouter } from "@tanstack/react-router";
 import { FileCode2 } from "lucide-react";
@@ -31,10 +31,10 @@ export function OpenFile({ path }: { path: string }) {
     <Button
       variant="ghost"
       size="xs"
-      title={`Open ${inCheckout} in Code`}
+      title={t("chats.changed.openInCode", { file: inCheckout })}
       onClick={() => openTab(router, panelId(fileTabOf(inCheckout)))}
     >
-      Open file
+      {t("chats.changed.openFile")}
     </Button>
   );
 }
@@ -61,41 +61,37 @@ export function ChangedInTurn({
   return (
     <div
       role="group"
-      aria-label="Changed in this turn"
+      aria-label={t("chats.changed.inTurn")}
       className="my-2 flex flex-col rounded-xl border p-1.5 text-row"
     >
       {(pages.length > 0 || files.length > 1) && (
         <div className="flex items-center gap-x-3 pl-2 text-xs text-muted-foreground">
           <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 py-1 whitespace-nowrap">
-            {others.length > 0 && <span>{counted(others.length, "changed Page")}</span>}
-            {rows.length > 0 && <span>{counted(rows.length, "changed row")}</span>}
+            {others.length > 0 && <span>{t("chats.changed.pages", { count: others.length })}</span>}
+            {rows.length > 0 && <span>{t("chats.changed.rows", { count: rows.length })}</span>}
             {files.length > 0 && (
               <span className="flex items-center gap-2">
-                {counted(files.length, "changed file")}
+                {t("chats.changed.files", { count: files.length })}
                 <LineCounts edits={files.flatMap((file) => file.edits)} />
               </span>
             )}
           </p>
           {undo && (
-            <UndoButton
-              undo={undo}
-              size="sm"
-              about={{ words: "Page changes", shown: files.length > 0 }}
-            />
+            <UndoButton undo={undo} size="sm" about={files.length > 0 ? "pages" : "unnamed"} />
           )}
           {pages.length > 0 && undone.ended && (
-            <span className="shrink-0 pr-2">Undo ended after 30 days</span>
+            <span className="shrink-0 pr-2">{t("chats.changed.undoEnded")}</span>
           )}
         </div>
       )}
       {pages.length > 0 && <LeftAsItIs undone={row.undone} />}
       {pages.length > 0 && (
-        <ul aria-label="Changed Pages" className="flex flex-col">
+        <ul aria-label={t("chats.changed.listPages")} className="flex flex-col">
           <ChangedPages pages={pages} fold={id} undone={undone} />
         </ul>
       )}
       {files.length > 0 && (
-        <ul aria-label="Changed files" className="flex flex-col">
+        <ul aria-label={t("chats.changed.listFiles")} className="flex flex-col">
           {shown.map((file) => (
             <ChangedFileRow key={file.path} file={file} fold={`${id} ${file.path}`} />
           ))}
@@ -140,7 +136,7 @@ export function FileRow({
       deleted={deleted}
       beside={
         <>
-          {deleted && <span className="sr-only">deleted</span>}
+          {deleted && <span className="sr-only">{t("chats.changed.deletedFile")}</span>}
           <FolderPath path={folderOf(path)} className="min-w-0 flex-1 text-xs" />
         </>
       }

@@ -6,6 +6,7 @@
 // answers.
 
 import { workspaceStateFacts } from "@loom/contract";
+import { t } from "@loom/language";
 import { touchSized } from "@loom/ui/lib/touch";
 import { FindBar } from "../find/find-bar.tsx";
 import { useFind } from "../find/use-find.ts";
@@ -53,7 +54,7 @@ export function ThreadView({
         aria-busy="true"
         className="flex flex-1 items-center justify-center p-6 text-row text-muted-foreground"
       >
-        Loading the chat…
+        {t("chats.loading")}
       </div>
     );
   }

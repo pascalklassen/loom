@@ -3,6 +3,7 @@
 // file is saved.
 
 import { isPdf, type SentAttachment } from "@loom/contract";
+import { t } from "@loom/language";
 import { sizeInWords } from "@loom/pages";
 import { FileText, FileX, ImageOff, Paperclip } from "lucide-react";
 import { use } from "react";
@@ -23,7 +24,7 @@ export function MessageAttachments({ attachments }: { attachments: readonly Sent
   return (
     <div {...notText} className="flex flex-col gap-1.5 py-1 whitespace-normal">
       {pictures.length > 0 && (
-        <ul aria-label="Pictures" className="flex flex-wrap gap-1.5">
+        <ul aria-label={t("chats.said.pictures")} className="flex flex-wrap gap-1.5">
           {pictures.map((sent) => (
             <li
               key={sent.id}
@@ -36,7 +37,7 @@ export function MessageAttachments({ attachments }: { attachments: readonly Sent
         </ul>
       )}
       {files.length > 0 && (
-        <ul aria-label="Files" className="flex flex-col">
+        <ul aria-label={t("chats.said.files")} className="flex flex-col">
           {files.map((sent) => (
             <li key={sent.id}>
               <FileLine sent={sent} />
@@ -76,7 +77,7 @@ function Picture({ sent, alone }: { sent: SentPicture; alone: boolean }) {
     >
       <button
         type="button"
-        title="Show large"
+        title={t("chats.said.showLarge")}
         className="block max-w-full cursor-zoom-in rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <img
@@ -109,7 +110,7 @@ function FileLine({ sent: { id, name, size } }: { sent: SentAttachment }) {
     <a
       href={server.url(id, name, { save: !opens })}
       {...(opens ? { target: "_blank", rel: "noopener" } : { download: name })}
-      title={opens ? "Open" : "Download"}
+      title={opens ? t("common.open") : t("pages.attached.download")}
       draggable={false}
       className="-mx-1.5 flex min-h-7 items-center gap-2 rounded-lg px-1.5 text-row text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
     >

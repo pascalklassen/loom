@@ -10,6 +10,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { parseDiffFromFile, registerCustomTheme, type FileDiffMetadata } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import type { ToolEdit } from "@loom/contract";
+import { t } from "@loom/language";
 import type { CSSProperties } from "react";
 import { codeThemes } from "../code/code-themes.ts";
 
@@ -138,7 +139,7 @@ export function EditDiff({
   return (
     <div
       role="region"
-      aria-label={`Changes in ${edits[0]?.path ?? "a file"}`}
+      aria-label={t("chats.changed.inFile", { file: edits[0]?.path ?? t("chats.call.aFile") })}
       // It scrolls by itself, so the keyboard has to reach it.
       tabIndex={0}
       data-code-surface="edit-diff"

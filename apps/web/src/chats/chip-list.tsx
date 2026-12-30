@@ -3,7 +3,7 @@
 // Without the chat or the editor behind them, since the page a phone keeps
 // (quick-note/phone) shows them too.
 
-import { inPercent } from "@loom/language";
+import { inPercent, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { FileDiff, FileText, Image as ImageIcon, Paperclip, TextSelect, X } from "lucide-react";
@@ -33,7 +33,7 @@ export function ChipList({
   composerKey,
   chips,
   onceThere,
-  label = "Context",
+  label = t("chats.context.name"),
   className,
 }: {
   composerKey: string;
@@ -61,10 +61,10 @@ export function ChipList({
       {(waitsFor !== null || adding.length > 0) && (
         <p role="status" className="text-2xs wrap-anywhere text-muted-foreground">
           {waitsFor === null
-            ? `Adding ${adding.map(({ name }) => name).join(", ")}…`
+            ? t("chats.context.adding", { names: adding.map(({ name }) => name).join(", ") })
             : waitsFor === ""
-              ? "Sends as soon as it can."
-              : `Sends once Loom has ${waitsFor}.`}
+              ? t("chats.context.sendsSoon")
+              : t("chats.context.sendsOnce", { names: waitsFor })}
         </p>
       )}
     </div>
@@ -99,7 +99,7 @@ function Chip({ composerKey, chip }: { composerKey: string; chip: ContextChip })
         type="button"
         variant="ghost"
         size="icon-xs"
-        aria-label={`Remove ${label}`}
+        aria-label={t("chats.context.takeOff", { name: label })}
         onClick={() => takeOff(composerKey, chip)}
       >
         <X />
@@ -155,8 +155,8 @@ export function AttachFiles({
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label="Attach files"
-        title="Attach files"
+        aria-label={t("chats.context.attach")}
+        title={t("chats.context.attach")}
         onClick={() => input.current?.click()}
       >
         <Paperclip />

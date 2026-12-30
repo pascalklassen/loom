@@ -5,6 +5,7 @@
 // instead (`workspace-page.tsx`).
 
 import { hasRepository, type Session } from "@loom/contract";
+import { t } from "@loom/language";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useProjects } from "../projects/projects-query.ts";
@@ -45,7 +46,7 @@ export function ChatPage({
         </TopBarEnd>
       )}
       {!sessions ? (
-        <Note busy>Loading the chat…</Note>
+        <Note busy>{t("chats.loading")}</Note>
       ) : !here ? (
         <Gone note={notHere(checkout, session)}>
           {session && !checkout && (
@@ -53,7 +54,7 @@ export function ChatPage({
               {...chatLink(session)}
               className="flex items-center self-start text-row text-link underline-offset-4 hover:underline touch:min-h-11"
             >
-              Open it there
+              {t("chats.openThere")}
             </Link>
           )}
         </Gone>
@@ -66,9 +67,8 @@ export function ChatPage({
 
 /** Says that the address names a chat the checkout doesn't have, or Loom; `session` is one that is elsewhere. */
 export function notHere(checkout: Checkout | null, session?: Session): string {
-  if (!checkout && session) return "That chat is in a Project, not across all of them.";
-  const place = !checkout ? "Loom" : checkout.workspaceId ? "this Workspace" : "this Project";
-  return `That chat isn't in ${place}. It may have been removed.`;
+  if (!checkout && session) return t("chats.elsewhere");
+  return t(`chats.notIn.${!checkout ? "loom" : checkout.workspaceId ? "workspace" : "project"}`);
 }
 
 /** The folder a chat works in: its Workspace's Worktree, or its Project's own; null for one that opens no files. */
@@ -112,7 +112,7 @@ function ChatHeader({ session }: { session: Session }) {
         <h1 className="min-w-0 truncate text-workspace-title text-strong">{session.title}</h1>
         <span data-testid="chat-state" className="flex shrink-0">
           {status === "reconnecting" ? (
-            <span className="text-2xs text-muted-foreground">Reconnecting…</span>
+            <span className="text-2xs text-muted-foreground">{t("chats.reconnecting")}</span>
           ) : (
             <SessionStateTag session={session} />
           )}
@@ -129,7 +129,7 @@ export function NewChatPage({ checkout }: { checkout: Checkout }) {
       <TopBarEnd>
         <CodeButton checkout={checkout} />
       </TopBarEnd>
-      <NewChat checkout={checkout} title="New chat" autoFocus />
+      <NewChat checkout={checkout} title={t("things.newChat")} autoFocus />
     </div>
   );
 }
@@ -151,19 +151,19 @@ export function NewChat({
   const { projectId, workspaceId } = checkout;
   const project = useProjects()?.find((candidate) => candidate.id === projectId);
   const workspace = useWorkspace(workspaceId ?? "");
-  const name = project?.name ?? "this Project";
+  const name = project?.name ?? t("chats.thisProject");
   return (
     <>
       <ChatColumn className="flex flex-col gap-1 pb-3">
         {title && <h1 className="text-workspace-title text-strong">{title}</h1>}
         <p className="text-row text-muted-foreground">
-          Say what you want to know, or what should change.{" "}
+          {t("chats.sayWhat")}{" "}
           <span>
             {workspaceId
-              ? `In ${workspace?.title ?? "this Workspace"}, on its Worktree.`
+              ? t("chats.inWorkspace", { workspace: workspace?.title ?? t("chats.thisWorkspace") })
               : project && !hasRepository(project)
-                ? `In ${name}, with its Pages and the web.`
-                : `In ${name}'s own folder.`}
+                ? t("chats.inProject", { project: name })
+                : t("chats.inFolder", { project: name })}
           </span>
         </p>
       </ChatColumn>

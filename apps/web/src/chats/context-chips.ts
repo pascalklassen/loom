@@ -16,6 +16,7 @@ import type {
   SentAttachment,
 } from "@loom/contract";
 import { fileMention as mention, imageMediaTypeOf } from "@loom/contract";
+import { t } from "@loom/language";
 
 /** A Page the person picked with "@", and where in the words its name stands. */
 export type PlacedMention = Mention & { at: MentionPlace };
@@ -92,7 +93,9 @@ export function contextMessage(
 /** The first of these words, short enough for a chip, in quotes. */
 export function quoted(words: string): string {
   const line = words.trim().replaceAll(/\s+/g, " ");
-  return `“${line.length > 48 ? `${line.slice(0, 46).trimEnd()}…` : line}”`;
+  return t("common.quoted", {
+    title: line.length > 48 ? `${line.slice(0, 46).trimEnd()}…` : line,
+  });
 }
 
 /** The Attachments among them. */
@@ -108,7 +111,7 @@ export function chipLabel(chip: ContextChip): string {
     case "lines":
       return `${nameOf(chip.path)}:${chip.start}${chip.end === chip.start ? "" : `–${chip.end}`}`;
     case "diff":
-      return `${nameOf(chip.path)} · ${chip.side} changes`;
+      return t(`chats.context.${chip.side}`, { name: nameOf(chip.path) });
     case "attachment":
     case "outside":
       return chip.name;

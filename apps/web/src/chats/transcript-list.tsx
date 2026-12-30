@@ -5,6 +5,7 @@
 // pointer.
 
 import { passageIn } from "@loom/contract";
+import { t } from "@loom/language";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { LoaderCircle } from "lucide-react";
 import { use, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
@@ -155,7 +156,7 @@ export function TranscriptList({
     <div
       ref={scrollRef}
       role="log"
-      aria-label="Transcript"
+      aria-label={t("chats.transcript")}
       className="min-h-0 flex-1 scroll-room-0 overflow-x-hidden overflow-y-auto"
       onScroll={(event) => {
         atBottom.current = isAtBottom(event.currentTarget);
@@ -206,7 +207,7 @@ function Working({ sessionId, lastRowId }: { sessionId: string; lastRowId: strin
   return (
     <p className="flex min-h-7 items-center gap-2 text-row text-muted-foreground">
       <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />
-      Claude is working
+      {t("chats.claudeWorks")}
     </p>
   );
 }

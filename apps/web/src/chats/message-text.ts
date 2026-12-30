@@ -5,6 +5,7 @@
 // messages alone. Neither covers the other tool calls and what they printed.
 
 import { foldText, plainText, type AnsweringClient, type FoldedText } from "@loom/contract";
+import { t } from "@loom/language";
 import { isValidElement, type ReactNode } from "react";
 import markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -63,10 +64,8 @@ function textOf(row: TranscriptRow): string | null {
 const planText = ({ plan }: { plan?: unknown }): string | null =>
   typeof plan === "string" && plan ? markdownText(plan) : null;
 
-const where = { desktop: "on the desktop", browser: "in a browser" } as const;
-
 /** Where an answer was given, as the card says it after the answer. */
-export const answeredWhere = (by: AnsweringClient): string => `Answered ${where[by]}.`;
+export const answeredWhere = (by: AnsweringClient): string => t(`chats.answer.${by}`);
 
 /** What the person answered to a question, or nothing. */
 export function answersOf({ answered }: Extract<TranscriptRow, { kind: "waiting" }>): string {

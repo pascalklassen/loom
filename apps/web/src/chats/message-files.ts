@@ -5,6 +5,7 @@
 // once they are there.
 
 import { maxMessageAttachments } from "@loom/contract";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { use, useEffect, useEffectEvent } from "react";
 import {
@@ -49,7 +50,10 @@ async function addInTurn(
     try {
       if (attachmentsOf(heldBy(key)).length >= maxMessageAttachments) {
         throw new NotAddedError(
-          `${file.name} wasn't added: a ${key === quickNoteKey ? "quick note" : "message"} takes ${maxMessageAttachments} files.`,
+          t(`chats.context.${key === quickNoteKey ? "quickNoteFull" : "messageFull"}`, {
+            name: file.name,
+            most: maxMessageAttachments,
+          }),
         );
       }
       const { attrs, file: ready } = await prepareFile(file);
@@ -60,7 +64,11 @@ async function addInTurn(
       if (path) add({ kind: "outside", name: file.name, path });
       else {
         if (!(error instanceof NotAddedError)) console.error(error);
-        sayRefused(error instanceof NotAddedError ? error.message : `Couldn't add ${file.name}.`);
+        sayRefused(
+          error instanceof NotAddedError
+            ? error.message
+            : t("chats.context.addFailed", { name: file.name }),
+        );
       }
     }
     store.doneAdding(file);
@@ -82,11 +90,9 @@ export function takeOff(key: string, chip: ContextChip): void {
 
 /** Takes off what only a repository has, for a chat whose agent opens no files. */
 export function leaveFilesOut(key: string, acrossProjects: boolean): void {
-  const why = acrossProjects
-    ? "a chat across all Projects opens no files"
-    : "this Project has no repository";
+  const why = acrossProjects ? "leftOutAcross" : "leftOutHere";
   for (const chip of heldBy(key).filter(isOnDisk)) {
-    sayRefused(`${chipLabel(chip)} is left out: ${why}`);
+    sayRefused(t(`chats.context.${why}`, { name: chipLabel(chip) }));
     takeOff(key, chip);
   }
 }

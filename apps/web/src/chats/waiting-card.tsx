@@ -11,6 +11,7 @@ import {
   type ToolEdit,
   type WaitingAnswer,
 } from "@loom/contract";
+import { inEnglish, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { cn } from "@loom/ui/lib/class-names";
@@ -18,7 +19,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Hand, MessageCircleQuestion } from "lucide-react";
 import { useRef, useState } from "react";
 import { Markdown } from "../code/markdown.tsx";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { isText, notText } from "../find/drawn-text.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
@@ -36,7 +37,7 @@ function useAnswer(onAnswered?: () => void) {
   return useMutation({
     ...orpc.session.answer.mutationOptions(),
     onSuccess: () => onAnswered?.(),
-    onError: (error) => sayFailed("send the answer", error),
+    onError: (error) => sayWithReason(t("chats.failed.answer"), error),
   });
 }
 
@@ -63,7 +64,7 @@ export function WaitingCard({
 }) {
   const { point } = row;
   const open = !row.answered && !row.withdrawn;
-  const kind = point.kind === "approval" ? "Approval" : "Question";
+  const { kind } = point;
   const Icon = point.kind === "approval" ? Hand : MessageCircleQuestion;
   // The edit it asks for is on the tool call's own row.
   const call = useTranscriptRow(sessionId, point.toolCallId ?? "");
@@ -77,7 +78,7 @@ export function WaitingCard({
       data-row={row.id}
       data-open={open || undefined}
       tabIndex={open ? -1 : undefined}
-      aria-label={of ? `${kind} for ${of}` : kind}
+      aria-label={of ? t(`chats.answer.${kind}For`, { chat: of }) : t(`chats.answer.${kind}`)}
       className={cn(
         "flex flex-col gap-2.5 rounded-xl px-3.5 py-3 text-row outline-none focus-visible:ring-2 focus-visible:ring-ring",
         open ? "bg-needs-you text-strong" : "border text-muted-foreground",
@@ -113,15 +114,15 @@ const text = (value: unknown): string | null => (typeof value === "string" && va
 function useHeading({ point, answered, withdrawn }: WaitingRow, edits: ToolEdit[] | null): string {
   const path = edits?.[0]?.path ?? null;
   const inCheckout = useCheckoutPath(path);
-  if (point.kind === "question") return "A question for you";
+  if (point.kind === "question") return t("chats.answer.forYou");
   if (answered || withdrawn) {
     return path ? `${point.toolName}: ${inCheckout ?? path}` : point.title;
   }
-  if (path) return "Make this edit?";
-  if (text(point.input.plan)) return "Go ahead with this plan?";
-  if (text(point.input.command)) return "Run this command?";
-  if (websiteOf(point)) return "Open this website?";
-  if (wordsForTheWeb(point)) return "Search the web for this?";
+  if (path) return t("chats.answer.edit");
+  if (text(point.input.plan)) return t("chats.answer.goAhead");
+  if (text(point.input.command)) return t("chats.answer.run");
+  if (websiteOf(point)) return t("chats.answer.openSite");
+  if (wordsForTheWeb(point)) return t("chats.answer.searchWeb");
   const loomTool = loomToolOf(point.toolName);
   if (loomTool) return askingAbout(loomTool, point.input);
   return point.title;
@@ -156,7 +157,7 @@ function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[
     return (
       <div
         role="region"
-        aria-label="Plan"
+        aria-label={t("chats.answer.plan")}
         tabIndex={0}
         className="max-h-72 overflow-auto rounded-lg bg-background px-4 py-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
@@ -175,7 +176,7 @@ function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[
   return (
     <>
       {text(point.input.description) && <p>{text(point.input.description)}</p>}
-      <Output label="Command" text={command} />
+      <Output label={t("chats.call.command")} text={command} />
     </>
   );
 }
@@ -191,13 +192,19 @@ function Outcome({ row }: { row: WaitingRow }) {
   if (row.withdrawn) {
     return (
       <p {...notText} role="status" className="text-row text-muted-foreground">
-        {row.withdrawn === "turn-ended"
-          ? "No longer waiting: the turn ended."
-          : "No longer waiting: the agent stopped. It asks again when resumed."}
+        {t(row.withdrawn === "turn-ended" ? "chats.answer.turnEnded" : "chats.answer.agentStopped")}
       </p>
     );
   }
   return null;
+}
+
+const optionNames = ["allow", "allowAlways", "allowCommand", "deny", "denyAlways"] as const;
+
+/** What the server offers has an English name, by which it is known here. */
+function nameOfOption({ label }: { label: string }): string {
+  const name = optionNames.find((each) => inEnglish(`chats.answer.options.${each}`) === label);
+  return name ? t(`chats.answer.options.${name}`) : label;
 }
 
 function describeAnswer(row: WaitingRow): string {
@@ -208,8 +215,10 @@ function describeAnswer(row: WaitingRow): string {
     row.point.kind === "approval"
       ? row.point.options.find((candidate) => candidate.id === answer.optionId)
       : undefined;
-  const label = option?.label ?? answer.optionId;
-  return answer.feedback ? `${label}: “${answer.feedback}”.` : `${label}.`;
+  const label = option ? nameOfOption(option) : answer.optionId;
+  return answer.feedback
+    ? `${label}: ${t("common.quoted", { title: answer.feedback })}.`
+    : `${label}.`;
 }
 
 function ApprovalAnswers({
@@ -231,8 +240,8 @@ function ApprovalAnswers({
   return (
     <div className="flex flex-col gap-2.5">
       <Input
-        aria-label="Note to the agent"
-        placeholder="Reason to deny (optional)"
+        aria-label={t("chats.answer.note")}
+        placeholder={t("chats.answer.reason")}
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />
@@ -248,7 +257,7 @@ function ApprovalAnswers({
               disabled={answer.isPending}
               onClick={() => send(option.id, rejecting)}
             >
-              {option.label}
+              {nameOfOption(option)}
             </Button>
           );
         })}
@@ -256,7 +265,7 @@ function ApprovalAnswers({
       {/* The server keeps such an answer in memory only, across a resume but not a restart. */}
       {point.options.some((option) => option.intent.endsWith("_always")) && (
         <p {...notText} className="text-xs">
-          “For this Session” holds until Loom restarts.
+          {t("chats.answer.holds")}
         </p>
       )}
     </div>
@@ -299,7 +308,7 @@ function QuestionBody({
 
   return (
     <form
-      aria-label="Answer"
+      aria-label={t("chats.answer.send")}
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
@@ -343,8 +352,8 @@ function QuestionBody({
           )}
           {open && (
             <Input
-              aria-label={`Other answer to: ${question.question}`}
-              placeholder="Or write your own"
+              aria-label={t("chats.answer.other", { question: question.question })}
+              placeholder={t("chats.answer.ownWords")}
               value={other[question.question] ?? ""}
               onChange={(event) => setOther({ ...other, [question.question]: event.target.value })}
             />
@@ -354,7 +363,7 @@ function QuestionBody({
       {open && (
         <div>
           <Button type="submit" size="sm" disabled={!complete || answer.isPending}>
-            Answer
+            {t("chats.answer.send")}
           </Button>
         </div>
       )}

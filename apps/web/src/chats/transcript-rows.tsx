@@ -2,7 +2,10 @@
 // transcript store, so a streamed delta re-renders the row it grows and
 // nothing else.
 
+import { Sentence } from "./tool-line.tsx";
+import { slot } from "../filled.tsx";
 import type { WaitingPoint } from "@loom/contract";
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import {
   CircleAlert,
@@ -110,25 +113,26 @@ function PersonsMessage({ row }: { row: Extract<TranscriptRow, { kind: "user" }>
       {passages.map(({ pageId, words }) => (
         <p key={`${pageId} ${words}`} {...notText} className={alongLook}>
           <TextSelect aria-hidden className="mt-0.5 size-3 shrink-0" />
-          <span className="line-clamp-2">“{words}”</span>
+          <span className="line-clamp-2">{t("common.quoted", { title: words })}</span>
         </p>
       ))}
       {sourceChanged && (
         <p {...notText} className={alongLook}>
-          <span className="shrink-0">What changed in</span>
-          <SentMention id={sourceChanged.pageId} name={sourceChanged.title} beside />
+          <Sentence text={t("chats.said.changedIn", { page: slot })}>
+            <SentMention id={sourceChanged.pageId} name={sourceChanged.title} beside />
+          </Sentence>
         </p>
       )}
       {images.length > 0 && (
         <p {...notText} className={alongLook}>
           <ImageIcon aria-hidden className="size-3 shrink-0" />
-          {images.length === 1 ? "Image" : "Images"}: {images.join(", ")}
+          {t("chats.said.images", { count: images.length, names: images.join(", ") })}
         </p>
       )}
       {files.length > 0 && (
         <p {...notText} className={alongLook}>
           <Paperclip aria-hidden className="size-3 shrink-0" />
-          {files.length === 1 ? "File" : "Files"}: {files.join(", ")}
+          {t("chats.said.along", { count: files.length, names: files.join(", ") })}
         </p>
       )}
     </div>
@@ -142,9 +146,11 @@ function TurnEnd({ row }: { row: Extract<TranscriptRow, { kind: "turn-end" }> })
         <CircleX aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
         <p className="min-w-0">
           <span className="text-destructive">
-            The turn failed{row.error ? `: ${row.error}` : "."}
+            {row.error
+              ? t("chats.said.turnFailedWhy", { why: row.error })
+              : t("chats.said.turnFailed")}
           </span>
-          <span className="block text-muted-foreground">Send a message to go on from here.</span>
+          <span className="block text-muted-foreground">{t("chats.said.goOn")}</span>
         </p>
       </div>
     );
@@ -152,15 +158,15 @@ function TurnEnd({ row }: { row: Extract<TranscriptRow, { kind: "turn-end" }> })
   return (
     <p className="flex items-center gap-2 py-1.5 text-row text-muted-foreground">
       <CircleSlash className="size-4 shrink-0" />
-      {row.verdict === "cancelled" ? "Stopped." : "Cut off when Loom stopped."}
+      {t(row.verdict === "cancelled" ? "chats.said.stopped" : "chats.said.loomStopped")}
     </p>
   );
 }
 
 /** What waits, in a few words. */
 function nameOf(point: WaitingPoint): string {
-  if (point.kind === "question") return "A question for you";
-  return point.input.plan ? "A plan" : point.title;
+  if (point.kind === "question") return t("chats.answer.forYou");
+  return point.input.plan ? t("chats.said.aPlan") : point.title;
 }
 
 /**
@@ -180,7 +186,7 @@ function OpenWaitingNote({
   return (
     <p className="flex items-start gap-2 py-1.5 text-row text-muted-foreground">
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
-      <span className="min-w-0">{nameOf(point)} waits for your answer below.</span>
+      <span className="min-w-0">{t("chats.said.waits", { what: nameOf(point) })}</span>
     </p>
   );
 }

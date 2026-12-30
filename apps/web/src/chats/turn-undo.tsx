@@ -3,9 +3,10 @@
 // because it was changed since.
 
 import { keptWholeSince, pageTitle, type LeftAlone, type UndonePage } from "@loom/contract";
+import { listed, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
@@ -16,7 +17,7 @@ import type { ChangedPage, TranscriptRow } from "./transcript.ts";
 const namedAtMost = 3;
 
 /** What became of a Page's changes, at the end of its row; undefined where it is what the turn did. */
-type Outcome = "In the Trash" | "Deleted for good" | "Undone" | "Undone in part" | "Left as it is";
+type Outcome = "inTrash" | "deletedForGood" | "undone" | "undoneInPart" | "leftAsItIs";
 
 interface Undo {
   sessionId: string;
@@ -51,14 +52,14 @@ export function useUndoneInTurn(
   return {
     ended,
     outcomeOf: (page) => {
-      if (turn && isGone(page)) return "Deleted for good";
+      if (turn && isGone(page)) return "deletedForGood";
       if (!isUndone(page)) return undefined;
       const left = undone.find(({ id }) => id === page.id)!.left;
       if (left.some(({ what }) => what === "page" || what === "holds" || what === "trash")) {
-        return "Left as it is";
+        return "leftAsItIs";
       }
-      if (left.length > 0) return "Undone in part";
-      return entryOfPage(trash, page.id) ? "In the Trash" : "Undone";
+      if (left.length > 0) return "undoneInPart";
+      return entryOfPage(trash, page.id) ? "inTrash" : "undone";
     },
     undoOf: (some) => {
       const about = (some ?? pages).filter((each) => !isGone(each));
@@ -80,14 +81,19 @@ export function UndoButton({
   size = "xs",
 }: {
   undo: Undo;
-  /** What it is about, where the button itself doesn't say. */
-  about?: { shown: boolean; words: string };
+  /** What it is about: said on the button for all of a turn's Pages, and else only by its name. */
+  about: "pages" | "unnamed" | { title: string };
   size?: "xs" | "sm";
 }) {
-  const verb = undo.again ? "Redo" : "Undo";
+  const does = undo.again ? "redo" : "undo";
+  const verb = undo.again ? t("chats.undo.redo") : t("common.undo");
+  const whole =
+    typeof about === "string"
+      ? t(`chats.undo.${does}Pages`)
+      : t(`chats.undo.${does}In`, { title: about.title });
   const take = useMutation(
     orpc.session.undoTurn.mutationOptions({
-      onError: (error) => sayFailed(undo.again ? "redo the changes" : "undo the changes", error),
+      onError: (error) => sayWithReason(t(`chats.failed.${does}`), error),
     }),
   );
   return (
@@ -95,12 +101,12 @@ export function UndoButton({
       variant="ghost"
       size={size}
       aria-disabled={take.isPending || undefined}
-      aria-label={about && !about.shown ? `${verb} ${about.words}` : undefined}
+      aria-label={about === "pages" ? undefined : whole}
       onClick={() => {
         if (!take.isPending) take.mutate(undo);
       }}
     >
-      {about?.shown ? `${verb} ${about.words}` : verb}
+      {about === "pages" ? whole : verb}
     </Button>
   );
 }
@@ -111,10 +117,10 @@ export function LeftAsItIs({ undone = [] }: { undone: readonly UndonePage[] | un
   const left = undone.filter((page) => page.left.length > 0);
   // Always there, so that a screen reader hears of what comes into it.
   return (
-    <div role="status" aria-label="Left as it is" className="px-2 text-row">
+    <div role="status" aria-label={t("chats.undo.became.leftAsItIs")} className="px-2 text-row">
       {left.length > 0 && (
         <div className="flex flex-col gap-0.5 pt-0.5 pb-1.5">
-          <p className="text-muted-foreground">Changed since, so left as it is:</p>
+          <p className="text-muted-foreground">{t("chats.undo.changedSince")}</p>
           <ul className="flex flex-col gap-0.5">
             {left.map((page) => (
               <li key={page.id} className="wrap-anywhere">
@@ -131,54 +137,14 @@ export function LeftAsItIs({ undone = [] }: { undone: readonly UndonePage[] | un
   );
 }
 
-/** The parts of a Page that go by a Property's name. */
-type OfProperty = Extract<LeftAlone, { property: string }>;
-
-const parts: Record<
-  Exclude<LeftAlone["what"], "text" | "view" | "renamed" | OfProperty["what"]>,
-  string
-> = {
-  title: "its title",
-  icon: "its icon",
-  place: "where it is",
-  database: "that it is a Database",
-  "every-template": "which Template every new row starts from",
-  repeat: "when a Template makes rows by itself",
-  "quick-entry": "what Quick note asks for",
-  "due-date": "which Date is the due date",
-  page: "the whole Page",
-  holds: "the whole Page, for one inside it",
-  trash: "the whole Page, which is in the Trash",
-};
-
-const ofProperty: Record<
-  Exclude<OfProperty["what"], "option" | "held">,
-  (name: string) => string
-> = {
-  // One that nobody can name any more.
-  value: (name) => name || "what was in a Property that is gone for good",
-  name: (name) => `the name of ${name}`,
-  property: (name) => `the Property ${name}`,
-  type: (name) => `the type of ${name}`,
-  look: (name) => `how ${name} looks`,
-  limit: (name) => `what ${name} links to`,
-  formula: (name) => `the Formula of ${name}`,
-  sets: (name) => `what ${name} sets`,
-  remind: (name) => `when ${name} reminds`,
-  "today-when": (name) => `when Loom puts today in ${name}`,
-  hidden: (name) => `whether ${name} is hidden`,
-};
-
-const listed = new Intl.ListFormat("en-GB");
-
 /** "Wood of Skiff", for each row that was filled in since. */
 function rowsInWords(left: readonly LeftAlone[]): string[] {
   const held = left.filter((each) => each.what === "held");
   return [...Map.groupBy(held, ({ property }) => property)].flatMap(([property, rows]) => {
     const more = rows.length - namedAtMost;
     return [
-      ...rows.slice(0, namedAtMost).map(({ row }) => `${property} of ${row}`),
-      ...(more > 0 ? [`${property} of ${more} more ${more === 1 ? "row" : "rows"}`] : []),
+      ...rows.slice(0, namedAtMost).map(({ row }) => t("chats.left.ofRow", { property, row })),
+      ...(more > 0 ? [t("chats.left.ofRows", { property, count: more })] : []),
     ];
   });
 }
@@ -190,28 +156,39 @@ function partInWords(left: LeftAlone): string[] {
     case "held":
       return [];
     case "option":
-      return [`${left.option} in ${left.property}`];
+      return [t("chats.left.option", { option: left.option, property: left.property })];
     case "renamed": {
-      const where = left.property ? ` in ${left.property}` : "";
-      return [`the name ${left.name}${where} (it is back as ${left.now})`];
+      const { name, now, property } = left;
+      return [
+        property
+          ? t("chats.left.renamedIn", { name, property, now })
+          : t("chats.left.renamed", { name, now }),
+      ];
     }
     case "view":
-      return [left.view ? `the View “${left.view}”` : "a View that is gone"];
+      return [left.view ? t("chats.left.view", { view: left.view }) : t("chats.left.viewGone")];
+    case "value":
+      return [left.property || t("chats.left.valueGone")];
     default:
-      return ["property" in left ? ofProperty[left.what](left.property) : parts[left.what]];
+      return [
+        "property" in left
+          ? t(`chats.leftOf.${left.what}`, { property: left.property })
+          : t(`chats.left.${left.what}`),
+      ];
   }
 }
 
-/** "“Tell the harbour master”, its title and where it is" */
+/** "“Tell the harbor master”, its title and where it is" */
 export function leftInWords(left: readonly LeftAlone[]): string {
   const passages = left.flatMap((each) => (each.what === "text" ? [each.words] : []));
-  const said = passages.slice(0, namedAtMost).map((words) => (words ? `“${words}”` : "its text"));
+  const said = passages
+    .slice(0, namedAtMost)
+    .map((words) => (words ? t("common.quoted", { title: words }) : t("chats.left.text")));
   const more = passages.length - said.length;
-  const all = [
+  return listed([
     ...said,
-    ...(more > 0 ? [`${more} more ${more === 1 ? "passage" : "passages"}`] : []),
+    ...(more > 0 ? [t("chats.left.passages", { count: more })] : []),
     ...rowsInWords(left),
     ...left.flatMap(partInWords),
-  ];
-  return listed.format(all);
+  ]);
 }

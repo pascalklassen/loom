@@ -12,6 +12,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { pageLink } from "../shell/links.ts";
+import { askRepeat } from "../repeats/repeat-store.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
 import { OnlyToRead } from "./only-to-read.ts";
@@ -73,6 +74,7 @@ export function RowMenu({
               ]
             : []),
           { label: "Move to…", run: () => askWhereTo(row.id) },
+          { label: "Repeat…", run: () => askRepeat(row.id) },
           { label: "Delete", run: () => void deletePage(queryClient, row), separated: true },
         ]}
       />

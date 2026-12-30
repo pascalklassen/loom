@@ -28,6 +28,7 @@ import { PageServerContext } from "../src/pages/page-server.ts";
 import { SamplePageServers } from "../src/pages/page-samples.ts";
 import { useUnsent } from "../src/pages/unsent-store.ts";
 import { useMovePage } from "../src/pages/move-page-store.ts";
+import { closeRepeat } from "../src/repeats/repeat-store.ts";
 import { usePaletteStore } from "../src/palette/palette-store.ts";
 import { SampleSearchServer } from "../src/palette/search-samples.ts";
 import { SearchServerContext } from "../src/palette/search-server.ts";
@@ -111,6 +112,7 @@ export default definePreview({
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
       useMovePage.setState({ open: false, pageId: null, opener: null });
+      closeRepeat();
       useRemoveProject.setState({ open: false, project: null, opener: null });
       useSideWidth.setState({ width: null });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });

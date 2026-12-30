@@ -33,7 +33,7 @@ export function Line({
 }) {
   return (
     <li className="flex items-start gap-1.5">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-1.5">
         {/* On a phone what is asked of it stands together under the name. */}
         <span className="flex min-h-7 max-w-full min-w-16 items-center px-1 font-medium text-strong max-md:-mb-1.5 max-md:basis-full touch:min-h-11">
           <span className="truncate">{name}</span>

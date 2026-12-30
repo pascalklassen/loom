@@ -111,7 +111,11 @@ One number or day that a View works out over a Property of all its rows, such as
 _Avoid_: aggregate, summary, rollup
 
 **Template**:
-What a new Page is copied from, with everything inside it. Its title is only its own name. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it; a Database can mark one that every new row starts from.
+What a new Page is copied from, with everything inside it. Its title is only its own name. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it, but for the rows its Repeat made; a Database can mark one that every new row starts from.
+
+**Repeat**:
+That a Database's Template makes a row by itself, again and again: every so many days, weeks, months or years, each row for one day. Rows still to come follow the Template as long as nobody changed them; from its day on a row is on its own.
+_Avoid_: recurring, series, schedule
 
 **Task**:
 A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status, and a Task always has a value for it. A checkbox in a Page's body is not a Task.

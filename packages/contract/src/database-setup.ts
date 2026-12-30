@@ -296,6 +296,28 @@ export const view = viewSettings.extend({
 });
 export type View = z.infer<typeof view>;
 
+/** The most days that a row is made before its own. */
+export const longestAhead = 365;
+/** When a Template makes a row by itself. Which days those are says `plannedDays` (`@loom/databases`). */
+export const repeat = z.object({
+  /** Every so many of these. */
+  every: z.int().min(1).max(999),
+  unit: z.enum(["day", "week", "month", "year"]),
+  /** Of weeks: on which weekdays, Monday as 1. */
+  weekdays: z.array(z.int().min(1).max(7)).min(1).max(7).optional(),
+  /** Of months: on which day; a month without it takes its last one. */
+  monthday: z.int().min(1).max(31).optional(),
+  /** Not before this day, which is also the one of the year. */
+  from: day,
+  /** The last day it may be; without one it goes on for good. */
+  until: day.optional(),
+  /** The Date that says in a row which day it is for. It may be in the Trash by now, and is left out then. */
+  date: propertyId.optional(),
+  /** How many days before its own a row is made. */
+  ahead: z.int().min(0).max(longestAhead),
+});
+export type Repeat = z.infer<typeof repeat>;
+
 /** How a Database is set up: all of its Properties and Views, each in order. */
 export const databaseSetup = z.object({
   properties: z.array(property),
@@ -314,6 +336,11 @@ export const databaseSetup = z.object({
   dueDate: propertyId.optional(),
   /** What the person calls the column of the rows' titles; `plainTitleName` without it. */
   titleName: z.string().optional(),
+  /**
+   * The Templates that make rows by themselves (docs/adr/0011), by their Pages' ids. One may
+   * be in the Trash or elsewhere by now, and makes none then.
+   */
+  repeats: z.array(repeat.extend({ template: z.uuid() })).optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -332,7 +359,7 @@ const setting = <Of extends string, Field extends string, Value extends z.ZodTyp
   z.object({
     type: z.literal("setup"),
     of: z.literal(of),
-    /** Of what it is a setting: the Page of the Database, the Property, the option, the View. */
+    /** Of what it is a setting: the Page of the Database, the Property, the option, the View, the Template. */
     id: z.uuid(),
     field: z.literal(field),
     to: value,
@@ -397,5 +424,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("groups"),
     viewSetting("totals"),
   ]),
+  /** What it is told by is the Database's, as every row it makes is. */
+  z.discriminatedUnion("field", [setting("template", "repeat", repeat.nullable())]),
 ]);
 export type SetupEdit = z.infer<typeof setupEdit>;

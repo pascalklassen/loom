@@ -27,6 +27,7 @@ import {
   listIn,
   oneCalled,
   propertiesOf,
+  repeatOf,
   setTrouble,
   setupChanges,
   titleNameOf,
@@ -44,6 +45,7 @@ import {
   removeViewOf,
   renameTitleOf,
   setDueDateOf,
+  setRepeatOf,
 } from "./databases.ts";
 import {
   isTemplateOf,
@@ -121,6 +123,7 @@ export function restoreSetup(
   left.push(...restoreViews(db, pages, databaseId, then.views));
   left.push(...restoreEveryTemplate(db, pages, databaseId, then));
   left.push(...bringDueDate(pages, databaseId, then));
+  left.push(...restoreRepeats(db, pages, databaseId, then));
   return { asks, left };
 }
 
@@ -147,6 +150,24 @@ function bringDueDate(pages: TogetherPages, databaseId: string, then: DatabaseSe
   if (due === (dueDateOf(pages.setup(databaseId))?.id ?? null)) return [];
   const bring = () => setDueDateOf(pages, databaseId, due);
   return leftAfter([{ bring, left: { what: "due-date" } }]);
+}
+
+/** Which of its Templates made rows by themselves, and when. */
+function restoreRepeats(
+  db: Reader,
+  pages: TogetherPages,
+  databaseId: string,
+  then: DatabaseSetup,
+): LeftAlone[] {
+  const all = [then, pages.setup(databaseId)].flatMap(({ repeats = [] }) =>
+    repeats.map(({ template }) => template),
+  );
+  return leftAfter(
+    [...new Set(all)].map((template) => ({
+      bring: () => setRepeatOf(db, pages, databaseId, template, repeatOf(then, template)),
+      left: { what: "repeat" },
+    })),
+  );
 }
 
 /** Has a Property there again that is in the Trash, or was taken back. */

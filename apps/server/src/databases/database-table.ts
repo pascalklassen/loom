@@ -36,6 +36,7 @@ import {
   nameTrouble,
   optionTrouble,
   plainView,
+  repeatOf,
   setTrouble,
   staysAsItIs,
   typeTrouble,
@@ -45,6 +46,7 @@ import {
   valueInWords,
   valueToEdit,
   withGives,
+  withRepeat,
   type NamedDatabase,
 } from "@loom/databases";
 import { refuseNotesDay } from "../daily-notes/daily-table.ts";
@@ -491,6 +493,13 @@ export function changeSetup(
     if (trouble !== null) throw new PageError("conflict", trouble);
     writeOwnSetup(tx, pageId, { ...own, titleName: change.to ?? undefined });
     return { ...change, before: titleName };
+  }
+  if (change.of === "template") {
+    if (!setup) throw notADatabase();
+    const before = repeatOf(setup, change.id);
+    const { properties: _p, views: _v, ...own } = withRepeat(setup, change.id, change.to);
+    writeOwnSetup(tx, pageId, own);
+    return { ...change, before };
   }
   if (change.of === "database") {
     if (change.to === null) {

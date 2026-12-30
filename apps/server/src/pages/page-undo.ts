@@ -532,6 +532,7 @@ export function leftOf(
         if (back.field === "titleName") return { what: "name", property: nameOf(titleColumn) };
         return { what: leftOfDatabase[back.field] };
       }
+      if (back.of === "template") return { what: "repeat" };
       return { what: leftOfProperty[back.field], property: nameOf(back.id) };
   }
 }

@@ -19,6 +19,7 @@ import {
   type LoomToolInput,
   type Page,
   type Property,
+  type Repeat,
   type RowValues,
   type StoredValue,
   type ToolPage,
@@ -43,6 +44,9 @@ import {
   partNames,
   propertiesOf,
   readValue,
+  repeatDateOf,
+  repeatInWords,
+  repeatOf,
   setInWords,
   setsInWords,
   setsOf,
@@ -457,10 +461,22 @@ export function templatesForAgent(
   seen: readonly Page[],
 ): string {
   const every = everyTemplateOf(seen, id, setup);
-  const each = templatesOf(seen, { databaseId: id }).map(
-    (page) => `${linkToPage(page)}${page === every ? " (for every new row)" : ""}`,
-  );
+  const each = templatesOf(seen, { databaseId: id }).map((page) => {
+    const repeat = repeatOf(setup, page.id);
+    const about = [
+      ...(page === every ? ["for every new row"] : []),
+      ...(repeat ? [repeatForAgent(setup, repeat)] : []),
+    ];
+    return `${linkToPage(page)}${about.length > 0 ? ` (${about.join("; ")})` : ""}`;
+  });
   return each.length === 0 ? "" : `\nTemplates: ${each.join(", ")}`;
+}
+
+/** "makes a row by itself every month on the 1st, from 2027-01-01, with the day in Due" */
+function repeatForAgent(setup: DatabaseSetup, repeat: Repeat): string {
+  const date = repeatDateOf(setup, repeat);
+  const day = date ? `, with the day in ${date.name}` : "";
+  return `makes a row by itself ${repeatInWords(repeat)}, from ${repeat.from}${day}`;
 }
 
 /** ", a Template", or what else a Page has to do with one; "" for any other Page. */

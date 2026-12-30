@@ -14,16 +14,20 @@ import {
   type Property,
   type PropertyFit,
   type PropertyType,
+  type Repeat,
   type RowValues,
 } from "@loom/contract";
 import {
   asLine,
   isTitleNamed,
+  newRepeat,
   optionNamed,
   propertiesOf,
+  repeatOf,
   sameValue,
   shownType,
   typeNames,
+  weekdayNames,
 } from "@loom/databases";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import {
@@ -56,23 +60,32 @@ import { viewsForAgent } from "./view-words.ts";
 
 type Asked = LoomToolInput<"change_database">;
 type AskedOfProperty = NonNullable<Asked["change"]>[number];
+type AskedOfRepeat = NonNullable<Asked["repeats"]>[number];
 type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, and says which of its Templates every new row starts from. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, and has a Template make rows by itself, again and again. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
-    run: ({ database: address, add = [], change = [], dueDate, views = [], newRowsFrom }) => {
+    run: ({
+      database: address,
+      add = [],
+      change = [],
+      dueDate,
+      views = [],
+      newRowsFrom,
+      repeats = [],
+    }) => {
       const page = part("The Database", () => sight.pageToChange(address));
       const before = databases.valuesOfRows(page.id);
       const did = part(named(page), () => {
         if (!page.database) throw new ToolRefusal("This Page is no Database.");
-        const lists = add.length + change.length + views.length;
+        const lists = add.length + change.length + views.length + repeats.length;
         const isAboutRows = newRowsFrom !== undefined;
         if (lists === 0 && dueDate === undefined && !isAboutRows) {
           throw new ToolRefusal(
-            "Say what to change: `add`, `change`, `dueDate`, `views` or `newRowsFrom`.",
+            "Say what to change: `add`, `change`, `dueDate`, `views`, `newRowsFrom` or `repeats`.",
           );
         }
         const knows = known.get(page.id)?.setup;
@@ -121,6 +134,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
             const template = newRowsFrom === null ? null : sight.page(newRowsFrom).id;
             told.run(() => databases.startEveryRowFrom(told.pages, page.id, template));
           }
+          for (const asked of repeats) changeRepeat(told, asked, knows, tools);
           return told.did;
         });
       });
@@ -200,6 +214,39 @@ function markDue(told: Told, name: string | null, knows: DatabaseSetup): void {
   const to = name === null ? null : dueDateNamed(propertiesOf(setup), name).id;
   told.run(() => setDueDateOf(pages, databaseId, to));
 }
+
+/** Has a Template make rows by itself, or no more. */
+function changeRepeat(
+  told: Told,
+  { template: address, stop, weekdays, date: name, ...asked }: AskedOfRepeat,
+  knows: DatabaseSetup,
+  { sight, databases, today }: SessionTools,
+): void {
+  const { pages, databaseId } = told;
+  const template = sight.page(address).id;
+  const setup = pages.setup(databaseId);
+  if (!isDeepStrictEqual(repeatOf(setup, template), repeatOf(knows, template))) {
+    throw new ToolRefusal(
+      "When this Template makes rows was changed since you read it. Read the Database again.",
+    );
+  }
+  if (stop && (Object.keys(asked).length > 0 || weekdays || name !== undefined)) {
+    throw new ToolRefusal("`stop` goes with nothing but `template`.");
+  }
+  const { date, monthday: _day, ...first } = newRepeat(setup, asked.from ?? today());
+  const its = name == null ? undefined : propertyNamed(propertiesOf(setup), name).id;
+  const into = name === undefined ? date : its;
+  const to: Repeat | null = stop
+    ? null
+    : {
+        ...first,
+        ...asked,
+        ...(weekdays ? { weekdays: weekdays.map((each) => 1 + weekdayIds.indexOf(each)) } : {}),
+        ...(into === undefined ? {} : { date: into }),
+      };
+  told.run(() => databases.repeat(pages, databaseId, template, to));
+}
+const weekdayIds = weekdayNames.map((name) => name.toLowerCase());
 
 function changeProperty(
   told: Told,

@@ -54,8 +54,10 @@ const atRight =
  * again, also those out of sight.
  */
 const rowByItself = "isolate";
-/** What is brought into sight isn't left under them. */
+/** What is brought into sight isn't left under them, */
 const clearOfBoth = "scroll-pr-12 scroll-pl-56";
+/** nor under the line of totals. */
+const clearOfTotals = "[&_:is(a,button,input)]:scroll-mb-12";
 
 export function ViewTable({
   label,
@@ -244,6 +246,7 @@ export function ViewTable({
         className={cn(
           "overflow-x-auto overscroll-x-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           clearOfBoth,
+          hasFoot && clearOfTotals,
         )}
       >
         {/* Without rows it would have no height, and what has none can't be scrolled sideways. */}
@@ -430,7 +433,8 @@ function GroupRow({
               <span
                 title={total.why}
                 className={cn(
-                  "flex min-h-8 items-center px-2",
+                  // What only a screen reader hears stands in it, not in the page's corner.
+                  "relative flex min-h-8 items-center px-2 touch:min-h-11",
                   shownType(property) === "number" && "justify-end",
                 )}
               >

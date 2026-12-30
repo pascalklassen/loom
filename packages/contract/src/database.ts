@@ -19,6 +19,7 @@ import {
   property,
   propertyId,
   propertyType,
+  repeat,
   rowValues,
   statusPart,
   storedValue,
@@ -31,7 +32,7 @@ import {
 } from "./database-setup.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
-import { besidePage, pageId } from "./page.ts";
+import { besidePage, page, pageId } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { leftAlone } from "./turn-undo.ts";
 
@@ -183,6 +184,21 @@ export const databaseContract = defineContract({
   setEveryTemplate: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, template: pageId.nullable() }))
     .output(did),
+  /** Has a Template of the Database's make rows by itself, or with null no more. */
+  setRepeat: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, template: pageId, repeat: repeat.nullable() }))
+    .output(did),
+  /**
+   * Makes a Template from a row that repeats like this. The row stands for its first day.
+   * `changes` are those that made it repeat; to take back all, the Template is deleted too.
+   */
+  repeatRow: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, repeat }))
+    .output(did.extend({ template: page })),
+  /** The Template that made a row by itself, and for which day; null for any other Page. */
+  madeBy: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(z.object({ template: pageId, day }).nullable()),
   /**
    * Adds a Property after the others: called after its type without a name. It
    * shows in `view`, last, and in no View without one. A Status comes with a

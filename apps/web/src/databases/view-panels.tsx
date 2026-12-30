@@ -18,7 +18,7 @@ import {
   skippedBecause,
   sortsOf,
   sortWays,
-  totalNames,
+  totalKindName,
   totalsOfColumn,
 } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
@@ -148,7 +148,7 @@ function TotalLines({ setup, view, change }: Of) {
                 <Picker
                   label={`Total of ${name}`}
                   now={total}
-                  choices={kinds.map((kind) => ({ id: kind, name: totalNames[kind] }))}
+                  choices={kinds.map((kind) => ({ id: kind, name: totalKindName(kind) }))}
                   onPick={(kind) => set(id, kind)}
                 />
                 <LabelField

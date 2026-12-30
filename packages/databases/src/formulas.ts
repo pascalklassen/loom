@@ -25,6 +25,7 @@ import {
   type Given,
   type Source,
 } from "@loom/formula";
+import { t } from "@loom/language";
 import { hasOptions, optionsOf } from "./options.ts";
 import { listIn } from "./values.ts";
 
@@ -153,21 +154,21 @@ export interface WorkedOut<Setup = Pick<DatabaseSetup, "properties">> {
 
 /** Thrown through a Formula that comes to a Page which may not be seen. */
 class NotSeen extends Error {}
-const notSeen: Failure = {
+const notSeen = (): Failure => ({
   hidden: true,
-  error: "reads another Project",
-  why: "It is worked out from Pages this chat doesn't see.",
-};
-const brokenUnseen: Failure = {
+  error: t("databases.unseen.otherProject"),
+  why: t("databases.unseen.otherProjectWhy"),
+});
+const brokenUnseen = (): Failure => ({
   hidden: true,
-  error: "doesn't work",
-  why: "Something it reads that this chat doesn't see is gone or was changed.",
-};
-const waiting: Failure = {
+  error: t("databases.unseen.broken"),
+  why: t("databases.unseen.brokenWhy"),
+});
+const waiting = (): Failure => ({
   waits: true,
   error: "…",
-  why: "The Pages it reads are still on their way.",
-};
+  why: t("databases.unseen.waits"),
+});
 
 /** The Databases whose rows a Formula reads. Of Pages elsewhere it knows only the titles. */
 export const databasesRead = ({ readsInAll }: Formula): readonly string[] => readsInAll.databases;
@@ -194,12 +195,12 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
   const isWaiting = (formula: Formula) => !databasesRead(formula).every(isThere);
 
   const give = (formula: Formula, rowId: string) => {
-    if (isWaiting(formula)) return waiting;
+    if (isWaiting(formula)) return waiting();
     let given: Given;
     try {
       given = work(formula, rowId);
     } catch (error) {
-      if (error instanceof NotSeen) return notSeen;
+      if (error instanceof NotSeen) return notSeen();
       throw error;
     }
     if (given.error !== undefined) return { error: given.error, why: given.why };
@@ -215,7 +216,7 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
   const giveOf = (propertyId: string, rowId: string) => {
     const { formula, problem } = formulas.of(propertyId);
     if (formula) return give(formula, rowId);
-    if (namesUnseen(propertyId).problem) return brokenUnseen;
+    if (namesUnseen(propertyId).problem) return brokenUnseen();
     return { error: problem.deleted || problem.gone ? "#REF!" : "#VALUE!", why: problem.message };
   };
 

@@ -11,6 +11,7 @@ import {
   type StoredValue,
 } from "@loom/contract";
 import { dayFrom } from "@loom/formula";
+import { t } from "@loom/language";
 import { asLine } from "./conditions.ts";
 import { dayInWords, readDay } from "./days.ts";
 import type { Gives } from "./formulas.ts";
@@ -37,7 +38,7 @@ export function readValue(property: OfType, words: string, today: Day): ReadValu
   if (text === "") return { value: null };
   const { type } = property;
   const value = readers[type](text, today, property);
-  return value === undefined ? { trouble: trouble[type] } : { value };
+  return value === undefined ? { trouble: troubleOf(type) } : { value };
 }
 
 /**
@@ -48,10 +49,14 @@ export function readTyped(property: OfType, words: string, today: Day): ReadValu
   const text = asLine(words);
   if (property.type !== "number" || text === "") return readValue(property, words, today);
   const value = readNumber(text, property.look, { typed: true });
-  return value === undefined ? { trouble: trouble.number } : { value };
+  return value === undefined ? { trouble: troubleOf("number") } : { value };
 }
 
 const byName = (property: OfType, name: string) => optionNamed(property, name)?.id;
+
+/** In either language, whichever is spoken. */
+const yes = /^(?:yes|true|ja|wahr|x|1)$/i;
+const no = /^(?:no|false|nein|falsch|0)$/i;
 
 /** Undefined for what can't be read. */
 const readers: Record<
@@ -60,8 +65,7 @@ const readers: Record<
 > = {
   text: (text) => (text.length > maxTextValue ? undefined : text),
   number: (text, _, { look }) => readNumber(text, look),
-  checkbox: (text) =>
-    /^(?:yes|true|x|1)$/i.test(text) ? true : /^(?:no|false|0)$/i.test(text) ? null : undefined,
+  checkbox: (text) => (yes.test(text) ? true : no.test(text) ? null : undefined),
   date: (text, today) => readDay(text, today) ?? undefined,
   web: (text) => addressIn(text),
   choice: (name, _, property) => byName(property, name),
@@ -79,19 +83,32 @@ const readers: Record<
   button: () => undefined,
 };
 
-const trouble: Record<PropertyType, string> = {
-  text: `This is longer than ${inLook(maxTextValue)} characters.`,
-  number: "This isn't a number.",
-  checkbox: "This is neither yes nor no.",
-  date: "This isn't a day. Write it like 5 Jan.",
-  web: "This isn't a web address.",
-  choice: "There is no such value.",
-  tags: "There is no such value.",
-  status: "There is no such status.",
-  pages: "This isn't a Page.",
-  formula: "Loom works this out itself.",
-  button: "A Button holds no value.",
-};
+/** Why what was typed can't be read. */
+function troubleOf(type: PropertyType): string {
+  switch (type) {
+    case "text":
+      return t("databases.trouble.textTooLong", { most: inLook(maxTextValue) });
+    case "number":
+      return t("databases.trouble.notANumber");
+    case "checkbox":
+      return t("databases.trouble.notYesOrNo");
+    case "date":
+      return t("databases.trouble.notADayLike");
+    case "web":
+      return t("databases.trouble.notAnAddress");
+    case "choice":
+    case "tags":
+      return t("databases.trouble.noSuchValue");
+    case "status":
+      return t("databases.trouble.noSuchStatus");
+    case "pages":
+      return t("databases.trouble.notAPage");
+    case "formula":
+      return t("databases.trouble.workedOut");
+    case "button":
+      return t("databases.trouble.buttonHoldsNothing");
+  }
+}
 
 /** The address as it is kept, or undefined for one that nothing may open. */
 function addressIn(text: string): string | undefined {
@@ -167,8 +184,8 @@ export function valueInWords(
   { today, titleOf, whole }: Around = {},
 ): string {
   if (value === null) return "";
-  if (value === false) return property.type === "formula" ? "No" : "";
-  if (value === true) return "Yes";
+  if (value === false) return property.type === "formula" ? t("databases.no") : "";
+  if (value === true) return t("databases.yes");
   if (typeof value === "number") return numberInWords(value, property, whole);
   switch (shownType(property)) {
     case "date":
@@ -192,12 +209,7 @@ export function valueInWords(
 }
 
 /** What a look is called where the person picks one. */
-export const lookNames: Record<NumberLook, string> = {
-  percent: "Percent",
-  euro: "Euro",
-  dollar: "Dollar",
-  pound: "Pound",
-};
+export const lookName = (look: NumberLook): string => t(`databases.looks.${look}`);
 
 /** The ids in a value that is a list; none in any other. */
 export const listIn = (value: StoredValue | null | undefined): readonly string[] =>
@@ -213,7 +225,7 @@ const siteOf = (address: string) =>
  */
 export function valueToEdit(property: OfType, value: StoredValue | null): string {
   if (value === null || value === false) return "";
-  if (value === true) return "Yes";
+  if (value === true) return t("databases.yes");
   if (property.type === "date" || hasOptions(property.type) || property.type === "pages") {
     return valueInWords(property, value);
   }

@@ -738,7 +738,7 @@ export const actions: readonly Action[] = [
   },
   ...loomStarts.map(({ id, name }): Action => ({
     id: `database.new.${id}`,
-    title: () => t("actions.titles.databaseNewFrom", { template: name }),
+    title: () => t("actions.titles.databaseNewFrom", { template: name() }),
     group: "New",
     keywords: () => t("actions.keywords.databaseNewFrom"),
     shortcuts: everywhere(),

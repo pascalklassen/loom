@@ -23,7 +23,7 @@ export function StartWith({ projectId }: { projectId: string }) {
   const [pressed, setPressed] = useState<string | null>(null);
   const starts = [
     { id: undefined, name: t("things.page"), icon: null, about: t("projects.aPage") },
-    ...loomStarts,
+    ...loomStarts.map(({ id, name, icon, about }) => ({ id, name: name(), icon, about: about() })),
   ];
   return (
     <PageSection title={t("projects.startWith")}>

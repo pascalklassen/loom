@@ -13,15 +13,9 @@ import {
   type NumberLook,
   type PropertyType,
   statusParts,
+  type ViewLayout,
 } from "@loom/contract";
-import {
-  asLayout,
-  lookNames,
-  partNames,
-  testWords,
-  typeNames,
-  valueInWords,
-} from "@loom/databases";
+import { lookName, partName, testInWords, typeName, valueInWords } from "@loom/databases";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import type { ComponentProps, ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
@@ -263,18 +257,18 @@ function newInWords({
 }: Given): string {
   if (type === "status") {
     const parts = statusParts.flatMap((part) =>
-      statuses[part]?.length ? [`${partNames[part]}: ${statuses[part].join(", ")}`] : [],
+      statuses[part]?.length ? [`${partName(part)}: ${statuses[part].join(", ")}`] : [],
     );
     return [`${name} (Status), so every row is a Task`, ...parts].join("; ");
   }
-  const about = `${typeNames[type]}${choices.length > 0 ? `: ${choices.join(", ")}` : ""}`;
+  const about = `${typeName(type)}${choices.length > 0 ? `: ${choices.join(", ")}` : ""}`;
   return `${name} (${[about, ...(single ? ["one at most"] : []), ...lookInWords(given), ...(hidden ? ["hidden on the pages of rows"] : [])].join(", ")})`;
 }
 
 /** "Change Length to Number. 12 values would be empty; the old ones go to the Trash." */
 function typeInWords(property: string, type: PropertyType, emptying = 0): string {
   const loses = `Up to ${counted(emptying, "value")} would be empty; the old ones go to the Trash.`;
-  return `Change ${property} to ${typeNames[type]}${emptying > 0 ? `. ${loses}` : ""}`;
+  return `Change ${property} to ${typeName(type)}${emptying > 0 ? `. ${loses}` : ""}`;
 }
 
 /** "shown as Euro", "with 2 decimals", "with a bar up to 100%" */
@@ -283,7 +277,7 @@ const lookInWords = ({
   decimals,
   bar,
 }: Pick<Given, "look" | "decimals" | "bar"> | PlainLook) => [
-  ...(look === undefined ? [] : [`shown as ${look === null ? "a plain number" : lookNames[look]}`]),
+  ...(look === undefined ? [] : [`shown as ${look === null ? "a plain number" : lookName(look)}`]),
   ...(decimals === undefined
     ? []
     : [
@@ -324,7 +318,7 @@ function choiceInWords({ choice, name, part, before, delete: goes }: GivenChoice
       : name === undefined
         ? []
         : [`rename ${choice} to ${name}`]),
-    ...(part === undefined ? [] : [`put ${choice ?? "it"} under ${partNames[part]}`]),
+    ...(part === undefined ? [] : [`put ${choice ?? "it"} under ${partName(part)}`]),
     ...(before === undefined
       ? []
       : [`put ${choice ?? "it"} ${before === null ? "last" : `before ${before}`}`]),
@@ -387,7 +381,7 @@ const conditionInWords = ({
   value,
   part,
 }: NonNullable<GivenView["filters"]>[number]): string =>
-  [property, testWords[test], part ? `any under ${partNames[part]}` : value]
+  [property, testInWords(test), part ? `any under ${partName(part)}` : value]
     .filter(Boolean)
     .join(" ");
 
@@ -423,3 +417,6 @@ function Where({ word, place }: { word: string; place: string }) {
     </span>
   );
 }
+
+/** What a View becomes: "a table", but "figures". */
+const asLayout = (layout: ViewLayout): string => (layout === "figures" ? layout : `a ${layout}`);

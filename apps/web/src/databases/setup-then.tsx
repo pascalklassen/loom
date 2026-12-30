@@ -7,7 +7,7 @@ import {
   formulasAmong,
   heldInWords,
   propertiesOf,
-  typeNames,
+  typeName,
   viewInWords,
   viewsOf,
   withGives,
@@ -113,7 +113,7 @@ function Table({
   );
 }
 
-const typed = (property?: Property) => (property ? typeNames[property.type] : "");
+const typed = (property?: Property) => (property ? typeName(property.type) : "");
 
 function PropertiesThen({ now, before }: { now: Then; before: Then }) {
   const titleOf = usePageNames();

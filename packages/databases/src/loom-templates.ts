@@ -6,15 +6,16 @@
 import type { DatabaseSetup, LoomTemplate, Option, Property } from "@loom/contract";
 import { asLine } from "./conditions.ts";
 import { sameName } from "@loom/formula";
+import { t } from "@loom/language";
 import { newSetup, type NewProperty } from "./properties.ts";
 import { newView } from "./views.ts";
 
 interface FromLoom {
   /** What it is called, and the Database it makes too. */
-  name: string;
+  name: () => string;
   icon: string;
   /** What one gets, in a few words. */
-  about: string;
+  about: () => string;
   setup: (newId: () => string) => DatabaseSetup;
 }
 
@@ -29,58 +30,79 @@ interface MadeFromLoom {
 /** In the order they are offered. */
 export const loomTemplates: Readonly<Record<LoomTemplate, FromLoom>> = {
   tasks: {
-    name: "Tasks",
+    name: () => t("databases.starts.tasks"),
     icon: "📋",
-    about: "A board, and a list by due date",
+    about: () => t("databases.starts.tasksAbout"),
     setup: (newId) =>
       withViews(
         newId,
         [
-          { name: "Status", type: "status" },
-          { name: "Due", type: "date" },
+          { name: t("databases.starts.status"), type: "status" },
+          { name: t("databases.starts.due"), type: "date" },
         ],
         ([status, due]) => [
-          { name: "Board", layout: "board", by: status!.id, shown: [status!.id, due!.id] },
           {
-            name: "By due date",
+            name: t("databases.starts.board"),
+            layout: "board",
+            by: status!.id,
+            shown: [status!.id, due!.id],
+          },
+          {
+            name: t("databases.starts.byDueDate"),
             // Whatever the person calls their statuses, and however many there are.
             filters: [{ property: status!.id, test: "not", value: "done" }],
             sorts: [{ property: due!.id, down: false }],
             shown: [status!.id, due!.id],
           },
         ],
-        { dueDate: "Due" },
+        { dueDate: t("databases.starts.due") },
       ),
   },
   "daily-notes": {
-    name: "Daily notes",
+    name: () => t("databases.starts.dailyNotes"),
     icon: "🌤️",
-    about: "One Page a day",
+    about: () => t("databases.starts.dailyNotesAbout"),
     setup: (newId) =>
-      withViews(newId, [{ name: "Day", type: "date" }], ([day]) => [
+      withViews(newId, [{ name: t("databases.starts.day"), type: "date" }], ([day]) => [
         {
-          name: "Newest first",
+          name: t("databases.starts.newestFirst"),
           sorts: [{ property: day!.id, down: true }],
           shown: [day!.id],
         },
       ]),
   },
   "reading-list": {
-    name: "Reading list",
+    name: () => t("databases.starts.readingList"),
     icon: "📖",
-    about: "Books, with room for notes",
+    about: () => t("databases.starts.readingListAbout"),
     setup: (newId) =>
       withViews(
         newId,
         [
           // No Status: every unread book would be an open Task.
-          { name: "Shelf", type: "choice", options: values(["To read", "Reading", "Read"], newId) },
-          { name: "Author", type: "text" },
-          { name: "Finished", type: "date" },
+          {
+            name: t("databases.starts.shelf"),
+            type: "choice",
+            options: values(
+              [
+                t("databases.starts.toRead"),
+                t("databases.starts.reading"),
+                t("databases.starts.read"),
+              ],
+              newId,
+            ),
+          },
+          { name: t("databases.starts.author"), type: "text" },
+          { name: t("databases.starts.finished"), type: "date" },
         ],
         ([shelf, author, finished]) => [
-          { name: "Shelves", layout: "board", by: shelf!.id, shown: [shelf!.id, author!.id] },
-          { name: "Every book", shown: [shelf!.id, author!.id, finished!.id] },
+          {
+            name: t("databases.starts.shelves"),
+            layout: "board",
+            by: shelf!.id,
+            shown: [shelf!.id, author!.id],
+          },
+          { name: t("databases.starts.everyBook"), shown: [shelf!.id, author!.id, finished!.id] },
         ],
       ),
   },
@@ -109,7 +131,7 @@ export function fromLooms(template: LoomTemplate, newId: () => string): MadeFrom
   const { name, icon, setup: setUp } = loomTemplates[template];
   const setup = setUp(newId);
   return {
-    title: name,
+    title: name(),
     icon,
     setup,
     ...(template === "daily-notes" ? { dayProperty: setup.properties[0]!.id } : {}),
@@ -119,5 +141,5 @@ export function fromLooms(template: LoomTemplate, newId: () => string): MadeFrom
 /** Which one goes by this name; undefined for any other. */
 export const loomTemplateNamed = (name: string): LoomTemplate | undefined =>
   (Object.keys(loomTemplates) as LoomTemplate[]).find((each) =>
-    sameName(loomTemplates[each].name, asLine(name)),
+    sameName(loomTemplates[each].name(), asLine(name)),
   );

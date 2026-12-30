@@ -79,7 +79,7 @@ import {
   settledSince,
   statusOf,
   todayIn,
-  typeNames,
+  typeName,
 } from "@loom/databases";
 import {
   dailyDatabase,
@@ -828,7 +828,7 @@ export class Pages {
     if (property.type === "pages" && Array.isArray(value)) {
       return new PageError("invalid", "This Property links to one Page at most.");
     }
-    return new PageError("invalid", `This isn't a ${typeNames[property.type]}.`);
+    return new PageError("invalid", `This isn't a ${typeName(property.type)}.`);
   }
 
   /**

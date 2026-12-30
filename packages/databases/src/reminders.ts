@@ -10,6 +10,7 @@ import {
   type RowValues,
   type ValuesOfRow,
 } from "@loom/contract";
+import { t, listed } from "@loom/language";
 import { addDays, dayInWords } from "./days.ts";
 import { optionsOf, statusOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
@@ -41,22 +42,28 @@ export const tidyReminders = (reminders: readonly Reminder[]): Reminder[] =>
 const asTheyCome = (reminders: readonly Reminder[]): Reminder[] =>
   reminders.toSorted((a, b) => b.before - a.before || (a.at < b.at ? -1 : 1));
 
-/** "On the day", "The day before", "3 days before", "A week before". */
-export function beforeInWords(before: number): string {
-  if (before === 0) return "On the day";
-  if (before === 1) return "The day before";
-  if (before === 7) return "A week before";
-  return before % 7 === 0 ? `${before / 7} weeks before` : `${before} days before`;
+/** "on the day", "the day before", "3 days before", "a week before". */
+function beforeWithin(before: number): string {
+  if (before === 0) return t("databases.reminders.onDay");
+  if (before === 1) return t("databases.reminders.dayBefore");
+  if (before === 7) return t("databases.reminders.weekBefore");
+  return before % 7 === 0
+    ? t("databases.reminders.weeksBefore", { many: before / 7 })
+    : t("databases.reminders.daysBefore", { many: before });
 }
 
-const listed = new Intl.ListFormat("en-GB");
+/** The same by itself: "On the day". */
+export function beforeInWords(before: number): string {
+  const words = beforeWithin(before);
+  return `${words[0]!.toUpperCase()}${words.slice(1)}`;
+}
+
 /** "a week before at 09:00 and on the day at 09:00" */
 export const remindersInWords = (reminders: readonly Reminder[]): string =>
-  listed.format(
-    asTheyCome(reminders).map(({ before, at }) => {
-      const words = beforeInWords(before);
-      return `${words[0]!.toLowerCase()}${words.slice(1)} at ${at}`;
-    }),
+  listed(
+    asTheyCome(reminders).map(({ before, at }) =>
+      t("databases.reminders.at", { when: beforeWithin(before), time: at }),
+    ),
   );
 
 /** Whether anything here can be due after `from` until `to`, whatever the rows hold. */
@@ -164,13 +171,23 @@ export function remindedInWords(
 ): { title: string; body: string } {
   const words = dayInWords(day, today);
   if (rows.length === 1) {
-    return { title: `${words}: ${pageTitle(rows[0]!)}`, body: pageTitle(database) };
+    return {
+      title: t("databases.reminders.one", { day: words, title: pageTitle(rows[0]!) }),
+      body: pageTitle(database),
+    };
   }
-  const isNear = words === "Today" || words === "Tomorrow";
+  const many = rows.length;
   const more = rows.length - namedAtMost;
   const named = rows.slice(0, namedAtMost).map(pageTitle);
   return {
-    title: `${rows.length} for ${isNear ? words.toLowerCase() : words}`,
-    body: [...named, ...(more > 0 ? [`and ${more} more`] : [])].join(", "),
+    title:
+      day === today
+        ? t("databases.reminders.forToday", { many })
+        : day === addDays(today, 1)
+          ? t("databases.reminders.forTomorrow", { many })
+          : t("databases.reminders.forDay", { many, day: words }),
+    body: [...named, ...(more > 0 ? [t("databases.reminders.andMore", { many: more })] : [])].join(
+      ", ",
+    ),
   };
 }

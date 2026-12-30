@@ -13,6 +13,7 @@ import {
   type View,
 } from "@loom/contract";
 import { dayFrom, dayOf } from "@loom/formula";
+import { t } from "@loom/language";
 import { dayWithoutYear, shortMonth, shortMonthAndYear } from "./days.ts";
 import { inLook } from "./numbers.ts";
 import {
@@ -20,7 +21,7 @@ import {
   groupsFrom,
   groupsOf,
   nextStep,
-  stepNames,
+  stepName,
   stepStart,
   type Around,
   type Group,
@@ -38,11 +39,7 @@ import {
   type Total,
 } from "./totals.ts";
 
-export const chartNames: Record<ChartKind, string> = {
-  bars: "Bars",
-  line: "Line",
-  parts: "Parts of a whole",
-};
+export const chartName = (kind: ChartKind): string => t(`databases.charts.${kind}`);
 
 type Properties = Pick<DatabaseSetup, "properties">;
 type Charted = Pick<View, "totals" | "groups" | "chart">;
@@ -118,19 +115,18 @@ export function seriesOf(
     const isAlone = all.length === 1;
     return {
       series: [first],
-      notes: isAlone ? [] : [`Parts are those of one total, here of ${figureName(first)}.`],
+      notes: isAlone ? [] : [t("databases.chart.onlyPartsOf", { total: figureName(first) })],
     };
   }
   const isAlike = (total: CountingTotal) => kindOfNumber(total) === kindOfNumber(first);
   const alike = all.filter(isAlike);
-  const notes = all.flatMap((total) => {
+  const notes: string[] = all.flatMap((total): string | string[] => {
     if (isAlike(total)) return [];
-    const why = isNumber(total)
-      ? `as its numbers are of another kind than ${figureName(first)}`
-      : "as it is a day";
-    return `${figureName(total)} isn't drawn, ${why}.`;
+    return isNumber(total)
+      ? t("databases.chart.anotherKind", { total: figureName(total), first: figureName(first) })
+      : t("databases.chart.isADay", { total: figureName(total) });
   });
-  if (alike.length > mostSeries) notes.push(`Only the first ${mostSeries} totals are drawn.`);
+  if (alike.length > mostSeries) notes.push(t("databases.chart.onlyFirst", { most: mostSeries }));
   return { series: alike.slice(0, mostSeries), notes };
 }
 
@@ -156,16 +152,17 @@ export function chartOf<Row extends { id: string }>(
   const along = isParts ? { from: grouped, groups: found } : alongDays(found, grouped);
   if (along.from.step !== grouped.step) {
     notes.push(
-      `There are too many ${stepNames[grouped.step!].toLowerCase()}s to draw each, so it goes by the ${stepNames[along.from.step!].toLowerCase()}.`,
+      t("databases.chart.tooMany", {
+        steps: t(`databases.manySteps.${grouped.step!}`),
+        step: t(`databases.stepsWithin.${along.from.step!}`),
+      }),
     );
   }
   // An axis of days has no place for a row without one.
   const without = along.from.step && !isParts ? found.find(({ id }) => id === noValueColumn) : null;
   if (without) {
     const { length } = without.rows;
-    notes.push(
-      `${length === 1 ? "1 row has" : `${length} rows have`} no ${grouped.by.name} and ${length === 1 ? "isn't" : "aren't"} drawn.`,
-    );
+    notes.push(t("databases.chart.withoutValue", { count: length, property: grouped.by.name }));
   }
   const before: Row[] = [];
   const places = along.groups.map((group): ChartPlace<Row> => {
@@ -191,8 +188,8 @@ export function chartOf<Row extends { id: string }>(
   const [none] = series.length === 0 ? totalsIn(setup, view) : [];
   if (none) {
     const refused = isParts
-      ? `${figureName(none)} doesn't add up to a whole: only a sum or a count does.`
-      : `${figureName(none)} is a day, and a chart draws numbers.`;
+      ? t("databases.chart.noWhole", { total: figureName(none) })
+      : t("databases.chart.onlyDays", { total: figureName(none) });
     return { ...chart, places: [], refused };
   }
   return isParts ? inParts(chart, series[0]!) : chart;
@@ -236,17 +233,19 @@ function inParts<Row>(chart: Chart<Row>, total: CountingTotal): Chart<Row> {
   if (failed) {
     const { came } = failed.points[0]!;
     const why = "failure" in came ? came.failure.why : "";
-    return refuse(`${figureName(total)} can't be worked out for ${failed.name}: ${why}`);
+    return refuse(
+      t("databases.chart.failed", { total: figureName(total), place: failed.name, why }),
+    );
   }
   const below = chart.places.find(({ points }) => (points[0]!.value ?? 0) < 0);
   if (below) {
     return refuse(
-      `${below.name} comes to ${below.points[0]!.words}, and a whole has no part below zero.`,
+      t("databases.chart.belowZero", { place: below.name, amount: below.points[0]!.words }),
     );
   }
   const whole = chart.places.reduce((sum, { points }) => sum + (points[0]!.value ?? 0), 0);
   if (whole === 0 && chart.places.length > 0) {
-    return refuse(`${figureName(total)} comes to 0 everywhere, so there is no whole to divide.`);
+    return refuse(t("databases.chart.zero", { total: figureName(total) }));
   }
   const places = chart.places
     .map((place) => {
@@ -283,7 +282,7 @@ export function failedInChart(chart: Chart<unknown>): { waits: boolean; note: st
   const { why, waits } = first.why;
   return {
     waits: waits === true,
-    note: `${figureName(first.came)} can't be worked out for ${first.name}: ${why}`,
+    note: t("databases.chart.failed", { total: figureName(first.came), place: first.name, why }),
   };
 }
 
@@ -293,9 +292,9 @@ export function chartAsTable(chart: Chart<unknown>): { head: string[]; lines: st
   const { by, step } = chart.from;
   return {
     head: [
-      step ? stepNames[step] : by.name,
+      step ? stepName(step) : by.name,
       ...chart.series.map(figureName),
-      ...(isParts ? ["Share"] : []),
+      ...(isParts ? [t("databases.chart.share")] : []),
     ],
     lines: chart.places.map(({ name, points }) => [
       name,

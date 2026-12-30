@@ -23,11 +23,12 @@ import {
   type ViewSort,
 } from "@loom/contract";
 import { oneCalled } from "@loom/formula";
+import { t } from "@loom/language";
 import { makesColumns } from "./boards.ts";
 import { fits, type Condition } from "./conditions.ts";
 import { addDays } from "./days.ts";
 import { takenBy } from "./names.ts";
-import { hasOptions, heldValue, optionOf, optionsOf, partNames, settled } from "./options.ts";
+import { hasOptions, heldValue, optionOf, optionsOf, partName, settled } from "./options.ts";
 import { placedAmong } from "./order.ts";
 import type { Gives } from "./formulas.ts";
 import { makesGroups } from "./groups.ts";
@@ -66,22 +67,7 @@ export const testsInPage = (type: PropertyType): readonly ConditionTest[] =>
   type === "pages" ? ["this-page", ...testsFor.pages] : testsFor[type];
 
 /** As they stand after a Property's name. */
-export const testWords: Record<ConditionTest, string> = {
-  is: "is",
-  not: "is not",
-  today: "is today",
-  "before-today": "is before today",
-  "next-7-days": "is in the next 7 days",
-  "last-30-days": "is in the last 30 days",
-  ticked: "is checked",
-  unticked: "is not checked",
-  empty: "is empty",
-  filled: "is not empty",
-  "this-page": "is this Page",
-  "less-than": "is less than",
-  "more-than": "is more than",
-  exactly: "is exactly",
-};
+export const testInWords = (test: ConditionTest): string => t(`databases.tests.${test}`);
 
 /** Whether it asks for one of the Property's values, or for a part of a Status. */
 export const asksForValue = (test: ConditionTest): boolean => test === "is" || test === "not";
@@ -97,7 +83,7 @@ const isPart = (value: Asked): value is StatusPart => statusParts.some((part) =>
 export function conditionValueInWords(property: Property, value: Asked): string | null {
   if (typeof value === "number") return valueInWords(property, value, { whole: true });
   const { options = [] } = property;
-  if (isPart(value)) return `any under ${partNames[value]}`;
+  if (isPart(value)) return t("databases.anyUnder", { part: partName(value) });
   return options.find(({ id }) => id === value)?.name ?? null;
 }
 
@@ -162,42 +148,42 @@ function conditionFault(
 }
 
 function faultInWords(fault: ViewFault): string {
-  const name = fault.property?.name ?? "";
+  const property = fault.property?.name ?? "";
   switch (fault.is) {
     case "gone":
-      return "There's no such Property in this Database anymore.";
+      return t("databases.trouble.noProperty");
     case "this-page":
-      return "Only a View in a Page's text can ask for this Page.";
+      return t("databases.faults.thisPage");
     case "twice":
-      return "A View sorts by a Property only once.";
+      return t("databases.faults.twice");
     case "broken":
       return fault.in === "sorts"
-        ? `Rows can't be sorted by ${name}, which doesn't work now.`
-        : `${name} doesn't work now, so nothing can be asked of it.`;
+        ? t("databases.faults.brokenSort", { property })
+        : t("databases.faults.broken", { property });
     case "test":
-      return `That can't be asked of ${name}.`;
+      return t("databases.faults.test", { property });
     case "value":
-      return `${name} has no such value anymore.`;
+      return t("databases.faults.value", { property });
     case "pages":
-      return `Rows can't be sorted by ${name}, which holds Pages.`;
+      return t("databases.faults.pages", { property });
     case "button":
-      return `Rows can't be sorted by ${name}, which is a Button.`;
+      return t("databases.faults.button", { property });
     case "columns":
-      return `A board's columns come from a Status or a Choice, not from ${name}.`;
+      return t("databases.faults.columns", { property });
     case "days":
-      return `A calendar's days come from a Date, or a Formula that gives one, not from ${name}.`;
+      return t("databases.faults.days", { property });
     case "number":
-      return `${name} has to be compared with a number.`;
+      return t("databases.faults.number", { property });
     case "groups":
-      return `Rows can't be grouped by ${name}.`;
+      return t("databases.faults.groups", { property });
     case "step":
-      return "Only a Date is grouped by days, weeks or months.";
+      return t("databases.faults.step");
     case "total":
-      return `${name} has no such total.`;
+      return t("databases.faults.total", { property });
     case "total-of-titles":
-      return "Rows can only be counted.";
+      return t("databases.faults.totalOfTitles");
     case "total-twice":
-      return "A View has one total for each Property.";
+      return t("databases.faults.totalTwice");
   }
 }
 
@@ -217,7 +203,10 @@ export function skippedBecause(
 ): { name: string; why: string } | null {
   const property = propertyIn(setup, asked.property);
   if (!property || property.deleted) {
-    return { name: property?.name ?? "Its Property", why: "was deleted, so this is skipped" };
+    return {
+      name: property?.name ?? t("databases.itsProperty"),
+      why: t("databases.skipped.deleted"),
+    };
   }
   const noFit = { name: property.name, why: noFitOf(property) };
   if (!("test" in asked)) return isSortable(property) ? null : noFit;
@@ -227,16 +216,14 @@ export function skippedBecause(
     !isPart(asked.value) &&
     !optionOf(property, String(asked.value))
   ) {
-    const value = conditionValueInWords(property, asked.value);
-    return { name: property.name, why: `asks for “${value}”, which was deleted, so it is skipped` };
+    const value = conditionValueInWords(property, asked.value) ?? "";
+    return { name: property.name, why: t("databases.skipped.valueDeleted", { value }) };
   }
   return null;
 }
 const noFitOf = (property: Property): string => {
-  if (property.type !== "formula") return "is of another type now, so this is skipped";
-  return isAskable(property)
-    ? "gives something else now, so this is skipped"
-    : "doesn't work now, so this is skipped";
+  if (property.type !== "formula") return t("databases.skipped.anotherType");
+  return isAskable(property) ? t("databases.skipped.givesElse") : t("databases.skipped.broken");
 };
 
 /** The conditions that count: none of a deleted Property or value. */
@@ -329,15 +316,15 @@ export function sortWays(property: Pick<Property, "type"> & Gives): readonly [st
     case "choice":
     case "tags":
     case "status":
-      return ["In its own order", "The other way around"];
+      return [t("databases.sortWays.ownOrder"), t("databases.sortWays.otherWay")];
     case "date":
-      return ["Earliest first", "Latest first"];
+      return [t("databases.sortWays.earliest"), t("databases.sortWays.latest")];
     case "number":
-      return ["Smallest first", "Largest first"];
+      return [t("databases.sortWays.smallest"), t("databases.sortWays.largest")];
     case "checkbox":
-      return ["Checked first", "Checked last"];
+      return [t("databases.sortWays.tickedFirst"), t("databases.sortWays.tickedLast")];
     default:
-      return ["A to Z", "Z to A"];
+      return [t("databases.sortWays.aToZ"), t("databases.sortWays.zToA")];
   }
 }
 
@@ -557,9 +544,10 @@ export const viewNamed = (name: string, { views }: Views): View | undefined =>
 
 /** Why a View can't have this name, or null. `own` is the one that is renamed; an empty name is no trouble here. */
 export function viewNameTrouble(name: string, { views }: Views, own?: string): string | null {
-  if (name.trim().length > maxViewName) return `A name has at most ${maxViewName} characters.`;
+  if (name.trim().length > maxViewName)
+    return t("databases.trouble.nameTooLong", { most: maxViewName });
   const there = takenBy(name, views, own);
-  return there ? `There is already a View called “${there.name}”.` : null;
+  return there ? t("databases.trouble.viewThere", { name: there.name }) : null;
 }
 
 /** The name, or with a number behind it the first that none has: "Table 2". */
@@ -656,5 +644,7 @@ export function conditionInWords(setup: Properties, { property: id, test, value 
   const property = propertyIn(setup, id);
   const asks = asksForValue(test) || asksForNumber(test);
   const which = property && asks ? conditionValueInWords(property, value) : null;
-  return [property?.name ?? "A deleted Property", testWords[test], which].filter(Boolean).join(" ");
+  return [property?.name ?? t("databases.deletedProperty"), testInWords(test), which]
+    .filter(Boolean)
+    .join(" ");
 }

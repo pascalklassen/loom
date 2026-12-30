@@ -10,16 +10,24 @@ import {
   type PropertyType,
   type View,
 } from "@loom/contract";
-import { oneCalled, sameName, typeNames } from "@loom/formula";
+import { oneCalled, sameName, typeName } from "@loom/formula";
+import { inEachLanguage, t } from "@loom/language";
 import { takenBy } from "./names.ts";
 import { startOf } from "./options.ts";
 import { newView } from "./views.ts";
 
 /** What a Property is called that keeps the values of one that became another type: "Length (Text)". */
-export function nameOfOld({ name, type }: Pick<Property, "name" | "type">): string {
-  const typed = ` (${typeNames[type]})`;
+export const nameOfOld = ({ name, type }: Pick<Property, "name" | "type">): string =>
+  oldName(name, typeName(type));
+
+function oldName(name: string, type: string): string {
+  const typed = ` (${type})`;
   return `${name.slice(0, maxPropertyName - typed.length)}${typed}`;
 }
+
+/** Whether `kept` is that name of `was`, whichever language it was made in. */
+export const isNameOfOld = (kept: string, was: Pick<Property, "name" | "type">): boolean =>
+  inEachLanguage(`databases.types.${was.type}`).some((type) => oldName(was.name, type) === kept);
 
 type Named = Pick<Property, "id" | "name" | "deleted">;
 
@@ -62,7 +70,7 @@ interface AllNamed extends Pick<DatabaseSetup, "titleName"> {
 
 /** What the column of the rows' titles is called. */
 export const titleNameOf = ({ titleName }: Pick<DatabaseSetup, "titleName">): string =>
-  titleName ?? plainTitleName;
+  titleName ?? t("databases.title");
 
 /** Whether a name means the rows' titles. "Title" always does, but where a Property has that name. */
 export const isTitleNamed = (name: string, { properties, titleName }: AllNamed): boolean =>
@@ -89,12 +97,12 @@ const nameThere = (
  * that is made is then called after its type, one that is renamed keeps its name.
  */
 export function nameTrouble(name: string, setup: AllNamed, own?: string): string | null {
-  if (/[[\]"]/.test(name)) return "A name can't hold [ ] or \".";
+  if (/[[\]"]/.test(name)) return t("databases.trouble.nameSigns");
   if (name.trim().length > maxPropertyName) {
-    return `A name has at most ${maxPropertyName} characters.`;
+    return t("databases.trouble.nameTooLong", { most: maxPropertyName });
   }
   const there = nameThere(name, setup, own);
-  return there === undefined ? null : `There is already a Property called “${there}”.`;
+  return there === undefined ? null : t("databases.trouble.propertyThere", { name: there });
 }
 
 /** The name, or with a number behind it the first that isn't taken: "Text 2". */
@@ -113,7 +121,7 @@ export function typeTrouble(type: PropertyType, properties: readonly Property[])
     type === "status"
       ? properties.find(({ type: each, deleted }) => each === "status" && !deleted)
       : undefined;
-  return status ? `${status.name} is one already` : null;
+  return status ? t("databases.trouble.isStatusAlready", { property: status.name }) : null;
 }
 
 /** A Property that is to be made; without `options` it has those its type starts with. */
@@ -145,7 +153,7 @@ export function newSetup(
   const due = dueDate !== undefined && oneCalled(made, dueDate);
   return {
     properties: made,
-    views: [newView({ name: "Table", shown }, 0, newId())],
+    views: [newView({ name: t("databases.starts.table"), shown }, 0, newId())],
     ...(due ? { dueDate: due.id } : {}),
   };
 }

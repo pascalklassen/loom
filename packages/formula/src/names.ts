@@ -1,6 +1,7 @@
 // Which names there are in a Database, and what each means: its own Properties,
 // the title, and the Pages that link in.
 
+import { t } from "@loom/language";
 import type { DatabaseSetup, PropertySetup } from "./setup.ts";
 import { oneCalled, plainName, sameName } from "./same-name.ts";
 import { inBrackets, type Meaning } from "./tokens.ts";
@@ -106,7 +107,7 @@ export class Names {
       else add(shownName(property.name), { is: "property", property: property.id }, property);
     }
     // What a Database that isn't seen calls it is no one's to know either.
-    const titled = (home?.unseen === undefined && home?.titleName) || plainTitle;
+    const titled = (home?.unseen === undefined && home?.titleName) || t("databases.title");
     const title = add(loosely.has(plainName(titled)) ? "Page title" : titled, { is: "title" });
 
     const seen = this.#linksTo
@@ -228,7 +229,7 @@ export class Names {
       return known ? shownName(known.name) : lostName;
     }
     if (meaning.is === "title")
-      return database === undefined ? plainTitle : this.in(database).title;
+      return database === undefined ? t("databases.title") : this.in(database).title;
     const found = this.property(meaning.property);
     if (!found) return lostName;
     const home = meaning.is === "property" ? found.database.id : found.property.linksTo;

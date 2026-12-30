@@ -17,7 +17,7 @@ export {
 export { functions, type FunctionArgument, type FunctionHelp } from "./functions.ts";
 export { oneCalled, plainName, sameName } from "./same-name.ts";
 export {
-  typeNames,
+  typeName,
   type DatabaseSetup,
   type FormulaPlace,
   type PropertySetup,

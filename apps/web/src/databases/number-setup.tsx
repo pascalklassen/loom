@@ -2,7 +2,7 @@
 // shows, and whether a bar stands beside it. What a row holds stays the number it is.
 
 import { counted, mostDecimals, numberLooks, type NumberLook, type Property } from "@loom/contract";
-import { lookNames, usualBar } from "@loom/databases";
+import { lookName, usualBar } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
 import { NumberAsked } from "./number-asked.tsx";
 import { Picker } from "./picker.tsx";
@@ -27,7 +27,7 @@ export function NumberSetup({ databaseId, property }: { databaseId: string; prop
           size="default"
           choices={[
             { id: null, name: "Plain number" },
-            ...numberLooks.map((id) => ({ id, name: lookNames[id] })),
+            ...numberLooks.map((id) => ({ id, name: lookName(id) })),
           ]}
           onPick={(next) => change({ look: next })}
         />

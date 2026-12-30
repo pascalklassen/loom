@@ -13,6 +13,8 @@
 //   issue list --search <words> --state open --limit <n> --json <fields>
 //   issue view <number> --json <fields>
 //   repo view --json nameWithOwner
+//   api <path of the issues>?<anything>  (every issue with a body, the newest first)
+//   api --method POST <path of the issues> --input -  ({ title, body, labels } from stdin)
 //
 // The state file holds the PRs as a list, or `{ prs, issues, repo, failWith }`:
 // open issues, the repository's `owner/name` (loom/shop when absent), and what
@@ -27,6 +29,11 @@ interface Issue {
   url: string;
   title: string;
   state: "open" | "closed";
+  /** For `api`: only issues that have it are listed there. */
+  body?: string;
+  labels?: string[];
+  state_reason?: string | null;
+  closed_at?: string | null;
 }
 
 interface State {
@@ -91,6 +98,27 @@ if (noun === "repo" && verb === "view") {
   print({ nameWithOwner: state.repo ?? "loom/shop" });
   process.exit(0);
 }
+if (noun === "api") {
+  state.issues ??= [];
+  const asGithubHas = ({ url, ...issue }: Issue) => ({ ...issue, html_url: url });
+  if (process.argv.includes("POST")) {
+    const number = state.issues.length + 1;
+    const made = JSON.parse(readFileSync(0, "utf8")) as Pick<Issue, "title" | "body" | "labels">;
+    const url = `https://github.invalid/loom/shop/issues/${number}`;
+    const issue: Issue = { number, url, state: "open", ...made };
+    state.issues.push(issue);
+    await save();
+    print(asGithubHas(issue));
+  } else {
+    print(
+      state.issues
+        .filter(({ body }) => body !== undefined)
+        .map(asGithubHas)
+        .toReversed(),
+    );
+  }
+  process.exit(0);
+}
 if (noun === "issue") {
   const issues = state.issues ?? [];
   if (verb === "list") {
@@ -109,7 +137,7 @@ if (noun === "issue") {
   }
   process.exit(0);
 }
-if (noun !== "pr") fail(`fake gh knows only "pr", "issue" and "repo", not ${noun}`);
+if (noun !== "pr") fail(`fake gh knows only "pr", "issue", "repo" and "api", not ${noun}`);
 
 switch (verb) {
   case "list": {

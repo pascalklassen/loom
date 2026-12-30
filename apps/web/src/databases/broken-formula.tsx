@@ -3,7 +3,7 @@
 // that the line worked with, which the server knows for as long as single changes are kept.
 
 import type { Property, PropertyFit, PropertyType, TypeBefore } from "@loom/contract";
-import { typeNames } from "@loom/databases";
+import { typeName } from "@loom/databases";
 import { namedIn } from "@loom/formula";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -97,7 +97,7 @@ export function useBroken(
 }
 
 /** "a Number"; Tags are several. */
-const oneOf = (type: PropertyType) => (type === "tags" ? "" : "a ") + typeNames[type];
+const oneOf = (type: PropertyType) => (type === "tags" ? "" : "a ") + typeName(type);
 
 /** What takes a broken Formula back to working: what a button for it says, and does. */
 export interface WayBack {

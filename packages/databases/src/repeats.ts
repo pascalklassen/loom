@@ -11,6 +11,7 @@ import {
   type StoredValue,
 } from "@loom/contract";
 import { dayAsText, dayFrom, dayOf, sameName } from "@loom/formula";
+import { t, listed } from "@loom/language";
 import { isDaySettable } from "./calendars.ts";
 import type { Gives } from "./formulas.ts";
 import { optionNamed, optionOf } from "./options.ts";
@@ -211,14 +212,14 @@ export function eachOf(
   const { each } = repeat;
   const by = each && thereIn(setup, each.by);
   if (!by || eachIn(setup, repeat) === undefined) {
-    return { trouble: "Only a Property for Pages of one Database can say what a row is for." };
+    return { trouble: t("repeats.trouble.onlyLinks") };
   }
-  if (!there) return { trouble: "The Database it makes rows for isn't there anymore." };
+  if (!there) return { trouble: t("repeats.trouble.databaseGone") };
   for (const id of [each.begins, each.ends]) {
     const property = id === undefined ? undefined : thereIn(there, id);
     if (id !== undefined && (!property || !givesDays(property))) {
       return {
-        trouble: "Only a Date there, or a Formula that gives one, can say when it begins or ends.",
+        trouble: t("repeats.trouble.onlyDates"),
       };
     }
   }
@@ -345,20 +346,20 @@ export function repeatTrouble(
     const its = eachOf({ properties }, repeat, there);
     if ("trouble" in its) return its.trouble;
     if (its.takes.length < (each.takes?.length ?? 0)) {
-      return "A row can take over a value only from a Property of the same type.";
+      return t("repeats.trouble.sameType");
     }
     if ([each.by, ...its.takes.map(({ to }) => to.id)].includes(date ?? "")) {
-      return "The Date that gets the day can't be taken over too.";
+      return t("repeats.trouble.dateTaken");
     }
   }
   if (each?.begins === undefined) {
-    if (until !== undefined && until < from) return "It would end before it begins.";
-    if (nextDays(repeat, from, 1).length === 0) return "There is no such day before it ends.";
+    if (until !== undefined && until < from) return t("repeats.trouble.endsBefore");
+    if (nextDays(repeat, from, 1).length === 0) return t("repeats.trouble.noDay");
   }
   if (date === undefined) return null;
   const property = properties.find(({ id, deleted }) => id === date && !deleted);
-  if (!property) return "There's no such Property in this Database anymore.";
-  return property.type === "date" ? null : "Only a Date can say which day a row is for.";
+  if (!property) return t("databases.trouble.noProperty");
+  return property.type === "date" ? null : t("repeats.trouble.onlyADate");
 }
 
 /** The Date a repeat fills in, as long as it is there. */
@@ -369,31 +370,35 @@ export const repeatDateOf = (
   properties.find(({ id, type, deleted }) => id === date && type === "date" && !deleted);
 
 /** The common answers to how long before its day a row is made. */
-export const aheads: readonly { days: number; name: string }[] = [
-  { days: 0, name: "On its day" },
-  { days: 7, name: "A week before" },
-  { days: 30, name: "A month before" },
-  { days: 91, name: "3 months before" },
-  { days: 182, name: "Half a year before" },
-  { days: longestAhead, name: "A year before" },
-];
+const commonAheads = [
+  { days: 0, called: "onDay" },
+  { days: 7, called: "week" },
+  { days: 30, called: "month" },
+  { days: 91, called: "quarter" },
+  { days: 182, called: "halfYear" },
+  { days: longestAhead, called: "year" },
+] as const;
 
-const aheadInWords = (days: number): string => {
-  const common = aheads.find((each) => each.days === days);
-  if (common) return common.name.replace("before", "ahead").toLowerCase();
-  if (days % 7 === 0) return `${days / 7} weeks ahead`;
-  return days === 1 ? "a day ahead" : `${days} days ahead`;
-};
-
-/** "1st", "22nd" */
-export function ordinal(day: number): string {
-  const [last, isTeen] = [day % 10, Math.floor(day / 10) === 1];
-  const end = isTeen ? "th" : last === 1 ? "st" : last === 2 ? "nd" : last === 3 ? "rd" : "th";
-  return `${day}${end}`;
+/** Those, and `days` among them where it is another one. */
+export function aheads(days: number): { days: number; name: string }[] {
+  const common = commonAheads.map((each) => ({
+    days: each.days,
+    name: t(`repeats.before.${each.called}`),
+  }));
+  if (common.some((each) => each.days === days)) return common;
+  const its = { days, name: t("repeats.before.days", { many: days }) };
+  return [...common, its].toSorted((a, b) => a.days - b.days);
 }
 
-const listed = (words: readonly string[]) =>
-  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+function aheadInWords(days: number): string {
+  const common = commonAheads.find((each) => each.days === days);
+  if (common && common.called !== "onDay") return t(`repeats.ahead.${common.called}`);
+  if (days % 7 === 0) return t("repeats.ahead.weeks", { many: days / 7 });
+  return days === 1 ? t("repeats.ahead.day") : t("repeats.ahead.days", { many: days });
+}
+
+/** "1st", "22nd" */
+export const ordinal = (day: number): string => t("repeats.nth", { count: day, ordinal: true });
 
 /**
  * "every month on the 1st, a year ahead", or "every month, for each Contract, from its Start".
@@ -404,22 +409,45 @@ export function repeatInWords(repeat: Repeat, today?: Day, names: RepeatNames = 
   const hasItsOwn = each?.begins !== undefined;
   const { day } = dayOf(dayFrom(from)!);
   const on = {
-    day: "",
-    week: ` on ${listed((weekdays ?? []).map((at) => weekdayNames[at - 1]!))}`,
-    month: monthday === 31 ? " on the last day" : ` on the ${ordinal(monthday ?? day)}`,
+    day: () => [],
+    week: () => {
+      const all = weekdayNames();
+      return [
+        t("repeats.onWeekdays", { days: listed((weekdays ?? []).map((at) => all[at - 1]!)) }),
+      ];
+    },
+    month: () => [
+      monthday === 31
+        ? t("repeats.onLastDay")
+        : t("repeats.onDay", { day: ordinal(monthday ?? day) }),
+    ],
     // Any leap year will do.
-    year: ` on ${dayWithoutYear(`2028-${from.slice(5)}`)}`,
+    year: () => [t("repeats.onDate", { date: dayWithoutYear(`2028-${from.slice(5)}`) })],
   }[unit];
   const isOnItsOwn = hasItsOwn && weekdays === undefined && monthday === undefined;
   return [
-    `every ${every === 1 ? unit : `${every} ${unit}s`}${isOnItsOwn ? "" : on}`,
-    ...(each ? [`for each ${names.by ?? "row of another Database"}`] : []),
-    ...(hasItsOwn ? [names.begins ? `from its ${names.begins}` : "from when it begins"] : []),
-    ...(each?.ends === undefined ? [] : [names.ends ? `until its ${names.ends}` : "until it ends"]),
-    ...(!hasItsOwn && today !== undefined && from > today
-      ? [`from ${dayInWords(from, today)}`]
+    [t(`repeats.every.${unit}`, { count: every }), ...(isOnItsOwn ? [] : on())].join(" "),
+    ...(each
+      ? [names.by === undefined ? t("repeats.forEachRow") : t("repeats.forEach", { by: names.by })]
       : []),
-    ...(until === undefined ? [] : [`until ${dayInWords(until, today)}`]),
+    ...(hasItsOwn
+      ? [
+          names.begins === undefined
+            ? t("repeats.fromItsBegin")
+            : t("repeats.fromIts", { property: names.begins }),
+        ]
+      : []),
+    ...(each?.ends === undefined
+      ? []
+      : [
+          names.ends === undefined
+            ? t("repeats.untilItsEnd")
+            : t("repeats.untilIts", { property: names.ends }),
+        ]),
+    ...(!hasItsOwn && today !== undefined && from > today
+      ? [t("repeats.from", { day: dayInWords(from, today) })]
+      : []),
+    ...(until === undefined ? [] : [t("repeats.until", { day: dayInWords(until, today) })]),
     ...(ahead === 0 ? [] : [aheadInWords(ahead)]),
   ].join(", ");
 }

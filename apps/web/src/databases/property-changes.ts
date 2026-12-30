@@ -27,7 +27,7 @@ import {
   positionAtEnd,
   settled,
   titleNameOf,
-  typeNames,
+  typeName,
   viewsThatLost,
 } from "@loom/databases";
 import type { Formula } from "@loom/formula";
@@ -118,8 +118,10 @@ export async function renameTitle(
   queryClient: QueryClient,
   databaseId: string,
   setup: DatabaseSetup,
-  name: string,
+  called: string,
 ): Promise<void> {
+  // The usual name is kept as none, so that it follows the language.
+  const name = called === titleNameOf({}) ? plainTitleName : called;
   const renaming = new MutationObserver(
     queryClient,
     orpc.database.renameTitle.mutationOptions(atOnce),
@@ -259,12 +261,12 @@ export async function changeType(
       ...(was === "status" ? [noTasks(rows.length)] : []),
       ...(kept ? ["The old one is in the Trash."] : []),
     ].join(" ");
-    did(queryClient, `Changed ${name} to ${typeNames[type]}.`, changes, {
+    did(queryClient, `Changed ${name} to ${typeName(type)}.`, changes, {
       description: about || undefined,
       inTrash: kept,
     });
   } catch (error) {
-    sayFailed(`change ${name} to ${typeNames[type]}`, error);
+    sayFailed(`change ${name} to ${typeName(type)}`, error);
   }
   return null;
 }

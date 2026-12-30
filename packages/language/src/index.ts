@@ -1,7 +1,9 @@
 // What Loom says, and how it writes numbers and dates.
 
 export {
+  either,
   firstLanguage,
+  inEachLanguage,
   inEnglish,
   languages,
   listed,

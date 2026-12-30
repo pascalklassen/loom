@@ -19,7 +19,7 @@ import {
   type RowValues,
 } from "@loom/contract";
 import {
-  chartNames,
+  chartName,
   colourIn,
   columnOfNew,
   columnProperties,
@@ -33,7 +33,7 @@ import {
   groupsFrom,
   holdsValues,
   isDaySettable,
-  layoutNames,
+  layoutName,
   layoutSet,
   newGroups,
   optionsOf,
@@ -41,7 +41,7 @@ import {
   rowsOf,
   shownIn,
   sortsOf,
-  stepNames,
+  stepName,
   titleNameOf,
   valueInColumn,
   valueOfNew,
@@ -335,7 +335,7 @@ export function ViewFrame({
   const layouts: MenuOfChoices = {
     label: "Layout",
     choices: viewLayouts.map((layout) => ({
-      label: layoutNames[layout],
+      label: layoutName(layout),
       picked: layout === view.layout,
       run: () => {
         if (layout === view.layout) return;
@@ -363,7 +363,7 @@ export function ViewFrame({
           {
             label: "One group for each",
             choices: groupSteps.map((step) => ({
-              label: stepNames[step],
+              label: stepName(step),
               picked: step === grouped.step,
               run: () => change({ groups: { property: grouped.by.id, step }, folded: [] }),
             })),
@@ -376,7 +376,7 @@ export function ViewFrame({
     {
       label: "Draw as",
       choices: chartKinds.map((kind) => ({
-        label: chartNames[kind],
+        label: chartName(kind),
         picked: kind === chart.kind,
         run: () => kind !== chart.kind && change({ chart: { ...chart, kind } }),
       })),

@@ -19,7 +19,7 @@ import {
   kindOf,
   pressOf,
   settled,
-  typeNames,
+  typeName,
   type NamedDatabase,
 } from "@loom/databases";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
@@ -121,7 +121,7 @@ export function changeType(client: QueryClient, input: unknown) {
   const old = {
     ...property,
     id: crypto.randomUUID(),
-    name: `${name} (${typeNames[property.type]})`,
+    name: `${name} (${typeName(property.type)})`,
     position: position + 0.5,
   };
   setIn(client, databaseId, (known) => ({

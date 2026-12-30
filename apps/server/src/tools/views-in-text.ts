@@ -41,16 +41,18 @@ import {
   totalsShown,
   type GroupedBy,
 } from "@loom/databases";
-import { viewsIn, type ViewAttrs } from "@loom/pages";
+import { newRowsIn, viewsIn, type NewRowAttrs, type ViewAttrs } from "@loom/pages";
 import type { ViewWords } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { whatIsWrong } from "../agents/wrong-input.ts";
 import { conditionGiven, conditionOf, refusingUnseen, settingsGiven } from "./change-views.ts";
+import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text. ' +
+  aboutNewRows;
 
 type Line = keyof ViewInText;
 const lineNames = Object.keys(viewInText.shape) as Line[];
@@ -106,6 +108,11 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
     ]);
   };
   return {
+    ...newRowWords(tools, {
+      databaseOf,
+      named: (address) => named(tools, address, "a button for its rows"),
+      there,
+    }),
     write: (view) => asText(linesOf(view)),
     read: (text) => {
       const lines = /^\s*database\s*:/.test(text) ? linesIn(text) : null;
@@ -135,24 +142,27 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
 }
 
 /** Refused as Read refuses it, when the Session doesn't see it. */
-function named({ sight, databases }: Tools, address: string) {
+function named({ sight, databases }: Tools, address: string, what = "a View of it") {
   const page = sight.page(address);
   const setup = databases.setup(page.id);
-  if (!setup) throw new ToolRefusal("This Page is no Database, so there can be no View of it.");
+  if (!setup) throw new ToolRefusal(`This Page is no Database, so there can't be ${what}.`);
   return { database: page.id, setup: databases.gives(page.id, setup) };
 }
 
-const asKept = (view: ViewAttrs) =>
+const asKept = (view: ViewAttrs | NewRowAttrs) =>
   JSON.stringify(Object.entries(view).toSorted(([a], [b]) => (a < b ? -1 : 1)));
+
+/** Each View and each button for new rows in a text. */
+const setUpIn = (text: Node) => [...viewsIn(text), ...newRowsIn(text)];
 
 /**
  * Refuses a text with a View of a Database the Session doesn't see, or Read would give
- * its rows once it does. One the Page had before the change stays, set up as it was, and
+ * its rows once it does, and one with a button for its rows. One the Page had before the change stays, set up as it was, and
  * there is no second one of it.
  */
 export function refuseUnseenViews(tools: Tools, text: Node, before?: Node): void {
-  const had = before ? viewsIn(before).map(asKept) : [];
-  for (const view of viewsIn(text)) {
+  const had = before ? setUpIn(before).map(asKept) : [];
+  for (const view of setUpIn(text)) {
     const at = had.indexOf(asKept(view));
     if (at === -1) named(tools, pageAddressOf(view.database));
     else had.splice(at, 1);
@@ -184,7 +194,7 @@ const noSuchLine = () =>
 
 /** Whether these words, which a Page doesn't have, are a View's: they go by its Database's setup. */
 export const areOfView = (words: string): boolean =>
-  /^\s*(```+\s*view\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
+  /^\s*(```+\s*(?:view|new-row)\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
   words.split("\n").some((line) => isLine(/^\s*([a-zA-Z]+)\s*:/.exec(line)?.[1] ?? ""));
 
 /** Whether a View reads otherwise once its Database is set up as `after`. */

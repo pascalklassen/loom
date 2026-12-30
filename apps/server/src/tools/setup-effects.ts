@@ -17,12 +17,13 @@ import {
   viewsThatLost,
   type WorkedOut,
 } from "@loom/databases";
-import { viewsIn } from "@loom/pages";
+import { newRowsIn, viewsIn } from "@loom/pages";
 import { asContent, linkToPage } from "./content.ts";
 import { formulaTold } from "./formula-lines.ts";
 import { propertyForAgent, templatesForAgent } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { viewForAgent } from "./view-words.ts";
+import { newRowReadsOtherwise } from "./new-row-in-text.ts";
 import { readsOtherwise } from "./views-in-text.ts";
 
 type Worked = WorkedOut<DatabaseSetup>;
@@ -107,19 +108,23 @@ function sideEffects(
   const toRead: Page[] = [];
   const naming = new Set(databases.textsNaming(gone));
   for (const other of seen.filter(({ id }) => naming.has(id))) {
-    const views = viewsIn(pages.read(other.id)).filter(({ database }) => database === page.id);
+    const text = pages.read(other.id);
+    const views = viewsIn(text).filter(({ database }) => database === page.id);
+    const buttons = newRowsIn(text).filter(({ database }) => database === page.id);
     for (const view of views) {
       const lost = lostFrom(view, { before, after });
       if (lost.length > 0) lines.push(`A View in ${linkToPage(other)} ${lost.join(", ")}`);
     }
-    const isOther = views.some((view) => readsOtherwise(view, { before, after }));
+    const isOther =
+      views.some((view) => readsOtherwise(view, { before, after })) ||
+      buttons.some((button) => newRowReadsOtherwise(button, { before, after }));
     if (isOther && known.get(other.id)?.text) toRead.push(other);
   }
   if (toRead.length > 0) {
     const named = toRead.slice(0, pagesNamed).map(linkToPage).join(", ");
     const more = toRead.length - pagesNamed;
     lines.push(
-      `The text of a View reads otherwise now in ${named}${more > 0 ? ` and ${more} more` : ""}: read the Page again before you change it there`,
+      `The text of a View or a button reads otherwise now in ${named}${more > 0 ? ` and ${more} more` : ""}: read the Page again before you change it there`,
     );
   }
 

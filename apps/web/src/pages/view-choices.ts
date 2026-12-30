@@ -1,5 +1,6 @@
 // What a new View in a Page's text starts from, a list at a time: a Database, or a new
-// one inside this Page, and then one of its Views. From there on the two are separate.
+// one inside this Page, and then one of its Views. From there on the two are separate. A
+// button for new rows needs the first of the lists alone.
 
 import {
   fold,
@@ -13,11 +14,12 @@ import { viewsOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { databaseQuery } from "../databases/database-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import type { LeadingKind } from "./block-kinds.ts";
 import { pagesToLink, whyNoNewPage } from "./linked-pages.ts";
 import { makePage, pagesQuery } from "./pages-query.ts";
 
 /** Which of the two lists. */
-export type ViewStep = { is: "databases" } | { is: "views"; of: string };
+export type ViewStep = { is: "databases"; puts: LeadingKind["puts"] } | { is: "views"; of: string };
 
 export type ViewChoice =
   | { kind: "database"; id: string; page: Page }

@@ -591,7 +591,12 @@ const anAttachment = `/attachments/${quayId}`;
 /** An empty line inside an item of a list, as it is written there. */
 const gap = "  ";
 /** Every kind of block, look and link as Read shows it, each with "words" in it that a change can name. */
-const everyKind = (page: string, database: string, others: string) => `# Large words
+const everyKind = (
+  page: string,
+  database: string,
+  template: string,
+  others: string,
+) => `# Large words
 
 Plain words, [linked words](https://example.com/seeds_\\(old\\)?a=1&b=2), more
 
@@ -680,6 +685,13 @@ shown: ["State"]
 widths: {"Title":300}
 \`\`\`
 
+\`\`\`new-row
+database: ${database}
+label: "New boat, in words"
+asks: ["State","Title"]
+template: "${template}"
+\`\`\`
+
 <details>
 <summary>**Folded** words</summary>
 
@@ -747,7 +759,14 @@ test("every kind of block goes through Read and back through Create and Edit as 
     `[docs/a (b).md](${file})`,
     `[docs/a (b).md:40–52](${file}#L40-L52)`,
   ].join(" and ");
-  const every = everyKind(link(tide), link(boats!), others);
+  const sloop = await loom.client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: boats!.id,
+    title: "Sloop",
+    template: true,
+  });
+  const every = everyKind(link(tide), link(boats!), link(sloop), others);
   const page = await make(every);
   const blocks = await docOf(page);
   // A new kind belongs in here, or an agent may read it and not be able to write it.

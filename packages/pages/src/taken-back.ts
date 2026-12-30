@@ -9,7 +9,9 @@ import { ReplaceStep, StepMap, Transform, type Step } from "@tiptap/pm/transform
 import { align } from "./align.ts";
 import { linkTargetOf, type NameOf } from "./links.ts";
 import { differences, stepsBetween } from "./steps-between.ts";
-import { isSameView, viewIn, viewPutBack } from "./view-block.ts";
+import { newRowIn } from "./new-row-block.ts";
+import { databaseIn, isSameSetUp, settingsPutBack } from "./set-up-steps.ts";
+import { viewIn } from "./view-block.ts";
 import { tokensOf } from "./words.ts";
 
 /** Changes that came one after the other, all by the author or all by others. */
@@ -144,10 +146,10 @@ function putBack(now: Node, places: readonly Place[], nameOf: NameOf): TakenBack
   // The last first, so the places before it stay where they are.
   for (const place of standing.toReversed()) {
     const { from, to, before, touched } = place;
-    const view = isLeft.has(place) ? viewBack(now, place) : null;
-    if (view) {
-      replace(back, place, new Slice(Fragment.from(view.view), 0, 0));
-      if (view.left) left.unshift({ place, going: [] });
+    const setUp = isLeft.has(place) ? settingsBack(now, place) : null;
+    if (setUp) {
+      replace(back, place, new Slice(Fragment.from(setUp.block), 0, 0));
+      if (setUp.left) left.unshift({ place, going: [] });
       continue;
     }
     const going = isLeft.has(place) && !touched ? unchangedBlocks(now, place) : [];
@@ -163,13 +165,13 @@ function putBack(now: Node, places: readonly Place[], nameOf: NameOf): TakenBack
   return { steps: stepsBetween(now, back.doc), left: [...new Set(names)] };
 }
 
-/** A View the author set up otherwise, and someone else too since: each setting by itself. */
-function viewBack(now: Node, { from, to, before, wrote }: Place) {
+/** A View or a button the author set up otherwise, and someone else too since: each setting by itself. */
+function settingsBack(now: Node, { from, to, before, wrote }: Place) {
   const [was, came, is] = [before, wrote, now.slice(from, to)].map(({ content }) =>
     content.childCount === 1 ? content.firstChild! : null,
   );
-  if (!was || !came || !is || !isSameView(was, came) || !isSameView(came, is)) return null;
-  return viewPutBack(is, { before: was, wrote: came });
+  if (!was || !came || !is || !isSameSetUp(was, came) || !isSameSetUp(came, is)) return null;
+  return settingsPutBack(is, { before: was, wrote: came });
 }
 
 const lengthOf = (spans: readonly Span[]) =>
@@ -326,7 +328,7 @@ function wordsAt(
   } else {
     now.nodesBetween(from, to, (node, at) => {
       if (going.some((span) => span.from <= at && at < span.to)) return false;
-      if (node.isTextblock || viewIn(node)) words ||= said(node, nameOf).trim();
+      if (node.isTextblock || databaseIn(node)) words ||= said(node, nameOf).trim();
       return words === "";
     });
   }
@@ -343,6 +345,8 @@ function inShort(words: string): string {
 const said = (node: Node, nameOf: NameOf, from = 0, to = node.content.size): string => {
   const view = viewIn(node);
   if (view) return `the View of ${nameOf({ kind: "page", id: view.database })}`;
+  const button = newRowIn(node);
+  if (button) return `the button for new rows in ${nameOf({ kind: "page", id: button.database })}`;
   return node.isText
     ? node.text!
     : node.textBetween(from, to, "\n", (leaf) => {
@@ -363,7 +367,7 @@ function sentenceAround(text: string, from: number, to: number): [number, number
 function firstLine({ content }: Slice, nameOf: NameOf = () => ""): string {
   let line = "";
   content.descendants((node) => {
-    if (line === "" && (node.isTextblock || node.isText || viewIn(node)))
+    if (line === "" && (node.isTextblock || node.isText || databaseIn(node)))
       line = said(node, nameOf).trim();
     return line === "";
   });

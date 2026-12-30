@@ -3,10 +3,10 @@
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
 import type { DatabaseSetup, View } from "@loom/contract";
-import { viewIn } from "@loom/pages";
+import { databaseIn } from "@loom/pages";
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import type { Schema } from "@tiptap/pm/model";
+import type { Node, Schema } from "@tiptap/pm/model";
 import {
   NodeSelection,
   Plugin,
@@ -64,7 +64,7 @@ export interface Gripped {
 interface Editing {
   adding: Adding | null;
   gripped: Gripped | null;
-  /** Where a View goes once its Database is made. */
+  /** Where a View or a button goes once its Database is made. */
   making: readonly { id: string; at: number }[];
 }
 
@@ -134,7 +134,9 @@ export function pick(view: EditorView, choice: AddChoice, around: DatabasesAroun
     case "block":
       return pickKind(view, adding, choice.block);
     case "database":
-      return pickDatabase(view, adding, choice.id, around);
+      return adding.step?.is === "databases" && adding.step.puts === "newRow"
+        ? putNode(view, adding, newRowNode(choice.id))
+        : pickDatabase(view, adding, choice.id, around);
     case "view":
       if (adding.step?.is === "views") putView(view, adding.step.of, choice.view);
       return;
@@ -144,7 +146,7 @@ export function pick(view: EditorView, choice: AddChoice, around: DatabasesAroun
 }
 
 function pickKind(view: EditorView, adding: Adding, kind: BlockKind): void {
-  if ("leadsTo" in kind) return goTo(view, adding, { is: kind.leadsTo });
+  if ("leadsTo" in kind) return goTo(view, adding, { is: kind.leadsTo, puts: kind.puts });
   const { tr } = view.state;
   tr.delete(adding.from, adding.to);
   if (!("accept" in kind)) change(tr, held(tr)!, kind);
@@ -157,13 +159,22 @@ const viewNode =
   ({ nodes }: Schema) =>
     nodes["view"]!.create({ database: databaseId, ...settings });
 
+/** A button for new rows as it is at first: it asks for the title and what Quick note does. */
+const newRowNode =
+  (databaseId: string) =>
+  ({ nodes }: Schema) =>
+    nodes["newRow"]!.create({ database: databaseId });
+
 /** A View set up as this one is now, in place of what was typed. */
 function putView(view: EditorView, databaseId: string, from: View): void {
   const adding = addingIn(view.state);
-  if (!adding) return;
+  if (adding) putNode(view, adding, viewNode(databaseId, from));
+}
+
+function putNode(view: EditorView, adding: Adding, node: (schema: Schema) => Node): void {
   const { tr, schema } = view.state;
   tr.delete(adding.from, adding.to);
-  put(tr, held(tr)!, viewNode(databaseId, from)(schema));
+  put(tr, held(tr)!, node(schema));
   view.dispatch(set(closeHistory(tr), { adding: null }).scrollIntoView());
 }
 
@@ -187,10 +198,11 @@ function pickDatabase(view: EditorView, adding: Adding, id: string, around: Data
   });
 }
 
-/** Makes a Database while the person writes on, and puts its View where it was asked for. */
+/** Makes a Database while the person writes on, and puts its View, or its button, where it was asked for. */
 function makeDatabase(view: EditorView, title: string, around: DatabasesAround): void {
   const adding = addingIn(view.state);
   if (!adding) return;
+  const isButton = adding.step?.is === "databases" && adding.step.puts === "newRow";
   const { tr } = view.state;
   tr.delete(adding.from, adding.to);
   const id = globalThis.crypto.randomUUID();
@@ -211,7 +223,10 @@ function makeDatabase(view: EditorView, title: string, around: DatabasesAround):
       if (!made || block === null) return view.dispatch(done);
       const { selection } = state;
       const isHere = blockAt(state.doc, selection.from) === block;
-      put(done, held(done, block)!, viewNode(made.page.id, made.setup.views[0]!)(state.schema));
+      const node = isButton
+        ? newRowNode(made.page.id)
+        : viewNode(made.page.id, made.setup.views[0]!);
+      put(done, held(done, block)!, node(state.schema));
       // Whoever writes elsewhere by now goes on there.
       if (!isHere) done.setSelection(selection.map(done.doc, done.mapping));
       view.dispatch(isHere ? closeHistory(done).scrollIntoView() : closeHistory(done));
@@ -239,7 +254,7 @@ export function addHere(view: EditorView, kind: BlockKind): void {
   const at = blockAt(tr.doc, Math.max(from, to - 1));
   if (at === null) return;
   if ("leadsTo" in kind) {
-    addAt(view, at, { is: kind.leadsTo });
+    addAt(view, at, { is: kind.leadsTo, puts: kind.puts });
     return;
   }
   addBelow(tr, at);
@@ -266,7 +281,7 @@ function listKey(
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
   if (event.key === "Escape") {
     // From a Database's Views back to the Databases.
-    if (adding.step?.is === "views") goTo(view, adding, { is: "databases" });
+    if (adding.step?.is === "views") goTo(view, adding, { is: "databases", puts: "view" });
     else closeList(view);
     return true;
   }
@@ -343,11 +358,11 @@ function move(view: EditorView, by: -1 | 1): void {
   if (blocks && moveBy(tr, blocks, by)) view.dispatch(closeHistory(tr).scrollIntoView());
 }
 
-/** Into the View that is held, whose rows and controls take the keys then. */
+/** Into the View or the button that is held, whose own controls take the keys then. */
 function goInto(view: EditorView): boolean {
   const { from, to } = held(view.state)!;
   const only = view.state.doc.nodeAt(from)!;
-  if (only.type.name !== "view" || only.nodeSize !== to - from) return false;
+  if (databaseIn(only) === null || only.nodeSize !== to - from) return false;
   const first = (view.nodeDOM(from) as HTMLElement | null)?.querySelector<HTMLElement>("a, button");
   first?.focus();
   return Boolean(first);
@@ -405,13 +420,14 @@ function blockKey(view: EditorView, event: KeyboardEvent): boolean {
 
 // ---------------------------------------------------------------- the plugin
 
-/** The Views that selected words go across: a browser shows a selection in letters alone. */
-function viewsSelected({ doc, selection }: EditorState): DecorationSet | null {
+/** The Views and buttons that selected words go across: a browser shows a selection in letters alone. */
+function blocksSelected({ doc, selection }: EditorState): DecorationSet | null {
   const { from, to } = selection;
   if (from === to || selection instanceof NodeSelection) return null;
   const drawn: Decoration[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
-    if (viewIn(node)) drawn.push(Decoration.node(pos, pos + node.nodeSize, { "data-marked": "" }));
+    if (databaseIn(node) !== null)
+      drawn.push(Decoration.node(pos, pos + node.nodeSize, { "data-marked": "" }));
     return !node.isTextblock;
   });
   return drawn.length > 0 ? DecorationSet.create(doc, drawn) : null;
@@ -420,7 +436,7 @@ function viewsSelected({ doc, selection }: EditorState): DecorationSet | null {
 /** Draws the blocks that are marked, and the one the grip holds. */
 function marks(state: EditorState): DecorationSet | null {
   const gripped = grippedIn(state);
-  if (!gripped && !(state.selection instanceof MarkedBlocks)) return viewsSelected(state);
+  if (!gripped && !(state.selection instanceof MarkedBlocks)) return blocksSelected(state);
   const blocks = held(state, gripped?.at);
   if (!blocks) return null;
   const drawn: Decoration[] = [];

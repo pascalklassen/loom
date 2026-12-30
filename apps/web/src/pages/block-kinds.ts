@@ -19,6 +19,7 @@ import {
   ListOrdered,
   Minus,
   Paperclip,
+  SquarePlus,
   Table,
   Table2,
   TextQuote,
@@ -59,6 +60,8 @@ export interface PickedKind extends Named {
 /** Leads on to lists of its own (view-choices.ts), as it needs to know more first. */
 export interface LeadingKind extends Named {
   leadsTo: "databases";
+  /** What is put in once a Database is picked: a View of it, or a button for new rows in it. */
+  puts: "view" | "newRow";
 }
 
 export type BlockKind = LineKind | OwnKind | PickedKind | LeadingKind;
@@ -259,6 +262,16 @@ const viewKind: LeadingKind = {
   sign: Table2,
   words: "table board database tasks",
   leadsTo: "databases",
+  puts: "view",
+};
+
+const newRowKind: LeadingKind = {
+  id: "new-row",
+  name: "Button for new rows",
+  sign: SquarePlus,
+  words: "add entry form database",
+  leadsTo: "databases",
+  puts: "newRow",
 };
 
 /** What "Turn into" offers. */
@@ -279,9 +292,10 @@ export function kindOf({ doc }: Pick<EditorState, "doc">, blocks: Held): KindNow
 /** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
 export function kindsFor(words: string): BlockKind[] {
   const asked = fold(words.trim());
-  return [...lineKinds, ...pickedKinds, ...ownKinds, viewKind].filter(({ name, words: more }) =>
-    fold(`${name} ${more}`)
-      .split(" ")
-      .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
+  return [...lineKinds, ...pickedKinds, ...ownKinds, viewKind, newRowKind].filter(
+    ({ name, words: more }) =>
+      fold(`${name} ${more}`)
+        .split(" ")
+        .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
   );
 }

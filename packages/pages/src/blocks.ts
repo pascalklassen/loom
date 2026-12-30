@@ -20,6 +20,7 @@ import { Strike } from "@tiptap/extension-strike";
 import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
 import { linkBlocks } from "./links.ts";
+import { NewRowBlock } from "./new-row-block.ts";
 import { sectionBlocks } from "./section-blocks.ts";
 import { tableBlocks } from "./table-blocks.ts";
 import { ViewBlock } from "./view-block.ts";
@@ -201,6 +202,7 @@ export const pageBlocks: Extensions = [
   ...sectionBlocks,
   ...attachmentBlocks,
   ViewBlock,
+  NewRowBlock,
   HorizontalRule,
   BulletList,
   OrderedList,

@@ -371,6 +371,29 @@ export const view = viewSettings.extend({
 });
 export type View = z.infer<typeof view>;
 
+/** The longest words a button for new rows has on it. */
+export const maxNewRowLabel = 80;
+/** The most a button for new rows asks for, a title included. */
+export const maxNewRowAsks = 30;
+
+/** A button for new rows in a Page's text, beside the Database it is for. */
+export const newRowSettings = z.object({
+  /** What it says; empty, it names the Database. */
+  label: z.string().max(maxNewRowLabel).default(""),
+  /**
+   * What it asks for, in order, by the Properties' ids; `titleColumn` is the title. Null is
+   * the title and what Quick note asks for (`newRowAsks` in `@loom/databases`).
+   */
+  asks: z
+    .array(z.union([propertyId, z.literal(titleColumn)]))
+    .max(maxNewRowAsks)
+    .nullable()
+    .default(null),
+  /** The Template its rows start from, by its Page's id; null, or gone, is the one of every new row. */
+  template: z.uuid().nullable().default(null),
+});
+export type NewRowSettings = z.infer<typeof newRowSettings>;
+
 /** The most days that a row is made before its own. */
 export const longestAhead = 365;
 /** Which rows of another Database a Template makes rows for, and what those get from there. */

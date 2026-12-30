@@ -16,5 +16,7 @@ export * from "./steps-between.ts";
 export * from "./sync.ts";
 export * from "./taken-back.ts";
 export { changesToName, wordsToCopy, type NamedChange, type Unsent } from "./unsent.ts";
+export { newRowAsHtml, newRowIn, newRowsIn, type NewRowAttrs } from "./new-row-block.ts";
+export { databaseIn } from "./set-up-steps.ts";
 export { viewAsHtml, viewIn, viewsIn, type ViewAttrs } from "./view-block.ts";
 export { loomAddressed, typedAddress, webAddress } from "@loom/contract";

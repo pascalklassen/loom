@@ -4,7 +4,7 @@
 import { Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { ReplaceStep, type Step } from "@tiptap/pm/transform";
 import { align, gapsOf } from "./align.ts";
-import { isSameView, viewSteps } from "./view-block.ts";
+import { isSameSetUp, settingSteps } from "./set-up-steps.ts";
 import { isAlike, wordsOf } from "./words.ts";
 
 /** Empty when they are the same. Applied in order, they lead from `before` to `after`. */
@@ -76,14 +76,14 @@ function changedApart(
   at: number,
   change: Change,
 ): Step[] {
-  /** The smallest steps change a View setting by setting. */
-  const isView = (node: Node, other: Node) => change === oneChange && isSameView(node, other);
+  /** The smallest steps change what is set up, such as a View, setting by setting. */
+  const isSetUp = (node: Node, other: Node) => change === oneChange && isSameSetUp(node, other);
   const pairs =
     went.length === came.length
       ? went.flatMap((node, index): [number, number][] =>
-          goesOnAs(node, came[index]!) || isView(node, came[index]!) ? [[index, index]] : [],
+          goesOnAs(node, came[index]!) || isSetUp(node, came[index]!) ? [[index, index]] : [],
         )
-      : align(went, came, (node, other) => isAlike(node, other) || isView(node, other));
+      : align(went, came, (node, other) => isAlike(node, other) || isSetUp(node, other));
   const steps: Step[] = [];
   let [gone, come, from] = [0, 0, at];
   for (const [i, j] of [...pairs, [went.length, came.length] as const]) {
@@ -95,9 +95,9 @@ function changedApart(
     from += size;
     if (i < went.length) {
       const [node, other] = [went[i]!, came[j]!];
-      const isOne = isView(node, other);
+      const isOne = isSetUp(node, other);
       steps.push(
-        ...(isOne ? viewSteps(node, other, from) : changesIn(node, other, from + 1, change)),
+        ...(isOne ? settingSteps(node, other, from) : changesIn(node, other, from + 1, change)),
       );
       from += went[i]!.nodeSize;
     }

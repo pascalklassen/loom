@@ -243,6 +243,14 @@ export function QuickNoteBox({
                   today={today}
                   disabled={saving}
                   areChecked={checked === values}
+                  className="px-4 pt-0.5 pb-2.5"
+                  valueOf={(property) => standsIn(values, property, today)}
+                  keep={(value) =>
+                    useQuickNote.setState((now) => ({
+                      values: { ...now.values, [value.property]: value },
+                      ...(now.outcome?.kind === "saved" ? { outcome: null } : {}),
+                    }))
+                  }
                 />
               )}
             </>

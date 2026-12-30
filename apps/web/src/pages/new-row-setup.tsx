@@ -1,0 +1,109 @@
+// "Set up" in the "…" of a button for new rows: what it says, what it asks for, in order, and
+// which Template its rows start from. Each change counts at once, and is one to undo in the Page.
+
+import {
+  maxNewRowAsks,
+  maxNewRowLabel,
+  pageTitle,
+  type DatabaseSetup,
+  type NewRowSettings,
+  type Page,
+} from "@loom/contract";
+import { newRowAsks, newRowLabel, newRowProperties } from "@loom/databases";
+import { Input } from "@loom/ui/components/input";
+import { Panel } from "@loom/ui/components/panel";
+import { useState } from "react";
+import { Picker } from "../databases/picker.tsx";
+import { PropertyLines } from "../databases/property-lines.tsx";
+import { inFrontOf } from "../databases/use-drag-order.tsx";
+
+const words = { picked: "Asks for", others: "Doesn't ask for", pick: "Ask for" };
+
+export function NewRowSetup({
+  at,
+  close,
+  button,
+  setup,
+  database,
+  templates,
+  every,
+  change,
+}: {
+  /** Null while it is shut. */
+  at: HTMLElement | null;
+  close: () => void;
+  button: NewRowSettings;
+  setup: DatabaseSetup;
+  database: Page;
+  templates: readonly Page[];
+  /** The Template every new row starts from. */
+  every: Page | undefined;
+  change: (patch: Partial<NewRowSettings>) => void;
+}) {
+  /** What was typed for its words, until it is kept. */
+  const [label, setLabel] = useState<string | null>(null);
+  const picked = newRowAsks(setup, button).map(({ id }) => id);
+  const askFor = (ids: string[]) => change({ asks: ids.slice(0, maxNewRowAsks) });
+  const keepLabel = () => {
+    if (label !== null && label.trim() !== button.label) change({ label: label.trim() });
+    setLabel(null);
+  };
+  const template = templates.find(({ id }) => id === button.template);
+  return (
+    <Panel
+      open={at !== null}
+      anchor={at}
+      title="Button for new rows"
+      kind="lines"
+      onClose={() => {
+        setLabel(null);
+        close();
+      }}
+    >
+      <Input
+        aria-label="What it says"
+        placeholder={newRowLabel({ label: "" }, database)}
+        maxLength={maxNewRowLabel}
+        autoCapitalize="sentences"
+        enterKeyHint="done"
+        value={label ?? button.label}
+        onChange={({ target }) => setLabel(target.value)}
+        onBlur={keepLabel}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          keepLabel();
+          close();
+        }}
+      />
+      {templates.length > 0 && (
+        <div className="flex min-w-0 items-center justify-between gap-3 px-1">
+          <span className="text-muted-foreground">Starts from</span>
+          <Picker
+            label="Starts from"
+            now={template?.id ?? null}
+            choices={[
+              { id: null, name: every ? `${pageTitle(every)}, as every new row` : "No Template" },
+              ...templates.map((each) => ({ id: each.id, name: pageTitle(each) })),
+            ]}
+            onPick={(id) => change({ template: id })}
+          />
+        </div>
+      )}
+      <p className="px-1 text-pretty text-muted-foreground">
+        {picked.length > 0
+          ? "A press asks for these, then adds the row."
+          : "A press adds the row at once. What you ask for here comes first."}
+      </p>
+      <PropertyLines
+        properties={newRowProperties(setup)}
+        picked={picked}
+        words={words}
+        place={(id, before) => askFor(inFrontOf(picked, id, before))}
+        pick={(id, isPicked) =>
+          askFor(isPicked ? [...picked, id] : picked.filter((each) => each !== id))
+        }
+      />
+    </Panel>
+  );
+}

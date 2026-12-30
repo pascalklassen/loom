@@ -3,14 +3,18 @@
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
 import type { LinesSaid } from "@loom/contract";
+import { newRowLabel } from "@loom/databases";
 import {
   linkAttributes,
   linkBlocks,
   linkTargetOf,
+  newRowAsHtml,
+  newRowIn,
   pageBlocks,
   pageCollab,
   viewAsHtml,
   viewIn,
+  type NewRowAttrs,
   type PageSync,
 } from "@loom/pages";
 import {
@@ -47,6 +51,7 @@ import { SectionEditing } from "./section-editing.ts";
 import { PictureView } from "./picture-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
 import type { DatabasesAround } from "./view-choices.ts";
+import { NewRowBlockView } from "./new-row-block.tsx";
 import { ViewBlockView } from "./view-block.tsx";
 
 /**
@@ -134,6 +139,29 @@ const namedView =
       },
     });
 
+/** The same for a button for new rows. */
+const namedNewRow =
+  ({ nameOf, addressOf }: AroundLinks) =>
+  (button: AnyExtension): AnyExtension =>
+    (button as Node).extend({
+      addNodeView: () =>
+        ReactNodeViewRenderer(NewRowBlockView, {
+          className: "new-row-block",
+          stopEvent: stopsInView,
+        }),
+      extendNodeSchema: ({ name }) =>
+        name === button.name
+          ? { leafText: (node: PageNode) => labelOf(newRowIn(node)!, nameOf) }
+          : {},
+      renderHTML({ node }) {
+        const is = newRowIn(node)!;
+        const href = addressOf({ kind: "page", id: is.database });
+        return ["div", newRowAsHtml(node), ["a", { href }, labelOf(is, nameOf)]];
+      },
+    });
+const labelOf = (button: NewRowAttrs, nameOf: AroundLinks["nameOf"]) =>
+  newRowLabel(button, { title: nameOf({ kind: "page", id: button.database }) });
+
 /** What a link to something in Loom is drawn as, and what it says where only words count. */
 const namedLink =
   ({ nameOf, addressOf }: AroundLinks) =>
@@ -163,6 +191,7 @@ export const drawnBlocks = (around: AroundLinks): Extensions => [
   ...pageBlocks.map((block) => {
     if (linkNames.has(block.name)) return namedLink(around)(block);
     if (block.name === "view") return namedView(around)(block);
+    if (block.name === "newRow") return namedNewRow(around)(block);
     return drawn[block.name]?.(block) ?? block;
   }),
   CodeColours,

@@ -381,13 +381,18 @@ const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date",
 
 /**
  * Makes a row of this title from a Template, or with null from none, that holds `values`
- * besides. It is on top of the others. Null when that failed, which it says.
+ * besides. It is on top of the others. Null when that failed, which it says. Where the row
+ * shows nowhere, `says` has what a line with Undo says of it.
  */
 export async function makeRow(
   queryClient: QueryClient,
   database: Page,
   title: string,
-  { template, values }: { template: Page | null; values: GivenValues },
+  {
+    template,
+    values,
+    says,
+  }: { template: Page | null; values: GivenValues; says?: (row: Page) => string },
 ): Promise<Page | null> {
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
   const call = making.mutate({
@@ -396,7 +401,7 @@ export async function makeRow(
     from: template?.id ?? null,
     values,
   });
-  remember(
+  const act = remember(
     queryClient,
     database.id,
     call.then(
@@ -416,6 +421,7 @@ export async function makeRow(
     // The cache tells its readers a moment later, each by itself. What the row holds is
     // read again now, or a card would first stand among those without a value.
     useAhead.setState(({ changes }) => ({ changes: [...changes] }));
+    if (says) act.saidBy(toast(says(row), { action: { label: "Undo", onClick: act.undo } }));
     return row;
   } catch (error) {
     sayFailed("make the row", error);

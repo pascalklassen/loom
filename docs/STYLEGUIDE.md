@@ -1063,6 +1063,20 @@ name, a link to it, in the place of the Views.
 - An old Version has its rows of today with nothing to change, and says in words what it
   asks for. One that a change took away, and one in a chat, is its name and those words.
 
+A New row button in a Page's text (`pages/new-row-block.tsx`) is an outline button with a
+plus and its own words, or "New in" and the Database's name, and "…" beside it.
+
+- A press opens a panel at it, a sheet on a phone, with `RowFields` as a Quick note has
+  them and Add at its end. The caret is in the first field, Enter goes on and adds in the
+  last one, and the caret is back on the button. A Date has today in it, and what its
+  Template holds stands in the fields. Closed over what was typed, it has that again.
+- A toast says where the row is, with Undo. One that asks for nothing adds with the press.
+- "Set up" in its "…" (`NewRowSetup`) has its words, the Template rows start from, and what
+  it asks for in `PropertyLines`, with the title among them. Each change counts at once.
+  Until one is picked it asks for the title and what a Quick note asks for there.
+- In a Template it is disabled, with the reason under it, and can be set up. Held, deleted
+  and old it is as a View is (`pages/database-block.tsx`).
+
 ## All tasks
 
 `apps/web/src/tasks`: the open Tasks of every Database, by when they are due.

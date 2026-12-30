@@ -89,7 +89,7 @@ export const Totals = meta.story({
   play: async ({ canvas }) => {
     await expect(await totalOf(canvas, "Title")).toHaveTextContent("Count10");
     const sum = await totalOf(canvas, "Hours");
-    await expect(sum).toHaveTextContent("Sum30.5");
+    await expect(sum).toHaveTextContent("Sum30,5");
     // The column is as wide as its total needs.
     const label = within(sum).getByText("Sum");
     await waitFor(() => expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth));
@@ -131,7 +131,7 @@ export const TotalPicked = meta.story({
     await expect(await item(/^Sum/)).toContainElement(body().getByLabelText("Now"));
     await userEvent.click(await item("Average"));
     await waitFor(async () =>
-      expect(await totalOf(canvas, "Hours")).toHaveTextContent("Average3.81"),
+      expect(await totalOf(canvas, "Hours")).toHaveTextContent("Average3,81"),
     );
     await expect(viewNow(loaded).totals).toContainEqual({
       property: jobs.hours.id,
@@ -158,7 +158,7 @@ export const FirstTotal = meta.story({
     await userEvent.click(name);
     await into(userEvent, "Total");
     await userEvent.click(await item("Sum"));
-    await waitFor(async () => expect(await totalOf(canvas, "Hours")).toHaveTextContent("Sum30.5"));
+    await waitFor(async () => expect(await totalOf(canvas, "Hours")).toHaveTextContent("Sum30,5"));
   },
 });
 
@@ -217,7 +217,7 @@ export const GroupsByAChoice = meta.story({
     await expect(titles(canvas).slice(0, 2)).toEqual(["Order seed potatoes", "Turn the compost"]);
     const line = (await group(canvas, "A weekend")).closest("tr")!;
     await expect(line).toHaveTextContent("Sum 18");
-    await expect(await totalOf(canvas, "Hours")).toHaveTextContent("Sum30.5");
+    await expect(await totalOf(canvas, "Hours")).toHaveTextContent("Sum30,5");
   },
 });
 
@@ -420,7 +420,7 @@ export const GroupsOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     const small = await canvas.findByRole("region", { name: "Small" });
-    await expect(small).toHaveTextContent("Hours 1.5");
+    await expect(small).toHaveTextContent("Hours 1,5");
     await userEvent.click(await group(canvas, "Small"));
     await waitFor(() => expect(within(small).queryByRole("list")).toBeNull());
   },
@@ -450,7 +450,7 @@ export const FilterByANumber = meta.story({
     const field = await panel.findByRole("textbox", { name: "Which Hours" });
     await expect(field).toHaveValue("2");
     await userEvent.clear(field);
-    await userEvent.type(field, "4.5{Enter}");
+    await userEvent.type(field, "4,5{Enter}");
     await waitFor(() => expect(viewNow(loaded).filters).toEqual([{ ...long, value: 4.5 }]));
     await userEvent.click(panel.getByRole("button", { name: /^What Hours must be/ }));
     await userEvent.click(await item("is less than"));

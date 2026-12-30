@@ -6,6 +6,7 @@ import { ExportSection } from "../export/export-section.tsx";
 import { Page } from "../shell/page.tsx";
 import { AppearanceSection } from "./appearance-section.tsx";
 import { DevicesSection } from "./devices-section.tsx";
+import { FormatsSection } from "./formats-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
 import { useSettings } from "./settings-query.ts";
@@ -23,6 +24,7 @@ export function SettingsPage() {
         <div className="flex flex-col gap-10 pt-2">
           <ThemeSection />
           <AppearanceSection />
+          <FormatsSection />
           <KeyboardSection />
           <WorktreesSection />
           <BackupsSection />

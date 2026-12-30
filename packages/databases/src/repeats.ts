@@ -17,7 +17,7 @@ import { optionNamed, optionOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
 import { givesDays, shownType } from "./values.ts";
 import { dueDateOf } from "./tasks.ts";
-import { addDays, dayInWords, weekdayNames } from "./days.ts";
+import { addDays, dayInWords, dayWithoutYear, weekdayNames } from "./days.ts";
 
 export const repeatOf = (
   { repeats = [] }: Pick<DatabaseSetup, "repeats">,
@@ -402,13 +402,13 @@ const listed = (words: readonly string[]) =>
 export function repeatInWords(repeat: Repeat, today?: Day, names: RepeatNames = {}): string {
   const { every, unit, weekdays, monthday, from, until, ahead, each } = tidyRepeat(repeat);
   const hasItsOwn = each?.begins !== undefined;
-  const { month, day } = dayOf(dayFrom(from)!);
+  const { day } = dayOf(dayFrom(from)!);
   const on = {
     day: "",
     week: ` on ${listed((weekdays ?? []).map((at) => weekdayNames[at - 1]!))}`,
     month: monthday === 31 ? " on the last day" : ` on the ${ordinal(monthday ?? day)}`,
     // Any leap year will do.
-    year: ` on ${dayInWords(`2028-${from.slice(5)}`, `2028-${month > 6 ? "01" : "12"}-15`)}`,
+    year: ` on ${dayWithoutYear(`2028-${from.slice(5)}`)}`,
   }[unit];
   const isOnItsOwn = hasItsOwn && weekdays === undefined && monthday === undefined;
   return [

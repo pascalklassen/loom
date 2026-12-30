@@ -147,15 +147,15 @@ export const AWeek = meta.story({
     const list = await openHistory(canvas, userEvent);
     await waitFor(() => expect(document.activeElement).toHaveTextContent("as it is now"));
     await expect(rows(list)).toEqual([
-      ["Today", "8:15 AM You, as it is now"],
+      ["Today", "08:15 You, as it is now"],
       [
         "Yesterday",
-        "9:30 PM You",
-        "4:12 PM Loom Moved to In progress",
-        `4:10 PM Claude ${sampleSessions[0]!.title}`,
+        "21:30 You",
+        "16:12 Loom Moved to In progress",
+        `16:10 Claude ${sampleSessions[0]!.title}`,
       ],
-      ["Fri, Dec 11", "9:05 AM You"],
-      ["Wed, Dec 9", "6:40 PM You"],
+      ["Fri, 11 Dec", "09:05 You"],
+      ["Wed, 9 Dec", "18:40 You"],
     ]);
     // The Page is still there to write in.
     await expect(canvas.getByRole("textbox", { name: "Text" })).toBeVisible();
@@ -180,8 +180,8 @@ export const TurnsOfAChat = meta.story({
     const [chat] = sampleSessions;
     const list = await openHistory(canvas, userEvent);
     await expect(rows(list).slice(0, 2)).toEqual([
-      ["Today", `9:20 AM Claude and you, as it is now ${chat!.title}`],
-      ["Yesterday", `4:10 PM Claude ${chat!.title}`],
+      ["Today", `09:20 Claude and you, as it is now ${chat!.title}`],
+      ["Yesterday", `16:10 Claude ${chat!.title}`],
     ]);
     const [chatName] = within(list).getAllByRole("link", { name: chat!.title });
     await expect(chatName).toHaveAttribute(
@@ -191,9 +191,9 @@ export const TurnsOfAChat = meta.story({
     // The rest of the row chooses the Version, right beside the chat's name.
     const row = chatName!.closest("li")!.getBoundingClientRect();
     const beside = document.elementFromPoint(row.left + 20, row.bottom - 8);
-    await expect(beside).toBe(within(list).getByRole("button", { name: /9:20 AM/ }));
-    await choose(list, /9:20 AM/, userEvent);
-    await expect(await oldVersion(canvas)).toHaveTextContent("Today, 9:20 AM, by Claude and you");
+    await expect(beside).toBe(within(list).getByRole("button", { name: /09:20/ }));
+    await choose(list, /09:20/, userEvent);
+    await expect(await oldVersion(canvas)).toHaveTextContent("Today, 09:20, by Claude and you");
   },
 });
 
@@ -213,11 +213,11 @@ export const AnUndoneTurn = meta.story({
     const list = await openHistory(canvas, userEvent);
     await expect(rows(list)[0]).toEqual([
       "Yesterday",
-      `4:24 PM You, as it is now Did Claude's changes again ${chat!.title}`,
-      `4:20 PM You Undid Claude's changes ${chat!.title}`,
-      `4:10 PM Claude ${chat!.title}`,
+      `16:24 You, as it is now Did Claude's changes again ${chat!.title}`,
+      `16:20 You Undid Claude's changes ${chat!.title}`,
+      `16:10 Claude ${chat!.title}`,
     ]);
-    await choose(list, /4:20 PM/, userEvent);
+    await choose(list, /16:20/, userEvent);
     const version = await oldVersion(canvas);
     await expect(await within(version).findByText("Tools")).toBeVisible();
     await expect(changed(version, "del")).toContain("Tools");
@@ -242,7 +242,7 @@ export const OnlyTheFirstVersion = meta.story({
   ]),
   play: async ({ canvas, userEvent }) => {
     const list = await openHistory(canvas, userEvent);
-    await expect(rows(list)).toEqual([["Today", "11:58 AM You, as it is now"]]);
+    await expect(rows(list)).toEqual([["Today", "11:58 You, as it is now"]]);
     // Nothing was before it, so nothing in it is marked, and there is nowhere to go back to.
     await choose(list, /as it is now/, userEvent);
     const version = await oldVersion(canvas);
@@ -259,9 +259,9 @@ export const OlderThanThirtyDays = meta.story({
     const list = await openHistory(canvas, userEvent);
     await expect(rows(list).at(-1)).toEqual([
       "Older, one a day",
-      `Mon, Nov 2 Claude ${sampleSessions[0]!.title}`,
-      "Sun, Oct 4 You",
-      "Sun, Aug 30 You",
+      `Mon, 2 Nov Claude ${sampleSessions[0]!.title}`,
+      "Sun, 4 Oct You",
+      "Sun, 30 Aug You",
     ]);
   },
 });
@@ -271,17 +271,17 @@ export const AVersionWithItsChanges = meta.story({
   ...withHistory(week),
   play: async ({ canvas, userEvent }) => {
     const list = await openHistory(canvas, userEvent);
-    await choose(list, /4:10 PM/, userEvent);
+    await choose(list, /16:10/, userEvent);
     const version = await oldVersion(canvas);
     await expect(await within(version).findByText(/hedgehog/)).toBeVisible();
-    await expect(version).toHaveTextContent("Yesterday, 4:10 PM, by Claude");
+    await expect(version).toHaveTextContent("Yesterday, 16:10, by Claude");
     await expect(changed(version, "ins")).toEqual([
       "The corner by the shed stays as it is: the hedgehog sleeps there.",
       "Tools",
       "Mend the gate",
     ]);
     await expect(changed(version, "del")).toEqual(["Turn the compost", "Mend the gate"]);
-    await choose(list, /Dec 11|9:05 AM/, userEvent);
+    await choose(list, /11 Dec|09:05/, userEvent);
     await waitFor(async () =>
       expect(changed(await oldVersion(canvas), "ins")).toEqual(["south ", "corn", "Mend the gate"]),
     );
@@ -484,7 +484,7 @@ export const BackToNow = meta.story({
     };
     await step("Esc, wherever the focus is", async () => {
       const list = await openHistory(canvas, userEvent);
-      await choose(list, /9:30 PM/, userEvent);
+      await choose(list, /21:30/, userEvent);
       await userEvent.click(await within(await oldVersion(canvas)).findByText(/hedgehog/));
       await userEvent.keyboard("{Escape}");
       await gone();
@@ -492,15 +492,15 @@ export const BackToNow = meta.story({
     });
     await step("Close", async () => {
       const list = await openHistory(canvas, userEvent);
-      await choose(list, /9:30 PM/, userEvent);
-      await choose(list, /4:10 PM/, userEvent);
+      await choose(list, /21:30/, userEvent);
+      await choose(list, /16:10/, userEvent);
       await oldVersion(canvas);
       await userEvent.click(canvas.getByRole("button", { name: "Close the history" }));
       await gone();
     });
     await step("The entry that opened it", async () => {
       const list = await openHistory(canvas, userEvent);
-      await choose(list, /9:30 PM/, userEvent);
+      await choose(list, /21:30/, userEvent);
       await oldVersion(canvas);
       await userEvent.click(await menu(canvas));
       const close = { name: "Close the history" };
@@ -509,7 +509,7 @@ export const BackToNow = meta.story({
     });
     await step("Back, one step at a time", async () => {
       const list = await openHistory(canvas, userEvent);
-      await choose(list, /9:30 PM/, userEvent);
+      await choose(list, /21:30/, userEvent);
       await oldVersion(canvas);
       await userEvent.click(canvas.getByRole("button", { name: "Back" }));
       await waitFor(() =>
@@ -527,7 +527,7 @@ export const Restored = meta.story({
   ...withHistory(week),
   play: async ({ canvas, userEvent }) => {
     const list = await openHistory(canvas, userEvent);
-    await choose(list, /9:05 AM/, userEvent);
+    await choose(list, /09:05/, userEvent);
     const version = await oldVersion(canvas);
     await userEvent.click(
       await within(version).findByRole("button", { name: "Restore this Version" }),
@@ -542,8 +542,8 @@ export const Restored = meta.story({
     await waitFor(() =>
       expect(rows(list)[0]).toEqual([
         "Today",
-        expect.stringMatching(/You, as it is now Restored Fri, Dec 11, 9:05 AM$/),
-        "8:15 AM You",
+        expect.stringMatching(/You, as it is now Restored Fri, 11 Dec, 09:05$/),
+        "08:15 You",
       ]),
     );
     await waitFor(() => expect(document.activeElement).toHaveTextContent("as it is now"));
@@ -616,14 +616,14 @@ export const AVersionOnAPhone = meta.story({
   ...withHistory(week),
   globals: phone,
   play: async ({ canvas, userEvent }) => {
-    await choose(await openHistory(canvas, userEvent), /4:10 PM/, userEvent);
+    await choose(await openHistory(canvas, userEvent), /16:10/, userEvent);
     await oldVersion(canvas);
     await expect(canvas.queryByRole("complementary", { name: "History" })).toBeNull();
     for (const back of ["All Versions", "Back"]) {
       await userEvent.click(canvas.getByRole("button", { name: back }));
       const list = await canvas.findByRole("complementary", { name: "History" });
       await expect(canvas.queryByRole("region", { name: "An old Version" })).toBeNull();
-      await choose(list, /4:10 PM/, userEvent);
+      await choose(list, /16:10/, userEvent);
       await oldVersion(canvas);
     }
     const version = await oldVersion(canvas);

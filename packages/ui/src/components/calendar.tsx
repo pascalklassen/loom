@@ -1,4 +1,4 @@
-// A month of days to pick one from, Monday first. A day is its date, "2026-12-28",
+// A month of days to pick one from. A day is its date, "2026-12-28",
 // without a time or a zone. It knows no clock: which day is today is told. Loom uses
 // it for a Date of a Database (apps/web/src/databases/values), and for a View that is a
 // calendar where there is no room for its rows on the days (one-month.tsx there).
@@ -97,7 +97,7 @@ function Calendar({
       >
         <thead>
           <tr>
-            {weekdays.map((name) => (
+            {weekdays().map((name) => (
               <th
                 key={name}
                 scope="col"

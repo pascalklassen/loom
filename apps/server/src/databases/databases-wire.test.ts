@@ -372,7 +372,8 @@ test("Search finds a row by what it holds, as it is shown and as it is typed", a
       .map(({ by, passage }) => [by, passage]);
   expect(await found("woolf")).toEqual([["text", "Virginia Woolf"]]);
   expect(await found("5 mar 2031")).toEqual([["text", "5 Mar 2031"]]);
-  expect(await found("1,234")).toEqual([["text", "1,234"]]);
+  expect(await found("1.234")).toEqual([["text", "1.234"]]);
+  expect(await found("1,234")).toHaveLength(1);
   expect(await found("1234")).toHaveLength(1);
   // Not by the name of a Property.
   expect(await found("author")).toEqual([]);

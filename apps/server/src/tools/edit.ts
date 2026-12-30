@@ -195,7 +195,9 @@ function edit(
       valuesKnown.set(id, value);
       if (sameValue(value, was)) continue;
       pages.setValue(page.id, id, value);
-      changed.push(changeForChat(property, was, value, titlesFor(tools)));
+      changed.push(
+        databases.forThePerson(() => changeForChat(property, was, value, titlesFor(tools))),
+      );
     }
     if (changed.length > 0) change.values = changed;
   }

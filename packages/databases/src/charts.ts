@@ -13,7 +13,7 @@ import {
   type View,
 } from "@loom/contract";
 import { dayFrom, dayOf } from "@loom/formula";
-import { monthOf } from "./days.ts";
+import { dayWithoutYear, shortMonth, shortMonthAndYear } from "./days.ts";
 import { inLook } from "./numbers.ts";
 import {
   groupNamed,
@@ -269,10 +269,9 @@ function inParts<Row>(chart: Chart<Row>, total: CountingTotal): Chart<Row> {
 }
 
 /** "42%", and "<1%" for what is there all the same. */
-export const shareInWords = (share: number): string => {
-  if (share > 0 && share < 0.01) return "<1%";
-  return inLook(share, "percent", { maximumFractionDigits: 0 });
-};
+export const shareInWords = (share: number): string =>
+  share > 0 && share < 0.01 ? `<${inWhole(0.01)}` : inWhole(share);
+const inWhole = (share: number) => inLook(share, "percent", { maximumFractionDigits: 0 });
 
 /** What is wrong with one that can't be worked out, for the first place it can't be for. */
 export function failedInChart(chart: Chart<unknown>): { waits: boolean; note: string } | null {
@@ -367,14 +366,13 @@ export function tickInWords(value: number, of: CountingTotal, { from, to }: Char
  */
 export function stepOnAxis(start: Day, step: GroupStep): { name: string; within: string } {
   const { year, month, day } = dayOf(dayFrom(start)!);
-  const short = monthOf(month).slice(0, 3);
   switch (step) {
     case "day":
-      return { name: String(day), within: `${short} ${year}` };
+      return { name: String(day), within: shortMonthAndYear(start) };
     case "week":
-      return { name: `${day} ${short}`, within: String(year) };
+      return { name: dayWithoutYear(start), within: String(year) };
     case "month":
-      return { name: short, within: String(year) };
+      return { name: shortMonth(start), within: String(year) };
     case "quarter":
       return { name: `Q${(month + 2) / 3}`, within: String(year) };
     case "year":

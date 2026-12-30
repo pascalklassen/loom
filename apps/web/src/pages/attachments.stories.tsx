@@ -326,7 +326,7 @@ async function isSending(canvas: Canvas) {
   const bar = await canvas.findByRole("progressbar", { name: "Sending gate.jpg" });
   await expect(bar).toHaveAttribute("aria-valuenow", "60");
   await waitFor(() => expect(bar).toBeVisible());
-  await expect(await canvas.findByText("18.3 MB of 61.0 MB")).toBeVisible();
+  await expect(await canvas.findByText("18,3 MB of 61,0 MB")).toBeVisible();
 }
 
 /** Being sent: they stand in the Page from the start, and a line shows how far they are. */
@@ -352,14 +352,14 @@ export const BeingSentOnAPhone = meta.story({
 export const SentInAMoment = meta.story({
   ...pageWith(docOf(line("From the walk this morning:"), file(8, "Walk.mp4", 64_000_000))),
   play: async ({ canvas }) => {
-    await canvas.findByText("61.0 MB");
+    await canvas.findByText("61,0 MB");
     halfSent(8, 0.3);
     const bar = await canvas.findByRole("progressbar", { hidden: true });
-    await expect(canvas.getByText("61.0 MB")).toBeVisible();
+    await expect(canvas.getByText("61,0 MB")).toBeVisible();
     await expect(bar).not.toBeVisible();
     useSending.setState({ files: {}, notKept: {} });
     await waitFor(() => expect(canvas.queryByRole("progressbar", { hidden: true })).toBeNull());
-    await expect(canvas.getByText("61.0 MB")).toBeVisible();
+    await expect(canvas.getByText("61,0 MB")).toBeVisible();
   },
 });
 

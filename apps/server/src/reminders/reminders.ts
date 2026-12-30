@@ -34,6 +34,7 @@ import type { Database, WriteTransaction } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import type { Notifier } from "../notifications/notifier.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import { dayAt, momentAt } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
 
@@ -109,8 +110,8 @@ export class Reminders {
   }
 
   /**
-   * What will be said of a Database's rows through a day while nothing changes, in the words
-   * it is said with. Null where none is, whatever its Dates say: in a Template, in a closed
+   * What will be said of a Database's rows through a day while nothing changes, as Claude is
+   * told it. Null where none is, whatever its Dates say: in a Template, in a closed
    * Workspace and in the Trash.
    */
   coming(databaseId: string, until: Day): ComingReminder[] | null {
@@ -222,7 +223,7 @@ export class Reminders {
   #notify(reminded: Reminded, now: Moment): void {
     const { id, rows, database, day } = reminded;
     const today = now.slice(0, 10);
-    const { title, body } = remindedInWords(reminded, today);
+    const { title, body } = forThePerson(this.#options.db, () => remindedInWords(reminded, today));
     const over = new Date(`${day}T23:59:59`).getTime() - this.#options.clock.now();
     this.#options.notifier.remind(
       {

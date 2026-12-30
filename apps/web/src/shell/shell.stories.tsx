@@ -379,6 +379,7 @@ export const TheSettingsPage = meta.story({
     ).toEqual([
       "Theme",
       "Appearance",
+      "Numbers and dates",
       "Keyboard",
       "Worktrees",
       "Backups",

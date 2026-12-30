@@ -318,7 +318,7 @@ For a spreadsheet: [Books.csv](Books.csv)
 
 | Title | Author | Pages | Read | Due |
 | --- | --- | --- | --- | --- |
-| [Übergabe](Books/Übergabe.md) | Le Guin, "Ursula" | -1,200.5 | Yes | 5 Jan 2027 |
+| [Übergabe](Books/Übergabe.md) | Le Guin, "Ursula" | -1.200,5 | Yes | 5 Jan 2027 |
 | [Empty \\| one](Books/Empty%20-%20one.md) |  |  |  |  |
 `,
   );
@@ -334,7 +334,7 @@ For a spreadsheet: [Books.csv](Books.csv)
     `# Übergabe
 
 - **Author:** Le Guin, "Ursula"
-- **Pages:** -1,200.5
+- **Pages:** -1.200,5
 - **Read:** Yes
 - **Due:** 5 Jan 2027
 - **Hidden:** a \\*note\\*
@@ -519,27 +519,27 @@ No Due: 1 row
 
 | Title | Hours |
 | --- | --- |
-| [Sow](Beds/Sow.md) | 1.5 |
+| [Sow](Beds/Sow.md) | 1,5 |
 
-- **Sum of Hours:** 1.5
+- **Sum of Hours:** 1,5
 
 All rows:
 
-- **Sum of Hours:** 6.5
+- **Sum of Hours:** 6,5
 
 ## Added up
 
 | Title | Hours |
 | --- | --- |
 | [Dig](Beds/Dig.md) | 2 |
-| [Sow](Beds/Sow.md) | 1.5 |
+| [Sow](Beds/Sow.md) | 1,5 |
 | [Rake](Beds/Rake.md) | 3 |
 
-- **Sum of Hours:** 6.5
+- **Sum of Hours:** 6,5
 
 ## At a glance
 
-- **Hours:** 6.5
+- **Hours:** 6,5
 
 ## How many
 

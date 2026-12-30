@@ -294,7 +294,7 @@ export const DoneOnAPhone = meta.story({
     says({ ...done, folder: null });
     const ended = await dialogNamed("Exported Garden");
     await expect(ended.getByRole("status")).toHaveTextContent(
-      "340 Pages, 1.2 GB, in Garden.zip, among your downloads",
+      "340 Pages, 1,2 GB, in Garden.zip, among your downloads",
     );
   },
 });
@@ -304,7 +304,7 @@ export const UnderWay = meta.story({
   play: async (play) => {
     const dialog = await start(play);
     says(halfway);
-    await expect(await dialog.findByText("128 of 340 Pages, 479.7 MB")).toBeVisible();
+    await expect(await dialog.findByText("128 of 340 Pages, 479,7 MB")).toBeVisible();
     const bar = dialog.getByRole("progressbar", { name: "Exporting Garden" });
     await expect(bar).toHaveAttribute("aria-valuenow", "128");
     await expect(dialog.getByRole("button", { name: "Stop" })).toBeEnabled();
@@ -320,7 +320,7 @@ export const UnderWayOnAPhone = meta.story({
     await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
     await dialogNamed("Exporting Garden");
     says(halfway);
-    await expect(await body().findByText("128 of 340 Pages, 479.7 MB")).toBeVisible();
+    await expect(await body().findByText("128 of 340 Pages, 479,7 MB")).toBeVisible();
   },
 });
 
@@ -332,7 +332,7 @@ export const AnotherOneIsUnderWay = meta.story({
   play: async (play) => {
     await play.userEvent.click((await openMenu(play)).getByRole("menuitem", { name: "Export…" }));
     const dialog = await dialogNamed("Exporting everything");
-    await expect(dialog.getByText("128 of 340 Pages, 479.7 MB")).toBeVisible();
+    await expect(dialog.getByText("128 of 340 Pages, 479,7 MB")).toBeVisible();
   },
 });
 
@@ -343,7 +343,7 @@ export const Done = meta.story({
     says(done);
     const dialog = await dialogNamed("Exported Garden");
     await expect(dialog.getByRole("status")).toHaveTextContent(
-      `340 Pages, 1.2 GB, in ${folder}\\Garden`,
+      `340 Pages, 1,2 GB, in ${folder}\\Garden`,
     );
     await waitFor(() => expect(dialog.getByRole("button", { name: "Done" })).toHaveFocus());
   },

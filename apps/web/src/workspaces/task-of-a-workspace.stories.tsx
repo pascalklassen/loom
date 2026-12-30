@@ -145,11 +145,11 @@ export const History = meta.story({
       .getAllByRole("listitem")
       .map((row: HTMLElement) => row.innerText.replaceAll(/\s+/g, " "));
     await expect(words).toEqual([
-      "11:30 AM Loom, as it is now Moved to Done Mend the fence",
-      "9:05 AM Loom Moved to Under way Mend the fence",
-      "8:45 AM Loom Moved back to Waiting for parts Mend it with old boards",
-      "8:10 AM Loom Moved to Under way Mend it with old boards",
-      "5:20 PM You",
+      "11:30 Loom, as it is now Moved to Done Mend the fence",
+      "09:05 Loom Moved to Under way Mend the fence",
+      "08:45 Loom Moved back to Waiting for parts Mend it with old boards",
+      "08:10 Loom Moved to Under way Mend it with old boards",
+      "17:20 You",
     ]);
     await expect(list.getAllByRole("link", { name: "Mend the fence" })[0]).toHaveAttribute(
       "href",

@@ -3,6 +3,7 @@
 // out, back to fit, or to its actual size. The image itself takes the keys too
 // once focused: + and - zoom, 0 is the actual size, F fits it.
 
+import { inPercent } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ZoomIn, ZoomOut } from "lucide-react";
@@ -53,7 +54,6 @@ export function ImageView({
         )
       : 1;
   const scale = zoom === "fit" ? fit : zoom;
-  const percent = Math.round(scale * 100);
   const smallest = zoomSteps[0];
   const largest = zoomSteps[zoomSteps.length - 1]!;
   const zoomIn = () => setZoom(zoomSteps.find((step) => step > scale + 0.001) ?? largest);
@@ -100,7 +100,7 @@ export function ImageView({
             <ZoomOut />
           </Button>
           <output className="w-11 text-center text-2xs text-muted-foreground tabular-nums">
-            {loaded ? `${percent}%` : ""}
+            {loaded ? inPercent(scale) : ""}
           </output>
           <Button
             variant="toggle"

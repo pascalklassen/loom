@@ -27,7 +27,7 @@ import {
   startOf,
 } from "./options.ts";
 import { typeTrouble } from "./properties.ts";
-import { fittingValue, readValue, valueInWords } from "./values.ts";
+import { fittingValue, readTyped, valueInWords } from "./values.ts";
 
 /** Why a Property can't get this type, beside its name; null when it can, or has it. */
 export function kindTrouble(
@@ -152,7 +152,7 @@ export function converted(
 }
 
 const read = (kind: PropertyKind, words: string, today: Day) => {
-  const found = readValue(kind, words, today);
+  const found = readTyped(kind, words, today);
   return "value" in found ? found.value : undefined;
 };
 

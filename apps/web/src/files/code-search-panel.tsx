@@ -6,6 +6,7 @@
 // nobody shows any more.
 
 import { type CheckoutRef, type FoundInCode, type FoundLine } from "@loom/contract";
+import { inFigures } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
 import { cn } from "@loom/ui/lib/class-names";
@@ -243,5 +244,5 @@ function FoundFile({
 }
 
 function counted(count: number, what: string): string {
-  return `${count.toLocaleString("en")} ${what}${count === 1 ? "" : "s"}`;
+  return `${inFigures(count)} ${what}${count === 1 ? "" : "s"}`;
 }

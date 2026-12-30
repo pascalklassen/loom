@@ -68,9 +68,9 @@ const item = (name: string | RegExp) => body().findByRole("menuitem", { name });
 export const OneFigure = meta.story({
   ...figuresOf({ totals: five.slice(0, 1) }),
   play: async ({ canvas, userEvent }) => {
-    const sum = await figure(canvas, /^30\.5 ?Hours$/);
+    const sum = await figure(canvas, /^30,5 ?Hours$/);
     await userEvent.click(sum);
-    const panel = within(await body().findByRole("dialog", { name: "Hours: 30.5" }));
+    const panel = within(await body().findByRole("dialog", { name: "Hours: 30,5" }));
     const those = within(panel.getByRole("list")).getAllByRole("link");
     await expect(those).toHaveLength(8);
     await expect(those[1]).toHaveTextContent("Mend the fence6");
@@ -83,7 +83,7 @@ export const FiveFigures = meta.story({
   play: async ({ canvas }) => {
     const all = within(await figures(canvas)).getAllByRole("button");
     await expect(all.map(({ textContent }) => textContent)).toEqual([
-      "30.5Hours",
+      "30,5Hours",
       "10Rows",
       "5 DecEarliest Due",
       "68,75\u00a0€Average Cost",
@@ -116,7 +116,7 @@ export const TheFirstTotal = meta.story({
     await userEvent.click(await canvas.findByRole("button", { name: "Add a total" }));
     await userEvent.click(await item("Hours"));
     await waitFor(() => expect(viewNow(loaded).totals).toEqual(five.slice(0, 1)));
-    await expect(await figure(canvas, /^30\.5 ?Hours$/)).toBeVisible();
+    await expect(await figure(canvas, /^30,5 ?Hours$/)).toBeVisible();
     await expect(canvas.queryByText(/counts its rows/)).toBeNull();
   },
 });
@@ -263,7 +263,7 @@ export const BarsOnCards = meta.story({
   ...barsIn({ layout: "board", by: picked.size.id }),
   play: async ({ canvas }) => {
     const card = (await canvas.findByRole("link", { name: /^Mend the fence/ })) as HTMLElement;
-    await expect(card).toHaveTextContent("Ready50%Saved87,50 €");
+    await expect(card).toHaveTextContent("Ready50 %Saved87,50 €");
     await expect(fullOf(card)).toEqual([0.5, 0.4375, 0.4375]);
   },
 });

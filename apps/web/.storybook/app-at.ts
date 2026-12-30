@@ -48,7 +48,7 @@ function routeAt(pathname: string) {
  * Parameters that put a story at `address` ("/projects/loom/code?panel=files"),
  * as if the person had typed it.
  *
- * The framework (@storybook/tanstack-react 11.0.2) renders the story in place
+ * The framework (@storybook/tanstack-react 11.1.0) renders the story in place
  * of one route's component, the one it is bound to. This binds it to the route
  * the address lands on, and overrides that route with its own component, which
  * the framework then leaves alone: the page itself shows, in the shell. Its

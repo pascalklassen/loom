@@ -5,7 +5,9 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { openCacheDatabase } from "./cache-database.ts";
 import {
+  needsMigration,
   openDatabase,
+  readMigrations,
   ReadOnlyDatabaseError,
   type Migration,
   type WriteTransaction,
@@ -23,23 +25,37 @@ afterEach(() => {
 });
 
 const v1: Migration = {
-  version: 1,
+  id: "0001-notes",
+  number: 1,
   name: "notes",
   sql: "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);",
   raisesWriteFloor: false,
 };
 const v2: Migration = {
-  version: 2,
+  id: "0002-notes-pinned",
+  number: 2,
   name: "notes-pinned",
   sql: "ALTER TABLE notes ADD COLUMN pinned INTEGER;",
   raisesWriteFloor: false,
 };
 const v3Floor: Migration = {
-  version: 3,
+  id: "0003-notes-owner",
+  number: 3,
   name: "notes-owner",
   sql: "-- raises-write-floor\nCREATE TABLE owners (id INTEGER PRIMARY KEY);",
   raisesWriteFloor: true,
 };
+
+const dated = (id: string, sql: string, raisesWriteFloor = false): Migration => ({
+  id,
+  number: null,
+  name: id.slice(15),
+  sql,
+  raisesWriteFloor,
+});
+const colour = dated("20270102120000-colour", "ALTER TABLE notes ADD COLUMN colour TEXT;");
+const labels = dated("20270103120000-labels", "CREATE TABLE labels (id INTEGER PRIMARY KEY);");
+const labelsFloor = dated("20270103120000-labels", labels.sql, true);
 
 /** Every table, column and the version, to compare whole schemas. */
 function schemaOf(path: string): unknown {
@@ -139,6 +155,104 @@ test("a failed migration leaves the file at the last good version", () => {
   const broken: Migration = { ...v2, sql: "ALTER TABLE nope ADD COLUMN x INTEGER;" };
   expect(() => openDatabase({ path, migrations: [v1, broken] })).toThrow(/no such table/);
   expect(schemaOf(path)).toMatchObject({ version: { user_version: 1 } });
+});
+
+test("migrations named by date run after the numbered ones, and the file remembers them", () => {
+  const path = join(dir, "loom.db");
+  openDatabase({ path, migrations: [v1] }).close();
+  const all = [v1, v2, colour, labels];
+  expect(needsMigration({ path, migrations: all })).toBe(true);
+  const db = openDatabase({ path, migrations: all });
+  expect(db.mode).toBe("current");
+  expect(db.fileVersion).toBe(4);
+  expect(db.all("SELECT id FROM loom_migrations")).toEqual([
+    { id: "20270102120000-colour" },
+    { id: "20270103120000-labels" },
+  ]);
+  expect(db.all("SELECT body, pinned, colour FROM notes")).toEqual([]);
+  db.close();
+  expect(needsMigration({ path, migrations: all })).toBe(false);
+  const before = schemaOf(path);
+  openDatabase({ path, migrations: all }).close();
+  expect(schemaOf(path)).toEqual(before);
+});
+
+test("a migration with an earlier date that lands later still runs", () => {
+  const path = join(dir, "loom.db");
+  openDatabase({ path, migrations: [v1, labels] }).close();
+  const migrations = [v1, colour, labels];
+  expect(needsMigration({ path, migrations })).toBe(true);
+  const db = openDatabase({ path, migrations });
+  expect(db.mode).toBe("current");
+  expect(db.all("SELECT colour FROM notes")).toEqual([]);
+  expect(db.fileVersion).toBe(3);
+  db.close();
+});
+
+test("builds of two branches take turns on one database, each with its own migration", () => {
+  const path = join(dir, "loom.db");
+  openDatabase({ path, migrations: [v1, colour] }).close();
+  const other = openDatabase({ path, migrations: [v1, labels] });
+  expect(other.mode).toBe("newer-writable");
+  other.write((tx) => tx.run("INSERT INTO labels (id) VALUES (1)"));
+  other.close();
+  const merged = openDatabase({ path, migrations: [v1, colour, labels] });
+  expect(merged.mode).toBe("current");
+  expect(merged.all("SELECT id FROM labels")).toEqual([{ id: 1 }]);
+  merged.close();
+});
+
+test("a dated migration that raises the write floor makes the file read-only without it", () => {
+  const path = join(dir, "loom.db");
+  openDatabase({ path, migrations: [v1, labelsFloor] }).close();
+  const before = readFileSync(path);
+  // One that also has a migration of its own to run leaves the file as it is.
+  for (const migrations of [[v1], [v1, colour]]) {
+    expect(needsMigration({ path, migrations })).toBe(false);
+    const older = openDatabase({ path, migrations });
+    expect(older.mode).toBe("newer-read-only");
+    older.close();
+  }
+  expect(readFileSync(path).equals(before)).toBe(true);
+});
+
+/** All a build from before the dates reads: `user_version`, against how many migrations it has, and the floor. */
+function seenByOldBuild(path: string, migrations: Migration[]): unknown {
+  const db = openDatabase({ path, migrations });
+  const floor = db.get("SELECT 1 FROM sqlite_master WHERE name = 'loom_meta'")
+    ? db.get("SELECT value FROM loom_meta WHERE key = 'write_floor'")
+    : undefined;
+  const version = db.get("PRAGMA user_version");
+  db.close();
+  return { version, floor };
+}
+
+test("a build from before the dates sees that a file is newer, and its write floor", () => {
+  expect(seenByOldBuild(join(dir, "open.db"), [v1, v2, colour])).toEqual({
+    version: { user_version: 3 },
+    floor: undefined,
+  });
+  expect(seenByOldBuild(join(dir, "fenced.db"), [v1, v2, labelsFloor])).toEqual({
+    version: { user_version: 3 },
+    floor: { value: "3" },
+  });
+});
+
+test("migrations are read in order, and a name that is neither a number nor a time is refused", () => {
+  const add = (file: string) => writeFileSync(join(dir, file), "SELECT 1;");
+  for (const file of ["20270103120000-labels.sql", "0001-notes.sql", "20261230114500-colour.sql"]) {
+    add(file);
+  }
+  expect(readMigrations(dir).map(({ id, number, name }) => [id, number, name])).toEqual([
+    ["0001-notes", 1, "notes"],
+    ["20261230114500-colour", null, "colour"],
+    ["20270103120000-labels", null, "labels"],
+  ]);
+  for (const file of ["20261330114500-month.sql", "2026-12-30-dashes.sql", "0003-gap.sql"]) {
+    add(file);
+    expect(() => readMigrations(dir)).toThrow(file);
+    rmSync(join(dir, file));
+  }
 });
 
 test("deleting the cache database loses no data", () => {
@@ -319,4 +433,11 @@ test("Loom's own migrations only add, or rename behind a raised write floor", ()
     .filter((migration) => /\bRENAME\b/i.test(sqlOf(migration)) && !migration.raisesWriteFloor)
     .map((migration) => migration.name);
   expect(renamingUnfenced).toEqual([]);
+});
+
+test("no migration is numbered any more: two branches would take the same number", () => {
+  const numbered = loomMigrations().filter(({ number }) => number !== null);
+  expect(numbered.at(-1)?.id, "name it by when you wrote it: 20261230114500-name.sql").toBe(
+    "0044-templates",
+  );
 });

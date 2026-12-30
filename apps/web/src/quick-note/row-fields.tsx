@@ -50,12 +50,15 @@ export function RowFields({
   );
 }
 
+/** A field that is typed in. A Checkbox in a form has an input too, which nobody sees. */
+export const typedInField = "input:not([aria-hidden])";
+
 /** Enter goes on to the next one that is typed in; in the last one it saves, as in any form. */
 function goOn(event: KeyboardEvent<HTMLElement>): void {
   const { key, target, currentTarget, nativeEvent } = event;
   if (key !== "Enter" || event.ctrlKey || event.metaKey || nativeEvent.isComposing) return;
   if (!(target instanceof HTMLInputElement)) return;
-  const typedIn = [...currentTarget.querySelectorAll("input")];
+  const typedIn = [...currentTarget.querySelectorAll<HTMLElement>(typedInField)];
   const next = typedIn[typedIn.indexOf(target) + 1];
   if (!next) return;
   event.preventDefault();

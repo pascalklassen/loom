@@ -21,8 +21,12 @@ import {
   rowAt,
   seedDatabase,
   setupOf,
+  storyDay,
   type SampleRow,
 } from "../databases/database-samples.ts";
+import { dailyNotesQuery } from "../daily-notes/daily-notes-query.ts";
+import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { sampleWorkspace } from "../workspaces/workspace-samples.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import { seedHistory } from "./history-samples.ts";
 import { docOf, line, pageIds, samplePage } from "./page-samples.ts";
@@ -144,8 +148,61 @@ export const AnAmountAndDone = meta.story({
     await toldOf("“Market” is in Expenses now");
     await expect(made(loaded)).toEqual([["Market", { [amount.id]: 12.5 }]]);
     await waitFor(() => expect(button).toHaveFocus());
-    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+  },
+});
+
+/** Undo in the line that says so takes the row back. */
+export const TakenBack = meta.story({
+  ...household(around(anExpense)),
+  play: async ({ canvas, loaded }) => {
+    await press(canvas, "Add an expense");
+    await panel("Add an expense");
+    await userEvent.keyboard("12,50{Enter}Market{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(made(loaded)).toEqual([]));
+  },
+});
+
+/** Enter passes over a Checkbox, which nobody types in, and a day that is picked. */
+export const EnterPassesOverWhatIsPicked = meta.story({
+  ...household(
+    around(
+      buttonOf({ label: "Add an expense", asks: [amount.id, shared.id, titleColumn, paidOn.id] }),
+    ),
+  ),
+  play: async ({ canvas, loaded }) => {
+    await press(canvas, "Add an expense");
+    const asked = await panel("Add an expense");
+    await userEvent.click(asked.getByRole("checkbox", { name: "Shared" }));
+    await userEvent.click(asked.getByRole("textbox", { name: "Amount" }));
+    await userEvent.keyboard("12,50{Enter}");
+    await expect(asked.getByRole("textbox", { name: "Title" })).toHaveFocus();
+    await userEvent.keyboard("Market{Enter}");
+    await waitFor(() =>
+      expect(made(loaded)).toEqual([
+        ["Market", { [amount.id]: 12.5, [shared.id]: true, [paidOn.id]: storyDay }],
+      ]),
+    );
+  },
+});
+
+/** While Loom takes its time Add keeps its width, and nothing can be changed. */
+export const BeingAdded = meta.story({
+  ...household(around(anExpense), {
+    more: (queryClient) =>
+      queryClient.setMutationDefaults(orpc.page.create.mutationKey(), {
+        mutationFn: () => new Promise(() => {}),
+      }),
+  }),
+  play: async ({ canvas }) => {
+    await press(canvas, "Add an expense");
+    const asked = await panel("Add an expense");
+    const add = asked.getByRole("button", { name: "Add" });
+    const { width } = add.getBoundingClientRect();
+    await userEvent.keyboard("12,50{Enter}Market{Enter}");
+    await waitFor(() => expect(add.querySelector("svg")).not.toBeNull());
+    await expect(add).toBeDisabled();
+    await expect(add.getBoundingClientRect().width).toBe(width);
   },
 });
 
@@ -181,7 +238,7 @@ export const NotAdded = meta.story({
   ...household(around(anExpense), {
     more: (queryClient) =>
       queryClient.setMutationDefaults(orpc.page.create.mutationKey(), {
-        mutationFn: () => Promise.reject(new Error("offline")),
+        mutationFn: () => Promise.reject(new TypeError("Failed to fetch")),
       }),
   }),
   play: async ({ canvas }) => {
@@ -208,16 +265,26 @@ export const ClosedOverWhatWasTyped = meta.story({
   },
 });
 
+const fillUp = household(
+  around(buttonOf({ label: "Filled up", asks: [amount.id, kind.id], template: fuel.page.id })),
+  { held: [...rows, fuel] },
+);
+
 /** Its Template says what kind it is, and that stands in the field. */
 export const FromATemplate = meta.story({
-  ...household(
-    around(buttonOf({ label: "Filled up", asks: [amount.id, kind.id], template: fuel.page.id })),
-    { held: [...rows, fuel] },
-  ),
-  play: async ({ canvas, loaded }) => {
+  ...fillUp,
+  play: async ({ canvas }) => {
     await press(canvas, "Filled up");
     const asked = await panel("Filled up");
     await expect(asked.getByRole("button", { name: "Kind: Fuel" })).toBeVisible();
+  },
+});
+
+export const AddedFromATemplate = meta.story({
+  ...fillUp,
+  play: async ({ canvas, loaded }) => {
+    await press(canvas, "Filled up");
+    await panel("Filled up");
     await userEvent.keyboard("71,3{Enter}");
     await waitFor(() =>
       expect(made(loaded)).toEqual([
@@ -249,7 +316,7 @@ export const SettingItUp = meta.story({
     await expect(asksFor()).toEqual(["Title", "Amount", "Kind", "Paid on"]);
     // A web address takes longer to fill in than a press should.
     await expect(settings.queryByText("Shop's page")).toBeNull();
-    await userEvent.type(settings.getByRole("textbox", { name: "What it says" }), "Spent");
+    await userEvent.type(settings.getByRole("textbox", { name: "Says" }), "Spent");
     await userEvent.click(settings.getByRole("switch", { name: "Ask for Kind" }));
     await userEvent.click(settings.getByRole("button", { name: "Move Amount up" }));
     await waitFor(() => expect(asksFor()).toEqual(["Amount", "Title", "Paid on"]));
@@ -268,14 +335,28 @@ export const SettingItUp = meta.story({
   },
 });
 
+async function askForAButton(canvas: Canvas) {
+  const text = await textOf(canvas);
+  text.focus();
+  document.getSelection()!.collapse(text.lastElementChild, 0);
+  await userEvent.keyboard("/button");
+}
+
+/** A word of its name finds it in "/". */
+export const InTheList = meta.story({
+  ...household(docOf(line(before), line(""))),
+  play: async ({ canvas }) => {
+    await askForAButton(canvas);
+    await expect(await screen.findByRole("option", { name: "Button for new rows" })).toBeVisible();
+  },
+});
+
 /** From "/": which Database, and it is there. */
 export const PickedFromTheList = meta.story({
   ...household(docOf(line(before), line(""))),
   play: async ({ canvas, loaded }) => {
-    const text = await textOf(canvas);
-    text.focus();
-    document.getSelection()!.collapse(text.lastElementChild, 0);
-    await userEvent.keyboard("/button{Enter}");
+    await askForAButton(canvas);
+    await userEvent.keyboard("{Enter}");
     await screen.findByRole("listbox", { name: "Pick a Database" });
     await userEvent.keyboard("{Enter}");
     await expect(await inText(canvas, "New in Expenses")).toBeVisible();
@@ -313,27 +394,86 @@ export const InATemplate = meta.story({
   },
 });
 
-/** Its Database is in the Trash. Once restored the button is as it was. */
+const inTheTrash = household(around(anExpense), {
+  more: (queryClient) => {
+    const entry: TrashEntry = {
+      kind: "page",
+      id: expenses.id,
+      at: Date.now() - 86_400_000,
+      by: { kind: "person" },
+      pages: [expenses, ...rows.map(({ page }) => page)],
+    };
+    queryClient.setQueryData(trashQuery.queryKey, [entry]);
+    queryClient.setQueryData(pagesQuery.queryKey, [plan]);
+  },
+});
+
+/** Its Database is in the Trash. */
 export const ADeletedDatabase = meta.story({
-  ...household(around(anExpense), {
-    more: (queryClient) => {
-      const entry: TrashEntry = {
-        kind: "page",
-        id: expenses.id,
-        at: Date.now() - 86_400_000,
-        by: { kind: "person" },
-        pages: [expenses, ...rows.map(({ page }) => page)],
-      };
-      queryClient.setQueryData(trashQuery.queryKey, [entry]);
-      queryClient.setQueryData(pagesQuery.queryKey, [plan]);
-    },
-  }),
+  ...inTheTrash,
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText("This button's Database, “Expenses”, was deleted."),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Restore" }));
+  },
+});
+
+/** Restored there, the button is as it was. */
+export const TheDatabaseRestored = meta.story({
+  ...inTheTrash,
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Restore" }));
     await expect(await canvas.findByRole("button", { name: "Add an expense" })).toBeVisible();
+  },
+});
+
+/** Its Database is in a Workspace that is closed, and takes no rows. */
+export const InAClosedWorkspace = meta.story({
+  ...household(around(anExpense), {
+    more: (queryClient) => {
+      const workspace = { ...sampleWorkspace, state: "closed" as const };
+      queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
+      const inIt = { workspaceId: workspace.id };
+      queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages = []) =>
+        pages.map((page) => (page.id === expenses.id ? { ...page, ...inIt } : page)),
+      );
+    },
+  }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("The Workspace of its Database is closed, so it takes no new rows."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Add an expense" })).toBeDisabled();
+  },
+});
+
+/** A day has at most one note, so in their Database it asks for nothing and opens today's. */
+export const ForTheDailyNotes = meta.story({
+  ...household(around(buttonOf({ label: "Today's note" })), {
+    more: (queryClient) =>
+      queryClient.setQueryData(dailyNotesQuery.queryKey, {
+        databaseId: expenses.id,
+        todaysId: rows[0]!.page.id,
+      }),
+  }),
+  play: async ({ canvas }) => {
+    const button = await inText(canvas, "Today's note");
+    await expect(button).toBeEnabled();
+    await expect(button).not.toHaveAttribute("aria-haspopup");
+  },
+});
+
+/** Esc from the button holds it: a line in ink goes around it, as around a View. */
+export const HeldByTheKeyboard = meta.story({
+  ...household(around(anExpense)),
+  play: async ({ canvas, loaded }) => {
+    (await inText(canvas, "Add an expense")).focus();
+    await userEvent.keyboard("{Escape}");
+    const text = await textOf(canvas);
+    await expect(text).toHaveFocus();
+    const block = text.querySelector(".new-row-block")!;
+    await waitFor(() => expect(getComputedStyle(block).outlineStyle).toBe("solid"));
+    await expect(buttonsNow(loaded)).toEqual([anExpense.attrs]);
   },
 });
 
@@ -360,9 +500,7 @@ export const InAnOldVersion = meta.story({
     const day = await within(beside).findByRole("region", { name: "Sat, 12 Dec" });
     await userEvent.click(within(day).getByRole("button"));
     const version = within(await canvas.findByRole("region", { name: "An old Version" }));
-    await expect(
-      await version.findByText("Button for new rows “New in Expenses”, asks for Amount"),
-    ).toBeVisible();
+    await expect(await version.findByText("Asks for Amount")).toBeVisible();
     await expect(version.getByRole("button", { name: "New in Expenses" })).toBeDisabled();
   },
 });
@@ -384,7 +522,7 @@ export const PutInByClaude = meta.story({
   ),
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText("Button for new rows “Add an expense”, asks for Amount, Title"),
+      await canvas.findByText("Button for new rows “Add an expense”. Asks for Amount and Title"),
     ).toBeVisible();
   },
 });

@@ -10,6 +10,7 @@ import { newRowIn, type NewRowAttrs } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import type { ReactNodeViewProps } from "@tiptap/react";
@@ -18,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { openToday, useDailyNotes } from "../daily-notes/daily-notes-query.ts";
 import { makeRow, useDatabase, useToday, type OpenDatabase } from "../databases/database-query.ts";
-import { RowFields } from "../quick-note/row-fields.tsx";
+import { RowFields, typedInField } from "../quick-note/row-fields.tsx";
 import { troubleIn, type TypedValues } from "../quick-note/row-values.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
@@ -49,11 +50,13 @@ export function NewRowBlockView(block: ReactNodeViewProps) {
   );
 }
 
-/** "Button for new rows “Add an expense”, asks for Amount and Title" */
-function saidOf({ setup }: OpenDatabase, button: NewRowAttrs, database: Page): string {
+// Not `listed`, which would join them in the person's language: these texts are English still.
+const listed = new Intl.ListFormat("en-GB");
+
+/** "Asks for Amount and Title" */
+function asksOf({ setup }: OpenDatabase, button: NewRowAttrs): string {
   const asks = newRowAsks(setup, button).map(({ name }) => name);
-  const what = asks.length > 0 ? `asks for ${asks.join(", ")}` : "asks for nothing";
-  return `Button for new rows “${newRowLabel(button, database)}”, ${what}`;
+  return asks.length > 0 ? `Asks for ${listed.format(asks)}` : "Asks for nothing";
 }
 
 /** What it is, where nothing is pressed: in a chat, and where a change took it away. */
@@ -62,7 +65,11 @@ function InWords({ database: page, button }: { database: Page; button: NewRowAtt
   return (
     <div className="flex flex-col items-start gap-0.5">
       <DatabaseName database={page} />
-      {database && <Said>{saidOf(database, button, page)}</Said>}
+      {database && (
+        <Said>
+          Button for new rows “{newRowLabel(button, page)}”. {asksOf(database, button)}
+        </Said>
+      )}
     </div>
   );
 }
@@ -160,7 +167,7 @@ function Shown({
           </DropdownMenu>
         )}
       </div>
-      {!editable && database && <Said>{saidOf(database, button, page)}</Said>}
+      {!editable && database && <Said>{asksOf(database, button)}</Said>}
       {editable && why && <Said>{whyNot[why]}</Said>}
       {today && (
         <Panel
@@ -217,7 +224,8 @@ function Asked({
   useEffect(() => {
     // The first that is typed in: what is picked has a value to start from.
     const field =
-      form.current!.querySelector<HTMLElement>("input") ?? form.current!.querySelector("button");
+      form.current!.querySelector<HTMLElement>(typedInField) ??
+      form.current!.querySelector("button");
     field?.focus({ preventScroll: true });
   }, []);
   return (
@@ -243,8 +251,10 @@ function Asked({
         keep={keep}
       />
       <Button type="submit" size="sm" className="self-end" disabled={adding}>
-        {spinner ? <LoaderCircle className="animate-spin" /> : null}
-        Add
+        <span className="grid place-items-center">
+          <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>Add</span>
+          {spinner && <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />}
+        </span>
       </Button>
     </form>
   );

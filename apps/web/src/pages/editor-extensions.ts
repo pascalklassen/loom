@@ -124,7 +124,10 @@ const namedView =
   (view: AnyExtension): AnyExtension =>
     (view as Node).extend({
       addNodeView: () =>
-        ReactNodeViewRenderer(ViewBlockView, { className: "view-block", stopEvent: stopsInView }),
+        ReactNodeViewRenderer(ViewBlockView, {
+          className: "database-block view-block",
+          stopEvent: stopsInView,
+        }),
       extendNodeSchema: ({ name }) =>
         name === view.name
           ? {
@@ -146,7 +149,7 @@ const namedNewRow =
     (button as Node).extend({
       addNodeView: () =>
         ReactNodeViewRenderer(NewRowBlockView, {
-          className: "new-row-block",
+          className: "database-block new-row-block",
           stopEvent: stopsInView,
         }),
       extendNodeSchema: ({ name }) =>

@@ -60,22 +60,25 @@ export function NewRowSetup({
         close();
       }}
     >
-      <Input
-        aria-label="What it says"
-        placeholder={newRowLabel({ label: "" }, database)}
-        maxLength={maxNewRowLabel}
-        autoCapitalize="sentences"
-        enterKeyHint="done"
-        value={label ?? button.label}
-        onChange={({ target }) => setLabel(target.value)}
-        onBlur={keepLabel}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          keepLabel();
-          close();
-        }}
-      />
+      <label className="flex min-w-0 items-center justify-between gap-3 px-1">
+        <span className="text-muted-foreground">Says</span>
+        <Input
+          className="max-w-52"
+          placeholder={newRowLabel({ label: "" }, database)}
+          maxLength={maxNewRowLabel}
+          autoCapitalize="sentences"
+          enterKeyHint="done"
+          value={label ?? button.label}
+          onChange={({ target }) => setLabel(target.value)}
+          onBlur={keepLabel}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            keepLabel();
+            close();
+          }}
+        />
+      </label>
       {templates.length > 0 && (
         <div className="flex min-w-0 items-center justify-between gap-3 px-1">
           <span className="text-muted-foreground">Starts from</span>
@@ -94,6 +97,7 @@ export function NewRowSetup({
         {picked.length > 0
           ? "A press asks for these, then adds the row."
           : "A press adds the row at once. What you ask for here comes first."}
+        {picked.length >= maxNewRowAsks && ` There can be ${maxNewRowAsks} at most.`}
       </p>
       <PropertyLines
         properties={newRowProperties(setup)}

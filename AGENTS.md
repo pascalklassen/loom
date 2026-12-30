@@ -11,9 +11,11 @@ from `dev`.
 
 ## Checking a change
 
-A change is done when `pnpm check:changed` passes; the pre-push hook runs it
-too. Open its PR into `dev` with `gh pr merge --auto --merge`, so it lands by
-itself once CI's `fast` job is green. A PR into `main` runs the full suite and
+A change is done when CI's `fast` check is green on its PR. While you work, run
+the tests near the change; leave the whole of `pnpm check:changed` to CI, which
+runs its parts beside each other. The pre-push hook runs only the quick part:
+format, lint, types and the small packages' tests. Open the PR into `dev` with
+`gh pr merge --auto --merge`, so it lands by itself once `fast` is green. A PR into `main` runs the full suite and
 merges only when the person asks. Why two tiers: `docs/adr/0003-two-tier-ci.md`.
 
 ## UI work

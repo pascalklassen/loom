@@ -20,11 +20,16 @@ import { remindersQuery } from "./reminders-query.ts";
 
 const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 
+/** The last three are for tomorrow, and none of them is done. */
 const rows: SampleRow[] = tenRows.slice(0, 4).map(({ page, values }, index) => ({
   page,
-  values: { ...values, ...tenTasks[index]!.values },
+  values: {
+    ...values,
+    ...tenTasks[index]!.values,
+    ...(index > 0 ? { [jobs.due.id]: "2026-12-16" } : {}),
+  },
 }));
-const [hedge, fence, beds] = rows;
+const [, fence, seeds, greenhouse] = rows;
 const theDay: Reminder = { before: 0, at: "09:00" };
 const theEvening: Reminder = { before: 1, at: "18:00" };
 
@@ -76,6 +81,16 @@ export const RemindMe = meta.story({
   },
 });
 
+/** The usual ones, to pick from. */
+export const Choices = meta.story({
+  ...reminding([]),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await editColumn(canvas, userEvent, "Due");
+    await userEvent.click(panel.getByRole("button", { name: "Remind me" }));
+    await waitFor(async () => expect(await item("On the day at 09:00")).toBeVisible());
+  },
+});
+
 const time = async (panel: Canvas, userEvent: User, name: string, to: string) => {
   const field = panel.getByLabelText(name);
   await userEvent.clear(field);
@@ -120,6 +135,26 @@ export const DaysTyped = meta.story({
     await waitFor(() =>
       expect(panel.getByRole("textbox", { name: /how many days/ })).toHaveFocus(),
     );
+  },
+});
+
+/** What can't be read stays, with the reason under it. */
+export const ThatCantBe = meta.story({
+  ...reminding([theDay, theEvening]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Due");
+    await userEvent.click(panel.getByRole("button", { name: "Reminder 1: which day: On the day" }));
+    await userEvent.click(await item("Another number of days…"));
+    const days = await panel.findByRole("textbox", { name: "Reminder 1: how many days before" });
+    await waitFor(() => expect(days).toHaveFocus());
+    await userEvent.clear(days);
+    await userEvent.type(days, "400{Enter}");
+    await expect(await panel.findByText("A number of days, from 0 to 365.")).toBeVisible();
+    await expect(days).toHaveValue("400");
+    await userEvent.clear(panel.getByLabelText("Reminder 2: at which time"));
+    await userEvent.tab();
+    await expect(await panel.findByText("It needs a time, such as 09:00.")).toBeVisible();
+    await expect(remindNow(loaded)).toEqual([theDay, theEvening]);
   },
 });
 
@@ -198,7 +233,7 @@ export const Opened = meta.story({
 
 /** Several of one moment are one. */
 export const SeveralInOne = meta.story({
-  ...reminding([theEvening], { open: [about("2026-12-16", hedge!, fence!, beds!)] }),
+  ...reminding([theEvening], { open: [about("2026-12-16", fence!, seeds!, greenhouse!)] }),
   play: async () => {
     const says = await body().findByText("3 for tomorrow");
     await waitFor(() => expect(says).toBeVisible());
@@ -207,11 +242,11 @@ export const SeveralInOne = meta.story({
 
 /** Seen elsewhere, it goes here too. */
 export const SeenElsewhere = meta.story({
-  ...reminding([theEvening], { open: [about("2026-12-15", hedge!), about("2026-12-16", fence!)] }),
+  ...reminding([theEvening], { open: [about("2026-12-15", seeds!), about("2026-12-16", fence!)] }),
   play: async ({ loaded }) => {
     await body().findByText("Tomorrow: Mend the fence");
     (loaded.queryClient as QueryClient).setQueryData(remindersQuery.queryKey, [
-      about("2026-12-15", hedge!),
+      about("2026-12-15", seeds!),
     ]);
     await waitFor(() => expect(body().queryByText("Tomorrow: Mend the fence")).toBeNull());
     const left = await body().findByText(/^Today: /);
@@ -220,7 +255,7 @@ export const SeenElsewhere = meta.story({
 });
 
 export const SaidOnAPhone = meta.story({
-  ...reminding([theEvening], { open: [about("2026-12-16", hedge!, fence!, beds!)] }),
+  ...reminding([theEvening], { open: [about("2026-12-16", fence!, seeds!, greenhouse!)] }),
   globals: phone,
   play: async () => {
     const says = await body().findByText("3 for tomorrow");

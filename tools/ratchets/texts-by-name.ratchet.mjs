@@ -11,12 +11,15 @@ import { repoPath, shippedSourceFiles } from "./module-specifiers.mjs";
 const finished = [
   "apps/web/src/attachments",
   "apps/web/src/backups",
+  "apps/web/src/code",
   "apps/web/src/crash",
   "apps/web/src/daily-notes",
   "apps/web/src/databases",
   "apps/web/src/doctor",
   "apps/web/src/export",
+  "apps/web/src/files",
   "apps/web/src/find",
+  "apps/web/src/git",
   "apps/web/src/home",
   "apps/web/src/import",
   "apps/web/src/keyboard",
@@ -30,6 +33,7 @@ const finished = [
   "apps/web/src/shell",
   "apps/web/src/tasks",
   "apps/web/src/trash",
+  "apps/web/src/workbench",
 ];
 
 const shownAttributes = new Set([

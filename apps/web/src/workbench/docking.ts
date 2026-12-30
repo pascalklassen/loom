@@ -14,14 +14,6 @@ export const sides: readonly Side[] = ["left", "right", "up", "down"];
 
 const edgeOf: Record<Side, Position> = { left: "left", right: "right", up: "top", down: "bottom" };
 
-/** Where a side's group lies, in words: "on the left", "above". */
-export const sidePlaces: Record<Side, string> = {
-  left: "on the left",
-  right: "on the right",
-  up: "above",
-  down: "below",
-};
-
 /** A tab can leave its group for a new one only when something stays behind. */
 export function canSplit(panel: IDockviewPanel): boolean {
   return panel.group.panels.length > 1;

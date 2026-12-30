@@ -4,8 +4,9 @@
 // decide, as they do in the file's own tab. The tab follows both: a new save or
 // a new file on disk shows at once.
 
+import { t } from "@loom/language";
 import { ReviewDiff } from "../code/review-diff.tsx";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useDraft } from "./drafts.ts";
@@ -15,9 +16,9 @@ import { Note } from "../shell/note.tsx";
 
 export function DraftDiffTab({ params }: PanelProps) {
   const { workspaceId } = useWorkbenchPlace();
-  if (!params.path) return <Note>This tab names no file.</Note>;
+  if (!params.path) return <Note>{t("files.noFile")}</Note>;
   if (!workspaceId) {
-    return <Note>Drafts are a Workspace's. Choose a Workspace to compare {params.path}.</Note>;
+    return <Note>{t("files.draft.ofWorkspace", { path: params.path })}</Note>;
   }
   return <DraftAgainstDisk workspaceId={workspaceId} path={params.path} />;
 }
@@ -25,13 +26,13 @@ export function DraftDiffTab({ params }: PanelProps) {
 function DraftAgainstDisk({ workspaceId, path }: { workspaceId: string; path: string }) {
   const file = useFile({ workspaceId }, path);
   const draft = useDraft(workspaceId, path);
-  if (file.isPending) return <Note busy>Reading {path}…</Note>;
+  if (file.isPending) return <Note busy>{t("files.reading", { path })}</Note>;
   if (file.isError) {
-    return <Note>{couldnt(`read ${path}`, file.error)}</Note>;
+    return <Note>{withReason(t("files.readFailed", { path }), file.error)}</Note>;
   }
-  if (!draft) return <Note>No draft of {path}: it is saved, or was dropped.</Note>;
+  if (!draft) return <Note>{t("files.draft.none", { path })}</Note>;
   if (file.data.unshown === "binary" || file.data.unshown === "too-large") {
-    return <Note>{path} on disk isn't shown here, so it can't be compared.</Note>;
+    return <Note>{t("files.draft.notShown", { path })}</Note>;
   }
   const changedOnDisk = draft.base !== file.data.hash;
   return (

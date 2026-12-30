@@ -5,6 +5,7 @@
 // To add a kind (a later step's tab): declare it in the contract's
 // `panelKind`, list it in `panel-kinds.ts`, and give it a component here.
 
+import { t } from "@loom/language";
 import type { IDockviewPanelProps } from "dockview-react";
 import { useMemo, type ComponentType, type FunctionComponent } from "react";
 import { EditorHostContext, type OnHostChange } from "../code/editor-layout.ts";
@@ -64,9 +65,7 @@ function PanelHost({ params, api }: IDockviewPanelProps) {
               setParams={(change) => api.updateParameters({ ...own, ...change })}
             />
           ) : (
-            <p className="p-4 text-row text-muted-foreground">
-              This panel isn't available in this version of Loom.
-            </p>
+            <p className="p-4 text-row text-muted-foreground">{t("workbench.gone")}</p>
           )}
         </div>
       </EditorHostContext>
@@ -84,7 +83,7 @@ export const dockComponents: Record<
 export function NothingOpen() {
   return (
     <div className="flex h-full items-center justify-center bg-background p-6">
-      <p className="text-row text-muted-foreground">No file is open. Choose one under Files.</p>
+      <p className="text-row text-muted-foreground">{t("workbench.none")}</p>
     </div>
   );
 }

@@ -7,6 +7,7 @@
 // git status letter. The menu also does what dragging a tab does: split it off,
 // join another group, move it along the strip, add it to the agent's context.
 
+import { t } from "@loom/language";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -34,7 +35,6 @@ import {
   isFocused,
   joinGroup,
   moveTabBy,
-  sidePlaces,
   sides,
   splitTab,
   toggleFocus,
@@ -68,7 +68,10 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
 
   // dockview names the tab by its title; the rest is its description, as Relay reads it:
   // "Modified · Unsaved changes".
-  const description = [badge && capitalized(gitBadgeWords[badge]), draft && "Unsaved changes"]
+  const description = [
+    badge && capitalized(gitBadgeWords(badge)),
+    draft && t("files.draft.unsaved"),
+  ]
     .filter(Boolean)
     .join(" · ");
   useEffect(() => {
@@ -159,7 +162,7 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
             <span
               ref={close}
               aria-hidden
-              title="Close"
+              title={t("common.close")}
               className="group/close -mr-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             >
               {/* A draft's dot stands where the close mark is, until the pointer is over it. */}
@@ -173,7 +176,9 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
           )}
         </span>
       </ContextMenuTrigger>
-      <ContextMenuContent aria-label={`${api.title ?? "Tab"} menu`}>
+      <ContextMenuContent
+        aria-label={t("workbench.menuOf", { name: api.title ?? t("workbench.tab") })}
+      >
         <TabMenuItems panel={panel()} containerApi={containerApi} />
       </ContextMenuContent>
     </ContextMenu>
@@ -206,21 +211,21 @@ function TabMenuItems({
   return (
     <>
       <ContextMenuItem onSelect={() => (pinned ? unpinTab(panel) : pinTab(panel))}>
-        {pinned ? "Unpin tab" : "Pin tab"}
+        {t(pinned ? "workbench.unpin" : "workbench.pin")}
       </ContextMenuItem>
       {own?.preview && (
-        <ContextMenuItem onSelect={() => keepTab(panel)}>Keep tab open</ContextMenuItem>
+        <ContextMenuItem onSelect={() => keepTab(panel)}>{t("workbench.keep")}</ContextMenuItem>
       )}
       <ContextMenuSeparator />
       <ContextMenuItem disabled={!canSplit(panel)} onSelect={() => splitTab(panel, "right")}>
-        Split right
+        {t("workbench.splitRight")}
       </ContextMenuItem>
       <ContextMenuItem disabled={!canSplit(panel)} onSelect={() => splitTab(panel, "down")}>
-        Split down
+        {t("workbench.splitDown")}
       </ContextMenuItem>
       <ContextMenuSub>
         <ContextMenuSubTrigger disabled={joinable.length === 0}>
-          Move to group
+          {t("workbench.toGroup")}
         </ContextMenuSubTrigger>
         <ContextMenuSubContent>
           {sides.map((side) => {
@@ -231,26 +236,26 @@ function TabMenuItems({
                 disabled={!target}
                 onSelect={() => target && joinGroup(panel, target)}
               >
-                {capitalized(sidePlaces[side])}
+                {t(`workbench.groupAt.${side}`)}
               </ContextMenuItem>
             );
           })}
         </ContextMenuSubContent>
       </ContextMenuSub>
       <ContextMenuItem disabled={index <= 0} onSelect={() => moveTabBy(panel, -1)}>
-        Move tab left
+        {t("workbench.left")}
       </ContextMenuItem>
       <ContextMenuItem
         disabled={index >= group.panels.length - 1}
         onSelect={() => moveTabBy(panel, 1)}
       >
-        Move tab right
+        {t("workbench.right")}
       </ContextMenuItem>
       <ContextMenuItem
         disabled={!focused && containerApi.groups.length < 2}
         onSelect={() => toggleFocus(containerApi, group)}
       >
-        {focused ? "Leave focus" : "Focus group"}
+        {t(focused ? "workbench.leaveFocus" : "workbench.focusGroup")}
       </ContextMenuItem>
       {own?.path && showsFile(own.kind) && (
         <>
@@ -258,7 +263,7 @@ function TabMenuItems({
           <ContextMenuItem
             onSelect={() => copyFileLink(router, place, { path: own.path!, lines: null })}
           >
-            Copy link
+            {t("shell.copyLink")}
           </ContextMenuItem>
         </>
       )}
@@ -266,20 +271,22 @@ function TabMenuItems({
         <>
           <ContextMenuSeparator />
           <ContextMenuItem onSelect={() => addToAgentContext([chip])}>
-            Add to agent context
+            {t("files.addToContext")}
           </ContextMenuItem>
         </>
       )}
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => void closeTabs([panel])}>Close tab</ContextMenuItem>
+      <ContextMenuItem onSelect={() => void closeTabs([panel])}>
+        {t("workbench.close")}
+      </ContextMenuItem>
       <ContextMenuItem disabled={others.length === 0} onSelect={() => void closeTabs(others)}>
-        Close others
+        {t("workbench.closeOthers")}
       </ContextMenuItem>
       <ContextMenuItem
         disabled={toTheRight.length === 0}
         onSelect={() => void closeTabs(toTheRight)}
       >
-        Close to the right
+        {t("workbench.closeRight")}
       </ContextMenuItem>
     </>
   );

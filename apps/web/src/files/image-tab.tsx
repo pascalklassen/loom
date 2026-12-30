@@ -4,6 +4,7 @@
 // Its zoom is in the tab's params, so a reopened tab shows it as it was left.
 
 import type { CheckoutRef } from "@loom/contract";
+import { t } from "@loom/language";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { Note } from "../shell/note.tsx";
@@ -14,8 +15,8 @@ import { ImageView, type Zoom } from "./image-view.tsx";
 
 export function ImageTab({ params, setParams }: PanelProps) {
   const checkout = checkoutOf(useWorkbenchPlace());
-  if (!params.path) return <Note>This tab names no file.</Note>;
-  if (!checkout) return <Note>Choose a Workspace or a Project to open {params.path}.</Note>;
+  if (!params.path) return <Note>{t("files.noFile")}</Note>;
+  if (!checkout) return <Note>{t("files.chooseToOpen", { path: params.path })}</Note>;
   return (
     <OpenImage
       key={checkoutKey(checkout)}

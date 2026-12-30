@@ -2,6 +2,7 @@
 // the server can stage or unstage one at a time.
 
 import type { DiffHunk, LineSpan } from "@loom/contract";
+import { t } from "@loom/language";
 
 /**
  * One of Monaco's line changes. An end of 0 marks an empty side, whose start
@@ -28,11 +29,13 @@ function span(start: number, end: number): LineSpan {
 /** Which lines a hunk is about, in words: the lines it leaves, or those it removes. */
 export function hunkWords({ original, modified }: DiffHunk): string {
   if (modified.end > modified.start) return lines(modified);
-  return `${lines(original)} removed`;
+  return t("code.linesRemoved", { lines: lines(original) });
 }
 
 function lines({ start, end }: LineSpan): string {
-  return end - start === 1 ? `line ${start}` : `lines ${start} to ${end - 1}`;
+  return end - start === 1
+    ? t("code.line", { from: String(start) })
+    : t("code.lines", { from: String(start), to: String(end - 1) });
 }
 
 /** The hunk's header as git writes it: where each side's lines start, and how many. */

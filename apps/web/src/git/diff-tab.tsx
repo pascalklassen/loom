@@ -7,13 +7,14 @@
 
 import type { DiffSide, GitFile, GitFileDiff, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { ArrowRight, Columns2, FileDiff } from "lucide-react";
 import { useRouter } from "@tanstack/react-router";
 import { useId } from "react";
 import type { HunkAction } from "../code/hunk-bars.tsx";
 import { ReviewDiff } from "../code/review-diff.tsx";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { openSectionHere } from "../workbench/open-tab.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
@@ -29,11 +30,11 @@ import { useWideScreen } from "../shell/use-wide-screen.ts";
 export function DiffTab({ params }: PanelProps) {
   const { workspaceId } = useWorkbenchPlace();
   const workspace = useWorkspace(workspaceId ?? "");
-  if (!params.path) return <Note>This tab names no file.</Note>;
+  if (!params.path) return <Note>{t("files.noFile")}</Note>;
   if (!workspaceId) {
-    return <Note>Diffs show a Workspace's changes. Choose a Workspace to see {params.path}.</Note>;
+    return <Note>{t("git.diff.choose", { path: params.path })}</Note>;
   }
-  if (!workspace) return <Note busy>Opening the diff of {params.path}…</Note>;
+  if (!workspace) return <Note busy>{t("git.diff.opening", { path: params.path })}</Note>;
   return <WorkspaceDiff key={workspace.id} workspace={workspace} path={params.path} />;
 }
 
@@ -63,7 +64,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
   const hunkAction = (shown: GitFileDiff): HunkAction | undefined =>
     file && !conflicted
       ? {
-          label: side === "staged" ? "Unstage hunk" : "Stage hunk",
+          label: t(side === "staged" ? "git.unstageHunk" : "git.stageHunk"),
           // While the diff is read again (after a stage, say), its hunks are the old
           // diff's: a second press would name a stale hunk and be refused.
           disabled: !canStage || staging.isPending || diff.isFetching,
@@ -92,7 +93,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
         )}
         {/* On a phone the actions sit on a line of their own, under the path. */}
         <span className="flex-1 max-md:basis-full" />
-        <div role="group" aria-label="Which change" className="flex items-center">
+        <div role="group" aria-label={t("git.diff.which")} className="flex items-center">
           {(["unstaged", "staged"] as const).map((each) => (
             <Button
               key={each}
@@ -101,7 +102,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
               aria-pressed={side === each}
               onClick={() => setSide(workspace.id, path, each)}
             >
-              {each === "unstaged" ? "Unstaged" : "Staged"}
+              {t(`git.${each}`)}
             </Button>
           ))}
         </div>
@@ -110,8 +111,8 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
           <Button
             variant="toggle"
             size="icon-xs"
-            aria-label="Side by side"
-            title="Side by side"
+            aria-label={t("git.diff.sideBySide")}
+            title={t("git.diff.sideBySide")}
             aria-pressed={sideBySide}
             onClick={() => setSideBySide(!sideBySide)}
           >
@@ -125,7 +126,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
           aria-describedby={why}
           onClick={() => staging.mutate({ action: side === "staged" ? "unstage" : "stage", path })}
         >
-          {side === "staged" ? "Unstage" : conflicted ? "Mark resolved" : "Stage"}
+          {t(side === "staged" ? "git.unstage" : conflicted ? "git.markResolved" : "git.stage")}
         </Button>
       </div>
       {!stageAnswer.allowed && (
@@ -135,24 +136,20 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
       )}
       {staging.isError && (
         <p role="alert" className="px-3 py-2 text-row text-destructive">
-          {couldnt("change what is staged", staging.error)}
+          {withReason(t("git.stagingFailed"), staging.error)}
         </p>
       )}
       <div className="min-h-0 flex-1">
         {diff.isPending ? (
-          <Note busy>
-            Reading the {side} change of {path}…
-          </Note>
+          <Note busy>{t(`git.diff.reading.${side}`, { path })}</Note>
         ) : diff.isError ? (
-          <Note>{couldnt(`read the diff of ${path}`, diff.error)}</Note>
+          <Note>{withReason(t("git.diff.failed", { path }), diff.error)}</Note>
         ) : diff.data.unshown === "binary" ? (
-          <Note>{path} is a binary file, whose change isn't shown here.</Note>
+          <Note>{t("git.diff.binary", { path })}</Note>
         ) : diff.data.unshown === "too-large" ? (
-          <Note>{path} is too large to compare here.</Note>
+          <Note>{t("git.diff.tooLarge", { path })}</Note>
         ) : diff.data.original === diff.data.modified ? (
-          <Note>
-            No {side} changes in {path}.
-          </Note>
+          <Note>{t(`git.diff.none.${side}`, { path })}</Note>
         ) : (
           <ReviewDiff
             key={side}
@@ -169,16 +166,16 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
           <Button
             variant="ghost"
             size="xs"
-            title="Show the changes"
+            title={t("git.diff.show")}
             onClick={() => openSectionHere(router, "changes")}
           >
             <FileDiff />
-            {files.length === 1 ? "1 file" : `${files.length} files`} {side}
+            {t(`git.diff.${side}`, { count: files.length })}
           </Button>
           <span className="flex-1" />
           {next && next !== path && (
             <Button variant="ghost" size="xs" onClick={() => goTo(next)}>
-              Next file
+              {t("git.diff.next")}
               <ArrowRight />
             </Button>
           )}

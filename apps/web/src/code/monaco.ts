@@ -3,6 +3,9 @@
 // resolve project imports; JSON, CSS and HTML language services off; and Shiki
 // as the tokenizer and theme source.
 
+// First, as Monaco reads its own words while it loads.
+// oxlint-disable-next-line import/no-unassigned-import
+import "./monaco-words.ts";
 import { loader } from "@monaco-editor/react";
 import { shikiToMonaco } from "@shikijs/monaco";
 import * as monaco from "monaco-editor";

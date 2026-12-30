@@ -41,6 +41,7 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
     optimizeDeps: {
       include: [
         "monaco-editor/editor/editor.worker",
+        "monaco-editor/nls/lang/de.js",
         "@tiptap/pm/commands",
         "@tiptap/pm/schema-list",
       ],

@@ -7,7 +7,13 @@
 // doesn't know. A file drags into the layout or onto the agent composer, and its
 // menu does the same.
 
-import { workspaceActions, type CheckoutRef, type GitStatus } from "@loom/contract";
+import {
+  type GitFileStatus,
+  workspaceActions,
+  type CheckoutRef,
+  type GitStatus,
+} from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useShownTheme } from "@loom/ui/lib/document-theme";
 import { thumb, touchSized } from "@loom/ui/lib/touch";
@@ -24,7 +30,7 @@ import {
 } from "@loom/ui/components/context-menu";
 import { useEffect, useRef, useState } from "react";
 import { chipOfPath } from "../chats/context-chips.ts";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { gitBadgeOf, useGitStatus, type GitBadge } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
@@ -48,7 +54,7 @@ export function FilesPanel() {
       {checkout ? (
         <CheckoutFiles key={checkoutKey(checkout)} checkout={checkout} />
       ) : (
-        <Note>Choose a Workspace or a Project to see its files.</Note>
+        <Note>{t("files.tree.choose")}</Note>
       )}
     </div>
   );
@@ -69,20 +75,20 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
   const name = "workspaceId" in checkout ? workspace?.title : project?.name;
 
   if (!readable) {
-    return <Note>The files show once the Workspace's Worktree is ready.</Note>;
+    return <Note>{t("files.tree.notReady")}</Note>;
   }
   if (tree.isPending) {
-    return <Note busy>Loading files…</Note>;
+    return <Note busy>{t("files.tree.loading")}</Note>;
   }
   if (tree.isError) {
-    return <Note>{couldnt("read the files", tree.error)}</Note>;
+    return <Note>{withReason(t("files.tree.failed"), tree.error)}</Note>;
   }
   return (
     <Tree
       // The tree takes its rows' height once, when it is made.
       key={treeRow}
       treeRow={treeRow}
-      name={name ?? "Files"}
+      name={name ?? t("files.tree.files")}
       paths={tree.data.paths}
       status={status.data}
       workspaceId={"workspaceId" in checkout ? checkout.workspaceId : null}
@@ -127,7 +133,7 @@ function Tree({
     initialExpansion: "closed",
     // Its rows and its search field, as `h-row`: a thumb's size under touch.
     itemHeight: touchSized() ? thumb : treeRow,
-    labels: { searchPlaceholder: "Find a file by name" },
+    labels: treeLabels(),
     // Moves inside the tree wait for file changes from the tree (a later step).
     dragAndDrop: { canDrop: () => false },
     // The letter itself comes from `rowMarks`, as the tree's own do.
@@ -135,7 +141,7 @@ function Tree({
       const title = marks.current.get(item.path);
       return title ? { text: "", title } : null;
     },
-    unsafeCSS: rowMarks,
+    unsafeCSS: rowMarks(),
     // Enter on a search match selects it: that opens it, as a click does.
     onSelectionChange: (selected) => {
       const [path] = selected;
@@ -159,7 +165,7 @@ function Tree({
     marks.current = new Map(
       [...new Set([...conflicted, ...drafts])].map((path) => [
         path,
-        [conflicted.has(path) && conflictTitle, drafts.includes(path) && draftTitle]
+        [conflicted.has(path) && conflictTitle(), drafts.includes(path) && draftTitle()]
           .filter(Boolean)
           .join(" · "),
       ]),
@@ -223,7 +229,7 @@ function Tree({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Find a file"
+          aria-label={t("files.tree.find")}
           onClick={() => model.openSearch()}
         >
           <Search />
@@ -231,13 +237,18 @@ function Tree({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Reveal the active file"
+          aria-label={t("files.tree.reveal")}
           disabled={!activePath || !paths.includes(activePath)}
           onClick={reveal}
         >
           <LocateFixed />
         </Button>
-        <Button variant="ghost" size="icon-xs" aria-label="Collapse all" onClick={collapseAll}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t("files.tree.collapse")}
+          onClick={collapseAll}
+        >
           <ChevronsDownUp />
         </Button>
       </div>
@@ -257,7 +268,11 @@ function Tree({
             <TreeView model={model} className="block min-h-0 flex-1" />
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent aria-label={menuPath ? `${nameOf(menuPath)} menu` : "File menu"}>
+        <ContextMenuContent
+          aria-label={
+            menuPath ? t("files.tree.menuOf", { name: nameOf(menuPath) }) : t("files.tree.menu")
+          }
+        >
           {menuPath && (
             <FileMenuItems
               path={menuPath}
@@ -282,21 +297,23 @@ function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
   const place = useWorkbenchPlace();
   return (
     <>
-      <ContextMenuItem onSelect={() => openTab(fileTabOf(path))}>Open</ContextMenuItem>
+      <ContextMenuItem onSelect={() => openTab(fileTabOf(path))}>
+        {t("common.open")}
+      </ContextMenuItem>
       {api && (
         <ContextMenuItem onSelect={() => openToTheSide(api, fileTabOf(path))}>
-          Open to the side
+          {t("files.tree.toTheSide")}
         </ContextMenuItem>
       )}
       <ContextMenuItem disabled={!changed} onSelect={() => openTab({ kind: "diff", path })}>
-        View diff
+        {t("files.tree.viewDiff")}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => copyFileLink(router, place, { path, lines: null })}>
-        Copy link
+        {t("shell.copyLink")}
       </ContextMenuItem>
       <ContextMenuItem onSelect={() => addToAgentContext([chipOfPath(path)])}>
-        Add to agent context
+        {t("files.addToContext")}
       </ContextMenuItem>
     </>
   );
@@ -306,8 +323,26 @@ function nameOf(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-const conflictTitle = "Git status: conflicted";
-const draftTitle = "Unsaved changes";
+const title = (status: GitFileStatus | "ignored") =>
+  t("files.tree.gitStatus", { status: t(`git.status.${status}`) });
+
+/** What the tree says itself, for a screen reader mostly. */
+const treeLabels = (): NonNullable<Parameters<typeof useTreeModel>[0]["labels"]> => ({
+  searchPlaceholder: t("files.tree.findByName"),
+  contextMenuTrigger: t("files.tree.options"),
+  containsGitStatusTitle: t("files.tree.hasChanges"),
+  gitStatusTitles: {
+    added: title("added"),
+    deleted: title("deleted"),
+    ignored: title("ignored"),
+    modified: title("modified"),
+    renamed: title("renamed"),
+    untracked: title("untracked"),
+  },
+});
+
+const conflictTitle = () => title("conflicted");
+const draftTitle = () => t("files.draft.unsaved");
 
 /**
  * The tree writes a status letter as text inside a row whose name is its
@@ -316,18 +351,18 @@ const draftTitle = "Unsaved changes";
  * tree's own (by the row's `data-item-git-status`), and the conflict mark and
  * the Draft's dot, which Loom adds as an empty decoration. Colours are the tokens file-tree.css maps.
  */
-const rowMarks = `
+const rowMarks = () => `
   [data-item-section="git"] > span { visibility: hidden; font-size: 0; }
   [data-item-section="git"] > span::after { visibility: visible; font-size: var(--trees-font-size); }
   [data-item-git-status="modified"] [data-item-section="git"] > span::after { content: "M"; }
   [data-item-git-status="added"] [data-item-section="git"] > span::after { content: "A"; }
   [data-item-git-status="untracked"] [data-item-section="git"] > span::after { content: "U"; }
-  [data-item-section="decoration"] > span[title^="${conflictTitle}"]::after {
+  [data-item-section="decoration"] > span[title^="${conflictTitle()}"]::after {
     content: "!";
     color: var(--destructive);
     font-weight: 600;
   }
-  [data-item-section="decoration"] > span[title$="${draftTitle}"]::before {
+  [data-item-section="decoration"] > span[title$="${draftTitle()}"]::before {
     content: "";
     display: inline-block;
     width: 0.5rem;

@@ -37,7 +37,13 @@ export default defineConfig({
   // named here because the dependency scan doesn't follow `?worker` imports. And
   // what only packages/pages imports: found late, it reloads the page under the
   // first stories to run.
-  optimizeDeps: { include: ["monaco-editor/editor/editor.worker", "@tiptap/pm/model"] },
+  optimizeDeps: {
+    include: [
+      "monaco-editor/editor/editor.worker",
+      "monaco-editor/nls/lang/de.js",
+      "@tiptap/pm/model",
+    ],
+  },
   build: {
     outDir: "dist",
     emptyOutDir: true,

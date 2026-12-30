@@ -4,16 +4,19 @@
 // isn't text: a tab named by its file alone may not show text its name lacks
 // (axe's label-content-name-mismatch).
 
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import type { GitBadge } from "./git-query.ts";
 
-/** Each letter in words. */
-export const gitBadgeWords: Record<GitBadge, string> = {
+const badgeStatus = {
   M: "modified",
   U: "untracked",
   A: "added",
   "!": "conflicted",
-};
+} as const satisfies Record<GitBadge, string>;
+
+/** Each letter in words. */
+export const gitBadgeWords = (badge: GitBadge): string => t(`git.status.${badgeStatus[badge]}`);
 
 const colours: Record<GitBadge, string> = {
   M: "text-modified",
@@ -25,11 +28,11 @@ const colours: Record<GitBadge, string> = {
 export function GitStatusBadge({ badge, className }: { badge: GitBadge; className?: string }) {
   return (
     <span
-      title={gitBadgeWords[badge]}
+      title={gitBadgeWords(badge)}
       className={cn("shrink-0 font-mono text-2xs font-semibold", colours[badge], className)}
     >
       <span aria-hidden data-letter={badge} className="after:content-[attr(data-letter)]" />
-      <span className="sr-only">{gitBadgeWords[badge]}</span>
+      <span className="sr-only">{gitBadgeWords(badge)}</span>
     </span>
   );
 }
@@ -51,7 +54,7 @@ export function LineCounts({
         <span className="text-destructive">−{deletions}</span>
       </span>
       <span className="sr-only">
-        {additions} added, {deletions} removed
+        {t("git.lineCounts", { added: String(additions), removed: String(deletions) })}
       </span>
     </span>
   );

@@ -4,6 +4,8 @@
 // Monaco's own selection drags never leave the editor, so the grip is a native
 // drag source carrying Loom's selection type.
 
+import { t } from "@loom/language";
+import { capitalized } from "../words.ts";
 import type { editor as MonacoEditor } from "monaco-editor";
 import { useEffect } from "react";
 import type { SelectionDrag } from "../chats/context-drop.ts";
@@ -24,7 +26,10 @@ function linesIn(
   const lines = selectedLines(editor.getSelection());
   if (!lines) return null;
   const { start, end } = lines;
-  const words = start === end ? `line ${start}` : `lines ${start}–${end}`;
+  const words =
+    start === end
+      ? t("code.line", { from: String(start) })
+      : t("code.linesShort", { from: String(start), to: String(end) });
   return { path, start, end, words };
 }
 
@@ -45,7 +50,7 @@ export function useSelectionContext(
     if (!editor || !path || !monaco) return;
     const action = editor.addAction({
       id: "loom.addSelectionToAgentContext",
-      label: "Add the selection to the agent context",
+      label: t("code.addSelection"),
       contextMenuGroupId: "navigation",
       contextMenuOrder: 0,
       precondition: "editorHasSelection",
@@ -96,7 +101,7 @@ export function useSelectionContext(
       const lines = linesIn(editor, path);
       const selection = editor.getSelection();
       position = lines && selection ? selection.getEndPosition() : null;
-      const label = lines ? `Add ${lines.words} to the agent context` : "";
+      const label = lines ? capitalized(t("code.addLines", { lines: lines.words })) : "";
       grip.setAttribute("aria-label", label);
       grip.title = label;
       grip.hidden = !lines;

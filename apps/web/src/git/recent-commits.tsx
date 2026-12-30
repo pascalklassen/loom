@@ -4,10 +4,11 @@
 // started.
 
 import type { GitCommit, Workspace } from "@loom/contract";
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import { GitCommitHorizontal } from "lucide-react";
 import { useId } from "react";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { commitAge } from "./commit-age.ts";
 import { useRecentCommits } from "./git-query.ts";
 
@@ -19,29 +20,27 @@ export function RecentCommits({ workspace }: { workspace: Workspace }) {
   const id = useId();
   const own = commits.data?.filter((commit) => commit.onBranch) ?? [];
   const before = commits.data?.filter((commit) => !commit.onBranch).slice(0, baseShown) ?? [];
-  const base = workspace.worktree?.baseBranch ?? "the base branch";
+  const base = workspace.worktree?.baseBranch ?? t("git.theBase");
 
   return (
     <div className="pt-1">
       <div className="flex h-7 items-center gap-2 pr-2 pl-4">
         <h3 id={id} className="flex-1 text-2xs font-medium text-muted-foreground">
-          Recent commits
+          {t("git.recent")}
         </h3>
       </div>
       {commits.isPending ? (
         <p aria-busy="true" className="px-4 py-1 text-row text-muted-foreground">
-          Reading the commits…
+          {t("git.readingCommits")}
         </p>
       ) : commits.isError ? (
         <p className="px-4 py-1 text-row text-muted-foreground">
-          {couldnt("read the commits", commits.error)}
+          {withReason(t("git.commitsFailed"), commits.error)}
         </p>
       ) : (
         <>
           {own.length === 0 && (
-            <p className="px-4 py-1 text-row text-muted-foreground">
-              Nothing committed on this branch yet.
-            </p>
+            <p className="px-4 py-1 text-row text-muted-foreground">{t("git.noCommits")}</p>
           )}
           <ul aria-labelledby={id}>
             {own.map((commit) => (
@@ -51,7 +50,7 @@ export function RecentCommits({ workspace }: { workspace: Workspace }) {
           {before.length > 0 && (
             <>
               <p id={`${id}-base`} className="px-4 pt-2 pb-0.5 text-2xs text-muted-foreground">
-                On {base}, before this branch
+                {t("git.before", { base })}
               </p>
               <ul aria-labelledby={`${id}-base`}>
                 {before.map((commit) => (

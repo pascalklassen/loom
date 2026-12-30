@@ -6,6 +6,7 @@
 // menus do what drags do. The layout the server keeps is left alone, for a wide
 // screen.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -71,14 +72,14 @@ function ListOrFile({ place, tab, panel, chat }: { place: CodePlace } & CodeSear
 
   if (!params) {
     return (
-      <section aria-label="Code" className="h-full min-h-0">
+      <section aria-label={t("things.code")} className="h-full min-h-0">
         <SideSections section={sectionAt(place, panel ?? kept)} show={(next) => show(next, true)} />
       </section>
     );
   }
   const Tab = panelComponents[params.kind];
   return (
-    <section aria-label="Code" className="flex h-full min-h-0 flex-col">
+    <section aria-label={t("things.code")} className="flex h-full min-h-0 flex-col">
       <CodeActions place={place} tab={tab} chatShown={chat !== undefined}>
         <FileMenu place={place} params={params} closed={() => show(sectionAt(place, kept), true)} />
       </CodeActions>
@@ -107,7 +108,7 @@ function FileMenu({
 }) {
   const queryClient = useQueryClient();
   const closeTabOf = useCloseTabOf();
-  const about = `More for ${panelTitle(params)}`;
+  const about = t("shell.moreFor", { title: panelTitle(params) });
   const chip = tabChipOf(params, queryClient, place.workspaceId);
   const router = useRouter();
   const path = showsFile(params.kind) ? params.path : undefined;
@@ -129,7 +130,7 @@ function FileMenu({
         {path && (
           <>
             <DropdownMenuItem onSelect={() => copyFileLink(router, place, { path, lines: null })}>
-              Copy link
+              {t("shell.copyLink")}
             </DropdownMenuItem>
             {model && selected && (
               <DropdownMenuItem
@@ -141,7 +142,7 @@ function FileMenu({
                   })
                 }
               >
-                Copy link to the selected lines
+                {t("code.linkSelection")}
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
@@ -150,12 +151,12 @@ function FileMenu({
         {chip && (
           <>
             <DropdownMenuItem onSelect={() => addToAgentContext([chip])}>
-              Add to agent context
+              {t("files.addToContext")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
         )}
-        <DropdownMenuItem onSelect={() => void close()}>Close</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void close()}>{t("common.close")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

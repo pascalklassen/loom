@@ -2,9 +2,11 @@
 // only be read or that it has a Draft to save; then Ask Claude, and the way to
 // Files and Changes.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { Save } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
 import { useDraft } from "../files/drafts.ts";
@@ -37,10 +39,10 @@ export function CodeActions({
         {/* A phone's bar has the room for the file's name only. */}
         {params?.path && !place.workspaceId && (
           <span
-            title="Files are edited in a Workspace"
+            title={t("workbench.whyReadOnly")}
             className="inline-flex h-5.5 items-center rounded-md bg-muted px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground @max-md/bar:sr-only"
           >
-            Read only
+            {t("workbench.readOnly")}
           </span>
         )}
         {place.workspaceId && path && (
@@ -72,7 +74,9 @@ function SaveButton({ workspaceId, path }: { workspaceId: string; path: string }
         void saveDraft(queryClient, workspaceId, path).finally(() => setSaving(false));
       }}
     >
-      Save
+      {/* A phone's bar needs the room for the file's name. */}
+      <Save className="@md/bar:hidden" />
+      <span className="@max-md/bar:sr-only">{t("common.save")}</span>
     </Button>
   );
 }

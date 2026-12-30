@@ -5,6 +5,7 @@
 // assistive technology and a button there couldn't be reached.
 
 import type { DiffHunk } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { thumb, touchSized } from "@loom/ui/lib/touch";
 import type { editor } from "monaco-editor";
@@ -133,7 +134,7 @@ export function HunkBars({
         variant="ghost"
         size="xs"
         disabled={action.disabled}
-        aria-label={`${action.label}, ${hunkWords(hunk)}`}
+        aria-label={t("code.hunk", { action: action.label, lines: hunkWords(hunk) })}
         aria-describedby={action.describedBy}
         onClick={() => action.onAction(hunk)}
       >

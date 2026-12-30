@@ -18,7 +18,10 @@ import { panelId, panelParamsOf, panelTitle, type CodeParams } from "./panel-kin
 export function normalizeLayout(api: DockviewApi): void {
   // Copies: closing a panel, or a group, takes it out of the list.
   for (const panel of api.panels.slice()) {
-    if (!panelParamsOf(panel.params)) panel.api.close();
+    const params = panelParamsOf(panel.params);
+    if (!params) panel.api.close();
+    // The title is kept with the layout, in the language of that time.
+    else if (panel.title !== panelTitle(params)) panel.api.setTitle(panelTitle(params));
   }
   for (const group of api.groups.slice()) {
     if (group.panels.length === 0) api.removeGroup(group);

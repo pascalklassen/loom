@@ -228,10 +228,10 @@ const answers = new Map<string, Answer>(
             type: PropertyType;
             formula?: string;
           };
-          const known = client.getQueryData(databaseQuery(databaseId).queryKey)!.setup.properties;
+          const known = client.getQueryData(databaseQuery(databaseId).queryKey)!.setup;
           const property: Property = {
             id: crypto.randomUUID(),
-            position: known.length + 10,
+            position: known.properties.length + 10,
             name: name ?? freeName(typeNames[type], known),
             type,
             ...startOf(type, () => crypto.randomUUID()),
@@ -283,6 +283,7 @@ const answers = new Map<string, Answer>(
       [orpc.database.setValues.mutationKey(), () => ({ changes: [5] })],
       [orpc.database.press.mutationKey(), press],
       [orpc.database.setDueDate.mutationKey(), () => ({ changes: [12] })],
+      [orpc.database.renameTitle.mutationKey(), () => ({ changes: [13] })],
       [
         orpc.database.addView.mutationKey(),
         (client, input) => {

@@ -318,6 +318,31 @@ test("which Date is the due date is in the history, and goes back with a Version
   expect((await now()).dueDate).toBe(ids["Bought"]);
 });
 
+test("what the rows' titles are called goes back with a Version, also where a Property took the name", async () => {
+  const { client } = loom;
+  const { database, databaseId, of, now } = await databaseOf({ Boat: "text" });
+  const plain = await newest(database);
+  await later();
+  await client.database.renameTitle({ databaseId, name: "Vessel" });
+  expect((await newest(database)).did).toEqual(["Renamed Title to Vessel"]);
+  const names = async () => {
+    const { titleName, properties } = await now();
+    return [titleName, ...properties.map(({ name }) => name)];
+  };
+  const done = await restore(database, plain.id);
+  expect(done).toMatchObject({ restored: true, left: [] });
+  expect(await names()).toEqual([undefined, "Boat"]);
+  await takeBack(done.changes);
+  expect(await names()).toEqual(["Vessel", "Boat"]);
+
+  // Each has the other's name.
+  await client.database.changeProperty({ ...of("Boat"), name: "Title" });
+  await client.database.renameTitle({ databaseId, name: "Boat" });
+  expect(await names()).toEqual(["Boat", "Title"]);
+  expect((await restore(database, plain.id)).left).toEqual([]);
+  expect(await names()).toEqual([undefined, "Boat"]);
+});
+
 test("going back brings a setup back whole, in one step that one Undo takes back", async () => {
   const { client } = loom;
   const { database, databaseId, of, add, now, ids, window, row } = await databaseOf({

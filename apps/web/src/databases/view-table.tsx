@@ -8,7 +8,7 @@
 // line of totals, which stays at the bottom of the page.
 
 import { pageTitle, titleColumn, type Page, type Property } from "@loom/contract";
-import { shownType, totalNames } from "@loom/databases";
+import { shownType, titleNameOf, totalNames } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -90,6 +90,7 @@ export function ViewTable({
     row: rows[0]?.id,
   });
   const broken = useBroken(databaseId, database);
+  const titleName = titleNameOf(database.setup);
   /** One that is broken says why as its sign does. */
   const failureOf = (rowId: string, propertyId: string) => {
     const failure = database.failureOf(rowId, propertyId);
@@ -187,7 +188,14 @@ export function ViewTable({
       >
         <div className="grid">
           <div className={cn(atLeft, "relative")}>
-            <TitleName view={view} change={change} resize={resize} />
+            <TitleName
+              view={view}
+              change={change}
+              name={titleName}
+              isEdited={panels.isTitleOpen}
+              edit={panels.openTitle}
+              resize={resize}
+            />
           </div>
           {properties.map((property) => (
             <ColumnName
@@ -250,7 +258,7 @@ export function ViewTable({
                 style={widthStyle(view.widths[titleColumn])}
                 className={cn(!isSet(titleColumn) && "w-[45%] min-w-56")}
               >
-                Title
+                {titleName}
               </ColumnHead>
               {properties.map(({ id, name }) => (
                 <ColumnHead
@@ -340,13 +348,19 @@ export function ViewTable({
         >
           <div className="grid">
             <div className={cn(atLeft, "relative px-0.5 py-1")}>
-              <TotalCell total={totalOf(titleColumn)} view={view} change={change} />
+              <TotalCell
+                total={totalOf(titleColumn)}
+                name={titleName}
+                view={view}
+                change={change}
+              />
             </div>
             {properties.map((property) => (
               <div key={property.id} className="min-w-0 px-0.5 py-1">
                 <TotalCell
                   total={totalOf(property.id)}
                   property={property}
+                  name={property.name}
                   view={view}
                   change={change}
                 />

@@ -770,13 +770,16 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - A calendar without a Date says why, and offers each Property it could go by, or "Add a
   Date". One whose Date is in the Trash has Restore first. Like a board, it never picks
   another one by itself.
-- "Properties" lists all of them, those the View shows first, each with arrows and a
-  switch. A press goes on to one's setup in the same `Panel`, and back.
+- "Properties" lists all of them, under the rows' titles, which have neither: those the
+  View shows first, each with arrows and a switch. A press goes on to one's setup in the
+  same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
   width, "Hide in this View", for a Date "Due date" once rows are Tasks, and, last,
   "Delete". The marked one has a sign of its own (`DueSign`). The View's "…" has the
-  same, as a list has no columns. Its right edge drags it wider. Without a width a column
-  fits what is in it, and the titles take the room that is left.
+  same, as a list has no columns. The titles' column has "Edit", "Total" and its width
+  alone, and its `Panel` a name alone, as it is always there and first. A column's right
+  edge drags it wider. Without a width a column fits what is in it, and the titles take
+  the room that is left.
 - A row that doesn't fit its View any more, or would be sorted elsewhere, stays while the
   person is at it, and goes once they press or focus something else on the page.
 - Its history says in words what each Version changed in the setup, by

@@ -2,7 +2,7 @@
 // kind it gives, and how it is worked out. What was typed is tied to ids on the way.
 
 import { functionNamed, functions, given } from "./functions.ts";
-import { nearest, type Names } from "./names.ts";
+import { nearest, plainTitle, type Names } from "./names.ts";
 import {
   heightOver,
   kindInWords,
@@ -417,7 +417,7 @@ function wayOf(
     );
   };
   if (!token.meaning) {
-    const isTitle = sameName(token.name, "Title");
+    const isTitle = sameName(token.name, plainTitle);
     if (database === undefined && isTitle) token.meaning = { is: "title" };
     else if (database !== undefined) {
       const found = names.find(database, token.name);

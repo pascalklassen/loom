@@ -60,6 +60,7 @@ export const databaseListed = z.object({
   id: pageId,
   name: z.string(),
   properties: databaseSetup.shape.properties,
+  titleName: databaseSetup.shape.titleName,
 });
 export type DatabaseListed = z.infer<typeof databaseListed>;
 
@@ -244,6 +245,10 @@ export const databaseContract = defineContract({
    */
   setDueDate: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, propertyId: propertyId.nullable() }))
+    .output(did),
+  /** Gives the column of the rows' titles another name, which is no Property's. */
+  renameTitle: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, name: propertyName }))
     .output(did),
   /** The open Tasks of every Database, kept live. */
   openTasks: procedure({ permission: "read", callers: ["person"] }).output(

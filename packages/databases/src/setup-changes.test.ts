@@ -201,6 +201,21 @@ test("the mark of the due date, which goes along with its Date without a word", 
   }
 });
 
+test("another name for the rows' titles", () => {
+  const books: DatabaseSetup = { ...plain, titleName: "Book" };
+  const novels: DatabaseSetup = { ...plain, titleName: "Novel" };
+  expect(inWords(plain, books)).toEqual(["Renamed Title to Book"]);
+  expect(inWords(books, novels)).toEqual(["Renamed Book to Novel"]);
+  expect(inWords(novels, plain)).toEqual(["Renamed Novel to Title"]);
+  for (const [from, to] of [
+    [plain, books],
+    [books, novels],
+    [novels, plain],
+  ] as const) {
+    expect(setupChanges(from, to).reduce<DatabaseSetup | null>(withSetupEdit, from)).toEqual(to);
+  }
+});
+
 test.each(cases)("in words: %s", (_, now, words) => {
   expect(setupChangesInWords(plain, now, titleOf)).toEqual(words);
 });

@@ -15,17 +15,19 @@ import type { ViewHandle } from "./view-changes.ts";
 export function TotalCell({
   total,
   property,
+  name,
   view,
   change,
 }: ViewHandle & {
   total: ShownTotal | undefined;
   /** None for the column of the titles. */
   property?: Property;
+  /** What the column is called. */
+  name: string;
 }) {
   const onlyToRead = use(OnlyToRead);
   const choices = totalChoices({ view, change }, property);
   if (!choices) return null;
-  const of = property?.name ?? "Title";
   const atEnd = property !== undefined && shownType(property) === "number";
   const look = cn(
     "flex min-h-8 w-full min-w-0 items-baseline gap-1.5 rounded-md py-1.5 text-row",
@@ -47,7 +49,7 @@ export function TotalCell({
             "group/total outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-accent touch:min-h-11 touch:items-center",
           )}
         >
-          <span className="sr-only">Total of {of}:</span>
+          <span className="sr-only">Total of {name}:</span>
           {says ?? (
             <span className="text-xs text-muted-foreground opacity-0 group-hover/total:opacity-100 group-focus-visible/total:opacity-100 group-aria-expanded/total:opacity-100 touch:opacity-100">
               Total

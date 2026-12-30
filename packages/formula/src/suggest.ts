@@ -1,7 +1,7 @@
 // What can stand at the caret of a line that isn't finished.
 
 import { functionNamed, functions, type FunctionHelp } from "./functions.ts";
-import type { Named, Names } from "./names.ts";
+import { plainTitle, type Named, type Names } from "./names.ts";
 import type { PartKind } from "./parts.ts";
 import { typeNames, type FormulaPlace } from "./setup.ts";
 import { asWanted } from "./tied.ts";
@@ -88,7 +88,7 @@ export function completions(
     }
     const all: readonly Named[] =
       database === undefined
-        ? [{ name: "Title", meaning: { is: "title" } }]
+        ? [{ name: plainTitle, meaning: { is: "title" } }]
         : around.names.in(database).names;
     const usable = all.filter(
       ({ property, meaning }) =>

@@ -107,12 +107,14 @@ export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
 export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";
 export {
   freeName,
+  isTitleNamed,
   kindOf,
   nameOfOld,
   nameTrouble,
   newProperty,
   newSetup,
   propertiesOf,
+  titleNameOf,
   shownIn,
   typeTrouble,
   type NewProperty,

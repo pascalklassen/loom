@@ -568,6 +568,7 @@ test("what Formulas give is written out as it is on that day, errors too, and no
   await newRow(parts, "Screw", held(2, 4));
   await newRow(parts, "Hinge", held(3, 0));
   await loom.client.database.removeProperty({ databaseId, propertyId: ids["Shop"]! });
+  await loom.client.database.renameTitle({ databaseId, name: "Part" });
   const dear = await loom.client.database.addView({ databaseId, name: "Dear" });
   await loom.client.database.changeView({
     databaseId,
@@ -582,19 +583,19 @@ test("what Formulas give is written out as it is on that day, errors too, and no
 
   const { text } = await read({ kind: "project", id: projectId });
   expect(text("Parts.csv").trim().split(/\r?\n/)).toEqual([
-    "Title,Price,Amount,Total,Each,Dear,Ordered",
+    "Part,Price,Amount,Total,Each,Dear,Ordered",
     "Hinge,3,0,0,#DIV/0!,No,2026-12-01",
     "Screw,2,4,8,0.5,Yes,2026-12-05",
   ]);
   expect(text("Parts.md")).toContain(`## Dear
 
-| Title | Total |
+| Part | Total |
 | --- | --- |
 | [Screw](Parts/Screw.md) | 8 |
 `);
   expect(text("To buy.md")).toContain(`[Parts](Parts.md)
 
-| Title | Total |
+| Part | Total |
 | --- | --- |
 | [Screw](Parts/Screw.md) | 8 |
 `);

@@ -52,6 +52,7 @@ export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[
     ...from.views.flatMap((was) => (hasViews.has(was.id) ? [] : there("view", was.id, was, null))),
     ...everyTemplateChanges(from.everyTemplate ?? null, to.everyTemplate ?? null),
     ...dueDateChange(from, to),
+    ...titleNameChange(from.titleName ?? null, to.titleName ?? null),
     ...repeatChanges(from, to),
   ];
 }
@@ -68,6 +69,9 @@ function dueDateChange(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
     ? []
     : [setting({ of: "database", field: "dueDate", to: now, before })];
 }
+
+const titleNameChange = (before: string | null, to: string | null): SetupEdit[] =>
+  before === to ? [] : [setting({ of: "database", field: "titleName", to, before })];
 
 function repeatChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
   const all = [from, to].flatMap(({ repeats = [] }) => repeats.map(({ template }) => template));

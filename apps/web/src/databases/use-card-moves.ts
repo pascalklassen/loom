@@ -5,9 +5,8 @@
 
 import { noValueColumn, type BesidePage, type Property } from "@loom/contract";
 import { valueInColumn } from "@loom/databases";
-import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
-import { use, useEffect, useState, type DragEvent, type KeyboardEvent } from "react";
+import { use, type DragEvent, type KeyboardEvent } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { movePageTo } from "../pages/pages-query.ts";
@@ -17,6 +16,7 @@ import { setValue } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import type { ShownColumn } from "./use-board-columns.ts";
 import { stepped, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
+import { useRowDrag } from "./use-row-drag.ts";
 import type { RowOrder } from "./use-row-order.ts";
 
 const platform = detectPlatform();
@@ -63,19 +63,6 @@ export function useCardMoves({
 }): CardMoves {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
-  const [drag, setDrag] = useState<{ id: string; aim?: Aim | undefined } | null>(null);
-  // A card that goes elsewhere in another window while it is dragged here is drawn anew, and
-  // then its drag ends without a word. No pointer moves during a drag, so the next that does
-  // tells.
-  const isDragging = drag !== null;
-  useEffect(() => {
-    if (!isDragging) return;
-    const over = new AbortController();
-    for (const next of ["pointermove", "pointerdown"]) {
-      document.addEventListener(next, () => setDrag(null), { capture: true, signal: over.signal });
-    }
-    return () => over.abort();
-  }, [isDragging]);
   const focusAfter = useFocusAfter(
     columns.flatMap(({ id, rows }) => [id, ...rows.map((row) => row.id)]),
   );
@@ -114,11 +101,7 @@ export function useCardMoves({
   };
 
   /** Where a drop would go here and now; undefined where it would do nothing. */
-  const aimAt = (
-    { id }: { id: string },
-    column: ShownColumn,
-    event: DragEvent,
-  ): Aim | undefined => {
+  const aimAt = (id: string, column: ShownColumn, event: DragEvent): Aim | undefined => {
     if (!takesCards(column.id)) return undefined;
     const isHere = columnOf(id)?.id === column.id;
     const cards = column.shown.flatMap((row) => {
@@ -141,10 +124,7 @@ export function useCardMoves({
           : { beside: cards[at]!.id, edge: "before" },
     };
   };
-  const aim = (next: Aim | undefined) =>
-    setDrag((now) =>
-      now && JSON.stringify(now.aim) !== JSON.stringify(next) ? { id: now.id, aim: next } : now,
-    );
+  const drag = useRowDrag<Aim>((id, aim) => void put(id, aim));
 
   const withheld = (id: string, way: 1 | -1) => {
     if (isSorted) return "This View is sorted.";
@@ -174,46 +154,14 @@ export function useCardMoves({
   };
 
   return {
-    isDragged: (id) => drag?.id === id,
-    isOver: (column) => drag?.aim?.column === column,
+    isDragged: drag.isDragged,
+    isOver: (column) => drag.aim?.column === column,
     lineAt: (id) => {
-      if (drag?.aim?.to?.beside !== id) return null;
+      if (drag.aim?.to?.beside !== id) return null;
       return drag.aim.to.edge === "before" ? "start" : "end";
     },
-    source: (id) => ({
-      draggable: !onlyToRead && !touchSized(),
-      onDragStart: (event) => {
-        // Words picked in a field are dragged by themselves.
-        if (event.target !== event.currentTarget) return;
-        event.stopPropagation();
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("application/x-loom-order", id);
-        setDrag({ id });
-      },
-      onDragEnd: () => setDrag(null),
-    }),
-    target: (column) => ({
-      onDragOver: (event) => {
-        // Of this board: what comes from elsewhere is none of its cards.
-        if (!drag) return;
-        const next = aimAt(drag, column, event);
-        aim(next);
-        if (!next) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-      },
-      onDragLeave: (event) => {
-        const to = event.relatedTarget;
-        if (!(to instanceof Node && event.currentTarget.contains(to))) aim(undefined);
-      },
-      onDrop: (event) => {
-        const now = drag && aimAt(drag, column, event);
-        if (!now) return;
-        event.preventDefault();
-        void put(drag.id, now);
-        setDrag(null);
-      },
-    }),
+    source: drag.source,
+    target: (column) => drag.target((id, event) => aimAt(id, column, event)),
     withheld,
     step,
     onKeyDown: (id) => (event: KeyboardEvent) => {

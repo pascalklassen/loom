@@ -112,7 +112,7 @@ const changedView = z.object({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, or “board”: a column for each value of a Status or a Choice, with the rows as cards. Another value for a row, by edit, moves its card.",
+      "“table”, which a new one is, “board”: a column for each value of a Status or a Choice, with the rows as cards, or “calendar”: a month with the rows on their days. Another value for a row, by edit, moves its card or gives it another day.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -182,6 +182,11 @@ const changedView = z.object({
     .record(propertyName, columnWidth.nullable())
     .optional()
     .describe("How wide columns are, in pixels, by Property or “Title”; null to fit."),
+  on: propertyName
+    .optional()
+    .describe(
+      "Of a calendar: the Date whose days the rows stand on, or a Formula that gives one. Without it that is the due date, or else the first Date.",
+    ),
 });
 
 const pageCondition = changedView.shape.filters.unwrap().element.extend({ test: conditionTest });
@@ -198,6 +203,7 @@ export const viewInText = changedView
     sorts: true,
     shown: true,
     widths: true,
+    on: true,
   })
   .extend({
     filters: z

@@ -80,6 +80,7 @@ function withoutTrash(setup: DatabaseSetup): DatabaseSetup {
   const views = setup.views.map((view) => ({
     ...view,
     by: view.by !== null && there.has(view.by) ? view.by : null,
+    on: view.on !== null && there.has(view.on) ? view.on : null,
     shown: view.shown.filter((id) => there.has(id)),
     filters: view.filters.filter(({ property }) => there.has(property)),
     sorts: view.sorts.filter(({ property }) => there.has(property)),

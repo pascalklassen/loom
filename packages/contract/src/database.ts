@@ -131,6 +131,7 @@ export const viewPatch = z.object({
   layout: viewLayout.optional(),
   by: viewSettings.shape.by.unwrap().optional(),
   folded: viewSettings.shape.folded.unwrap().optional(),
+  on: viewSettings.shape.on.unwrap().optional(),
 });
 export type ViewPatch = z.infer<typeof viewPatch>;
 
@@ -300,9 +301,10 @@ export const databaseContract = defineContract({
     .input(oneOption)
     .output(did.extend({ rows: z.int().nonnegative(), to: option.shape.id.nullable() })),
   /**
-   * Adds a View after the others, a table or a board that shows every Property:
-   * "Table", or "Table 2" where that is taken, without a name. A board takes its
-   * columns from the Status, or else from the first Choice, if there is any.
+   * Adds a View after the others that shows every Property, a table unless `layout`
+   * says otherwise: "Table", or "Table 2" where that is taken, without a name. A board
+   * takes its columns from the Status, or else from the first Choice, and a calendar its
+   * days from the due date, or else from the first Date, if there is any.
    */
   addView: procedure({ permission: "operate", callers: ["person"] })
     .input(

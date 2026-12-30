@@ -1,12 +1,20 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
+import { Button } from "./button.tsx";
 import { Calendar } from "./calendar.tsx";
 
 const pick = fn();
 
 /** A month in December 2026, the 15th being today. */
-function Month({ value = null, at: start }: { value?: string | null; at?: string }) {
+function Month({
+  value = null,
+  at: start,
+  ...more
+}: { value?: string | null; at?: string } & Pick<
+  ComponentProps<typeof Calendar>,
+  "marks" | "action"
+>) {
   const [at, setAt] = useState(start ?? value ?? "2026-12-15");
   return (
     <Calendar
@@ -16,6 +24,7 @@ function Month({ value = null, at: start }: { value?: string | null; at?: string
       onAt={setAt}
       onPick={pick}
       className="w-72 max-w-full"
+      {...more}
     />
   );
 }
@@ -76,6 +85,29 @@ export const TheMonthAfter = meta.story({
       "tabindex",
       "0",
     );
+  },
+});
+
+const onDays: Record<string, string> = { "2026-12-15": "1 row", "2026-12-22": "3 rows" };
+
+/** A mark under each day that has something on it, which its name says too, and a button of one's own. */
+export const WithMarks = meta.story({
+  render: () => (
+    <Month
+      value="2026-12-22"
+      marks={(day) => onDays[day] ?? null}
+      action={
+        <Button variant="ghost" size="sm">
+          Today
+        </Button>
+      }
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: /^Tuesday, 22 December 2026.*3 rows/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.getByRole("button", { name: "Today" })).toBeVisible();
   },
 });
 

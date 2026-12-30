@@ -20,6 +20,7 @@ import {
 import {
   asksForValue,
   columnsFrom,
+  daysFrom,
   foldedOf,
   optionOf,
   plainView,
@@ -36,13 +37,13 @@ import { conditionGiven, refusingUnseen, settingsGiven } from "./change-views.ts
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, folded, match, filters, sorts, shown, widths; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, folded, match, filters, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
 
 type Line = keyof ViewInText;
 const lineNames = Object.keys(viewInText.shape) as Line[];
 const isLine = (name: string): name is Line => (lineNames as string[]).includes(name);
-/** They say together what a board is. */
-const boardLines: readonly Line[] = ["layout", "columnsFrom", "folded"];
+/** They say together how the rows are laid out. */
+const layoutLines: readonly Line[] = ["layout", "columnsFrom", "folded", "on"];
 
 /** The Database a View looks at, while the Session sees it. */
 export interface SeenDatabase {
@@ -164,6 +165,7 @@ const noSuchLine = () =>
 function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
   const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
+  const { on } = view.layout === "calendar" ? daysFrom(setup, view) : { on: null };
   const folded = by ? foldedOf(by, view).map(({ option }) => option?.name ?? null) : [];
   const widths = Object.entries(view.widths).flatMap(([id, width]) => {
     const column = id === titleColumn ? "Title" : nameOf(id);
@@ -173,6 +175,7 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
     layout: view.layout,
     ...(by ? { columnsFrom: by.name } : {}),
     ...(folded.length > 0 ? { folded } : {}),
+    ...(on ? { on: on.name } : {}),
     ...(view.match === "any" ? { match: view.match } : {}),
     ...(view.filters.length > 0
       ? {
@@ -253,17 +256,21 @@ function settingsIn(
       if (there) return there;
       throw new ToolRefusal("`skipped` can only stay as read gave it.");
     }) ?? [];
-  const board = () => {
-    const by = like?.view.by ?? null;
+  const laidOut = () => {
+    const { by, on, folded } = like?.view ?? plain;
     const layout = of("layout") ?? "table";
-    // Its columns are there again once it is a board again.
-    if (layout === "table") return { layout, by, folded: like?.view.folded ?? [] };
-    const asked = { layout, columnsFrom: of("columnsFrom"), folded: of("folded") };
+    const asked = {
+      layout,
+      ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
+      ...(layout === "calendar" ? { on: of("on") } : {}),
+    };
     return {
       layout,
+      // What only another layout goes by is there again once the View has that again.
       by,
-      folded: [],
-      ...settingsGiven(asked, setup, { ...plain, by }, refuseUnseen),
+      on,
+      folded: layout === "board" ? [] : folded,
+      ...settingsGiven(asked, setup, { ...plain, by, on }, refuseUnseen),
     };
   };
   return {
@@ -272,8 +279,13 @@ function settingsIn(
     shown: setting("shown"),
     widths: setting("widths"),
     filters: like && isAsThere("filters") ? like.view.filters : filters(),
-    ...(like && boardLines.every(isAsThere)
-      ? { layout: like.view.layout, by: like.view.by, folded: like.view.folded }
-      : board()),
+    ...(like && layoutLines.every(isAsThere)
+      ? {
+          layout: like.view.layout,
+          by: like.view.by,
+          folded: like.view.folded,
+          on: like.view.on,
+        }
+      : laidOut()),
   } as Omit<ViewAttrs, "database">;
 }

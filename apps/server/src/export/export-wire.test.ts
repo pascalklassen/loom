@@ -721,6 +721,27 @@ test("a board is the table of its cards, column by column, with what its columns
   ]);
 });
 
+test("a calendar is the table of its rows, day by day, and last those without one", async () => {
+  const projectId = await newProject("Visits");
+  const visits = await newDatabase(projectId, "Visits");
+  const ids = await withProperties(visits, { On: "date", With: "text" });
+  const [on, by] = [ids["On"]!, ids["With"]!];
+  await newRow(visits, "Dentist", { [on]: "2027-02-03", [by]: "Kim" });
+  await newRow(visits, "Some day");
+  await newRow(visits, "Optician", { [on]: "2027-01-20" });
+  const page = await writtenPage(loom, { projectId }, "Spring", [
+    view(visits.id, { layout: "calendar", on, shown: [by] }),
+  ]);
+  const { text } = await read({ kind: "page", id: page.id });
+  expect(text("Spring.md").trim().split("\n").slice(-5)).toEqual([
+    "| Title | On | With |",
+    "| --- | --- | --- |",
+    expect.stringMatching(/^\| Optician \| 20 Jan 2027 \|/),
+    "| Dentist | 3 Feb 2027 | Kim |",
+    expect.stringMatching(/^\| Some day \|/),
+  ]);
+});
+
 test("a View in a list, with any sign in its cells, stays one table of all its rows", async () => {
   const projectId = await newProject("Signs");
   const jobs = await newDatabase(projectId, "Jobs | all");

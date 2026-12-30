@@ -52,7 +52,7 @@ _Avoid_: IDE, workbench (for all of Loom)
 
 **Layout**:
 How a workbench is arranged: its groups, splits and tabs. The server keeps one for each Workspace and one for each Main checkout.
-_Avoid_: layout (for the sidebar or a page; whether a View is a table or a board is the View's layout)
+_Avoid_: layout (for the sidebar or a page; whether a View is a table, a board or a calendar is the View's layout)
 
 **Draft**:
 A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
@@ -93,10 +93,10 @@ A Property that Loom works out for each row, from the row's other Properties and
 _Avoid_: rollup, calculated field
 
 **View**:
-A way of looking at one Database, as a table or a board, with its own filter, sorting and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a board or a calendar, with its own filter, sorting and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
-Whether a View shows its rows as a table or as a board. In the View's own settings, where nothing else could be meant, it is just "Layout".
+Whether a View shows its rows as a table, as a board or as a calendar. In the View's own settings, where nothing else could be meant, it is just "Layout".
 _Avoid_: layout (for it, away from a View: that is a workbench's)
 
 **Template**:

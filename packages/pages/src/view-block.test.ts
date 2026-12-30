@@ -158,7 +158,7 @@ const withA = (attrs: object) => () =>
 test("one that isn't a View is refused, whoever writes it", () => {
   expect(withA({})).not.toThrow();
   expect(withA({ database: "Tasks" })).toThrow(/Database/);
-  expect(withA({ layout: "calendar" })).toThrow(/layout/);
+  expect(withA({ layout: "pile" })).toThrow(/layout/);
   expect(withA({ filters: [{ property: due, test: "around" }] })).toThrow(/filters/);
   expect(withA({ database: undefined })).toThrow(/database/i);
 });

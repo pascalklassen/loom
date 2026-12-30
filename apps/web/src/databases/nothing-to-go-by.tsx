@@ -1,8 +1,9 @@
-// A board that has no columns: its Database has no Status and no Choice, or the one they
-// came from was deleted. It offers those there are, or to add one.
+// A board that has no columns, or a calendar that has no days: its Database has no Property
+// that could give them, or the one that did was deleted. It offers those there are, or to
+// add one.
 
-import type { Property, PropertyType } from "@loom/contract";
-import { columnProperties } from "@loom/databases";
+import type { DatabaseSetup, Property, PropertyType } from "@loom/contract";
+import { columnProperties, dayProperties } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,42 @@ import { OnlyToRead } from "./only-to-read.ts";
 import { addProperty } from "./property-changes.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
-export function NoColumns({
+const layouts = {
+  board: {
+    setting: "by",
+    took: "This board took its columns from",
+    needs: "A board needs a Status or a Choice for its columns.",
+    offered: columnProperties,
+    toAdd: [
+      ["status", "Add a Status"],
+      ["choice", "Add a Choice"],
+    ],
+  },
+  calendar: {
+    setting: "on",
+    took: "This calendar took its days from",
+    needs: "A calendar needs a Date for its days.",
+    offered: dayProperties,
+    toAdd: [["date", "Add a Date"]],
+  },
+} as const satisfies Record<
+  string,
+  {
+    setting: "by" | "on";
+    took: string;
+    needs: string;
+    offered: (setup: DatabaseSetup) => Property[];
+    toAdd: readonly (readonly [PropertyType, string])[];
+  }
+>;
+
+const became = ({ type, deleted }: Property): string => {
+  if (deleted) return "was deleted";
+  return type === "formula" ? "doesn't give one now" : "is of another type now";
+};
+
+export function NothingToGoBy({
+  layout,
   databaseId,
   setup,
   view,
@@ -24,18 +60,20 @@ export function NoColumns({
   onAdded,
 }: ViewHandle &
   Pick<OpenDatabase, "setup"> & {
+    layout: keyof typeof layouts;
     databaseId: string;
-    /** What its columns came from: deleted, or of another type now. */
+    /** What it went by: deleted, or of another type now. */
     lost: Property | null;
-    /** Where a board shows one column, nothing stands further in than its edge. */
+    /** Where there is little room, nothing stands further in than the edge. */
     narrow: boolean;
-    /** One was added for the columns, which may want values. */
-    onAdded: (property: Property) => void;
+    /** One was added, which may want setting up. */
+    onAdded?: (property: Property) => void;
   }) {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
   const [adding, setAdding] = useState(false);
-  const others = columnProperties(setup);
+  const { setting, took, needs, offered, toAdd } = layouts[layout];
+  const others = offered(setup);
   const restoring = useRestoring(lost?.id ?? "");
   const add = async (type: PropertyType) => {
     setAdding(true);
@@ -49,15 +87,16 @@ export function NoColumns({
     setAdding(false);
     if (!made) return;
     const { property } = made;
-    change({ by: property.id, ...(isItsOwn ? {} : { column: { id: property.id, shown: true } }) });
-    onAdded(property);
+    change({
+      [setting]: property.id,
+      ...(isItsOwn ? {} : { column: { id: property.id, shown: true } }),
+    });
+    onAdded?.(property);
   };
   return (
     <div className={cn("flex flex-col items-start gap-3 py-4 text-row", !narrow && "px-2")}>
       <p className="text-muted-foreground">
-        {lost
-          ? `This board took its columns from ${lost.name}, which ${lost.deleted ? "was deleted" : "is of another type now"}.`
-          : "A board needs a Status or a Choice for its columns."}
+        {lost ? `${took} ${lost.name}, which ${became(lost)}.` : needs}
       </p>
       {!onlyToRead && (
         <div className="flex flex-wrap gap-2">
@@ -71,17 +110,16 @@ export function NoColumns({
             </Button>
           )}
           {others.map((property) => (
-            <Button key={property.id} variant="outline" onClick={() => change({ by: property.id })}>
+            <Button
+              key={property.id}
+              variant="outline"
+              onClick={() => change({ [setting]: property.id })}
+            >
               Use {property.name}
             </Button>
           ))}
           {others.length === 0 &&
-            (
-              [
-                ["status", "Add a Status"],
-                ["choice", "Add a Choice"],
-              ] as const
-            ).map(([type, label]) => (
+            toAdd.map(([type, label]) => (
               <Button key={type} variant="outline" disabled={adding} onClick={() => void add(type)}>
                 <Plus />
                 {label}

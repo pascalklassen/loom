@@ -12,7 +12,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { pageLink } from "../shell/links.ts";
-import { TreeDropdownItems, type MenuOfChoices } from "../shell/tree-menu.tsx";
+import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import type { RowOrder } from "./use-row-order.ts";
@@ -23,11 +23,15 @@ export function RowMenu({
   row,
   order,
   into,
+  days = [],
 }: {
   row: Page;
-  order: Pick<RowOrder, "withheld" | "step">;
+  /** Where the rows stand in one order: its place there. */
+  order?: Pick<RowOrder, "withheld" | "step">;
   /** Of a card: the columns it can go to. */
   into?: MenuOfChoices;
+  /** On a calendar: the ways to another day. */
+  days?: readonly TreeMenuItem[];
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -50,19 +54,24 @@ export function RowMenu({
         items={[
           { label: "Open", run: () => void router.navigate(pageLink(row)) },
           ...(into ? [into] : []),
-          {
-            label: "Move up",
-            separated: true,
-            keys: formatChord("Alt+ArrowUp", platform),
-            withheld: order.withheld(row.id, -1),
-            run: () => order.step(row.id, -1),
-          },
-          {
-            label: "Move down",
-            keys: formatChord("Alt+ArrowDown", platform),
-            withheld: order.withheld(row.id, 1),
-            run: () => order.step(row.id, 1),
-          },
+          ...days,
+          ...(order
+            ? [
+                {
+                  label: "Move up",
+                  separated: true,
+                  keys: formatChord("Alt+ArrowUp", platform),
+                  withheld: order.withheld(row.id, -1),
+                  run: () => order.step(row.id, -1),
+                },
+                {
+                  label: "Move down",
+                  keys: formatChord("Alt+ArrowDown", platform),
+                  withheld: order.withheld(row.id, 1),
+                  run: () => order.step(row.id, 1),
+                },
+              ]
+            : []),
           { label: "Move to…", run: () => askWhereTo(row.id) },
           { label: "Delete", run: () => void deletePage(queryClient, row), separated: true },
         ]}

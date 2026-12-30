@@ -2,7 +2,7 @@
 // row, without a title too; Tab goes on to its first value, where typing goes on before
 // the row is there; Esc makes none.
 
-import { maxPageTitle, pageTitle, type Property } from "@loom/contract";
+import { maxPageTitle, pageTitle, type Day, type Property } from "@loom/contract";
 import { Input } from "@loom/ui/components/input";
 import { useRef, useState } from "react";
 import { inView } from "./at-view.ts";
@@ -12,6 +12,8 @@ export interface Naming {
   title: string;
   /** On a board: the column it is made in. */
   column?: string | undefined;
+  /** On a calendar: the day it is made on, or null where a Formula gives its day. */
+  day?: Day | null | undefined;
   /** It is on its way to the server. */
   making: boolean;
   keep: (title: string, by: "enter" | "tab" | null) => void;

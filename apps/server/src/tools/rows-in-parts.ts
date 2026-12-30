@@ -10,7 +10,15 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { conditionsOf, rowsOf, sortsOf, toldIn, type WorkedOut } from "@loom/databases";
+import {
+  conditionsOf,
+  daysFrom,
+  rowsAsDrawn,
+  rowsOf,
+  sortsOf,
+  toldIn,
+  type WorkedOut,
+} from "@loom/databases";
 import { viewsIn, type ViewAttrs } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { inParts, partLength } from "../text-parts.ts";
@@ -125,13 +133,18 @@ export function rowsOfViews(
     const worked = tools.databases.workedOut(database.page.id, { sees, held })!;
     const { setup, valuesOf } = worked;
     const all = rowsIn(seen, database.page);
-    const goesBy = [...conditionsOf(setup, view), ...sortsOf(setup, view)];
-    if (goesBy.some(({ property }) => goesByUnseen(worked, property, all))) {
+    const days = view.layout === "calendar" ? daysFrom(setup, view).on : null;
+    const goesBy = [
+      ...[...conditionsOf(setup, view), ...sortsOf(setup, view)].map(({ property }) => property),
+      ...(days ? [days.id] : []),
+    ];
+    if (goesBy.some((property) => goesByUnseen(worked, property, all))) {
       return untold(
         `(${which}, of ${linkToPage(database.page)}, goes by a Formula that reads Pages this chat doesn't see, so which rows it shows can't be said.)`,
       );
     }
-    const rows = rowsOf(all, { setup, view, valuesOf, today: tools.today(), page });
+    const fitting = rowsOf(all, { setup, view, valuesOf, today: tools.today(), page });
+    const rows = rowsAsDrawn(fitting, { setup, view, valuesOf });
     return {
       about: `(${which}, of ${linkToPage(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")}${tools.sight.asFarAsSeen(database.page)} now. Rows are no part of the text: change one by its own address.)`,
       worked: { ...worked, setup: asShown(setup, view) },

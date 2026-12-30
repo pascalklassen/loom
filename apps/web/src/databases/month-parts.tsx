@@ -1,0 +1,116 @@
+// What a calendar has with and without room for rows on its days: the button back to today,
+// and under the month the rows without a day.
+
+import { counted, type Day, type Page, type Property } from "@loom/contract";
+import { isDaySettable, type RowsByDay } from "@loom/databases";
+import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { useRowFacts } from "./row-facts.ts";
+import { RowMenu } from "./row-menu.tsx";
+import { ShowMoreRows } from "./show-more-rows.tsx";
+import { useShownRows } from "./shown-rows.ts";
+import { dayMark, type DayMoves } from "./use-day-moves.tsx";
+import type { useStayingRow } from "./use-staying-row.ts";
+import type { ShownRows } from "./view-frame.tsx";
+import { ListRow, NewListRow } from "./view-list.tsx";
+
+/** How many of the rows without a day show at first, and how many more each time. */
+const withoutAtOnce = 10;
+
+export interface CalendarProps
+  extends
+    Omit<ShownRows, "order">,
+    Pick<ReturnType<typeof useStayingRow>, "stay" | "letGo" | "staying"> {
+  viewId: string;
+  /** Where its days come from. */
+  on: Property;
+  /** Starts a new row on this day; null where none can be made on one. */
+  startOn: ((day: Day, from: HTMLElement) => void) | null;
+  narrow: boolean;
+}
+
+/** What either month draws. */
+export interface MonthProps extends CalendarProps {
+  /** The day it is at: its month shows, and in a narrow one its rows. */
+  at: Day;
+  goTo: (day: Day) => void;
+  byDay: RowsByDay<Page>;
+  moves: DayMoves;
+}
+
+export const TodayButton = ({ onClick }: { onClick: () => void }) => (
+  <Button variant="ghost" size="sm" onClick={onClick}>
+    Today
+  </Button>
+);
+
+/** How many rows have no day, and on a press which. Dropped on it, a row has none any more. */
+export function WithoutDay({
+  viewId,
+  on,
+  byDay: { none },
+  moves,
+  naming,
+  staying,
+  narrow,
+  ...shown
+}: MonthProps) {
+  const factsOf = useRowFacts(shown);
+  const key = `${viewId}:none`;
+  const most = useShownRows((state) => state.most[key]);
+  const newRow = naming?.day === null ? naming : null;
+  if (none.length === 0 && !newRow) return null;
+  const isOpen = most !== undefined;
+  const shows = ({ id }: Page, index: number) => isOpen && (index < most || id === staying);
+  const rows = none.filter(shows);
+  return (
+    <div
+      {...(isDaySettable(on) && moves.target(null))}
+      className="mt-2 flex flex-col rounded-lg data-over:bg-chosen"
+    >
+      {none.length > 0 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          {...dayMark(null)}
+          aria-expanded={isOpen}
+          className={cn("self-start", narrow && "-ml-2.5 touch:-ml-3.5")}
+          onClick={() => useShownRows.getState().show(key, isOpen ? undefined : withoutAtOnce)}
+        >
+          {isOpen ? <ChevronDown /> : <ChevronRight />}
+          {counted(none.length, "row")} without a day
+        </Button>
+      )}
+      {(rows.length > 0 || newRow) && (
+        <ul
+          aria-label="Without a day"
+          className={cn("mt-1 flex flex-col border-t", !narrow && "mx-2")}
+        >
+          {newRow && <NewListRow naming={newRow} />}
+          {rows.map((row) => (
+            <ListRow
+              key={row.id}
+              row={row}
+              facts={factsOf(row.id)}
+              isDragged={moves.isDragged(row.id)}
+              line={null}
+              {...moves.source(row.id)}
+              onKeyDown={moves.onKeyDown(row.id)}
+            >
+              <RowMenu row={row} days={moves.items(row)} />
+            </ListRow>
+          ))}
+        </ul>
+      )}
+      {isOpen && (
+        <ShowMoreRows
+          of={key}
+          hidden={none.filter((row, index) => !shows(row, index)).map(({ id }) => id)}
+          atOnce={withoutAtOnce}
+          inLine={narrow}
+        />
+      )}
+    </div>
+  );
+}

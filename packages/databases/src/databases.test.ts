@@ -259,6 +259,7 @@ test("a new Database has one table that shows its Properties", () => {
         sorts: [],
         shown: ["1"],
         widths: {},
+        on: null,
       },
     ],
   });

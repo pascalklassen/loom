@@ -55,7 +55,7 @@ export class Told {
         if (isNew) return [];
         const view = this.view(edit.id)?.name;
         const from =
-          edit.field === "by" && typeof edit.to === "string"
+          (edit.field === "by" || edit.field === "on") && typeof edit.to === "string"
             ? this.property(edit.to).name
             : undefined;
         return setupInWords(edit, { view, property: from, titleOf: this.#titleOf });

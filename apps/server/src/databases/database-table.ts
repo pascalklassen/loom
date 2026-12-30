@@ -127,6 +127,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
       filters: view.filters.filter(({ property }) => there.has(property)),
       sorts: view.sorts.filter(({ property }) => there.has(property)),
       by: view.by !== null && there.has(view.by) ? view.by : null,
+      on: view.on !== null && there.has(view.on) ? view.on : null,
     }));
   return {
     ...others,

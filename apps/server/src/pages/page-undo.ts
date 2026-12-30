@@ -308,9 +308,10 @@ function askedOnceBack(views: readonly View[], edits: readonly Edit[]): Asked[] 
   });
 }
 
-function askedBy({ filters, sorts, layout, by }: ViewSettings): Asked[] {
+function askedBy({ filters, sorts, layout, by, on }: ViewSettings): Asked[] {
   const columns = layout === "board" && by !== null ? [{ property: by }] : [];
-  return [...filters, ...sorts, ...columns];
+  const days = layout === "calendar" && on !== null ? [{ property: on }] : [];
+  return [...filters, ...sorts, ...columns, ...days];
 }
 
 /** The same for the lines of the Formulas, but for those of Properties that go and those in the Trash. */

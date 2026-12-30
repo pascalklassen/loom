@@ -23,6 +23,7 @@ import {
 } from "@loom/contract";
 import { oneCalled } from "@loom/formula";
 import { makesColumns } from "./boards.ts";
+import { givesDays } from "./calendars.ts";
 import { fits, type Condition } from "./conditions.ts";
 import { addDays } from "./days.ts";
 import { takenBy } from "./names.ts";
@@ -121,8 +122,11 @@ export type ViewFault =
   | { is: "broken"; in: "filters" | "sorts"; property: Property }
   /** `tests` are what can be asked of it. */
   | { is: "test"; property: Property; tests: readonly ConditionTest[] }
-  /** It has no such value, or it sorts by Pages, or its board would have no columns from it. */
-  | { is: "value" | "pages" | "columns"; property: Property };
+  /**
+   * It has no such value, or it sorts by Pages, or its board would have no columns from it,
+   * or its calendar no days.
+   */
+  | { is: "value" | "pages" | "columns" | "days"; property: Property };
 
 function conditionFault(
   property: Property | undefined,
@@ -163,6 +167,8 @@ function faultInWords(fault: ViewFault): string {
       return `Rows can't be sorted by ${name}, which holds Pages.`;
     case "columns":
       return `A board's columns come from a Status or a Choice, not from ${name}.`;
+    case "days":
+      return `A calendar's days come from a Date, or a Formula that gives one, not from ${name}.`;
   }
 }
 
@@ -461,6 +467,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   filters: [],
   sorts: [],
   widths: {},
+  on: null,
 };
 
 export const newView = (
@@ -522,7 +529,7 @@ export function viewPlaced(setup: Views, id: string, before: string | null): Map
 const isKept = <Asked extends object>(all: readonly Asked[], asked: Asked) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
-type Settings = Pick<View, "filters" | "sorts"> & Partial<Pick<View, "by">>;
+type Settings = Pick<View, "filters" | "sorts"> & Partial<Pick<View, "by" | "on">>;
 
 /**
  * What is wrong with what a View is to be set to, or null. What stands in it already may
@@ -538,6 +545,11 @@ export function viewFault(
     const property = propertyIn(setup, to.by);
     if (!property) return { is: "gone" };
     if (!makesColumns(property)) return { is: "columns", property };
+  }
+  if (to.on && to.on !== was.on) {
+    const property = propertyIn(setup, to.on);
+    if (!property) return { is: "gone" };
+    if (!givesDays(property)) return { is: "days", property };
   }
   for (const condition of to.filters ?? []) {
     const fault = conditionFault(propertyIn(setup, condition.property), condition, inPage);

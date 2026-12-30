@@ -7,10 +7,15 @@ import {
   type Day,
   type Property,
   type Repeat,
+  type RowValues,
+  type StoredValue,
 } from "@loom/contract";
-import { dayAsText, dayFrom, dayOf } from "@loom/formula";
+import { dayAsText, dayFrom, dayOf, sameName } from "@loom/formula";
 import { isDaySettable } from "./calendars.ts";
+import type { Gives } from "./formulas.ts";
+import { optionNamed, optionOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
+import { givesDays, shownType } from "./values.ts";
 import { dueDateOf } from "./tasks.ts";
 import { addDays, dayInWords, weekdayNames } from "./days.ts";
 
@@ -170,6 +175,135 @@ export function broughtInLine(
   return did;
 }
 
+// -- one for each row of another Database
+
+/** Properties, and what the Formulas among them give (`withGives`). */
+type Properties = { properties: readonly (Property & Gives)[] };
+
+/** What a repeat for each row of another Database goes by there. */
+export interface Each {
+  /** Links a row to the one it is for. */
+  by: Property;
+  /** What a row takes over, from which Property there. */
+  takes: { to: Property; from: Property & Gives }[];
+}
+
+const thereIn = <Setup extends Properties>({ properties }: Setup, id: string) =>
+  properties.find((each) => each.id === id && !each.deleted) as
+    | Setup["properties"][number]
+    | undefined;
+
+/** The Database whose rows a repeat is for, as long as its Property links to one. */
+export const eachIn = (setup: Properties, { each }: Pick<Repeat, "each">): string | undefined => {
+  const by = each && thereIn(setup, each.by);
+  return by?.type === "pages" ? by.linksTo : undefined;
+};
+
+/**
+ * What it goes by, or why that can't work. `there` is the Database `eachIn` names. What is
+ * taken over but isn't there any more is left out, as the rest goes on without it.
+ */
+export function eachOf(
+  setup: Properties,
+  repeat: Pick<Repeat, "each">,
+  there: Properties | undefined,
+): Each | { trouble: string } {
+  const { each } = repeat;
+  const by = each && thereIn(setup, each.by);
+  if (!by || eachIn(setup, repeat) === undefined) {
+    return { trouble: "Only a Property for Pages of one Database can say what a row is for." };
+  }
+  if (!there) return { trouble: "The Database it makes rows for isn't there any more." };
+  for (const id of [each.begins, each.ends]) {
+    const property = id === undefined ? undefined : thereIn(there, id);
+    if (id !== undefined && (!property || !givesDays(property))) {
+      return {
+        trouble: "Only a Date there, or a Formula that gives one, can say when it begins or ends.",
+      };
+    }
+  }
+  const takes = (each.takes ?? []).flatMap(({ property, from: id }) => {
+    const [to, from] = [thereIn(setup, property), thereIn(there, id)];
+    return to && from && canTake(to, from) && to.id !== by.id ? { to, from } : [];
+  });
+  return { by, takes };
+}
+
+const isOneOption = (type: string) => type === "choice" || type === "status";
+/** Whether a row can take over the value for one Property from another one. */
+export function canTake(to: Property, from: Property & Gives): boolean {
+  const [its, theirs] = [to.type, shownType(from)];
+  if (its === "formula" || its === "button") return false;
+  return its === theirs || (isOneOption(its) && isOneOption(theirs));
+}
+
+/** The value for one Property from another one: options go by their names. Null for none. */
+export function takenValue(
+  to: Property,
+  from: Property & Gives,
+  value: StoredValue | null | undefined,
+): StoredValue | null {
+  if (value === null || value === undefined) return null;
+  const called = (id: StoredValue) => optionNamed(to, optionOf(from, id)?.name ?? "")?.id;
+  if (isOneOption(to.type)) return called(value) ?? null;
+  if (to.type === "pages" && Array.isArray(value) && to.single) return value.slice(0, 1);
+  if (to.type !== "tags" || !Array.isArray(value)) return value;
+  const tags = value.flatMap((id) => called(id) ?? []);
+  return tags.length > 0 ? tags : null;
+}
+
+/**
+ * The repeat for one of those rows, by the days it holds; null for one that doesn't say when
+ * it begins, or that ends before.
+ */
+export function repeatFor({ each, ...repeat }: Repeat, held: RowValues): Repeat | null {
+  const dayOfIts = (id: string | undefined) => {
+    const its = id === undefined ? undefined : held[id];
+    return typeof its === "string" ? its : undefined;
+  };
+  const from = each?.begins === undefined ? repeat.from : dayOfIts(each.begins);
+  if (from === undefined) return null;
+  const ends = dayOfIts(each?.ends);
+  const until = ends === undefined ? repeat.until : earlier(ends, repeat.until);
+  if (until !== undefined && until < from) return null;
+  return tidyRepeat({ ...repeat, from, ...(until === undefined ? {} : { until }) });
+}
+
+/** What of both Databases has the same name and can be taken over, for a repeat that begins as this. */
+export function sameNamed(
+  setup: Pick<DatabaseSetup, "properties">,
+  there: Properties,
+  { each, date }: Pick<Repeat, "each" | "date">,
+): { to: Property; from: Property & Gives }[] {
+  return propertiesOf(setup).flatMap((to) => {
+    if (to.id === each?.by || to.id === date) return [];
+    const from = there.properties.find(
+      (other) => !other.deleted && sameName(other.name, to.name) && canTake(to, other),
+    );
+    return from ? { to, from } : [];
+  });
+}
+
+/** What the Properties are called that a repeat for each row of another Database goes by. */
+export interface RepeatNames {
+  by?: string | undefined;
+  begins?: string | undefined;
+  ends?: string | undefined;
+}
+export function repeatNames(
+  { each }: Pick<Repeat, "each">,
+  setup: Properties,
+  there?: Properties,
+): RepeatNames {
+  const named = (of: Properties | undefined, id: string | undefined) =>
+    of?.properties.find((property) => property.id === id)?.name;
+  return {
+    by: named(setup, each?.by),
+    begins: named(there, each?.begins),
+    ends: named(there, each?.ends),
+  };
+}
+
 // -- setting one up
 
 /** What one begins as: each month from this day on, into the due date or else the first Date there is. */
@@ -181,9 +315,18 @@ export function newRepeat(setup: Pick<DatabaseSetup, "properties" | "dueDate">, 
   return tidyRepeat(date ? { ...repeat, date: date.id } : repeat);
 }
 
-/** What it has to say for its unit, taken from its first day where it doesn't, and no more. */
+/**
+ * What it has to say for its unit, and no more: taken from its first day where it doesn't,
+ * unless each row it is for has a first day of its own.
+ */
 export function tidyRepeat({ weekdays, monthday, ...repeat }: Repeat): Repeat {
   const from = dayFrom(repeat.from)!;
+  if (repeat.each?.begins !== undefined) {
+    if (repeat.unit === "week" && weekdays) {
+      return { ...repeat, weekdays: [...new Set(weekdays)].toSorted((a, b) => a - b) };
+    }
+    return repeat.unit === "month" && monthday !== undefined ? { ...repeat, monthday } : repeat;
+  }
   if (repeat.unit === "week") {
     const on = [...new Set(weekdays ?? [weekdayOf(from)])].toSorted((a, b) => a - b);
     return { ...repeat, weekdays: on };
@@ -191,14 +334,26 @@ export function tidyRepeat({ weekdays, monthday, ...repeat }: Repeat): Repeat {
   return repeat.unit === "month" ? { ...repeat, monthday: monthday ?? dayOf(from).day } : repeat;
 }
 
-/** What is wrong with one for this Database, or null. */
+/** What is wrong with one for this Database, or null. `there` is the one that `eachIn` names. */
 export function repeatTrouble(
-  { properties }: Pick<DatabaseSetup, "properties">,
-  { from, until, date, ...repeat }: Repeat,
+  { properties }: Properties,
+  repeat: Repeat,
+  there?: Properties,
 ): string | null {
-  if (until !== undefined && until < from) return "It would end before it begins.";
-  if (nextDays({ from, until, ...repeat } as Repeat, from, 1).length === 0) {
-    return "There is no such day before it ends.";
+  const { from, until, date, each } = repeat;
+  if (each) {
+    const its = eachOf({ properties }, repeat, there);
+    if ("trouble" in its) return its.trouble;
+    if (its.takes.length < (each.takes?.length ?? 0)) {
+      return "A row can take over a value only from a Property of the same type.";
+    }
+    if ([each.by, ...its.takes.map(({ to }) => to.id)].includes(date ?? "")) {
+      return "The Date that gets the day can't be taken over too.";
+    }
+  }
+  if (each?.begins === undefined) {
+    if (until !== undefined && until < from) return "It would end before it begins.";
+    if (nextDays(repeat, from, 1).length === 0) return "There is no such day before it ends.";
   }
   if (date === undefined) return null;
   const property = properties.find(({ id, deleted }) => id === date && !deleted);
@@ -241,11 +396,12 @@ const listed = (words: readonly string[]) =>
   words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 
 /**
- * "every month on the 1st, a year ahead". That it begins later is said only with `today`;
- * without that days are said whole.
+ * "every month on the 1st, a year ahead", or "every month, for each Contract, from its Start".
+ * That it begins later is said only with `today`; without that days are said whole.
  */
-export function repeatInWords(repeat: Repeat, today?: Day): string {
-  const { every, unit, weekdays, monthday, from, until, ahead } = tidyRepeat(repeat);
+export function repeatInWords(repeat: Repeat, today?: Day, names: RepeatNames = {}): string {
+  const { every, unit, weekdays, monthday, from, until, ahead, each } = tidyRepeat(repeat);
+  const hasItsOwn = each?.begins !== undefined;
   const { month, day } = dayOf(dayFrom(from)!);
   const on = {
     day: "",
@@ -254,9 +410,15 @@ export function repeatInWords(repeat: Repeat, today?: Day): string {
     // Any leap year will do.
     year: ` on ${dayInWords(`2028-${from.slice(5)}`, `2028-${month > 6 ? "01" : "12"}-15`)}`,
   }[unit];
+  const isOnItsOwn = hasItsOwn && weekdays === undefined && monthday === undefined;
   return [
-    `every ${every === 1 ? unit : `${every} ${unit}s`}${on}`,
-    ...(today !== undefined && from > today ? [`from ${dayInWords(from, today)}`] : []),
+    `every ${every === 1 ? unit : `${every} ${unit}s`}${isOnItsOwn ? "" : on}`,
+    ...(each ? [`for each ${names.by ?? "row of another Database"}`] : []),
+    ...(hasItsOwn ? [names.begins ? `from its ${names.begins}` : "from when it begins"] : []),
+    ...(each?.ends === undefined ? [] : [names.ends ? `until its ${names.ends}` : "until it ends"]),
+    ...(!hasItsOwn && today !== undefined && from > today
+      ? [`from ${dayInWords(from, today)}`]
+      : []),
     ...(until === undefined ? [] : [`until ${dayInWords(until, today)}`]),
     ...(ahead === 0 ? [] : [aheadInWords(ahead)]),
   ].join(", ");

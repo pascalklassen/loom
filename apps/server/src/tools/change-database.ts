@@ -15,6 +15,7 @@ import {
   type PropertyFit,
   type PropertyType,
   type Repeat,
+  type RepeatedFor,
   type RowValues,
 } from "@loom/contract";
 import {
@@ -54,6 +55,7 @@ import {
   propertyGiven,
   propertyNamed,
   setsGiven,
+  setupSeen,
   templatesForAgent,
 } from "./row-values.ts";
 import { changedForAgent } from "./setup-effects.ts";
@@ -69,7 +71,7 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, has a Template make rows by itself, again and again, and says what Quick note asks for. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, has a Template make rows by itself, again and again, also for each row of another Database, and says what Quick note asks for. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
     run: ({
       database: address,
@@ -163,8 +165,8 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
 }
 
 /** Tells how a Database is set up that the agent hasn't read, so that the same call can follow. */
-function notRead({ sight, known, databases }: SessionTools, page: Page): ToolRefusal {
-  const seen = sight.pages();
+function notRead(tools: SessionTools, page: Page): ToolRefusal {
+  const { sight, known, databases } = tools;
   const worked = databases.workedOut(page.id, { sees: sight.seeing() })!;
   known.set(page.id, {
     ...known.get(page.id),
@@ -173,17 +175,17 @@ function notRead({ sight, known, databases }: SessionTools, page: Page): ToolRef
     setup: databases.setup(page.id)!,
   });
   return new ToolRefusal(
-    `You hadn't read this Database. This is how it is set up now; make the same call again if it is still right:\n${setupForAgent(worked, page, seen)}`,
+    `You hadn't read this Database. This is how it is set up now; make the same call again if it is still right:\n${setupForAgent(tools, worked, page)}`,
   );
 }
 
 const setupForAgent = (
+  tools: SessionTools,
   worked: NonNullable<ReturnType<SessionTools["databases"]["workedOut"]>>,
   page: Page,
-  seen: readonly Page[],
 ): string =>
   asContent(
-    `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}`,
+    `${propertiesForAgent(worked, tools.sight.pages())}\n${viewsForAgent(worked.setup)}${templatesForAgent(tools, worked.setup, page)}`,
   );
 
 /** The agent knows what its own call did to the Database, and to the rows it had read. */
@@ -272,10 +274,11 @@ function askInQuickNote(told: Told, names: string[] | null, knows: DatabaseSetup
 /** Has a Template make rows by itself, or no more. */
 function changeRepeat(
   told: Told,
-  { template: address, stop, weekdays, date: name, ...asked }: AskedOfRepeat,
+  { template: address, stop, weekdays, date: name, each, ...asked }: AskedOfRepeat,
   knows: DatabaseSetup,
-  { sight, databases, today }: SessionTools,
+  tools: SessionTools,
 ): void {
+  const { sight, databases, today } = tools;
   const { pages, databaseId } = told;
   const template = sight.page(address).id;
   const setup = pages.setup(databaseId);
@@ -284,7 +287,7 @@ function changeRepeat(
       "When this Template makes rows was changed since you read it. Read the Database again.",
     );
   }
-  if (stop && (Object.keys(asked).length > 0 || weekdays || name !== undefined)) {
+  if (stop && (Object.keys(asked).length > 0 || weekdays || each || name !== undefined)) {
     throw new ToolRefusal("`stop` goes with nothing but `template`.");
   }
   const { date, monthday: _day, ...first } = newRepeat(setup, asked.from ?? today());
@@ -295,10 +298,40 @@ function changeRepeat(
     : {
         ...first,
         ...asked,
-        ...(weekdays ? { weekdays: weekdays.map((each) => 1 + weekdayIds.indexOf(each)) } : {}),
+        ...(weekdays ? { weekdays: weekdays.map((on) => 1 + weekdayIds.indexOf(on)) } : {}),
         ...(into === undefined ? {} : { date: into }),
+        ...(each ? { each: eachGiven(setup, each, tools) } : {}),
       };
   told.run(() => databases.repeat(pages, databaseId, template, to));
+}
+
+/** What rows are made for each of, by the names of what is there. */
+function eachGiven(
+  setup: DatabaseSetup,
+  { by: name, begins, ends, takes }: NonNullable<AskedOfRepeat["each"]>,
+  tools: SessionTools,
+): RepeatedFor {
+  const by = propertyNamed(propertiesOf(setup), name);
+  const there = setupSeen(tools, by.linksTo);
+  if (by.type !== "pages" || !there) {
+    throw new ToolRefusal(
+      "`each.by` needs a Property for Pages that links to the rows of one Database you see.",
+    );
+  }
+  const over = (its: string) => propertyNamed(propertiesOf(there), its).id;
+  return {
+    by: by.id,
+    ...(begins === undefined ? {} : { begins: over(begins) }),
+    ...(ends === undefined ? {} : { ends: over(ends) }),
+    ...(takes === undefined
+      ? {}
+      : {
+          takes: takes.map(({ property, from }) => ({
+            property: propertyNamed(propertiesOf(setup), property).id,
+            from: over(from),
+          })),
+        }),
+  };
 }
 const weekdayIds = weekdayNames.map((name) => name.toLowerCase());
 

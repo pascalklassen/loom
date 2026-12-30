@@ -2,16 +2,17 @@
 // to change that, and such a row which Template it is from.
 
 import { databaseOf, isTemplate, pageTitle, type Page } from "@loom/contract";
-import { dayInWords, repeatInWords, repeatOf } from "@loom/databases";
+import { dayInWords, repeatInWords, repeatNames, repeatOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
 import { useDailyNotes } from "../daily-notes/daily-notes-query.ts";
-import { useDatabaseNow, useToday } from "../databases/database-query.ts";
+import { useDatabaseNow, useOtherDatabases, useToday } from "../databases/database-query.ts";
 import { LoomLink } from "../pages/page-link.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
+import { thereIn } from "./repeat-each.tsx";
 import { askRepeat } from "./repeat-store.ts";
 
 /** In the line on a Database's Template. Nothing where it can't repeat. */
@@ -27,10 +28,14 @@ export function TemplateRepeat({
   const known = useDatabaseNow(database.id);
   const today = useToday();
   const daily = useDailyNotes();
+  const others = useOtherDatabases(database.id);
   if (!known || !today || database.template !== undefined) return null;
   if (!daily || daily.databaseId === database.id) return null;
   const repeat = repeatOf(known.setup, template.id);
   if (!repeat && readOnly) return null;
+  const names = repeat
+    ? repeatNames(repeat, known.setup, thereIn(known.setup, repeat, others))
+    : undefined;
   return (
     <div
       className={cn(
@@ -41,7 +46,7 @@ export function TemplateRepeat({
       {repeat && (
         <p className="flex min-w-0 flex-1 basis-56 items-start gap-1.5 text-strong">
           <Repeat aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Repeats {repeatInWords(repeat, today)}.</span>
+          <span>Repeats {repeatInWords(repeat, today, names)}.</span>
         </p>
       )}
       {!readOnly && (

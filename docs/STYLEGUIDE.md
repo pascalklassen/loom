@@ -700,7 +700,10 @@ no Save button and nothing that says "saved".
   from "…" of its page (`RepeatPanel`). Nothing counts before
   "Save" or "Repeat", as each change makes rows and takes others away. Above that button it
   shows the next three days, and how many rows are there at once when it is several, or in
-  their place what can't work.
+  their place what can't work. Where a Property links to one Database, "Makes" comes first:
+  "One row" or "One for each Contract". For each, "From" and "Until" offer the Dates there
+  before one day for all, "Takes over" ticks what has the same name in both, and the days
+  say for how many of its rows they are (`repeat-each.tsx`).
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one. A row's values stand in

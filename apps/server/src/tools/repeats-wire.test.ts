@@ -63,7 +63,7 @@ test("Claude has a Template make rows, reads when it does, and has it stop", asy
   );
   await expectRows(2);
   expect((await did(chat, "read", { page: bins.id })).text).toContain(
-    "It makes rows by itself, every 2 weeks on Thursday",
+    "It makes a row by itself every 2 weeks on Thursday",
   );
 
   expect(await refused(chat, "change_database", change([{ ...every, stop: true }]))).toContain(
@@ -92,4 +92,60 @@ test("the Undo of its turn takes the rows along that nobody changed", async () =
   const undone = await loom.client.session.undoTurn({ sessionId: chat.id, turn, again: false });
   expect(undone.pages.flatMap(({ left }) => left)).toEqual([]);
   await expectRows(0);
+});
+
+test("Claude has a Template make rows for each row of another Database", async () => {
+  const { client } = loom;
+  const { projectId } = chores;
+  const place = { projectId, workspaceId: null, parentId: null };
+  const rooms = await client.page.create({ ...place, title: "Rooms", database: true });
+  const add = async (databaseId: string, name: string, type: PropertyType) =>
+    (await client.database.addProperty({ databaseId, name, type })).property;
+  const since = await add(rooms.id, "Since", "date");
+  const hint = await add(rooms.id, "Hint", "text");
+  const room = await add(chores.id, "Room", "pages");
+  const attic = await client.page.create({ ...place, parentId: rooms.id, title: "Attic" });
+  const values = { [since.id]: "2026-12-10", [hint.id]: "Mind the beam" };
+  await client.database.setValues({ rows: [{ page: attic.id, values }] });
+
+  await did(chat, "read", { page: chores.id });
+  const takes = [{ property: "Notes", from: "Hint" }];
+  const each = { by: "Room", begins: "Since", takes };
+  const change = (repeat: object) => ({
+    database: chores.id,
+    repeats: [{ template: bins.id, date: "Due", ...repeat }],
+  });
+  expect(await refused(chat, "change_database", change({ each }))).toContain(
+    "links to the rows of one Database",
+  );
+  const { databaseId } = { databaseId: chores.id };
+  await client.database.changeProperty({ databaseId, propertyId: room.id, linksTo: rooms.id });
+  await did(chat, "read", { page: chores.id });
+  const wrong = change({ each: { ...each, begins: "Hint" } });
+  expect(await refused(chat, "change_database", wrong)).toContain("Only a Date there");
+  expect(
+    await refused(chat, "change_database", change({ each: { by: "Room", from: "Since" } })),
+  ).toContain("from");
+
+  const made = await did(chat, "change_database", change({ each }));
+  expect(made.pages![0]!.change).toEqual({
+    type: "setup",
+    did: ["“Bins” makes a row by itself every month, for each Room, from when it begins"],
+  });
+  expect(made.text).toContain(
+    "makes a row by itself every month, for each Room, from its Since, with the day in Due, taking over Notes from Hint",
+  );
+  await expectRows(1);
+  const [row] = await rows();
+  const text = (await did(chat, "read", { page: row!.id })).text;
+  expect(text).toContain("Mind the beam");
+  expect(text).toContain("Attic");
+
+  // What it goes by there goes, which is said.
+  await did(chat, "read", { page: rooms.id });
+  const without = await did(chat, "change_database", {
+    database: rooms.id,
+    change: [{ property: "Since", delete: true }],
+  });
+  expect(without.text).toContain("makes no more rows for each of another Database");
 });

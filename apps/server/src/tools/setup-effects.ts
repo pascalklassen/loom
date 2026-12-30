@@ -2,9 +2,11 @@
 // as they are now, and what the change did beyond them. A View that lost a filter shows
 // other rows, and a Formula may work no more; neither says so by itself.
 
-import type { DatabaseSetup, LoomToolInput, Page } from "@loom/contract";
+import { isTemplate, type DatabaseSetup, type LoomToolInput, type Page } from "@loom/contract";
 import {
   dueDateOf,
+  eachIn,
+  eachOf,
   lostFrom,
   propertiesOf,
   repeatDateOf,
@@ -43,7 +45,7 @@ export function changedForAgent(
 ): string {
   if (did.length === 0) return "";
   const seen = tools.sight.pages();
-  const isNow = asItIsNow(page, seen, { ...changes, isAboutViews: Boolean(views?.length) });
+  const isNow = asItIsNow(tools, page, seen, { ...changes, isAboutViews: Boolean(views?.length) });
   const besides = sideEffects(tools, page, seen, changes);
   return [
     `\n${asContent([...did.map((each) => `- ${each}`), ...isNow].join("\n"))}`,
@@ -57,6 +59,7 @@ export function changedForAgent(
 
 /** The parts that were changed, but for those that only have another name or place. */
 function asItIsNow(
+  tools: Pick<SessionTools, "sight" | "databases">,
   page: Page,
   seen: readonly Page[],
   { was, now, isAboutViews }: Changes & { isAboutViews: boolean },
@@ -81,7 +84,7 @@ function asItIsNow(
     ...now.setup.views
       .filter(({ id }) => views.has(id))
       .map((view) => `The View ${viewForAgent(now.setup, view)}`),
-    templatesForAgent(now.setup, page, seen, (id) => templates.has(id)).trim(),
+    templatesForAgent(tools, now.setup, page, (id) => templates.has(id)).trim(),
   ].filter(Boolean);
 }
 
@@ -146,6 +149,11 @@ function sideEffects(
   }
   for (const template of seen) {
     const repeat = repeatOf(after, template.id);
+    if (stopsForEach(databases, template, { page, before, after })) {
+      lines.push(
+        `${linkToPage(template)} makes no more rows for each of another Database, as what it goes by is gone or of another type`,
+      );
+    }
     const date = repeat && repeatDateOf(before, repeat);
     if (date && !repeatDateOf(after, repeat)) {
       lines.push(
@@ -154,4 +162,25 @@ function sideEffects(
     }
   }
   return lines;
+}
+
+/** Whether a Template's repeat went by something in a Database, for what each row is for, that it can't any more. */
+function stopsForEach(
+  databases: Pick<SessionTools["databases"], "setup" | "gives">,
+  template: Page,
+  { page, before, after }: { page: Page; before: DatabaseSetup; after: DatabaseSetup },
+): boolean {
+  const homeId = isTemplate(template) ? template.parentId : null;
+  const kept = homeId ? databases.setup(homeId) : null;
+  if (!homeId || !kept) return false;
+  const repeat = repeatOf(kept, template.id);
+  if (!repeat?.each) return false;
+  const [worked, works] = [before, after].map((now) => {
+    const setup = homeId === page.id ? now : kept;
+    const thereId = eachIn(setup, repeat);
+    const other = thereId === undefined || thereId === page.id ? null : databases.setup(thereId);
+    const there = thereId === page.id ? now : other && databases.gives(thereId!, other);
+    return !("trouble" in eachOf(setup, repeat, there ?? undefined));
+  });
+  return worked === true && works === false;
 }

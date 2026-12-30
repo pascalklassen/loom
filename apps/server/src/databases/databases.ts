@@ -26,6 +26,7 @@ import {
 } from "@loom/contract";
 import {
   asLine,
+  eachIn,
   emptyButton,
   freeName,
   freeViewName,
@@ -681,7 +682,9 @@ export function setRepeatOf(
     if (dailyDatabase(db)?.databaseId === databaseId) {
       throw new PageError("conflict", "This Database keeps the daily notes: a day has one there.");
     }
-    const trouble = repeatTrouble(setup, to);
+    const there = eachIn(setup, to);
+    const its = there === undefined ? null : setupOf(db, there);
+    const trouble = repeatTrouble(setup, to, its ? givesIn(db, there!, its) : undefined);
     if (trouble !== null) throw new PageError("conflict", trouble);
   }
   pages.setUp(databaseId, { type: "setup", of: "template", id: template, field: "repeat", to });

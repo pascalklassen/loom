@@ -360,3 +360,165 @@ test("is refused where it can't work", async () => {
     client.database.setRepeat({ databaseId: daily.id, template: note.id, repeat: each }),
   ).rejects.toThrow("keeps the daily notes");
 });
+
+/** Contracts that say when they begin and end and what they cost, and a Template of a bill for each. */
+async function contracts(those: Bills) {
+  const { client } = loom;
+  const { id } = await client.page.create({ ...within(null), title: "Contracts", database: true });
+  const add = async (name: string, type: PropertyType) =>
+    (await client.database.addProperty({ databaseId: id, name, type })).property.id;
+  const its = {
+    start: await add("Start", "date"),
+    end: await add("End", "date"),
+    cost: await add("Cost", "number"),
+  };
+  const by = (await those.add("Contract", "pages")).id;
+  await client.database.changeProperty({
+    databaseId: those.databaseId,
+    propertyId: by,
+    linksTo: id,
+  });
+  const each = {
+    by,
+    begins: its.start,
+    ends: its.end,
+    takes: [{ property: those.ids.amount, from: its.cost }],
+  };
+  const { monthday: _its, ...firsts } = those.firsts;
+  return {
+    id,
+    its,
+    by,
+    each,
+    monthly: { ...firsts, each } satisfies Repeat,
+    contract: async (title: string, values: Record<string, string | number>) => {
+      const row = await client.page.create({ ...within(id), title });
+      await those.fill(row.id, values);
+      return row;
+    },
+    /** Each row as "title, day, amount". */
+    says: async () => {
+      const window = await DatabaseWindow.open(loom, those.databaseId);
+      return (await those.rows())
+        .map((row) => {
+          const { [those.ids.due]: day, [those.ids.amount]: amount } = window.values(row.id);
+          return [row.title, day, amount].join(", ");
+        })
+        .toSorted();
+    },
+  };
+}
+const expectSays = ({ says }: { says: () => Promise<string[]> }, ...expected: string[]) =>
+  vi.waitFor(async () => expect(await says()).toEqual(expected), { timeout: 3_000 });
+
+test("a Template makes rows for each row of another Database, from its first day until its last", async () => {
+  const { client } = loom;
+  const those = await bills();
+  const other = await contracts(those);
+  const { its, monthly, by } = other;
+  const gym = await other.contract("Gym", { [its.start]: "2026-06-15", [its.cost]: 30 });
+  await other.contract("Later", { [its.cost]: 5 });
+  await client.page.update({ pageId: those.template.id, client: "test", title: "{Contract} bill" });
+  await those.repeat(monthly);
+  await expectSays(other, "Gym bill, 2027-01-15, 30", "Gym bill, 2027-02-15, 30");
+  const [first] = await those.rows();
+  expect((await those.holds(first!))[by]).toEqual([gym.id]);
+
+  // A new one gets its own, and what it says is taken over where the Template says nothing else.
+  const phone = await other.contract("Phone", { [its.start]: "2027-02-01" });
+  await expectSays(
+    other,
+    "Gym bill, 2027-01-15, 30",
+    "Gym bill, 2027-02-15, 30",
+    "Phone bill, 2027-02-01, 40",
+    "Phone bill, 2027-03-01, 40",
+  );
+
+  // What changes there follows, and what is after its end goes.
+  await those.fill(phone.id, { [its.cost]: 12 });
+  await those.fill(gym.id, { [its.end]: "2027-01-31" });
+  await client.page.update({ pageId: gym.id, client: "test", title: "Fitness" });
+  await expectSays(
+    other,
+    "Fitness bill, 2027-01-15, 30",
+    "Phone bill, 2027-02-01, 12",
+    "Phone bill, 2027-03-01, 12",
+  );
+
+  // In the Trash it takes them along, and brings them back.
+  await client.page.remove({ pageId: phone.id });
+  await expectSays(other, "Fitness bill, 2027-01-15, 30");
+  const [entry] = (await trash()).filter(({ id }) => id === phone.id);
+  expect(entry).toBeDefined();
+  await client.trash.restore({ id: entry!.id });
+  await expectSays(
+    other,
+    "Fitness bill, 2027-01-15, 30",
+    "Phone bill, 2027-02-01, 12",
+    "Phone bill, 2027-03-01, 12",
+  );
+
+  await those.repeat(null);
+  await expectSays(other);
+});
+
+test("a day that has passed keeps what it cost then, and each goes by a Formula's day too", async () => {
+  const { client } = loom;
+  const those = await bills();
+  const other = await contracts(those);
+  const { its, monthly, each } = other;
+  const { property } = await client.database.addProperty({
+    databaseId: other.id,
+    name: "Counts from",
+    type: "formula",
+    formula: "if([Cost] > 10, [Start])",
+  });
+  const gym = await other.contract("Gym", { [its.start]: "2026-06-10", [its.cost]: 30 });
+  const cheap = await other.contract("Cheap", { [its.start]: "2026-06-10", [its.cost]: 5 });
+  await those.repeat({ ...monthly, ahead: 0, each: { ...each, begins: property.id } });
+  await expectSays(other, "Water, 2027-01-10, 30");
+  await server.setClock(morningOf("2027-01-11"));
+  await those.fill(gym.id, { [its.cost]: 35 });
+  await server.setClock(morningOf("2027-02-10"));
+  await expectSays(other, "Water, 2027-01-10, 30", "Water, 2027-02-10, 35");
+  await those.fill(cheap.id, { [its.cost]: 11 });
+  await expectSays(
+    other,
+    "Water, 2027-01-10, 30",
+    "Water, 2027-02-10, 11",
+    "Water, 2027-02-10, 35",
+  );
+  expect(await those.rows()).toHaveLength(3);
+});
+
+test("two Databases that make rows for each other's rows don't go on for ever", async () => {
+  const { client } = loom;
+  const those = await bills();
+  const other = await contracts(those);
+  const back = (
+    await client.database.addProperty({ databaseId: other.id, name: "Bill", type: "pages" })
+  ).property.id;
+  await client.database.changeProperty({
+    databaseId: other.id,
+    propertyId: back,
+    linksTo: those.databaseId,
+  });
+  const { id: template } = await client.page.create({
+    ...within(other.id),
+    title: "Again",
+    template: true,
+  });
+  const daily: Repeat = { every: 1, unit: "day", from: "2027-01-10", ahead: 0 };
+  await client.database.setRepeat({
+    databaseId: other.id,
+    template,
+    repeat: { ...daily, each: { by: back } },
+  });
+  await other.contract("Gym", {});
+  await those.repeat({ ...daily, date: those.ids.due, each: { by: other.by } });
+  await expectSays(other, "Water, 2027-01-10, 40");
+  // It is asked again after each of its own changes.
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  await expectSays(other, "Water, 2027-01-10, 40");
+  expect(rowsIn(await pages(), { id: other.id })).toHaveLength(1);
+});

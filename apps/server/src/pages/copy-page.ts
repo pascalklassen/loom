@@ -88,9 +88,11 @@ function withoutTrash(setup: DatabaseSetup): DatabaseSetup {
     ...(quickEntry ? { quickEntry: quickEntry.filter((id) => there.has(id)) } : {}),
     ...(repeats
       ? {
-          repeats: repeats.map(({ date, ...repeat }) =>
-            date !== undefined && there.has(date) ? { ...repeat, date } : repeat,
-          ),
+          repeats: repeats.flatMap(({ date, ...repeat }) => {
+            // Without what says which row each is for, it would make other rows.
+            if (repeat.each && !there.has(repeat.each.by)) return [];
+            return date !== undefined && there.has(date) ? { ...repeat, date } : repeat;
+          }),
         }
       : {}),
     properties,

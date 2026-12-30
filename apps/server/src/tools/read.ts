@@ -11,7 +11,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { propertiesOf, repeatInWords, repeatOf, statusOf, valueInWords } from "@loom/databases";
+import { propertiesOf, repeatOf, statusOf, valueInWords } from "@loom/databases";
 import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
@@ -27,6 +27,7 @@ import {
   propertiesForAgent,
   rowOf,
   setupAround,
+  repeatForAgent,
   templatesForAgent,
   valuesAsList,
 } from "./row-values.ts";
@@ -86,7 +87,7 @@ export function readTool(
       const worked = setup && databases.workedOut(page.id, { sees, held });
       const { parts, shown } = worked
         ? tableInParts({
-            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup, (view) => totalsForAgent(view, { worked, today: tools.today(), seen, database: page }))}${templatesForAgent(worked.setup, page, seen)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup, (view) => totalsForAgent(view, { worked, today: tools.today(), seen, database: page }))}${templatesForAgent(tools, worked.setup, page)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
             worked,
             rows,
             held,
@@ -133,7 +134,7 @@ export function readTool(
               ...[titleTold(tools, page) ?? []].flat(),
               ...(around && repeatOf(around, page.id)
                 ? [
-                    `It makes rows by itself, ${repeatInWords(repeatOf(around, page.id)!)}: those still to come follow it, where nobody changed them.`,
+                    `It ${repeatForAgent(tools, around, repeatOf(around, page.id)!)}. Those still to come follow it, where nobody changed them.`,
                   ]
                 : []),
             ]

@@ -47,7 +47,7 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
       ref={region}
       tabIndex={-1}
       aria-label="An old Version"
-      className="below-notice h-full overflow-y-auto outline-none"
+      className="below-notice h-full scroll-room-0 overflow-y-auto outline-none"
     >
       <Bar page={page} version={version} />
       {error ? (

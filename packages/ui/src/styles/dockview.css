@@ -47,8 +47,8 @@
   --dv-active-sash-transition-duration: 0.1s;
   --dv-active-sash-transition-delay: 0.5s;
   --dv-icon-hover-background-color: var(--accent);
-  --dv-tabs-container-scrollbar-color: var(--border);
-  --dv-scrollbar-background-color: var(--border);
+  --dv-tabs-container-scrollbar-color: var(--scrollbar-thumb);
+  --dv-scrollbar-background-color: var(--scrollbar-thumb);
   --dv-dnd-compass-color: var(--strong);
   --dv-dnd-compass-cell-color: color-mix(in srgb, var(--strong) 20%, transparent);
   --dv-dnd-compass-edge-cell-color: color-mix(in srgb, var(--strong) 10%, transparent);
@@ -99,7 +99,7 @@
 .dockview-theme-loom .dv-tab.dv-inactive-tab:hover {
   background-color: var(--accent);
 }
-.dockview-theme-loom .dv-tab:focus-visible::after {
+:root[data-keyboard] .dockview-theme-loom .dv-tab:focus-visible::after {
   border-radius: inherit;
   outline: 2px solid var(--ring) !important;
   outline-offset: -2px !important;

@@ -25,6 +25,22 @@ export const Default = meta.story({
   },
 });
 
+/** The ring is for who moves with the keyboard: a click shows none, nor does a key after it. */
+export const RingFromTheKeyboard = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Create project" });
+    const ring = () => getComputedStyle(button).getPropertyValue("--tw-ring-shadow");
+    await userEvent.click(button);
+    await userEvent.keyboard("a");
+    await expect(button).toHaveFocus();
+    await expect(ring()).not.toContain("3px");
+    await userEvent.tab();
+    await userEvent.tab({ shift: true });
+    await expect(button).toHaveFocus();
+    await expect(ring()).toContain("3px");
+  },
+});
+
 export const Secondary = meta.story({ args: { variant: "secondary" } });
 
 export const Outline = meta.story({ args: { variant: "outline", children: "Checkout" } });

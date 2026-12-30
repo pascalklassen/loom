@@ -6,6 +6,8 @@ import { connectToNothing } from "./no-server.ts";
 import "@loom/ui/styles.css";
 import { definePreview } from "@storybook/tanstack-react";
 import { toast } from "@loom/ui/components/sonner";
+import { followKeyboard } from "@loom/ui/lib/keyboard-focus";
+import { styleScrollbars } from "@loom/ui/lib/scrollbars";
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
@@ -49,6 +51,8 @@ import { drawAsItsScreen } from "./touch.ts";
 configure({ asyncUtilTimeout: 5000 });
 
 connectToNothing();
+followKeyboard();
+styleScrollbars();
 
 /** Set by the Vitest projects, which run every story in each theme; unset in the UI. */
 declare const LOOM_STORY_THEME: "light" | "dark" | undefined;
@@ -73,6 +77,10 @@ export default definePreview({
     },
   ],
   beforeEach: [
+    // No story starts with the last one's ring.
+    () => {
+      document.documentElement.removeAttribute("data-keyboard");
+    },
     startClock,
     drawAsItsScreen,
     followLinks,

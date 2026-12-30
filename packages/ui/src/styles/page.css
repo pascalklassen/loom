@@ -553,7 +553,7 @@
 .page-text .page-link a:hover > :last-child {
   text-decoration-color: currentcolor;
 }
-.page-text .page-link a:focus-visible {
+:root[data-keyboard] .page-text .page-link a:focus-visible {
   border-radius: var(--radius-sm);
   outline: 2px solid var(--ring);
 }

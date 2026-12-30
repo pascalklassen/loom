@@ -178,7 +178,7 @@ function Options({
       aria-label={label}
       // It can scroll. Tab never gets here: in the text it takes an option, as Enter does.
       tabIndex={0}
-      className="relative overflow-y-auto"
+      className="relative -mr-1 scroll-room-1 overflow-y-auto"
     >
       {shown.map(({ id: option, content, disabled, separated }, index) => (
         <Fragment key={option}>

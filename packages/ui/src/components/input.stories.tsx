@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Input } from "./input.tsx";
 
@@ -20,6 +20,17 @@ export const Empty = meta.story({
     const input = canvas.getByRole("textbox", { name: "Project name" });
     await userEvent.type(input, "loom-reimagined");
     await expect(input).toHaveValue("loom-reimagined");
+  },
+});
+
+/** With the caret in it, its line is darker; no ring. */
+export const Focused = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const input = canvas.getByRole("textbox", { name: "Project name" });
+    const line = getComputedStyle(input).borderColor;
+    await userEvent.click(input);
+    await waitFor(() => expect(getComputedStyle(input).borderColor).not.toBe(line));
+    await expect(getComputedStyle(input).boxShadow).toBe("none");
   },
 });
 

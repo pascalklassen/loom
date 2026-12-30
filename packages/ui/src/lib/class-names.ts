@@ -17,8 +17,16 @@ export const textSteps = [
 // Unregistered, tailwind-merge doesn't know `text-row` is a font size, so
 // `cn("text-xs", "text-row")` keeps both and CSS order picks the winner. The
 // same goes for Loom's shadows, row heights and the Pages' font.
-const twMerge = extendTailwindMerge({
+// `scroll-room-1` is a padding at the right too.
+const twMerge = extendTailwindMerge<"scroll-room">({
   extend: {
+    classGroups: { "scroll-room": [{ "scroll-room": [(value: string) => /^\d/.test(value)] }] },
+    conflictingClassGroups: {
+      p: ["scroll-room"],
+      px: ["scroll-room"],
+      pr: ["scroll-room"],
+      "scroll-room": ["pr"],
+    },
     theme: {
       text: [...textSteps],
       font: ["page"],

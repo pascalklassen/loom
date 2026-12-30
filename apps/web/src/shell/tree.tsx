@@ -254,7 +254,7 @@ function Row({ node, ...tree }: RowProps) {
           {...drag.rowTarget}
           data-marked={tree.marked === key || undefined}
           data-drop-into={drag.spot === "into" || undefined}
-          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-2.5 hover:bg-accent has-[[data-tree-item]:focus-visible]:ring-2 has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row data-drop-into:bg-chosen data-drop-into:ring-2 data-drop-into:ring-strong"
+          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-2.5 hover:bg-accent keys:has-[[data-tree-item]:focus-visible]:ring-2 keys:has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row data-drop-into:bg-chosen data-drop-into:ring-2 data-drop-into:ring-strong"
         >
           {holds ? (
             <button

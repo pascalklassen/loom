@@ -4,6 +4,7 @@
 // short, as between two sidebars, the last two go first; the branch, the count
 // and the cursor's place stay.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { GitBranch } from "lucide-react";
 import { useEditorStatus } from "../code/editor-status.ts";
@@ -27,7 +28,7 @@ export function StatusBar({
   const face = (
     <>
       <GitBranch aria-hidden className="size-3.5 shrink-0 @max-2xs/status:hidden" />
-      <span className="sr-only">Branch</span>
+      <span className="sr-only">{t("workbench.branch")}</span>
       <span className="truncate font-mono" data-testid="branch">
         {branch}
       </span>
@@ -35,7 +36,7 @@ export function StatusBar({
   );
   return (
     <footer
-      aria-label="Status"
+      aria-label={t("workbench.status")}
       className="@container/status flex min-h-8 shrink-0 items-center gap-2 bg-background px-2 text-2xs whitespace-nowrap text-muted-foreground tabular-nums"
     >
       {branch && !place.workspaceId && (
@@ -46,13 +47,15 @@ export function StatusBar({
           variant="status"
           size="xs"
           className="min-w-0 shrink"
-          title="Show the changes"
+          title={t("git.diff.show")}
           onClick={showChanges}
         >
           {face}
           {changed !== undefined && (
             <span className="shrink-0 pl-1.5" data-testid="changes">
-              {changed === 0 ? "No changes" : changed === 1 ? "1 change" : `${changed} changes`}
+              {changed === 0
+                ? t("workbench.noChanges")
+                : t("workbench.changes", { count: changed })}
             </span>
           )}
         </Button>
@@ -79,9 +82,15 @@ function EditorStatusItems({ place }: { place: WorkbenchPlace }) {
       data-testid="editor-status"
     >
       <span>
-        Ln {status.line}, Col {status.column}
+        {t("workbench.cursor", {
+          line: String(status.line),
+          column: String(status.column),
+        })}
         {status.selected > 0 && (
-          <span className="@max-xs/status:hidden"> ({status.selected} selected)</span>
+          <span className="@max-xs/status:hidden">
+            {" "}
+            {t("workbench.selected", { number: String(status.selected) })}
+          </span>
         )}
       </span>
       <span className="@max-lg/status:hidden">{status.indentation}</span>

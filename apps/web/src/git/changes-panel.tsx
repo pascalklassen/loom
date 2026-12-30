@@ -10,11 +10,12 @@
 
 import type { DiffSide, GitFile, GitStatus, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Minus, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { FolderPath } from "../files/folder-path.tsx";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
@@ -34,9 +35,9 @@ export function ChangesPanel() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {!workspaceId ? (
-        <Note>Changes are a Workspace's. Choose a Workspace to see what it changed.</Note>
+        <Note>{t("git.choose")}</Note>
       ) : !workspace ? (
-        <Note busy>Loading the Workspace…</Note>
+        <Note busy>{t("git.loadingWorkspace")}</Note>
       ) : (
         <WorkspaceGit key={workspace.id} workspace={workspace} />
       )}
@@ -60,10 +61,10 @@ function WorkspaceGit({ workspace }: { workspace: Workspace }) {
       ) : (
         <Note>
           {workspace.state === "closed"
-            ? "The Workspace is closed, and its Worktree is gone."
+            ? t("git.closed")
             : workspace.state === "failed"
-              ? "The Workspace couldn't start, so it has no changes."
-              : "Changes show once the Workspace's Worktree is ready."}
+              ? t("git.neverStarted")
+              : t("git.notReady")}
         </Note>
       )}
     </>
@@ -88,7 +89,7 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
       )}
       {staging.isError && (
         <p role="alert" className="px-4 pb-2 text-row text-destructive">
-          {couldnt("change what is staged", staging.error)}
+          {withReason(t("git.stagingFailed"), staging.error)}
         </p>
       )}
       {/* Focusable, so the keyboard can scroll it when a short panel holds only a note. */}
@@ -97,21 +98,21 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
         className="min-h-0 flex-1 scroll-room-0 overflow-auto pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         {status.isPending ? (
-          <Note busy>Reading the changes…</Note>
+          <Note busy>{t("git.reading")}</Note>
         ) : status.isError ? (
-          <Note>{couldnt("read the changes", status.error)}</Note>
+          <Note>{withReason(t("git.readFailed"), status.error)}</Note>
         ) : isClean(status.data) ? (
-          <Note>No changes: the Worktree matches its last commit.</Note>
+          <Note>{t("git.clean")}</Note>
         ) : (
           <>
             <Section
-              title="Conflicts"
+              of="conflicts"
               files={status.data.conflicted}
               side="unstaged"
               status={status.data}
               workspaceId={workspace.id}
               rowAction={(file) => ({
-                label: `Mark ${file.path} resolved`,
+                label: t("git.markFileResolved", { path: file.path }),
                 icon: <Plus />,
                 run: () => stage({ action: "stage", path: file.path }),
               })}
@@ -119,14 +120,14 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
               why={why}
             />
             <Section
-              title="Staged"
+              of="staged"
               files={status.data.staged}
               side="staged"
               status={status.data}
               workspaceId={workspace.id}
-              all={{ label: "Unstage all", run: () => stage({ action: "unstageAll" }) }}
+              all={{ label: t("git.unstageAll"), run: () => stage({ action: "unstageAll" }) }}
               rowAction={(file) => ({
-                label: `Unstage ${file.path}`,
+                label: t("git.unstageFile", { path: file.path }),
                 icon: <Minus />,
                 run: () => stage({ action: "unstage", path: file.path }),
               })}
@@ -134,14 +135,14 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
               why={why}
             />
             <Section
-              title="Changes"
+              of="changes"
               files={status.data.unstaged}
               side="unstaged"
               status={status.data}
               workspaceId={workspace.id}
-              all={{ label: "Stage all", run: () => stage({ action: "stageAll" }) }}
+              all={{ label: t("git.stageAll"), run: () => stage({ action: "stageAll" }) }}
               rowAction={(file) => ({
-                label: `Stage ${file.path}`,
+                label: t("git.stageFile", { path: file.path }),
                 icon: <Plus />,
                 run: () => stage({ action: "stage", path: file.path }),
               })}
@@ -164,7 +165,7 @@ interface RowAction {
 }
 
 function Section({
-  title,
+  of,
   files,
   side,
   status,
@@ -174,7 +175,7 @@ function Section({
   busy,
   why,
 }: {
-  title: string;
+  of: "conflicts" | "staged" | "changes";
   files: readonly GitFile[];
   side: DiffSide;
   status: GitStatus;
@@ -186,13 +187,13 @@ function Section({
   why: string | undefined;
 }) {
   if (files.length === 0) return null;
-  const id = `changes-${title.toLowerCase()}`;
+  const id = `changes-${of}`;
   return (
     // Not a landmark: the right sidebar's region holds it.
     <div className="pt-1">
       <div className="flex min-h-7 items-center gap-2 pr-2 pl-4">
         <h3 id={id} className="flex-1 text-2xs font-medium text-muted-foreground">
-          {title} <span className="font-normal tabular-nums">{files.length}</span>
+          {t(`git.${of}`)} <span className="font-normal tabular-nums">{files.length}</span>
         </h3>
         {all && (
           <Button
@@ -282,7 +283,7 @@ function ChangeRow({
         )}
         {!folder && <span className="flex-1" />}
         {file.binary ? (
-          <span className="shrink-0 text-2xs text-muted-foreground">binary</span>
+          <span className="shrink-0 text-2xs text-muted-foreground">{t("git.binary")}</span>
         ) : file.status !== "conflicted" ? (
           <LineCounts additions={file.additions} deletions={file.deletions} />
         ) : null}
@@ -304,7 +305,9 @@ function ChangeRow({
 
 /** What changed, in words: the letter and the line-through only show it. */
 function statusWords(file: GitFile): string {
-  return file.oldPath ? `renamed from ${file.oldPath}` : file.status;
+  return file.oldPath
+    ? t("git.renamedFrom", { path: file.oldPath })
+    : t(`git.status.${file.status}`);
 }
 
 function isClean(status: GitStatus): boolean {

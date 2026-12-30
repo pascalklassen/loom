@@ -4,6 +4,7 @@
 // Loom's own origin), so its words stand in for it.
 
 import { shownImageTypeOf, type CheckoutRef } from "@loom/contract";
+import { t } from "@loom/language";
 import { useMemo } from "react";
 import type { Components } from "react-markdown";
 import { Markdown } from "../code/markdown.tsx";
@@ -34,7 +35,7 @@ export function MarkdownDocument({
           return (
             <button
               type="button"
-              title={`Open ${linked}`}
+              title={t("files.markdown.open", { path: linked })}
               className={`${linkClasses} rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring`}
               onClick={() => openTab(fileTabOf(linked))}
             >

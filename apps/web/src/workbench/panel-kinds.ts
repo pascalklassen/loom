@@ -10,6 +10,7 @@ import {
   type PanelKind,
   type PanelParams,
 } from "@loom/contract";
+import { t } from "@loom/language";
 
 /**
  * The kinds a stored layout may still name, which are in the right sidebar or
@@ -28,14 +29,14 @@ type GoneKind =
   | "agent"
   | "inbox";
 
-/** What a tab of each kind is called; one with a path goes by its file's name. */
+/** The kinds of tabs Code has. */
 export const panelKinds = {
-  file: "File",
-  diff: "Diff",
-  image: "Image",
-  markdown: "Markdown",
-  draft: "Draft",
-} satisfies Record<Exclude<PanelKind, GoneKind>, string>;
+  file: true,
+  diff: true,
+  image: true,
+  markdown: true,
+  draft: true,
+} satisfies Record<Exclude<PanelKind, GoneKind>, true>;
 
 /** A kind of tab Code shows. */
 export type CodeKind = keyof typeof panelKinds;
@@ -50,10 +51,10 @@ export const storedKinds: readonly PanelKind[] = panelKind.options;
 
 /** A panel's title: its file's name for a tab with a path, else what the kind is called. */
 export function panelTitle(params: CodeParams): string {
-  if (!params.path) return panelKinds[params.kind];
+  if (!params.path) return t(`workbench.kinds.${params.kind}`);
   const name = params.path.slice(params.path.lastIndexOf("/") + 1);
-  if (params.kind === "diff") return `${name} · Diff`;
-  if (params.kind === "draft") return `${name} · Draft vs disk`;
+  if (params.kind === "diff") return t("workbench.diffOf", { name });
+  if (params.kind === "draft") return t("workbench.draftOf", { name });
   return name;
 }
 

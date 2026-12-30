@@ -4,6 +4,8 @@
 // `closeTabs` outside React): the close mark, the tab menu, Delete on a
 // focused tab, and Alt W.
 
+import { t } from "@loom/language";
+import { Filled, slot } from "../filled.tsx";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -124,20 +126,21 @@ export function ClosePrompt() {
         }}
       >
         <DialogHeader>
-          <DialogTitle>Save your changes to {name}?</DialogTitle>
+          <DialogTitle>{t("workbench.askSave", { name })}</DialogTitle>
           <DialogDescription>
-            <span className="font-mono">{asking?.path}</span> has edits that aren't saved. If you
-            don't save them, they're lost.
+            <Filled text={t("workbench.losesEdits", { path: slot })}>
+              <span className="font-mono">{asking?.path}</span>
+            </Filled>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button ref={cancel} variant="outline" onClick={() => asking?.answer("cancel")}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button variant="destructive" onClick={() => asking?.answer("discard")}>
-            Don't save
+            {t("workbench.dontSave")}
           </Button>
-          <Button onClick={() => asking?.answer("save")}>Save</Button>
+          <Button onClick={() => asking?.answer("save")}>{t("common.save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

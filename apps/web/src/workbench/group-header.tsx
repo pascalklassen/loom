@@ -3,6 +3,7 @@
 // where there is another group. The menu does by click what a drag does: split,
 // move the group, join a neighbour, focus, equalize the split and close.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -31,13 +32,11 @@ import {
   isFocused,
   joinNeighbour,
   moveGroup,
-  sidePlaces,
   sides,
   splitTab,
   toggleFocus,
   type Side,
 } from "./docking.ts";
-import { capitalized } from "../words.ts";
 import { markGroupDrag } from "./drops.ts";
 
 /** Whether the group is the only one, and whether it is focused, kept current. */
@@ -99,7 +98,7 @@ function Grip({ containerApi, group }: IDockviewHeaderActionsProps) {
       draggable
       aria-hidden
       data-group-grip
-      title="Drag to move the group"
+      title={t("workbench.dragGroup")}
       className="flex h-full w-5 shrink-0 cursor-grab items-center justify-center text-muted-foreground hover:text-foreground active:cursor-grabbing"
     >
       <GripVertical className="size-3.5" />
@@ -117,7 +116,7 @@ export function GroupActions({ containerApi, group, activePanel }: IDockviewHead
         <Button
           variant="toggle"
           size="icon-sm"
-          aria-label="Focus group"
+          aria-label={t("workbench.focusGroup")}
           aria-pressed={focused}
           onClick={() => toggleFocus(containerApi, group)}
         >
@@ -126,48 +125,48 @@ export function GroupActions({ containerApi, group, activePanel }: IDockviewHead
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="More for this group">
+          <Button variant="ghost" size="icon-sm" aria-label={t("workbench.moreForGroup")}>
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" aria-label="More for this group">
+        <DropdownMenuContent align="end" aria-label={t("workbench.moreForGroup")}>
           <DropdownMenuItem
             disabled={!activePanel || !canSplit(activePanel)}
             onSelect={() => activePanel && splitTab(activePanel, "right")}
           >
-            Split right
+            {t("workbench.splitRight")}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!activePanel || !canSplit(activePanel)}
             onSelect={() => activePanel && splitTab(activePanel, "down")}
           >
-            Split down
+            {t("workbench.splitDown")}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={alone && !focused}
             onSelect={() => toggleFocus(containerApi, group)}
           >
-            {focused ? "Leave focus" : "Focus group"}
+            {t(focused ? "workbench.leaveFocus" : "workbench.focusGroup")}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={focused || alone} onSelect={() => equalizeAround(group)}>
-            Equal sizes
+            {t("workbench.equal")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <SideMenu
-            label="Move group"
-            words={(side) => capitalized(side)}
+            label={t("workbench.moveGroup")}
+            words={(side) => t(`workbench.toward.${side}`)}
             has={(side) => groupOnSide(containerApi, group, side) !== undefined}
             onSide={(side) => moveGroup(containerApi, group, side)}
           />
           <SideMenu
-            label="Join group"
-            words={(side) => capitalized(sidePlaces[side])}
+            label={t("workbench.joinGroup")}
+            words={(side) => t(`workbench.groupAt.${side}`)}
             has={(side) => groupOnSide(containerApi, group, side) !== undefined}
             onSide={(side) => joinNeighbour(containerApi, group, side)}
           />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void closeTabs([...group.panels])}>
-            Close group
+            {t("workbench.closeGroup")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -8,14 +8,16 @@
 // with its file rendered until the person turns to its source
 // (`markdown-tab.tsx`).
 
+import { Filled, slot } from "../filled.tsx";
 import { workspaceActions, type CheckoutRef, type FileContent } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { FileWarning, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FileView } from "../code/file-view.tsx";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { MarkdownDocument } from "./markdown-document.tsx";
 import { isUnfocused } from "../unfocused.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
@@ -34,9 +36,9 @@ import { Note } from "../shell/note.tsx";
 /** What a tab of a checkout file shows until its file is read: the wait, or what failed. */
 export function FileNotRead({ file, path }: { file: UseQueryResult<FileContent>; path: string }) {
   if (file.isError) {
-    return <Note>{couldnt(`open ${path}`, file.error)}</Note>;
+    return <Note>{withReason(t("files.openFailed", { path }), file.error)}</Note>;
   }
-  return <Note busy>Opening {path}…</Note>;
+  return <Note busy>{t("files.opening", { path })}</Note>;
 }
 
 export function FileTab({ params }: PanelProps) {
@@ -57,8 +59,8 @@ export function CheckoutFile({
   rendered?: boolean;
 }) {
   const checkout = checkoutOf(useWorkbenchPlace());
-  if (!path) return <Note>This tab names no file.</Note>;
-  if (!checkout) return <Note>Choose a Workspace or a Project to open {path}.</Note>;
+  if (!path) return <Note>{t("files.noFile")}</Note>;
+  if (!checkout) return <Note>{t("files.chooseToOpen", { path })}</Note>;
   return (
     <OpenFile
       key={checkoutKey(checkout)}
@@ -88,10 +90,10 @@ function OpenFile({
   // A draft outlives its file: the bar offers to save it back.
   if (file.data.unshown === "deleted" && !draft) return <DeletedFile kind={kind} path={path} />;
   if (file.data.unshown === "binary") {
-    return <Note>{path} is a binary file, which isn't shown here.</Note>;
+    return <Note>{t("files.binary", { path })}</Note>;
   }
   if (file.data.unshown === "too-large") {
-    return <Note>{path} is too large to show here.</Note>;
+    return <Note>{t("files.tooLarge", { path })}</Note>;
   }
   if (workspaceId) {
     return (
@@ -163,9 +165,7 @@ function WorkspaceFile({
       onCompare={() => openTab({ kind: "draft", path })}
     />
   ) : !savable && workspace && !rendered ? (
-    <Bar icon={<Lock aria-hidden className="size-3.5" />}>
-      Read-only for now: files are saved only while the Workspace is open.
-    </Bar>
+    <Bar icon={<Lock aria-hidden className="size-3.5" />}>{t("files.readOnly")}</Bar>
   ) : null;
 
   return (
@@ -217,7 +217,7 @@ export function ChangedOnDisk({
     });
   return (
     <Bar
-      label="Changed on disk"
+      label={t("files.onDisk.label")}
       icon={<FileWarning aria-hidden className="size-3.5 text-modified" />}
       actions={
         <>
@@ -236,7 +236,7 @@ export function ChangedOnDisk({
               );
             }}
           >
-            Keep mine
+            {t("files.onDisk.keepMine")}
           </Button>
           <Button
             size="xs"
@@ -247,20 +247,18 @@ export function ChangedOnDisk({
               passFocus();
             }}
           >
-            Take theirs
+            {t("files.onDisk.takeTheirs")}
           </Button>
           {onCompare && (
             <Button size="xs" variant="ghost" onClick={onCompare}>
-              Compare
+              {t("files.onDisk.compare")}
             </Button>
           )}
         </>
       }
     >
-      <span className="font-medium text-strong">Changed on disk.</span>{" "}
-      {deleted
-        ? "The file was deleted since you started editing it."
-        : "The file changed since you started editing it."}
+      <span className="font-medium text-strong">{t("files.onDisk.says")}</span>{" "}
+      {t(deleted ? "files.onDisk.deleted" : "files.onDisk.changed")}
     </Bar>
   );
 }
@@ -309,8 +307,9 @@ export function DeletedFile({ kind, path }: { kind: FileKind; path: string }) {
   return (
     <div className="flex flex-col items-start gap-3 p-4">
       <p className="text-row text-muted-foreground">
-        <span className="font-mono text-strong line-through">{path}</span> was deleted. If it comes
-        back, it shows here again.
+        <Filled text={t("files.deleted", { path: slot })}>
+          <span className="font-mono text-strong line-through">{path}</span>
+        </Filled>
       </p>
       {api && (
         <Button
@@ -318,7 +317,7 @@ export function DeletedFile({ kind, path }: { kind: FileKind; path: string }) {
           size="sm"
           onClick={() => api.getPanel(panelId({ kind, path }))?.api.close()}
         >
-          Close the tab
+          {t("files.closeTab")}
         </Button>
       )}
     </div>

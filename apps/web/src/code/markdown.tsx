@@ -4,6 +4,7 @@
 // headings are small, all of one kind.
 
 import { linkTargetAt, type LinkTarget } from "@loom/contract";
+import { t } from "@loom/language";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { cn } from "@loom/ui/lib/class-names";
 import {
@@ -62,7 +63,7 @@ function Table({ children }: { children?: ReactNode }) {
   return (
     <div
       ref={setScroller}
-      {...(scrolls && { role: "group", "aria-label": "Table", tabIndex: 0 })}
+      {...(scrolls && { role: "group", "aria-label": t("code.table"), tabIndex: 0 })}
       className="overflow-x-auto rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       <table className="border-collapse text-row">{children}</table>
@@ -108,7 +109,7 @@ const shared = {
       <Checkbox
         checked={checked ?? false}
         readOnly
-        aria-label={checked ? "Done" : "Not done"}
+        aria-label={t(checked ? "code.done" : "code.notDone")}
         className="mr-1.5 align-middle"
       />
     ) : null,

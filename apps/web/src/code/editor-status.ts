@@ -4,6 +4,7 @@
 // useSyncExternalStore: a write to one editor's key wakes only that key's
 // readers. The key is the editor's model path.
 
+import { t } from "@loom/language";
 import type { editor, Selection } from "monaco-editor";
 import { useEffect, useSyncExternalStore } from "react";
 import { peekMonaco } from "./monaco.ts";
@@ -89,8 +90,8 @@ export function useReportEditorStatus(
         selected: selection ? model.getValueLengthInRange(selection) : 0,
         lines: selectedLines(selection),
         indentation: options.insertSpaces
-          ? `Spaces: ${options.indentSize}`
-          : `Tab size: ${options.tabSize}`,
+          ? t("code.spaces", { size: String(options.indentSize) })
+          : t("code.tabSize", { size: String(options.tabSize) }),
         language: languageName(model.getLanguageId()),
       });
     };
@@ -113,5 +114,5 @@ function languageName(id: string): string {
   const known = peekMonaco()
     ?.languages.getLanguages()
     .find((language) => language.id === id);
-  return known?.aliases?.[0] ?? (id === "plaintext" ? "Plain text" : id);
+  return known?.aliases?.[0] ?? (id === "plaintext" ? t("code.plainText") : id);
 }

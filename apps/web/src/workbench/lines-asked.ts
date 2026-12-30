@@ -3,6 +3,7 @@
 // the file is where the person has it, after a reload too.
 
 import { linesFrom } from "@loom/contract";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -34,9 +35,9 @@ export function useLinesAsked(
       if (fileTabOf(path).kind === "markdown") asSource({ ...params, path }, model);
       showLine(model, asked.from, asked.to);
       if (rewritten) {
-        toast("These lines have changed", {
+        toast(t("workbench.linesChanged"), {
           id: `rewritten ${model}`,
-          description: "The ones that were linked stood about here.",
+          description: t("workbench.linesWere"),
         });
       }
     }

@@ -6,7 +6,7 @@
 // nobody shows any more.
 
 import { type CheckoutRef, type FoundInCode, type FoundLine } from "@loom/contract";
-import { inFigures } from "@loom/language";
+import { inFigures, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
 import { cn } from "@loom/ui/lib/class-names";
@@ -14,7 +14,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, LoaderCircle, Search } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { showLine } from "../code/line-to-show.ts";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { useCheckoutReadable } from "../git/git-query.ts";
 import { Marked } from "../marked.tsx";
 import { orpc } from "../rpc/client.ts";
@@ -36,9 +36,9 @@ export function CodeSearchPanel() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {!checkout ? (
-        <Note>Choose a Workspace or a Project to search its files.</Note>
+        <Note>{t("files.search.choose")}</Note>
       ) : !readable ? (
-        <Note>The files can be searched once the Workspace's Worktree is ready.</Note>
+        <Note>{t("files.search.notReady")}</Note>
       ) : (
         <CheckoutSearch key={checkoutKey(checkout)} checkout={checkout} />
       )}
@@ -86,8 +86,8 @@ function CheckoutSearch({ checkout }: { checkout: CheckoutRef }) {
           </InputGroupAddon>
           <InputGroupInput
             ref={field}
-            aria-label="Search in Code"
-            placeholder="Search in the files"
+            aria-label={t("files.search.label")}
+            placeholder={t("files.search.placeholder")}
             value={text}
             maxLength={1000}
             spellCheck={false}
@@ -104,7 +104,7 @@ function CheckoutSearch({ checkout }: { checkout: CheckoutRef }) {
             aria-pressed={matchCapitals}
             onClick={() => change(key, { matchCapitals: !matchCapitals })}
           >
-            Match capitals
+            {t("files.search.capitals")}
           </Button>
           <Button
             variant="choice"
@@ -112,7 +112,7 @@ function CheckoutSearch({ checkout }: { checkout: CheckoutRef }) {
             aria-pressed={wholeWords}
             onClick={() => change(key, { wholeWords: !wholeWords })}
           >
-            Whole words
+            {t("files.search.whole")}
           </Button>
         </div>
       </div>
@@ -122,22 +122,24 @@ function CheckoutSearch({ checkout }: { checkout: CheckoutRef }) {
         className="mb-2 grid min-h-lh shrink-0 px-4 text-2xs text-muted-foreground"
       >
         {text === "" ? (
-          "Finds text in every file, new ones too, but not in those git ignores."
+          t("files.search.about")
         ) : failed ? (
-          couldnt("search the files", search.error)
+          withReason(t("files.search.failed"), search.error)
         ) : answer ? (
           summary(answer)
         ) : (
           <>
             {/* No longer true, so not shown; its room stays, so the list below doesn't move. */}
             {listed && <span className="invisible col-start-1 row-start-1">{summary(listed)}</span>}
-            {words && <span className="col-start-1 row-start-1">Searching…</span>}
+            {words && (
+              <span className="col-start-1 row-start-1">{t("files.search.searching")}</span>
+            )}
           </>
         )}
       </p>
       {listed && (
         <ul
-          aria-label="Results"
+          aria-label={t("files.search.results")}
           className="relative min-h-0 flex-1 scroll-room-0 overflow-auto pb-2"
         >
           {listed.files.map((file) => (
@@ -153,9 +155,15 @@ const noLines: FoundInCode = { files: [], stopped: false };
 
 function summary({ files, stopped }: FoundInCode): string {
   const lines = files.reduce((sum, file) => sum + file.lines.length, 0);
-  if (stopped) return `Stopped after ${counted(lines, "line")}. Type more to find fewer.`;
-  if (lines === 0) return "Nothing found.";
-  return `${counted(lines, "line")} in ${counted(files.length, "file")}`;
+  if (stopped) {
+    return t("files.search.stopped", { count: lines, number: inFigures(lines) });
+  }
+  if (lines === 0) return t("files.search.nothing");
+  return t("files.search.inFiles", {
+    count: files.length,
+    number: inFigures(files.length),
+    lines: t("files.search.lines", { count: lines, number: inFigures(lines) }),
+  });
 }
 
 const row =
@@ -228,7 +236,7 @@ function FoundFile({
                 onDoubleClick={() => openAt(line.line, false)}
               >
                 <span className="min-w-6 shrink-0 text-right text-2xs text-muted-foreground tabular-nums">
-                  <span className="sr-only">Line </span>
+                  <span className="sr-only">{t("files.search.line")} </span>
                   {line.line}
                 </span>
                 <span className="truncate font-mono text-xs whitespace-pre">
@@ -241,8 +249,4 @@ function FoundFile({
       )}
     </li>
   );
-}
-
-function counted(count: number, what: string): string {
-  return `${inFigures(count)} ${what}${count === 1 ? "" : "s"}`;
 }

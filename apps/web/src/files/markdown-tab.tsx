@@ -4,6 +4,7 @@
 // keeps it and a reopened tab shows it again; without docking (a phone) it is
 // local UI state here, by checkout and path.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { create } from "zustand";
 import { checkoutOf, fileModelPath } from "./files-query.ts";
@@ -36,14 +37,14 @@ export function MarkdownTab({ params, setParams }: PanelProps) {
         <div className="flex min-h-9 shrink-0 items-center gap-2 border-b px-3">
           <span className="min-w-0 truncate font-mono text-xs text-strong">{params.path}</span>
           <span className="flex-1" />
-          <div role="group" aria-label="View" className="flex items-center">
+          <div role="group" aria-label={t("files.markdown.view")} className="flex items-center">
             <Button
               variant="toggle"
               size="xs"
               aria-pressed={!source}
               onClick={() => setSource(key, false)}
             >
-              Rendered
+              {t("files.markdown.rendered")}
             </Button>
             <Button
               variant="toggle"
@@ -51,7 +52,7 @@ export function MarkdownTab({ params, setParams }: PanelProps) {
               aria-pressed={source}
               onClick={() => setSource(key, true)}
             >
-              Source
+              {t("files.markdown.source")}
             </Button>
           </div>
         </div>

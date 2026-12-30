@@ -8,6 +8,7 @@
 // written, and once more before it writes itself, so it writes over none. What the
 // storage has no room for stays in its window until there is some again.
 
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { z } from "zod";
 import { workspaceFileKey } from "./file-keys.ts";
@@ -107,8 +108,8 @@ export const useDrafts = create<DraftsState>()(
           takeIn();
           const now = get().drafts[key];
           if (now && now.content !== known?.content && now.content !== content) {
-            toast.warning(`${key.slice(key.indexOf("/") + 1)} was edited in another window`, {
-              description: "What you just typed here was left out.",
+            toast.warning(t("files.draft.elsewhere", { path: key.slice(key.indexOf("/") + 1) }), {
+              description: t("files.draft.leftOut"),
             });
             return;
           }
@@ -144,9 +145,8 @@ export const useDrafts = create<DraftsState>()(
             localStorage.setItem(name, value);
           } catch {
             if (!isRefused) {
-              toast.warning("Your Drafts no longer fit in the browser's storage", {
-                description:
-                  "The latest edits are in this window alone. Save them before you close it.",
+              toast.warning(t("files.draft.noRoom"), {
+                description: t("files.draft.onlyHere"),
               });
             }
             isRefused = true;

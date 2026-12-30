@@ -4,10 +4,11 @@
 // then offers the choice.
 
 import type { FileContent } from "@loom/contract";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { editsFile, tabParams } from "../workbench/panel-kinds.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
@@ -61,11 +62,11 @@ async function saveNow(
     if (refusalOf(error) === "changed-on-disk") {
       // Read the file again: the "Changed on disk" bar shows once it is in.
       void queryClient.invalidateQueries({ queryKey: fileKey(checkout, path), exact: true });
-      toast.error(`${path} changed on disk`, {
-        description: "Choose whether to keep yours or take the file on disk.",
+      toast.error(t("files.onDisk.failed", { path }), {
+        description: t("files.onDisk.choose"),
       });
     } else {
-      sayFailed(`save ${path}`, error);
+      sayWithReason(t("files.saveFailed", { path }), error);
     }
     return false;
   }

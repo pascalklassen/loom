@@ -2,6 +2,7 @@
 // and shown from the top bar, and dragged to size at its edge. A chat beside the code
 // takes its place.
 
+import { t } from "@loom/language";
 import { useRef } from "react";
 import { WidthEdge } from "../shell/width-edge.tsx";
 import { useWorkbenchPlace } from "./place.ts";
@@ -17,7 +18,7 @@ export function RightSidebar({ covered }: { covered: boolean }) {
     // Out of sight while a chat has its place, and as it was once that closes.
     <div hidden={covered} className="contents">
       <WidthEdge
-        label="Width of the right sidebar"
+        label={t("workbench.rightWidth")}
         of={side}
         width={width}
         range={sideWidth}
@@ -27,7 +28,7 @@ export function RightSidebar({ covered }: { covered: boolean }) {
       />
       <section
         ref={side}
-        aria-label="Right sidebar"
+        aria-label={t("workbench.rightSidebar")}
         data-right-sidebar
         className="shrink-0"
         style={{ width }}

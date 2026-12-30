@@ -1,6 +1,7 @@
 // "Copy link" for the lines selected in an editor, in the editor's own menu. The link
 // has what the lines say with it (workbench/file-link.ts).
 
+import { t } from "@loom/language";
 import { saidByLines } from "@loom/pages";
 import { useRouter } from "@tanstack/react-router";
 import type { editor as MonacoEditor } from "monaco-editor";
@@ -29,7 +30,7 @@ export function useSelectionLink(
     if (!editor || !path || place.projectId === null) return;
     const action = editor.addAction({
       id: "loom.copyLinkToSelection",
-      label: "Copy link to the selected lines",
+      label: t("code.linkSelection"),
       contextMenuGroupId: "navigation",
       contextMenuOrder: 1,
       precondition: "editorHasSelection",

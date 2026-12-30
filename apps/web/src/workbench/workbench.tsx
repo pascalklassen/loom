@@ -7,6 +7,7 @@
 // docking: a phone shows a list, or one file (`phone-workbench.tsx`). A touch
 // screen drags nothing; menus do what drags do.
 
+import { t } from "@loom/language";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Button } from "@loom/ui/components/button";
 import {
@@ -68,7 +69,7 @@ export function Workbench({
   return (
     <WorkbenchPlaceContext value={place}>
       <ActiveTabContext value={tab}>
-        <h1 className="sr-only">Code</h1>
+        <h1 className="sr-only">{t("things.code")}</h1>
         {wide ? (
           <WideWorkbench
             place={place}
@@ -290,7 +291,7 @@ function WideWorkbench({
 
   return (
     <section
-      aria-label="Code"
+      aria-label={t("things.code")}
       aria-busy={appliedKey !== key ? true : undefined}
       className="relative flex h-full min-h-0"
     >
@@ -349,7 +350,7 @@ function RightSidebarToggle({ covered }: { covered: boolean }) {
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label={hidden ? "Show the right sidebar" : "Hide the right sidebar"}
+      aria-label={t(hidden ? "workbench.showRight" : "workbench.hideRight")}
       onClick={() => toggleRightSidebar(router)}
     >
       <PanelRight />

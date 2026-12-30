@@ -4,9 +4,10 @@
 // refused save rolls it back.
 
 import { workbenchLayout, type CheckoutRef, type WorkbenchLayout } from "@loom/contract";
+import { t } from "@loom/language";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { checkoutKey } from "../files/files-query.ts";
 import { orpc } from "../rpc/client.ts";
 
@@ -50,7 +51,7 @@ export function useSaveLayout(): (checkout: CheckoutRef, layout: WorkbenchLayout
     layoutSaver(
       queryClient,
       (input) => send.current(input),
-      (error: unknown) => sayFailed("save the layout", error),
+      (error: unknown) => sayWithReason(t("workbench.layoutFailed"), error),
     ),
   );
 

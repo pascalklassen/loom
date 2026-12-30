@@ -3,7 +3,7 @@
 // out, back to fit, or to its actual size. The image itself takes the keys too
 // once focused: + and - zoom, 0 is the actual size, F fits it.
 
-import { inPercent } from "@loom/language";
+import { inPercent, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ZoomIn, ZoomOut } from "lucide-react";
@@ -88,12 +88,12 @@ export function ImageView({
         )}
         {/* On a phone the actions sit on a line of their own, under the path. */}
         <span className="flex-1 max-md:basis-full" />
-        <div role="group" aria-label="Zoom" className="flex items-center">
+        <div role="group" aria-label={t("files.image.zoom")} className="flex items-center">
           <Button
             variant="toggle"
             size="icon-xs"
-            aria-label="Zoom out"
-            title="Zoom out (-)"
+            aria-label={t("files.image.zoomOut")}
+            title={t("files.image.zoomOutKey")}
             disabled={!loaded || scale <= smallest + 0.001}
             onClick={zoomOut}
           >
@@ -105,8 +105,8 @@ export function ImageView({
           <Button
             variant="toggle"
             size="icon-xs"
-            aria-label="Zoom in"
-            title="Zoom in (+)"
+            aria-label={t("files.image.zoomIn")}
+            title={t("files.image.zoomInKey")}
             disabled={!loaded || scale >= largest - 0.001}
             onClick={zoomIn}
           >
@@ -116,36 +116,38 @@ export function ImageView({
         <Button
           variant="toggle"
           size="xs"
-          title="Fit to the tab (F)"
+          title={t("files.image.fitKey")}
           aria-pressed={zoom === "fit"}
           disabled={!loaded}
           onClick={() => setZoom("fit")}
         >
-          Fit
+          {t("files.image.fit")}
         </Button>
         <Button
           variant="toggle"
           size="xs"
-          title="Actual size (0)"
+          title={t("files.image.actualKey")}
           aria-pressed={zoom === 1}
           disabled={!loaded}
           onClick={() => setZoom(1)}
         >
-          Actual size
+          {t("files.image.actual")}
         </Button>
       </div>
       <div
         ref={viewport}
         role="group"
         aria-label={path}
-        aria-description="Plus and minus zoom, 0 shows the actual size, F fits it to the tab."
+        aria-description={t("files.image.keys")}
         aria-busy={!natural && !failed}
         tabIndex={0}
         onKeyDown={onKeyDown}
         className="flex min-h-0 flex-1 overflow-auto p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         {failed ? (
-          <p className="m-auto text-row text-muted-foreground">{path} couldn't be shown.</p>
+          <p className="m-auto text-row text-muted-foreground">
+            {t("files.image.failed", { path })}
+          </p>
         ) : (
           <img
             src={src}

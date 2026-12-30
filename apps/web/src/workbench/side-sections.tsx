@@ -4,6 +4,7 @@
 // (`phone-workbench.tsx`). A Project's own code has no changes, so no section
 // for them.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Files, GitBranch, Search, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
@@ -14,10 +15,10 @@ import { useChangedCount } from "../git/git-query.ts";
 import { useWorkbenchPlace, type WorkbenchPlace } from "./place.ts";
 import { sideSections, type SideSection } from "./right-sidebar-store.ts";
 
-const sections: Record<SideSection, { title: string; icon: LucideIcon; content: ComponentType }> = {
-  files: { title: "Files", icon: Files, content: FilesPanel },
-  changes: { title: "Changes", icon: GitBranch, content: ChangesPanel },
-  search: { title: "Search", icon: Search, content: CodeSearchPanel },
+const sections: Record<SideSection, { icon: LucideIcon; content: ComponentType }> = {
+  files: { icon: Files, content: FilesPanel },
+  changes: { icon: GitBranch, content: ChangesPanel },
+  search: { icon: Search, content: CodeSearchPanel },
 };
 
 /** The section `place` shows when `asked` for one: a Project's own code has no Changes. */
@@ -39,13 +40,13 @@ export function SideSections({
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
       <div
         role="group"
-        aria-label="Show"
+        aria-label={t("workbench.show")}
         className="@container/sections flex min-h-9.5 shrink-0 flex-wrap items-center gap-0.5 px-2 py-1"
       >
         {sideSections
           .filter((each) => sectionAt(place, each) === each)
           .map((each) => {
-            const { title, icon: Icon } = sections[each];
+            const { icon: Icon } = sections[each];
             const count = each === "changes" ? changed : 0;
             return (
               <Button
@@ -58,7 +59,7 @@ export function SideSections({
               >
                 {/* As narrow as the sidebar starts, there is room for the words alone. */}
                 <Icon className="hidden @xs/sections:block" />
-                {title}
+                {t(`workbench.sections.${each}`)}
                 {count > 0 && <span className="font-normal">{count}</span>}
               </Button>
             );

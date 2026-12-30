@@ -5,12 +5,13 @@
 
 import type { GitStatus, Workspace, WorkspaceRefusal } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Textarea } from "@loom/ui/components/textarea";
 import { LoaderCircle, Sparkles } from "lucide-react";
 import { useId } from "react";
 import { commitMessageKey, useComposerStore } from "../chats/composer-store.ts";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { spinnerAfterMs, stageWordsAfterMs, useAfter } from "../use-after.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { useCommit, useDraftMessage } from "./git-query.ts";
@@ -46,8 +47,8 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
   return (
     <div className="flex shrink-0 flex-col gap-2 border-t px-3 pt-2 pb-3">
       <Textarea
-        aria-label="Commit message"
-        placeholder="Commit message"
+        aria-label={t("git.message")}
+        placeholder={t("git.message")}
         rows={2}
         className="max-h-40 resize-none"
         value={message}
@@ -67,12 +68,12 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
       )}
       {commit.isError && (
         <p role="alert" className="text-row text-destructive">
-          {couldnt("commit", commit.error)}
+          {withReason(t("git.commitFailed"), commit.error)}
         </p>
       )}
       {draft.isError && (
         <p role="alert" className="text-row text-destructive">
-          {couldnt("draft a message", draft.error)}
+          {withReason(t("git.draftFailed"), draft.error)}
         </p>
       )}
       <DraftingWords drafting={draft.isPending} />
@@ -92,7 +93,11 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
           aria-describedby={withheld ? `${ids}-why` : undefined}
           onClick={run}
         >
-          {commit.isPending ? "Committing…" : staged > 0 ? `Commit staged (${staged})` : "Commit"}
+          {commit.isPending
+            ? t("git.committing")
+            : staged > 0
+              ? t("git.commitStaged", { number: String(staged) })
+              : t("git.commit")}
         </Button>
       </div>
     </div>
@@ -117,8 +122,8 @@ export function DraftButton({
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label="Draft message"
-      title="Draft a message from the staged change"
+      aria-label={t("git.draftMessage")}
+      title={t("git.draftFrom")}
       disabled={disabled}
       aria-busy={drafting || undefined}
       onClick={onDraft}
@@ -133,7 +138,7 @@ export function DraftingWords({ drafting }: { drafting: boolean }) {
   const late = useAfter(drafting, stageWordsAfterMs);
   return (
     <p role="status" className="text-2xs text-muted-foreground empty:hidden">
-      {late ? "Drafting a message from the staged change…" : ""}
+      {late ? t("git.drafting") : ""}
     </p>
   );
 }

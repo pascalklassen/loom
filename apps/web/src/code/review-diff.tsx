@@ -1,6 +1,7 @@
 // A change under review: Monaco's DiffEditor, read-only, with the shared
 // highlighter's colours, and a button on each hunk when one is given.
 
+import { t } from "@loom/language";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { DiffEditor } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
@@ -79,8 +80,8 @@ function ReadyReviewDiff({
   useEffect(() => {
     if (!diffEditor) return;
     const named = [
-      [diffEditor.getOriginalEditor(), `Original ${path}`],
-      [diffEditor.getModifiedEditor(), `Changed ${path}`],
+      [diffEditor.getOriginalEditor(), t("code.original", { path })],
+      [diffEditor.getModifiedEditor(), t("code.changed", { path })],
     ] as const;
     const subscriptions = named.map(([side, label]) => {
       const name = () => {

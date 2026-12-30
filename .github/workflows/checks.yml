@@ -1,0 +1,72 @@
+name: checks
+
+# The whole check on one operating system, its parts beside each other on a
+# machine each (tools/scripts/check-changed.mjs says what each part holds).
+# check.yml calls it, for `fast` and for the full suite.
+#
+# A part grew too slow? Give it one more share here: nothing else names them.
+on:
+  workflow_call:
+    inputs:
+      os:
+        type: string
+        required: true
+      # Only what the PR touches and what depends on it; otherwise everything.
+      changed:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    name: ${{ matrix.part }} ${{ matrix.shard }}
+    strategy:
+      # Every part says what is wrong with it, so one push can fix it all.
+      fail-fast: false
+      matrix:
+        include:
+          - part: code
+          - { part: server, shard: 1/3 }
+          - { part: server, shard: 2/3 }
+          - { part: server, shard: 3/3 }
+          - { part: stories-light, shard: 1/3 }
+          - { part: stories-light, shard: 2/3 }
+          - { part: stories-light, shard: 3/3 }
+          - { part: stories-dark, shard: 1/3 }
+          - { part: stories-dark, shard: 2/3 }
+          - { part: stories-dark, shard: 3/3 }
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 15
+    steps:
+      # Every commit, so check:changed finds the merge base with dev, but only
+      # this commit's files: the old reference pictures are most of the history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.changed && 0 || 1 }}
+          filter: ${{ inputs.changed && 'blob:none' || '' }}
+
+      # pnpm first, so setup-node can cache its store. Installs the version
+      # named by packageManager in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Linux only: on Windows the action caches a store on C:, the checkout is
+      # on D:, and pnpm ignores a store it cannot hard-link from.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ${{ runner.os == 'Linux' && 'pnpm' || '' }}
+
+      - run: pnpm install --frozen-lockfile
+
+      # The stories use headless Chromium. Only Linux needs system libraries.
+      - if: startsWith(matrix.part, 'stories')
+        run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} --only-shell chromium
+
+      - run: >-
+          pnpm check:changed --part ${{ matrix.part }}
+          ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
+          ${{ !inputs.changed && '--all' || '' }}
+        env:
+          LOOM_CHECK_BASE: origin/dev

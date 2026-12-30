@@ -64,7 +64,8 @@ const settled = (theme) => `(async () => {
   await nextFrame();
   await nextFrame();
   const ending = document.getAnimations()
-    .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
+    // Nor does one that goes by scrolling end.
+    .filter((animation) => animation.timeline === document.timeline && animation.effect?.getComputedTiming().iterations !== Infinity);
   // One that is taken away with its element never finishes.
   await Promise.allSettled(ending.map((animation) => animation.finished));
   return document.body.classList.contains("sb-show-errordisplay")

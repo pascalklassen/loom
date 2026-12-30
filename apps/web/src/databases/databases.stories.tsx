@@ -138,20 +138,27 @@ export const WideTableScrolled = meta.story({
   play: async ({ canvas }) => {
     const sideways = await canvas.findByRole("region", { name: "Table" });
     await expect(sideways.scrollWidth).toBeGreaterThan(sideways.clientWidth);
-    sideways.scrollLeft = 300;
     const head = await names(canvas);
-    await waitFor(() => expect(head.scrollLeft).toBe(sideways.scrollLeft));
+    // A name that gets the focus takes the table along.
+    (await nameIn(canvas, "Where")).focus();
+    await waitFor(() => expect(sideways.scrollLeft).toBeGreaterThan(300));
+    (document.activeElement as HTMLElement).blur();
+    // While it is scrolled on and on, the names go along and never pull it back.
+    const nameOfCost = await nameIn(canvas, "Cost");
+    const over = head.nextElementSibling!.querySelector(`thead [data-column="${jobs.cost.id}"]`)!;
+    const right = (each: Element) => each.getBoundingClientRect().right;
+    for (let to = 0; to <= 300; to += 20) {
+      sideways.scrollLeft = to;
+      await new Promise(requestAnimationFrame);
+      await expect(sideways.scrollLeft).toBe(to);
+      await expect(Math.abs(right(nameOfCost.parentElement!) - right(over))).toBeLessThan(2);
+    }
     const { left } = sideways.getBoundingClientRect();
     const title = canvas.getByRole("rowheader", { name: "Mend the fence" });
     await expect(Math.abs(title.getBoundingClientRect().left - left)).toBeLessThan(2);
     // A column's name stands over its values.
-    const [name, cost] = [
-      await nameIn(canvas, "Cost"),
-      await value(canvas, "Cost of Mend the fence"),
-    ];
-    await expect(
-      Math.abs(name.getBoundingClientRect().right - cost.getBoundingClientRect().right),
-    ).toBeLessThan(2);
+    const cost = await value(canvas, "Cost of Mend the fence");
+    await expect(Math.abs(right(nameOfCost) - right(cost))).toBeLessThan(2);
   },
 });
 
@@ -167,7 +174,7 @@ export const FullWidth = meta.story({
   },
 });
 
-/** Many columns and no row yet: "+" keeps its place after the last one. */
+/** Many columns and no row yet: "+" keeps its place at the right, and all names can be reached. */
 export const WideTableWithoutRows = meta.story({
   ...gardenJobs({ rows: [], properties: nine }),
   play: async ({ canvas }) => {
@@ -176,6 +183,18 @@ export const WideTableWithoutRows = meta.story({
     await expect(
       document.elementFromPoint((left + right) / 2, top + height / 2)?.closest("button"),
     ).toBe(add);
+    // The names that don't fit are reached all the same.
+    const sideways = canvas.getByRole("region", { name: "Table" });
+    const last = await nameIn(canvas, "Where");
+    last.focus();
+    await waitFor(() => expect(sideways.scrollLeft).toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(last.getBoundingClientRect().right).toBeLessThanOrEqual(
+        add.getBoundingClientRect().left,
+      ),
+    );
+    last.blur();
+    sideways.scrollLeft = 0;
   },
 });
 

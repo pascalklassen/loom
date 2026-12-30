@@ -4,7 +4,7 @@
 // The names are a head of their own over the table: what scrolls sideways can't also
 // hold them at the top of the page, which scrolls down. The table's own head says
 // them to a screen reader and takes no room; the one that shows is as wide, column
-// by column, and follows the table sideways.
+// by column, and goes along with the table sideways (`names-over-table.ts`).
 
 import { pageTitle, titleColumn } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -20,6 +20,7 @@ import { useBroken } from "./broken-formula.tsx";
 import { ColumnName, columnMark, TitleName, widthStyle, type Resize } from "./column-name.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { dueDateItems } from "./due-date.ts";
+import { useNamesOverTable } from "./names-over-table.ts";
 import { FirstValue, NewRowTitle, titleMark } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
@@ -78,7 +79,7 @@ export function ViewTable({
     return failure && { ...failure, why: broken.get(propertyId)?.why ?? failure.why };
   };
   const ids = properties.map(({ id }) => id);
-  useSameWidths(table, names, ids.join(" "));
+  useNamesOverTable(table, names, ids.join(" "));
   const focusAfter = useFocusAfter(ids);
   const place = (id: string, before: string | null) => change({ column: { id, before } });
   const columns = useDragOrder({ ids, across: true, place });
@@ -110,11 +111,6 @@ export function ViewTable({
     // Only as it appears.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [view.id]);
-  const follow = (from: HTMLElement, to: HTMLElement | null) => {
-    if (to && to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
-    showWhatGoesOn(from);
-    scrolled(view.id, from.scrollLeft);
-  };
 
   return (
     <div className="group/table">
@@ -122,12 +118,10 @@ export function ViewTable({
         ref={names}
         role="group"
         aria-label="Properties"
-        // A name that gets the focus from the keyboard is brought into sight here.
-        onScroll={(event) => follow(event.currentTarget, table.current)}
-        className={cn("sticky top-0 z-20 overflow-hidden border-b bg-background", clearOfBoth)}
+        className="sticky top-0 z-20 overflow-clip border-b bg-background"
       >
         <div className="grid">
-          <div className={atLeft}>
+          <div className={cn(atLeft, "relative")}>
             <TitleName view={view} change={change} resize={resize} />
           </div>
           {properties.map((property) => (
@@ -148,7 +142,7 @@ export function ViewTable({
               due={dueDateItems(queryClient, { databaseId, setup: database.setup }, property)}
             />
           ))}
-          <div className={cn(atRight, "flex items-center justify-end py-1")}>
+          <div className={cn(atRight, "relative flex items-center justify-end py-1")}>
             {!onlyToRead && (
               <Button
                 variant="ghost"
@@ -173,13 +167,16 @@ export function ViewTable({
         aria-label={label}
         // It scrolls by itself, so the keyboard has to reach it.
         tabIndex={0}
-        onScroll={(event) => follow(event.currentTarget, names.current)}
+        onScroll={(event) => {
+          scrolled(view.id, event.currentTarget.scrollLeft);
+        }}
         className={cn(
           "overflow-x-auto overscroll-x-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           clearOfBoth,
         )}
       >
-        <table className="w-full border-separate border-spacing-0 text-left text-row">
+        {/* Without rows it would have no height, and what has none can't be scrolled sideways. */}
+        <table className="h-px w-full border-separate border-spacing-0 text-left text-row">
           <thead>
             <tr>
               <ColumnHead
@@ -288,35 +285,4 @@ function ColumnHead({ className, children, ...props }: ComponentProps<"th">) {
       </span>
     </th>
   );
-}
-
-/** Gives the names over a table the widths of its columns, whenever those change. */
-function useSameWidths(
-  table: { current: HTMLElement | null },
-  names: { current: HTMLElement | null },
-  /** Which columns there are. */
-  columns: string,
-): void {
-  useLayoutEffect(() => {
-    const cells = [...table.current!.querySelectorAll<HTMLElement>("thead > tr > *")];
-    const grid = names.current!.firstElementChild as HTMLElement;
-    // Written right here, before the page is painted: both always show the same widths.
-    const fit = () => {
-      const widths = cells.map((each) => each.getBoundingClientRect().width);
-      grid.style.gridTemplateColumns = widths.map((width) => `${width}px`).join(" ");
-      grid.style.width = `${widths.reduce((sum, width) => sum + width, 0)}px`;
-      names.current!.scrollLeft = table.current!.scrollLeft;
-      showWhatGoesOn(table.current!);
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    for (const each of cells) observer.observe(each);
-    return () => observer.disconnect();
-  }, [table, names, columns]);
-}
-
-/** Marks the table where it goes on under what stays: at its left, at its right. */
-function showWhatGoesOn({ scrollLeft, scrollWidth, clientWidth, parentElement }: HTMLElement) {
-  parentElement!.toggleAttribute("data-aside", scrollLeft > 0);
-  parentElement!.toggleAttribute("data-more", scrollWidth - clientWidth - scrollLeft > 1);
 }

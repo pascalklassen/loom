@@ -8,7 +8,7 @@ import { keptOnDevice } from "../../kept-on-device.ts";
 
 export interface WaitingNote {
   note: QuickNote;
-  /** What the Database is called that it goes to as a Task, for what is said about it. */
+  /** What the Database is called that it goes to as a Task or a row, for what is said about it. */
   database: string | null;
   /** Loom has its words, and the Page they went to shows its files, which are still on their way. */
   isWritten: boolean;
@@ -17,9 +17,9 @@ export interface WaitingNote {
 /** One that was sent, for the line that says so. */
 export interface SentNote {
   id: string;
-  /** The day's note, or the Task; null when that is gone already. */
+  /** The day's note, the Task or the row; null when that is gone already. */
   page: Page | null;
-  /** The day it went to; null for a Task. */
+  /** The day it went to; null for a Task or a row. */
   day: Day | null;
   database: string | null;
 }

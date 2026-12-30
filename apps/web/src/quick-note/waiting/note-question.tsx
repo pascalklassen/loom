@@ -1,4 +1,5 @@
-// Where a quick note goes whose place is gone, or was never picked: asked once Loom is
+// Where a quick note goes whose place is gone, or was never picked, and what becomes of
+// what doesn't fit there: asked once Loom is
 // there again, of one note at a time. The note waits on this device until it is answered,
 // so "Later" loses nothing.
 
@@ -7,11 +8,20 @@ import { pageTitle, type QuickNoteAsks, type TaskDatabase } from "@loom/contract
 import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { FirstSettle } from "../first-settle.tsx";
 import { placeName, quoted } from "../quick-note-box.tsx";
+import { misfitInWords } from "../row-values.ts";
 import { taskDatabasesQuery } from "../task-databases-query.ts";
 import type { WaitingNote } from "./kept-notes.ts";
-import { placeNote, releaseNotes, useWaiting } from "./send-waiting.ts";
+import {
+  placeNote,
+  placeRow,
+  putMisfitsIntoText,
+  releaseNotes,
+  takeBackNote,
+  useWaiting,
+} from "./send-waiting.ts";
 import { nameOfNote } from "./waiting-words.ts";
 
 interface Asked {
@@ -57,6 +67,10 @@ export function NoteQuestion({
       </div>
     );
   }
+  if (asks === "values" || (asks === "database" && waiting.note.row)) {
+    const Question = asks === "values" ? MisfitQuestion : RowQuestion;
+    return <Question key={waiting.note.id} {...{ waiting, later, heading }} />;
+  }
   return (
     <TaskQuestion
       key={waiting.note.id}
@@ -83,18 +97,14 @@ function TaskQuestion({
   const { task } = waiting.note;
   const known = useQuery(taskDatabasesQuery).data?.databases;
   const [picks, setPicks] = useState(asks === "database");
-  const [isPlacing, setIsPlacing] = useState(false);
-  const [isLost, setIsLost] = useState(false);
+  const { isWorking: isPlacing, lost, run } = useWorkOnIt();
   const headingId = useId();
   const name = quoted(waiting.database);
   // The one that asked takes none, whatever this window heard last.
   const others = known?.filter(({ id }) => id !== task?.databaseId) ?? [];
-  const place = async (database: Pick<TaskDatabase, "id" | "title" | "hasDueDate"> | null) => {
-    setIsPlacing(true);
-    setIsLost(false);
+  const place = (database: Pick<TaskDatabase, "id" | "title" | "hasDueDate"> | null) => {
     const due = database?.hasDueDate ? (task?.due ?? null) : null;
-    await placeNote(waiting, database && { database, due }).catch(() => setIsLost(true));
-    setIsPlacing(false);
+    return run(() => placeNote(waiting, database && { database, due }));
   };
   const itself = task && { id: task.databaseId, title: waiting.database ?? "", hasDueDate: false };
   return (
@@ -145,11 +155,121 @@ function TaskQuestion({
           </Button>
         </div>
       )}
-      {isLost && (
-        <p role="alert" className="text-row text-destructive">
-          Couldn't change it on this device. It still waits here.
+      {lost}
+      <div className="-ml-2.5 touch:-ml-3.5">{later}</div>
+    </section>
+  );
+}
+
+interface AskedOfRow {
+  waiting: WaitingNote;
+  later: React.ReactNode;
+  heading: "h2" | "h3";
+}
+
+/** Does one thing with a note on this device at a time, and says when that couldn't be. */
+function useWorkOnIt(): { isWorking: boolean; lost: React.ReactNode; run: Run } {
+  const [isWorking, setIsWorking] = useState(false);
+  const [isLost, setIsLost] = useState(false);
+  const run: Run = async (work) => {
+    setIsWorking(true);
+    setIsLost(false);
+    await work().catch(() => setIsLost(true));
+    setIsWorking(false);
+  };
+  const lost = isLost && (
+    <p role="alert" className="text-row text-destructive">
+      Couldn't change it on this device. It still waits here.
+    </p>
+  );
+  return { isWorking, lost, run };
+}
+type Run = (work: () => Promise<void>) => Promise<void>;
+
+/** Its Database is gone. */
+function RowQuestion({ waiting, later, heading: Heading }: AskedOfRow) {
+  const { row } = waiting.note;
+  const known = useQuery(taskDatabasesQuery).data?.rows.databases;
+  const { isWorking, lost, run } = useWorkOnIt();
+  const headingId = useId();
+  const others = known?.filter(({ id }) => id !== row?.databaseId) ?? [];
+  const isFilledIn = row?.values.some(({ words }) => words.trim() !== "");
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-1">
+      <div className="flex flex-col gap-1">
+        <Heading id={headingId} className="text-row font-medium wrap-anywhere text-strong">
+          Where does “{nameOfNote(waiting.note)}” go?
+        </Heading>
+        <p className="text-row wrap-anywhere text-muted-foreground">
+          {quoted(waiting.database)} isn't there any more.
+          {isFilledIn && " What you filled in goes along in the text."}
         </p>
-      )}
+      </div>
+      <ul aria-label="Places" className="-mx-2 flex flex-col">
+        {[...others, null].map((database) => (
+          <PlaceRow
+            key={database?.id ?? "note"}
+            disabled={isWorking}
+            onPick={() => void run(() => placeRow(waiting, database))}
+            note={null}
+          >
+            {database
+              ? placeName({ projectName: database.projectName, title: pageTitle(database) })
+              : "The note of its day"}
+          </PlaceRow>
+        ))}
+      </ul>
+      {lost}
+      <div className="-ml-2.5 touch:-ml-3.5">{later}</div>
+    </section>
+  );
+}
+
+/** Some of what it was to hold doesn't fit its Database any more. */
+function MisfitQuestion({ waiting, later, heading: Heading }: AskedOfRow) {
+  const { id } = waiting.note;
+  const misfits = useWaiting(useShallow((state) => state.misfits[id] ?? []));
+  const { isWorking, lost, run } = useWorkOnIt();
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 px-1">
+      <div className="flex flex-col gap-1">
+        <Heading id={headingId} className="text-row font-medium wrap-anywhere text-strong">
+          Not all of “{nameOfNote(waiting.note)}” fits
+        </Heading>
+        <p className="text-row wrap-anywhere text-muted-foreground">
+          {quoted(waiting.database)} was changed since you wrote it.
+        </p>
+      </div>
+      <ul className="flex flex-col gap-1.5">
+        {misfits.map((misfit) => (
+          <li key={misfit.property} className="flex flex-col text-row wrap-anywhere">
+            <span className="text-foreground">{misfitInWords(misfit)}</span>
+            <span className="text-muted-foreground">{misfit.why}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isWorking}
+          onClick={() => void run(() => putMisfitsIntoText(waiting))}
+        >
+          Put {misfits.length === 1 ? "it" : "them"} into its text
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isWorking}
+          onClick={() => void run(() => takeBackNote(id))}
+        >
+          Back in the box
+        </Button>
+      </div>
+      {lost}
       <div className="-ml-2.5 touch:-ml-3.5">{later}</div>
     </section>
   );

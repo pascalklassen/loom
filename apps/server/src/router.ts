@@ -409,6 +409,9 @@ export function createRouter({
       changeProperty: base.database.changeProperty.handler(({ input, context }) =>
         databases.changeProperty(input, personOf(context)),
       ),
+      setQuickEntry: base.database.setQuickEntry.handler(({ input, context }) =>
+        databases.setQuickEntry(input, personOf(context)),
+      ),
       renameTitle: base.database.renameTitle.handler(({ input, context }) =>
         databases.renameTitle(input, personOf(context)),
       ),

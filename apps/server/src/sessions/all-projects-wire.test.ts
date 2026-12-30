@@ -544,6 +544,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
         },
       ],
       newRowsFrom: [{ database: list, newRowsFrom: out }],
+      quickNote: [{ database: list, quickNote: [out] }],
       repeats: [{ database: list, repeats: [{ template: out }] }],
     },
     import_csv: {

@@ -5,7 +5,14 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page, QuickNote, TaskDatabases } from "@loom/contract";
+import type {
+  Page,
+  Property,
+  PropertyType,
+  QuickNote,
+  QuickValue,
+  TaskDatabases,
+} from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { PageWindow } from "../testing/page-window.ts";
@@ -333,16 +340,16 @@ test("the box offers every Database whose rows are Tasks, and which got the last
     { id: garden.id, title: "Jobs", projectId: other, projectName: "Garden", hasDueDate: false },
     { id: moving.id, title: "Tasks", projectId, projectName: "Moving", hasDueDate: false },
   ];
-  expect(await taskDatabases()).toEqual({ databases, last: null });
+  expect(await taskDatabases()).toMatchObject({ databases, last: null });
   await written(note("Hand over the keys", { task: { databaseId: moving.id, due: null } }));
   await written(note("Prune", { task: { databaseId: garden.id, due: null } }));
   await keepDailyNotes();
   await written(note("Not a Task"));
-  expect(await taskDatabases()).toEqual({ databases, last: garden.id });
+  expect(await taskDatabases()).toMatchObject({ databases, last: garden.id });
 
   // Once it is gone the one before counts.
   await client.page.remove({ pageId: garden.id });
-  expect(await taskDatabases()).toEqual({
+  expect(await taskDatabases()).toMatchObject({
     databases: [databases[1]],
     last: moving.id,
   });
@@ -380,4 +387,144 @@ test("a Task whose Database is gone, or can't hold its day, isn't written and no
   await client.database.removeProperty({ databaseId: tasks.id, propertyId: tasks.status.id });
   const undated = { ...sent, task: { databaseId: tasks.id, due: null } };
   expect(await client.quickNote.write(undated)).toEqual({ outcome: "asks", asks: "database" });
+});
+
+const value = (of: Property, words: string, option?: string): QuickValue => ({
+  property: of.id,
+  name: of.name,
+  words,
+  ...(option ? { option } : {}),
+});
+
+/** A Database of plants with one Property of each kind that Quick note can ask for. */
+async function plants() {
+  const { client } = loom;
+  const { id: databaseId } = await client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: null,
+    title: "Plants",
+    database: true,
+  });
+  const window = await DatabaseWindow.open(loom, databaseId);
+  const view = window.setup!.views[0]!.id;
+  const add = async (name: string, type: PropertyType) =>
+    (await client.database.addProperty({ databaseId, name, type, view })).property;
+  const properties = {
+    site: await add("Site", "web"),
+    height: await add("Height", "number"),
+    sown: await add("Sown", "date"),
+    bed: await add("Bed", "choice"),
+    seen: await add("Seen", "checkbox"),
+    note: await add("Note", "text"),
+    stage: await add("Stage", "status"),
+  };
+  const [north, south] = await Promise.all(
+    ["North", "South"].map(async (name) => {
+      const its = { databaseId, propertyId: properties.bed.id };
+      return (await client.database.addOption({ ...its, name })).option;
+    }),
+  );
+  return { databaseId, ...properties, north: north!, south: south!, window };
+}
+
+test("a row holds what was typed, the rest is its text, and it starts from the Template", async () => {
+  const { client } = loom;
+  const { databaseId, height, sown, bed, seen, note: said, south, stage, ...of } = await plants();
+  const template = await client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: databaseId,
+    title: "",
+    template: true,
+    values: { [height.id]: 5, [said.id]: "From seed" },
+  });
+  await client.database.setEveryTemplate({ databaseId, template: template.id });
+  const values = [
+    value(height, "12,50"),
+    value(sown, "2026-12-27"),
+    value(bed, "Southern", south.id),
+    value(seen, "Yes"),
+  ];
+  const sent = note("Fern\nBehind the shed", { row: { databaseId, values } });
+  const page = await written(sent);
+  expect(page).toMatchObject({ title: "Fern", parentId: databaseId });
+  expect(await textOf(page.id)).toBe("Behind the shed");
+  await vi.waitFor(() =>
+    expect(of.window.holds(page)).toEqual({
+      Height: 12.5,
+      Sown: "2026-12-27",
+      Bed: south.id,
+      Seen: true,
+      Note: "From seed",
+      Stage: stage.options![0]!.id,
+    }),
+  );
+  expect((await written(sent)).id).toBe(page.id);
+});
+
+test("what doesn't fit a row's Database any more is said, and nothing is written", async () => {
+  const { client } = loom;
+  const { databaseId, height, bed, sown, south, north, ...of } = await plants();
+  const [tall, dug, there] = [
+    value(height, "tall"),
+    value(sown, "2026-12-27"),
+    value(bed, "South", south.id),
+  ];
+  const sent = note("Fern", { row: { databaseId, values: [tall, dug, there] } });
+  await client.database.removeProperty({ databaseId, propertyId: sown.id });
+  await client.database.removeOption({ databaseId, propertyId: bed.id, optionId: south.id });
+  expect(await client.quickNote.write(sent)).toEqual({
+    outcome: "asks",
+    asks: "values",
+    misfits: [
+      { ...tall, why: "This isn't a number." },
+      { ...dug, why: "It isn't in this Database any more." },
+      { ...there, why: "There is no such value." },
+    ],
+  });
+  // One that was renamed is still meant, and one that is gone goes by its name.
+  await client.database.changeOption({
+    databaseId,
+    propertyId: bed.id,
+    optionId: north.id,
+    name: "South",
+  });
+  const page = await written(note("Fern", { row: { databaseId, values: [there] } }));
+  await vi.waitFor(() => expect(of.window.holds(page)["Bed"]).toBe(north.id));
+  await client.page.remove({ pageId: databaseId });
+  expect(await client.quickNote.write(sent)).toEqual({ outcome: "asks", asks: "database" });
+  const both = { ...sent, task: { databaseId, due: null } };
+  await expect(client.quickNote.write(both)).rejects.toThrow("Input validation failed");
+});
+
+test("the box hears which Databases take rows, and what each asks for", async () => {
+  const { client } = loom;
+  const box = await openBox();
+  const { databaseId, height, sown, bed, seen, note: said } = await plants();
+  const asks = (...of: Property[]) =>
+    vi.waitFor(() =>
+      expect(box.shows!.rows.databases).toMatchObject([
+        {
+          id: databaseId,
+          title: "Plants",
+          projectName: "Moving",
+          asks: of.map(({ id }) => ({ id })),
+        },
+      ]),
+    );
+  await asks(height, sown, bed);
+  await client.database.setQuickEntry({ databaseId, properties: [seen.id, height.id, said.id] });
+  await asks(seen, height, said);
+  await client.database.removeProperty({ databaseId, propertyId: height.id });
+  await asks(seen, said);
+  await client.database.setQuickEntry({ databaseId, properties: [] });
+  await asks();
+
+  // The daily notes' Database takes none, and a row is no Task.
+  await keepDailyNotes();
+  await written(note("Fern", { row: { databaseId, values: [] } }));
+  await vi.waitFor(() => expect(box.shows!.rows.last).toBe(databaseId));
+  await asks();
+  expect(box.shows!.last).toBeNull();
 });

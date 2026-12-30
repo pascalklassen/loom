@@ -18,7 +18,7 @@ vi.stubGlobal("localStorage", {
 });
 vi.stubGlobal("addEventListener", () => {});
 // It reads what is kept as it loads.
-const { isDraftKept, takeKept } = await import("./quick-note-store.ts");
+const { isDraftKept, takeKept, useQuickNote } = await import("./quick-note-store.ts");
 const { isKept, sendAttachment, stopSending, useSending } =
   await import("../attachments/sending.ts");
 
@@ -98,4 +98,21 @@ test("words that find no room here are known not to be kept", () => {
   isStorageFull = false;
   setWords(quickNoteKey, "The gate, and more");
   expect(isDraftKept()).toBe(true);
+});
+
+test("a draft from before there were rows is a Task again, and a row has its values again", () => {
+  const { databaseId, due } = { databaseId: crypto.randomUUID(), due: "2026-12-30" };
+  const old = { words: "The gate", files: [], databaseId, due, tried: null };
+  kept.set("loom.quick-note", JSON.stringify({ ...old, isTask: true }));
+  takeKept();
+  expect(useQuickNote.getState()).toMatchObject({ as: "task", databaseId, due, values: {} });
+  const height = { property: crypto.randomUUID(), name: "Height", words: "12,50" };
+  useQuickNote.setState({ as: "row", values: { [height.property]: height } });
+  // A page from before there were rows reads it too.
+  expect(draft()).toMatchObject({ isTask: false, as: "row" });
+  useQuickNote.setState({ as: "note", values: {} });
+  const row = { ...old, isTask: false, as: "row", values: { [height.property]: height } };
+  kept.set("loom.quick-note", JSON.stringify(row));
+  takeKept();
+  expect(useQuickNote.getState()).toMatchObject({ as: "row", values: row.values });
 });

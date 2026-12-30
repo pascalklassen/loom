@@ -187,6 +187,10 @@ export const databaseContract = defineContract({
   setEveryTemplate: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, template: pageId.nullable() }))
     .output(did),
+  /** Has Quick note ask for these Properties, in this order, or with null for the first ones. */
+  setQuickEntry: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, properties: z.array(propertyId).max(100).nullable() }))
+    .output(did),
   /** Has a Template of the Database's make rows by itself, or with null no more. */
   setRepeat: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, template: pageId, repeat: repeat.nullable() }))

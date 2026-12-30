@@ -31,5 +31,5 @@ export async function nothingOnItsWay(): Promise<void> {
   useWaiting.setState(useWaiting.getInitialState());
   useDeviceKeeps.setState(useDeviceKeeps.getInitialState());
   useNewPage.setState(useNewPage.getInitialState());
-  forgetPlaces();
+  forgetPlaces("2026-12-15");
 }

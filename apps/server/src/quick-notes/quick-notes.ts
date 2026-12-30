@@ -1,5 +1,5 @@
 // Quick notes: a few words that go to the end of the note of the day they were written,
-// with the time in front, or become a Task. Each is written once, however often a device
+// with the time in front, or become a Task or a row. Each is written once, however often a device
 // sends it: that it was, and where it went, is kept with it, in one transaction.
 
 import {
@@ -7,11 +7,16 @@ import {
   maxPageTitle,
   outsideTemplates,
   pageTitle,
+  type Page,
+  type QuickMisfit,
   type QuickNote,
   type QuickNoteAnswer,
+  type QuickRow,
+  type RowDatabase,
+  type RowValues,
   type TaskDatabases,
 } from "@loom/contract";
-import { dueDateOf, statusOf } from "@loom/databases";
+import { dueDateOf, propertiesOf, quickEntryOf, readQuickValue, statusOf } from "@loom/databases";
 import { fileAsBlock, linesAsBlocks } from "@loom/pages";
 import { docOf } from "@loom/pages/markdown";
 import type { DailyNotes } from "../daily-notes/daily-notes.ts";
@@ -35,21 +40,23 @@ export interface QuickNotesOptions {
 type Written = Extract<QuickNoteAnswer, { outcome: "written" }>;
 
 export class QuickNotes {
-  /** Where a Task can go (`taskDatabases`). */
+  /** Where a Task or a row can go (`taskDatabases`). */
   readonly stream: LiveStream<TaskDatabases, TaskDatabases>;
   readonly #options: QuickNotesOptions;
   /** That, as it was told last. */
   #told: string;
 
   constructor(options: QuickNotesOptions) {
-    const { pages, projects, trash } = options;
+    const { pages, projects, trash, dailyNotes } = options;
     this.#options = options;
     this.#told = JSON.stringify(this.taskDatabases());
     this.stream = new LiveStream({ snapshot: () => this.taskDatabases() });
     pages.onChanged((changed) => {
       if (changed.some((each) => this.#isOfDatabases(each))) this.#tell();
     });
-    for (const { stream } of [projects.live, trash.live]) stream.onPublished(() => this.#tell());
+    for (const { stream } of [projects.live, trash.live, dailyNotes]) {
+      stream.onPublished(() => this.#tell());
+    }
   }
 
   /** Writes one, unless it was already: then it answers with where that went. */
@@ -58,46 +65,74 @@ export class QuickNotes {
     return db.write((tx) => {
       const before = this.#before(note.id);
       if (before) return before;
-      const answer = note.task ? this.#asTask(note, note.task, by) : this.#asNote(note, by);
+      const answer = this.#made(note, by);
       if (answer.outcome === "asks") return answer;
       tx.run(
-        "INSERT INTO quick_notes (id, page_id, day, database_id, taken_at) VALUES (?, ?, ?, ?, ?)",
+        `INSERT INTO quick_notes (id, page_id, day, database_id, as_row, taken_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
         note.id,
         answer.page!.id,
         answer.day,
-        note.task?.databaseId ?? null,
+        (note.task ?? note.row)?.databaseId ?? null,
+        note.row ? 1 : 0,
         now(),
       );
-      if (note.task) db.afterWrite(() => this.#tell());
+      if (note.task || note.row) db.afterWrite(() => this.#tell());
       return answer;
     });
   }
 
-  /** The Databases whose rows are Tasks, and the one that got the last of a quick note's. */
-  taskDatabases(): TaskDatabases {
-    const { db, pages, projects } = this.#options;
-    const names = new Map(projects.list().map(({ id, name }) => [id, name]));
-    const databases = outsideTemplates(pages.list()).flatMap((page) => {
-      const setup = page.database ? setupOf(db, page.id) : null;
-      if (!setup || !statusOf(setup)) return [];
-      const { id, projectId } = page;
-      const projectName = names.get(projectId) ?? "";
-      const hasDueDate = dueDateOf(setup) !== undefined;
-      return [{ id, title: pageTitle(page), projectId, projectName, hasDueDate }];
-    });
-    databases.sort(
-      (a, b) => a.projectName.localeCompare(b.projectName) || a.title.localeCompare(b.title),
-    );
-    const used = db
-      .all<{ id: string }>(
-        `SELECT database_id AS id FROM quick_notes WHERE database_id IS NOT NULL
-         GROUP BY database_id ORDER BY max(taken_at) DESC, max(rowid) DESC`,
-      )
-      .find((each) => databases.some(({ id }) => id === each.id));
-    return { databases, last: used?.id ?? null };
+  #made(note: QuickNote, by: ChangedBy): QuickNoteAnswer {
+    if (note.task) return this.#asTask(note, note.task, by);
+    if (note.row) return this.#asRow(note, note.row, by);
+    return this.#asNote(note, by);
   }
 
-  /** Whether it may change which Databases take Tasks, or what they are called. */
+  /**
+   * The Databases whose rows are Tasks, and all that take rows, each with the one that got
+   * the last of a quick note's. The daily notes' is none of them: a day has one note.
+   */
+  taskDatabases(): TaskDatabases {
+    const { db, pages, projects, dailyNotes } = this.#options;
+    const names = new Map(projects.list().map(({ id, name }) => [id, name]));
+    const notes = dailyNotes.known().databaseId;
+    const all = outsideTemplates(pages.list()).flatMap((page) => {
+      const setup = page.database ? setupOf(db, page.id) : null;
+      if (!setup) return [];
+      const { id, projectId } = page;
+      const projectName = names.get(projectId) ?? "";
+      return [{ about: { id, title: pageTitle(page), projectId, projectName }, setup }];
+    });
+    all.sort(
+      ({ about: a }, { about: b }) =>
+        a.projectName.localeCompare(b.projectName) || a.title.localeCompare(b.title),
+    );
+    const tasks = all.flatMap(({ about, setup }) =>
+      statusOf(setup) ? [{ ...about, hasDueDate: dueDateOf(setup) !== undefined }] : [],
+    );
+    const rows = all.flatMap(({ about, setup }): RowDatabase[] =>
+      about.id === notes ? [] : [{ ...about, asks: quickEntryOf(setup) }],
+    );
+    return {
+      databases: tasks,
+      last: this.#lastOf(tasks, false),
+      rows: { databases: rows, last: this.#lastOf(rows, true) },
+    };
+  }
+
+  /** Which of these got the last Task, or the last row, of a quick note's. */
+  #lastOf(databases: readonly { id: string }[], asRow: boolean): string | null {
+    const used = this.#options.db
+      .all<{ id: string }>(
+        `SELECT database_id AS id FROM quick_notes WHERE database_id IS NOT NULL AND as_row = ?
+         GROUP BY database_id ORDER BY max(taken_at) DESC, max(rowid) DESC`,
+        asRow ? 1 : 0,
+      )
+      .find((each) => databases.some(({ id }) => id === each.id));
+    return used?.id ?? null;
+  }
+
+  /** Whether it may change which Databases take Tasks and rows, what they ask for, or their names. */
   #isOfDatabases({ page, edit }: PageChanged): boolean {
     switch (edit.type) {
       case "steps":
@@ -143,7 +178,7 @@ export class QuickNotes {
   }
 
   #asTask(
-    { text, files }: QuickNote,
+    note: QuickNote,
     { databaseId, due }: NonNullable<QuickNote["task"]>,
     by: ChangedBy,
   ): QuickNoteAnswer {
@@ -153,6 +188,39 @@ export class QuickNotes {
     if (!database || !setup || !statusOf(setup)) return { outcome: "asks", asks: "database" };
     const dueDate = dueDateOf(setup);
     if (due !== null && !dueDate) return { outcome: "asks", asks: "due-date" };
+    const values = due !== null ? { [dueDate!.id]: due } : {};
+    return this.#rowIn(database, note, values, by);
+  }
+
+  #asRow(note: QuickNote, { databaseId, values }: QuickRow, by: ChangedBy): QuickNoteAnswer {
+    const { db, pages, dailyNotes, now } = this.#options;
+    const database = pages.find(databaseId);
+    const setup = setupOf(db, databaseId);
+    if (!database || !setup || dailyNotes.known().databaseId === databaseId) {
+      return { outcome: "asks", asks: "database" };
+    }
+    const there = new Map(propertiesOf(setup).map((property) => [property.id, property]));
+    const today = dayAt(Math.min(note.writtenAt, now()));
+    const read: RowValues = {};
+    const misfits: QuickMisfit[] = [];
+    for (const each of values) {
+      if (each.words.trim() === "") continue;
+      const property = there.get(each.property);
+      const is = property ? readQuickValue(property, each, today) : goneProperty;
+      if ("trouble" in is) misfits.push({ ...each, why: is.trouble });
+      else if (is.value !== null) read[each.property] = is.value;
+    }
+    if (misfits.length > 0) return { outcome: "asks", asks: "values", misfits };
+    return this.#rowIn(database, note, read, by);
+  }
+
+  /** Makes the row: the first line is its title, the others and the files its text. */
+  #rowIn(
+    database: Page,
+    { text, files }: QuickNote,
+    values: RowValues,
+    by: ChangedBy,
+  ): QuickNoteAnswer {
     const [first = "", ...rest] = text.trim().split(/\r\n?|\n/);
     const title = first.trim().slice(0, maxPageTitle).toWellFormed();
     // A line that is too long for a title is there whole in the text.
@@ -163,19 +231,21 @@ export class QuickNotes {
     ];
     // As any new row: its status is the first under To do, and what it says goes after
     // the Template that every new row starts from.
-    const page = pages.create(
+    const page = this.#options.pages.create(
       {
         ...insideOf(database),
         title,
         addsToTemplate: true,
         ...(blocks.length > 0 ? { doc: docOf(blocks) } : {}),
-        ...(due !== null ? { values: { [dueDate!.id]: due } } : {}),
+        ...(Object.keys(values).length > 0 ? { values } : {}),
       },
       by,
     );
     return { outcome: "written", page, day: null };
   }
 }
+
+const goneProperty = { trouble: "It isn't in this Database any more." };
 
 /** "14:05", in the computer's own time zone, as its days are. */
 function timeAt(moment: number): string {

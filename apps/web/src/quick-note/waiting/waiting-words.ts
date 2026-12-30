@@ -21,6 +21,6 @@ export function filesInWords({ files }: Pick<QuickNote, "files">): string | null
 /** "Yesterday, 22:41 · for Tasks · 1 photo" */
 export function aboutNote({ note, database }: WaitingNote, now: number): string {
   const when = `${capitalized(dayInWords(note.writtenAt, now))}, ${timeInWords(note.writtenAt)}`;
-  const goesTo = database ? `for ${database}` : note.task && "a Task";
+  const goesTo = database ? `for ${database}` : note.task ? "a Task" : note.row && "a row";
   return [when, goesTo, filesInWords(note)].filter(Boolean).join(" · ");
 }

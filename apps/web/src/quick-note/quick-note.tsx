@@ -1,6 +1,6 @@
 // The Quick note box on Loom's own server.
 
-import type { QuickNoteAnswer, TaskDatabases } from "@loom/contract";
+import type { QuickNote as Note, QuickNoteAnswer, TaskDatabases } from "@loom/contract";
 import { MutationObserver, useQuery, useQueryClient } from "@tanstack/react-query";
 import { atOnce, useToday } from "../databases/database-query.ts";
 import { addMade } from "../live/live-query.ts";
@@ -22,13 +22,10 @@ export function QuickNote({
     if (answer.outcome === "written" && answer.page) {
       addMade(queryClient, pagesQuery, answer.page);
     }
-    const { task } = note;
-    if (task) {
-      queryClient.setQueryData(
-        taskDatabasesQuery.queryKey,
-        (known) => known && afterATask(known, task.databaseId, answer),
-      );
-    }
+    queryClient.setQueryData(
+      taskDatabasesQuery.queryKey,
+      (known) => known && placesAfter(known, note, answer),
+    );
     return answer;
   };
   return (
@@ -42,18 +39,28 @@ export function QuickNote({
   );
 }
 
-/** Where Tasks can go, by what the server said of the last one, before its own word of it. */
-function afterATask(
-  { databases, last }: TaskDatabases,
-  databaseId: string,
+/** Where Tasks and rows can go, by what the server said of this one, before its own word of it. */
+function placesAfter(
+  known: TaskDatabases,
+  { task, row }: Note,
   answer: QuickNoteAnswer,
 ): TaskDatabases {
-  if (answer.outcome === "written") return { databases, last: databaseId };
+  const id = (task ?? row)?.databaseId;
+  if (id === undefined) return known;
+  const isWritten = answer.outcome === "written";
+  const without = <Database extends { id: string }>(databases: Database[]) =>
+    databases.filter((each) => each.id !== id);
+  if (row) {
+    if (isWritten) return { ...known, rows: { ...known.rows, last: id } };
+    if (answer.asks !== "database") return known;
+    return { ...known, rows: { ...known.rows, databases: without(known.rows.databases) } };
+  }
+  if (isWritten) return { ...known, last: id };
   return {
+    ...known,
     databases:
       answer.asks === "database"
-        ? databases.filter(({ id }) => id !== databaseId)
-        : databases.map((each) => (each.id === databaseId ? { ...each, hasDueDate: false } : each)),
-    last,
+        ? without(known.databases)
+        : known.databases.map((each) => (each.id === id ? { ...each, hasDueDate: false } : each)),
   };
 }

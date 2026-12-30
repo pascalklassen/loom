@@ -5,15 +5,17 @@ import {
   maxQuickNoteWords,
   pageTitle,
   type Page,
+  type QuickMisfit,
   type QuickNote,
   type QuickNoteAnswer,
-  type TaskDatabase,
+  type QuickValue,
 } from "@loom/contract";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { whyFailed } from "../failure.ts";
 import { hasSomething, takeKept, useQuickNote, writtenNow } from "./quick-note-store.ts";
+import { withLines } from "./row-values.ts";
 
 /**
  * Writes one, once however often it is sent. Throws when that failed. It `waits` when this
@@ -33,12 +35,17 @@ function inTime<Answer>(answer: Promise<Answer>): Promise<Answer> {
   return Promise.race([answer, late.promise]).finally(() => clearTimeout(timer));
 }
 
-/** Saves what is written, as a Task in `database` or else as a note. */
+/** What is written becomes a Task or a row of a Database. Its title is null where this device may not name it. */
+export type SavedInto = { id: string; title: string | null } & (
+  | { as: "task"; hasDueDate: boolean }
+  | { as: "row"; values: QuickValue[] }
+);
+
+/** Saves what is written, into that Database or else as a note. */
 export async function saveQuickNote(
   server: AttachmentServer,
   write: WriteQuickNote,
-  /** Its title is null where this device may not name it. */
-  database: (Pick<TaskDatabase, "id" | "hasDueDate"> & { title: string | null }) | null,
+  database: SavedInto | null,
 ): Promise<void> {
   const { saving, databaseId, due } = useQuickNote.getState();
   const written = writtenNow();
@@ -49,16 +56,22 @@ export async function saveQuickNote(
     useQuickNote.setState({ outcome: { kind: "failed", why } });
     return;
   }
-  const task = database && { databaseId: database.id, due: database.hasDueDate ? due : null };
-  const note = asNote({ ...written, task });
+  const task =
+    database?.as === "task"
+      ? { databaseId: database.id, due: database.hasDueDate ? due : null }
+      : null;
+  const row =
+    database?.as === "row" ? { databaseId: database.id, values: database.values } : undefined;
+  const note = asNote({ ...written, task, ...(row ? { row } : {}) });
   useQuickNote.setState({ tried: note, saving: true, outcome: null });
   try {
     const answer = await inTime(write(note));
     const known = database?.title ?? null;
     const title = known === null ? null : pageTitle({ title: known });
     if (answer.outcome === "asks") {
-      const { asks } = answer;
-      useQuickNote.setState({ outcome: { kind: "asks", asks, database: title } });
+      const { asks, misfits } = answer;
+      if (misfits) putIntoText(misfits);
+      useQuickNote.setState({ outcome: { kind: "asks", asks, database: title, misfits } });
       return;
     }
     if (answer.outcome === "waits") for (const { id } of note.files) stopSending(id);
@@ -79,6 +92,16 @@ export async function saveQuickNote(
   }
 }
 
+/** What doesn't fit its Property any more goes on in the row's text, where the person sees it. */
+function putIntoText(misfits: readonly QuickMisfit[]): void {
+  const { words, setWords } = useComposerStore.getState();
+  setWords(quickNoteKey, withLines(words[quickNoteKey] ?? "", misfits));
+  const gone = new Set(misfits.map(({ property }) => property));
+  useQuickNote.setState(({ values }) => ({
+    values: Object.fromEntries(Object.entries(values).filter(([id]) => !gone.has(id))),
+  }));
+}
+
 /** Takes one that was saved out of the box, with where it went and when it is due, as those were picked. */
 function takeFromBox(
   note: QuickNote,
@@ -88,7 +111,13 @@ function takeFromBox(
   setWords(quickNoteKey, without(note.text, writtenNow().text));
   for (const file of note.files) removeChip(quickNoteKey, { kind: "attachment", ...file });
   const now = useQuickNote.getState();
+  const isSent = (value: QuickValue) =>
+    note.row?.values.some(
+      ({ property, words, option }) =>
+        property === value.property && words === value.words && option === value.option,
+    );
   useQuickNote.setState({
+    values: Object.fromEntries(Object.entries(now.values).filter(([, value]) => !isSent(value))),
     // Its Database is the last one now.
     databaseId: now.databaseId === databaseId ? null : now.databaseId,
     due: now.due === due ? null : now.due,
@@ -110,16 +139,23 @@ export function takeWaitingFromBox(note: QuickNote): void {
 export function putIntoBox(note: QuickNote, files: QuickNote["files"]): void {
   takeKept();
   const there = writtenNow();
-  const { task } = note;
-  useQuickNote.setState({
-    tried: note,
-    // What is written there has a place of its own.
-    ...(hasSomething(there)
-      ? {}
-      : { isTask: task !== null, databaseId: task?.databaseId ?? null, due: task?.due ?? null }),
-  });
+  const { task, row } = note;
+  // What is written there has a place of its own.
+  const isShared = hasSomething(there);
+  const asWas = {
+    as: row ? "row" : task ? "task" : "note",
+    ...(task ? { databaseId: task.databaseId, due: task.due } : {}),
+    ...(row
+      ? {
+          rowDatabaseId: row.databaseId,
+          values: Object.fromEntries(row.values.map((value) => [value.property, value])),
+        }
+      : {}),
+  } as const;
+  useQuickNote.setState({ tried: note, ...(isShared ? {} : asWas) });
   useComposerStore.getState().restore(quickNoteKey, {
-    words: note.text,
+    // Its fields may be another row's by now.
+    words: isShared && row ? withLines(note.text, row.values) : note.text,
     chips: files
       .filter(({ id }) => !there.files.some((file) => file.id === id))
       .map((file) => ({ kind: "attachment", ...file })),
@@ -135,10 +171,17 @@ function without(sent: string, now: string): string {
 }
 
 /** The same one as the last time, where nothing in it has changed since. */
-function asNote(content: Pick<QuickNote, "text" | "files" | "task">): QuickNote {
+function asNote(content: Pick<QuickNote, "text" | "files" | "task" | "row">): QuickNote {
   const { tried } = useQuickNote.getState();
-  const inWords = ({ text, files, task }: typeof content) =>
-    JSON.stringify([text, files.map(({ id }) => id), task?.databaseId, task?.due]);
+  const inWords = ({ text, files, task, row }: typeof content) =>
+    JSON.stringify([
+      text,
+      files.map(({ id }) => id),
+      task?.databaseId,
+      task?.due,
+      row?.databaseId,
+      row?.values.map(({ property, words, option }) => [property, words, option]),
+    ]);
   if (tried && inWords(tried) === inWords(content)) return tried;
   return { id: crypto.randomUUID(), writtenAt: Date.now(), ...content };
 }

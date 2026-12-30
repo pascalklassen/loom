@@ -541,6 +541,7 @@ const leftOfDatabase = {
   there: "database",
   everyTemplate: "every-template",
   dueDate: "due-date",
+  quickEntry: "quick-entry",
 } as const;
 
 const leftOfProperty = {

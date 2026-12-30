@@ -16,8 +16,10 @@
 import {
   pageTitle,
   type Day,
+  type QuickMisfit,
   type QuickNote,
   type QuickNoteAsks,
+  type RowDatabase,
   type TaskDatabase,
 } from "@loom/contract";
 import { ORPCError } from "@orpc/client";
@@ -36,6 +38,7 @@ import {
 import { useConnection } from "../../rpc/connection.ts";
 import { putIntoBox, takeWaitingFromBox } from "../save-quick-note.ts";
 import { useQuickNote } from "../quick-note-store.ts";
+import { withLines } from "../row-values.ts";
 import {
   changeNote,
   filesOf,
@@ -66,6 +69,8 @@ interface Waiting {
   sending: string | null;
   /** What keeps each that Loom didn't write, by its id. */
   held: Readonly<Record<string, Held>>;
+  /** What of a row doesn't fit its Database any more, of those held for that, by their ids. */
+  misfits: Readonly<Record<string, readonly QuickMisfit[]>>;
   /** The files that are gone, of the notes held for that. */
   goneFiles: ReadonlySet<string>;
   /**
@@ -82,6 +87,7 @@ export const useWaiting = create<Waiting>()(() => ({
   loom: null,
   sending: null,
   held: {},
+  misfits: {},
   goneFiles: new Set(),
   sent: [],
   isPutOff: false,
@@ -240,6 +246,46 @@ export async function placeNote(
   releaseNotes((each) => each === id);
 }
 
+/**
+ * Sends a row into another Database, or to the day's note with null. What it asked for
+ * there is this one's to ask, so what was filled in goes along in the row's text.
+ */
+export async function placeRow(
+  { note: { id } }: WaitingNote,
+  database: Pick<RowDatabase, "id" | "title"> | null,
+): Promise<void> {
+  await changeNote(id, (now) => {
+    const { row, ...note } = now.note;
+    return {
+      ...now,
+      note: {
+        ...note,
+        text: withLines(note.text, row?.values ?? []),
+        ...(database ? { row: { databaseId: database.id, values: [] } } : {}),
+      },
+      database: database && pageTitle(database),
+    };
+  });
+  await readAgain();
+  releaseNotes((each) => each === id);
+}
+
+/** Sends a row with what doesn't fit its Database in its text. */
+export async function putMisfitsIntoText({ note: { id } }: WaitingNote): Promise<void> {
+  const misfits = new Set(useWaiting.getState().misfits[id]?.map(({ property }) => property));
+  await changeNote(id, (now) => {
+    const { row, text } = now.note;
+    if (!row) return now;
+    const [others, those] = [false, true].map((isMisfit) =>
+      row.values.filter(({ property }) => misfits.has(property) === isMisfit),
+    ) as [typeof row.values, typeof row.values];
+    const note = { ...now.note, text: withLines(text, those), row: { ...row, values: others } };
+    return { ...now, note };
+  });
+  await readAgain();
+  releaseNotes((each) => each === id);
+}
+
 /** Sends one without the files that are gone. Nothing may be left of it: then it goes from here. */
 export async function sendWithoutGone(waiting: WaitingNote): Promise<void> {
   const { note } = waiting;
@@ -386,7 +432,11 @@ async function sendOne(
     return hold(waiting, "files-gone");
   }
   const answer = await server.write(note);
-  if (answer.outcome === "asks") return hold(waiting, answer.asks);
+  if (answer.outcome === "asks") {
+    const { asks, misfits = [] } = answer;
+    useWaiting.setState((state) => ({ misfits: { ...state.misfits, [note.id]: misfits } }));
+    return hold(waiting, asks);
+  }
   // A page from before an update can't know what else a newer Loom may answer.
   if (answer.outcome !== "written") return hold(waiting, "refused");
   const { page, day } = answer;

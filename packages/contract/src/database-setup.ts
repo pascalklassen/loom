@@ -372,6 +372,11 @@ export const databaseSetup = z.object({
    * be in the Trash or elsewhere by now, and makes none then.
    */
   repeats: z.array(repeat.extend({ template: z.uuid() })).optional(),
+  /**
+   * What Quick note asks for when it makes a row, in order, beside the title. Without it
+   * that is up to Loom: `quickEntryOf` (`@loom/databases`) says what it comes to.
+   */
+  quickEntry: z.array(propertyId).optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -415,6 +420,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("database", "everyTemplate", z.uuid().nullable()),
     setting("database", "dueDate", propertyId.nullable()),
     setting("database", "titleName", z.string().nullable()),
+    setting("database", "quickEntry", z.array(propertyId).nullable()),
   ]),
   z.discriminatedUnion("field", [
     setting("property", "there", property.nullable()).extend({

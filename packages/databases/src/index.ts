@@ -259,4 +259,11 @@ export {
   type ThisPage,
   type ViewFault,
 } from "./views.ts";
+export {
+  isQuick,
+  quickEntryOf,
+  quickProperties,
+  quickStart,
+  readQuickValue,
+} from "./quick-entry.ts";
 export { neededBy, withoutGone } from "./view-names.ts";

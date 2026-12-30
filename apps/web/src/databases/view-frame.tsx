@@ -77,6 +77,7 @@ import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
 import { useBoardColumns } from "./use-board-columns.ts";
 import { ColoursPanel } from "./colours-panel.tsx";
+import { QuickEntryPanel } from "./quick-entry-panel.tsx";
 import { useCardMoves } from "./use-card-moves.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
@@ -221,6 +222,7 @@ export function ViewFrame({
   const more = useRef<HTMLButtonElement>(null);
   const [totalsAt, setTotalsAt] = useState<HTMLElement | null>(null);
   const [coloursAt, setColoursAt] = useState<HTMLElement | null>(null);
+  const [quickAt, setQuickAt] = useState<HTMLElement | null>(null);
   /** The values of a Choice are a board's columns, so one without any goes on to them. */
   const setUpColumns = (property: Property) => {
     if (property.type === "choice") panels.open(property, more.current!);
@@ -423,6 +425,10 @@ export function ViewFrame({
               : []),
             { label: "Colours", run: () => setColoursAt(more.current) },
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
+            // A quick note for a day goes into that day's note.
+            ...(keepsDailyNotes
+              ? []
+              : [{ label: "Quick note", run: () => setQuickAt(more.current) }]),
             ...(tabs?.items ?? []),
             ...(inPage?.items ?? []),
           ]}
@@ -483,6 +489,12 @@ export function ViewFrame({
         inPage={inPage !== undefined}
         at={coloursAt}
         close={() => setColoursAt(null)}
+      />
+      <QuickEntryPanel
+        databaseId={page.id}
+        setup={setup}
+        at={quickAt}
+        close={() => setQuickAt(null)}
       />
       <div
         {...valuesTogether}

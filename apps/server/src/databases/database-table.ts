@@ -494,6 +494,12 @@ export function changeSetup(
     writeOwnSetup(tx, pageId, { ...own, titleName: change.to ?? undefined });
     return { ...change, before: titleName };
   }
+  if (change.of === "database" && change.field === "quickEntry") {
+    if (!setup) throw notADatabase();
+    const { properties: _p, views: _v, quickEntry = null, ...own } = setup;
+    writeOwnSetup(tx, pageId, { ...own, quickEntry: change.to ?? undefined });
+    return { ...change, before: quickEntry };
+  }
   if (change.of === "template") {
     if (!setup) throw notADatabase();
     const before = repeatOf(setup, change.id);

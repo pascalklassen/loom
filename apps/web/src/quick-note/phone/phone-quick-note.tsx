@@ -11,7 +11,7 @@ import { useToday } from "../../databases/database-query.ts";
 import { useConnection } from "../../rpc/connection.ts";
 import { spinnerAfterMs, useAfter } from "../../use-after.ts";
 import { QuickNoteBox, Saved } from "../quick-note-box.tsx";
-import { startAnew, type TaskPlaces } from "../quick-note-store.ts";
+import { startAnew, type QuickPlaces } from "../quick-note-store.ts";
 import { quickNoteKey, useComposerStore } from "../../chats/composer-store.ts";
 import type { WriteQuickNote } from "../save-quick-note.ts";
 import { taskDatabasesQuery } from "../task-databases-query.ts";
@@ -31,7 +31,7 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
   const { sent, isPutOff, loom } = useWaiting();
   const isSignedOut = loom === "signed-out";
   const today = usePhonesToday();
-  const places = usePlaces(loom);
+  const places = usePlaces(loom, today);
   const asked = useAsked();
   const isWritten = useComposerStore(({ words, chips }) =>
     Boolean(words[quickNoteKey]?.trim() || chips[quickNoteKey]?.length),
@@ -47,10 +47,11 @@ export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
   );
 
   const write: WriteQuickNote = async (note) => {
-    const { task } = note;
-    const database = places?.databases.find(({ id }) => id === task?.databaseId);
+    const { task, row } = note;
+    const all = [...(places?.databases ?? []), ...(places?.rows.databases ?? [])];
+    const database = all.find(({ id }) => id === (task ?? row)?.databaseId);
     if (await keepWaiting(attachments, note, database ? pageTitle(database) : null)) {
-      if (task) keepLast(task.databaseId);
+      keepLast(note);
       void askForAPromise();
       // One before it, with a photo say, may have found no room.
       if (keeps === false) void lookWhetherItKeeps();
@@ -151,24 +152,29 @@ function Notice({
 }
 
 /**
- * Where a Task can go: as Loom says it, or as it last did. Signed out, nothing here knows it,
- * nor on a phone that Loom never told: then all is a note, but for a Task that has its
- * Database already.
+ * Where a Task or a row can go: as Loom says it, or as it last did. Signed out, nothing here
+ * knows it, nor on a phone that Loom never told: then all is a note, but for one that has
+ * its Database already.
  */
-function usePlaces(loom: LoomIs | null) {
+function usePlaces(loom: LoomIs | null, today: Day) {
   const queryClient = useQueryClient();
   const { data } = useQuery({ ...taskDatabasesQuery, enabled: loom !== "signed-out" });
   const places = useKeptPlaces((state) => state.places);
   useEffect(() => {
     if (loom === "signed-out") {
-      forgetPlaces();
+      forgetPlaces(today);
       // Nor does the page that stays open, once Loom is stopped after that.
       queryClient.removeQueries({ queryKey: taskDatabasesQuery.queryKey });
     } else if (loom === "awake" && data) keepPlaces(data);
-  }, [data, loom, queryClient]);
+  }, [data, loom, queryClient, today]);
   return places ?? (loom === "signed-out" || loom === "asleep" ? nowhere : undefined);
 }
-const nowhere: TaskPlaces = { databases: [], last: null, areUnknown: true };
+const nowhere: QuickPlaces = {
+  databases: [],
+  last: null,
+  rows: { databases: [], last: null },
+  areUnknown: true,
+};
 
 const dayOf = (now: Date): Day =>
   [now.getFullYear(), now.getMonth() + 1, now.getDate()]

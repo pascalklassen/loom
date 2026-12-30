@@ -203,6 +203,7 @@ const answers = new Map<string, Answer>(
       [orpc.page.saveAsTemplate.mutationKey(), saveAsTemplate],
       [orpc.page.startFrom.mutationKey(), startFrom],
       [orpc.database.setEveryTemplate.mutationKey(), () => ({ changes: [12] })],
+      [orpc.database.setQuickEntry.mutationKey(), () => ({ changes: [13] })],
       [
         orpc.reminder.seen.mutationKey(),
         (client, input) => {

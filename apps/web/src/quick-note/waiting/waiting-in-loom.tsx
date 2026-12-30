@@ -26,15 +26,17 @@ export function WaitingInLoom() {
   const asked = useAsked();
   const [isOpen, setIsOpen] = useState(false);
   const isAsking = asked !== null && !isOpen;
+  const isMisfit = asked?.asks === "values";
   useEffect(() => {
     if (!isAsking) return;
     // Each time another one: put off at once, the same one would go with the one that is leaving.
-    const says = toast("A quick note from this device needs a place", {
-      duration: Infinity,
-      action: { label: "Pick one", onClick: () => setIsOpen(true) },
-    });
+    const [words, label] = isMisfit
+      ? ["Not all of a quick note from this device fits", "Look at it"]
+      : ["A quick note from this device needs a place", "Pick one"];
+    const action = { label, onClick: () => setIsOpen(true) };
+    const says = toast(words, { duration: Infinity, action });
     return () => void toast.dismiss(says);
-  }, [isAsking]);
+  }, [isAsking, isMisfit]);
   // The last one is answered: the next time it is asked for anew.
   if (isOpen && !asked) setIsOpen(false);
 

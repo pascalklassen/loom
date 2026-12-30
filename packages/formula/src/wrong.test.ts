@@ -190,6 +190,30 @@ test.each([
   ["ROUND([Price])", "«ROUND([Price])» This is written: ROUND(number, digits)."],
   ["TODAY(1)", "«TODAY(1)» TODAY needs nothing in its brackets: TODAY()."],
   ["SUM()", "«SUM()» This is written: SUM(numbers,…)."],
+  [
+    'SWITCH([Status],"Dome",1)',
+    'SWITCH([Status],«"Dome"»,1) “Dome” isn\'t one of its values: Open, Doing, Done.',
+  ],
+  [
+    'SWITCH([Price],"a",1)',
+    'SWITCH([Price],«"a"»,1) SWITCH compares with what comes first, so it needs a number, and this is text.',
+  ],
+  [
+    "SWITCH([Tags],1,2)",
+    "SWITCH(«[Tags]»,1,2) SWITCH looks one value up, and these are several texts.",
+  ],
+  [
+    'SWITCH(1,2,"a",3)',
+    'SWITCH(1,2,"a",«3») This can give text, and here a number. A Formula gives one kind.',
+  ],
+  [
+    'TEXT([Due date],"TT.MM.JJJJ")',
+    'TEXT([Due date],«"TT.MM.JJJJ"») “T” means nothing in the pattern of a date. d is its day, m its month and y its year, as in "dd.mm.yyyy", "ddd d mmm" or "mmmm yyyy". Other words go in quotes.',
+  ],
+  [
+    'TEXT([Price],"mmmm")',
+    'TEXT([Price],«"mmmm"») “m” means nothing in the pattern of a number. 0 is a digit that always shows and # one that shows if there is one, as in "0.00", "#,##0" or "0%". Other words go in quotes.',
+  ],
   ["IFS(TRUE,1,FALSE)", "IFS(TRUE,1,«FALSE») IFS goes in pairs: a condition, then its value."],
   [
     "FILTER([Price],TRUE)",

@@ -36,7 +36,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
-| Charts | `chart-1` … `chart-4` | what a chart draws, always in this order: its first total, or the first part of a whole, and so on; what is beyond four is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
+| Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
 - Blue means a link or the focus. What is active, picked or about to take a
@@ -797,6 +797,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
     in place of the drawing.
   - What can't be drawn says why in its place: parts below zero, or a total that isn't a sum
     or a count, with "Draw it as bars".
+  - Where lines lie close together, each point still has room for the pointer or a thumb, and
+    the one that is meant is drawn over the others.
 - A Number can have a bar, "Full at" a number its panel asks for (`Bar`): `muted-foreground` on
   a pale track, before the number, which says how much. Every bar of a column fills it up
   to the numbers, which have room for what the bar is full at, so all are as long. Over full it is full, below zero empty, and without a number there is none. On

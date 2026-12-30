@@ -102,6 +102,8 @@ const kindOfNumber = ({ property, total }: CountingTotal): NumberLook | "number"
       ? (property.look ?? "number")
       : "rows";
 
+const isNumber = (total: CountingTotal) => kindOfNumber(total) !== null;
+
 /** The totals a chart draws, and why it leaves out the others. */
 export function seriesOf(
   setup: Properties,
@@ -109,27 +111,24 @@ export function seriesOf(
 ): { series: CountingTotal[]; notes: string[] } {
   const all = totalsIn(setup, view);
   if (all.length === 0) return { series: [theRows], notes: [] };
-  const notes: string[] = [];
-  const numbers = all.filter((total) => {
-    if (kindOfNumber(total) !== null) return true;
-    notes.push(`${figureName(total)} is a day, so it isn't drawn.`);
-    return false;
-  });
-  if (view.chart.kind === "parts") {
-    const series = numbers.filter(({ total }) => addsUp.has(total)).slice(0, 1);
-    const [drawn] = series;
-    if (drawn && numbers.length > 1) {
-      notes.push(`Parts are those of one total, here of ${figureName(drawn)}.`);
-    }
-    return { series, notes };
+  const isParts = view.chart.kind === "parts";
+  const first = all.find((total) => (isParts ? addsUp.has(total.total) : isNumber(total)));
+  if (!first) return { series: [], notes: [] };
+  if (isParts) {
+    const isAlone = all.length === 1;
+    return {
+      series: [first],
+      notes: isAlone ? [] : [`Parts are those of one total, here of ${figureName(first)}.`],
+    };
   }
-  const [first] = numbers;
-  const alike = numbers.filter((total) => {
-    if (kindOfNumber(total) === kindOfNumber(first!)) return true;
-    notes.push(
-      `${figureName(total)} isn't drawn, as its numbers are of another kind than ${figureName(first!)}.`,
-    );
-    return false;
+  const isAlike = (total: CountingTotal) => kindOfNumber(total) === kindOfNumber(first);
+  const alike = all.filter(isAlike);
+  const notes = all.flatMap((total) => {
+    if (isAlike(total)) return [];
+    const why = isNumber(total)
+      ? `as its numbers are of another kind than ${figureName(first)}`
+      : "as it is a day";
+    return `${figureName(total)} isn't drawn, ${why}.`;
   });
   if (alike.length > mostSeries) notes.push(`Only the first ${mostSeries} totals are drawn.`);
   return { series: alike.slice(0, mostSeries), notes };
@@ -189,7 +188,14 @@ export function chartOf<Row extends { id: string }>(
     };
   });
   const chart = { kind, running, from: along.from, series, places, notes, refused: null };
-  return isParts ? inParts(chart, setup, view) : chart;
+  const [none] = series.length === 0 ? totalsIn(setup, view) : [];
+  if (none) {
+    const refused = isParts
+      ? `${figureName(none)} doesn't add up to a whole: only a sum or a count does.`
+      : `${figureName(none)} is a day, and a chart draws numbers.`;
+    return { ...chart, places: [], refused };
+  }
+  return isParts ? inParts(chart, series[0]!) : chart;
 }
 
 /** Every step from the first to the last, those without rows too; other groups as they are. */
@@ -224,16 +230,7 @@ function everyStep(starts: readonly Day[], step: GroupStep): Day[] | null {
 }
 
 /** How much of the whole each is, the largest first; or why there is no whole. */
-function inParts<Row>(chart: Chart<Row>, setup: Properties, view: Charted): Chart<Row> {
-  const [total] = chart.series;
-  if (!total) {
-    const [first] = totalsIn(setup, view);
-    return {
-      ...chart,
-      places: [],
-      refused: `${figureName(first!)} doesn't add up to a whole: only a sum or a count does.`,
-    };
-  }
+function inParts<Row>(chart: Chart<Row>, total: CountingTotal): Chart<Row> {
   const refuse = (refused: string) => ({ ...chart, refused });
   const failed = chart.places.find(({ points }) => "failure" in points[0]!.came);
   if (failed) {

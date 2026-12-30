@@ -36,6 +36,7 @@ const given = property(4, "Given away", "number");
 const eaten = property(5, "Eaten", "number");
 const jars = property(6, "Preserved", "number");
 const earned = property(7, "Earned", "number", { look: "euro" });
+const seeds = property(8, "Kept for seed", "number");
 const properties = [picked, bed, kilos, given, eaten, jars, earned];
 
 type Crop = [title: string, bed: number, day: string | null, kilos: number, earned: number];
@@ -214,6 +215,20 @@ export const FourLines = meta.story({
   },
 });
 
+/** Points at the same place each keep room for a thumb. */
+export const FourLinesOnAPhone = meta.story({
+  ...chartOf({ totals: [...three, sum(kilos)], ...as("line", true) }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    const all = await (await drawing(canvas)).findAllByRole("button", { name: /^March 2026/ });
+    const edges = all.map((each) => each.getBoundingClientRect());
+    await expect(edges).toHaveLength(4);
+    for (const { height } of edges) await expect(height).toBeGreaterThanOrEqual(44);
+    const tops = edges.map(({ top }) => Math.round(top));
+    await expect(new Set(tops).size).toBe(4);
+  },
+});
+
 export const SeveralTotalsOverAChoice = meta.story({
   ...chartOf({ totals: three, groups: byBed }),
 });
@@ -227,7 +242,7 @@ export const OfAnotherKind = meta.story({
     await expect(
       await canvas.findByText("Earned isn't drawn, as its numbers are of another kind than Kilos."),
     ).toBeVisible();
-    await expect(canvas.getByText("Latest Picked is a day, so it isn't drawn.")).toBeVisible();
+    await expect(canvas.getByText("Latest Picked isn't drawn, as it is a day.")).toBeVisible();
   },
 });
 
@@ -270,13 +285,83 @@ export const ALineBelowZero = meta.story({ ...balanceOf(as("line")) });
 /** A whole has no part below zero: it says which one is, and offers bars. */
 export const PartsBelowZero = meta.story({
   ...balanceOf({ groups: byBed, ...as("parts") }),
-  play: async ({ canvas, userEvent, loaded }) => {
+  play: async ({ canvas }) => {
     await expect(
       await canvas.findByText("Kale comes to -€25.00, and a whole has no part below zero."),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Draw it as bars" }));
+    await expect(canvas.getByRole("button", { name: "Draw it as bars" })).toBeVisible();
+  },
+});
+
+export const PartsBelowZeroAsBars = PartsBelowZero.extend({
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Draw it as bars" }));
     await waitFor(() => expect(viewNow(loaded).chart.kind).toBe("bars"));
     await expect(await point(canvas, "Kale, Balance: -€25.00")).toBeVisible();
+  },
+});
+
+export const PartsOfAnAverage = meta.story({
+  ...chartOf({
+    groups: byBed,
+    totals: [{ property: kilos.id, total: "average" }],
+    ...as("parts"),
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/^Average Kilos doesn't add up to a whole/)).toBeVisible();
+  },
+});
+
+export const PartsOfNothing = meta.story({
+  ...chartOf(
+    { groups: byBed, ...as("parts") },
+    { rows: rows.map((row) => ({ ...row, values: { ...row.values, [kilos.id]: 0 } })) },
+  ),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/^Kilos comes to 0 everywhere/)).toBeVisible();
+  },
+});
+
+export const AWholeOfOnePart = meta.story({
+  ...chartOf({ groups: byBed, ...as("parts") }, { rows: rows.slice(0, 1) }),
+  play: async ({ canvas }) => {
+    await expect(await points(canvas)).toEqual(["Kale: 2.5, 100%"]);
+  },
+});
+
+/** Days alone are no numbers. */
+export const OnlyADay = meta.story({
+  ...chartOf({ groups: byBed, totals: [{ property: picked.id, total: "latest" }] }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("Latest Picked is a day, and a chart draws numbers."),
+    ).toBeVisible();
+  },
+});
+
+/** Four have a colour each; a fifth is left out. */
+export const FiveTotals = meta.story({
+  ...chartOf(
+    { totals: [...three, sum(kilos), sum(seeds)] },
+    { properties: [...properties, seeds] },
+  ),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Only the first 4 totals are drawn.")).toBeVisible();
+  },
+});
+
+/** Two years of days are more than can be told apart. */
+export const TooManyDays = meta.story({
+  ...chartOf(
+    { groups: { property: picked.id, step: "day" } },
+    {
+      rows: [...rows, cropRow(["Overwintered onions", 5, "2024-11-02", 4, 5], rows.length)],
+    },
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("There are too many days to draw each, so it goes by the week."),
+    ).toBeVisible();
   },
 });
 
@@ -315,9 +400,10 @@ const manyBeds: SampleRow[] = longNames.options!.map(({ id }, index) =>
   }),
 );
 const beds = { rows: manyBeds, properties: [picked, longNames, kilos] };
-/** Thirty show at first; a long name takes a second line. */
-export const LongNames = meta.story({
-  ...chartOf({ groups: byBed }, beds),
+/** A long name takes a second line. */
+export const LongNames = meta.story({ ...chartOf({ groups: byBed }, beds) });
+/** Thirty show at first. */
+export const ThirtyFourBeds = LongNames.extend({
   play: async ({ canvas, userEvent }) => {
     await expect(await points(canvas)).toHaveLength(30);
     await userEvent.click(canvas.getByRole("button", { name: "Show 4 more" }));
@@ -355,13 +441,19 @@ export const RowsWithoutADay = meta.story({
 export const NothingToGoBy = meta.story({
   ...chartOf(
     {},
-    { properties: properties.map((p) => (p === picked ? { ...p, deleted: true } : p)) },
+    { properties: properties.map((each) => (each === picked ? { ...each, deleted: true } : each)) },
   ),
-  play: async ({ canvas, userEvent, loaded }) => {
+  play: async ({ canvas }) => {
     await expect(
       await canvas.findByText("This chart went by Picked, which was deleted."),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Use Bed" }));
+    await expect(canvas.getByRole("button", { name: "Use Bed" })).toBeVisible();
+  },
+});
+
+export const AnotherToGoBy = NothingToGoBy.extend({
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Use Bed" }));
     await waitFor(() => expect(viewNow(loaded).groups).toEqual(byBed));
     await expect(await point(canvas, "Kale, Kilos: 5.5")).toBeVisible();
   },

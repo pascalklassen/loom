@@ -50,19 +50,23 @@ export function ChartDown(of: Down) {
   const zero = long(least);
   const isAlone = series.length === 1;
   return (
-    <div data-chart="bars">
+    // Wider, a number would stand too far from a short bar.
+    <div data-chart="bars" className="max-w-3xl">
       <ul
         ref={list}
         className={cn(
           "grid items-center gap-x-3 text-row",
-          narrow ? "grid-cols-[1fr_auto]" : "grid-cols-[fit-content(38%)_1fr_auto]",
+          narrow ? "grid-cols-[1fr_auto]" : "grid-cols-[fit-content(28%)_1fr_auto]",
           isAlone ? "gap-y-0.5" : "gap-y-2",
         )}
       >
         {shown.map((place, index) => (
           <li
             key={place.id}
-            className="relative col-span-full grid grid-cols-subgrid items-center rounded-lg px-2 py-1 has-[button:hover]:bg-accent"
+            className={cn(
+              "relative col-span-full grid grid-cols-subgrid items-center rounded-lg px-2 py-1",
+              isAlone && "has-[button:hover]:bg-accent",
+            )}
           >
             <span
               className={cn(
@@ -84,7 +88,7 @@ export function ChartDown(of: Down) {
                     "col-span-2 grid grid-cols-subgrid items-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11",
                     !narrow && "col-start-2",
                     // Alone in its line, all of that is pressed.
-                    isAlone && "after:absolute after:inset-0",
+                    isAlone ? "after:absolute after:inset-0" : "hover:bg-accent",
                   )}
                 >
                   <span className={cn("relative block", isAlone ? "h-4" : "h-3")}>
@@ -109,7 +113,15 @@ export function ChartDown(of: Down) {
                       />
                     )}
                   </span>
-                  <span className="text-right text-strong tabular-nums">{words}</span>
+                  <span
+                    className={cn(
+                      "text-right tabular-nums",
+                      // It can't be worked out.
+                      value === null ? "text-muted-foreground" : "text-strong",
+                    )}
+                  >
+                    {words}
+                  </span>
                 </button>
               );
             })}
@@ -121,37 +133,34 @@ export function ChartDown(of: Down) {
   );
 }
 
+const partsApart = 12;
+const colourOf = (colour: number | undefined) =>
+  colour === undefined ? "bg-muted-foreground" : seriesColours[colour]!.bg;
+
 /** One bar that is the whole, and a line for each part of it. */
 export function ChartParts(of: Down) {
   const { chart } = of;
   const { active, propsOf } = usePoints(of, { down: true });
   const { list, shown, more } = useLines(of);
   const shareOf = (place: (typeof chart.places)[number]) => place.points[0]!.share ?? 0;
-  const coloured = chart.places.flatMap((place, index) =>
-    place.colour === undefined || shareOf(place) === 0 ? [] : [{ place, index }],
-  );
-  const rest = 1 - coloured.reduce((sum, { place }) => sum + shareOf(place), 0);
-  const isDim = (index: number | null) =>
-    active !== null &&
-    (index === null ? chart.places[active.place]!.colour !== undefined : index !== active.place);
+  // In the order of the lines under it. Of very many the last are too small to tell apart.
+  const apart = chart.places.filter((place) => shareOf(place) > 0).slice(0, partsApart);
+  const rest = 1 - apart.reduce((sum, place) => sum + shareOf(place), 0);
+  const isDim = (at: number) => active !== null && at !== Math.min(active.place, apart.length);
   return (
-    <div data-chart="parts" className="flex flex-col gap-3">
+    <div data-chart="parts" className="flex max-w-3xl flex-col gap-3">
       <div aria-hidden className="flex h-7 gap-0.5 overflow-hidden rounded-md">
-        {coloured.map(({ place, index }) => (
+        {apart.map((place, index) => (
           <span
             key={place.id}
             data-part={place.name}
-            className={cn(
-              "min-w-0.5",
-              seriesColours[place.colour!]!.bg,
-              isDim(index) && "opacity-40",
-            )}
+            className={cn("min-w-0.5", colourOf(place.colour), isDim(index) && "opacity-40")}
             style={{ flexGrow: shareOf(place) }}
           />
         ))}
         {rest > 1e-9 && (
           <span
-            className={cn("min-w-0.5 bg-muted-foreground", isDim(null) && "opacity-40")}
+            className={cn("min-w-0.5 bg-muted-foreground", isDim(apart.length) && "opacity-40")}
             style={{ flexGrow: rest }}
           />
         )}
@@ -167,14 +176,7 @@ export function ChartParts(of: Down) {
                 {...propsOf({ place: index, series: 0 })}
                 className="col-span-full grid grid-cols-subgrid items-center rounded-lg px-2 py-1 text-left touch:min-h-11 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <span
-                  className={cn(
-                    "size-2.5 rounded-sm",
-                    place.colour === undefined
-                      ? "bg-muted-foreground"
-                      : seriesColours[place.colour]!.bg,
-                  )}
-                />
+                <span className={cn("size-2.5 rounded-sm", colourOf(place.colour))} />
                 <span className="wrap-anywhere">
                   {place.name}
                   <span className="sr-only">: </span>

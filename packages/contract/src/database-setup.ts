@@ -345,6 +345,25 @@ export type View = z.infer<typeof view>;
 
 /** The most days that a row is made before its own. */
 export const longestAhead = 365;
+/** Which rows of another Database a Template makes rows for, and what those get from there. */
+export const repeatedFor = z.object({
+  /** The Property for Pages that links a row to the one it is for: to those of its `linksTo`. */
+  by: propertyId,
+  /**
+   * What there says when it begins, a Date or a Formula that gives one: it counts instead of
+   * `from`, also for the day of the week, the month or the year where none is given.
+   */
+  begins: propertyId.optional(),
+  /** What there says on which day it ends at the latest. */
+  ends: propertyId.optional(),
+  /** What a row takes over: the value for `property` is the one of `from` there. */
+  takes: z
+    .array(z.object({ property: propertyId, from: propertyId }))
+    .max(maxInValue)
+    .optional(),
+});
+export type RepeatedFor = z.infer<typeof repeatedFor>;
+
 /** When a Template makes a row by itself. Which days those are says `plannedDays` (`@loom/databases`). */
 export const repeat = z.object({
   /** Every so many of these. */
@@ -362,6 +381,8 @@ export const repeat = z.object({
   date: propertyId.optional(),
   /** How many days before its own a row is made. */
   ahead: z.int().min(0).max(longestAhead),
+  /** Has it make rows for each row of another Database, by what that holds, instead of its own. */
+  each: repeatedFor.optional(),
 });
 export type Repeat = z.infer<typeof repeat>;
 

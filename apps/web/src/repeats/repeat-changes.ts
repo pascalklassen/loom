@@ -2,10 +2,10 @@
 // one from a row. The rows are made on the server, a moment later.
 
 import { databaseOf, pageTitle, type Page, type Repeat } from "@loom/contract";
-import { repeatInWords, tidyRepeat, withRepeat } from "@loom/databases";
+import { repeatInWords, repeatNames, tidyRepeat, withRepeat } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
-import { aheadOf, atOnce, did } from "../databases/database-query.ts";
+import { aheadOf, atOnce, databaseNow, did } from "../databases/database-query.ts";
 import { remember, wayBackFrom, type Way } from "../databases/ways-back.ts";
 import { sayFailed } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
@@ -37,7 +37,8 @@ export async function setRepeat(
   );
   if (!answer || answer.changes.length === 0) return;
   const title = pageTitle(template);
-  if (to) did(queryClient, `“${title}” repeats ${repeatInWords(to)}`, answer.changes);
+  if (to)
+    did(queryClient, `“${title}” repeats ${inWords(queryClient, databaseId, to)}`, answer.changes);
   else {
     const description = "Rows still to come that nobody changed are in the Trash.";
     did(queryClient, `“${title}” doesn't repeat any more`, answer.changes, { description });
@@ -72,7 +73,8 @@ export async function repeatRow(
     const { template } = await call;
     addMade(queryClient, pagesQuery, template);
     const undo = act?.undo ?? (() => void goes.then((way) => way?.()));
-    const line = toast(`“${title}” repeats ${repeatInWords(repeat)}`, {
+    const words = home ? inWords(queryClient, home.id, repeat) : repeatInWords(repeat);
+    const line = toast(`“${title}” repeats ${words}`, {
       description: "Made a Template from it. This row is the first.",
       action: { label: "Undo", onClick: undo },
     });
@@ -82,6 +84,12 @@ export async function repeatRow(
     sayFailed(`repeat “${title}”`, error);
     return false;
   }
+}
+
+/** "every month, for each Contract", by what is known of its Database. */
+function inWords(queryClient: QueryClient, databaseId: string, repeat: Repeat): string {
+  const known = databaseNow(queryClient, databaseId);
+  return repeatInWords(repeat, undefined, known && repeatNames(repeat, known.setup));
 }
 
 /** Several ways one after the other, and all of them again in turn. */

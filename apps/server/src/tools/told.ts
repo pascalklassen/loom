@@ -70,7 +70,8 @@ export class Told {
       }
       if (edit.of === "template") {
         const template = this.#titleOf(edit.id);
-        return setupInWords(edit, { template, titleOf: this.#titleOf });
+        const by = edit.to?.each && this.property(edit.to.each.by).name;
+        return setupInWords(edit, { template, property: by, titleOf: this.#titleOf });
       }
       const property = this.property(edit.of === "option" ? edit.in : edit.id);
       const words = setupInWords(edit, {

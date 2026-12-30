@@ -22,6 +22,14 @@ export interface MadeWith {
   inside: number;
 }
 
+/** What a Template makes rows for: a row of another Database, or itself. */
+export interface MadeFor {
+  template: string;
+  /** The row's Page; "" for itself. */
+  page: string;
+}
+export const itself = "";
+
 export interface KeptRow {
   day: Day;
   pageId: string;
@@ -29,11 +37,13 @@ export interface KeptRow {
   madeWith: MadeWith | null;
 }
 
-export const rowsOf = (db: Reader, templateId: string): KeptRow[] =>
+export const rowsOf = (db: Reader, { template, page }: MadeFor): KeptRow[] =>
   db
     .all<{ day: Day; page_id: string; state: KeptRow["state"]; made_with: string | null }>(
-      "SELECT day, page_id, state, made_with FROM repeated_rows WHERE template_id = ? ORDER BY day",
-      templateId,
+      `SELECT day, page_id, state, made_with FROM repeated_rows
+       WHERE template_id = ? AND for_page = ? ORDER BY day`,
+      template,
+      page,
     )
     .map(({ day, page_id: pageId, state, made_with: made }) => ({
       day,
@@ -44,20 +54,30 @@ export const rowsOf = (db: Reader, templateId: string): KeptRow[] =>
 
 export function keepRow(
   tx: WriteTransaction,
-  templateId: string,
+  { template, page }: MadeFor,
   { day, pageId, state, madeWith }: KeptRow,
 ): void {
   tx.run(
-    `INSERT INTO repeated_rows (template_id, day, page_id, state, made_with) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO repeated_rows (template_id, for_page, day, page_id, state, made_with)
+     VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT DO UPDATE
      SET page_id = excluded.page_id, state = excluded.state, made_with = excluded.made_with`,
-    templateId,
+    template,
+    page,
     day,
     pageId,
     state,
     madeWith && JSON.stringify(madeWith),
   );
 }
+
+/** Every row a Template made by itself. */
+export const madeByThemselves = (db: Reader): Set<string> =>
+  new Set(
+    db
+      .all<{ id: string }>("SELECT page_id AS id FROM repeated_rows WHERE made_with IS NOT NULL")
+      .map(({ id }) => id),
+  );
 
 /** The Template that made a row by itself, and for which day; undefined for any other Page. */
 export const madeBy = (db: Reader, pageId: string): { template: string; day: Day } | undefined =>
@@ -67,23 +87,37 @@ export const madeBy = (db: Reader, pageId: string): { template: string; day: Day
     pageId,
   );
 
-/** The day a Template was looked at last; null for one that didn't repeat then. */
-export const lookedOn = (db: Reader, templateId: string): Day | null =>
-  db.get<{ day: Day }>("SELECT looked_on AS day FROM repeats WHERE template_id = ?", templateId)
-    ?.day ?? null;
+/** The rows of another Database that this one's rows were made for as it was looked at last, or itself. */
+export const lookedFor = (db: Reader, template: string): string[] =>
+  db
+    .all<{ page: string }>("SELECT for_page AS page FROM repeats WHERE template_id = ?", template)
+    .map(({ page }) => page);
 
-export function lookedAt(tx: WriteTransaction, templateId: string, day: Day): void {
+/** The day it was looked at last; null for one that didn't repeat then. */
+export const lookedOn = (db: Reader, { template, page }: MadeFor): Day | null =>
+  db.get<{ day: Day }>(
+    "SELECT looked_on AS day FROM repeats WHERE template_id = ? AND for_page = ?",
+    template,
+    page,
+  )?.day ?? null;
+
+export function lookedAt(tx: WriteTransaction, { template, page }: MadeFor, day: Day): void {
   tx.run(
-    `INSERT INTO repeats (template_id, looked_on) VALUES (?, ?)
+    `INSERT INTO repeats (template_id, for_page, looked_on) VALUES (?, ?, ?)
      ON CONFLICT DO UPDATE SET looked_on = excluded.looked_on`,
-    templateId,
+    template,
+    page,
     day,
   );
 }
 
 /** It doesn't repeat any more. */
-export const lookNoMore = (tx: WriteTransaction, templateId: string): void =>
-  tx.run("DELETE FROM repeats WHERE template_id = ?", templateId);
+export const lookNoMore = (tx: WriteTransaction, { template, page }: MadeFor): void =>
+  tx.run("DELETE FROM repeats WHERE template_id = ? AND for_page = ?", template, page);
+
+/** Nor does it for any other row. */
+export const lookAtNone = (tx: WriteTransaction, template: string): void =>
+  tx.run("DELETE FROM repeats WHERE template_id = ?", template);
 
 /** The Templates that repeat by their Database's setup, or did as they were looked at last. */
 export const repeating = (db: Reader): string[] =>
@@ -97,6 +131,6 @@ export const repeating = (db: Reader): string[] =>
 
 /** Lets go of what is kept for a Template that is gone for good. */
 export function forgetTemplate(tx: WriteTransaction, templateId: string): void {
-  lookNoMore(tx, templateId);
+  lookAtNone(tx, templateId);
   tx.run("DELETE FROM repeated_rows WHERE template_id = ?", templateId);
 }

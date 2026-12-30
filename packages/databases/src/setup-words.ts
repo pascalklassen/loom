@@ -23,7 +23,7 @@ import { groupsFrom, stepNames } from "./groups.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
 import { remindersInWords } from "./reminders.ts";
-import { repeatInWords } from "./repeats.ts";
+import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { totalNames, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookNames, valueInWords } from "./values.ts";
@@ -37,7 +37,7 @@ export type SetupTold = SetupEdit extends infer Edit
   : never;
 
 export interface SetupNames {
-  /** What the Property is called that it is about, or whose value it is about; a board's columns, a calendar's days and the due date, too. */
+  /** What the Property is called that it is about, or whose value it is about; a board's columns, a calendar's days, the due date, and what a repeat is for each of, too. */
   property?: string | undefined;
   /** What the View is called that it is about. */
   view?: string | undefined;
@@ -74,7 +74,7 @@ export function setupInWords(
     case "template":
       return edit.to === null
         ? `“${template}” makes no rows by itself any more`
-        : `“${template}” makes a row by itself ${repeatInWords(edit.to)}`;
+        : `“${template}” makes a row by itself ${repeatInWords(edit.to, undefined, { by: property || undefined })}`;
     case "view":
       switch (edit.field) {
         case "there":
@@ -204,7 +204,9 @@ function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
     const goesBy = id ? named(id, to.properties, from.properties) : null;
     return { view: named(edit.id, to.views, from.views)?.name, property: goesBy?.name };
   }
-  if (edit.of === "template") return {};
+  if (edit.of === "template") {
+    return { property: edit.to ? repeatNames(edit.to, to).by : undefined };
+  }
   if (edit.of === "database") {
     return edit.field === "dueDate"
       ? { property: named((edit.to ?? edit.before)!, to.properties, from.properties)?.name }

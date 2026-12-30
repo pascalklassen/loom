@@ -50,7 +50,10 @@ import {
   tidyReminders,
   readValue,
   repeatDateOf,
+  eachIn,
+  eachOf,
   repeatInWords,
+  repeatNames,
   repeatOf,
   setInWords,
   setsInWords,
@@ -489,11 +492,12 @@ function setsForAgent(setup: DatabaseSetup, button: Property, seen: readonly Pag
 
 /** A Database's Templates, and which of them every new row starts from; "" for one without. */
 export function templatesForAgent(
+  tools: Seeing,
   setup: DatabaseSetup,
   { id }: Page,
-  seen: readonly Page[],
   which: (templateId: string) => boolean = () => true,
 ): string {
+  const seen = tools.sight.pages();
   const every = everyTemplateOf(seen, id, setup);
   const each = templatesOf(seen, { databaseId: id })
     .filter((page) => which(page.id))
@@ -501,18 +505,37 @@ export function templatesForAgent(
       const repeat = repeatOf(setup, page.id);
       const about = [
         ...(page === every ? ["for every new row"] : []),
-        ...(repeat ? [repeatForAgent(setup, repeat)] : []),
+        ...(repeat ? [repeatForAgent(tools, setup, repeat)] : []),
       ];
       return `${linkToPage(page)}${about.length > 0 ? ` (${about.join("; ")})` : ""}`;
     });
   return each.length === 0 ? "" : `\nTemplates: ${each.join(", ")}`;
 }
 
+type Seeing = Pick<SessionTools, "sight" | "databases">;
+/** How a Database is set up, as long as the Session sees it. */
+export const setupSeen = (
+  { sight, databases }: Seeing,
+  databaseId: string | undefined,
+): DatabaseSetup | null => {
+  if (databaseId === undefined || !sight.seeing()(databaseId)) return null;
+  const setup = databases.setup(databaseId);
+  return setup && databases.gives(databaseId, setup);
+};
+
 /** "makes a row by itself every month on the 1st, from 2027-01-01, with the day in Due" */
-function repeatForAgent(setup: DatabaseSetup, repeat: Repeat): string {
+export function repeatForAgent(tools: Seeing, setup: DatabaseSetup, repeat: Repeat): string {
   const date = repeatDateOf(setup, repeat);
-  const day = date ? `, with the day in ${date.name}` : "";
-  return `makes a row by itself ${repeatInWords(repeat)}, from ${repeat.from}${day}`;
+  const there = setupSeen(tools, eachIn(setup, repeat)) ?? undefined;
+  const each = eachOf(setup, repeat, there);
+  const takes =
+    "trouble" in each ? [] : each.takes.map(({ to, from }) => `${to.name} from ${from.name}`);
+  return [
+    `makes a row by itself ${repeatInWords(repeat, undefined, repeatNames(repeat, setup, there))}`,
+    ...(repeat.each?.begins === undefined ? [`from ${repeat.from}`] : []),
+    ...(date ? [`with the day in ${date.name}`] : []),
+    ...(takes.length > 0 ? [`taking over ${takes.join(", ")}`] : []),
+  ].join(", ");
 }
 
 /** ", a Template", or what else a Page has to do with one; "" for any other Page. */

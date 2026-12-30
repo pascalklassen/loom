@@ -44,6 +44,7 @@ import { viewsIn, type ViewAttrs } from "@loom/pages";
 import type { ViewWords } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
+import { whatIsWrong } from "../agents/wrong-input.ts";
 import { conditionGiven, conditionOf, refusingUnseen, settingsGiven } from "./change-views.ts";
 import type { SessionTools } from "./session-tools.ts";
 
@@ -180,6 +181,11 @@ const noSuchLine = () =>
     `Each line of a View is “database: ” and its address, or one of these with its value as JSON: ${lineNames.join(", ")}.`,
   );
 
+/** Whether these words, which a Page doesn't have, are a View's: they go by its Database's setup. */
+export const areOfView = (words: string): boolean =>
+  /^\s*(```+\s*view\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
+  words.split("\n").some((line) => isLine(/^\s*([a-zA-Z]+)\s*:/.exec(line)?.[1] ?? ""));
+
 /** What differs from a plain table, but for its layout and what it shows, which are always said. */
 function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
   const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
@@ -275,10 +281,11 @@ function valueIn<Name extends Line>(name: Name, written: string): ViewInText[Nam
   } catch {
     // `layout: board`, say.
   }
-  const read = viewInText.shape[name].safeParse(value);
+  const schema = viewInText.shape[name];
+  const read = schema.safeParse(value);
   if (read.success) return read.data as ViewInText[Name];
   throw new ToolRefusal(
-    `In a View, \`${name}\` needs a value as JSON, as \`views\` of change_database takes it.`,
+    `In a View, \`${name}\` needs a value as JSON, as \`views\` of change_database takes it.\n${whatIsWrong(read.error, schema)}`,
   );
 }
 

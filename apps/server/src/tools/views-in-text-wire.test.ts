@@ -326,6 +326,10 @@ describe("a View Claude sees the Database of", () => {
     expect(await make('sorts: [{"property":"Color"}]')).toContain("no such Property");
     expect(await make('colour: "red"')).toContain("Each line of a View");
     expect(await make("filters: nothing")).toContain("`filters` needs a value as JSON");
+    expect(await make("layout: ?")).toContain('expected one of "table"|"board"|"calendar"');
+    expect(await make('filters: [{"property":"State","tset":"is"}]')).toContain(
+      "[0]: There is no parameter `tset` here. It takes: property, test, value, part, number.",
+    );
     expect(await make('filters: [{"property":"Phase","test":"this-page"}]')).toContain(
       "A Status is asked",
     );

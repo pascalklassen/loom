@@ -123,7 +123,7 @@ export function restoreSetup(
   );
   left.push(...restoreViews(db, pages, databaseId, then.views));
   left.push(...restoreEveryTemplate(db, pages, databaseId, then));
-  left.push(...bringDueDate(pages, databaseId, then));
+  left.push(...bringDueDate(db, pages, databaseId, then));
   left.push(...restoreRepeats(db, pages, databaseId, then));
   setQuickEntryOf(pages, databaseId, then.quickEntry ?? null);
   return { asks, left };
@@ -147,9 +147,15 @@ function restoreEveryTemplate(
 }
 
 /** The Date that said when its Tasks are due, or none; a mark that didn't count then isn't brought back. */
-function bringDueDate(pages: TogetherPages, databaseId: string, then: DatabaseSetup): LeftAlone[] {
-  const due = dueDateOf(then)?.id ?? null;
-  if (due === (dueDateOf(pages.setup(databaseId))?.id ?? null)) return [];
+function bringDueDate(
+  db: Reader,
+  pages: TogetherPages,
+  databaseId: string,
+  then: DatabaseSetup,
+): LeftAlone[] {
+  const markedIn = (setup: DatabaseSetup) => dueDateOf(givesIn(db, databaseId, setup))?.id ?? null;
+  const due = markedIn(then);
+  if (due === markedIn(pages.setup(databaseId))) return [];
   const bring = () => setDueDateOf(pages, databaseId, due);
   return leftAfter([{ bring, left: { what: "due-date" } }]);
 }
@@ -199,10 +205,11 @@ function kindSteps(
     }));
   }
   if (then.type === "formula") {
-    const { look = null, decimals = null, bar = null, formula } = then;
+    const { look = null, decimals = null, bar = null, formula, remind = [] } = then;
     return [
       { to: { formula }, left: { what: "formula", property: name } },
       { to: { look, decimals, bar }, left: { what: "look", property: name } },
+      { to: { remind }, left: { what: "remind", property: name } },
     ].map(({ to, left }) => ({
       bring: () => changeSettings(pages, databaseId, id, to),
       left: left as LeftAlone,

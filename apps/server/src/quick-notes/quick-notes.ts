@@ -186,6 +186,7 @@ export class QuickNotes {
     const database = pages.find(databaseId);
     const setup = setupOf(db, databaseId);
     if (!database || !setup || !statusOf(setup)) return { outcome: "asks", asks: "database" };
+    // One that a Formula gives can't be set, and is none in a setup as it is kept.
     const dueDate = dueDateOf(setup);
     if (due !== null && !dueDate) return { outcome: "asks", asks: "due-date" };
     const values = due !== null ? { [dueDate!.id]: due } : {};

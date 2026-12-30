@@ -51,7 +51,9 @@ const expectRows = (count: number) =>
 test("Claude has a Template make rows, reads when it does, and has it stop", async () => {
   const change = (repeats: object[]) => ({ database: chores.id, repeats });
   const every = { template: bins.id, every: 2, unit: "week", weekdays: ["thursday"] };
-  expect(await refused(chat, "change_database", change([every]))).toContain("Read this Database");
+  expect(await refused(chat, "change_database", change([every]))).toContain(
+    "hadn't read this Database",
+  );
   await did(chat, "read", { page: chores.id });
   const made = await did(chat, "change_database", change([{ ...every, date: "due", ahead: 30 }]));
   const words = "makes a row by itself every 2 weeks on Thursday, a month ahead";

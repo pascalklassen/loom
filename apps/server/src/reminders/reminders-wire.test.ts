@@ -97,6 +97,7 @@ async function loansIn(
     client.database.setValues({ rows: [{ page: row.id, values }] });
   return {
     database,
+    ids: { due: due.id, status: status.id },
     set,
     done: (row: Page) =>
       fill(row, { [status.id]: status.options!.find(({ part }) => part === "done")!.id }),
@@ -240,6 +241,31 @@ test("nothing for Templates, or what is in the Trash", async () => {
   expect(titles()).toEqual([]);
 });
 
+test("a day that a Formula gives is reminded of, for as long as it is that day", async () => {
+  const { database, row, move, ids } = await loans();
+  const { client } = loom;
+  const databaseId = database.id;
+  const add = async (name: string, formula: string) =>
+    (await client.database.addProperty({ databaseId, name, type: "formula", formula })).property;
+  const back = await add("Take back", `{property:${ids.due}}-7`);
+  const weeks = await add("Weeks", "2*3");
+  const remind = (propertyId: string) =>
+    client.database.changeProperty({ databaseId, propertyId, remind: [theDay] });
+  await remind(back.id);
+  await expect(remind(weeks.id)).rejects.toThrow("Only a Date, or a Formula that gives one");
+  const tent = await row("Tent", "2027-01-18");
+  await row("Kettle", "2027-01-19");
+  await server.setClock(at("2027-01-11T09:00"));
+  await vi.waitFor(() => expect(titles()).toEqual(["Today: Tent"]));
+  expect(await shown()).toEqual([["2027-01-11", "Tent"]]);
+  await move(tent, "2027-01-25");
+  await vi.waitFor(async () => expect(await shown()).toEqual([]));
+  // Also what was due while Loom was off.
+  await quit();
+  await start("2027-01-12T20:00");
+  await vi.waitFor(() => expect(titles()).toEqual(["Today: Tent", "Today: Kettle"]));
+});
+
 test("only a Date reminds, at most five times, and its history says so", async () => {
   const { database, set } = await loans(theDay, theEvening);
   const { client } = loom;
@@ -247,7 +273,7 @@ test("only a Date reminds, at most five times, and its history says so", async (
   const { property } = await client.database.addProperty({ databaseId, type: "text" });
   await expect(
     client.database.changeProperty({ databaseId, propertyId: property.id, remind: [theDay] }),
-  ).rejects.toThrow("Only a Date reminds.");
+  ).rejects.toThrow("Only a Date, or a Formula that gives one, reminds.");
   await expect(set(Array.from({ length: 6 }, () => theDay))).rejects.toThrow(
     "Input validation failed",
   );

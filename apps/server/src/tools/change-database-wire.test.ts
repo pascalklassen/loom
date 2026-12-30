@@ -754,7 +754,7 @@ test("Claude marks the Date that says when Tasks are due, reads which it is, and
   expect(none.pages![0]!.change).toMatchObject({ did: ["Due is no longer the due date"] });
   expect((await did(chat, ...call({ dueDate: null }))).text).toContain("It was so already.");
   expect(await refused(chat, ...call({ dueDate: "Wood" }))).toContain(
-    "Only a Date can be the due date, and this Property is a Choice",
+    "Only a Date, or a Formula that gives one, can be the due date, and this Property is a Choice",
   );
   expect(await refused(chat, ...call({ dueDate: "Until" }))).toContain("no such Property");
 
@@ -842,17 +842,23 @@ test("Claude makes a Database that has a due date", async () => {
   const properties = [
     { name: "State", type: "status" as const },
     { name: "Until", type: "date" as const },
+    { name: "Start", type: "formula" as const, formula: "[Until]-3" },
   ];
   const { pages: made } = await did(chat, "create", {
     pages: [{ title: "Jobs", database: { properties, dueDate: "Until" } }],
   });
   const window = await DatabaseWindow.open(loom, made![0]!.id);
   expect(window.setup!.dueDate).toBe(window.setup!.properties[1]!.id);
+  const { pages: other } = await did(chat, "create", {
+    pages: [{ title: "Jobs", database: { properties, dueDate: "Start" } }],
+  });
+  const second = await DatabaseWindow.open(loom, other![0]!.id);
+  expect(second.setup!.dueDate).toBe(second.setup!.properties[2]!.id);
   expect(
     await refused(chat, "create", {
       pages: [{ title: "Jobs", database: { properties, dueDate: "State" } }],
     }),
-  ).toContain("Only a Date can be the due date");
+  ).toContain("Only a Date, or a Formula that gives one, can be the due date");
 });
 
 /** What is in the Trash of these, by the names it is under. */

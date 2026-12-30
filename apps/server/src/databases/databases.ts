@@ -598,7 +598,6 @@ export function changeSettings(
   }
   const reminders = remind && tidyReminders(remind);
   if (reminders && !isDeepStrictEqual(reminders, was.remind ?? [])) {
-    if (was.type !== "date") throw new PageError("invalid", "Only a Date reminds.");
     pages.setUp(databaseId, { ...setting, field: "remind", to: reminders });
   }
 }

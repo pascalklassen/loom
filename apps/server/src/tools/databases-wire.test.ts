@@ -182,6 +182,59 @@ test("Read gives a Database as a table, and a row with all its Properties", asyn
   await did(chat, "edit", change({ Author: "B" }));
 });
 
+test("Claude is told of all rows at once that it hasn't read, and may then change them", async () => {
+  const { projectId, rows, window } = await library("Cellar");
+  const chat = await AgentChat.start(loom, projectId);
+  const edits = [
+    { page: rows[0]!.id, values: { Pages: 1 } },
+    { page: rows[1]!.id, values: { Due: null } },
+    { page: rows[3]!.id, title: "Dubliners" },
+  ];
+  const told = await refused(chat, "edit", { edits });
+  expect(told).toContain("Nothing was changed, in no Page. You hadn't read 3 of these Pages.");
+  expect(told).toContain(`[Piranesi](/pages/${rows[0]!.id}): Author: Susanna Clarke; Pages: 272`);
+  expect(told).toContain("Due: 2027-01-05");
+  await did(chat, "edit", { edits });
+  await vi.waitFor(() => expect(window.holds(rows[0]!)).toMatchObject({ Pages: 1 }));
+
+  // One that is about the text needs all of it.
+  const passages = [{ old: "a", new: "b" }];
+  const two = [rows[1]!, rows[2]!].map(({ id }) => ({ page: id, passages }));
+  const toRead = await refused(chat, "edit", { edits: two });
+  expect(toRead).toContain("Read these Pages first");
+  for (const { page } of two) expect(toRead).toContain(`/pages/${page}`);
+});
+
+test("Claude is told how a Database is set up that it hasn't read, and may then change it", async () => {
+  const { projectId, database, window } = await library("Annex");
+  const chat = await AgentChat.start(loom, projectId);
+  const change = { database: database.id, change: [{ property: "Pages", name: "Length" }] };
+  const told = await refused(chat, "change_database", change);
+  expect(told).toContain("You hadn't read this Database.");
+  expect(told).toContain("Author (Text), Pages (Number)");
+  await did(chat, "change_database", change);
+  await vi.waitFor(() =>
+    expect(window.setup!.properties.map(({ name }) => name)).toContain("Length"),
+  );
+});
+
+test("a call with a word that Loom doesn't know changes nothing", async () => {
+  const { chat, database, rows, window } = await library("Kiosk");
+  await did(chat, "read", { page: database.id });
+  const before = structuredClone(window.setup);
+  const slip = {
+    database: database.id,
+    change: [{ property: "Pages", nmae: "Length", name: "L" }],
+  };
+  expect(await refused(chat, "change_database", slip)).toContain(
+    "Nothing was changed. This call isn't right:\n- change[0]: There is no parameter `nmae` here.",
+  );
+  const edits = [{ page: rows[0]!.id, title: "Other", value: { Pages: 1 } }];
+  expect(await refused(chat, "edit", { edits })).toContain("no parameter `value` here");
+  expect(window.setup).toEqual(before);
+  expect((await pages()).find(({ id }) => id === rows[0]!.id)!.title).toBe("Piranesi");
+});
+
 test("Find picks rows by what they hold, and lists a Database without its rows", async () => {
   const { projectId, chat, database, rows } = await library("Hall");
   await writtenPage(loom, { projectId, parentId: rows[0]!.id }, "Notes on tides");

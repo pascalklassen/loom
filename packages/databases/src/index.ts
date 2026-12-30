@@ -27,14 +27,7 @@ export {
   valuesOfNewIn,
   type BoardColumn,
 } from "./boards.ts";
-export {
-  dayProperties,
-  daysFrom,
-  givesDays,
-  isDaySettable,
-  rowsByDay,
-  type RowsByDay,
-} from "./calendars.ts";
+export { dayProperties, daysFrom, isDaySettable, rowsByDay, type RowsByDay } from "./calendars.ts";
 export {
   emptyButton,
   holdsValues,
@@ -213,6 +206,7 @@ export {
 } from "./tasks.ts";
 export {
   fittingValue,
+  givesDays,
   listIn,
   lookNames,
   readValue,

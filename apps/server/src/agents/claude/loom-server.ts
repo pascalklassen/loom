@@ -16,6 +16,7 @@ import {
 import { loomServerName, loomToolId, loomToolOf, toolPage, type ToolPage } from "@loom/contract";
 import { z } from "zod";
 import { callTool, type AgentTools } from "../agent-tool.ts";
+import { inputAsJson } from "../wrong-input.ts";
 
 /** The rules that let Loom's tools run without asking. */
 export const allowed = ({ tools }: AgentTools): string[] =>
@@ -24,6 +25,15 @@ export const allowed = ({ tools }: AgentTools): string[] =>
 /** Under these an answer tells the adapter which Pages it is about; the model isn't shown them. */
 const pagesKey = "loom/pages";
 const foundKey = "loom/found";
+
+/**
+ * An input as the SDK takes it: Claude is told all of it, while anything gets through to
+ * `callTool`, which refuses in Loom's words. The SDK would leave out what it doesn't
+ * know without a word, or answer with zod's own list. It types only a shape, but takes
+ * an object too (tried on 0.3.337; the seam suite holds it).
+ */
+const toldAs = (input: z.ZodObject): z.ZodRawShape =>
+  z.looseObject({}).meta(inputAsJson(input) as z.GlobalMeta) as unknown as z.ZodRawShape;
 
 /** The server that hands the tools to Claude Code, and the hooks that go with it. */
 export function loomServer({ instructions, tools }: AgentTools): {
@@ -40,7 +50,7 @@ export function loomServer({ instructions, tools }: AgentTools): {
       tool(
         each.name,
         each.description,
-        each.input.shape,
+        toldAs(each.input),
         async (input) => {
           const { text, images = [], pages, found, isError } = await callTool(each, input);
           return {

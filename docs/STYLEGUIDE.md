@@ -857,9 +857,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   View shows first, each with arrows and a switch. A press goes on to one's setup in the
   same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
-  width, "Hide in this View", for a Date "Due date" once rows are Tasks, and, last,
-  "Delete". The marked one has a sign of its own (`DueSign`). The View's "…" has the
-  same, as a list has no columns. The titles' column has "Edit", "Total" and its width
+  width, "Hide in this View", for a Date, or a Formula that gives one, "Due date" once rows
+  are Tasks, and, last, "Delete". The marked one has a sign of its own (`DueSign`). The
+  View's "…" has the same, as a list has no columns. The titles' column has "Edit", "Total" and its width
   alone, and its `Panel` a name alone, as it is always there and first. A column's right
   edge drags it wider. Without a width a column fits what is in it, and the titles take
   the room that is left.
@@ -956,8 +956,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press". A new line starts with what is likely: Done, the day, a tick.
-- What a Date reminds of is under "Remind me" in its `Panel`: a line for each reminder with
-  its day, picked or typed as a number of days, and its time (`ReminderSetup`). While no
+- What a Date reminds of, or a Formula that gives one, is under "Remind me" in its
+  `Panel`: a line for each reminder with its day, picked or typed as a number of days, and
+  its time (`ReminderSetup`). While no
   Device has notifications on it says so there, with the way to Settings. In an open Loom a
   reminder is a toast that stays, with "Open" and a quiet "Dismiss" (`RemindersInLoom`):
   "Tomorrow: Return the books" over the Database's name, or "3 for tomorrow" over the

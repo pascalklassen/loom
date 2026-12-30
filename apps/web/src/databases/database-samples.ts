@@ -291,6 +291,10 @@ export const buying = {
   }),
   dear: property(26, "Dear", "formula", { formula: `{property:${total.id}}>30` }),
 };
+/** A day that is worked out: a week before a job is due. */
+export const ready = property(29, "Ready by", "formula", {
+  formula: `{property:${jobs.due.id}}-7`,
+});
 /** What reads the day it is: whether a job is late, and what to say of it. */
 export const lateness = {
   overdue: property(27, "Overdue", "formula", {

@@ -199,7 +199,7 @@ test("what Claude changes is in a Version of its turn, and an Undo in one of the
       "change_database",
       {
         database: `/pages/${database.id}`,
-        add: [{ name: "Size", type: "choice", values: ["Small"] }],
+        add: [{ name: "Size", type: "choice", choices: ["Small"] }],
       },
     ],
   );

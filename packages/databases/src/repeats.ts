@@ -9,6 +9,8 @@ import {
   type Repeat,
 } from "@loom/contract";
 import { dayAsText, dayFrom, dayOf } from "@loom/formula";
+import { isDaySettable } from "./calendars.ts";
+import { propertiesOf } from "./properties.ts";
 import { dueDateOf } from "./tasks.ts";
 import { addDays, dayInWords, weekdayNames } from "./days.ts";
 
@@ -172,8 +174,9 @@ export function broughtInLine(
 
 /** What one begins as: each month from this day on, into the due date or else the first Date there is. */
 export function newRepeat(setup: Pick<DatabaseSetup, "properties" | "dueDate">, from: Day): Repeat {
-  const date =
-    dueDateOf(setup) ?? setup.properties.find(({ type, deleted }) => type === "date" && !deleted);
+  // What a Formula gives can't be set.
+  const settable = propertiesOf(setup).filter(isDaySettable);
+  const date = settable.find(({ id }) => id === dueDateOf(setup)?.id) ?? settable[0];
   const repeat: Repeat = { every: 1, unit: "month", from, ahead: 0 };
   return tidyRepeat(date ? { ...repeat, date: date.id } : repeat);
 }

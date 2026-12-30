@@ -509,7 +509,9 @@ function PropertySetup({
       {shownType(property) === "number" && (
         <NumberSetup databaseId={databaseId} property={property} />
       )}
-      {property.type === "date" && <ReminderSetup databaseId={databaseId} property={property} />}
+      {shownType(property) === "date" && (
+        <ReminderSetup databaseId={databaseId} property={property} />
+      )}
       {hasOptions(property.type) && (
         <PropertyOptions databaseId={databaseId} property={property} isNew={isNew} />
       )}

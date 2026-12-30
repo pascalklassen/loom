@@ -1,7 +1,8 @@
 // The open Tasks of every Database, for "All tasks" and Home. What is one depends on
 // many things (a value, a move, the Trash, a Workspace that closes), so no change works
 // out by itself what it does to the list: after any of them one query reads it again,
-// while someone looks, and what is another since then is passed on. With thousands of
+// while someone looks, and what is another since then is passed on. Where a Formula gives
+// the due date, it is worked out for the open ones on top of that. With thousands of
 // Tasks that query takes long, so it runs for no change that can't matter, and once for
 // those that come one right after another.
 
@@ -14,11 +15,14 @@ import {
   type PageEdit,
   type WorkspaceState,
 } from "@loom/contract";
+import { dueDateOf } from "@loom/databases";
+import type { Formula } from "@loom/formula";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
 import { pageInTemplate, pageInTrash, propertyIdInTrash } from "../trash/trash-table.ts";
 import { propertyOf, statusesOf } from "./database-table.ts";
+import { workedOutIn } from "./work-out.ts";
 
 interface TaskRow {
   page: string;
@@ -26,6 +30,8 @@ interface TaskRow {
   /** This and `due` as the row holds them: JSON. */
   status: string;
   due: string | null;
+  /** The Formula that gives `due`, where one does. */
+  worked: string | null;
   done: number;
 }
 
@@ -42,9 +48,15 @@ export class OpenTasks {
   #told = new Map<string, TaskRow>();
   #toldStatuses = "[]";
   #timer: ReturnType<typeof setTimeout> | null = null;
+  /** What the Formulas read that gave a due date the last time. */
+  #reads: Pick<Formula["readsInAll"], "properties" | "titles">[] = [];
+  readonly #pages: OpenTasksOptions["pages"];
+  readonly #today: () => Day;
 
-  constructor({ db, pages, changesWith }: OpenTasksOptions) {
+  constructor({ db, pages, today, changesWith }: OpenTasksOptions) {
     this.#db = db;
+    this.#pages = pages;
+    this.#today = today;
     this.#stream = new LiveStream({
       snapshot: () => ({
         statuses: this.#statuses(),
@@ -72,12 +84,22 @@ export class OpenTasks {
     this.#timer = null;
   }
 
-  /** Whether these can make a Task another. Of its values the list has its Status and a Date. */
+  /**
+   * Whether these can make a Task another. Of its values the list has its Status and a Date,
+   * or what a Formula makes of others.
+   */
   #concerns(changed: readonly PageChanged[]): boolean {
     if (changed.some(({ edit }) => concerns.has(edit.type))) return true;
+    if (
+      this.#reads.some(({ titles }) => titles) &&
+      changed.some(({ edit }) => edit.type === "title")
+    )
+      return true;
     const filledIn = new Set(
       changed.flatMap(({ edit }) => (edit.type === "value" ? [edit.property] : [])),
     );
+    if (this.#reads.some(({ properties }) => properties.some((id) => filledIn.has(id))))
+      return true;
     return [...filledIn].some((id) => {
       const type = propertyOf(this.#db, id)?.property.type;
       return type === "status" || type === "date";
@@ -109,7 +131,7 @@ export class OpenTasks {
 
   /** The open ones, and those that were told of whether or not they are done. */
   #read(): TaskRow[] {
-    return this.#db.all<TaskRow>(
+    const rows = this.#db.all<TaskRow>(
       // CROSS JOIN: from the Statuses to the rows, never through all values there are.
       `WITH done AS MATERIALIZED (
          SELECT properties.id AS property_id, json_quote(each.value ->> 'id') AS value
@@ -117,13 +139,13 @@ export class OpenTasks {
          WHERE properties.type = 'status' AND each.value ->> 'part' = 'done'
        )
        SELECT pages.id AS page, pages.parent_id AS database_id, held.value AS status,
-         dates.value AS due, (held.property_id, held.value) IN done AS done
+         dates.value AS due, CASE due.type WHEN 'formula' THEN due.id END AS worked, (held.property_id, held.value) IN done AS done
        FROM properties AS statuses
        JOIN databases ON databases.page_id = statuses.database_id
        CROSS JOIN property_values AS held ON held.property_id = statuses.id
        CROSS JOIN pages ON pages.id = held.page_id AND pages.parent_id = statuses.database_id
        LEFT JOIN properties AS due ON due.id = databases.setup ->> 'dueDate'
-         AND due.type = 'date' AND due.taken_back = 0 AND NOT ${propertyIdInTrash("due.id")}
+         AND due.type IN ('date', 'formula') AND due.taken_back = 0 AND NOT ${propertyIdInTrash("due.id")}
        LEFT JOIN property_values AS dates ON dates.property_id = due.id AND dates.page_id = pages.id
        WHERE statuses.type = 'status' AND statuses.taken_back = 0 AND NOT ${propertyIdInTrash("statuses.id")}
          AND ((held.property_id, held.value) NOT IN done
@@ -134,6 +156,27 @@ export class OpenTasks {
       JSON.stringify([...this.#told.keys()]),
       JSON.stringify(ended),
     );
+    this.#reads = [];
+    for (const [databaseId, its] of Map.groupBy(rows, (row) => row.database_id)) {
+      if (its[0]!.worked !== null) this.#workOut(databaseId, its[0]!.worked, its);
+    }
+    return rows;
+  }
+
+  /** Fills in the days that a Formula gives; none where it gives something else by now. */
+  #workOut(databaseId: string, propertyId: string, rows: readonly TaskRow[]): void {
+    const worked = workedOutIn(this.#db, {
+      databaseId,
+      pages: () => this.#pages.list(),
+      today: this.#today(),
+    });
+    const due = worked && dueDateOf(worked.setup);
+    const { formula } = worked?.formulas.of(propertyId) ?? {};
+    if (formula) this.#reads.push(formula.readsInAll);
+    for (const row of rows) {
+      const day = due && worked.valuesOf(row.page)[propertyId];
+      row.due = typeof day === "string" ? JSON.stringify(day) : null;
+    }
   }
 
   #statuses(): OpenTaskList["statuses"] {
@@ -143,7 +186,8 @@ export class OpenTasks {
 
 export interface OpenTasksOptions {
   db: Database;
-  pages: Pick<Pages, "onChanged">;
+  pages: Pick<Pages, "onChanged" | "list">;
+  today: () => Day;
   /** What else a Task comes or goes with. */
   changesWith: readonly { onPublished: (listener: () => void) => void }[];
 }

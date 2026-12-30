@@ -5,7 +5,7 @@ import {
   attachmentNameFrom,
   counted,
   imageTypeOf,
-  loomToolInputs,
+  loomToolAsked,
   pageIdFrom,
   pageTitle,
   type LoomToolInput,
@@ -81,8 +81,7 @@ export function AskedOfPages({
 
 /** A piece for each Page; null for a call that doesn't fit, which will be refused. */
 function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): ReactNode[] | null {
-  const read = <Name extends LoomToolName>(name: Name) =>
-    loomToolInputs[name].safeParse(input).data as LoomToolInput<Name> | undefined;
+  const read = <Name extends LoomToolName>(name: Name) => loomToolAsked(name, input);
   switch (tool) {
     case "create":
       return (

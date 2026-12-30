@@ -299,6 +299,7 @@ test("what a View shows, in words", () => {
     rows: "Every row",
     order: "In the order by hand",
     shown: "Price, Size, State, Spec",
+    colours: "",
   });
   const asked: View = {
     ...open,
@@ -312,12 +313,17 @@ test("what a View shows, in words", () => {
       { property: state.id, down: false },
     ],
     shown: [],
+    colours: [
+      { property: price.id, test: "more-than", value: 5, colour: "red" },
+      { property: size.id, test: "is", value: large!.id, colour: "faint" },
+    ],
   };
   expect(viewInWords(plain, asked)).toEqual({
     layout: "Table",
     rows: "Where State is not any under Done or Size is Large",
     order: "By Price, largest first, then by State, in its own order",
     shown: "Only the title",
+    colours: "Red where Price is more than 5, Faint where Size is Large",
   });
   const board: View = { ...asked, layout: "board", by: state.id, folded: ["none", "done", id(33)] };
   expect(viewInWords(plain, board).layout).toBe("Board by State, folded: No State, Done");

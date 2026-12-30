@@ -16,6 +16,7 @@ import {
   type View,
   type ViewCondition,
   type ViewPatch,
+  type ViewColour,
   type ViewSort,
 } from "@loom/contract";
 import {
@@ -142,20 +143,34 @@ export const refusingUnseen =
     const rows = rowsIn(sight.pages(), { id: databaseId });
     if (!goesByUnseen(worked, id, rows, { kept: true })) return;
     throw new ToolRefusal(
-      `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it, nor take days from it.\n${asContent(name)}`,
+      `This Formula reads Pages this chat doesn't see, so it can't sort or filter by it, nor take days or colours from it.\n${asContent(name)}`,
     );
   };
 
 /** What an agent may ask of a View in a text, and more than of one with its Database. */
-type AskedSettings = Omit<AskedOfView, "view" | "name" | "before" | "delete" | "filters"> & {
+type AskedSettings = Omit<
+  AskedOfView,
+  "view" | "name" | "before" | "delete" | "filters" | "colours"
+> & {
   filters?: readonly AskedCondition[] | undefined;
+  colours?: readonly (AskedCondition & Pick<ViewColour, "colour">)[] | undefined;
 };
+
+/** What a rule for a colour asks, without the colour. */
+export const conditionOf = ({ property, test, value }: ViewCondition): ViewCondition => ({
+  property,
+  test,
+  ...(value === undefined ? {} : { value }),
+});
 
 /** What this comes to, by ids. `view` is what it is set to until then. */
 export function settingsGiven(
   asked: AskedSettings,
   setup: DatabaseSetup,
-  view: Pick<View, "filters" | "sorts" | "widths" | "layout" | "by" | "on" | "groups" | "totals">,
+  view: Pick<
+    View,
+    "filters" | "sorts" | "widths" | "layout" | "by" | "on" | "groups" | "totals" | "colours"
+  >,
   refuseUnseen: RefuseUnseen,
 ): ViewPatch {
   const { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded, on } = asked;
@@ -172,6 +187,16 @@ export function settingsGiven(
   if (filters) {
     const about = { refuseUnseen, had: view.filters };
     given.filters = filters.map((each) => conditionGiven(setup, each, about));
+  }
+  if (asked.colours) {
+    const about = {
+      refuseUnseen,
+      had: view.colours.map(conditionOf),
+    };
+    given.colours = asked.colours.map(({ colour, ...each }) => ({
+      ...conditionGiven(setup, each, about),
+      colour,
+    }));
   }
   if (shown) given.shown = [...new Set(shown.map(idOf))];
   if (sorts) {

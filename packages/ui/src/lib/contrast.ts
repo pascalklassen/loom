@@ -43,6 +43,11 @@ export const surfaceText = [
   "ready-foreground",
 ];
 
+/** What a coloured row is set on, whose captions step up to the body text. */
+const rowFills = ["row-red", "row-amber", "row-green"];
+/** What is pressed in such a row, under the pointer. */
+const pressedText = ["foreground", "strong", "link"];
+
 /**
  * Every X / X-foreground pair, plus text tokens the kit puts on several
  * surfaces, by their names in tokens.css. A pair is left out where `tokens`
@@ -90,7 +95,13 @@ export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
     .flatMap((swatch) => pair("strong", swatch));
   // A diff's line numbers.
   const numbers = ["added-line", "removed-line"].flatMap((fill) => pair("muted-foreground", fill));
-  return [...partnered, ...onSurfaces, ...onRows, ...marks, ...numbers];
+  const onRowFills = rowFills.flatMap((fill) => [
+    ...surfaceText
+      .filter((text) => text !== "muted-foreground")
+      .flatMap((text) => pair(text, fill)),
+    ...(tokens.has(fill) ? pressedText.flatMap((text) => onRow(text, "accent", fill)) : []),
+  ]);
+  return [...partnered, ...onSurfaces, ...onRows, ...marks, ...numbers, ...onRowFills];
 }
 
 type CodeSurface = "page" | "block" | `${"inserted" | "deleted"}${"Line" | "Word"}`;
@@ -142,6 +153,9 @@ const surfaceWords: Record<string, string> = {
   ready: "its tag",
   "added-line": "an added line",
   "removed-line": "a removed line",
+  "row-red": "a red row",
+  "row-amber": "an amber row",
+  "row-green": "a green row",
 };
 const rowWords: Record<string, string> = {
   accent: "a row under the pointer",

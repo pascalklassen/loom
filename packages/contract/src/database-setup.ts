@@ -191,6 +191,15 @@ export const viewCondition = z.object({
 });
 export type ViewCondition = z.infer<typeof viewCondition>;
 
+/** What a rule can give a row: a fill, or for "faint" a text that steps back. */
+export const rowColours = ["red", "amber", "green", "faint"] as const;
+export const rowColour = z.enum(rowColours);
+export type RowColour = z.infer<typeof rowColour>;
+
+/** One rule of a View's colours: the rows for which the condition holds have this one. */
+export const viewColour = viewCondition.extend({ colour: rowColour });
+export type ViewColour = z.infer<typeof viewColour>;
+
 export const viewSort = z.object({
   property: propertyId,
   /** The other way round: the largest, the latest, the last in the person's order first. */
@@ -285,6 +294,8 @@ export const viewSettings = z.object({
   groups: viewGroups.nullable().default(null),
   /** What is worked out over the rows, in order, once for each Property. */
   totals: z.array(viewTotal).max(100).default([]),
+  /** Which rows have a colour. The first rule that holds for a row counts. */
+  colours: z.array(viewColour).max(100).default([]),
 });
 export type ViewSettings = z.infer<typeof viewSettings>;
 
@@ -423,6 +434,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("on"),
     viewSetting("groups"),
     viewSetting("totals"),
+    viewSetting("colours"),
   ]),
   /** What it is told by is the Database's, as every row it makes is. */
   z.discriminatedUnion("field", [setting("template", "repeat", repeat.nullable())]),

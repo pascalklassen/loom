@@ -146,6 +146,7 @@ const parts = [
   ["Rows", "rows"],
   ["Order", "order"],
   ["Shows", "shown"],
+  ["Colours", "colours"],
 ] as const;
 
 function ViewsThen({ setup, before }: { setup: DatabaseSetup; before: DatabaseSetup }) {
@@ -155,6 +156,11 @@ function ViewsThen({ setup, before }: { setup: DatabaseSetup; before: DatabaseSe
         const [then, earlier] = [shown(setup, is), shown(before, was)];
         // That it is a table goes without saying.
         const isPlain = [then, earlier].every((said) => !said || said.layout === "Table");
+        // Nor does it say that no row has a colour.
+        const said = parts.filter(([, part]) => {
+          if (part === "layout") return !isPlain;
+          return part !== "colours" || then?.colours || earlier?.colours;
+        });
         return (
           <tr key={id} className="border-b">
             <th scope="row" className={`${cell} w-1/3 wrap-anywhere font-medium text-strong`}>
@@ -162,7 +168,7 @@ function ViewsThen({ setup, before }: { setup: DatabaseSetup; before: DatabaseSe
             </th>
             <td className={`${cell} wrap-anywhere`}>
               <dl className="flex flex-col gap-1">
-                {(isPlain ? parts.slice(1) : parts).map(([name, part]) => (
+                {said.map(([name, part]) => (
                   <div key={part} className="flex gap-2">
                     <dt className="w-12 shrink-0 text-muted-foreground">{name}</dt>
                     <dd className="min-w-0">

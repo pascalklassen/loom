@@ -507,6 +507,7 @@ export const ItsMenu = meta.story({
       expect.stringMatching(/^Layout/),
       expect.stringMatching(/^Group by/),
       "Totals",
+      "Colours",
       "Due date",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),

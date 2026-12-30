@@ -96,7 +96,7 @@ _Avoid_: rollup, calculated field
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one.
 
 **View**:
-A way of looking at one Database, as a table, a board or a calendar, with its own filter, sorting, Groups, Totals and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a board or a calendar, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
 Whether a View shows its rows as a table, as a board or as a calendar. In the View's own settings, where nothing else could be meant, it is just "Layout".

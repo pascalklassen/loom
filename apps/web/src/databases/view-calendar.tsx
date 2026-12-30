@@ -2,7 +2,7 @@
 // "2 more" opens the day. Where there is no room for rows on the days, that is
 // one-month.tsx. The rows without a day are counted under either, and listed on a press.
 
-import { pageTitle, type Day, type Page } from "@loom/contract";
+import { pageTitle, type Day, type Page, type RowColour } from "@loom/contract";
 import { longDay, rowsByDay } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -16,6 +16,7 @@ import { TodayButton, WithoutDay, type CalendarProps, type MonthProps } from "./
 import { NewRowTitle, titleMark } from "./new-row.tsx";
 import { OneMonth } from "./one-month.tsx";
 import { RowButtons } from "./row-buttons.tsx";
+import { colouredCard } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { useShownRows } from "./shown-rows.ts";
@@ -67,8 +68,20 @@ export function ViewCalendar(props: CalendarProps) {
 }
 
 function WholeMonth(props: MonthProps) {
-  const { label, viewId, at, goTo, byDay, moves, today, naming, startOn, staying, properties } =
-    props;
+  const {
+    label,
+    viewId,
+    at,
+    goTo,
+    byDay,
+    moves,
+    today,
+    naming,
+    startOn,
+    staying,
+    properties,
+    colourOf,
+  } = props;
   const factsOf = useRowFacts(props);
   const opened = useShownRows((state) => state.most);
   // A key may lead to a day of a month that has yet to show.
@@ -171,6 +184,7 @@ function WholeMonth(props: MonthProps) {
                             key={row.id}
                             row={row}
                             facts={factsOf(row.id)}
+                            colour={colourOf(row.id)}
                             properties={properties}
                             moves={moves}
                           />
@@ -221,9 +235,14 @@ const DayNumber = ({ day, today, isOutside }: { day: Day; today: Day; isOutside:
 function DayRow({
   row,
   facts,
+  colour,
   properties,
   moves,
-}: Pick<MonthProps, "properties" | "moves"> & { row: Page; facts: string[] }) {
+}: Pick<MonthProps, "properties" | "moves"> & {
+  row: Page;
+  facts: string[];
+  colour: RowColour | null;
+}) {
   return (
     <li
       {...rowMark(row.id)}
@@ -231,6 +250,7 @@ function DayRow({
       onKeyDown={moves.onKeyDown(row.id)}
       className={cn(
         "group/row relative flex flex-wrap items-center rounded-md bg-popover shadow-card touch:min-h-11",
+        colour && colouredCard[colour],
         moves.isDragged(row.id) && "opacity-50",
       )}
     >

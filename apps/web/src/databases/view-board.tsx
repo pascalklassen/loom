@@ -7,6 +7,7 @@ import {
   pageTitle,
   type Page,
   type Property,
+  type RowColour,
   type StoredValue,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -19,6 +20,7 @@ import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { isNewIn, NewRowTitle, titleMark } from "./new-row.tsx";
 import { RowButtons } from "./row-buttons.tsx";
+import { colouredCard } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
@@ -55,6 +57,7 @@ export function ViewBoard({
   properties,
   valuesOf,
   waits,
+  colourOf,
   unsure,
   today,
   naming,
@@ -169,6 +172,7 @@ export function ViewBoard({
                     key={row.id}
                     row={row}
                     facts={factsOf(row.id)}
+                    colour={colourOf(row.id)}
                     properties={properties}
                     by={by}
                     moves={moves}
@@ -201,16 +205,25 @@ const Count = ({ of: { length } }: { of: readonly Page[] }) => (
 function Card({
   row,
   facts,
+  colour,
   properties,
   by,
   moves,
-}: Pick<BoardProps, "properties" | "by" | "moves"> & { row: Page; facts: string[] }) {
+}: Pick<BoardProps, "properties" | "by" | "moves"> & {
+  row: Page;
+  facts: string[];
+  colour: RowColour | null;
+}) {
   return (
     <li
       {...rowMark(row.id)}
       {...moves.source(row.id)}
       onKeyDown={moves.onKeyDown(row.id)}
-      className={cn("relative py-1", moves.isDragged(row.id) && "opacity-50")}
+      className={cn(
+        "relative py-1",
+        colour && colouredCard[colour],
+        moves.isDragged(row.id) && "opacity-50",
+      )}
     >
       {/* In the middle between two cards. */}
       <DropLine edge={moves.lineAt(row.id)} />

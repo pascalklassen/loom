@@ -1,32 +1,17 @@
 // "Filter" and "Sort" over a View: a button that says how many count, and the panel
-// it opens. Its "…" opens the same kind of panel for its totals. Each change counts at once, and there is no Save. A line whose Property or
-// value is gone says so and is skipped; a Property comes back from there.
+// it opens. Its "…" opens the same kind of panel for its totals, and one for its colours
+// (colours-panel.tsx). Each change counts at once, and there is no Save. A line whose
+// Property or value is gone says so and is skipped; a Property comes back from there.
 
+import { titleColumn, type TotalKind, type ViewCondition, type ViewSort } from "@loom/contract";
 import {
-  statusParts,
-  titleColumn,
-  type ConditionTest,
-  type Property,
-  type TotalKind,
-  type ViewCondition,
-  type ViewSort,
-} from "@loom/contract";
-import {
-  asksForNumber,
-  asksForValue,
-  conditionValueInWords,
   isAskable,
   isSortable,
   newCondition,
-  optionsOf,
   propertiesOf,
-  shownType,
   skippedBecause,
   sortsOf,
   sortWays,
-  testsFor,
-  testsInPage,
-  testWords,
   totalNames,
   totalsOfColumn,
 } from "@loom/databases";
@@ -34,9 +19,9 @@ import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { ArrowUpDown, ListFilter } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { ConditionAsked } from "./condition-asked.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { inTrash, Line, signed, Skipped } from "./panel-lines.tsx";
-import { NumberAsked } from "./number-asked.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
@@ -221,27 +206,12 @@ function Filters({ setup, view, change, inPage }: Asked) {
             }
             return (
               <Line key={key} name={property.name} drop={drop} dropLabel="Remove the condition on">
-                <Picker
-                  label={`What ${property.name} must be`}
-                  now={condition.test}
-                  choices={testsOf(property, inPage).map((id) => ({ id, name: testWords[id] }))}
-                  onPick={(test) => set(filters.with(index, retested(property, condition, test)))}
+                <ConditionAsked
+                  property={property}
+                  asked={condition}
+                  inPage={inPage}
+                  keep={(next) => set(filters.with(index, next))}
                 />
-                {asksForValue(condition.test) && (
-                  <Picker
-                    label={`Which ${property.name}`}
-                    now={String(condition.value)}
-                    choices={valuesOf(property)}
-                    onPick={(value) => set(filters.with(index, { ...condition, value }))}
-                  />
-                )}
-                {asksForNumber(condition.test) && (
-                  <NumberAsked
-                    property={property}
-                    value={Number(condition.value)}
-                    keep={(value) => set(filters.with(index, { ...condition, value }))}
-                  />
-                )}
               </Line>
             );
           })}
@@ -267,28 +237,6 @@ function Filters({ setup, view, change, inPage }: Asked) {
     </>
   );
 }
-
-/** Without values there is none that it could be. */
-const testsOf = (property: Property, inPage: boolean): ConditionTest[] => {
-  const type = shownType(property);
-  return (inPage ? testsInPage(type) : testsFor[type]).filter(
-    (test) => !asksForValue(test) || optionsOf(property).length > 0,
-  );
-};
-
-/** The same condition with another question, and the value it had if that takes one. */
-function retested(property: Property, was: ViewCondition, test: ConditionTest): ViewCondition {
-  if (asksForNumber(test)) return { property: was.property, test, value: Number(was.value ?? 0) };
-  const value = was.value ?? optionsOf(property)[0]?.id;
-  return { property: was.property, test, ...(asksForValue(test) && value ? { value } : {}) };
-}
-
-/** What a condition can name: a whole part of a Status first, then each value. */
-const valuesOf = (property: Property) =>
-  [
-    ...(property.type === "status" ? statusParts : []),
-    ...optionsOf(property).map(({ id }) => id),
-  ].map((id) => ({ id: id as string, name: conditionValueInWords(property, id)! }));
 
 function Sorts({ setup, view, change }: Of) {
   const { sorts } = view;

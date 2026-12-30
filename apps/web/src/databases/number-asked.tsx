@@ -34,7 +34,7 @@ export function NumberAsked({
   return (
     <span className="flex min-w-0 flex-col gap-1">
       <Input
-        className="h-7 w-28"
+        className="h-7 w-20"
         aria-label={`Which ${property.name}`}
         aria-invalid={trouble !== null || undefined}
         aria-describedby={trouble === null ? undefined : why}

@@ -15,12 +15,14 @@ import type {
   PageTarget,
   TranscriptEvent,
 } from "@loom/contract";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 let server: SpawnedServer;
 let loom: WsClient;

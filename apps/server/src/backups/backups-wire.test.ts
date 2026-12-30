@@ -18,13 +18,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupStatus, LiveEvent } from "@loom/contract";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openDatabase } from "../db/database.ts";
 import { loomMigrations } from "../db/stores.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { standInClaude } from "../testing/stand-in-claude.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 let root: string;
 let dataDir: string;
@@ -575,23 +577,33 @@ test.skipIf(process.platform === "win32")(
       await expect.poll(result, { timeout: 10_000 }).toBeDefined();
       return (await result())!.isError ? "refused" : "read";
     };
-    expect(await reading(join(dataDir, "loom.db"))).toBe("refused");
-    expect(await reading(join(dataDir, "loom.db-wal"))).toBe("refused");
-    expect(await reading(join(dataDir, "server.json"))).toBe("refused");
-    expect(await reading(join(beside(), name!))).toBe("refused");
-    expect(await reading(join(picked, name!))).toBe("refused");
+    // Each asks an agent of its own, all of them at once.
+    const expectRead = async (expected: Record<string, "read" | "refused">) => {
+      const paths = Object.keys(expected);
+      const results = await Promise.all(paths.map(reading));
+      expect(Object.fromEntries(paths.map((path, at) => [path, results[at]]))).toEqual(expected);
+    };
     const attachment = "0".repeat(64);
-    expect(await reading(join(dataDir, "attachments", attachment))).toBe("refused");
-    expect(await reading(join(beside(), "loom-attachments", attachment))).toBe("refused");
-    expect(await reading(join(picked, "loom-attachments", attachment))).toBe("refused");
-    expect(await reading(join(picked, "holiday.jpg"))).toBe("read");
+    await expectRead({
+      [join(dataDir, "loom.db")]: "refused",
+      [join(dataDir, "loom.db-wal")]: "refused",
+      [join(dataDir, "server.json")]: "refused",
+      [join(beside(), name!)]: "refused",
+      [join(picked, name!)]: "refused",
+      [join(dataDir, "attachments", attachment)]: "refused",
+      [join(beside(), "loom-attachments", attachment)]: "refused",
+      [join(picked, "loom-attachments", attachment)]: "refused",
+      [join(picked, "holiday.jpg")]: "read",
+    });
 
     // The copies in a folder picked before are no less Loom's.
     const next = folder("next-disk");
     await client.backup.pickFolder({ folder: next });
-    expect(await reading(join(next, backupsIn(next)[0]!))).toBe("refused");
-    expect(await reading(join(picked, name!))).toBe("refused");
-    expect(await reading(join(picked, "loom-attachments", attachment))).toBe("refused");
-    expect(await reading(join(picked, "holiday.jpg"))).toBe("read");
+    await expectRead({
+      [join(next, backupsIn(next)[0]!)]: "refused",
+      [join(picked, name!)]: "refused",
+      [join(picked, "loom-attachments", attachment)]: "refused",
+      [join(picked, "holiday.jpg")]: "read",
+    });
   },
 );

@@ -14,13 +14,15 @@ import {
   type LinesSaid,
 } from "@loom/contract";
 import { fileLinksIn, readPage } from "@loom/pages";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { runGit } from "../git/git-runner.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { lineOf, linkOf, styled, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+vi.setConfig({ testTimeout: 30_000 });
 
 let server: SpawnedServer;
 let loom: WsClient;

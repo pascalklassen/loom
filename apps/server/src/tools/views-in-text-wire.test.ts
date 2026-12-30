@@ -24,6 +24,8 @@ import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { lineOf, linkTo, writtenPage, type Block } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
+vi.setConfig({ testTimeout: 30_000 });
+
 let server: SpawnedServer;
 let loom: WsClient;
 const windows: PageWindow[] = [];

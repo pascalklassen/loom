@@ -12,17 +12,14 @@ import {
   statusParts,
 } from "@loom/contract";
 import { oneCalled } from "@loom/formula";
+import { t } from "@loom/language";
 import { takenBy } from "./names.ts";
 import { placedAmong } from "./order.ts";
 
 type WithOptions = Pick<Property, "type" | "options">;
 
 /** What each part of a Status is called, whatever its statuses are. */
-export const partNames: Record<StatusPart, string> = {
-  todo: "To do",
-  doing: "In progress",
-  done: "Done",
-};
+export const partName = (part: StatusPart): string => t(`databases.parts.${part}`);
 
 export const hasOptions = (type: PropertyType): boolean =>
   type === "choice" || type === "tags" || type === "status";
@@ -51,10 +48,14 @@ export const statusOf = ({ properties }: Pick<DatabaseSetup, "properties">): Pro
 
 /** Why a value can't have this name, or null. `own` is the one that is renamed; an empty name is no trouble here. */
 export function optionTrouble(name: string, property: WithOptions, own?: string): string | null {
-  if (name.trim().length > maxOptionName) return `A name has at most ${maxOptionName} characters.`;
+  if (name.trim().length > maxOptionName)
+    return t("databases.trouble.nameTooLong", { most: maxOptionName });
   const there = takenBy(name, optionsOf(property), own);
   if (!there) return null;
-  return `There is already a ${property.type === "status" ? "status" : "value"} called “${there.name}”.`;
+  const isStatus = property.type === "status";
+  return t(isStatus ? "databases.trouble.statusThere" : "databases.trouble.valueThere", {
+    name: there.name,
+  });
 }
 
 /** The name, or with a number behind it the first that none has: "Read 2". */
@@ -149,7 +150,7 @@ export function startOf(type: PropertyType, newId: () => string): Pick<Property,
       options: statusParts.map((part, position) => ({
         id: newId(),
         position,
-        name: partNames[part],
+        name: partName(part),
         part,
         deleted: false,
       })),
@@ -171,9 +172,8 @@ export function limitTrouble(
   const isElsewhere = (id: string) => ![linksTo, undefined].includes(homeOf(id) as string);
   const elsewhere = linksTo ? held.filter((links) => links.some(isElsewhere)).length : 0;
   if (elsewhere > 0) {
-    return `Couldn't limit it to ${title}: ${rowsLink(elsewhere)} to other Pages.`;
+    return t("databases.trouble.linksElsewhere", { title, count: elsewhere });
   }
   const several = single ? held.filter((links) => links.length > 1).length : 0;
-  return several > 0 ? `Couldn't limit it to one Page: ${rowsLink(several)} to several.` : null;
+  return several > 0 ? t("databases.trouble.linksToSeveral", { count: several }) : null;
 }
-const rowsLink = (count: number) => (count === 1 ? "1 row links" : `${count} rows link`);

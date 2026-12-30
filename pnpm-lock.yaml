@@ -493,7 +493,11 @@ importers:
         specifier: workspace:*
         version: link:../language
 
-  packages/formula: {}
+  packages/formula:
+    dependencies:
+      '@loom/language':
+        specifier: workspace:*
+        version: link:../language
 
   packages/language:
     dependencies:

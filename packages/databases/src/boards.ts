@@ -11,6 +11,7 @@ import {
   type StoredValue,
   type View,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { optionOf, optionsOf, settled } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
 import type { GivenValues } from "./views.ts";
@@ -95,7 +96,7 @@ export const foldedOf = (
 export const columnName = (
   by: Pick<Property, "name">,
   { option }: Pick<BoardColumn<unknown>, "option">,
-): string => option?.name ?? `No ${by.name}`;
+): string => option?.name ?? t("databases.without", { property: by.name });
 
 /** The value a row has in a column; null where it has none. */
 export const valueInColumn = (column: string): StoredValue | null =>

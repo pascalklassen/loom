@@ -1,9 +1,14 @@
 // A Database's Views as an agent reads them: by the names of the Properties, and in
 // the words it gives them back with.
 
-import { titleColumn, type DatabaseSetup, type View, type ViewLayout } from "@loom/contract";
 import {
-  chartInWords,
+  titleColumn,
+  type DatabaseSetup,
+  type View,
+  type ViewChart,
+  type ViewLayout,
+} from "@loom/contract";
+import {
   columnName,
   columnsFrom,
   conditionInWords,
@@ -18,6 +23,7 @@ import {
   totalInFull,
   totalsShown,
   viewsOf,
+  chartName,
 } from "@loom/databases";
 
 /** A line for each, the one that opens first on top. `under` are the lines that belong to one. */
@@ -140,3 +146,9 @@ export function viewForAgent(setup: DatabaseSetup, view: View): string {
   ];
   return `${name}: ${about.join("; ")}`;
 }
+
+/** "bars", "a line, each added to those before it" */
+const chartInWords = ({ kind, running }: ViewChart): string =>
+  `${kind === "line" ? "a line" : chartName(kind).toLowerCase()}${
+    running && kind !== "parts" ? ", each added to those before it" : ""
+  }`;

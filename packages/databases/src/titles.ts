@@ -4,17 +4,11 @@
 // also just letters; `trouble` says so to whoever writes the title.
 
 import type { DatabaseSetup, Property, RowValues, StoredValue } from "@loom/contract";
-import {
-  inBrackets,
-  oneCalled,
-  sameName,
-  type Formula,
-  type Formulas,
-  type Problem,
-} from "@loom/formula";
+import { inBrackets, oneCalled, type Formula, type Formulas, type Problem } from "@loom/formula";
+import { t } from "@loom/language";
 import { typeGiven, type Failure, type Gives } from "./formulas.ts";
 import { inLook } from "./numbers.ts";
-import { propertiesOf } from "./properties.ts";
+import { isTitleNamed, propertiesOf } from "./properties.ts";
 import { valueInWords } from "./values.ts";
 
 /** One pair of braces in a title. */
@@ -68,14 +62,16 @@ function blankOf(written: string, words: string, home: TitleHome): Blank | undef
   if (words === "") return undefined;
   const { setup, formulas, id } = home;
   const called = oneCalled(propertiesOf(setup), words);
-  if (called?.type === "button") return { written, trouble: "A Button holds no value." };
+  if (called?.type === "button")
+    return { written, trouble: t("databases.trouble.buttonHoldsNothing") };
   if (called) return { written, property: called };
-  if (sameName(words, setup.titleName ?? "Title")) {
-    return { written, trouble: "A title can't take itself." };
+  if (isTitleNamed(words, setup)) {
+    return { written, trouble: t("databases.trouble.titleTakesItself") };
   }
   const { formula, problem } = formulas.read(words, { database: id });
   if (formula) return readsNothing(formula) ? undefined : { written, formula };
-  if (isName.test(words)) return { written, trouble: `There's no Property called “${words}”.` };
+  if (isName.test(words))
+    return { written, trouble: t("databases.trouble.noPropertyCalled", { name: words }) };
   return { written, trouble: problem.message, problem };
 }
 /** What nobody would write for a line. */

@@ -50,13 +50,7 @@ export const newGroups = (property: Property): ViewGroups => ({
   ...(shownType(property) === "date" ? { step: "month" as const } : {}),
 });
 
-export const stepNames: Record<GroupStep, string> = {
-  day: "Day",
-  week: "Week",
-  month: "Month",
-  quarter: "Quarter",
-  year: "Year",
-};
+export const stepName = (step: GroupStep): string => t(`databases.steps.${step}`);
 
 /** What rows are grouped by. */
 export interface GroupedBy {
@@ -187,16 +181,20 @@ export function groupNamed(from: GroupedBy, id: string, { today, titleOf }: Arou
   if (type === "checkbox" && id !== noValueColumn) {
     return id === "true"
       ? { id, name: by.name, ...given(true) }
-      : { id, name: `Not ${by.name}`, ...given(null) };
+      : { id, name: t("databases.unticked", { property: by.name }), ...given(null) };
   }
   if (id === noValueColumn) {
     // A Task always has a status.
-    return { id, name: `No ${by.name}`, ...(type === "status" ? {} : given(null)) };
+    return {
+      id,
+      name: t("databases.without", { property: by.name }),
+      ...(type === "status" ? {} : given(null)),
+    };
   }
   if (type === "date") {
     return { id, name: stepInWords(id, step, today), ...(step === "day" ? given(id) : {}) };
   }
-  if (type === "pages") return { id, name: titleOf?.(id) || "Untitled", ...given([id]) };
+  if (type === "pages") return { id, name: titleOf?.(id) || t("common.untitled"), ...given([id]) };
   return { id, name: optionOf(by, id)?.name ?? "", ...given(id) };
 }
 
@@ -261,9 +259,9 @@ export function skippedGroups(
   if (from.by) return null;
   const { lost } = from;
   return lost && !lost.deleted
-    ? { name: lost.name, why: "can't group rows anymore, so they stand in no groups" }
+    ? { name: lost.name, why: t("databases.skipped.noGroups") }
     : {
-        name: lost?.name ?? "The Property it was grouped by",
-        why: "was deleted, so rows stand in no groups",
+        name: lost?.name ?? t("databases.skipped.wasGroupedBy"),
+        why: t("databases.skipped.groupsDeleted"),
       };
 }

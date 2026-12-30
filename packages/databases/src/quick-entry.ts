@@ -3,6 +3,7 @@
 // value goes by the Property's id, and says in words what was meant.
 
 import type { DatabaseSetup, Day, Property, PropertyType, QuickValue } from "@loom/contract";
+import { t } from "@loom/language";
 import { hasOptions, optionOf } from "./options.ts";
 import { propertiesOf, shownIn } from "./properties.ts";
 import { readTyped, type ReadValue } from "./values.ts";
@@ -50,7 +51,7 @@ export function readQuickValue(
   { words, option }: Pick<QuickValue, "words" | "option">,
   today: Day,
 ): ReadValue {
-  if (!isQuick(property)) return { trouble: "Quick note can't fill this in anymore." };
+  if (!isQuick(property)) return { trouble: t("databases.trouble.notInQuickNote") };
   // A value that was renamed since is still the one.
   if (option !== undefined && hasOptions(property.type) && optionOf(property, option)) {
     return { value: option };

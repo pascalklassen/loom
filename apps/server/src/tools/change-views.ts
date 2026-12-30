@@ -38,7 +38,7 @@ import {
   propertiesOf,
   shownType,
   totalsOfColumn,
-  typeNames,
+  typeName,
   viewFault,
   viewNamed,
   viewNameTrouble,
@@ -441,7 +441,7 @@ function faulty(fault: ViewFault): ToolRefusal {
           : "A Formula that doesn't work can't be asked.",
       );
     case "test": {
-      const type = typeNames[shownType(fault.property)];
+      const type = typeName(shownType(fault.property));
       if (fault.tests.length === 0) {
         return about("A Button holds no value, so nothing can be asked of it.");
       }

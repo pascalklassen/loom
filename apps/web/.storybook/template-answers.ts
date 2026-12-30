@@ -43,7 +43,7 @@ const withTextOf = (client: QueryClient, page: Page, from: Page) =>
 export function createPage(client: QueryClient, input: unknown): Page {
   const {
     database = false,
-    title = typeof database === "string" ? loomTemplates[database].name : "",
+    title = typeof database === "string" ? loomTemplates[database].name() : "",
     template,
     from,
     // The window shows them by itself.

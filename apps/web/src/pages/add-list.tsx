@@ -2,7 +2,7 @@
 // two after it that a View of a Database starts from (view-choices.ts).
 
 import { pageTitle, type Project, type Page, type ViewLayout } from "@loom/contract";
-import { layoutNames } from "@loom/databases";
+import { layoutName } from "@loom/databases";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useQuery } from "@tanstack/react-query";
 import { useEditorState, type Editor } from "@tiptap/react";
@@ -134,7 +134,7 @@ function optionOf(
     case "view": {
       const { name, layout } = choice.view;
       const Sign = layoutSigns[layout];
-      const what = layoutNames[layout];
+      const what = layoutName(layout);
       return named(<Sign aria-hidden />, name, name === what ? undefined : what);
     }
     case "new-database": {

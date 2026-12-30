@@ -12,10 +12,10 @@ import type { MenuChoice } from "../shell/tree-menu.tsx";
 
 interface Start {
   id: LoomTemplate;
-  name: string;
+  name: () => string;
   icon: string;
   /** What one gets, in a few words. */
-  about: string;
+  about: () => string;
 }
 
 /** Loom's own, in the order they are offered. */
@@ -35,7 +35,7 @@ export function newDatabaseChoices(
   return [
     { label: "Empty", icon: <PageIcon icon={null} database />, run: make(true) },
     ...loomStarts.map(({ id, name, icon }) => ({
-      label: name,
+      label: name(),
       icon: <PageIcon icon={icon} />,
       run: make(id),
     })),

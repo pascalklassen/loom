@@ -3,13 +3,7 @@
 // dragging, by Alt+↑ and Alt+↓, or by a line's own "…".
 
 import { rowColours, type RowColour, type ViewColour } from "@loom/contract";
-import {
-  colourNames,
-  isAskable,
-  newCondition,
-  propertiesOf,
-  skippedBecause,
-} from "@loom/databases";
+import { colourName, isAskable, newCondition, propertiesOf, skippedBecause } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
@@ -50,7 +44,7 @@ export function ColoursPanel({
 
 const swatches = rowColours.map((id) => ({
   id,
-  name: colourNames[id],
+  name: colourName(id),
   sign: (
     <span
       aria-hidden

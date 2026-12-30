@@ -166,11 +166,7 @@ function RepeatForm({
         };
 
   const dates = propertiesOf(setup).filter(({ type }) => type === "date");
-  const ahead = aheads.some(({ days }) => days === draft.ahead)
-    ? aheads
-    : [...aheads, { days: draft.ahead, name: `${draft.ahead} days before` }].toSorted(
-        (a, b) => a.days - b.days,
-      );
+  const ahead = aheads(draft.ahead);
   const send = () => {
     if (!works || isSending) return;
     if (!isRow) {
@@ -252,7 +248,7 @@ function RepeatForm({
           aria-label="On which weekdays"
           className="flex px-1 touch:-mx-1 touch:px-0"
         >
-          {weekdayNames.map((name, index) => {
+          {weekdayNames().map((name, index) => {
             const isOn = on.includes(index + 1);
             return (
               <Button

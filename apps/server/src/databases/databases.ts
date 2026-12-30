@@ -33,7 +33,7 @@ import {
   hasOptions,
   insteadOf,
   kindTrouble,
-  layoutNames,
+  layoutName,
   layoutSet,
   listIn,
   nameTrouble,
@@ -51,7 +51,7 @@ import {
   repeatTrouble,
   shownAtFirst,
   tidyRepeat,
-  typeNames,
+  typeName,
   viewPlaced,
   viewPositionAtEnd,
   withColumn,
@@ -277,7 +277,7 @@ export class Databases {
       const trouble = nameTrouble(name, setup);
       if (trouble !== null) throw new PageError("conflict", trouble);
       const property = addTo(pages, databaseId, {
-        name: name.trim() || freeName(typeNames[type], setup),
+        name: name.trim() || freeName(typeName(type), setup),
         type,
         ...(formula === undefined ? {} : { formula }),
         ...(sets === undefined ? {} : { sets }),
@@ -412,7 +412,7 @@ export class Databases {
     return this.#pages.together(by, (pages) => {
       const setup = this.gives(databaseId, pages.setup(databaseId));
       const view = addViewTo(pages, databaseId, {
-        name: asLine(name ?? "") || freeViewName(layoutNames[layout], setup),
+        name: asLine(name ?? "") || freeViewName(layoutName(layout), setup),
         ...layoutSet(setup, layout),
       });
       return { changes: pages.changes(), view };

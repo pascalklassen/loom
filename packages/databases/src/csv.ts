@@ -3,6 +3,7 @@
 // cell that doesn't fit can name its line. What the cells mean is no matter here.
 
 import { csvDelimiters, type CsvDelimiter } from "@loom/contract";
+import { t } from "@loom/language";
 import { isDayLike, isNumberLike } from "./csv-cells.ts";
 
 /** One row of a file. */
@@ -28,16 +29,16 @@ export interface CsvTable {
 export function csvText(bytes: Uint8Array): { text: string } | { trouble: string } {
   const [a, b, c, d] = bytes;
   if (a === 0x50 && b === 0x4b && (c === 3 || c === 5) && (d === 4 || d === 6)) {
-    return { trouble: "This is an Excel file or an archive. Save it as CSV first." };
+    return { trouble: t("databases.csv.excelOrArchive") };
   }
-  if (a === 0xd0 && b === 0xcf) return { trouble: "This is an Excel file. Save it as CSV first." };
+  if (a === 0xd0 && b === 0xcf) return { trouble: t("databases.csv.excel") };
   const text = decoded(bytes).replace(/^\uFEFF/, "");
   // Nothing that is written has these.
   // oxlint-disable-next-line no-control-regex
   if (/[\u0000-\u0008\u000e-\u001a\u001c-\u001f]/.test(text.slice(0, 100_000))) {
-    return { trouble: "This isn't a CSV file: it holds no text." };
+    return { trouble: t("databases.csv.noText") };
   }
-  return text.trim() === "" ? { trouble: "There is nothing in this file." } : { text };
+  return text.trim() === "" ? { trouble: t("databases.csv.empty") } : { text };
 }
 
 function decoded(bytes: Uint8Array): string {

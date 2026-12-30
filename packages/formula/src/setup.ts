@@ -1,6 +1,8 @@
 // What a line can name: the Databases with their Properties, as the caller sets
 // them out. Ids say what is meant, names only how it is read (ADR 0009).
 
+import { t } from "@loom/language";
+
 export type PropertyType =
   | "text"
   | "number"
@@ -15,19 +17,7 @@ export type PropertyType =
   | "button";
 
 /** What each type is called, and a Property of it that got no name. */
-export const typeNames: Record<PropertyType, string> = {
-  text: "Text",
-  number: "Number",
-  checkbox: "Checkbox",
-  date: "Date",
-  web: "Web address",
-  choice: "Choice",
-  tags: "Tags",
-  status: "Status",
-  pages: "Pages",
-  formula: "Formula",
-  button: "Button",
-};
+export const typeName = (type: PropertyType): string => t(`databases.types.${type}`);
 
 export interface PropertySetup {
   /** Different from every other Property's, in other Databases too. */

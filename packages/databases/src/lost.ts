@@ -3,9 +3,9 @@
 // such a change is told here which Views that is, and what each has lost.
 
 import type { DatabaseSetup, ViewSettings } from "@loom/contract";
+import { t } from "@loom/language";
 import { columnsFrom } from "./boards.ts";
 import { daysFrom } from "./calendars.ts";
-import { colourNames } from "./colours.ts";
 import { groupsFrom } from "./groups.ts";
 import { totalInFull, totalsShown } from "./setup-words.ts";
 import { conditionInWords, skippedBecause, viewsOf } from "./views.ts";
@@ -21,32 +21,34 @@ export function lostFrom(
   const isLost = (asked: Parameters<typeof skippedBecause>[1]) =>
     skippedBecause(before, asked) === null && skippedBecause(after, asked) !== null;
   const nameOf = (id: string) => before.properties.find((each) => each.id === id)?.name ?? "";
-  const lost = view.filters
+  const lost: string[] = view.filters
     .filter(isLost)
-    .map((each) => `is no longer filtered by “${conditionInWords(before, each)}”`);
+    .map((each) => t("databases.lost.filter", { asked: conditionInWords(before, each) }));
   for (const each of view.sorts.filter(isLost)) {
-    lost.push(`is no longer sorted by ${nameOf(each.property)}`);
+    lost.push(t("databases.lost.sort", { property: nameOf(each.property) }));
   }
   for (const each of view.colours.filter(isLost)) {
-    const colour = colourNames[each.colour].toLowerCase();
-    lost.push(`no longer has the color ${colour} for “${conditionInWords(before, each)}”`);
+    const colour = t(`databases.colorsWithin.${each.colour}`);
+    lost.push(t("databases.lost.color", { color: colour, asked: conditionInWords(before, each) }));
   }
   if (view.layout === "table" || view.layout === "chart") {
     const { by } = groupsFrom(before, view);
-    if (by && !groupsFrom(after, view).by) lost.push(`has no groups by ${by.name} anymore`);
+    if (by && !groupsFrom(after, view).by)
+      lost.push(t("databases.lost.groups", { property: by.name }));
   }
   if (view.layout === "board") {
     const { by } = columnsFrom(before, view);
-    if (by && !columnsFrom(after, view).by) lost.push(`has no columns from ${by.name} anymore`);
+    if (by && !columnsFrom(after, view).by)
+      lost.push(t("databases.lost.columns", { property: by.name }));
   }
   if (view.layout === "calendar") {
     const { on } = daysFrom(before, view);
-    if (on && !daysFrom(after, view).on) lost.push(`has no days from ${on.name} anymore`);
+    if (on && !daysFrom(after, view).on) lost.push(t("databases.lost.days", { property: on.name }));
   }
   const left = new Set(totalsShown(after, view).map(({ property }) => property?.id));
   for (const total of totalsShown(before, view)) {
     if (total.property && !left.has(total.property.id)) {
-      lost.push(`has no total “${totalInFull(total)}” anymore`);
+      lost.push(t("databases.lost.total", { total: totalInFull(total) }));
     }
   }
   return lost;

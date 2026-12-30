@@ -10,6 +10,7 @@ import type {
   StoredValue,
   TodayWhen,
 } from "@loom/contract";
+import { t, either, listed } from "@loom/language";
 import { isSettable } from "./buttons.ts";
 import { propertiesOf } from "./properties.ts";
 
@@ -93,18 +94,16 @@ export function tidyTodayWhen({ made, changed }: TodayWhen): TodayWhen | null {
   return made || changed.length > 0 ? { made, changed: [...new Set(changed)] } : null;
 }
 
-const listed = new Intl.ListFormat("en-US", { type: "disjunction" });
-
 /** "in each new row and when Balance changes"; "" for a Date that Loom never fills in. */
 export function todayWhenInWords(
   date: Pick<Property, "id" | "todayWhen">,
   properties: readonly Property[],
 ): string {
   const names = followedBy({ properties: [...properties] }, date).map(({ name }) => name);
-  return [
-    ...(date.todayWhen?.made ? ["in each new row"] : []),
-    ...(names.length > 0 ? [`when ${listed.format(names)} changes`] : []),
-  ].join(" and ");
+  return listed([
+    ...(date.todayWhen?.made ? [t("databases.today.eachRow")] : []),
+    ...(names.length > 0 ? [t("databases.today.changes", { names: either(names) })] : []),
+  ]);
 }
 
 /** Why a Date can't be filled in like this, or null. What it `had` already may stay. */
@@ -113,15 +112,15 @@ export function todayWhenTrouble(
   date: Property,
   { changed }: TodayWhen,
 ): string | null {
-  if (date.type !== "date") return "Loom puts today only in a Date.";
+  if (date.type !== "date") return t("databases.today.onlyDates");
   const had = new Set(date.todayWhen?.changed);
   for (const id of changed) {
     if (had.has(id)) continue;
     const property = properties.find((each) => each.id === id);
-    if (!property || property.deleted) return "There's no such Property in this Database anymore.";
-    if (property.id === date.id) return `${date.name} can't go by itself.`;
+    if (!property || property.deleted) return t("databases.trouble.noProperty");
+    if (property.id === date.id) return t("databases.today.byItself", { date: date.name });
     if (!isFollowable(property, date)) {
-      return `${date.name} can't go by ${property.name}, which nobody fills in.`;
+      return t("databases.today.notFilled", { date: date.name, property: property.name });
     }
   }
   return null;

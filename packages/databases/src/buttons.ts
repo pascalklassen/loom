@@ -7,10 +7,10 @@ import type {
   DatabaseSetup,
   Day,
   Property,
-  PropertyType,
   RowValues,
   StoredValue,
 } from "@loom/contract";
+import { t, listed } from "@loom/language";
 import { sameValue } from "./conditions.ts";
 import { heldValue, hasOptions, optionOf, optionsOf } from "./options.ts";
 import { todayIn } from "./today-when.ts";
@@ -54,27 +54,27 @@ export function setsOf(
   return sets.map((set) => {
     const property = properties.find(({ id }) => id === set.property);
     const skip = (skipped: string) => ({ set, property, to: undefined, skipped });
-    if (!property || property.deleted) return skip("was deleted, so this is skipped");
+    if (!property || property.deleted) return skip(t("databases.skipped.deleted"));
     const counts = { set, property, to: set.to, skipped: null };
     if (setsToday(set.to)) {
-      return property.type === "date" ? counts : skip(anotherType);
+      return property.type === "date" ? counts : skip(t("databases.skipped.anotherType"));
     }
     if (set.to === null) {
-      return property.type === "status" ? skip("always has a value, so this is skipped") : counts;
+      return property.type === "status" ? skip(t("databases.skipped.alwaysHasValue")) : counts;
     }
     const { left, gone } = partsLeft(property, set.to, homeOf);
-    if (left === undefined) return skip(anotherType);
+    if (left === undefined) return skip(t("databases.skipped.anotherType"));
     if (!gone) return { ...counts, to: left };
     return {
       ...counts,
       to: left ?? undefined,
-      skipped: `is to be ${gone.words}, which ${gone.count === 1 ? "was" : "were"} deleted, so ${
-        left === null ? "this" : "that part"
-      } is skipped`,
+      skipped: t(left === null ? "databases.skipped.allGone" : "databases.skipped.partGone", {
+        gone: gone.words,
+        count: gone.count,
+      }),
     };
   });
 }
-const anotherType = "is of another type now, so this is skipped";
 
 /** What of a value its Property can still hold, undefined when it is of another type; and the rest. */
 function partsLeft(
@@ -88,8 +88,10 @@ function partsLeft(
     if (known.length < asked.length || Array.isArray(to) !== (property.type === "tags")) {
       return { left: undefined };
     }
-    const gone = known.filter(({ id }) => !optionOf(property, id)).map(({ name }) => `“${name}”`);
-    return { left: heldValue(property, to), gone: counting(gone.length, listed.format(gone)) };
+    const gone = known
+      .filter(({ id }) => !optionOf(property, id))
+      .map(({ name: title }) => t("common.quoted", { title }));
+    return { left: heldValue(property, to), gone: counting(gone.length, listed(gone)) };
   }
   if (property.type === "pages") {
     if (!Array.isArray(to)) return { left: undefined };
@@ -103,13 +105,12 @@ function partsLeft(
     const gone = to.length - there.length;
     return {
       left: left.length > 0 ? left : null,
-      gone: counting(gone, gone === 1 ? "a Page" : `${gone} Pages`),
+      gone: counting(gone, t("databases.skipped.pagesGone", { count: gone })),
     };
   }
   return { left: fittingValue(property, to) };
 }
 const counting = (count: number, words: string) => (count === 0 ? undefined : { words, count });
-const listed = new Intl.ListFormat("en-GB");
 
 /** What a press would do to a row. */
 export type Press =
@@ -158,7 +159,7 @@ const sameSet = (a: StoredValue | null, b: StoredValue | null): boolean =>
 
 /** Why a press does nothing yet, for a Button without anything that it could set. */
 export const emptyButton = ({ sets = [] }: Button): string =>
-  sets.length === 0 ? "It sets nothing yet." : "All that it set was deleted.";
+  t(sets.length === 0 ? "databases.buttons.empty" : "databases.buttons.allGone");
 
 /** What a Button starts with for a Property, until the person says otherwise. */
 export function newSet(property: Property): ButtonSet {
@@ -178,15 +179,16 @@ export function newSet(property: Property): ButtonSet {
  */
 export function setTrouble({ properties }: Properties, { property: id, to }: ButtonSet) {
   const property = properties.find((each) => each.id === id);
-  if (!property) return "There's no such Property in this Database anymore.";
-  const { name } = property;
-  if (!isSettable(property)) return `A Button can't set ${name}, which holds no value of its own.`;
-  if (to === null) return property.type === "status" ? `${name} always has a value.` : null;
+  if (!property) return t("databases.trouble.noProperty");
+  const named = { property: property.name };
+  if (!isSettable(property)) return t("databases.buttons.cantSet", named);
+  if (to === null)
+    return property.type === "status" ? t("databases.buttons.alwaysHasValue", named) : null;
   const known = { ...property, options: property.options?.map(undeleted) };
   const isFit = setsToday(to)
     ? property.type === "date"
     : (fittingValue(known, to) ?? undefined) !== undefined || to === false;
-  return isFit ? null : `${name} can't hold that.`;
+  return isFit ? null : t("databases.buttons.cantHold", named);
 }
 const undeleted = <Each>(each: Each) => ({ ...each, deleted: false });
 
@@ -196,12 +198,17 @@ export function setInWords(
   to: ButtonSet["to"],
   { titleOf, today }: Pick<Around, "titleOf" | "today"> = {},
 ): string {
-  if (setsToday(to)) return `${property.name} to the day it is pressed`;
-  if (to !== null && to === today && property.type === "date") return `${property.name} to today`;
+  const named = { property: property.name };
+  if (setsToday(to)) return t("databases.buttons.toPressDay", named);
+  if (to !== null && to === today && property.type === "date") {
+    return t("databases.buttons.toToday", named);
+  }
   const words = valueInWords(property, to, { titleOf, whole: true });
-  return `${property.name} to ${words || (isTicked[property.type] ?? "nothing")}`;
+  const value = words || (property.type === "checkbox" ? t("databases.no") : "");
+  return value
+    ? t("databases.buttons.to", { ...named, value })
+    : t("databases.buttons.toNothing", named);
 }
-const isTicked: Partial<Record<PropertyType, string>> = { checkbox: "No" };
 
 /** "Status to Done and Watered to today"; "" for nothing. */
-export const setsInWords = (all: readonly string[]): string => listed.format(all);
+export const setsInWords = (all: readonly string[]): string => listed(all);

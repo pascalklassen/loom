@@ -6,7 +6,7 @@ import {
   colourOfTotal,
   totalInWords,
   totalName,
-  totalNames,
+  totalKindName,
   totalsOfColumn,
   totalsShown,
   workTotal,
@@ -65,7 +65,7 @@ export function useTotals({
           ...total,
           column: total.property?.id ?? titleColumn,
           name: totalName(total),
-          caption: total.label ?? totalNames[total.total],
+          caption: total.label ?? totalKindName(total.total),
           colour: null,
         };
         if (unsure) return { ...shown, words: waits };
@@ -99,6 +99,6 @@ export function totalChoices(
   });
   return {
     label: "Total",
-    choices: [choice("None", null), ...kinds.map((kind) => choice(totalNames[kind], kind))],
+    choices: [choice("None", null), ...kinds.map((kind) => choice(totalKindName(kind), kind))],
   };
 }

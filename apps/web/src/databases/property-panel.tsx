@@ -19,7 +19,7 @@ import {
   propertiesOf,
   shownType,
   titleNameOf,
-  typeNames,
+  typeName,
   typeTrouble,
 } from "@loom/databases";
 import type { Formula } from "@loom/formula";
@@ -411,7 +411,7 @@ function NewProperty({
               >
                 <span className="flex items-center gap-2 group-disabled/type:opacity-50">
                   <TypeSign type={type} />
-                  {typeNames[type]}
+                  {typeName(type)}
                 </span>
                 {about && (
                   <span className="ml-auto truncate text-xs text-muted-foreground">{about}</span>

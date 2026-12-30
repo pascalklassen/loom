@@ -80,11 +80,12 @@ function withoutTrash(setup: DatabaseSetup): DatabaseSetup {
   const properties = setup.properties.filter(({ deleted }) => !deleted);
   const there = new Set(properties.map(({ id }) => id));
   const views = setup.views.map((view) => withoutGone(view, there));
-  const { dueDate, repeats, ...others } = setup;
+  const { dueDate, repeats, quickEntry, ...others } = setup;
   const isDueThere = dueDate !== undefined && there.has(dueDate);
   return {
     ...others,
     ...(isDueThere ? { dueDate } : {}),
+    ...(quickEntry ? { quickEntry: quickEntry.filter((id) => there.has(id)) } : {}),
     ...(repeats
       ? {
           repeats: repeats.map(({ date, ...repeat }) =>

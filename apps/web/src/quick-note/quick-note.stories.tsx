@@ -22,7 +22,20 @@ import { dailyNotesQuery } from "../daily-notes/daily-notes-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { garden, moving, seedTaskDatabases, writeQuickNote } from "./quick-note-samples.ts";
+import {
+  bed,
+  garden,
+  height,
+  moving,
+  planted,
+  plants,
+  price,
+  seeds,
+  seedTaskDatabases,
+  visitors,
+  watered,
+  writeQuickNote,
+} from "./quick-note-samples.ts";
 import { openQuickNote, useQuickNote } from "./quick-note-store.ts";
 
 // The Quick note box over Home, in the frame. The stories' day is Tuesday, 15 December 2026.
@@ -76,13 +89,23 @@ export const Empty = meta.story({
   },
 });
 
-/** Without a Database that takes Tasks there is nothing to switch. */
+/** Without any Database there is nothing to switch. */
 export const WithoutATaskSwitch = meta.story({
-  beforeEach: seeded((queryClient) => seedTaskDatabases(queryClient, [])),
+  beforeEach: seeded((queryClient) => seedTaskDatabases(queryClient, [], [])),
   play: async () => {
     const at = await box();
     await expect(at.queryByRole("button", { name: "Task" })).toBeNull();
+    await expect(at.queryByRole("button", { name: "Row" })).toBeNull();
     await expect(at.queryByRole("button", { name: "Note" })).toBeNull();
+  },
+});
+/** And with one whose rows are no Tasks, no "Task". */
+export const WithoutATask = meta.story({
+  beforeEach: seeded((queryClient) => seedTaskDatabases(queryClient, [])),
+  play: async () => {
+    const at = await box();
+    await expect(at.getByRole("button", { name: "Row" })).toBeVisible();
+    await expect(at.queryByRole("button", { name: "Task" })).toBeNull();
   },
 });
 
@@ -446,7 +469,7 @@ export const TheSameWordsAnotherDay = meta.story({
 
 /** The Task's Database is gone since the box opened. */
 export const ItsDatabaseIsGone = meta.story({
-  beforeEach: [words("Hand over the keys"), () => useQuickNote.setState({ isTask: true })],
+  beforeEach: [words("Hand over the keys"), () => useQuickNote.setState({ as: "task" })],
   play: async ({ userEvent }) => {
     const at = await box();
     write.mockResolvedValueOnce({ outcome: "asks", asks: "database" });
@@ -465,7 +488,7 @@ export const ItsDatabaseIsGone = meta.story({
 export const ItsDueDateIsGone = meta.story({
   beforeEach: [
     words("Hand over the keys"),
-    () => useQuickNote.setState({ isTask: true, due: "2026-12-16" }),
+    () => useQuickNote.setState({ as: "task", due: "2026-12-16" }),
   ],
   play: async ({ userEvent }) => {
     const at = await box();
@@ -479,6 +502,178 @@ export const ItsDueDateIsGone = meta.story({
     await userEvent.click(save);
     await expect(await at.findByRole("status")).toHaveTextContent("Saved to Tasks");
     await expect(sentNotes().at(-1)!.task).toEqual({ databaseId: moving.id, due: null });
+  },
+});
+
+/** It asks for what its Database says, a Date with today in it. */
+export const ARow = meta.story({
+  play: async ({ userEvent }) => {
+    const at = await box();
+    await userEvent.click(await at.findByRole("button", { name: "Row" }));
+    await userEvent.type(at.getByRole("textbox", { name: "Row" }), "Fern");
+    await expect(at.getByRole("button", { name: "Database: Garden › Plants" })).toBeVisible();
+    const number = at.getByRole("textbox", { name: "Height" });
+    await expect(number).toHaveAttribute("inputmode", "decimal");
+    await userEvent.type(number, "12,50");
+    await userEvent.click(at.getByRole("button", { name: "Bed: None" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "South bed" }));
+    await expect(at.getByRole("button", { name: "Bed: South bed" })).toBeVisible();
+    await expect(at.getByRole("button", { name: "Planted: Today" })).toBeVisible();
+  },
+});
+
+/** Saved, it stays on "Row" with that Database, and its fields are empty again. */
+export const SavingARow = meta.story({
+  play: async (story) => {
+    const { userEvent } = story;
+    const at = await box();
+    await ARow.input.play!(story);
+    // Enter in the last field that is typed in saves, as in any form.
+    await userEvent.type(at.getByRole("textbox", { name: "Height" }), "{Enter}");
+    await expect(await at.findByRole("status")).toHaveTextContent("Saved to Plants");
+    const [note] = sentNotes();
+    await expect(note).toMatchObject({
+      text: "Fern",
+      task: null,
+      row: {
+        databaseId: plants.id,
+        values: [
+          { property: height.id, name: "Height", words: "12,50" },
+          { property: bed.id, name: "Bed", words: "South bed", option: bed.options![1]!.id },
+          { property: planted.id, name: "Planted", words: "2026-12-15" },
+        ],
+      },
+    });
+    await expect(at.getByRole("button", { name: "Row", pressed: true })).toBeVisible();
+    await expect(at.getByRole("textbox", { name: "Height" })).toHaveValue("");
+    await expect(at.getByRole("button", { name: "Bed: None" })).toBeVisible();
+    // The next opening too: the next one is often of the same Database.
+    await pressEsc();
+    openQuickNote();
+    await expect(await (await box()).findByRole("textbox", { name: "Row" })).toHaveFocus();
+  },
+});
+
+/** One field of each type it can ask for. */
+export const EveryField = meta.story({
+  beforeEach: [
+    words("Runner beans"),
+    () => useQuickNote.setState({ as: "row", rowDatabaseId: seeds.id }),
+  ],
+  play: async ({ userEvent }) => {
+    const at = await box();
+    await userEvent.type(await at.findByRole("textbox", { name: "From" }), "The market{Enter}");
+    await expect(at.getByRole("textbox", { name: "Price" })).toHaveFocus();
+    await userEvent.keyboard("4,20");
+    await userEvent.click(at.getByRole("checkbox", { name: "Watered" }));
+    await userEvent.click(at.getByRole("button", { name: "Stage: None" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "In progress" }));
+    await userEvent.click(at.getByRole("button", { name: "Save" }));
+    await expect(await at.findByRole("status")).toHaveTextContent("Saved to Seeds to order");
+    const { values } = sentNotes()[0]!.row!;
+    await expect(values.map(({ name, words: said }) => [name, said])).toEqual([
+      ["From", "The market"],
+      ["Price", "4,20"],
+      ["Planted", "2026-12-15"],
+      ["Stage", "In progress"],
+      ["Watered", "Yes"],
+    ]);
+  },
+});
+/** The same before Save, for the look of it. */
+export const EveryFieldFilledIn = meta.story({
+  beforeEach: [
+    words("Runner beans\nThe tall ones"),
+    () =>
+      useQuickNote.setState({
+        as: "row",
+        rowDatabaseId: seeds.id,
+        values: Object.fromEntries(
+          [
+            { property: price.id, name: "Price", words: "4,20" },
+            { property: watered.id, name: "Watered", words: "Yes" },
+          ].map((value) => [value.property, value]),
+        ),
+      }),
+  ],
+  play: async () => {
+    const at = await box();
+    await expect(await at.findByRole("textbox", { name: "Price" })).toHaveValue("4,20");
+    await expect(at.getByRole("checkbox", { name: "Watered" })).toBeChecked();
+  },
+});
+
+/** A Database that asks for the title alone. */
+export const OnlyATitle = meta.story({
+  beforeEach: () => useQuickNote.setState({ as: "row", rowDatabaseId: visitors.id }),
+  play: async () => {
+    const at = await box();
+    await expect(
+      await at.findByRole("button", { name: "Database: Garden › Visitors" }),
+    ).toBeVisible();
+    await expect(at.queryByRole("group", { name: "Properties" })).toBeNull();
+  },
+});
+
+/** What can't be read is said beside it, and holds Save up. */
+export const ANumberThatIsNone = meta.story({
+  beforeEach: [words("Fern"), () => useQuickNote.setState({ as: "row" })],
+  play: async ({ userEvent }) => {
+    const at = await box();
+    const number = await at.findByRole("textbox", { name: "Height" });
+    await userEvent.type(number, "tall");
+    await expect(at.queryByRole("alert")).toBeNull();
+    await userEvent.click(at.getByRole("button", { name: "Save" }));
+    await expect(await at.findByRole("alert")).toHaveTextContent("This isn't a number.");
+    await waitFor(() => expect(number).toHaveFocus());
+    await expect(write).not.toHaveBeenCalled();
+  },
+});
+
+/** Its Database was changed as it was saved: what doesn't fit is in its text, where it can be seen. */
+export const ItsPropertyIsGone = meta.story({
+  beforeEach: [
+    words("Fern"),
+    () =>
+      useQuickNote.setState({
+        as: "row",
+        values: { [height.id]: { property: height.id, name: "Height", words: "12,50" } },
+      }),
+  ],
+  play: async ({ userEvent, loaded }) => {
+    const at = await box();
+    write.mockImplementationOnce(async () => {
+      seedTaskDatabases(clientOf(loaded), [moving], [{ ...plants, asks: [bed, planted] }]);
+      const misfit = { property: height.id, name: "Height", words: "12,50", why: "It's gone." };
+      return { outcome: "asks", asks: "values", misfits: [misfit] };
+    });
+    const save = await at.findByRole("button", { name: "Save" });
+    await userEvent.click(save);
+    await expect(await at.findByRole("alert")).toHaveTextContent(
+      "“Plants” was changed meanwhile, and Height “12,50” doesn't fit any more. It stands in the text now. Save it again.",
+    );
+    await expect(at.getByRole("textbox", { name: "Row" })).toHaveValue("Fern\nHeight: 12,50");
+    await userEvent.click(save);
+    await expect(await at.findByRole("status")).toHaveTextContent("Saved to Plants");
+    await expect(sentNotes().at(-1)!.row!.values).toEqual([
+      { property: planted.id, name: "Planted", words: "2026-12-15" },
+    ]);
+  },
+});
+
+/** The row's Database is gone since the box opened. */
+export const ARowsDatabaseIsGone = meta.story({
+  beforeEach: [words("Fern"), () => useQuickNote.setState({ as: "row" })],
+  play: async ({ userEvent }) => {
+    const at = await box();
+    write.mockResolvedValueOnce({ outcome: "asks", asks: "database" });
+    await userEvent.click(await at.findByRole("button", { name: "Save" }));
+    await expect(await at.findByRole("alert")).toHaveTextContent(
+      "“Plants” isn't there any more. Pick where it goes, and save it again.",
+    );
+    await expect(
+      at.getByRole("button", { name: "Database: Garden › Seeds to order" }),
+    ).toBeVisible();
   },
 });
 
@@ -610,7 +805,7 @@ export const OnAPhone = meta.story({
     words("Hand over the keys\nAll four, and the one for the shed", [
       sent(1, "keys-on-the-table.jpg", { width: 1600, height: 1200 }),
     ]),
-    () => useQuickNote.setState({ isTask: true, due: "2026-12-16" }),
+    () => useQuickNote.setState({ as: "task", due: "2026-12-16" }),
   ],
   play: async ({ userEvent }) => {
     const at = await box();
@@ -618,6 +813,16 @@ export const OnAPhone = meta.story({
     field.blur();
     await userEvent.click(at.getByRole("group", { name: "Save it as" }).parentElement!);
     await expect(field).toHaveFocus();
+  },
+});
+export const ARowOnAPhone = meta.story({
+  ...EveryFieldFilledIn.input,
+  globals: phone,
+  play: async () => {
+    const at = await box();
+    // All of the bar has room in the box.
+    const bar = (await at.findByRole("group", { name: "Save it as" })).parentElement!;
+    await expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
   },
 });
 export const EmptyOnAPhone = meta.story({ globals: phone });

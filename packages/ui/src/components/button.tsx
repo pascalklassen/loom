@@ -66,6 +66,9 @@ const buttonVariants = cva(
         // The quick days over a calendar (apps/web/src/databases/values/date-value.tsx):
         // four stand in one line of a narrow panel, in equal parts for a thumb.
         share: "h-7 px-2 text-xs touch:flex-1 touch:px-0 touch:text-row",
+        // What a quick note becomes (apps/web/src/quick-note/quick-note-box.tsx): three stand
+        // between the clip and Save on a phone.
+        kind: "h-7 px-2.5 text-xs touch:text-row",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
         pill: "h-7.5 gap-1.5 px-3 text-xs touch:px-4 touch:text-row",
         // The message box's Send and Stop (apps/web/src/chats/composer.tsx): round.

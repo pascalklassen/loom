@@ -474,17 +474,27 @@ headings and no filters.
 ## A Quick note
 
 `apps/web/src/quick-note`: a few words, links, photos or files that go to the end of the
-day's note, or become a Task.
+day's note, or become a Task or a row of any Database.
 
 - `QuickNoteBox` is the box alone and knows nothing of what it stands in. In Loom that is
   a dialog (`QuickNoteDialog`), from the pencil at the end of Home's top bar and from
   Search. Its top stays where it is as it grows, and on a phone it stands at the top
   edge, over the keyboard. A tap anywhere in the box writes in it.
 - It has the message box's look: files at the top, the words, and a bar with the clip,
-  "Note" and "Task" (`choice`), and Save at its end. `Enter` starts a line and
+  "Note", "Task" and "Row" (`choice`), and Save at its end. `Enter` starts a line and
   `Ctrl+Enter` saves. A Task has a second bar: its Database, "Moving › Tasks", and its
   due date, "No date" until one is picked in the panel a Date has. What a Database
-  doesn't have isn't there, nor "Task" without a Database that takes one.
+  doesn't have isn't there, nor "Task" without a Database that takes one, nor "Row"
+  without any.
+- A row's Database and what that asks for stand between the words and the bar
+  (`RowFields`), so that Save comes last: a name and its field for each Property, a Date
+  with today in it. A number has the number keyboard of a phone and takes a comma or a
+  point. What can't be read is said under its field once that is left, and Save goes to the
+  first of them. Enter goes to the next field, and saves in the last one. Saved, the box
+  stays on "Row" with that Database, also the next time it opens.
+- What a Database asks for is picked in its View's "…", "Quick note" (`QuickEntryPanel`), in
+  the lines "Properties" has (`PropertyLines`). Until then it is the first three of the
+  first View that the box can fill in.
 - Saved, the box is empty and stays, and a quiet line under it says "Saved to today" or
   "Saved to Tasks", with Open, until the next words.
 - What isn't saved stays in it, also when it is closed or Loom is, and why is said under
@@ -507,14 +517,16 @@ day's note, or become a Task.
 - What Loom has to ask about one that waited stands between the two
   (`waiting/note-question.tsx`), one note at a time, and never takes the focus from the box.
   "Later" puts it off, and then the note's row has "Pick its place". In Loom itself a toast
-  says so, and its "Pick one" opens the question. Save is the page's one main action, so the
+  says so, and its "Pick one" opens the question. Of a row whose Database was changed it names
+  what doesn't fit, each with why, to be put into the row's text or back in the box. Save is the page's one main action, so the
   answers are `outline`.
 - A file that is neither on the phone nor with Loom any more holds its note, and the row says
   so with "Send it without". One the device has no room to keep is said under the box at once.
 - Trouble that isn't about one note stands over the box, on `muted`, before anything is
   written: the phone is signed out, or can keep nothing.
 - A phone that is signed out names no Database. What was begun as a Task stays one, with its
-  due date, and a quiet line under the box says so; it goes to the Database it had. Where
+  due date, and so does a row, with its values but without their fields. A quiet line under
+  the box says so; it goes to the Database it had. Where
   the phone never knew one, the line says that this becomes a note.
 - After an update the page gives way to the new one by itself, but not while the person has it
   in use, or while something on it is kept nowhere else. Then a notice at its end, where it

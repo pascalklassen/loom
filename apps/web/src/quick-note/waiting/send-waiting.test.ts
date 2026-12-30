@@ -244,7 +244,28 @@ test("a Task goes back into the box with where it goes and when it is due", asyn
   starts();
   await vi.waitFor(() => expect(held()).toEqual(["refused"]));
   await takeBackNote(waits.id);
-  expect(useQuickNote.getState()).toMatchObject({ isTask: true, ...task });
+  expect(useQuickNote.getState()).toMatchObject({ as: "task", ...task });
+});
+
+test("a row goes back into the box with its values, or as lines before what stands there", async () => {
+  const height = { property: crypto.randomUUID(), name: "Height", words: "12,50" };
+  const seen = { property: crypto.randomUUID(), name: "Seen", words: "" };
+  const row = { databaseId: "0e000000-0000-4000-8000-000000000003", values: [height, seen] };
+  loom.answers = refusal;
+  const [first, second] = [note("Fern", { row }), note("Ivy", { row })];
+  await keepWaiting(files, first, "Plants");
+  await keepWaiting(files, second, "Plants");
+  starts();
+  await vi.waitFor(() => expect(held()).toEqual(["refused", "refused"]));
+  await takeBackNote(first.id);
+  expect(useQuickNote.getState()).toMatchObject({
+    as: "row",
+    rowDatabaseId: row.databaseId,
+    values: { [height.property]: height, [seen.property]: seen },
+  });
+  expect(inTheBox()).toBe("Fern");
+  await takeBackNote(second.id);
+  expect(inTheBox()).toMatch(/^Ivy\nHeight: 12,50\s+Fern$/);
 });
 
 test.each([

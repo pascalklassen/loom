@@ -216,6 +216,20 @@ test("another name for the rows' titles", () => {
   }
 });
 
+test("what Quick note asks for", () => {
+  const picked: DatabaseSetup = { ...plain, quickEntry: all.slice(0, 2).map((each) => each.id) };
+  const none: DatabaseSetup = { ...plain, quickEntry: [] };
+  for (const [from, to] of [
+    [plain, picked],
+    [picked, none],
+    [none, plain],
+  ] as const) {
+    expect(inWords(from, to)).toEqual(["Changed what Quick note asks for"]);
+    expect(setupChanges(from, to).reduce<DatabaseSetup | null>(withSetupEdit, from)).toEqual(to);
+  }
+  expect(inWords(picked, { ...picked, quickEntry: [...picked.quickEntry!] })).toEqual([]);
+});
+
 test.each(cases)("in words: %s", (_, now, words) => {
   expect(setupChangesInWords(plain, now, titleOf)).toEqual(words);
 });

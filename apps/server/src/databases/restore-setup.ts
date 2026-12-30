@@ -45,6 +45,7 @@ import {
   removeViewOf,
   renameTitleOf,
   setDueDateOf,
+  setQuickEntryOf,
   setRepeatOf,
 } from "./databases.ts";
 import {
@@ -124,6 +125,7 @@ export function restoreSetup(
   left.push(...restoreEveryTemplate(db, pages, databaseId, then));
   left.push(...bringDueDate(pages, databaseId, then));
   left.push(...restoreRepeats(db, pages, databaseId, then));
+  setQuickEntryOf(pages, databaseId, then.quickEntry ?? null);
   return { asks, left };
 }
 

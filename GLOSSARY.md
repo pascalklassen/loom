@@ -134,7 +134,7 @@ The row for one day in the Database the person keeps for daily notes. A day has 
 _Avoid_: journal entry
 
 **Quick note**:
-What the person puts into Loom in a few seconds, without opening a Page first. It becomes a paragraph at the end of the Daily note for the day it was written, or a new Task.
+What the person puts into Loom in a few seconds, without opening a Page first. It becomes a paragraph at the end of the Daily note for the day it was written, a new Task, or a new row of any Database, which says which Properties are asked for.
 _Avoid_: capture, memo, draft
 
 **Search**:

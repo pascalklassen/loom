@@ -154,7 +154,7 @@ function Row({
         onAnswer && (
           <div className="flex pt-1">
             <Button type="button" variant="outline" size="sm" onClick={onAnswer}>
-              Pick its place
+              {held === "values" ? "Look at it" : "Pick its place"}
             </Button>
           </div>
         )

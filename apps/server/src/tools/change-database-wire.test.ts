@@ -807,6 +807,36 @@ test("Claude gives the rows' titles another name, reads it, and Undo", async () 
   await vi.waitFor(() => expect(window.setup!.titleName).toBeUndefined());
 });
 
+test("Claude says what Quick note asks for, reads it, and Undo", async () => {
+  const { chat, database, window, call, property } = await yard("Quick");
+  const ids = (...names: string[]) => names.map((name) => property(name).id);
+  const day = { name: "Seen", type: "date" as const };
+  const { turn, made } = await turnOf(chat, [
+    ...call({ add: [day], quickNote: ["Seen", "wood", "Seen"] }),
+  ]);
+  expect(made[0]!.change).toMatchObject({
+    did: ["Added Seen", "Changed what Quick note asks for"],
+  });
+  await vi.waitFor(() => expect(window.setup!.quickEntry).toEqual(ids("Seen", "Wood")));
+  const { text } = await did(chat, "read", { page: database.id });
+  expect(text).toContain("Quick note asks for the title, Seen, Wood\n");
+  expect((await did(chat, ...call({ quickNote: ["Seen", "Wood"] }))).text).toContain("so already");
+
+  const site = { name: "Site", type: "web" as const };
+  const asksForSite = await refused(chat, ...call({ add: [site], quickNote: ["Site"] }));
+  expect(asksForSite).toContain("Quick note can't ask for a Web address");
+  expect(await refused(chat, ...call({ quickNote: ["Sail"] }))).toContain("no such Property");
+  // The person picks others meanwhile, which Claude hasn't seen.
+  const pick = (properties: string[]) =>
+    loom.client.database.setQuickEntry({ databaseId: database.id, properties });
+  await pick([]);
+  expect(await refused(chat, ...call({ quickNote: null }))).toContain("Read the Database again");
+  await pick(ids("Seen", "Wood"));
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([]);
+  await vi.waitFor(() => expect(window.setup!.quickEntry).toBeUndefined());
+});
+
 test("Claude makes a Database that has a due date", async () => {
   const { chat } = await yard("Yard");
   const properties = [

@@ -11,11 +11,21 @@ import { letGoOf } from "../../attachments/kept-files.ts";
 import { quickNoteKey, useComposerStore } from "../../chats/composer-store.ts";
 import { dailyNotesQuery } from "../../daily-notes/daily-notes-query.ts";
 import { seedDailyNotes } from "../../daily-notes/daily-notes-samples.ts";
-import { garden, moving, seedTaskDatabases } from "../quick-note-samples.ts";
+import {
+  garden,
+  height,
+  moving,
+  placesOf,
+  planted,
+  plants,
+  seeds,
+  seedTaskDatabases,
+} from "../quick-note-samples.ts";
 import { useQuickNote } from "../quick-note-store.ts";
 import { waitingNotes, type WaitingNote } from "../waiting/kept-notes.ts";
 import {
   cellar,
+  fern,
   keepWaitingNotes,
   keys,
   meter,
@@ -54,6 +64,8 @@ const meta = preview.meta({
   ],
 });
 
+type Asks = Extract<QuickNoteAnswer, { outcome: "asks" }>;
+
 /** The computer sleeps, and these wait on the phone. */
 const asleep =
   (...notes: WaitingNote[]) =>
@@ -61,7 +73,7 @@ const asleep =
     loomOf(story).is = "asleep";
     filesOf(story).isGone = true;
     // As Loom said them the last time.
-    keepPlaces({ databases: [garden, moving], last: moving.id });
+    keepPlaces(placesOf([moving, garden]));
     await keepWaitingNotes(...notes);
   };
 /** The computer is awake, and these waited until now. */
@@ -71,11 +83,11 @@ const kept =
     keepWaitingNotes(...notes);
 /** Loom asks about every note first, until it is sent as something else. */
 const asks =
-  (about: WaitingNote, why: Extract<QuickNoteAnswer, { outcome: "asks" }>["asks"]) =>
+  (about: WaitingNote, why: Asks["asks"], misfits?: Asks["misfits"]) =>
   (story: { loaded: Loaded }) => {
     const before = JSON.stringify(about.note);
     loomOf(story).answers = (note) =>
-      JSON.stringify(note) === before ? { outcome: "asks", asks: why } : null;
+      JSON.stringify(note) === before ? { outcome: "asks", asks: why, misfits } : null;
   };
 
 /** The box alone: nothing else of Loom, and nothing waits. */
@@ -344,6 +356,124 @@ export const LeavingTheDateOut = meta.story({
   },
 });
 
+/** A row waits too, and the phone knows meanwhile what its Database asks for. */
+export const ARowWhileAsleep = meta.story({
+  beforeEach: asleep(),
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: "Row" }));
+    const field = canvas.getByRole("textbox", { name: "Row" });
+    await userEvent.type(field, "Fern");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Height" }), "12,50");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field).toHaveValue(""));
+    const waiting = within(await canvas.findByRole("region", { name: "Waiting on this phone: 1" }));
+    await expect(waiting.getByRole("listitem")).toHaveTextContent("for Plants");
+    await expect((await waitingNotes())[0]!.note.row).toEqual({
+      databaseId: plants.id,
+      values: [
+        { property: height.id, name: "Height", words: "12,50" },
+        { property: planted.id, name: "Planted", words: "2026-12-15" },
+      ],
+    });
+    await expect(canvas.getByRole("button", { name: "Row" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+});
+
+const changed: Asks["misfits"] = [
+  { ...fern.note.row!.values[0]!, why: "It isn't in this Database any more." },
+  { ...fern.note.row!.values[1]!, why: "There is no such value." },
+];
+/** Its Database was changed while it waited: nothing that was typed goes without a word. */
+export const NotAllOfItFits = meta.story({
+  beforeEach: [kept(fern), asks(fern, "values", changed)],
+  play: async ({ canvas }) => {
+    const question = within(await canvas.findByRole("region", { name: "Not all of “Fern” fits" }));
+    await expect(question.getByText("Height “12,50”")).toBeVisible();
+    await expect(question.getByText("There is no such value.")).toBeVisible();
+    await expect(question.getByRole("button", { name: "Put them into its text" })).toBeVisible();
+  },
+});
+export const PutIntoItsText = meta.story({
+  beforeEach: NotAllOfItFits.input.beforeEach,
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: "Put them into its text" }));
+    await expect(await canvas.findByText("Saved to Plants")).toBeVisible();
+    await expect(loomOf(story).written.at(-1)).toEqual({
+      ...fern.note,
+      text: "Fern\nHeight: 12,50\nBed: South bed",
+      row: { databaseId: plants.id, values: fern.note.row!.values.slice(2) },
+    });
+  },
+});
+/** Back in the box it is a row again, with all that was filled in. */
+export const ARowBackInTheBox = meta.story({
+  beforeEach: NotAllOfItFits.input.beforeEach,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Back in the box" }));
+    await expect(await canvas.findByRole("textbox", { name: "Row" })).toHaveValue("Fern");
+    await expect(canvas.getByRole("textbox", { name: "Height" })).toHaveValue("12,50");
+    await expect(canvas.getByRole("button", { name: "Bed: South bed" })).toBeVisible();
+    await waitFor(() => expect(canvas.queryByRole("region")).toBeNull());
+  },
+});
+
+/** Its Database is gone. */
+export const ARowNeedsAPlace = meta.story({
+  beforeEach: [kept(fern), asks(fern, "database")],
+  play: async ({ canvas }) => {
+    const question = await canvas.findByRole("region", { name: "Where does “Fern” go?" });
+    await expect(question).toHaveTextContent(
+      "“Plants” isn't there any more. What you filled in goes along in the text.",
+    );
+    await expect(within(question).queryByRole("button", { name: /Plants/ })).toBeNull();
+  },
+});
+export const ARowElsewhere = meta.story({
+  beforeEach: ARowNeedsAPlace.input.beforeEach,
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: /Seeds to order/ }));
+    await expect(await canvas.findByText("Saved to Seeds to order")).toBeVisible();
+    await expect(loomOf(story).written.at(-1)).toMatchObject({
+      text: "Fern\nHeight: 12,50\nBed: South bed\nPlanted: 2026-12-15",
+      row: { databaseId: seeds.id, values: [] },
+    });
+  },
+});
+
+/** Signed out, a row stays one with what is filled in, though the phone may not say where it goes. */
+export const SignedOutWithARow = meta.story({
+  beforeEach: (story) => {
+    loomOf(story).is = "signed-out";
+    keepPlaces(placesOf([moving]));
+    useComposerStore.getState().setWords(quickNoteKey, "Fern");
+    useQuickNote.setState({
+      as: "row",
+      values: { [height.id]: { property: height.id, name: "Height", words: "12,50" } },
+    });
+  },
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await expect(await canvas.findByText(/^It stays a row/)).toBeVisible();
+    await expect(canvas.queryByRole("textbox", { name: "Height" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    const waiting = await canvas.findByRole("region", { name: "Waiting on this phone: 1" });
+    await expect(waiting).toHaveTextContent("a row");
+    await expect((await waitingNotes())[0]!.note.row).toEqual({
+      databaseId: plants.id,
+      values: [
+        { property: height.id, name: "Height", words: "12,50" },
+        { property: planted.id, name: "Planted", words: "2026-12-15" },
+      ],
+    });
+  },
+});
+
 /** Nobody has said yet where the daily notes are kept: one answer settles both. */
 export const TheFirstQuestion = meta.story({
   beforeEach: [
@@ -408,9 +538,9 @@ export const SignedOut = meta.story({
 export const SignedOutWithATask = meta.story({
   beforeEach: (story) => {
     loomOf(story).is = "signed-out";
-    keepPlaces({ databases: [garden, moving], last: moving.id });
+    keepPlaces(placesOf([moving, garden]));
     useComposerStore.getState().setWords(quickNoteKey, "Hand over the keys");
-    useQuickNote.setState({ isTask: true, due: "2026-12-16" });
+    useQuickNote.setState({ as: "task", due: "2026-12-16" });
   },
   play: async (story) => {
     const { canvas, userEvent } = story;
@@ -457,7 +587,7 @@ export const SignedOutWithoutAPlace = meta.story({
   beforeEach: (story) => {
     loomOf(story).is = "signed-out";
     useComposerStore.getState().setWords(quickNoteKey, "Hand over the keys");
-    useQuickNote.setState({ isTask: true });
+    useQuickNote.setState({ as: "task" });
   },
   play: async (story) => {
     const { canvas } = story;
@@ -468,7 +598,7 @@ export const SignedOutWithoutAPlace = meta.story({
 });
 /** Each opening of an empty box begins with a note. */
 export const OpenedAfterATask = meta.story({
-  beforeEach: () => useQuickNote.setState({ isTask: true }),
+  beforeEach: () => useQuickNote.setState({ as: "task" }),
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("button", { name: "Note" })).toHaveAttribute(
       "aria-pressed",

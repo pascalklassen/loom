@@ -54,6 +54,7 @@ export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[
     ...dueDateChange(from, to),
     ...titleNameChange(from.titleName ?? null, to.titleName ?? null),
     ...repeatChanges(from, to),
+    ...quickEntryChange(from.quickEntry ?? null, to.quickEntry ?? null),
   ];
 }
 
@@ -72,6 +73,9 @@ function dueDateChange(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
 
 const titleNameChange = (before: string | null, to: string | null): SetupEdit[] =>
   before === to ? [] : [setting({ of: "database", field: "titleName", to, before })];
+
+const quickEntryChange = (before: string[] | null, to: string[] | null): SetupEdit[] =>
+  same(before, to) ? [] : [setting({ of: "database", field: "quickEntry", to, before })];
 
 function repeatChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
   const all = [from, to].flatMap(({ repeats = [] }) => repeats.map(({ template }) => template));

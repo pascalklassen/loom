@@ -144,6 +144,7 @@ const parts: Record<
   database: "that it is a Database",
   "every-template": "which Template every new row starts from",
   repeat: "when a Template makes rows by itself",
+  "quick-entry": "what Quick note asks for",
   "due-date": "which Date is the due date",
   page: "the whole Page",
   holds: "the whole Page, for one inside it",

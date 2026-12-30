@@ -38,6 +38,7 @@ export function gardenJobs({
   templates = [],
   every,
   repeats,
+  quickEntry,
 }: {
   rows?: SampleRow[];
   properties?: readonly Property[];
@@ -58,6 +59,8 @@ export function gardenJobs({
   every?: SampleRow;
   /** Those that make rows by themselves. */
   repeats?: DatabaseSetup["repeats"];
+  /** What Quick note asks for, once that was picked. */
+  quickEntry?: string[];
 } = {}) {
   return {
     ...appAt(`/pages/${at.id}`),
@@ -82,6 +85,7 @@ export function gardenJobs({
           ...setupOf(properties, views),
           ...(every ? { everyTemplate: every.page.id } : {}),
           ...(repeats ? { repeats } : {}),
+          ...(quickEntry ? { quickEntry } : {}),
         };
         seedDatabase(queryClient, databasePage.id, setup, [...templates, ...rows]);
       }

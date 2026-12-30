@@ -45,6 +45,7 @@ import {
   positionAtEnd,
   pressOf,
   propertiesOf,
+  quickProperties,
   repeatOf,
   repeatTrouble,
   tidyRepeat,
@@ -221,6 +222,16 @@ export class Databases {
   setEveryTemplate({ databaseId, template }: Asked<"setEveryTemplate">, by: ChangedBy): Did {
     return this.#pages.together(by, (pages) => {
       this.startEveryRowFrom(pages, databaseId, template);
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** Has Quick note ask for these Properties, or with null for the first ones. */
+  setQuickEntry({ databaseId, properties }: Asked<"setQuickEntry">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      const can = new Set(quickProperties(pages.setup(databaseId)).map(({ id }) => id));
+      if (properties?.some((id) => !can.has(id))) throw noSuchProperty();
+      setQuickEntryOf(pages, databaseId, properties && [...new Set(properties)]);
       return { changes: pages.changes() };
     });
   }
@@ -640,6 +651,17 @@ export function showIn(
 export function setDueDateOf(pages: TogetherPages, databaseId: string, to: string | null): void {
   if ((pages.setup(databaseId).dueDate ?? null) === to) return;
   pages.setUp(databaseId, { type: "setup", of: "database", id: databaseId, field: "dueDate", to });
+}
+
+/** Has Quick note ask for these, in this order, or with null for the first ones. */
+export function setQuickEntryOf(
+  pages: TogetherPages,
+  databaseId: string,
+  to: string[] | null,
+): void {
+  if (isDeepStrictEqual(pages.setup(databaseId).quickEntry ?? null, to)) return;
+  const setting = { type: "setup", of: "database", id: databaseId } as const;
+  pages.setUp(databaseId, { ...setting, field: "quickEntry", to });
 }
 
 /** Has the column of the rows' titles go by this name, where it doesn't already. */

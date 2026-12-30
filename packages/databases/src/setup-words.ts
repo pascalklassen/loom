@@ -67,6 +67,7 @@ export function setupInWords(
         const [was, is] = [edit.before, edit.to].map((name) => name ?? plainTitleName);
         return `Renamed ${was} to ${is}`;
       }
+      if (edit.field === "quickEntry") return "Changed what Quick note asks for";
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
     case "template":
       return edit.to === null

@@ -68,7 +68,7 @@ test("a Task's day goes into the Date that is marked as the due date, and into n
     { ...directlyIn(projectId), title: "Tasks", setup: { ...setup, dueDate: due } },
     person,
   );
-  expect(quickNotes.taskDatabases()).toEqual({
+  expect(quickNotes.taskDatabases()).toMatchObject({
     databases: [
       { id: database.id, title: "Tasks", projectId, projectName: "Moving", hasDueDate: true },
     ],

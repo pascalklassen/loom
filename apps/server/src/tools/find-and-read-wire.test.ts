@@ -711,6 +711,7 @@ describe("a Session sees nothing of another Project", () => {
       views: () => elsewhere().map((database) => ({ database, views: [{ name: "Mine" }] })),
       newRowsFrom: () =>
         elsewhere().map((address) => ({ database: list.id, newRowsFrom: address })),
+      quickNote: () => elsewhere().map((database) => ({ database, quickNote: null })),
       repeats: () =>
         elsewhere().map((template) => ({ database: list.id, repeats: [{ template }] })),
     },

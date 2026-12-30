@@ -63,7 +63,8 @@ What you save there waits on the phone, photos included, until the computer has
 it, and the page says how many wait. They are sent the next time you open Quick
 note or Loom on that phone with the computer awake, each into the note of the
 day you wrote it. Nothing is sent while both are closed. If the Database a
-Task was for is gone by then, Loom asks where it goes.
+Task or a row was for is gone by then, Loom asks where it goes, and if a row no
+longer fits its Database, what becomes of the rest.
 
 - After an update of Loom the phone gets the new page by itself, the next time
   Quick note or Loom is open there with the computer awake.

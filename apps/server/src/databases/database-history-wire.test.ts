@@ -318,6 +318,40 @@ test("which Date is the due date is in the history, and goes back with a Version
   expect((await now()).dueDate).toBe(ids["Bought"]);
 });
 
+test("what Quick note asks for is in the history, goes back with a Version, and is copied", async () => {
+  const { client } = loom;
+  const { database, databaseId, ids, of, now } = await databaseOf({
+    Length: "number",
+    Seen: "date",
+    Site: "web",
+  });
+  const pick = (...names: string[]) =>
+    client.database.setQuickEntry({ databaseId, properties: names.map((name) => ids[name]!) });
+  await expect(pick("Site")).rejects.toThrow("Property");
+  await later();
+  await pick("Seen", "Length");
+  const both = await newest(database);
+  expect(both.did).toEqual(["Changed what Quick note asks for"]);
+
+  await later();
+  await client.database.removeProperty(of("Seen"));
+  await client.database.setQuickEntry({ databaseId, properties: null });
+  expect((await now()).quickEntry).toBeUndefined();
+  const done = await restore(database, both.id);
+  expect(done).toMatchObject({ restored: true, left: [] });
+  expect((await now()).quickEntry).toEqual([ids["Seen"], ids["Length"]]);
+  await takeBack(done.changes);
+  expect((await now()).quickEntry).toBeUndefined();
+
+  // A copy has its own Properties, and none that is in the Trash.
+  await restore(database, both.id);
+  await client.database.removeProperty(of("Length"));
+  const copy = await client.page.saveAsTemplate({ pageId: databaseId });
+  const { setup } = await DatabaseWindow.open(loom, copy.id);
+  expect(setup!.quickEntry).toEqual([setup!.properties.find(({ name }) => name === "Seen")!.id]);
+  expect(setup!.quickEntry).not.toEqual([ids["Seen"]]);
+});
+
 test("what the rows' titles are called goes back with a Version, also where a Property took the name", async () => {
   const { client } = loom;
   const { database, databaseId, of, now } = await databaseOf({ Boat: "text" });

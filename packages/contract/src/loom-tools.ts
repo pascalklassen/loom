@@ -574,6 +574,14 @@ export const loomToolInputs = {
       .describe(
         "The Template every new row starts from, by its address; null for none. Rows that are there stay as they are.",
       ),
+    quickNote: z
+      .array(propertyName)
+      .max(100)
+      .nullable()
+      .optional()
+      .describe(
+        "The Properties that Quick note, the person's box for a few words, asks for beside the title when it makes a row here, in order: of the types Text, Number, Date, Checkbox, Choice and Status. [] for the title alone, null for the first three of the first View.",
+      ),
     repeats: z
       .array(repeats)
       .max(50)

@@ -43,6 +43,7 @@ import {
   optionTrouble,
   partNames,
   propertiesOf,
+  quickEntryOf,
   remindersInWords,
   tidyReminders,
   readValue,
@@ -448,7 +449,14 @@ export function propertiesForAgent(
   });
   const { titleName } = worked.setup;
   const titles = titleName === undefined ? "" : `\nThe rows' titles are called ${titleName}`;
-  return `Properties: ${each.join(", ") || "none yet"}${titles}`;
+  return `Properties: ${each.join(", ") || "none yet"}${titles}${quickForAgent(worked.setup)}`;
+}
+
+/** What Quick note asks for, where that was picked. */
+function quickForAgent(setup: DatabaseSetup): string {
+  if (!setup.quickEntry) return "";
+  const names = quickEntryOf(setup).map(({ name }) => name);
+  return `\nQuick note asks for ${["the title", ...names].join(", ")}`;
 }
 
 /** "sets Status to Done and Watered to the day it is pressed", with what of it is skipped. */

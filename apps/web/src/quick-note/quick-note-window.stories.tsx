@@ -155,11 +155,22 @@ export const ATaskWithADate = meta.story({
 export const ADateInALongMonth = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), "Hand over the keys");
-    useQuickNote.setState({ isTask: true, due: "2027-05-31" });
+    useQuickNote.setState({ as: "task", due: "2027-05-31" });
     await userEvent.click(await canvas.findByRole("button", { name: /^Due date/ }));
     const panel = await screen.findByRole("dialog", { name: "Due date" });
     await expect(within(panel).getByText("May 2027")).toBeVisible();
     await showsAll(panel);
+  },
+});
+
+/** A row's fields stand over the bar, and what there is no room for scrolls. */
+export const ARow = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Row" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Row" }), "Fern");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Height" }), "12,50");
+    await expect(canvas.getByRole("button", { name: "Planted: Today" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeVisible();
   },
 });
 

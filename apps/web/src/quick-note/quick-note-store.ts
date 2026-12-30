@@ -7,11 +7,14 @@ import {
   day,
   pageId,
   quickNote,
+  quickValue,
   sentAttachment,
   type Day,
   type Page,
+  type QuickMisfit,
   type QuickNote,
   type QuickNoteAsks,
+  type RowDatabase,
   type TaskDatabase,
 } from "@loom/contract";
 import { z } from "zod";
@@ -21,12 +24,18 @@ import { holdFor, isKept, letGoFor, useSending } from "../attachments/sending.ts
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { attachmentsOf } from "../chats/context-chips.ts";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
+import type { TypedValues } from "./row-values.ts";
 
-/** Where a Task can go, as far as the box has to know. */
-export interface TaskPlaces {
-  databases: readonly Omit<TaskDatabase, "projectId">[];
+/** Some Databases that a quick note can go to. */
+interface Places<Database> {
+  databases: readonly Omit<Database, "projectId">[];
   /** The one that got the last. */
   last: string | null;
+}
+
+/** Where a Task can go, and where a row, as far as the box has to know. */
+export interface QuickPlaces extends Places<TaskDatabase> {
+  rows: Places<RowDatabase>;
   /**
    * This device can't tell now which there are: a phone that is signed out, or never heard
    * of any. One that was picked is known by its id alone.
@@ -34,42 +43,62 @@ export interface TaskPlaces {
   areUnknown?: true;
 }
 
-/** The Database a Task goes to: the one picked, or else the one that got the last. */
-export const taskGoesTo = ({ databases, last }: TaskPlaces, picked: string | null) =>
+/** The Database it goes to: the one picked, or else the one that got the last. */
+export const goesInto = <Database extends { id: string }>(
+  { databases, last }: { databases: readonly Database[]; last: string | null },
+  picked: string | null,
+): Database | undefined =>
   [picked, last].flatMap((id) => databases.find((each) => each.id === id) ?? [])[0] ?? databases[0];
 
 /** What came of the last Save. */
 export type Outcome =
   | {
       kind: "saved";
-      /** The day's note, or the Task; null when that is gone already. */
+      /** The day's note, the Task or the row; null when that is gone already. */
       page: Page | null;
-      /** The day it went to; null for a Task. */
+      /** The day it went to; null for a Task or a row. */
       day: Day | null;
-      /** The Database a Task went to. */
+      /** The Database a Task or a row went to. */
       database: string | null;
     }
   /** This device keeps it, and sends it by itself. */
   | { kind: "waits" }
   /** Something has to be settled first. */
-  | { kind: "asks"; asks: QuickNoteAsks; database: string | null }
+  | {
+      kind: "asks";
+      asks: QuickNoteAsks;
+      database: string | null;
+      misfits?: readonly QuickMisfit[] | undefined;
+    }
   | { kind: "failed"; why: string };
 
-const kept = z.object({
-  words: z.string(),
-  files: z.array(sentAttachment),
-  isTask: z.boolean(),
-  databaseId: pageId.nullable(),
-  due: day.nullable(),
-  tried: quickNote.nullable(),
-});
+/** What it becomes. */
+export type QuickKind = "note" | "task" | "row";
+
+const kept = z
+  .object({
+    words: z.string(),
+    files: z.array(sentAttachment),
+    /** All that a page from before there were rows knows of `as`. */
+    isTask: z.boolean(),
+    as: z.enum(["note", "task", "row"]).optional(),
+    databaseId: pageId.nullable(),
+    due: day.nullable(),
+    rowDatabaseId: pageId.nullable().default(null),
+    values: z.record(z.string(), quickValue).default({}),
+    tried: quickNote.nullable(),
+  })
+  .transform(({ isTask, as = isTask ? "task" : "note", ...draft }) => ({ ...draft, as }));
 
 interface QuickNoteState extends Omit<z.infer<typeof kept>, "words" | "files"> {
-  /** Whether it becomes a Task. */
-  isTask: boolean;
+  as: QuickKind;
   /** The Database picked for the Task; null for the one that got the last. */
   databaseId: string | null;
   due: Day | null;
+  /** The Database picked for the row, in the same way. */
+  rowDatabaseId: string | null;
+  /** What is typed for the row, also into the fields of another Database than the one picked now. */
+  values: TypedValues;
   /**
    * The note as it was last sent. Its answer may have been lost, so the same words are
    * sent again as the same note. Other words are another one, and so is whatever is
@@ -84,7 +113,14 @@ interface QuickNoteState extends Omit<z.infer<typeof kept>, "words" | "files"> {
   opener: HTMLElement | null;
 }
 
-const untouched = { isTask: false, databaseId: null, due: null, tried: null };
+const untouched = {
+  as: "note",
+  databaseId: null,
+  due: null,
+  rowDatabaseId: null,
+  values: {},
+  tried: null,
+} as const;
 
 export const useQuickNote = create<QuickNoteState>()(() => ({
   ...untouched,
@@ -109,11 +145,16 @@ export function openQuickNote(): void {
   startAnew();
 }
 
-/** What a box opens with: an empty one is a note, and says nothing of the last one unless it `says` so. */
+/**
+ * What a box opens with: an empty one is a note, or a row again after a row, and says nothing of
+ * the last one unless it `says` so.
+ */
 export function startAnew({ says = false } = {}): void {
-  const { saving, outcome } = useQuickNote.getState();
+  const { saving, outcome, as } = useQuickNote.getState();
   useQuickNote.setState({
-    ...(hasSomething(writtenNow()) ? {} : { isTask: false, due: null, tried: null }),
+    ...(hasSomething(writtenNow())
+      ? {}
+      : { as: as === "row" ? "row" : "note", due: null, tried: null }),
     ...(!says && !saving && outcome?.kind === "saved" ? { outcome: null } : {}),
   });
 }
@@ -139,9 +180,19 @@ const isSafe = ({ id }: { id: string }) => keptFiles.has(id) || !useSending.getS
 
 function keep(): void {
   if (isTaking) return;
-  const { isTask, databaseId, due, tried } = useQuickNote.getState();
+  const { as, databaseId, due, rowDatabaseId, values, tried } = useQuickNote.getState();
   const { text, files } = writtenNow();
-  const draft = { words: text, files: files.filter(isSafe), isTask, databaseId, due, tried };
+  const draft = {
+    words: text,
+    files: files.filter(isSafe),
+    isTask: as === "task",
+    as,
+    databaseId,
+    due,
+    rowDatabaseId,
+    values,
+    tried,
+  };
   const now = JSON.stringify(draft);
   hasRoom = true;
   if (now === known) return;

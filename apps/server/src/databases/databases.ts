@@ -83,6 +83,7 @@ import {
   noSuchProperty,
   noSuchView,
   oneStatus,
+  pagesNaming,
   pagesWithValue,
   setupOf,
   staysAsItWas,
@@ -515,6 +516,11 @@ export class Databases {
       sees,
       held,
     });
+  }
+
+  /** The Pages whose text may have a View that names one of these Properties or values. */
+  textsNaming(ids: readonly string[]): readonly string[] {
+    return ids.length === 0 ? [] : pagesNaming(this.#db, ids);
   }
 
   /** What one row holds, by Property. */

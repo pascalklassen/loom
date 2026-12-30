@@ -276,6 +276,7 @@ export {
   quickStart,
   readQuickValue,
 } from "./quick-entry.ts";
+export { lostFrom, viewsThatLost } from "./lost.ts";
 export { neededBy, withoutGone } from "./view-names.ts";
 export {
   blankFor,

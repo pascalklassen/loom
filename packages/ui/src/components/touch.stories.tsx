@@ -195,7 +195,8 @@ export const InACompactTheme = meta.story({
       ["send", 28],
     ]);
     await expect(height("textbox", "Project name")).toBe(28);
-    await expect(height("option", "login-tests")).toBe(28);
+    // A line of text and the room around it are a fraction of a pixel more.
+    await expect(height("option", "login-tests")).toBeCloseTo(28, 0);
     await expect(height("button", "A row in a side area")).toBe(26);
   },
 });

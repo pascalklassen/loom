@@ -11,7 +11,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { propertiesOf, statusOf, valueInWords } from "@loom/databases";
+import { propertiesOf, repeatInWords, repeatOf, statusOf, valueInWords } from "@loom/databases";
 import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
@@ -129,6 +129,11 @@ export function readTool(
         ...(isTemplate(page)
           ? [
               "It is a Template: new Pages are made from it with create, and those that were stay as they are.",
+              ...(around && repeatOf(around, page.id)
+                ? [
+                    `It makes rows by itself, ${repeatInWords(repeatOf(around, page.id)!)}: those still to come follow it, where nobody changed them.`,
+                  ]
+                : []),
             ]
           : page.template === undefined
             ? []

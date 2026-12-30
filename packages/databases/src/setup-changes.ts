@@ -11,6 +11,7 @@ import {
 } from "@loom/contract";
 import { hasOptions, optionsOf } from "./options.ts";
 import { kindOf } from "./properties.ts";
+import { repeatOf, withRepeat } from "./repeats.ts";
 
 /** A setting, whichever it is; that it fits is for whoever reads both sides from a setup. */
 const setting = (edit: object): SetupEdit => ({ type: "setup", ...edit }) as SetupEdit;
@@ -51,6 +52,7 @@ export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[
     ...from.views.flatMap((was) => (hasViews.has(was.id) ? [] : there("view", was.id, was, null))),
     ...everyTemplateChanges(from.everyTemplate ?? null, to.everyTemplate ?? null),
     ...dueDateChange(from, to),
+    ...repeatChanges(from, to),
   ];
 }
 
@@ -65,6 +67,16 @@ function dueDateChange(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
   return now === before || !isThere
     ? []
     : [setting({ of: "database", field: "dueDate", to: now, before })];
+}
+
+function repeatChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
+  const all = [from, to].flatMap(({ repeats = [] }) => repeats.map(({ template }) => template));
+  return [...new Set(all)].flatMap((id) => {
+    const [before, now] = [repeatOf(from, id), repeatOf(to, id)];
+    return same(before, now)
+      ? []
+      : [setting({ of: "template", id, field: "repeat", to: now, before })];
+  });
 }
 
 const there = (of: "property" | "view", id: string, before: unknown, to: unknown): SetupEdit[] => [
@@ -126,6 +138,7 @@ export function withSetupEdit(setup: DatabaseSetup | null, edit: SetupEdit): Dat
     const { [edit.field]: _was, ...others } = setup;
     return edit.to === null ? others : { ...others, [edit.field]: edit.to };
   }
+  if (edit.of === "template") return withRepeat(setup, edit.id, edit.to);
   if (edit.of === "view") return { ...setup, views: changed(setup.views, edit) };
   if (edit.of === "property") return { ...setup, properties: changed(setup.properties, edit) };
   const properties = setup.properties.map((property) => {

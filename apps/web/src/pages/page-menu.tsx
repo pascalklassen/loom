@@ -2,7 +2,14 @@
 // sidebar offers the same but Find, "Save as Template", its history and what the top bar has no room for on
 // a phone, with its place among the others.
 
-import { insideOf, isTemplate, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
+import {
+  databaseOf,
+  insideOf,
+  isTemplate,
+  pageTitle,
+  workspaceStateFacts,
+  type Page,
+} from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
@@ -23,7 +30,8 @@ import { useStartWorkspace } from "../workspaces/start-from-page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
-import { newPage, setWide } from "./pages-query.ts";
+import { askRepeat } from "../repeats/repeat-store.ts";
+import { newPage, setWide, usePages } from "./pages-query.ts";
 import { saveAsTemplate } from "./template-changes.ts";
 import { useEveryRowItem } from "./templates.tsx";
 import { Covered } from "./with-side.tsx";
@@ -43,6 +51,7 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
   const closed = useClosedWorkspaceOf(page) !== undefined;
   const start = useStartWorkspace(page);
   const every = useEveryRowItem(page);
+  const isRow = databaseOf(usePages() ?? [], page) !== undefined;
   const isPhone = !useWideScreen();
   const button = useFocusBack<HTMLButtonElement>(historyShows);
   return (
@@ -78,7 +87,10 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
           },
           ...(isTemplate(page)
             ? every
-            : [{ label: "Save as Template", run: () => void saveAsTemplate(router, page) }]),
+            : [
+                { label: "Save as Template", run: () => void saveAsTemplate(router, page) },
+                ...(isRow && !closed ? [{ label: "Repeat…", run: () => askRepeat(page.id) }] : []),
+              ]),
           copyLinkItem(router, pageLink(page)),
           // A phone shows every Page in all its width.
           ...(isPhone

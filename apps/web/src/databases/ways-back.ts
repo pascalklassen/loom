@@ -88,14 +88,14 @@ export function rememberChanges(
       (answer) => {
         const { changes = [] } = (answer ?? {}) as { changes?: number[] };
         remembered.set(changes, act);
-        return changes.length > 0 ? backFrom(queryClient, changes) : null;
+        return changes.length > 0 ? wayBackFrom(queryClient, changes) : null;
       },
       () => null,
     ),
   );
 }
 
-const backFrom =
+export const wayBackFrom =
   (queryClient: QueryClient, changes: readonly number[]): Way =>
   async () => {
     const taken = await takenBack(queryClient, changes);
@@ -109,7 +109,7 @@ const backFrom =
     if (taken.left.some((each) => each.what !== "renamed")) {
       toast("Not all of it is undone", { description: "Some of it was changed again since." });
     }
-    return taken.changes.length > 0 ? backFrom(queryClient, taken.changes) : null;
+    return taken.changes.length > 0 ? wayBackFrom(queryClient, taken.changes) : null;
   };
 
 /** Whether there is something to take back in a Database, or to do again. */
@@ -167,7 +167,7 @@ export function did(
   { description, inTrash }: { description?: string | undefined; inTrash?: string | null } = {},
 ): void {
   const act = remembered.get(changes);
-  const undo = act?.undo ?? (() => void backFrom(queryClient, changes)().catch(() => {}));
+  const undo = act?.undo ?? (() => void wayBackFrom(queryClient, changes)().catch(() => {}));
   const line = toast(words, { description, action: { label: "Undo", onClick: undo } });
   act?.saidBy(line);
   if (inTrash) saidGone(inTrash, line);

@@ -35,6 +35,7 @@ import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageHistory } from "./page-history.tsx";
 import { FindInPage } from "./page-find.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
+import { MadeByItself } from "../repeats/repeat-lines.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
@@ -194,7 +195,8 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
       <UnsentWords pageId={page.id} />
       {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
       <InAClosedWorkspace page={page} />
-      <TemplateLine page={page} />
+      <TemplateLine page={page} readOnly={closed} />
+      <MadeByItself page={page} />
       <PageHeadIcon
         icon={picked ? picked.icon : page.icon}
         database={page.database}

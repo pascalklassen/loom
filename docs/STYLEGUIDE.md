@@ -661,7 +661,15 @@ no Save button and nothing that says "saved".
   while that is empty.
 - A Template opens as a Page with one line on `card` over its icon: what it is for, whether
   every new row starts from it, and that Pages made from it stay as they are
-  (`TemplateLine`).
+  (`TemplateLine`). A Database's has a second line, when it makes a row by itself in
+  `strong` after the sign, with "Change…", or else only "Repeat…" (`TemplateRepeat`). A row
+  that came by itself has one line over its icon, `text-xs` and muted, that leads to its
+  Template (`MadeByItself`).
+- When a Template repeats is set up in one panel, from its line, from the menu of a row and
+  from "…" of its page (`RepeatPanel`). Nothing counts before
+  "Save" or "Repeat", as each change makes rows and takes others away. Above that button it
+  shows the next three days, and how many rows are there at once when it is several, or in
+  their place what can't work.
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one. A row's values stand in

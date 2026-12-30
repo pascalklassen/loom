@@ -46,6 +46,7 @@ import type { Themes } from "./themes/themes.ts";
 import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
+import type { Repeats } from "./repeats/repeats.ts";
 import type { Today } from "./today.ts";
 import type { Trash } from "./trash/trash.ts";
 import type { TurnUndo } from "./undo/turn-undo.ts";
@@ -78,6 +79,7 @@ export interface RouterDeps {
   restoring: Restoring;
   databases: Databases;
   dailyNotes: DailyNotes;
+  repeats: Repeats;
   quickNotes: QuickNotes;
   openTasks: OpenTasks;
   search: Search;
@@ -168,6 +170,7 @@ export function createRouter({
   restoring,
   databases,
   dailyNotes,
+  repeats,
   quickNotes,
   openTasks,
   search,
@@ -387,6 +390,13 @@ export function createRouter({
       setEveryTemplate: base.database.setEveryTemplate.handler(({ input, context }) =>
         databases.setEveryTemplate(input, personOf(context)),
       ),
+      setRepeat: base.database.setRepeat.handler(({ input, context }) =>
+        databases.setRepeat(input, personOf(context)),
+      ),
+      repeatRow: base.database.repeatRow.handler(({ input, context }) =>
+        repeats.repeatRow(input, personOf(context)),
+      ),
+      madeBy: base.database.madeBy.handler(({ input }) => repeats.madeBy(input.pageId)),
       addProperty: base.database.addProperty.handler(({ input, context }) =>
         databases.addProperty(input, personOf(context)),
       ),

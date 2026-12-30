@@ -26,12 +26,12 @@ export function workspaceMenu(
   return [
     {
       label: "Copy branch name",
-      run: () => branch && copyText(branch, "Branch name"),
+      run: () => branch && copyText(branch, "branchName"),
       withheld: branch ? null : "The Worktree isn't made yet.",
     },
     {
       label: "Copy Worktree path",
-      run: () => path && copyText(path, "Worktree path"),
+      run: () => path && copyText(path, "worktreePath"),
       withheld: path ? null : "The Worktree isn't made yet.",
     },
     {

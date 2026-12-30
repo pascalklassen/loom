@@ -2,6 +2,7 @@
 // computer. First the folder, then the backups in it, then the question.
 
 import type { BackupFile } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -62,7 +63,7 @@ function Steps({ present, restore }: { present: Present; restore: ReturnType<typ
   }
   return (
     <form
-      aria-label="Restore a backup"
+      aria-label={t("backups.restoreOne")}
       className="contents"
       onSubmit={(event) => {
         event.preventDefault();
@@ -70,13 +71,11 @@ function Steps({ present, restore }: { present: Present; restore: ReturnType<typ
       }}
     >
       <DialogHeader>
-        <DialogTitle className="mr-6">Restore a backup</DialogTitle>
-        <DialogDescription>
-          In which folder are Loom's backups? The one with the second copies, for example.
-        </DialogDescription>
+        <DialogTitle className="mr-6">{t("backups.restoreOne")}</DialogTitle>
+        <DialogDescription>{t("backups.whichFolder")}</DialogDescription>
       </DialogHeader>
       <RepositoryFolder
-        label="Folder with backups"
+        label={t("backups.folderWith")}
         value={folder}
         onChange={(next) => {
           setFolder(next);
@@ -92,13 +91,13 @@ function Steps({ present, restore }: { present: Present; restore: ReturnType<typ
           </div>
         ) : (
           <p role="status" className="wrap-anywhere">
-            There is no backup of Loom in {look.data.folder}.
+            {t("backups.noneIn", { folder: look.data.folder })}
           </p>
         )
       ) : (
         <DialogFooter>
           <Button type="submit" disabled={!folder.trim() || look.isPending}>
-            Look for backups
+            {t("backups.look")}
           </Button>
         </DialogFooter>
       )}

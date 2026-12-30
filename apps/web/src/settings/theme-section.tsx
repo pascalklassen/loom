@@ -1,6 +1,7 @@
 // Settings → Theme: the ones Loom ships and the person's own, side by side.
 // Under them, where the person's own files are and what is wrong in them.
 
+import { numberFormat, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { hardToRead, readable } from "@loom/ui/lib/contrast";
 import { newThemeFrom } from "@loom/ui/lib/new-theme";
@@ -9,8 +10,9 @@ import { isOwnThemeId, type OwnTheme } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { Copy, TriangleAlert } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { Around } from "../around.tsx";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { copyText } from "../shell/copy-text.ts";
 import { ShowMore } from "../shell/show-more.tsx";
@@ -38,8 +40,8 @@ export function ThemeSection() {
   return (
     <Section
       id="theme"
-      title="Theme"
-      note="Colors, corners and fonts, the code editor's too. Each has a light and a dark side."
+      title={t("settings.theme.title")}
+      note={t("settings.theme.note")}
       action={<NewThemeButton />}
     >
       <div role="group" aria-labelledby="theme-label" className="flex flex-wrap gap-1">
@@ -57,11 +59,18 @@ export function ThemeSection() {
         ))}
       </div>
       {(gone !== null || listed.length > 0) && (
-        <ul aria-label="Your Themes" className="flex flex-col divide-y rounded-xl shadow-card">
+        <ul
+          aria-label={t("settings.theme.yours")}
+          className="flex flex-col divide-y rounded-xl shadow-card"
+        >
           {gone && (
             <li className="px-4 py-3">
               <Trouble>
-                <Code>{gone}</Code> is gone. {insteadOf(undefined)}
+                <Around
+                  text={(file) => t("settings.theme.gone", { file, instead: insteadOf(undefined) })}
+                >
+                  <Code>{gone}</Code>
+                </Around>
               </Trouble>
             </li>
           )}
@@ -81,7 +90,7 @@ function NewThemeButton() {
   // The server switches to it, so it shows here as it does in every other Loom.
   const create = useMutation({
     ...orpc.theme.create.mutationOptions(),
-    onError: (error) => sayFailed("make a Theme", error),
+    onError: (error) => sayWithReason(t("settings.theme.newFailed"), error),
   });
   return (
     <Button
@@ -90,15 +99,20 @@ function NewThemeButton() {
       disabled={create.isPending}
       onClick={() => create.mutate(newThemeFrom(themeOf(picked, file)))}
     >
-      New Theme
+      {t("settings.theme.new")}
     </Button>
   );
 }
 
 const sides = ["light", "dark"] as const;
+const hardIn = {
+  light: () => t("settings.theme.hardInLight"),
+  dark: () => t("settings.theme.hardInDark"),
+};
+const inTenths = numberFormat({ maximumFractionDigits: 1 });
 
 /** What reads badly in a theme, on each side. */
-const hardIn = ({ id, theme }: OwnTheme) =>
+const hardParts = ({ id, theme }: OwnTheme) =>
   theme === null
     ? []
     : sides
@@ -106,7 +120,7 @@ const hardIn = ({ id, theme }: OwnTheme) =>
         .filter(({ pairs }) => pairs.length > 0);
 
 const hasTrouble = (own: OwnTheme) =>
-  own.broken !== null || own.problems.length > 0 || hardIn(own).length > 0;
+  own.broken !== null || own.problems.length > 0 || hardParts(own).length > 0;
 
 /** A theme of the person's own: where its file is, and each problem until it is fixed. */
 function OwnThemeRow({ own, isPicked }: { own: OwnTheme; isPicked: boolean }) {
@@ -120,30 +134,32 @@ function OwnThemeRow({ own, isPicked }: { own: OwnTheme; isPicked: boolean }) {
             <PathParts path={path} />
           </p>
           <p className="text-row text-muted-foreground">
-            Change this file in any editor.
-            {isPicked && " Every open Loom follows when you save it."}
+            {t("settings.theme.changeFile")}
+            {isPicked && ` ${t("settings.theme.allFollow")}`}
           </p>
         </div>
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={`Copy the path of ${name}`}
-          title="Copy path"
-          onClick={() => copyText(path, "Path")}
+          aria-label={t("settings.theme.copyPathOf", { name })}
+          title={t("settings.theme.copyPath")}
+          onClick={() => copyText(path, "path")}
         >
           <Copy />
         </Button>
       </div>
       {broken && (
         <Trouble>
-          Can't read it{broken.line === null ? "" : `, line ${broken.line}`}.{" "}
+          {broken.line === null
+            ? t("settings.theme.cantReadIt")
+            : t("settings.theme.cantReadItAt", { line: broken.line })}{" "}
           <CodeSpans text={broken.message} />
           {(isPicked || own.theme !== null) && ` ${insteadOf(own)}`}
         </Trouble>
       )}
       {problems.length > 0 && (
         <Lines
-          title="Values that fall back"
+          title={t("settings.theme.fallBack")}
           lines={problems.map(({ at, message }) => (
             <>
               <span className="font-mono wrap-anywhere">{at}</span>: <CodeSpans text={message} />
@@ -151,11 +167,13 @@ function OwnThemeRow({ own, isPicked }: { own: OwnTheme; isPicked: boolean }) {
           ))}
         />
       )}
-      {hardIn(own).map(({ side, pairs }) => (
+      {hardParts(own).map(({ side, pairs }) => (
         <Lines
           key={side}
-          title={`Hard to read in ${side}`}
-          lines={pairs.map(({ what, ratio }) => `${what}: ${ratio}:1, below ${readable}:1`)}
+          title={hardIn[side]()}
+          lines={pairs.map((pair) =>
+            t("settings.theme.tooLow", { ...pair, needed: inTenths(readable) }),
+          )}
         />
       ))}
     </li>

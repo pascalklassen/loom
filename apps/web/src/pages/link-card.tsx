@@ -72,7 +72,7 @@ export function LinkCard({
           <span title={href} className="min-w-0 truncate pr-1 pl-2 text-muted-foreground">
             {href.replace(/^https?:\/\//, "").replace(/\/$/, "")}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => copyText(href, "Link")}>
+          <Button variant="ghost" size="sm" onClick={() => copyText(href, "link")}>
             Copy
           </Button>
           {around && (

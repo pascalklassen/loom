@@ -3,6 +3,7 @@
 // those in any folder.
 
 import type { BackupFile, KeptBackup } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useState } from "react";
 import { ShowMore } from "../shell/show-more.tsx";
@@ -26,7 +27,7 @@ export function BackupList({
   const shown = all ? backups : backups.slice(0, shownAtFirst);
   return (
     <div className="flex flex-col gap-1">
-      <ul aria-label="Backups" className="flex flex-col">
+      <ul aria-label={t("backups.title")} className="flex flex-col">
         {shown.map((backup) => {
           const title = backupTitle(backup.madeAt, now);
           const where = backup.places && whereOf?.(backup.places);
@@ -46,10 +47,10 @@ export function BackupList({
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={`Restore the backup: ${title}`}
+                aria-label={t("backups.restoreNamed", { when: title })}
                 onClick={() => onRestore(backup)}
               >
-                Restore
+                {t("backups.restore")}
               </Button>
             </li>
           );

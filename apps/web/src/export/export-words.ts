@@ -1,7 +1,6 @@
 // An export in words.
 
 import {
-  counted,
   isTemplate,
   pagesOfExport,
   pagesUnder,
@@ -9,16 +8,30 @@ import {
   type ExportOf,
   type ExportStatus,
 } from "@loom/contract";
+import { listed, t } from "@loom/language";
 import { sizeInWords } from "@loom/pages";
 import type { Known } from "../shell/trail.ts";
 
-/** "“Garden”", "Garden" for a Project, "everything". `called` is for what Loom doesn't have any more. */
-export function whatItIs(of: ExportOf, { pages, projects }: Known, called = "it"): string {
-  if (of.kind === "everything") return "everything";
+/**
+ * "“Garden”", "Garden" for a Project, null for everything. `called` is for what Loom doesn't
+ * have anymore.
+ */
+export function whatItIs(
+  of: ExportOf,
+  { pages, projects }: Known,
+  called: string = t("export.it"),
+): string | null {
+  if (of.kind === "everything") return null;
   if (of.kind === "project") return projects.find(({ id }) => id === of.id)?.name ?? called;
   const page = pages.find(({ id }) => id === of.id);
-  return `“${page ? pageTitle(page) : called}”`;
+  return t("common.quoted", { title: page ? pageTitle(page) : called });
 }
+
+/** "Exporting “Garden”", "Exporting everything" */
+export const about = (
+  text: "ask" | "running" | "done" | "failed" | "stopped",
+  what: string | null,
+): string => (what === null ? t(`export.${text}All`) : t(`export.${text}`, { what }));
 
 /** How many Pages would be in it now. */
 export const pagesIn = (of: ExportOf, { pages }: Known): number => pagesOfExport(of, pages).length;
@@ -31,17 +44,12 @@ export function leavesTemplates(of: ExportOf & { kind: "page" }, { pages }: Know
 
 /** "12 of 340 Pages, 480 MB" */
 export const howFar = ({ pages: { done, all }, size }: ExportStatus): string =>
-  `${done} of ${counted(all, "Page")}, ${sizeInWords(size)}`;
+  t("export.howFar", { done, count: all, size: sizeInWords(size) });
 
 /** "340 Pages, 1.2 GB" */
 export const howMuch = ({ pages: { all }, size }: ExportStatus): string =>
-  `${counted(all, "Page")}, ${sizeInWords(size)}`;
+  t("export.howMuch", { count: all, size: sizeInWords(size) });
 
-/** "3 pictures and files are missing from Loom." */
-export const whatIsMissing = (missing: number): string =>
-  `${missing === 1 ? "A picture or file is" : `${missing} pictures and files are`} missing from Loom.`;
-
-const listed = new Intl.ListFormat("en-GB");
 /** So many Pages are named in a list. */
 const namedAtMost = 3;
 
@@ -49,9 +57,9 @@ const namedAtMost = 3;
 export function whatIsUnread(titles: readonly string[]): string {
   const named = titles.slice(0, titles.length > namedAtMost + 1 ? namedAtMost : undefined);
   const others = titles.length - named.length;
-  const names = named.map((title) => `“${title}”`);
-  if (others > 0) names.push(`${others} more Pages`);
-  return `The text of ${listed.format(names)} is missing: this Loom can't read it.`;
+  const names: string[] = named.map((title) => t("common.quoted", { title }));
+  if (others > 0) names.push(t("export.morePages", { count: others }));
+  return t("export.unread", { names: listed(names) });
 }
 
 export const zipName = ({ name }: ExportStatus): string => `${name}.zip`;

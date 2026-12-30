@@ -4,6 +4,7 @@
 // the whole page says what happens (restore-gate.tsx).
 
 import type { BackupFile } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -26,14 +27,11 @@ import { backupsQuery, useBackups } from "./backups-query.ts";
 /** What Loom holds now, which the restore replaces. */
 export type Present = "something" | "nothing" | "no-database";
 
-const whatHappens: Record<Present, string> = {
-  something:
-    "Everything since then goes: Projects, Pages, chats, Workspaces and settings. Loom backs up the present first, stops Claude, and starts again. Folders and branches stay as they are.",
-  nothing:
-    "Projects, Pages, chats, Workspaces and settings are then as they were that day. A Workspace whose Worktree isn't on this computer shows as closed.",
-  "no-database":
-    "Everything since then is lost. Folders and branches stay as they are, and so does the damaged file, if there is one.",
-};
+const whatHappens = {
+  something: () => t("backups.takesAway"),
+  nothing: () => t("backups.fillsEmpty"),
+  "no-database": () => t("backups.withoutDatabase"),
+} satisfies Record<Present, () => string>;
 
 export function useRestore() {
   const queryClient = useQueryClient();
@@ -50,7 +48,7 @@ export function RestoreProgress({ pending }: { pending: boolean }) {
   return (
     <p role="status" className="flex items-center gap-2 text-row text-muted-foreground">
       <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />
-      {making ? "Backing up the present…" : "Checking the backup…"}
+      {making ? t("backups.backingUpPresent") : t("backups.checking")}
     </p>
   );
 }
@@ -75,9 +73,9 @@ export function RestoreQuestion({
     <>
       <DialogHeader>
         <DialogTitle className="mr-6">
-          Take all of Loom back to {backupDay(backup.madeAt, now)}?
+          {t("backups.ask", { when: backupDay(backup.madeAt, now) })}
         </DialogTitle>
-        <DialogDescription>{whatHappens[present]}</DialogDescription>
+        <DialogDescription>{whatHappens[present]()}</DialogDescription>
       </DialogHeader>
       <RestoreProgress pending={restore.isPending} />
       {restore.isError && (
@@ -88,13 +86,13 @@ export function RestoreQuestion({
       <DialogFooter>
         {/* First, so the dialog opens on it. */}
         <Button variant="outline" disabled={restore.isPending} onClick={onCancel}>
-          Cancel
+          {t("common.cancel")}
         </Button>
         <Button
           disabled={restore.isPending}
           onClick={() => restore.mutate({ name: backup.name, ...(folder ? { folder } : {}) })}
         >
-          Restore
+          {t("backups.restore")}
         </Button>
       </DialogFooter>
     </>

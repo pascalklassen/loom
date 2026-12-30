@@ -70,7 +70,7 @@ export function ForGoodDialog({
             <DialogFooter>
               {/* First, so the dialog opens on it. */}
               <Button variant="outline" disabled={deleting.isPending} onClick={close}>
-                {t("trash.cancel")}
+                {t("common.cancel")}
               </Button>
               <Button
                 variant="destructive"

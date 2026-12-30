@@ -713,10 +713,47 @@ export const loomToolInputs = {
     ),
   }),
   try_out: z.strictObject({
-    database: pageAddress("The Database to try out"),
+    steps: z
+      .array(
+        z.strictObject({
+          tool: z
+            .enum([
+              "find",
+              "read",
+              "create",
+              "edit",
+              "move",
+              "delete",
+              "change_database",
+              "press",
+              "to_day",
+            ])
+            .describe(
+              "One of Loom's tools, or what only works on the copy: “press” presses a Button as the person does, and “to_day” lets the days go by until one is there, with the rows that Templates make by themselves and the reminders that come.",
+            ),
+          input: z
+            .record(z.string(), z.unknown())
+            .describe(
+              "What that tool takes. For press: { page, button }, the row and the Button's name. For to_day: { day }, such as 2027-02-01, up to a year ahead.",
+            ),
+        }),
+      )
+      .min(1)
+      .max(20)
+      .optional()
+      .describe(
+        "What to do on a copy of all Pages, one after the other; you get the answer to each. The first Page that a step makes has the address /pages/new-1 in the steps after it, the next one /pages/new-2.",
+      ),
+    goOn: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Goes on with the copy of your last call that had `steps`, with all you did there. Without it the steps start from the Pages as they are now.",
+      ),
+    database: pageAddress("The Database that `button` and `reminders` are about").optional(),
     button: propertyName
       .optional()
-      .describe("A Button of it, by its name: what one press would set now, row by row."),
+      .describe("A Button of it, by its name: what one press would set, row by row."),
     reminders: z
       .int()
       .min(1)

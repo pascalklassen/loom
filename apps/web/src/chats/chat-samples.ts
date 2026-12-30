@@ -1487,6 +1487,17 @@ const jobsImported: ToolPageChange = {
   leftOut: 0,
   properties: [{ name: "Cost", type: "number" }],
 };
+/** On a copy of all Pages, which the person doesn't see. */
+const stepsAsked = {
+  steps: [
+    {
+      tool: "create",
+      input: { pages: [{ title: "Test", in: `/pages/${jobsPage.id}`, values: { Hours: 3 } }] },
+    },
+    { tool: "press", input: { page: "/pages/new-1", button: "Paid" } },
+    { tool: "read", input: { page: "/pages/new-1" } },
+  ],
+};
 /** What one press of a Button would do. */
 const tryAsked = { database: `/pages/${jobsPage.id}`, button: "Paid" };
 /** A Database made of a file. */
@@ -1597,6 +1608,7 @@ export const chatsChangingRows = {
     [
       ...asked("Does the Button of the garden's jobs do what it should?"),
       ...usedLoom("t-1", "try_out", tryAsked, [jobsPage]),
+      ...usedLoom("t-5", "try_out", stepsAsked, []),
       { type: "tool-call", toolCallId: "t-2", name: loomToolId("try_out"), input: tryAsked },
       {
         type: "tool-result",
@@ -1614,6 +1626,15 @@ export const chatsChangingRows = {
     [
       ...asked("Does the Button of the garden's jobs do what it should?"),
       ...asksFirst("t-4", tryAsked, "try_out"),
+    ],
+    needsYou,
+  ),
+  askedToTryOnACopy: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a6",
+    "Does the Button work?",
+    [
+      ...asked("Does the Button of the garden's jobs do what it should?"),
+      ...asksFirst("t-6", stepsAsked, "try_out"),
     ],
     needsYou,
   ),

@@ -360,7 +360,8 @@ message box, in `text-chat`.
   to the Pages Claude was given. One that changes Pages ("Made", "Edited", "Moved", "Deleted") folds open to what it
   changed; of several it says "5 Pages", with a row for each behind it. A file that became
   rows is "Imported jobs.csv into Jobs", with how many, and "Read jobs.csv" while Claude only looked.
-  "Tried out Jobs" is Claude looking at what a Button or a reminder would do; it changes nothing.
+  "Tried out Jobs" is Claude looking at what a Button or a reminder would do, and "Tried out 3 steps
+  on a copy" what it did where the person sees nothing of it; neither changes a Page.
 - What went with a message stands over its words (`MessageAttachments`): pictures
   side by side, small, large at a click, then a line for each file with its size.
   One that is gone says so, as in a Page.

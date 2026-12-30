@@ -64,7 +64,7 @@ export function loomTool<Name extends LoomToolName>(
 
 /** One call, as every adapter makes it: checked, and answered whatever happens. */
 export async function callTool(
-  tool: AgentTool,
+  tool: Omit<AgentTool, "name" | "description"> & { name: string },
   input: unknown,
 ): Promise<ToolAnswer & { isError: boolean }> {
   const checked = tool.input.safeParse(input);

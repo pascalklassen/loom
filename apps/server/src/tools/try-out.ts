@@ -1,16 +1,19 @@
-// Claude's Try out: what one press of a Button would do and which reminders come, told
-// without doing either. Only the person presses a Button, and a reminder goes to their
-// phone, so this is how an agent sees whether what it set up does what they asked for.
+// Claude's Try out: whatever it wants to see at work, it does on a copy that nobody sees
+// (docs/adr/0012-agents-test-on-a-copy.md). And what one press of a Button would do and
+// which reminders come it is told without doing either.
 
 import {
   counted,
+  day as aDay,
   pageAddressOf,
   pageTitle,
   rowsIn,
   type DatabaseSetup,
+  type LoomToolInput,
   type Page,
   type Property,
   type RowValues,
+  type ToolPage,
 } from "@loom/contract";
 import {
   addDays,
@@ -23,18 +26,38 @@ import {
   type GivenValues,
   type WorkedOut,
 } from "@loom/databases";
-import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
+import { z } from "zod";
+import type { AgentImage } from "../agents/agent.ts";
+import { callTool, loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
+import { NoTrialError, type Trial } from "../trials/trials.ts";
 import { asContent, linkToPage } from "./content.ts";
 import { linksSeen, propertyNamed, valueInList } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 type Tools = Pick<SessionTools, "sight" | "databases" | "reminders" | "today">;
 
+/** One of Loom's tools and all they work with, on a copy. */
+interface OnCopy {
+  tools: SessionTools;
+  all: readonly AgentTool[];
+}
+
+export interface TryOutOptions {
+  /** Has `work` done on a copy of what there is now, or on that of the last call. */
+  onCopy<T>(goOn: boolean, work: (trial: Trial, on: OnCopy) => Promise<T>): Promise<T>;
+}
+
+type Step = NonNullable<LoomToolInput<"try_out">["steps"]>[number];
+
 /** How many rows a press is told of, and how many messages. */
 const pressedAtOnce = 20;
 const messagesAtOnce = 40;
 /** How many rows are named that no reminder comes for. */
 const namedWithout = 10;
+/** How far ahead the days go in one step. */
+const daysAhead = 366;
+/** How much is told in all of what the steps answered, in letters. */
+const longestAnswers = 60_000;
 
 /** The Database that is tried out. */
 interface Tried {
@@ -44,38 +67,178 @@ interface Tried {
   rows: readonly Page[];
 }
 
-export function tryOutTool(tools: Tools): AgentTool {
-  const { sight, databases } = tools;
+export function tryOutTool(real: Tools, { onCopy }: TryOutOptions): AgentTool {
   return loomTool("try_out", {
     description:
-      "Tells what a Database would do, without doing it: nothing is changed, and nobody is reminded. With `button`, what one press of that Button would set in each row as it is now, and what its Formulas would give then. With `reminders`, which reminders come in so many days, when and in which words, for which rows none comes and why, and whether they reach a device of the person's. Use it once you set up a Button or reminders, to see that they do what the person asked for, and when the person asks why one does something else or nothing. Only the person presses a Button.",
+      "Tries something out while the person's Pages stay as they are. With `steps` it takes a copy of all Pages and uses Loom's tools on that, as you say: make rows with made-up values, change values, set up a Database, press its Buttons, let days go by, then find and read what its Formulas, Views and totals give. The person never sees the copy, and it goes away by itself. Do every test here: never put a test value into the person's own Pages, not even to take it out again. So you can also see what a change does before you make it, and check what you built. What works on the copy still has to be done for the person, with the tools themselves. Without `steps` it tells what would happen in a Database as it is, and with them in the copy after them: with `button` what one press would set in each row, and what its Formulas would give then; with `reminders` which reminders come in so many days, when and in which words, for which rows none does and why, and whether they reach a device of the person's. Only the person presses a Button of theirs.",
     readOnly: true,
-    run: ({ database: address, button, reminders, rows: asked }) => {
-      if (button === undefined && reminders === undefined) {
-        throw new ToolRefusal("Say what to try out: `button`, `reminders` or both.");
+    run: async (asked) => {
+      const { steps, goOn = false, button, reminders } = asked;
+      if (!steps && !goOn && button === undefined && reminders === undefined) {
+        throw new ToolRefusal("Say what to try out: `steps`, `button` or `reminders`.");
       }
-      const page = sight.page(address);
-      const worked = databases.workedOut(page.id, { sees: sight.seeing() });
-      if (!worked) throw new ToolRefusal("This Page is no Database.");
-      const all = rowsIn(sight.pages(), page);
-      const rows =
-        asked?.map((each) => {
-          const row = sight.page(each);
-          if (all.some(({ id }) => id === row.id)) return row;
-          throw new ToolRefusal(
-            `“${pageTitle(row)}” (${pageAddressOf(row.id)}) is no row of this Database.`,
-          );
-        }) ?? all;
-      const tried = { page, worked, rows };
-      return {
-        text: [
-          ...(button === undefined ? [] : [pressed(tools, tried, button)]),
-          ...(reminders === undefined ? [] : [reminded(tools, tried, reminders)]),
-        ].join("\n\n"),
-        pages: [{ id: page.id, title: pageTitle(page) }],
-      };
+      if (!steps && !goOn) return { text: look(real, asked), pages: aboutDatabase(real, asked) };
+      try {
+        return await onCopy(goOn, async (trial, on) => {
+          const { said, isWhole, images } = await done(steps ?? [], trial, on);
+          const looks = isWhole && (button !== undefined || reminders !== undefined);
+          return {
+            text: [
+              "This was done on a copy. The person's own Pages are as they were.",
+              ...said,
+              ...(looks ? [look(on.tools, withNew(asked, trial))] : []),
+            ].join("\n\n"),
+            images,
+          };
+        });
+      } catch (error) {
+        if (!(error instanceof NoTrialError)) throw error;
+        throw new ToolRefusal(
+          "The copy of your last call is gone, as it is after ten minutes. Leave `goOn` out and give all the steps again.",
+        );
+      }
     },
   });
+}
+
+/** Does the steps on a copy, until one is refused, and tells what each answered. */
+async function done(
+  steps: readonly Step[],
+  trial: Trial,
+  on: OnCopy,
+): Promise<{ said: string[]; isWhole: boolean; images: AgentImage[] }> {
+  const said: string[] = [];
+  const images: AgentImage[] = [];
+  let left = longestAnswers;
+  for (const [index, { tool: name, input }] of steps.entries()) {
+    const about = `Step ${index + 1}, ${name}`;
+    const answer = await step(name, withNew(input, trial), trial, on);
+    const { text, pages = [], isError } = answer;
+    if (isError) {
+      const after = steps.length - index - 1;
+      said.push(
+        `${about}, was refused${after > 0 ? `, and ${counted(after, "step")} after it not done` : ""}:\n${text}`,
+      );
+      return { said, isWhole: false, images };
+    }
+    if (name === "create") trial.made.push(...pages.map(({ id }) => id));
+    trial.settle();
+    images.push(...(answer.images ?? []));
+    said.push(
+      `${about}:\n${text.length <= left ? text : "Done. Its answer is too long to be told beside the others: ask for it alone, with `goOn`."}`,
+    );
+    left -= Math.min(left, text.length);
+  }
+  return { said, isWhole: true, images };
+}
+
+async function step(
+  name: Step["tool"],
+  input: unknown,
+  trial: Trial,
+  on: OnCopy,
+): ReturnType<typeof callTool> {
+  const its = name === "press" || name === "to_day" ? onlyThere(on, trial)[name] : undefined;
+  return callTool(its ?? on.all.find((each) => each.name === name)!, input);
+}
+
+/** What can be done on a copy alone. */
+function onlyThere({ tools }: OnCopy, trial: Trial) {
+  const { sight, databases, today } = tools;
+  return {
+    press: {
+      name: "press",
+      input: pressInput,
+      readOnly: false,
+      run: (asked: unknown) => {
+        const { page: address, button: called } = asked as z.infer<typeof pressInput>;
+        const row = sight.pageToChange(address);
+        const setup = row.parentId === null ? null : databases.setup(row.parentId);
+        if (!setup) throw new ToolRefusal("This Page is no row of a Database.");
+        const button = propertyNamed(propertiesOf(setup), called);
+        const press = databases.wouldPress({ page: row.id, propertyId: button.id });
+        databases.press({ page: row.id, propertyId: button.id }, tools.by());
+        return {
+          text: press.is === "ready" ? "Pressed." : "Pressed. The row held all of it already.",
+        };
+      },
+    },
+    to_day: {
+      name: "to_day",
+      input: toDayInput,
+      readOnly: false,
+      run: async (asked: unknown) => {
+        const { day } = asked as z.infer<typeof toDayInput>;
+        const [first, last] = [addDays(today(), 1), addDays(today(), daysAhead)];
+        if (day < first || day > last) {
+          throw new ToolRefusal(
+            `It is ${today()} on the copy, and days only go forward: ${first} to ${last}.`,
+          );
+        }
+        const { came, said } = await trial.goTo(day);
+        const seen = new Set(sight.pages().map(({ id }) => id));
+        const rows = came.filter(({ id }) => seen.has(id));
+        const lines = [
+          ...rows.slice(0, messagesAtOnce).map((row) => `- Made by itself: ${linkToPage(row)}`),
+          ...said
+            .slice(0, messagesAtOnce)
+            .map((each) => `- Reminded on ${each.day}: “${each.title}”`),
+        ];
+        const more = rows.length + said.length - lines.length;
+        return {
+          text: `It is the end of ${day} on the copy now. ${lines.length > 0 ? `Until then this came:\n${asContent(lines.join("\n"))}` : "Nothing came until then."}${more > 0 ? `\nAnd ${more} more.` : ""}`,
+        };
+      },
+    },
+  };
+}
+const pressInput = z.strictObject({ page: z.string().max(500), button: z.string().max(500) });
+const toDayInput = z.strictObject({ day: aDay });
+
+/** The same with the Pages it calls new by the addresses they have. */
+const withNew = <Asked>(asked: Asked, { made }: Pick<Trial, "made">): Asked =>
+  asked === undefined
+    ? asked
+    : (JSON.parse(
+        JSON.stringify(asked).replaceAll(/\/pages\/new-(\d+)/g, (address, count: string) => {
+          const id = made[Number(count) - 1];
+          return id === undefined ? address : pageAddressOf(id);
+        }),
+      ) as Asked);
+
+type Looking = Pick<LoomToolInput<"try_out">, "database" | "button" | "reminders" | "rows">;
+
+const databaseNamed = ({ sight }: Tools, { database }: Looking): Page => {
+  if (database === undefined) {
+    throw new ToolRefusal("`button` and `reminders` need the `database` they are about.");
+  }
+  return sight.page(database);
+};
+const aboutDatabase = (tools: Tools, asked: Looking): ToolPage[] => {
+  const page = databaseNamed(tools, asked);
+  return [{ id: page.id, title: pageTitle(page) }];
+};
+
+/** What a press would do and which reminders come, where nothing is done. */
+function look(tools: Tools, asked: Looking): string {
+  const { sight, databases } = tools;
+  const page = databaseNamed(tools, asked);
+  const worked = databases.workedOut(page.id, { sees: sight.seeing() });
+  if (!worked) throw new ToolRefusal("This Page is no Database.");
+  const all = rowsIn(sight.pages(), page);
+  const rows =
+    asked.rows?.map((each) => {
+      const row = sight.page(each);
+      if (all.some(({ id }) => id === row.id)) return row;
+      throw new ToolRefusal(
+        `“${pageTitle(row)}” (${pageAddressOf(row.id)}) is no row of this Database.`,
+      );
+    }) ?? all;
+  const tried = { page, worked, rows };
+  return [
+    ...(asked.button === undefined ? [] : [pressed(tools, tried, asked.button)]),
+    ...(asked.reminders === undefined ? [] : [reminded(tools, tried, asked.reminders)]),
+  ].join("\n\n");
 }
 
 /** What one press would do to each row. */

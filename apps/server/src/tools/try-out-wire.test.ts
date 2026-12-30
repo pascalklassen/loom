@@ -121,7 +121,7 @@ test("Claude hears which reminders come, for which rows none does and why", asyn
 test("what can't be tried is refused in words", async () => {
   const { chat, database, fern } = await plants("Cellar");
   const no = (asked: object) => refused(chat, "try_out", { database, ...asked });
-  expect(await no({})).toContain("Say what to try out: `button`, `reminders` or both.");
+  expect(await no({})).toContain("Say what to try out: `steps`, `button` or `reminders`.");
   expect(await no({ button: "Last" })).toContain("Last is no Button.");
   expect(await no({ reminders: 7, rows: [database] })).toContain("is no row of this Database");
   expect(await no({ database: fern, reminders: 7 })).toContain("This Page is no Database.");

@@ -5,6 +5,7 @@
 
 import {
   attachmentNameFrom,
+  counted,
   imageTypeOf,
   loomToolAsked,
   pageIdFrom,
@@ -190,6 +191,8 @@ interface Asked {
   file?: string | undefined;
   /** It only looks at a file that it could bring in. */
   looks?: boolean;
+  /** How many things it does on a copy, to try them out. */
+  steps?: number | undefined;
   /** Which part, of the Page or of the file. */
   part: number;
 }
@@ -214,8 +217,11 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
     };
   }
   if (tool === "try_out") {
-    const data = loomToolAsked("try_out", input);
-    return { words: null, pages: [{ id: pageIdFrom(data?.database ?? "") }], part: 1 };
+    const { steps, database, goOn } = loomToolAsked("try_out", input) ?? {};
+    const count = steps?.length ?? (goOn ? 0 : undefined);
+    // A Page of the copy is none that could be opened.
+    const pages = count === undefined ? [{ id: pageIdFrom(database ?? "") }] : [];
+    return { words: null, pages, steps: count, part: 1 };
   }
   const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
   if (tool === "import_csv") {
@@ -246,7 +252,7 @@ export function LoomToolSubject({
   /** As the chat's one line, in which the Page's name leads to it and a long name is cut. */
   linked?: boolean;
 }) {
-  const { words, pages, file, looks, part } = askedFor(tool, input);
+  const { words, pages, file, looks, steps, part } = askedFor(tool, input);
   const [page] = pages;
   const id = page?.id ?? made ?? null;
   const title = usePageTitle(id, before ?? page?.title) ?? "a Page";
@@ -257,6 +263,9 @@ export function LoomToolSubject({
   return (
     <>
       {words !== null && <span className={whole}>“{words}”</span>}
+      {steps !== undefined && (
+        <span className={name}>{steps > 0 ? `${counted(steps, "step")} on a copy` : "a copy"}</span>
+      )}
       {file !== undefined && (
         <span title={file} className={linked ? name : whole}>
           {file}

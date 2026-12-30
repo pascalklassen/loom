@@ -78,6 +78,7 @@ import {
   settled,
   settledSince,
   statusOf,
+  todayIn,
   typeNames,
 } from "@loom/databases";
 import {
@@ -276,6 +277,8 @@ export type NewPage = PagePlace & {
   dayProperty?: string | undefined;
   /** For a row: what it holds, whatever a Template says; null for nothing. */
   values?: Readonly<Record<string, StoredValue | null>> | undefined;
+  /** Whether a Date it says nothing for stays empty, also one that Loom puts today in. */
+  asGiven?: boolean | undefined;
   /** Whether it is a Template itself: only directly in a Database or in a Project. */
   template?: boolean | undefined;
   /**
@@ -309,6 +312,14 @@ export interface TogetherPages {
   move(pageId: string, to: PageTarget): string[];
   /** Has a row hold this for a Property; nothing changes when it does already. */
   setValue(pageId: string, propertyId: string, value: StoredValue | null): void;
+  /**
+   * Has a row hold what someone gives it: the Dates that go by one of these get today along
+   * with it. Answers with those.
+   */
+  giveValues(
+    pageId: string,
+    values: Readonly<Record<string, StoredValue | null>>,
+  ): Record<string, Day | null>;
   /** Changes one setting of a Database, and with it what its rows hold where that has to follow. */
   setUp(databaseId: string, change: SetupChange): SetupEdit;
   /** How a Database is set up by now. */
@@ -482,7 +493,13 @@ export class Pages {
    * The same from a Template, where it starts from one: with all that is in it, but its
    * title, unless that takes something from each row.
    */
-  #start(make: Making, page: NewPage, template: Page | undefined, by: ChangedBy): Page {
+  #start(
+    make: Making,
+    { asGiven = false, ...given }: NewPage,
+    template: Page | undefined,
+    by: ChangedBy,
+  ): Page {
+    const page = { ...given, asGiven };
     if (!template) return make(page, by).page;
     const says = page.doc && !isEmpty(page.doc) ? page.doc : undefined;
     const held = this.#toCopy(template);
@@ -669,8 +686,17 @@ export class Pages {
 
   /** Makes several changes, to one Page or many: all of them, or none when `work` throws. */
   together<T>(by: ChangedBy, work: (pages: TogetherPages) => T): T {
-    return this.#change((change, _tx, make, made) =>
-      work({
+    return this.#change((change, _tx, make, made) => {
+      /** Whether it is another value than before. */
+      const setValue = (pageId: string, property: string, value: StoredValue | null): boolean => {
+        const page = fromRow(this.#row(pageId));
+        const before = valueOf(this.#db, pageId, property);
+        const held = this.#valueFor(page, property, value, before);
+        if (sameValue(held, before)) return false;
+        change(pageId, { type: "value", property, value: held }, by);
+        return true;
+      };
+      return work({
         create: (page) => {
           const template = this.#templateFor(page);
           return {
@@ -684,12 +710,18 @@ export class Pages {
         retitle: (pageId, title) => void change(pageId, { type: "title", title }, by),
         setIcon: (pageId, icon) => void change(pageId, { type: "icon", icon }, by),
         move: (pageId, to) => this.#moveRow(pageId, to, (id, edit) => change(id, edit, by)),
-        setValue: (pageId, property, value) => {
-          const page = fromRow(this.#row(pageId));
-          const before = valueOf(this.#db, pageId, property);
-          const held = this.#valueFor(page, property, value, before);
-          if (sameValue(held, before)) return;
-          change(pageId, { type: "value", property, value: held }, by);
+        setValue: (pageId, property, value) => void setValue(pageId, property, value),
+        giveValues: (pageId, values) => {
+          const changed = Object.entries(values).flatMap(([property, value]) =>
+            setValue(pageId, property, value) ? property : [],
+          );
+          const follows = this.#follows(fromRow(this.#row(pageId)), {
+            held: valuesOf(this.#db, pageId),
+            given: Object.keys(values),
+            changed,
+          });
+          for (const [property, day] of Object.entries(follows)) setValue(pageId, property, day);
+          return follows;
         },
         setUp: (databaseId, setting) => {
           const set = () => change(databaseId, setting, by).change.edit as SetupEdit;
@@ -722,7 +754,24 @@ export class Pages {
             ({ page, change: { edit }, away }) =>
               edit.type === "value" && !away && !isTemplate(page),
           ).length,
-      }),
+      });
+    });
+  }
+
+  /** The Dates of a row that Loom gives another day with what someone gave it (`todayIn`). */
+  #follows(
+    page: Page,
+    given: Omit<Parameters<typeof todayIn>[1], "today">,
+  ): Record<string, Day | null> {
+    const setup =
+      page.parentId === null || page.template !== undefined
+        ? null
+        : setupOf(this.#db, page.parentId);
+    if (!setup) return {};
+    const days = todayIn(setup, { ...given, today: dayAt(this.#now()) });
+    // A day whose daily note is there already keeps that one.
+    return Object.fromEntries(
+      Object.entries(days).filter(([id, day]) => !isTakenDay(this.#db, page, id, day)),
     );
   }
 
@@ -1267,6 +1316,7 @@ export class Pages {
       values,
       id = randomUUID(),
       copied = {},
+      asGiven = true,
       position,
       template,
       from: _from,
@@ -1315,6 +1365,11 @@ export class Pages {
       refuseTakenDay(this.#db, page, property, value);
       if (value === null) delete held[property];
       else held[property] = value;
+    }
+    if (!asGiven) {
+      const named = Object.keys(values ?? {});
+      const changed = named.filter((each) => held[each] !== undefined);
+      Object.assign(held, this.#follows(page, { held, given: named, changed, isNew: true }));
     }
     const status = around && !template ? statusOf(around) : null;
     const picked = status && held[status.id] !== undefined;

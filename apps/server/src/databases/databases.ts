@@ -59,6 +59,7 @@ import {
   type Press,
   type WorkedOut,
   tidyReminders,
+  tidyTodayWhen,
 } from "@loom/databases";
 import type { z } from "zod";
 import { dailyDatabase, refuseNotesDay } from "../daily-notes/daily-table.ts";
@@ -374,7 +375,8 @@ export class Databases {
       if (row !== undefined) {
         const { type } = propertyIn(pages, databaseId, propertyId);
         const held = listIn(valueOf(this.#db, row, propertyId));
-        pages.setValue(row, propertyId, type === "tags" ? [...held, option.id] : option.id);
+        const value = type === "tags" ? [...held, option.id] : option.id;
+        pages.giveValues(row, { [propertyId]: value });
       }
       return { changes: pages.changes(), option };
     });
@@ -441,9 +443,7 @@ export class Databases {
           }
           pages.move(page, to);
         }
-        for (const [property, value] of Object.entries(values)) {
-          pages.setValue(page, property, value);
-        }
+        pages.giveValues(page, values);
       }
       return { changes: pages.changes() };
     });
@@ -463,7 +463,7 @@ export class Databases {
       const press = this.#pressNow(pages.setup(databaseId), button, page);
       if (press.is === "empty") throw new PageError("conflict", emptyButton(button));
       const values = press.is === "ready" ? press.values : {};
-      for (const [id, value] of Object.entries(values)) pages.setValue(page, id, value);
+      pages.giveValues(page, values);
       return { changes: pages.changes(), values };
     });
   }
@@ -593,10 +593,20 @@ export function changeSettings(
     formula,
     sets,
     remind,
+    todayWhen,
     hidden,
   }: Pick<
     Asked<"changeProperty">,
-    "linksTo" | "single" | "look" | "decimals" | "bar" | "formula" | "sets" | "remind" | "hidden"
+    | "linksTo"
+    | "single"
+    | "look"
+    | "decimals"
+    | "bar"
+    | "formula"
+    | "sets"
+    | "remind"
+    | "todayWhen"
+    | "hidden"
   >,
 ): void {
   const was = propertyIn(pages, databaseId, id);
@@ -627,6 +637,10 @@ export function changeSettings(
   const reminders = remind && tidyReminders(remind);
   if (reminders && !isDeepStrictEqual(reminders, was.remind ?? [])) {
     pages.setUp(databaseId, { ...setting, field: "remind", to: reminders });
+  }
+  const when = todayWhen && tidyTodayWhen(todayWhen);
+  if (when !== undefined && !isDeepStrictEqual(when, was.todayWhen ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "todayWhen", to: when });
   }
   if (hidden !== undefined && hidden !== (was.hidden ?? false)) {
     pages.setUp(databaseId, { ...setting, field: "hidden", to: hidden });

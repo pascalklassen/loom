@@ -16,6 +16,7 @@ import {
   type PropertyType,
   type Reminder,
   type StatusPart,
+  type TodayWhen,
   type View,
 } from "@loom/contract";
 import {
@@ -147,7 +148,7 @@ const noTasks = (rows: number) =>
 
 /**
  * Another name, what a Pages Property may link to, how a number looks, a Formula's line by
- * ids, all that a Button sets, or all the reminders of a Date. Null when that failed, which it says.
+ * ids, all that a Button sets, all the reminders of a Date, or when that gets today. Null when that failed, which it says.
  */
 export async function changeProperty(
   queryClient: QueryClient,
@@ -163,6 +164,7 @@ export async function changeProperty(
     formula?: string;
     sets?: ButtonSet[];
     remind?: Reminder[];
+    todayWhen?: TodayWhen;
     hidden?: boolean;
   },
   /** What the person loses when it fails. */
@@ -191,11 +193,13 @@ export async function changeProperty(
           ? `change what ${property.name} sets`
           : to.remind !== undefined
             ? `change when ${property.name} reminds`
-            : to.hidden !== undefined
-              ? `${to.hidden ? "hide" : "show"} ${property.name}`
-              : property.type === "pages"
-                ? `change what ${property.name} links to`
-                : `change how ${property.name} looks`,
+            : to.todayWhen !== undefined
+              ? `change when ${property.name} is set to today`
+              : to.hidden !== undefined
+                ? `${to.hidden ? "hide" : "show"} ${property.name}`
+                : property.type === "pages"
+                  ? `change what ${property.name} links to`
+                  : `change how ${property.name} looks`,
     lost,
   );
 }

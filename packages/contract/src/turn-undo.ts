@@ -34,6 +34,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("sets"), property: z.string() }),
   /** The reminders of a Date, by the Property's name. */
   z.object({ what: z.literal("remind"), property: z.string() }),
+  /** When Loom puts today into a Date, by the Property's name. */
+  z.object({ what: z.literal("today-when"), property: z.string() }),
   /** Whether a Property is hidden on a row's page, by its name. */
   z.object({ what: z.literal("hidden"), property: z.string() }),
   /** What a Pages Property may link to, by the Property's name. */

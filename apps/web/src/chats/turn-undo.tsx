@@ -165,6 +165,7 @@ const ofProperty: Record<
   formula: (name) => `the Formula of ${name}`,
   sets: (name) => `what ${name} sets`,
   remind: (name) => `when ${name} reminds`,
+  "today-when": (name) => `when Loom puts today in ${name}`,
   hidden: (name) => `whether ${name} is hidden`,
 };
 

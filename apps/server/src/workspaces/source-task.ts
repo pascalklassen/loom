@@ -75,7 +75,7 @@ export class SourceTasks {
   ): number {
     const reason = { type: "did", what, workspaceId } as const;
     return this.#pages.together({ by: { kind: "loom" }, client: null, reason }, (pages) => {
-      pages.setValue(pageId, property.id, id);
+      pages.giveValues(pageId, { [property.id]: id });
       return pages.changes()[0]!;
     });
   }

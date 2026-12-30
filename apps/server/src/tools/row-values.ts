@@ -22,6 +22,7 @@ import {
   type Repeat,
   type RowValues,
   type StoredValue,
+  type TodayWhen,
   type ToolPage,
   type ToolPageChange,
 } from "@loom/contract";
@@ -48,6 +49,9 @@ import {
   quickEntryOf,
   remindersInWords,
   tidyReminders,
+  tidyTodayWhen,
+  todayWhenInWords,
+  isFollowable,
   readValue,
   repeatDateOf,
   eachIn,
@@ -283,6 +287,7 @@ export function propertyGiven(
     formula,
     sets,
     remind,
+    setToToday,
     hidden,
   }: GivenProperty,
   which: string,
@@ -320,6 +325,7 @@ export function propertyGiven(
     (remind &&
       (worked?.gives ?? type) !== "date" &&
       "`remind` is for a Date, or a Formula that gives one") ||
+    (setToToday && type !== "date" && "`setToToday` is for a Date") ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
     (statuses && type !== "status" && "`statuses` is for a Status") ||
     ((linksTo !== undefined || single !== undefined) &&
@@ -329,6 +335,7 @@ export function propertyGiven(
       (worked?.gives ?? type) !== "number" &&
       "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one");
   if (odd) throw new ToolRefusal(`${which}: ${odd}.`);
+  const todayWhen = setToToday && todayWhenGiven(setToToday, beside);
   return {
     name,
     type,
@@ -341,8 +348,27 @@ export function propertyGiven(
     ...(worked ? { formula: worked.formula } : {}),
     ...(sets ? { sets: setsGiven(sets, beside, reading) } : {}),
     ...(remind?.length ? { remind: tidyReminders(remind) } : {}),
+    ...(todayWhen ? { todayWhen } : {}),
     ...(hidden ? { hidden } : {}),
   };
+}
+
+/** When Loom is to put today in a Date, by the names of these Properties; null for never. */
+export function todayWhenGiven(
+  { newRows, whenChanged }: NonNullable<GivenProperty["setToToday"]>,
+  properties: readonly Property[],
+  own?: string,
+): TodayWhen | null {
+  const changed = whenChanged.map((name) => {
+    const property = propertyNamed(properties, name);
+    if (!isFollowable(property, { id: own ?? "" })) {
+      throw new ToolRefusal(
+        `A Date can't go by itself, a Formula or a Button.\n${asContent(property.name)}`,
+      );
+    }
+    return property.id;
+  });
+  return tidyTodayWhen({ made: newRows, changed });
 }
 
 /** What a Button is to set, by the names of these Properties. */
@@ -370,6 +396,23 @@ export function setsGiven(
     throw new ToolRefusal("`sets` names each Property once.");
   }
   return sets;
+}
+
+/** What Loom put into Dates by itself, for the agent: "Loom put today in Updated". "" for none. */
+export function todayTold(
+  { properties }: Pick<DatabaseSetup, "properties">,
+  days: Readonly<Record<string, StoredValue | null>>,
+): string {
+  const named = (isEmpty: boolean) =>
+    properties
+      .filter(({ id }) => id in days && (days[id] === null) === isEmpty)
+      .map(({ name }) => name)
+      .join(" and ");
+  const [filled, emptied] = [named(false), named(true)];
+  return [
+    ...(filled ? [`Loom put today in ${filled}`] : []),
+    ...(emptied ? [`Loom emptied ${emptied}`] : []),
+  ].join(". ");
 }
 
 /** The Database at an address, for links to its rows. */
@@ -467,6 +510,8 @@ export function propertyForAgent(
   if (single) about.push("one at most");
   if (id === dueDateOf(worked.setup)?.id) about.push("the due date");
   if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
+  const today = todayWhenInWords(property, worked.setup.properties);
+  if (today) about.push(`Loom sets it to today ${today}`);
   if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
   if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
   if (bar !== undefined) about.push(`with a bar that is full at ${bar}`);

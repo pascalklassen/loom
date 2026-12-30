@@ -17,6 +17,7 @@ import {
   type Repeat,
   type RepeatedFor,
   type RowValues,
+  type TodayWhen,
 } from "@loom/contract";
 import {
   asLine,
@@ -55,6 +56,7 @@ import {
   propertyGiven,
   propertyNamed,
   setsGiven,
+  todayWhenGiven,
   setupSeen,
   templatesForAgent,
 } from "./row-values.ts";
@@ -71,7 +73,7 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, has a Template make rows by itself, again and again, also for each row of another Database, and says what Quick note asks for. All of a call is done or none. Read the Database before you change it. ${neverToTest} It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person and when Loom puts today in it by itself, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, has a Template make rows by itself, again and again, also for each row of another Database, and says what Quick note asks for. All of a call is done or none. Read the Database before you change it. ${neverToTest} It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
     run: ({
       database: address,
@@ -347,6 +349,7 @@ function changeProperty(
     choices = [],
     formula: line,
     sets: asked,
+    setToToday,
     ...settings
   }: AskedOfProperty,
   { sight, databases, today }: SessionTools,
@@ -383,8 +386,9 @@ function changeProperty(
   }
   const beside = propertiesOf(pages.setup(databaseId));
   const sets = asked && setsGiven(asked, beside, { sight, today: today() });
+  const todayWhen = setToToday && (todayWhenGiven(setToToday, beside, id) ?? never);
   told.run(() => {
-    changeSettings(pages, databaseId, id, { linksTo: to, ...settings, formula, sets });
+    changeSettings(pages, databaseId, id, { linksTo: to, ...settings, formula, sets, todayWhen });
     const now = databases.gives(databaseId, pages.setup(databaseId)).properties;
     const gives = shownType(now.find((each) => each.id === id)!);
     // Another kind of value would never show it.
@@ -396,6 +400,8 @@ function changeProperty(
   });
   for (const each of choices) changeOption(told, id, each);
 }
+
+const never: TodayWhen = { made: false, changed: [] };
 
 /** What another type would lose, for the agent to decide whether that is right. */
 function losing(

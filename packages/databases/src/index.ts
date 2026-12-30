@@ -154,6 +154,14 @@ export {
   statusOf,
 } from "./options.ts";
 export {
+  followedBy,
+  isFollowable,
+  tidyTodayWhen,
+  todayIn,
+  todayWhenInWords,
+  todayWhenTrouble,
+} from "./today-when.ts";
+export {
   beforeInWords,
   comingReminders,
   dueReminders,

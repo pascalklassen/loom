@@ -7,6 +7,7 @@ import {
   dueDateOf,
   eachIn,
   eachOf,
+  followedBy,
   lostFrom,
   propertiesOf,
   repeatDateOf,
@@ -142,6 +143,17 @@ function sideEffects(
     const had = skippedOf(before);
     const skipped = skippedOf(after).filter((each) => !had.includes(each));
     if (skipped.length > 0) lines.push(`The Button ${button.name}: ${skipped.join(", ")}`);
+  }
+  for (const date of propertiesOf(before)) {
+    const isNow = propertiesOf(after).find(({ id }) => id === date.id);
+    const left = isNow && followedBy(after, isNow).map(({ id }) => id);
+    const lost = followedBy(before, date).filter(
+      ({ id }) => isNow?.todayWhen?.changed.includes(id) && !left?.includes(id),
+    );
+    if (lost.length > 0) {
+      const names = lost.map(({ name }) => name).join(", ");
+      lines.push(`${date.name} is no longer set to today when ${names} changes`);
+    }
   }
   const due = dueDateOf(before);
   if (due && after.dueDate === due.id && !dueDateOf(after)) {

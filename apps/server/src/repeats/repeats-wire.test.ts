@@ -278,17 +278,19 @@ test.each(["Database", "Project", "Template"] as const)(
   async (what) => {
     const those = await bills();
     const { firsts, repeat, databaseId, template } = those;
-    await repeat({ ...firsts, ahead: 0 });
+    await repeat({ ...firsts, monthday: 10, ahead: 0 });
+    // It has looked by then, and knows from which day on to catch up.
+    await expectDue(those, "2027-01-10");
     const { client } = loom;
     const id = { Database: databaseId, Project: projectId, Template: template.id }[what];
     if (what === "Project") await client.project.remove({ id });
     else await client.page.remove({ pageId: id });
-    await server.setClock(morningOf("2027-02-03"));
+    await server.setClock(morningOf("2027-02-12"));
     await client.trash.restore({ id });
     // It is made then, not before.
-    await expectDue(those, "2027-02-01");
-    const [row] = await those.rows();
-    expect(row!.createdAt).toBeGreaterThanOrEqual(morningOf("2027-02-03").getTime());
+    await expectDue(those, "2027-01-10", "2027-02-10");
+    const row = (await those.byDay()).get("2027-02-10")!;
+    expect(row.createdAt).toBeGreaterThanOrEqual(morningOf("2027-02-12").getTime());
   },
 );
 

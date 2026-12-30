@@ -6,9 +6,9 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { DatabaseTrouble } from "@loom/contract";
-import { databaseFile, loomMigrations } from "../db/stores.ts";
+import { databaseFile } from "../db/stores.ts";
 import { inWords, isDamage } from "./backup-error.ts";
-import { backupVersion, checkBackupFile } from "./backup-files.ts";
+import { checkBackupFile, isNewerBackup } from "./backup-files.ts";
 import type { BackupStore } from "./backup-store.ts";
 
 /** What Loom reads to open at all; damage elsewhere shows when the next backup is made. */
@@ -58,14 +58,13 @@ export async function describeTrouble(
   damage: unknown,
 ): Promise<DatabaseTrouble> {
   const { backups, problem } = await store.list();
-  const known = loomMigrations().length;
   let newer = false;
   let offer: DatabaseTrouble["offer"] = null;
   for (const { name, madeAt, size } of backups) {
     let opens = false;
     for (const path of store.pathsOf(name)) {
       try {
-        if (backupVersion(path) > known) {
+        if (isNewerBackup(path)) {
           newer = true;
           continue;
         }

@@ -22,7 +22,7 @@ export const databaseFile = "loom.db";
 // URL works there. A variable, so the bundler leaves the URL alone.
 const migrationsDirName = "migrations/";
 
-/** Loom's own migrations, `src/db/migrations/NNNN-name.sql`. */
+/** Loom's own migrations. A new one is `src/db/migrations/YYYYMMDDhhmmss-name.sql`, by the time in UTC. */
 export function loomMigrations(): Migration[] {
   return readMigrations(fileURLToPath(new URL(migrationsDirName, import.meta.url)));
 }

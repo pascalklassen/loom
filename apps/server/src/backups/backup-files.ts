@@ -7,6 +7,8 @@ import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { copyFileAtomic, fillFileAtomic, syncFile, tempPathPrefix } from "../atomic-file.ts";
+import { isFromNewerBuild } from "../db/database.ts";
+import { loomMigrations } from "../db/stores.ts";
 import { hashOfFile } from "../file-hash.ts";
 import { integrityProblem } from "./integrity-check.ts";
 
@@ -16,12 +18,9 @@ const backupName = /^loom-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.db$/;
 /** The files of backups in a folder, as a `.gitignore` names them; unfinished ones included. */
 export const backupFilePatterns = ["loom-*.db", ".loom-*.db.*"] as const;
 
-/** The version of the tables in a backup: above this Loom's own, a newer one made it. */
-export function backupVersion(path: string): number {
-  return readBackupFile(
-    path,
-    (db) => (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version,
-  );
+/** Whether a newer Loom made the backup: it has had migrations that this one doesn't know. */
+export function isNewerBackup(path: string): boolean {
+  return readBackupFile(path, (db) => isFromNewerBuild(db, loomMigrations()));
 }
 
 /** Reads something from a backup, which stays as it is. */

@@ -20,7 +20,7 @@ import { databaseFile, loomMigrations } from "../db/stores.ts";
 import { carrySignIns } from "../devices/devices.ts";
 import { sharedAttachmentsDir } from "./backup-attachments.ts";
 import { BackupError, inWords, isDamage } from "./backup-error.ts";
-import { backupVersion, checkBackupFile } from "./backup-files.ts";
+import { checkBackupFile, isNewerBackup } from "./backup-files.ts";
 import { settleWorkspaces, unknownWorktrees, type WorktreeOnDisk } from "./restored-work.ts";
 
 /** Beside the database, so taking its place is one rename. */
@@ -88,7 +88,7 @@ async function stage(
   present: Present,
   now: number,
 ): Promise<StagedRestore> {
-  if (backupVersion(from) > loomMigrations().length) {
+  if (isNewerBackup(from)) {
     throw new BackupError(
       "invalid",
       "This backup is from a newer Loom, and this one can't read all of it. Update Loom, then restore it.",

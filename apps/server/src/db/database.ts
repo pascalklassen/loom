@@ -3,20 +3,27 @@
 //
 // - `user_version` is read before any other PRAGMA, because even turning on
 //   WAL changes a file;
-// - migrations are numbered SQL files that only add, each applied in a
-//   transaction that also raises `user_version`;
+// - migrations are SQL files that only add, each applied in a transaction that
+//   also records it. The first 44 are numbered, and `user_version` counts them.
+//   Later ones are named by when they were written, so that two branches never
+//   take the same name, and `loom_migrations` holds the ones a file has had
+//   (docs/adr/0010-migrations-are-named-by-date.md). `user_version` counts
+//   those too: builds from before the names tell a newer file by it;
 // - a migration that an older build could not live with (it says
-//   `-- raises-write-floor`) raises the write floor in `loom_meta`. A build
-//   that meets a newer file keeps writing rows to it while it knows the
-//   floor, and opens it read-only once it doesn't.
+//   `-- raises-write-floor`) raises the write floor. A build that meets a
+//   migration it doesn't know keeps writing rows to the file, unless that one
+//   raised the floor: then it opens the file read-only.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { backup, DatabaseSync, type SQLInputValue } from "node:sqlite";
 
 export interface Migration {
-  /** 1, 2, 3, … with no gaps. It becomes `user_version`. */
-  version: number;
+  /** The file's name without `.sql`: what a database remembers it by. */
+  id: string;
+  /** 1, 2, 3, … with no gaps for the old ones; null for one named by its date. */
+  number: number | null;
+  /** The id without its number or date. */
   name: string;
   sql: string;
   /** Older builds may no longer write once this has run. */
@@ -43,21 +50,39 @@ export class ReadOnlyDatabaseError extends Error {
   }
 }
 
-const migrationFile = /^(\d{4})-([a-z0-9-]+)\.sql$/;
+const numberedFile = /^(\d{4})-([a-z0-9-]+)\.sql$/;
+const datedFile = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})-([a-z0-9-]+)\.sql$/;
 const floorMarker = /^--\s*raises-write-floor\s*$/m;
 
-/** Reads `NNNN-name.sql` files from `dir`, in order. Throws on a gap or a stray file. */
+/**
+ * Reads the migrations in `dir`, in order: `NNNN-name.sql`, then `YYYYMMDDhhmmss-name.sql`
+ * by when they were written, in UTC. Throws on a gap in the numbers or a stray file.
+ */
 export function readMigrations(dir: string): Migration[] {
   const migrations = readdirSync(dir)
     .filter((file) => file.endsWith(".sql"))
     .toSorted()
     .map((file, index): Migration => {
-      const match = migrationFile.exec(file);
-      if (!match) throw new Error(`Migration file names are NNNN-name.sql: ${file}`);
-      const version = Number(match[1]);
-      if (version !== index + 1) throw new Error(`Migration ${file} should be number ${index + 1}`);
       const sql = readFileSync(join(dir, file), "utf8");
-      return { version, name: match[2]!, sql, raisesWriteFloor: floorMarker.test(sql) };
+      const id = file.slice(0, -".sql".length);
+      const raisesWriteFloor = floorMarker.test(sql);
+      const numbered = numberedFile.exec(file);
+      if (numbered) {
+        const number = Number(numbered[1]);
+        if (number !== index + 1)
+          throw new Error(`Migration ${file} should be number ${index + 1}`);
+        return { id, number, name: numbered[2]!, sql, raisesWriteFloor };
+      }
+      const [, year, month, day, hour, minute, second, name] = datedFile.exec(file) ?? [];
+      if (
+        name === undefined ||
+        Number.isNaN(Date.parse(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`))
+      ) {
+        throw new Error(
+          `A migration is named by when it was written, in UTC, as 20261230114500-name.sql: ${file}`,
+        );
+      }
+      return { id, number: null, name, sql, raisesWriteFloor };
     });
   return migrations;
 }
@@ -70,7 +95,7 @@ export interface OpenDatabaseOptions {
 export class Database {
   readonly path: string;
   readonly mode: DatabaseMode;
-  /** The schema version in the file, which may be above this build's. */
+  /** How many migrations the file has had, some of which this build may not know. */
   readonly fileVersion: number;
   readonly #db: DatabaseSync;
   #writes = 0;
@@ -202,28 +227,21 @@ export interface WriteTransaction {
 
 /** Opens (creating if missing) and migrates an authoritative database. */
 export function openDatabase({ path, migrations }: OpenDatabaseOptions): Database {
-  const known = migrations.length;
-  migrations.forEach((migration, index) => {
-    if (migration.version !== index + 1) throw new Error("Migrations must be numbered 1, 2, 3, …");
-  });
-
   let db = new DatabaseSync(path);
-  let fileVersion: number;
-  let floor: number;
+  let state: MigrationState;
   try {
     // First, before any PRAGMA that could change the file.
-    fileVersion = readUserVersion(db);
-    floor = readWriteFloor(db);
+    state = migrationState(db, migrations);
   } catch (error) {
     db.close();
     throw error;
   }
 
-  if (fileVersion > known && floor > known) {
+  if (state.fenced) {
     db.close();
     db = new DatabaseSync(path, { readOnly: true });
     applyConnectionPragmas(db);
-    return new Database(path, db, "newer-read-only", fileVersion);
+    return new Database(path, db, "newer-read-only", state.version);
   }
 
   try {
@@ -231,16 +249,18 @@ export function openDatabase({ path, migrations }: OpenDatabaseOptions): Databas
     db.exec("PRAGMA journal_mode = WAL");
     db.exec("PRAGMA synchronous = FULL");
     applyConnectionPragmas(db);
-    if (fileVersion > known) return new Database(path, db, "newer-writable", fileVersion);
-
-    for (const migration of migrations.slice(fileVersion)) {
+    let { version } = state;
+    // Also in a newer file: another branch's build may have migrated it, without these.
+    for (const migration of state.missing) {
       transaction(db, () => {
         db.exec(migration.sql);
-        if (migration.raisesWriteFloor) writeWriteFloor(db, migration.version);
-        db.exec(`PRAGMA user_version = ${migration.version}`);
+        if (migration.number === null) recordMigration(db, migration);
+        if (migration.raisesWriteFloor) writeWriteFloor(db, version + 1);
+        db.exec(`PRAGMA user_version = ${version + 1}`);
       });
+      version += 1;
     }
-    return new Database(path, db, "current", Math.max(fileVersion, known));
+    return new Database(path, db, state.newer ? "newer-writable" : "current", version);
   } catch (error) {
     db.close();
     throw error;
@@ -248,18 +268,23 @@ export function openDatabase({ path, migrations }: OpenDatabaseOptions): Databas
 }
 
 /**
- * Whether opening `path` would migrate it: it is there, and older than
+ * Whether opening `path` would migrate it: it is there, and lacks some of
  * `migrations`. Changes nothing.
  */
 export function needsMigration({ path, migrations }: OpenDatabaseOptions): boolean {
   if (!existsSync(path)) return false;
   const db = new DatabaseSync(path);
   try {
-    const version = readUserVersion(db);
-    return version > 0 && version < migrations.length;
+    const { version, missing, fenced } = migrationState(db, migrations);
+    return version > 0 && missing.length > 0 && !fenced;
   } finally {
     db.close();
   }
+}
+
+/** Whether a build that knows more than `migrations` has migrated the database. Changes nothing. */
+export function isFromNewerBuild(db: DatabaseSync, migrations: readonly Migration[]): boolean {
+  return migrationState(db, migrations).newer;
 }
 
 /** Copies the database at `path`, which nothing has open, as `Database.copyTo` does. */
@@ -281,16 +306,72 @@ function applyConnectionPragmas(db: DatabaseSync): void {
   db.exec("PRAGMA cache_size = -65536");
 }
 
+interface MigrationState {
+  /** `user_version`: how many migrations the file has had. */
+  version: number;
+  /** Those of this build that the file hasn't had, in order. */
+  missing: Migration[];
+  /** It has had some that this build doesn't know. */
+  newer: boolean;
+  /** One of those raised the write floor, so this build must not write. */
+  fenced: boolean;
+}
+
+/** What `db` has had of `migrations`. Only reads. */
+function migrationState(db: DatabaseSync, migrations: readonly Migration[]): MigrationState {
+  const numbered = migrations.filter(({ number }) => number !== null);
+  numbered.forEach(({ number }, index) => {
+    if (number !== index + 1) throw new Error("Numbered migrations must be 1, 2, 3, …");
+  });
+  const version = readUserVersion(db);
+  const dated = hasTable(db, "loom_migrations")
+    ? (db.prepare("SELECT id, raises_write_floor AS floor FROM loom_migrations").all() as {
+        id: string;
+        floor: number;
+      }[])
+    : [];
+  const had = new Set(dated.map(({ id }) => id));
+  const known = new Set(migrations.map(({ id }) => id));
+  const unknown = dated.filter(({ id }) => !known.has(id));
+  const numberedHad = version - dated.length;
+  // Counted, but neither numbered here nor recorded: a build that keeps its migrations another way.
+  const beyond = numberedHad > numbered.length;
+  return {
+    version,
+    missing: migrations.filter(({ id, number }) =>
+      number === null ? !had.has(id) : number > numberedHad,
+    ),
+    newer: unknown.length > 0 || beyond,
+    fenced:
+      unknown.some(({ floor }) => floor === 1) ||
+      (beyond && readWriteFloor(db) > numbered.length + dated.length),
+  };
+}
+
+function recordMigration(db: DatabaseSync, { id, raisesWriteFloor }: Migration): void {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS loom_migrations (id TEXT PRIMARY KEY, raises_write_floor INTEGER NOT NULL)",
+  );
+  db.prepare("INSERT INTO loom_migrations (id, raises_write_floor) VALUES (?, ?)").run(
+    id,
+    raisesWriteFloor ? 1 : 0,
+  );
+}
+
+function hasTable(db: DatabaseSync, name: string): boolean {
+  return (
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !==
+    undefined
+  );
+}
+
 function readUserVersion(db: DatabaseSync): number {
   const row = db.prepare("PRAGMA user_version").get() as { user_version: number } | undefined;
   return row?.user_version ?? 0;
 }
 
 function readWriteFloor(db: DatabaseSync): number {
-  const table = db
-    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'loom_meta'")
-    .get();
-  if (!table) return 0;
+  if (!hasTable(db, "loom_meta")) return 0;
   const row = db.prepare("SELECT value FROM loom_meta WHERE key = 'write_floor'").get() as
     | { value: string }
     | undefined;

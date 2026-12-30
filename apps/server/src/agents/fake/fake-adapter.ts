@@ -212,6 +212,11 @@ class FakeSession implements AgentSession {
     return null;
   }
 
+  #toldOf(tool: string | undefined): string {
+    if (tool === undefined) return this.#told;
+    return this.#tools.find(({ name }) => name === tool)?.description ?? "";
+  }
+
   async #step(step: FakeStep, blockId: string, signal: AbortSignal): Promise<string | null> {
     switch (step.kind) {
       case "say":
@@ -222,7 +227,7 @@ class FakeSession implements AgentSession {
         return null;
       case "say-told":
         // At once: it is long, and nobody watches it come.
-        this.#emit({ type: "text", blockId, kind: "text", text: this.#told });
+        this.#emit({ type: "text", blockId, kind: "text", text: this.#toldOf(step.tool) });
         return null;
       case "say-reasoning":
         await this.#say(blockId, reasonsAt(this.#reasoning), signal);

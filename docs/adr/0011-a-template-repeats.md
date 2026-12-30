@@ -13,7 +13,7 @@ Only what nobody changed follows. A value the person gave a row stays, a row the
 
 ## Consequences
 
-- What a Template says in its text goes into a row as it is made, and no change to it follows into one that is there. Title, icon and values do.
+- What a Template says in its text goes into a row as it is made, and no change to it follows into one that is there. Title, icon and values do. A title with braces is filled in for each row from what its Template gives it, its day included, and that is what is compared and follows.
 - A repeat begins on the day it is set up, or later. A day that was planned while Loom was off, or while the Database, the Project or the Template was in the Trash, gets its row once that is over; a day before the repeat was set up gets none.
 - A Template of a Project makes no Pages by itself, and the Database of the daily notes can't repeat, as a day has one note there.
 - The days go by the clock and the time zone of the computer Loom runs on, as everything that says "today" does.

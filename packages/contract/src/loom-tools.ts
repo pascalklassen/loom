@@ -408,7 +408,9 @@ export const loomToolInputs = {
     pages: z
       .array(
         z.object({
-          title: newTitle.describe("One line. It isn't repeated in the text."),
+          title: newTitle.describe(
+            "One line. It isn't repeated in the text. Empty for a row that gets its title from its Template, as one with braces gives it.",
+          ),
           text: markdown.optional().describe("What the Page says, as Markdown."),
           icon: icon.optional().describe("One emoji."),
           database: z

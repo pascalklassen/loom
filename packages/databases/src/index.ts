@@ -283,3 +283,15 @@ export {
   readQuickValue,
 } from "./quick-entry.ts";
 export { neededBy, withoutGone } from "./view-names.ts";
+export {
+  blankFor,
+  blanksIn,
+  filledTitle,
+  fillsIn,
+  monthBlankFor,
+  titleParts,
+  titleRetold,
+  type Blank,
+  type TitleHome,
+  type TitleSource,
+} from "./titles.ts";

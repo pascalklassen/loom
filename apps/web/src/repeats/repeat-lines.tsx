@@ -4,6 +4,7 @@
 import { databaseOf, isTemplate, pageTitle, type Page } from "@loom/contract";
 import { dayInWords, repeatInWords, repeatOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
 import { useDailyNotes } from "../daily-notes/daily-notes-query.ts";
@@ -31,7 +32,12 @@ export function TemplateRepeat({
   const repeat = repeatOf(known.setup, template.id);
   if (!repeat && readOnly) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 touch:gap-y-2">
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-1 touch:gap-y-2",
+        repeat && "basis-full",
+      )}
+    >
       {repeat && (
         <p className="flex min-w-0 flex-1 basis-56 items-start gap-1.5 text-strong">
           <Repeat aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

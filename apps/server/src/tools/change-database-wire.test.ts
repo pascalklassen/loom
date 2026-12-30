@@ -1044,7 +1044,7 @@ test("a number has a look, which Claude is told, and the chat reads all its deci
   });
   expect(filled.pages![0]!.change).toMatchObject({
     values: [
-      { property: "Paid", to: "€12.50" },
+      { property: "Paid", to: "12,50\u00a0€" },
       { property: "Done", to: "15%" },
     ],
   });

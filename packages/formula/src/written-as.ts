@@ -1,5 +1,6 @@
 // TEXT: a number or a date written out as a pattern says, in Excel's letters:
-// "0.00", "#,##0", "dd.mm.yyyy", "[$-de-DE]mmmm yyyy".
+// "0.00", "#,##0", "dd.mm.yyyy", "[$-de-DE]mmmm yyyy". A pattern always has Excel's English
+// signs; the language it names decides what is written for them: 1.234,50 in German.
 
 import { dayOf, Failed } from "./values.ts";
 
@@ -36,7 +37,7 @@ const longest = 255;
 type Piece = { is: "plain"; text: string } | { is: "sign"; sign: string };
 interface Pieces {
   pieces: Piece[];
-  /** Whose names the months and days have. */
+  /** Whose names the months and days have, and whose signs a number. */
   language: string;
 }
 
@@ -189,8 +190,22 @@ interface Section {
   moves: number;
 }
 
+/** What a language puts between thousands and before decimals. */
+interface Signs {
+  thousands: string;
+  point: string;
+}
+function signsIn(language: string): Signs {
+  const parts = new Intl.NumberFormat(language, { numberingSystem: "latn" }).formatToParts(
+    1_234_567.8,
+  );
+  const signOf = (type: "group" | "decimal") => parts.find((part) => part.type === type)!.value;
+  return { thousands: signOf("group"), point: signOf("decimal") };
+}
+
 /** "Above 0;below 0;0", of which the last ones can be left out. */
-function numbers({ pieces }: Pieces): Pattern {
+function numbers({ pieces, language }: Pieces): Pattern {
+  const signs = signsIn(language);
   const sections: Section[] = [];
   let from = 0;
   for (let at = 0; at <= pieces.length; at += 1) {
@@ -205,9 +220,9 @@ function numbers({ pieces }: Pieces): Pattern {
   const [above, below, none] = sections;
   return {
     write: (number) => {
-      if (number === 0 && none) return inSection(none, 0).text;
-      if (number < 0 && below) return inSection(below, -number).text;
-      const { text, isNone } = inSection(above!, Math.abs(number));
+      if (number === 0 && none) return inSection(none, 0, signs).text;
+      if (number < 0 && below) return inSection(below, -number, signs).text;
+      const { text, isNone } = inSection(above!, Math.abs(number), signs);
       // Nobody writes a minus before 0.
       return number < 0 && !isNone ? `-${text}` : text;
     },
@@ -242,7 +257,11 @@ function sectionOf(pieces: readonly Piece[]): Section | { trouble: string } {
 
 const countDigits = (parts: readonly NumberPart[]) => parts.filter(({ is }) => is === "digit");
 
-function inSection(section: Section, number: number): { text: string; isNone: boolean } {
+function inSection(
+  section: Section,
+  number: number,
+  { thousands, point }: Signs,
+): { text: string; isNone: boolean } {
   const { whole, after, inThousands, moves } = section;
   const places = countDigits(after ?? []).length;
   const [digits, decimals] = digitsOf(number, moves, places);
@@ -253,7 +272,7 @@ function inSection(section: Section, number: number): { text: string; isNone: bo
   let open = countDigits(whole).length;
   let text = "";
   const put = (digit: string) => {
-    if (inThousands && taken > 0 && taken % 3 === 0) text = `,${text}`;
+    if (inThousands && taken > 0 && taken % 3 === 0) text = thousands + text;
     text = digit + text;
     taken += 1;
   };
@@ -270,7 +289,7 @@ function inSection(section: Section, number: number): { text: string; isNone: bo
     if (open === 0) for (const digit of Array.from(left).toReversed()) put(digit);
   }
   if (!after) return { text, isNone };
-  text += ".";
+  text += point;
   const shown = decimals.replace(/0+$/, "").length;
   let at = 0;
   const last = countDigits(after).findLastIndex((part) => part.is === "digit" && part.always);

@@ -178,7 +178,7 @@ export const SavedFromSuggestions = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await value(canvas, "Total of Gate hinges"));
     await userEvent.type(field(), "*[[Amount]");
-    await says("“Gate hinges” gives €27.60");
+    await says("“Gate hinges” gives 27,60\u00a0€");
     const inPrice = async () => {
       await userEvent.pointer({ keys: "[MouseLeft]", target: field(), offset: 3 });
       await body().findByRole("listbox", { name: "Suggestions" });
@@ -221,7 +221,7 @@ export const FromSuggestions = meta.story({
     await take(userEvent);
     await userEvent.keyboard(",0");
     await expect(field()).toHaveValue("ROUND([Price]*[Amount],0)");
-    await says("“Gate hinges” gives €14.00");
+    await says("“Gate hinges” gives 14,00\u00a0€");
   },
 });
 
@@ -255,13 +255,41 @@ export const AWrongOneCancelled = meta.story({
     await says("Something is missing at the end.");
     await userEvent.click(button("Cancel"));
     await expect(field()).toHaveValue("[Price]*[Amount]");
-    await says("“Seed potatoes” gives €13.50");
+    await says("“Seed potatoes” gives 13,50\u00a0€");
     await userEvent.type(field(), "*2");
     // The list first, if one shows, and then the panel.
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body().queryByRole("dialog")).not.toBeInTheDocument());
     await expect(lineOf(loaded, "Total")).toBe(total.formula);
     await expect(await value(canvas, "Total of Seed potatoes")).toHaveFocus();
+  },
+});
+
+/** Euros are written as in Germany, and what is typed for them is read that way: 1.200 is a thousand and more. */
+export const EurosTyped = meta.story({
+  ...toBuy(),
+  play: async ({ canvas, userEvent }) => {
+    const cell = () => canvas.getByRole("textbox", { name: /^Price of Gravel/ });
+    const type = async (words: string) => {
+      await userEvent.click(await value(canvas, "Price of Gravel"));
+      await userEvent.clear(cell());
+      await userEvent.keyboard(`${words}{Enter}`);
+    };
+    for (const [words, shown] of [
+      ["1.234,50 €", "1.234,50 €"],
+      ["12.50", "12,50 €"],
+      ["1.200", "1.200,00 €"],
+      ["12,50", "12,50 €"],
+    ] as const) {
+      await type(words);
+      await waitFor(async () =>
+        expect(await value(canvas, "Price of Gravel")).toHaveTextContent(shown),
+      );
+    }
+    // What it is changed from has the comma too.
+    await userEvent.click(await value(canvas, "Price of Gravel"));
+    await expect(cell()).toHaveValue("12,5");
+    await userEvent.keyboard("{Escape}");
   },
 });
 
@@ -284,12 +312,12 @@ export const KeptOnClosing = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await value(canvas, "Total of Gate hinges"));
     await userEvent.type(field(), "*2");
-    await says("“Gate hinges” gives €27.60");
+    await says("“Gate hinges” gives 27,60\u00a0€");
     await pressBeside(userEvent);
     const said = await body().findByText("Changed the Formula of Total.");
     await waitFor(() => expect(said).toBeVisible());
     await expect(body().queryByRole("dialog")).not.toBeInTheDocument();
-    await expect(await value(canvas, "Total of Gate hinges")).toHaveTextContent("€27.60");
+    await expect(await value(canvas, "Total of Gate hinges")).toHaveTextContent("27,60 €");
     await expect(lineOf(loaded, "Total")).toBe(`${total.formula}*2`);
   },
 });
@@ -300,7 +328,7 @@ export const KeptOnClosingUndone = KeptOnClosing.extend({
     const { canvas, userEvent, loaded } = context;
     await userEvent.click(button("Undo"));
     await waitFor(() => expect(lineOf(loaded, "Total")).toBe(total.formula));
-    await expect(await value(canvas, "Total of Gate hinges")).toHaveTextContent("€13.80");
+    await expect(await value(canvas, "Total of Gate hinges")).toHaveTextContent("13,80 €");
   },
 });
 
@@ -422,7 +450,7 @@ export const OnARow = meta.story({
   play: async ({ canvas, userEvent }) => {
     await expect(await value(canvas, "Dear of Gravel")).toHaveTextContent("Yes");
     await userEvent.click(await value(canvas, "Total of Gravel"));
-    await says("“Gravel” gives €168.00");
+    await says("“Gravel” gives 168,00\u00a0€");
   },
 });
 
@@ -432,7 +460,7 @@ export const OnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await value(canvas, "Total of Gate hinges"));
-    await says("“Gate hinges” gives €13.80");
+    await says("“Gate hinges” gives 13,80\u00a0€");
     await expect(field()).not.toHaveFocus();
   },
 });
@@ -516,8 +544,8 @@ export const InAList = meta.story({
   play: async ({ canvas }) => {
     const rows = within(await canvas.findByRole("list", { name: "Table" }));
     await expect(rows.getByRole("link", { name: /Gravel/ })).toHaveTextContent(
-      "Total €168.00, Dear",
+      "Total 168,00 €, Dear",
     );
-    await expect(rows.getByRole("link", { name: /hinges/ })).toHaveTextContent(/Total €13.80$/);
+    await expect(rows.getByRole("link", { name: /hinges/ })).toHaveTextContent(/Total 13,80 €$/);
   },
 });

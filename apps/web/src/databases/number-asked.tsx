@@ -2,7 +2,7 @@
 // Property is: 15 is 15% where that shows percent. What can't be read stays, with the reason.
 
 import type { Property } from "@loom/contract";
-import { readValue, shownType, valueToEdit } from "@loom/databases";
+import { readTyped, shownType, valueToEdit } from "@loom/databases";
 import { Input } from "@loom/ui/components/input";
 import { cn } from "@loom/ui/lib/class-names";
 import { useId, useState } from "react";
@@ -34,7 +34,7 @@ export function NumberAsked({
   const asNumber = { ...property, type: shownType(property) };
   const keepTyped = () => {
     if (typed === null || !today) return;
-    const read = readValue(asNumber, typed, today);
+    const read = readTyped(asNumber, typed, today);
     if ("trouble" in read) return setTrouble(read.trouble);
     const fault = typeof read.value === "number" ? faultOf(read.value) : null;
     if (fault !== null) return setTrouble(fault);

@@ -909,9 +909,13 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   are in the way.
 - A Number has a look (plain, percent or a currency) and its decimals, for all
   its values. What the person types is read in that look: 15 is 15% under percent.
+- Euros are written as in Germany, "1.234,50 €", wherever an amount stands; other numbers
+  are "1,234.50", "15%", "£9.00". `numbers.ts` in `@loom/databases` is the one place that
+  knows this, so no screen formats a Property's number itself. "12,50" and "12.50" are both
+  read. "1.200" typed for euros is a thousand and more, and for any other number "1,200" is.
 - A Formula's `Panel` is wider and has its line, typed in the code's font
   (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
-  Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it
+  Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives 4,00 €", for the row it
   was opened at, or else the first; or what is wrong, in a sentence, with a wavy line
   under its letters. While a word is being typed nothing is wrong with it yet. A new one
   is made once its line works.

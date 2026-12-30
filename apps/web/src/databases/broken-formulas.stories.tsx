@@ -132,9 +132,9 @@ export const Restored = InATable.extend({
     const { canvas, userEvent } = context;
     await userEvent.click((await menu()).getByRole("menuitem", { name: "Restore Price" }));
     await withoutSign(canvas, "Total");
-    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("€168.00");
+    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("168,00 €");
     // It stands where it stood.
-    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("€42.00");
+    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("42,00 €");
     const columns = within(await names(canvas)).getAllByRole("button");
     await expect(columns.slice(0, 3).map((each) => each.textContent)).toEqual([
       "Title",
@@ -240,8 +240,8 @@ export const AnotherTypeTakenBack = AnotherType.extend({
     await body().findByText("Changed Price to Number.");
     await withoutSign(canvas, "Total");
     await withoutSign(canvas, "Dear");
-    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("€42.00");
-    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("€168.00");
+    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("42,00 €");
+    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("168,00 €");
   },
 });
 
@@ -271,8 +271,8 @@ export const AnotherTypeAnyway = AnotherTypeThatAsks.extend({
     await says(/gives nothing/);
     await userEvent.click(button("Close Formula"));
     await withoutSign(canvas, "Total");
-    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("€168.00");
-    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("€42.00");
+    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("168,00 €");
+    await expect(await value(canvas, "Price of Gravel")).toHaveTextContent("42,00 €");
   },
 });
 
@@ -292,9 +292,9 @@ export const OnARowRestored = OnARow.extend({
     await OnARow.input.play!(context as never);
     const { canvas, userEvent } = context;
     await userEvent.click(button("Restore Price"));
-    await says("“Gravel” gives €168.00");
+    await says("“Gravel” gives 168,00\u00a0€");
     await userEvent.click(button("Close Formula"));
-    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("€168.00");
+    await expect(await value(canvas, "Total of Gravel")).toHaveTextContent("168,00 €");
     await expect(button("Total")).toBeVisible();
   },
 });

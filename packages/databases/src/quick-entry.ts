@@ -3,10 +3,9 @@
 // value goes by the Property's id, and says in words what was meant.
 
 import type { DatabaseSetup, Day, Property, PropertyType, QuickValue } from "@loom/contract";
-import { plainNumber } from "./csv-cells.ts";
 import { hasOptions, optionOf } from "./options.ts";
 import { propertiesOf, shownIn } from "./properties.ts";
-import { readValue, type ReadValue } from "./values.ts";
+import { readTyped, type ReadValue } from "./values.ts";
 import { viewsOf } from "./views.ts";
 
 /** Those that take a second to fill in, on a phone too. */
@@ -45,10 +44,7 @@ export function quickEntryOf(
 export const quickStart = ({ type }: Pick<Property, "type">, today: Day): string =>
   type === "date" ? today : "";
 
-/**
- * The value that is meant. A number may be typed with a comma or a point, as in the
- * person's own country: "12,50" and "12.50" are the same, and "1,200" is a thousand and more.
- */
+/** The value that is meant, read as where it is typed in the row itself. */
 export function readQuickValue(
   property: Property,
   { words, option }: Pick<QuickValue, "words" | "option">,
@@ -59,8 +55,5 @@ export function readQuickValue(
   if (option !== undefined && hasOptions(property.type) && optionOf(property, option)) {
     return { value: option };
   }
-  if (property.type !== "number") return readValue(property, words, today);
-  const text = words.trim();
-  const plain = plainNumber(text, "point") ?? plainNumber(text, "comma") ?? text;
-  return readValue(property, plain, today);
+  return readTyped(property, words, today);
 }

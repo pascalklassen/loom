@@ -2,7 +2,7 @@
 
 Formulas run on a small language Loom builds itself: in Databases now, in spreadsheets when they come. It looks like Excel, with Excel's function names, signs and brackets, plus a dot that follows a link: `SUM([Tasks].[Hours])`. A formula is stored with the ids of what it names, always gives one kind of value, and is worked out when someone looks at it. More of Excel is added as it is needed. One language means one to learn, and nothing in a person's data depends on an outside engine's licence or upkeep.
 
-The parts that differ from Excel differ on purpose, because a Database has links, kinds of value and missing values where a spreadsheet has cells. The difference sits in what is read, not in a function: an empty Property is empty, while an empty cell will count as 0, as in Excel. One function differs: `DATE` takes a year of four digits as it is written, where Excel adds 1900 to any before 1900. Excel has no dates that old and a Database does, so Excel's answer would be a wrong day.
+The parts that differ from Excel differ on purpose, because a Database has links, kinds of value and missing values where a spreadsheet has cells. The difference sits in what is read, not in a function: an empty Property is empty, while an empty cell will count as 0, as in Excel. Two functions differ. `TEXT` writes a number with the signs of the language its pattern names, `"#,##0.00 [$€-de-DE]"` as 1.234,50 €, where Excel takes them from the computer's settings; a formula gives the same on every computer. `DATE` takes a year of four digits as it is written, where Excel adds 1900 to any before 1900. Excel has no dates that old and a Database does, so Excel's answer would be a wrong day.
 
 ## Considered options
 

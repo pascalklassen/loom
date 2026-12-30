@@ -14,6 +14,7 @@ import {
 } from "@loom/contract";
 import { dayFrom, dayOf } from "@loom/formula";
 import { monthOf } from "./days.ts";
+import { inLook } from "./numbers.ts";
 import {
   groupNamed,
   groupsFrom,
@@ -36,7 +37,6 @@ import {
   type OverRows,
   type Total,
 } from "./totals.ts";
-import { numberStyles } from "./values.ts";
 
 export const chartNames: Record<ChartKind, string> = {
   bars: "Bars",
@@ -57,7 +57,7 @@ export interface ChartPoint {
   came: Total;
   /** Null where there is nothing to draw: it has no value, or can't be worked out. */
   value: number | null;
-  /** "€31.50"; "" for nothing, Excel's code where it can't be worked out. */
+  /** "31,50 €"; "" for nothing, Excel's code where it can't be worked out. */
   words: string;
   /** How much of the whole it is, from 0 to 1, where parts are drawn. */
   share?: number;
@@ -271,7 +271,7 @@ function inParts<Row>(chart: Chart<Row>, total: CountingTotal): Chart<Row> {
 /** "42%", and "<1%" for what is there all the same. */
 export const shareInWords = (share: number): string => {
   if (share > 0 && share < 0.01) return "<1%";
-  return share.toLocaleString("en-GB", { style: "percent", maximumFractionDigits: 0 });
+  return inLook(share, "percent", { maximumFractionDigits: 0 });
 };
 
 /** What is wrong with one that can't be worked out, for the first place it can't be for. */
@@ -349,13 +349,12 @@ function roundStep(rough: number, whole: boolean): number {
 }
 const clean = (value: number) => Number(value.toPrecision(12)) + 0;
 
-/** "€200", "0.5", "€12.5k": a number of the scale, as short as it can be. */
+/** "200 €", "0.5", "£12.5k": a number of the scale, as short as it can be. */
 export function tickInWords(value: number, of: CountingTotal, { from, to }: ChartScale): string {
   const kind = kindOfNumber(of);
-  const look = kind && kind !== "rows" && kind !== "number" ? numberStyles[kind] : {};
+  const look = kind && kind !== "rows" && kind !== "number" ? kind : undefined;
   const isLarge = Math.max(Math.abs(from), Math.abs(to)) >= 10_000;
-  return value.toLocaleString("en-GB", {
-    ...look,
+  return inLook(value, look, {
     ...(isLarge ? { notation: "compact" as const } : {}),
     minimumFractionDigits: 0,
     maximumFractionDigits: isLarge ? 2 : kind === "percent" ? 4 : 10,

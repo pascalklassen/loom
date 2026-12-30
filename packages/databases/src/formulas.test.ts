@@ -390,7 +390,7 @@ describe("in a View", () => {
   });
 
   test("It is shown as its kind is, with its look", () => {
-    expect(inWords("total", 12)).toBe("€12.00");
+    expect(inWords("total", 12)).toBe("12,00\u00a0€");
     expect(inWords("rate", 0.5)).toBe("50%");
     expect(inWords("next", "2026-12-29")).toBe("Tomorrow");
     expect([true, false].map((late) => inWords("late", late))).toEqual(["Yes", "No"]);

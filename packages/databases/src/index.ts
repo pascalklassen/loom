@@ -51,7 +51,8 @@ export {
   type SetNow,
 } from "./buttons.ts";
 export { csvText, readCsv, titleForCsv, type CsvLine, type CsvTable } from "./csv.ts";
-export { dayIn, plainNumber } from "./csv-cells.ts";
+export { dayIn, lookOf, plainNumber } from "./csv-cells.ts";
+export { inLook } from "./numbers.ts";
 export {
   comparedIn,
   csvHeaderKey,
@@ -215,6 +216,7 @@ export {
   fittingValue,
   listIn,
   lookNames,
+  readTyped,
   readValue,
   shownType,
   valueInWords,

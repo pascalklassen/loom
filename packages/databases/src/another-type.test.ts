@@ -70,7 +70,7 @@ describe("a value as another type", () => {
     ["number", 1200.5, "text", "1,200.5"],
     [property("number", { look: "percent" }), 0.155, "text", "15.5%"],
     // What it shows is rounded; what it holds isn't.
-    [property("number", { look: "euro", decimals: 0 }), 6.55, "text", "€6.55"],
+    [property("number", { look: "euro", decimals: 0 }), 6.55, "text", "6,55 €"],
     ["number", 1965, "choice", "1,965"],
     ["number", 1, "checkbox", "Yes"],
     ["number", 0, "checkbox", null],

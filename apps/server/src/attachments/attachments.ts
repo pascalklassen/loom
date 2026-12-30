@@ -54,6 +54,8 @@ export interface AttachmentsOptions {
   holders: readonly AttachmentHolder[];
   /** The folders with the backups' copies, the nearest first. */
   backups: () => readonly string[];
+  /** Its folder has none yet that it knows: each comes from `backups` once it is asked for. */
+  startsEmpty?: true;
   /** One is here, whole and noted. */
   onAdded?: (id: string) => void;
 }
@@ -242,7 +244,9 @@ export class Attachments {
         console.error(`[attachments] ${id} can't be put back from ${folder}:`, error);
         continue;
       }
-      console.error(`[attachments] ${id} was damaged or missing, and is back from ${folder}.`);
+      if (!this.#options.startsEmpty) {
+        console.error(`[attachments] ${id} was damaged or missing, and is back from ${folder}.`);
+      }
       return this.#good(id);
     }
     return false;

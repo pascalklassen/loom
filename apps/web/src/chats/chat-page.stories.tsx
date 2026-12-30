@@ -1398,7 +1398,10 @@ export const TryingOutADatabase = meta.story({
   ...withRows(tenRows),
   args: { chatId: rowsBy.tryingOut.session.id },
   play: async ({ canvas, userEvent }) => {
-    const tried = (await canvas.findByText("Tried out")).parentElement!;
+    const [tried, onACopy] = (await canvas.findAllByText("Tried out")).map(
+      (each) => each.parentElement!,
+    ) as [HTMLElement, HTMLElement];
+    await expect(onACopy).toHaveTextContent("Tried out3 steps on a copy");
     await expect(within(tried).getByRole("link", { name: "Jobs in the garden" })).toBeVisible();
     await expect(canvas.getByText("Trying out")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: /^Couldn't try out/ }));
@@ -1413,6 +1416,16 @@ export const AskedToTryOutADatabase = meta.story({
   play: async ({ canvas }) => {
     const card = await canvas.findByRole("region", { name: "Approval" });
     await expect(card).toHaveTextContent(/^Try out this Database\?Jobs in the garden/);
+  },
+});
+
+/** The same for steps on a copy. */
+export const AskedToTryOutOnACopy = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToTryOnACopy.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Try this out on a copy\?3 steps on a copy/);
   },
 });
 

@@ -61,6 +61,14 @@ export class KnownPages {
     };
   }
 
+  /** What one Session's agent knows, to go on from there apart from it. */
+  copyFor(sessionId: string): KnownPages {
+    const copy = new KnownPages();
+    this.#kept.copyTo(copy.#kept, key(sessionId, ""));
+    this.#seen.copyTo(copy.#seen, key(sessionId, ""));
+    return copy;
+  }
+
   /** Every Session has to read this Page again before it changes it. */
   forget(pageId: string): void {
     this.#kept.deleteAll(key("", pageId));
@@ -83,6 +91,11 @@ class Latest<T> {
       if (this.#kept.size <= mostKept) return;
       this.#kept.delete(oldest);
     }
+  }
+
+  /** Gives another one all whose place starts so. */
+  copyTo(other: Latest<T>, start: string): void {
+    for (const [at, value] of this.#kept) if (at.startsWith(start)) other.set(at, value);
   }
 
   /** Drops all whose place ends so. */

@@ -13,7 +13,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import type { OffLimits } from "../agents/agent.ts";
-import type { AgentTools } from "../agents/agent-tool.ts";
+import { ToolRefusal, type AgentTools } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
 import type { Attachments } from "../attachments/attachments.ts";
 import type { Uploads } from "../files/uploads.ts";
@@ -36,8 +36,9 @@ import { readTool } from "./read.ts";
 import { messageFiles, SessionFiles } from "./session-files.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { Sight } from "./sight.ts";
+import type { Trials } from "../trials/trials.ts";
 import { toolSetWords } from "./tool-set-words.ts";
-import { tryOutTool } from "./try-out.ts";
+import { tryOutTool, type TryOutOptions } from "./try-out.ts";
 
 export interface LoomToolsOptions {
   session: (id: string) => Session | undefined;
@@ -71,6 +72,8 @@ export interface LoomToolsOptions {
   offLimits: () => readonly OffLimits[];
   reminders: SessionTools["reminders"];
   today: () => Day;
+  /** Where an agent tries something out; none on the copy itself. */
+  trials?: Pick<Trials, "use">;
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
   /** A Session's agent was given one part of a Page's text, of so many. */
@@ -100,6 +103,7 @@ const instructions = ({
 - When you name a Page in an answer, link it with its address: [its title](/pages/<id>).
 - Make, change, move and delete Pages without asking first, whatever the permission mode: the person sees every change as it happens and can take it back. Do what they asked for, and leave their other Pages alone.
 - A Database is a Page whose Pages are its rows and share Properties. Read gives it as a table, find gives the rows that fit a condition, and each row is a Page to read, change, move or delete like any other. Make one for things of one kind that have values to compare, such as books or expenses, not for plain text. Its Properties, the values a Choice, Tags or a Status can have, and its Views are changed with change_database. The person puts its rows in one order by hand, the one read gives them in: “the top one” is the first there.
+- Test on a copy, never in the person's Pages: try_out does it, with rows and values you make up, Buttons and days that go by. So check a Formula, a filter or a Repeat you set up.
 - A row in a Database with a Status is a Task, and always has a status. A status counts as todo, doing or done, whatever the person calls it.
 - Asked to split a Page, such as a spec, into Tasks, read it first: it names the Tasks that link to it already. Add only what is missing, and that at once, without asking anything first: with create, in as few calls as it takes, as rows of the Database that ${tasksOf} keeps its Tasks in. Each says what there is to do and has a link to the spec, [its title](/pages/<id>), in its text or in a Pages Property meant for it. Give each the first todo status. find lists every Database, and read shows whether one has a Status; of several, take the one with work like this in it. One in a Workspace or in a Template is not meant. Where there is none, make it first: \`{ "title": "Tasks", "in": "${inProject}", "from": "Tasks" }\`. Then stop: only the person starts a Task.
 - ${whereToWrite}
@@ -175,7 +179,8 @@ export function sightOf(
   });
 }
 
-export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
+/** What the tools of a Session's agent work with. */
+function toolsOf(sessionId: string, options: LoomToolsOptions): SessionTools {
   const { pages, databases, imports, search, trash, texts, attachments } = options;
   const session = () => options.session(sessionId);
   const known = options.known.of(sessionId);
@@ -186,7 +191,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     uploads: options.uploads,
     hasSaid: (words) => options.hasSaid(sessionId, words),
   });
-  const tools: SessionTools = {
+  return {
     pages,
     databases,
     imports,
@@ -218,7 +223,45 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     importedInto: (databaseId) => options.importedInto(databaseId, options.turn(sessionId)),
     wroteOn: (pageIds) => options.wroteOn(sessionId, pageIds),
   };
-  const chat = session();
+}
+
+/** Each of them does its work wherever `SessionTools` leads, on a copy too. */
+const makers = [
+  findTool,
+  readTool,
+  createTool,
+  editTool,
+  moveTool,
+  deleteTool,
+  changeDatabaseTool,
+  importCsvTool,
+];
+
+/** The same tools over a copy, for an agent that tries something out. */
+function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["onCopy"] {
+  return async (goOn, work) => {
+    if (!options.trials) throw new ToolRefusal("There is no copy of a copy.");
+    return options.trials.use(sessionId, { goOn }, (trial) => {
+      trial.known ??= options.known.copyFor(sessionId);
+      const { coming, ...has } = trial.has;
+      const tools = toolsOf(sessionId, {
+        ...options,
+        ...has,
+        known: trial.known,
+        reminders: { ...options.reminders, coming },
+        // What is done to a copy is no change of the turn, and no news to anyone.
+        hasRead: () => {},
+        importedInto: () => {},
+        wroteOn: () => {},
+      });
+      return work(trial, { tools, all: makers.map((make) => make(tools)) });
+    });
+  };
+}
+
+export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
+  const tools = toolsOf(sessionId, options);
+  const chat = options.session(sessionId);
   return {
     instructions:
       (chat?.projectId === null ? acrossProjects : inOneProject) +
@@ -226,15 +269,8 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       (chat?.workspaceId ? inWorkspace(chat.workspaceId) : "") +
       toolSetWords[chat?.toolSet ?? "everything"],
     tools: [
-      findTool,
-      readTool,
-      createTool,
-      editTool,
-      moveTool,
-      deleteTool,
-      changeDatabaseTool,
-      importCsvTool,
-      tryOutTool,
-    ].map((make) => make(tools)),
+      ...makers.map((make) => make(tools)),
+      tryOutTool(tools, { onCopy: onCopy(sessionId, options) }),
+    ],
   };
 }

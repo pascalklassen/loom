@@ -133,7 +133,15 @@ export class Database {
    * with SQLite's own backup. Reads and writes go on meanwhile.
    */
   async copyTo(path: string): Promise<void> {
-    await backup(this.#db, path);
+    for (let tried = 1; ; tried += 1) {
+      try {
+        await backup(this.#db, path);
+        return;
+      } catch (error) {
+        if (!wasWriting(error) || tried === 100) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    }
   }
 
   /**
@@ -311,6 +319,13 @@ export async function copyDatabase(path: string, to: string): Promise<void> {
     db.close();
   }
 }
+
+/**
+ * Whether a backup never began because a write was under way. Node waits for one that
+ * comes later, but gives up on one at the start, with an error that says there is none.
+ */
+const wasWriting = (error: unknown): boolean =>
+  error instanceof Error && "errcode" in error && error.errcode === 0;
 
 /** Settings of this connection only; none of them changes the file. */
 function applyConnectionPragmas(db: DatabaseSync): void {

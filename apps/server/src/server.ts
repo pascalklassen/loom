@@ -75,6 +75,7 @@ import { KnownPages } from "./tools/known-pages.ts";
 import { loomTools, sightOf } from "./tools/loom-tools.ts";
 import { SourceNews } from "./tools/source-news.ts";
 import { Trash } from "./trash/trash.ts";
+import { Trials, trialsDir } from "./trials/trials.ts";
 import { TurnUndo } from "./undo/turn-undo.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { SourceTasks } from "./workspaces/source-task.ts";
@@ -372,6 +373,16 @@ async function startLoom(
     join(absolute(options.dataDir), agentCopiesDir),
   );
   const known = new KnownPages();
+  const trials = new Trials({
+    db: stores.db,
+    dataDir: options.dataDir,
+    attachmentsDir: join(options.dataDir, attachmentsDir),
+    clock,
+    workspaces: () => workspaces.list(),
+    workspace: (id) => workspaces.get(id),
+    sessions: () => sessions.list(),
+  });
+  await trials.tidy();
   /** What decides which Pages a Session sees, for its tools and for what its agent hears. */
   const sees = () => ({
     session: (id: string) => sessions.get(id),
@@ -406,6 +417,7 @@ async function startLoom(
         uploads,
         hasSaid: (id, words) => sessions.hasSaid(id, words),
         offLimits,
+        trials,
         reminders: {
           coming: (...of) => reminders.coming(...of),
           devices: () => devices.pushTargets().length,
@@ -667,6 +679,7 @@ async function startLoom(
       await workspaces.stopWatching();
       await front.close();
       await backups.close();
+      await trials.close();
       openTasks.close();
       stores.close();
     },
@@ -690,6 +703,7 @@ function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
         `${attachmentsDir}/**`,
         `${backupsDir}/**`,
         `${agentCopiesDir}/**`,
+        `${trialsDir}/**`,
       ],
     },
     ...copies.map((folder) => ({

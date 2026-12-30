@@ -38,7 +38,9 @@ export function askingAbout(tool: LoomToolName, input: Record<string, unknown>):
     return isPicture ? "Look at this picture?" : "Read this file?";
   }
   if (tool === "change_database") return "Set up this Database?";
-  if (tool === "try_out") return "Try out this Database?";
+  if (tool === "try_out") {
+    return input["steps"] ? "Try this out on a copy?" : "Try out this Database?";
+  }
   if (tool === "import_csv") {
     return Array.isArray(input["columns"]) ? "Import this file?" : "Read this file?";
   }

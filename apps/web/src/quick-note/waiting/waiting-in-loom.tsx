@@ -15,7 +15,7 @@ import { NoteQuestion, useAsked } from "./note-question.tsx";
 import { NotesServerContext } from "./notes-server.ts";
 import { startSendingNotes, useWaiting } from "./send-waiting.ts";
 
-const [saidSent, saidAsks] = ["quick-notes-sent", "quick-note-asks"];
+const saidSent = "quick-notes-sent";
 
 export function WaitingInLoom() {
   const server = use(NotesServerContext);
@@ -28,12 +28,13 @@ export function WaitingInLoom() {
   const isAsking = asked !== null && !isOpen;
   useEffect(() => {
     if (!isAsking) return;
-    toast("A quick note from this device needs a place", {
-      id: saidAsks,
+    // Each time a toast of its own: Sonner takes one that comes back under the same id away
+    // with the one that is still leaving, and then nothing asks any more.
+    const says = toast("A quick note from this device needs a place", {
       duration: Infinity,
       action: { label: "Pick one", onClick: () => setIsOpen(true) },
     });
-    return () => void toast.dismiss(saidAsks);
+    return () => void toast.dismiss(says);
   }, [isAsking]);
   // The last one is answered: the next time it is asked for anew.
   if (isOpen && !asked) setIsOpen(false);

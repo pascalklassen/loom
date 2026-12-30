@@ -100,6 +100,10 @@ export const PuttingItOffAndPickingIt = meta.story({
     const { userEvent } = story;
     await userEvent.click(screen.getByRole("button", { name: "Later" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Put off again while the toast is still leaving: it asks all the same.
+    (await screen.findByRole("button", { name: "Pick one" })).click();
+    (await screen.findByRole("button", { name: "Later" })).click();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.click(await screen.findByRole("button", { name: "Pick one" }));
     await userEvent.click(await screen.findByRole("button", { name: /Jobs before winter/ }));
     await expect(

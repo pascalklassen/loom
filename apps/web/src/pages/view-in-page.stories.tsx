@@ -536,6 +536,7 @@ export const ItsMenu = meta.story({
       "Totals",
       "Colours",
       "Due date",
+      "Quick note",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),
       "Remove from this Page",

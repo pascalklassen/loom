@@ -1,3 +1,4 @@
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
@@ -48,7 +49,7 @@ export function ShowMore({
         onShow();
       }}
     >
-      Show {Math.min(atOnce, more)} more
+      {t("common.showMore", { count: Math.min(atOnce, more) })}
       {label && <span className="sr-only"> {label}</span>}
     </Button>
   );

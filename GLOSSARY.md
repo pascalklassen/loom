@@ -93,7 +93,7 @@ A Property that Loom works out for each row, from the row's other Properties, th
 _Avoid_: rollup, calculated field
 
 **Button**:
-A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one.
+A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one; Claude can try one out, which tells what a press would do and changes nothing.
 
 **View**:
 A way of looking at one Database, as a table, a board, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.

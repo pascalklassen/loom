@@ -1487,6 +1487,8 @@ const jobsImported: ToolPageChange = {
   leftOut: 0,
   properties: [{ name: "Cost", type: "number" }],
 };
+/** What one press of a Button would do. */
+const tryAsked = { database: `/pages/${jobsPage.id}`, button: "Paid" };
 /** A Database made of a file. */
 export const plantsPage = samplePage(idOf("ba", 9600), "Plant list", 60, { database: true });
 
@@ -1587,6 +1589,33 @@ export const chatsChangingRows = {
     ],
     {},
     today,
+  ),
+  /** It looked what a Button would do, asked for one that isn't there, and is at it again. */
+  tryingOut: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a4",
+    "Does the Button work?",
+    [
+      ...asked("Does the Button of the garden's jobs do what it should?"),
+      ...usedLoom("t-1", "try_out", tryAsked, [jobsPage]),
+      { type: "tool-call", toolCallId: "t-2", name: loomToolId("try_out"), input: tryAsked },
+      {
+        type: "tool-result",
+        toolCallId: "t-2",
+        isError: true,
+        output: "Paid is no Button.",
+      },
+      { type: "tool-call", toolCallId: "t-3", name: loomToolId("try_out"), input: tryAsked },
+    ],
+    working,
+  ),
+  askedToTryOut: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a5",
+    "Does the Button work?",
+    [
+      ...asked("Does the Button of the garden's jobs do what it should?"),
+      ...asksFirst("t-4", tryAsked, "try_out"),
+    ],
+    needsYou,
   ),
   /** Then it moves a row out, which leaves some of its values behind. */
   changingTypes: sampleChat(

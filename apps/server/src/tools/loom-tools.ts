@@ -37,6 +37,7 @@ import { messageFiles, SessionFiles } from "./session-files.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { Sight } from "./sight.ts";
 import { toolSetWords } from "./tool-set-words.ts";
+import { tryOutTool } from "./try-out.ts";
 
 export interface LoomToolsOptions {
   session: (id: string) => Session | undefined;
@@ -68,6 +69,7 @@ export interface LoomToolsOptions {
   hasSaid: (sessionId: string, words: string) => boolean;
   /** What no agent may open. */
   offLimits: () => readonly OffLimits[];
+  reminders: SessionTools["reminders"];
   today: () => Day;
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
@@ -206,6 +208,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     sight,
     known,
     hasRead: (...read) => options.hasRead(sessionId, ...read),
+    reminders: options.reminders,
     today: options.today,
     by: () => ({
       by: { kind: "session", sessionId },
@@ -231,6 +234,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       deleteTool,
       changeDatabaseTool,
       importCsvTool,
+      tryOutTool,
     ].map((make) => make(tools)),
   };
 }

@@ -563,6 +563,12 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       namesIn: [{ ...made, namesIn: null }],
       misfits: [{ ...made, misfits: "leave-out" }],
     },
+    try_out: {
+      database: [{ database: out, reminders: 31 }],
+      button: [{ database: list, button: out }],
+      reminders: [{ database: list, reminders: 31 }],
+      rows: [{ database: list, reminders: 31, rows: [out] }],
+    },
   };
   const written = new Set([page.id]);
   for (const [tool, by] of Object.entries(tries)) {

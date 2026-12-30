@@ -1,7 +1,8 @@
-import type { DatabaseSetup, Property, Reminder, RowValues } from "@loom/contract";
+import type { DatabaseSetup, Property, Reminder, RowValues, ValuesOfRow } from "@loom/contract";
 import { describe, expect, it } from "vitest";
 import {
   beforeInWords,
+  comingReminders,
   dueReminders,
   mayBeDue,
   remindedInWords,
@@ -74,6 +75,31 @@ describe("what is due", () => {
   it("is nothing for a Date in the Trash", () => {
     const gone = setupOf({ ...due(onTheDay), deleted: true });
     expect(said(...day, {}, gone)).toEqual([]);
+  });
+});
+
+describe("what is still to come", () => {
+  const rows: ValuesOfRow[] = [
+    { page: "books", values: { due: "2027-01-10" } },
+    { page: "records", values: { due: "2027-01-11" } },
+    { page: "keys", values: { due: "2027-01-10", status: "done" } },
+  ];
+  const coming = (after: Moment, until: string, ...remind: Reminder[]) =>
+    comingReminders({ setup: setupOf(due(...remind), status), rows }, after, until).map(
+      ({ moment, due: all }) => [moment, ...all.map(({ page }) => page)],
+    );
+  it("is every reminder at its own time, through the last day", () => {
+    expect(coming("2027-01-09T12:00", "2027-01-10", onTheDay, theEvening)).toEqual([
+      ["2027-01-09T18:00", "books"],
+      ["2027-01-10T09:00", "books"],
+      ["2027-01-10T18:00", "records"],
+    ]);
+  });
+  it("is none whose minute is there or over", () => {
+    expect(coming("2027-01-10T09:00", "2027-01-31", onTheDay)).toEqual([
+      ["2027-01-11T09:00", "records"],
+    ]);
+    expect(coming("2027-01-01T09:00", "2027-01-31")).toEqual([]);
   });
 });
 

@@ -10,11 +10,14 @@ import {
   isTemplate,
   rowsIn,
   type DatabaseSetup,
+  type Day,
   type Page,
   type Property,
   type Reminded,
+  type ValuesOfRow,
 } from "@loom/contract";
 import {
+  comingReminders,
   dueReminders,
   isDone,
   mayBeDue,
@@ -42,6 +45,16 @@ export interface RemindersOptions {
   /** Whether a Workspace is closed, and its Pages with it. */
   isClosed: (workspaceId: string) => boolean;
   notifier: Pick<Notifier, "remind">;
+}
+
+/** One message to come. */
+export interface ComingReminder {
+  moment: Moment;
+  title: string;
+  /** The Date it goes by. */
+  propertyId: string;
+  /** The Pages it is about. */
+  rows: string[];
 }
 
 /** One is at most this late. */
@@ -95,6 +108,25 @@ export class Reminders {
     return { id };
   }
 
+  /**
+   * What will be said of a Database's rows through a day while nothing changes, in the words
+   * it is said with. Null where none is, whatever its Dates say: in a Template, in a closed
+   * Workspace and in the Trash.
+   */
+  coming(databaseId: string, until: Day): ComingReminder[] | null {
+    const setup = this.#setupOf(databaseId);
+    if (!setup) return null;
+    const now = momentAt(this.#options.clock.now());
+    return comingReminders(this.#table(databaseId, setup), now, until).flatMap(({ moment, due }) =>
+      this.#gathered(due).map((reminded) => ({
+        moment,
+        title: remindedInWords(reminded, moment.slice(0, 10)).title,
+        propertyId: reminded.propertyId,
+        rows: reminded.rows.map(({ id }) => id),
+      })),
+    );
+  }
+
   /** `again`: also when this minute was looked at. */
   #look({ again = false } = {}): void {
     const { db, clock } = this.#options;
@@ -128,25 +160,30 @@ export class Reminders {
   }
 
   #dueIn(databaseId: string, from: Moment, to: Moment): DueReminder[] {
-    const { db } = this.#options;
-    const setup = this.#open(databaseId) && setupOf(db, databaseId);
+    const setup = this.#setupOf(databaseId);
     if (!setup || !mayBeDue(setup, from, to)) return [];
+    return dueReminders(this.#table(databaseId, setup), from, to);
+  }
+
+  /** How a Database is set up; null where nothing is said of its rows. */
+  #setupOf(databaseId: string): DatabaseSetup | null {
+    return this.#open(databaseId) ? setupOf(this.#options.db, databaseId) : null;
+  }
+
+  /** What its reminders go by: the days that its rows hold, and those that Formulas give. */
+  #table(databaseId: string, setup: DatabaseSetup): { setup: DatabaseSetup; rows: ValuesOfRow[] } {
     if (!propertiesOf(setup).some(isWorkedOut)) {
-      const rows = valuesOfRows(db, databaseId);
-      return dueReminders({ setup, rows }, from, to).filter(({ page }) => this.#row(page));
+      const rows = valuesOfRows(this.#options.db, databaseId);
+      return { setup, rows: rows.filter(({ page }) => this.#row(page)) };
     }
     const worked = this.#workedOut(databaseId);
-    if (!worked) return [];
+    if (!worked) return { setup, rows: [] };
     // A Formula can give a day for a row that holds nothing.
     const rows = rowsIn(this.#options.pages.list(), { id: databaseId });
-    return dueReminders(
-      {
-        setup: worked.setup,
-        rows: rows.map(({ id }) => ({ page: id, values: worked.valuesOf(id) })),
-      },
-      from,
-      to,
-    );
+    return {
+      setup: worked.setup,
+      rows: rows.map(({ id }) => ({ page: id, values: worked.valuesOf(id) })),
+    };
   }
 
   /** With what its Formulas give right now. */

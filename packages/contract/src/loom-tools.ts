@@ -712,6 +712,26 @@ export const loomToolInputs = {
       "What becomes of a value that its Property can't hold: “empty” leaves it empty, “leave-out” leaves out its row. Without it, nothing is made while there is one, and you are told which.",
     ),
   }),
+  try_out: z.strictObject({
+    database: pageAddress("The Database to try out"),
+    button: propertyName
+      .optional()
+      .describe("A Button of it, by its name: what one press would set now, row by row."),
+    reminders: z
+      .int()
+      .min(1)
+      .max(366)
+      .optional()
+      .describe(
+        "Which reminders come in so many days from now, such as 31, each with its time, its words and its rows.",
+      ),
+    rows: z
+      .array(pageAddress("A row of it"))
+      .min(1)
+      .max(20)
+      .optional()
+      .describe("Only for these rows. Without it for all of them, the first 20 in full."),
+  }),
 };
 
 export type LoomToolName = keyof typeof loomToolInputs;

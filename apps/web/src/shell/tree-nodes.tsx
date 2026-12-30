@@ -4,6 +4,7 @@
 // Project without a repository has no Workspaces and no code. A later kind
 // of thing adds a function here that makes its rows. Over it, the Favourites.
 
+import { t } from "@loom/language";
 import {
   directlyIn,
   hasRepository,
@@ -74,7 +75,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
       : workspace
         ? workspaceMenu(router, workspace, workspaceSession(workspace, sessions))
         : page && [
-            { label: "Move to…", run: () => askWhereTo(page.id) },
+            { label: t("shell.moveTo"), run: () => askWhereTo(page.id) },
             ...pageItems(router, page),
           ];
     return [{ ...thing, title: titleAlone(thing), ...(menu ? { menu } : {}) }];
@@ -96,18 +97,18 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
         save({ projectOrder }),
       ),
       add: {
-        label: `New in ${project.name}`,
+        label: t("shell.newIn", { place: project.name }),
         items: [
           ...newPageItems(router, place),
           {
-            label: "New chat",
+            label: t("things.newChat"),
             run: () => void router.navigate(newChatLink({ projectId: project.id })),
           },
           // A Workspace works on a repository.
           ...(hasRepository(project)
             ? [
                 {
-                  label: "New Workspace",
+                  label: t("projects.newWorkspace"),
                   run: () => useNew.getState().setWorkspaceIn(project.id),
                 },
               ]
@@ -175,13 +176,13 @@ function workspaceNode(
   return {
     ...thingOf(step.workspace(workspace.id), known)!,
     add: {
-      label: `New in ${workspace.title}`,
+      label: t("shell.newIn", { place: workspace.title }),
       items: [
         ...newPageItems(router, place),
         {
-          label: "New chat",
+          label: t("things.newChat"),
           run: () => void router.navigate(newChatLink(checkout)),
-          withheld: startSession.allowed ? null : withheldWords("A new chat", startSession.reason),
+          withheld: startSession.allowed ? null : withheldWords("newChat", startSession.reason),
         },
       ],
     },
@@ -212,9 +213,9 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
     return {
       ...thingOf(step.page(page.id), known)!,
       add: {
-        label: `New in ${pageTitle(page)}`,
+        label: t("shell.newIn", { place: pageTitle(page) }),
         items: page.database
-          ? [{ label: "New row", run: () => void newRow(router, page) }]
+          ? [{ label: t("shell.newRow"), run: () => void newRow(router, page) }]
           : newPageItems(router, inside),
       },
       order: {
@@ -248,8 +249,8 @@ const takesPageInto =
       : undefined;
 
 const newPageItems = (router: AnyRouter, place: PagePlace): TreeMenuLine[] => [
-  { label: "New Page", run: () => void newPage(router, place) },
-  { label: "New Database", choices: newDatabaseChoices(router, () => place) },
+  { label: t("shell.newPage"), run: () => void newPage(router, place) },
+  { label: t("shell.newDatabase"), choices: newDatabaseChoices(router, () => place) },
 ];
 
 /** The one of today where a day has only one. */
@@ -263,7 +264,7 @@ const pageItems = (router: AnyRouter, page: Page): TreeMenuItem[] => [
   ...(page.database ? [importItem(page)] : []),
   exportItem({ kind: "page", id: page.id }),
   {
-    label: "Delete",
+    label: t("shell.delete"),
     run: () => void deletePage(router.options.context.queryClient, page),
     separated: true,
   },
@@ -277,7 +278,7 @@ function chatNodes(project: Project, chats: readonly Session[], known: Known): T
   if (chats.length > chatsShown) {
     nodes.push({
       key: `all-chats:${project.id}`,
-      title: "All chats",
+      title: t("things.allChats"),
       icon: <MessagesSquare />,
       link: { ...projectLink(project.id), hash: allChatsHash },
     });

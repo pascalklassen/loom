@@ -1,6 +1,7 @@
 // A Page's history beside it: every Version of the last 30 days by day, with who
 // made it, then one a day. Choosing one shows it in the Page's place.
 
+import { t } from "@loom/language";
 import { keptWholeSince, type Page, type PageVersion } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
@@ -31,7 +32,11 @@ export function PageHistory({
   const router = useRouter();
   const { data: versions, error } = useQuery(versionsQuery(page));
   return (
-    <SidePlace label="History" title="History" close={() => closeHistory(router, page)}>
+    <SidePlace
+      of="history"
+      title={t("shell.history.name")}
+      close={() => closeHistory(router, page)}
+    >
       {versions ? (
         <Versions
           versions={versions}

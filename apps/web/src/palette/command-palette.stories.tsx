@@ -97,11 +97,11 @@ const slow = { timeout: 5000 };
 const mod = () => (detectPlatform() === "mac" ? "Meta" : "Control");
 
 /** Opens Search with Mod+K once the page shows. */
-async function openSearch() {
+async function openSearch(name = "Search", breadcrumb = "Breadcrumb") {
   await within(document.body).findByRole("main", {}, slow);
-  await screen.findByRole("navigation", { name: "Breadcrumb" }, slow);
+  await screen.findByRole("navigation", { name: breadcrumb }, slow);
   await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
-  return within(await screen.findByRole("dialog", { name: "Search" }));
+  return within(await screen.findByRole("dialog", { name }));
 }
 
 type Box = Awaited<ReturnType<typeof openSearch>>;
@@ -723,3 +723,25 @@ function inSight(element: HTMLElement): boolean {
   const middle = (top + bottom) / 2;
   return middle > 0 && middle < window.innerHeight;
 }
+
+/** Commands in German, by their titles and what else finds them. */
+export const CommandsInGerman = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}/code`),
+  globals: { language: "de-DE" },
+  play: async () => {
+    const box = await openSearch("Suche", "Pfad");
+    await userEvent.keyboard("einstell");
+    await expect(await lines(box)).toEqual([
+      `Einstellungen${formatChord("Mod+Comma", detectPlatform())}`,
+      "Projekteinstellungenloom-reimagined",
+      "Projekteinstellungenloom-docs",
+      "Projekteinstellungendotfiles",
+    ]);
+    await userEvent.clear(box.getByRole("combobox"));
+    await userEvent.keyboard("check aus");
+    await lines(box);
+    await expect(box.getByRole("option", { name: /^Check ausführen/ })).toHaveTextContent(
+      "Das Projekt hat keinen Check-Befehl: Lege einen in den Projekteinstellungen fest.",
+    );
+  },
+});

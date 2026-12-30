@@ -197,6 +197,8 @@ change; in any other, write the English where it is shown, as before.
 - One with a count has two texts, `rows_one` and `rows_other`, and is asked for as
   `t("trash.rows", { count })`. `listed` joins names to "Beds, Paths and Tools".
 - Call `t` in what draws the text, never for a constant of a module.
+- What is drawn within a text, such as a path in mono, stands in `<Around>`
+  (`apps/web/src/around.tsx`), so that each language puts it where it belongs.
 - For what failed use `withReason(t("…"), error)` and `sayWithReason`, not `couldnt`.
 - What Claude reads is English: `inEnglish`, or the text as it is.
 - German says "du" and is as short as the English. Loom's own words are in `GLOSSARY.md`, In

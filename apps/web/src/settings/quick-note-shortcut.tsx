@@ -3,8 +3,9 @@
 // whenever the window comes to the front, which also asks for it again.
 
 import { firstQuickNoteShortcut, worksEverywhere } from "@loom/contract";
+import { t } from "@loom/language";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { host } from "../host.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import type { Keybindings } from "../keyboard/keyboard-router.ts";
@@ -26,32 +27,31 @@ export function QuickNoteShortcut({ keybindings }: { keybindings: Keybindings })
   const change = useMutation({
     mutationFn: (chord: string) => host.quickNoteShortcut!.set(chord),
     onSuccess: (now) => queryClient.setQueryData(queryKey, now),
-    onError: (error) => sayFailed("change the shortcut for a quick note", error),
+    onError: (error) => sayWithReason(t("settings.keyboard.quickNoteFailed"), error),
   });
   if (!shortcut) return null;
   const { chord, state } = shortcut;
   return (
     <ShortcutRow
       id="quick-note"
-      title="Quick note, from any program"
+      title={t("settings.keyboard.quickNote")}
       chords={[chord]}
       note={
         state === "taken" ? (
           <p role="status" className="text-2xs text-destructive">
-            Another program has {formatChord(chord, platform)}, so it doesn't open the box. Close
-            that program, or pick another shortcut.
+            {t("settings.keyboard.otherProgram", { shortcut: formatChord(chord, platform) })}
           </p>
         ) : (
           state === "unsure" && (
             <p role="status" className="text-2xs text-muted-foreground">
-              Your desktop decides whether this works. Its own settings for shortcuts may list it.
+              {t("settings.keyboard.unsure")}
             </p>
           )
         )
       }
       onRecord={(pressed) => {
         if (!worksEverywhere(pressed)) {
-          return `Use two modifier keys with a letter, a digit or a function key, as in ${formatChord(first, platform)}.`;
+          return t("settings.keyboard.twoModifiers", { shortcut: formatChord(first, platform) });
         }
         const trouble = whoseChord(pressed, keybindings);
         if (trouble === null) change.mutate(pressed);

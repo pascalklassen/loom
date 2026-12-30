@@ -125,7 +125,7 @@ function useGoesUnseen(
     toast.error("A message wasn't sent", {
       description: "It waited for its files, and its chat is closed by now.",
       duration: Infinity,
-      ...(text ? { action: { label: "Copy it", onClick: () => copyText(text, "Message") } } : {}),
+      ...(text ? { action: { label: "Copy it", onClick: () => copyText(text, "message") } } : {}),
     });
   }, [isGone, composerKey, text]);
 }

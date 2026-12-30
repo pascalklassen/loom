@@ -4,6 +4,7 @@
 // with. Without a repository it has no Workspaces. Its name, base branch and commands are
 // in "Project settings", in its "…".
 
+import { t } from "@loom/language";
 import { hasRepository, outsideTemplates, type Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
@@ -34,8 +35,8 @@ import { StartWith } from "./start-with.tsx";
 export function ProjectPage({ projectId }: { projectId: string }) {
   const projects = useProjects();
   const project = projects?.find((candidate) => candidate.id === projectId);
-  if (!projects) return <Note busy>Loading the Project…</Note>;
-  if (!project) return <Gone note="This Project is no longer in Loom." />;
+  if (!projects) return <Note busy>{t("projects.loading")}</Note>;
+  if (!project) return <Gone note={t("projects.gone")} />;
   return <OpenProject project={project} />;
 }
 
@@ -62,23 +63,21 @@ function OpenProject({ project }: { project: Project }) {
       <CornerMenu of={project.name} items={menu} />
       <NewChatComposer
         projectId={project.id}
-        placeholder={`Ask about ${project.name}, or say what should change`}
+        placeholder={t("projects.ask", { project: project.name })}
       />
       {!hasRepository(project) && chats.length === 0 && <WithoutRepository project={project} />}
       {hasRepository(project) && live.length === 0 && chats.length === 0 && (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-row text-muted-foreground">
-            No chats yet. Write above to start one, or start a Workspace to change something.
-          </p>
+          <p className="text-row text-muted-foreground">{t("projects.noChats")}</p>
           <Button variant="outline" onClick={() => useNew.getState().setWorkspaceIn(project.id)}>
             <GitPullRequestArrow />
-            New Workspace
+            {t("projects.newWorkspace")}
           </Button>
         </div>
       )}
       {live.length > 0 && (
-        <PageSection title="Open Workspaces">
-          <WorkspaceRows workspaces={live} label="Open Workspaces" />
+        <PageSection title={t("projects.openWorkspaces")}>
+          <WorkspaceRows workspaces={live} label={t("projects.openWorkspaces")} />
         </PageSection>
       )}
       {isEmpty && <StartWith projectId={project.id} />}
@@ -87,8 +86,8 @@ function OpenProject({ project }: { project: Project }) {
       <ProjectTemplates projectId={project.id} />
       {chats.length > 0 && (
         // Where "All chats" in the sidebar scrolls to.
-        <PageSection title="Chats" id={allChatsHash}>
-          <ChatRows chats={chats} label="Chats" />
+        <PageSection title={t("projects.chats")} id={allChatsHash}>
+          <ChatRows chats={chats} label={t("projects.chats")} />
         </PageSection>
       )}
       {closed.length > 0 && (
@@ -96,10 +95,10 @@ function OpenProject({ project }: { project: Project }) {
         <details className="group/closed">
           <summary className="-ml-1 flex min-h-list-row w-fit list-none items-center gap-1 rounded-lg pr-2 pl-1 text-xs font-medium text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             <ChevronRight aria-hidden className="size-4 group-open/closed:rotate-90" />
-            Closed Workspaces
+            {t("projects.closedWorkspaces")}
             <span className="font-normal tabular-nums">{closed.length}</span>
           </summary>
-          <WorkspaceRows workspaces={closed} label="Closed Workspaces" />
+          <WorkspaceRows workspaces={closed} label={t("projects.closedWorkspaces")} />
         </details>
       )}
     </Page>
@@ -111,11 +110,11 @@ function WithoutRepository({ project }: { project: Project }) {
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-row text-muted-foreground">
-        With a repository, {project.name} also has code and Workspaces.
+        {t("projects.withRepository", { project: project.name })}
       </p>
       <Button variant="outline" onClick={() => useNew.getState().setRepositoryFor(project.id)}>
         <FolderGit2 />
-        Add a repository…
+        {t("projects.addRepositoryMenu")}
       </Button>
     </div>
   );

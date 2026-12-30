@@ -3,6 +3,7 @@
 // change reaches every client. In the desktop app also the shortcut that works in any
 // program, which this computer keeps (quick-note-shortcut.tsx).
 
+import { t } from "@loom/language";
 import { actions } from "../keyboard/actions.ts";
 import { chordsFor, type Keybindings } from "../keyboard/keyboard-router.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -20,8 +21,11 @@ export function KeyboardSection() {
   if (!settings) return null;
   const { keybindings } = settings;
   return (
-    <Section id="keyboard" title="Keyboard">
-      <ul aria-label="Keyboard shortcuts" className="flex flex-col divide-y rounded-xl shadow-card">
+    <Section id="keyboard" title={t("settings.keyboard.title")}>
+      <ul
+        aria-label={t("settings.keyboard.shortcuts")}
+        className="flex flex-col divide-y rounded-xl shadow-card"
+      >
         {host.quickNoteShortcut && <QuickNoteShortcut keybindings={keybindings} />}
         <KeybindingsEditor
           overrides={keybindings}
@@ -39,21 +43,21 @@ function KeybindingsEditor({
   overrides: Keybindings;
   onChange: (next: Keybindings) => void;
 }) {
-  return actions.map(({ id, title, ...action }) => (
+  return actions.map((action) => (
     <ShortcutRow
-      key={id}
-      id={id}
-      title={title}
-      chords={chordsFor({ id, title, ...action }, platform, overrides)}
+      key={action.id}
+      id={action.id}
+      title={action.title()}
+      chords={chordsFor(action, platform, overrides)}
       onRecord={(chord) => {
-        const trouble = whoseChord(chord, overrides, id);
-        if (trouble === null) onChange({ ...overrides, [id]: [chord] });
+        const trouble = whoseChord(chord, overrides, action.id);
+        if (trouble === null) onChange({ ...overrides, [action.id]: [chord] });
         return trouble;
       }}
       onReset={
-        id in overrides &&
+        action.id in overrides &&
         (() => {
-          const { [id]: _removed, ...rest } = overrides;
+          const { [action.id]: _removed, ...rest } = overrides;
           onChange(rest);
         })
       }

@@ -8,7 +8,20 @@ import { join } from "node:path";
 import { parseSync, Visitor } from "oxc-parser";
 import { repoPath, shippedSourceFiles } from "./module-specifiers.mjs";
 
-const finished = ["apps/web/src/trash"];
+const finished = [
+  "apps/web/src/home",
+  "apps/web/src/keyboard",
+  "apps/web/src/needs-you",
+  "apps/web/src/palette",
+  "apps/web/src/projects",
+  "apps/web/src/reminders",
+  "apps/web/src/shell",
+  "apps/web/src/backups",
+  "apps/web/src/doctor",
+  "apps/web/src/export",
+  "apps/web/src/settings",
+  "apps/web/src/trash",
+];
 
 const shownAttributes = new Set([
   "alt",
@@ -22,6 +35,8 @@ const shownProperties = new Set(["description", "label", "title"]);
 const saying = new Set(["couldnt", "sayFailed", "toast"]);
 const stories = /\.stories\.[^.]+$/;
 const letters = /\p{L}{2}/u;
+/** The same in any language. */
+const names = new Set(["Loom"]);
 
 /** @param {{ repoRoot: string }} context */
 export default function textsByName({ repoRoot }) {
@@ -44,7 +59,8 @@ function textsIn(file) {
   const found = [];
   /** @param {string} text */
   const add = (text) => {
-    if (letters.test(text)) found.push(text.trim().replaceAll(/\s+/g, " "));
+    if (letters.test(text) && !names.has(text.trim()))
+      found.push(text.trim().replaceAll(/\s+/g, " "));
   };
   /**
    * What an expression can come to, where that is a text written out.

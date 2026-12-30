@@ -2,7 +2,8 @@
 // words in their name, a few Workspaces, chats and files with them, and last a new Page
 // inside this one.
 
-import { allProjects, nameOfFile, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
+import { t } from "@loom/language";
+import { nameOfFile, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Plus } from "lucide-react";
@@ -48,7 +49,7 @@ export function LinkList({
   const here = linkable.pages?.find(({ id }) => id === pageId)?.projectId;
   /** Of another Project it says which, or that it is across all of them. */
   const projectOf = ({ projectId }: InProject) => {
-    if (projectId === null) return allProjects;
+    if (projectId === null) return t("things.allProjects");
     if (projectId === here) return undefined;
     return linkable.projects?.find(({ id }) => id === projectId)?.name;
   };

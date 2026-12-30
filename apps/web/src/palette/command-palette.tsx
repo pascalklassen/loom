@@ -2,7 +2,8 @@
 // commands below (https://github.com/pascalklassen/loom/issues/40). Before
 // anything is typed it lists what was opened last, so Mod+K, Enter goes back.
 
-import { allProjects, directlyIn, marksIn, searchWords, type SearchResult } from "@loom/contract";
+import { t } from "@loom/language";
+import { directlyIn, marksIn, searchWords, type SearchResult } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   Command,
@@ -21,7 +22,7 @@ import { useRouter } from "@tanstack/react-router";
 import { FileCode, FilePlus, Sparkles, SquareChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useComposerStore } from "../chats/composer-store.ts";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { Marked } from "../marked.tsx";
 import { newPage } from "../pages/pages-query.ts";
@@ -61,8 +62,8 @@ export function CommandPalette() {
         // After the dialog has put focus back where it was.
         if (run) queueMicrotask(run);
       }}
-      title="Search"
-      description="Type to find something; Enter opens it."
+      title={t("search.title")}
+      description={t("search.about")}
       phone="fills"
       className="sm:max-w-xl"
     >
@@ -149,7 +150,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
           {
             key: "new-page",
             icon: <FilePlus aria-hidden />,
-            title: `New Page “${text}”`,
+            title: t("search.newPage", { text }),
             where: project.name,
             said: true,
             run: () => void newPage(router, directlyIn(project.id), { title: text }),
@@ -157,8 +158,8 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
           {
             key: "ask-claude",
             icon: <Sparkles aria-hidden />,
-            title: `Ask Claude “${text}”`,
-            where: allProjects,
+            title: t("search.askClaude", { text }),
+            where: t("things.allProjects"),
             said: true,
             run: () => {
               useComposerStore.getState().askAcrossProjects(text);
@@ -173,7 +174,9 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
           {
             key: "trash",
             icon: <Trash2 aria-hidden />,
-            title: `${inTrash} ${results.length > 0 ? "more " : ""}in the Trash`,
+            title: t(results.length > 0 ? "search.moreInTrash" : "search.inTrash", {
+              number: inTrash,
+            }),
             said: true,
             quiet: true,
             run: () => void router.navigate({ ...trashLink, search: { find: text } }),
@@ -213,7 +216,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
   );
   return (
     <Command
-      label="Search"
+      label={t("search.title")}
       shouldFilter={false}
       loop
       value={picked}
@@ -222,20 +225,22 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
     >
       <div className="flex items-center">
         <div className="min-w-0 flex-1">
-          <CommandInput placeholder="Search everything" value={typed} onValueChange={setTyped} />
+          <CommandInput
+            placeholder={t("search.everything")}
+            value={typed}
+            onValueChange={setTyped}
+          />
         </div>
         {/* Nothing is left beside the box to tap there. */}
         <Button variant="ghost" size="sm" className="mt-1 md:hidden" onClick={close}>
-          Cancel
+          {t("common.cancel")}
         </Button>
       </div>
-      {failure && <Said>{couldnt("search", failure)}</Said>}
-      {nothing && !failure && <Said>Nothing found for “{text}”.</Said>}
-      {text === "" && results.length === 0 && (
-        <Said>Finds Projects, Workspaces, Pages, chats, files and commands.</Said>
-      )}
+      {failure && <Said>{withReason(t("search.failed"), failure)}</Said>}
+      {nothing && !failure && <Said>{t("search.nothing", { text })}</Said>}
+      {text === "" && results.length === 0 && <Said>{t("search.finds")}</Said>}
       <CommandList
-        label={text === "" ? "Opened last" : "Results"}
+        label={text === "" ? t("search.openedLast") : t("search.results")}
         aria-busy={!settled}
         className="max-md:max-h-none max-md:flex-1"
       >
@@ -278,7 +283,7 @@ function useRows() {
     key: thing.key,
     icon: thing.icon,
     title: titleAlone(thing),
-    where: thing.within[0] ?? "Project",
+    where: thing.within[0] ?? t("things.project"),
     closed: thing.closed ?? false,
     run: () => void router.navigate(thing.link),
   });
@@ -368,7 +373,7 @@ function ResultRow({
           <CommandShortcut className="max-w-2/5 min-w-0 shrink-0">
             <span className="flex items-center gap-1.5">
               {where && <span className="truncate">{where}</span>}
-              {closed && <span className="shrink-0">· Closed</span>}
+              {closed && <span className="shrink-0">· {t("search.closed")}</span>}
               {shortcut && <Kbd>{shortcut}</Kbd>}
             </span>
           </CommandShortcut>
@@ -394,7 +399,7 @@ function InFile({ name }: { name: string }) {
   const [, stem = name, ending = ""] = /^(.+)(\.\w{1,8})$/.exec(name) ?? [];
   return (
     <span className="flex max-w-2/5 shrink-0">
-      <span className="truncate">{`in ${stem}`}</span>
+      <span className="truncate">{t("search.inFile", { file: stem })}</span>
       <span className="shrink-0">{`${ending}: `}</span>
     </span>
   );

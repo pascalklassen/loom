@@ -110,7 +110,7 @@ export const LoomsOwn = meta.story({
     const keys = `{${mod}>}{Shift>}f{/Shift}{/${mod}}`;
     await change(story, keys);
     await expect(await story.canvas.findByRole("alert")).toHaveTextContent(
-      /is already the shortcut for "/,
+      /is already the shortcut for “/,
     );
     await expect(host.quickNoteShortcut!.set).not.toHaveBeenCalled();
   },

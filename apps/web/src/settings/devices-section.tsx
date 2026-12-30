@@ -22,7 +22,7 @@ import type { Device, SignInLink } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { Bell, Loader2, Pencil, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
-import { couldnt, sayFailed } from "../failure.ts";
+import { sayWithReason, withReason } from "../failure.ts";
 import {
   pushSupport,
   subscribeThisBrowser,
@@ -30,6 +30,7 @@ import {
   type PushSupport,
 } from "../install/push.ts";
 import { client, orpc } from "../rpc/client.ts";
+import { copyText } from "../shell/copy-text.ts";
 import { useDevices, useSelfDeviceId } from "./devices-query.ts";
 import { Section } from "./section.tsx";
 import { StartAtSignIn } from "./start-at-sign-in.tsx";
@@ -40,18 +41,16 @@ export function DevicesSection() {
   return (
     <Section
       id="devices"
-      title="Devices"
-      note="Browsers signed in to this Loom. Each stays signed in until you revoke it, or until it goes unused for 30 days."
+      title={t("settings.devices.title")}
+      note={t("settings.devices.note")}
       action={<SignInLinkButton />}
     >
       {devices === undefined ? (
         <p aria-busy="true" className="text-row text-muted-foreground">
-          Loading devices…
+          {t("settings.devices.loading")}
         </p>
       ) : devices.length === 0 ? (
-        <p className="text-row text-muted-foreground">
-          No browsers yet. The desktop window doesn't count as one.
-        </p>
+        <p className="text-row text-muted-foreground">{t("settings.devices.none")}</p>
       ) : (
         <ul
           aria-labelledby="devices-label"
@@ -67,6 +66,13 @@ export function DevicesSection() {
   );
 }
 
+function whenSeen({ signedInAt, lastSeenAt, lastSeenFrom: address }: Device): string {
+  const seen = { day: formatDay(signedInAt), ago: formatAgo(lastSeenAt) };
+  return address
+    ? t("settings.devices.seenFrom", { ...seen, address })
+    : t("settings.devices.seen", seen);
+}
+
 function DeviceRow({ device, isSelf }: { device: Device; isSelf: boolean }) {
   const [renaming, setRenaming] = useState(false);
   return (
@@ -77,20 +83,21 @@ function DeviceRow({ device, isSelf }: { device: Device; isSelf: boolean }) {
         ) : (
           <span className="flex items-center gap-2 text-row">
             <span className="truncate">{device.name}</span>
-            {isSelf && <span className="text-2xs text-muted-foreground">This browser</span>}
+            {isSelf && (
+              <span className="text-2xs text-muted-foreground">
+                {t("settings.devices.thisBrowser")}
+              </span>
+            )}
           </span>
         )}
-        <span className="text-2xs text-muted-foreground">
-          Signed in {formatDay(device.signedInAt)} · last seen {formatAgo(device.lastSeenAt)}
-          {device.lastSeenFrom ? ` from ${device.lastSeenFrom}` : ""}
-        </span>
+        <span className="text-2xs text-muted-foreground">{whenSeen(device)}</span>
         <PushControls device={device} isSelf={isSelf} />
       </div>
       {!renaming && (
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label={`Rename ${device.name}`}
+          aria-label={t("settings.devices.rename", { device: device.name })}
           onClick={() => setRenaming(true)}
         >
           <Pencil />
@@ -101,11 +108,11 @@ function DeviceRow({ device, isSelf }: { device: Device; isSelf: boolean }) {
   );
 }
 
-const supportNote: Record<Exclude<PushSupport, "ok" | "desktop">, string> = {
-  insecure: "Notifications need Loom's https address; this page is on http.",
-  unsupported: "This browser can't get notifications from Loom.",
-  blocked: "Notifications are blocked for this site in the browser's settings.",
-};
+const supportNote = {
+  insecure: () => t("settings.devices.insecure"),
+  unsupported: () => t("settings.devices.unsupported"),
+  blocked: () => t("settings.devices.blocked"),
+} satisfies Record<Exclude<PushSupport, "ok" | "desktop">, () => string>;
 
 /** Notifications for one Device: on or off, and a test. */
 function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
@@ -115,22 +122,22 @@ function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
       const { publicKey } = await client.device.pushKey();
       return client.device.subscribePush(await subscribeThisBrowser(publicKey));
     },
-    onError: (error) => sayFailed("turn notifications on", error),
+    onError: (error) => sayWithReason(t("settings.devices.turnOnFailed"), error),
   });
   const turnOff = useMutation({
     mutationFn: async () => {
       if (isSelf) await unsubscribeThisBrowser();
       return client.device.unsubscribePush({ id: device.id });
     },
-    onError: (error) => sayFailed("turn notifications off", error),
+    onError: (error) => sayWithReason(t("settings.devices.turnOffFailed"), error),
   });
   const test = useMutation({
     ...orpc.device.testPush.mutationOptions(),
     onSuccess: ({ delivered }) =>
       delivered
-        ? toast.success(`Test notification sent to ${device.name}`)
-        : toast.error(`The push service didn't take the test for ${device.name}`),
-    onError: (error) => sayFailed("send the test", error),
+        ? toast.success(t("settings.devices.testSent", { device: device.name }))
+        : toast.error(t("settings.devices.testRefused", { device: device.name })),
+    onError: (error) => sayWithReason(t("settings.devices.testFailed"), error),
   });
 
   if (device.push) {
@@ -138,7 +145,7 @@ function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-1 text-2xs text-muted-foreground">
           <Bell className="size-3" />
-          Notifications on
+          {t("settings.devices.notificationsOn")}
         </span>
         <Button
           size="xs"
@@ -146,7 +153,7 @@ function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
           disabled={test.isPending}
           onClick={() => test.mutate({ id: device.id })}
         >
-          {test.isPending ? "Sending…" : "Send a test"}
+          {test.isPending ? t("settings.devices.sending") : t("settings.devices.sendTest")}
         </Button>
         <Button
           size="xs"
@@ -154,7 +161,7 @@ function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
           disabled={turnOff.isPending}
           onClick={() => turnOff.mutate()}
         >
-          {turnOff.isPending ? "Turning off…" : "Turn off"}
+          {turnOff.isPending ? t("settings.devices.turningOff") : t("settings.devices.turnOff")}
         </Button>
       </div>
     );
@@ -162,7 +169,7 @@ function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
   // Only the browser itself can subscribe; other rows just say it's off.
   if (!isSelf) return null;
   if (support !== "ok" && support !== "desktop") {
-    return <span className="mt-1 text-2xs text-muted-foreground">{supportNote[support]}</span>;
+    return <span className="mt-1 text-2xs text-muted-foreground">{supportNote[support]()}</span>;
   }
   return (
     <div className="mt-1">
@@ -173,7 +180,7 @@ function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
         onClick={() => turnOn.mutate()}
       >
         <Bell />
-        {turnOn.isPending ? "Turning on…" : "Get notifications here"}
+        {turnOn.isPending ? t("settings.devices.turningOn") : t("settings.devices.getHere")}
       </Button>
     </div>
   );
@@ -184,7 +191,7 @@ function RenameForm({ device, onDone }: { device: Device; onDone: () => void }) 
   const rename = useMutation({
     ...orpc.device.rename.mutationOptions(),
     onSuccess: onDone,
-    onError: (error) => sayFailed("rename the device", error),
+    onError: (error) => sayWithReason(t("settings.devices.renameFailed"), error),
   });
   const next = name.trim();
   return (
@@ -202,16 +209,16 @@ function RenameForm({ device, onDone }: { device: Device; onDone: () => void }) 
       <Input
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the person just asked to rename it
         autoFocus
-        aria-label="Device name"
+        aria-label={t("settings.devices.name")}
         maxLength={80}
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
       <Button type="submit" size="sm" variant="outline" disabled={!next || rename.isPending}>
-        Save
+        {t("settings.save")}
       </Button>
       <Button type="button" size="sm" variant="ghost" onClick={onDone}>
-        Cancel
+        {t("common.cancel")}
       </Button>
     </form>
   );
@@ -226,34 +233,32 @@ function RevokeButton({ device, isSelf }: { device: Device; isSelf: boolean }) {
       // This browser has just signed itself out.
       if (isSelf) location.reload();
     },
-    onError: (error) => sayFailed("revoke the device", error),
+    onError: (error) => sayWithReason(t("settings.devices.revokeFailed"), error),
   });
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant="ghost">
-          Revoke
+          {t("settings.devices.revoke")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Revoke {device.name}?</DialogTitle>
+          <DialogTitle>{t("settings.devices.askRevoke", { device: device.name })}</DialogTitle>
           <DialogDescription>
-            {isSelf
-              ? "This browser is signed out at once. To come back, open a new sign-in link."
-              : "It is signed out at once, and any page it has open stops updating. To sign it in again, open a new sign-in link on it."}
+            {isSelf ? t("settings.devices.signsOutHere") : t("settings.devices.signsOutThere")}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Keep it</Button>
+            <Button variant="outline">{t("settings.devices.keep")}</Button>
           </DialogClose>
           <Button
             variant="destructive"
             disabled={revoke.isPending}
             onClick={() => revoke.mutate({ id: device.id })}
           >
-            Revoke
+            {t("settings.devices.revoke")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -276,24 +281,24 @@ function SignInLinkButton() {
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <Smartphone />
-          Open on another device
+          {t("settings.devices.another")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Open on another device</DialogTitle>
-          <DialogDescription>
-            Scan the code with the other device, or send it the link. It signs one browser in.
-          </DialogDescription>
+          <DialogTitle>{t("settings.devices.another")}</DialogTitle>
+          <DialogDescription>{t("settings.devices.scan")}</DialogDescription>
         </DialogHeader>
         {link.data ? (
           <LinkView link={link.data} onRenew={() => link.mutate(undefined)} />
         ) : link.isError ? (
-          <p className="text-row text-destructive">{couldnt("make a link", link.error)}</p>
+          <p className="text-row text-destructive">
+            {withReason(t("settings.devices.linkFailed"), link.error)}
+          </p>
         ) : (
           <p aria-busy="true" className="flex items-center gap-2 text-row text-muted-foreground">
             <Loader2 className="animate-spin" />
-            Making a link…
+            {t("settings.devices.makingLink")}
           </p>
         )}
       </DialogContent>
@@ -303,34 +308,26 @@ function SignInLinkButton() {
 
 function LinkView({ link, onRenew }: { link: SignInLink; onRenew: () => void }) {
   const expired = useExpired(link.expiresAt);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link.url);
-      toast.success("Link copied");
-    } catch {
-      toast.error("Couldn't copy the link");
-    }
-  };
   if (expired) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <p className="text-row text-muted-foreground">This link has expired.</p>
+        <p className="text-row text-muted-foreground">{t("settings.devices.linkExpired")}</p>
         <Button size="sm" onClick={onRenew}>
-          Make a new link
+          {t("settings.devices.newLink")}
         </Button>
       </div>
     );
   }
   return (
     <div className="flex flex-col items-center gap-3">
-      <QrCode value={link.url} label="Sign-in link for another device" />
+      <QrCode value={link.url} label={t("settings.devices.linkCode")} />
       <p className="w-full font-mono text-2xs break-all select-all">{link.url}</p>
       <p className="w-full text-2xs text-muted-foreground">
-        Works once, until {formatTime(link.expiresAt)}. Making a new link cancels this one.
+        {t("settings.devices.worksOnce", { time: formatTime(link.expiresAt) })}
       </p>
       <div className="flex w-full justify-end gap-2">
-        <Button size="sm" variant="outline" onClick={() => void copy()}>
-          Copy link
+        <Button size="sm" variant="outline" onClick={() => copyText(link.url, "link")}>
+          {t("settings.devices.copyLink")}
         </Button>
       </div>
     </div>

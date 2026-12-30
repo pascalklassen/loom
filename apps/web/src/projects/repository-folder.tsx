@@ -2,6 +2,7 @@
 // the host has one, a folder chosen in the system's picker. The server checks
 // the folder and says why when it can't take it.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { FolderOpen } from "lucide-react";
@@ -18,7 +19,7 @@ export function RepositoryFolder({
   onChange,
   problem,
   disabled,
-  label = "Repository folder",
+  label = t("projects.repositoryFolder"),
   children,
 }: {
   value: string;
@@ -42,7 +43,7 @@ export function RepositoryFolder({
           autoFocus
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Full path to the folder"
+          placeholder={t("projects.folderExample")}
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="off"
@@ -54,8 +55,8 @@ export function RepositoryFolder({
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Choose a folder"
-            title="Choose a folder"
+            aria-label={t("projects.chooseFolder")}
+            title={t("projects.chooseFolder")}
             disabled={disabled}
             onClick={() => void pickFolder().then((folder) => folder && onChange(folder))}
           >

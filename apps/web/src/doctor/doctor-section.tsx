@@ -1,6 +1,7 @@
 // Settings → Doctor: what Loom needs on this machine, checked. Each check passes
 // or fails, says what Loom found, and gives a fix in plain words.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import type { DoctorCheck, DoctorReport } from "@loom/contract";
@@ -15,7 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { CodeSpans } from "../code/code-spans.tsx";
-import { couldnt, sayFailed } from "../failure.ts";
+import { sayWithReason, withReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { Section } from "../settings/section.tsx";
 import { doctorLink } from "../shell/links.ts";
@@ -29,11 +30,7 @@ export function DoctorSection() {
     // At least the screen's height until the checks are in, so that they don't
     // push it away from where the scroll put it.
     <div className="has-aria-busy:min-h-svh">
-      <Section
-        id={doctorLink.hash}
-        title="Doctor"
-        note="What Loom needs on this machine, checked. Each problem comes with a fix."
-      >
+      <Section id={doctorLink.hash} title={t("doctor.title")} note={t("doctor.note")}>
         <DoctorChecks />
       </Section>
     </div>
@@ -57,20 +54,16 @@ function DoctorChecks() {
             ),
           },
       );
-      if (check.status === "pass") toast.success(`${check.title}: fixed`);
+      if (check.status === "pass") toast.success(t("doctor.fixed", { check: check.title }));
     },
-    onError: (error) => sayFailed("make the fix", error),
+    onError: (error) => sayWithReason(t("doctor.fixFailed"), error),
   });
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-row text-muted-foreground">
-          {report.isFetching
-            ? "Checking Claude Code, the GitHub CLI, Git, long paths, the Worktree root, Defender and remote access…"
-            : checks
-              ? summary(checks)
-              : ""}
+          {report.isFetching ? t("doctor.checking") : checks ? summary(checks) : ""}
         </p>
         <Button
           size="sm"
@@ -79,16 +72,16 @@ function DoctorChecks() {
           onClick={() => void report.refetch()}
         >
           <RefreshCw className={cn(report.isFetching && "animate-spin")} />
-          Check again
+          {t("doctor.again")}
         </Button>
       </div>
       {report.isError && (
         <p role="alert" className="text-row text-destructive">
-          {couldnt("run the checks", report.error)}
+          {withReason(t("doctor.checksFailed"), report.error)}
         </p>
       )}
       <ul
-        aria-label="Checks"
+        aria-label={t("doctor.checks")}
         aria-busy={report.isPending}
         className="flex flex-col divide-y rounded-xl shadow-card"
       >
@@ -104,7 +97,7 @@ function DoctorChecks() {
           : report.isPending && (
               <li className="flex items-center gap-2 px-4 py-3 text-row text-muted-foreground">
                 <LoaderCircle className="size-4 animate-spin" />
-                Checking…
+                {t("doctor.checkingShort")}
               </li>
             )}
       </ul>
@@ -115,8 +108,8 @@ function DoctorChecks() {
 function summary(checks: readonly DoctorCheck[]): string {
   const failed = checks.filter((check) => check.status === "fail").length;
   return failed === 0
-    ? "Everything Loom needs is in place."
-    : `${failed} of ${checks.length} need attention.`;
+    ? t("doctor.allThere")
+    : t("doctor.needAttention", { count: failed, all: checks.length });
 }
 
 function CheckRow({
@@ -141,7 +134,7 @@ function CheckRow({
       {check.action === "add-defender-exclusion" && (
         <Button size="sm" disabled={fixing} onClick={onFix}>
           <ShieldCheck />
-          {fixing ? "Waiting for approval…" : "Add the exclusion"}
+          {fixing ? t("doctor.waiting") : t("doctor.addExclusion")}
         </Button>
       )}
     </li>
@@ -165,8 +158,14 @@ export function CheckWords({ check }: { check: DoctorCheck }) {
   );
 }
 
+const statusWords = {
+  pass: () => t("doctor.passed"),
+  fail: () => t("doctor.failed"),
+  skip: () => t("doctor.doesNotApply"),
+} satisfies Record<DoctorCheck["status"], () => string>;
+
 function StatusIcon({ status }: { status: DoctorCheck["status"] }) {
-  const label = status === "pass" ? "Passed" : status === "fail" ? "Failed" : "Doesn't apply";
+  const label = statusWords[status]();
   const classes = "mt-0.5 size-4 shrink-0";
   switch (status) {
     case "pass":

@@ -2,6 +2,7 @@
 // (also Shift+F10, the Menu key, or a long press on touch) or as the row's
 // "…" menu. An item that can't run now stays listed, disabled, with why.
 
+import { t } from "@loom/language";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -60,7 +61,7 @@ export interface MenuOfChoices {
 /** A line of a menu. */
 export type TreeMenuLine = TreeMenuItem | MenuOfChoices;
 
-const now = <Check aria-label="Now" className="ml-auto" />;
+const Now = () => <Check aria-label={t("shell.now")} className="ml-auto" />;
 
 function Label({ item }: { item: TreeMenuItem }) {
   return (
@@ -71,7 +72,7 @@ function Label({ item }: { item: TreeMenuItem }) {
           <Kbd>{item.keys}</Kbd>
         </span>
       )}
-      {item.picked && now}
+      {item.picked && <Now />}
     </>
   );
 }
@@ -182,6 +183,6 @@ const ChoiceLabel = ({ icon, label, picked }: MenuChoice) => (
   <>
     {icon}
     {label}
-    {picked && now}
+    {picked && <Now />}
   </>
 );

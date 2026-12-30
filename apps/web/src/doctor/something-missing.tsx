@@ -3,6 +3,7 @@
 // Settings → Doctor.
 
 import type { DoctorCheckId, DoctorReport } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
@@ -51,7 +52,7 @@ function Missing() {
       >
         <p id="something-missing" className="flex items-center gap-2 font-medium text-strong">
           <TriangleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
-          Something Loom needs is missing
+          {t("doctor.somethingMissing")}
         </p>
         <ul className="flex flex-col gap-3">
           {missing.map((check) => (
@@ -68,10 +69,10 @@ function Missing() {
             onClick={() => void report.refetch()}
           >
             <RefreshCw className={cn(report.isFetching && "animate-spin")} />
-            Check again
+            {t("doctor.again")}
           </Button>
           <Button size="sm" variant="ghost" asChild>
-            <Link {...doctorLink}>See every check</Link>
+            <Link {...doctorLink}>{t("doctor.seeAll")}</Link>
           </Button>
         </div>
       </section>

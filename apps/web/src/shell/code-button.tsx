@@ -1,3 +1,4 @@
+import { t } from "@loom/language";
 import { hasRepository } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
@@ -14,7 +15,7 @@ export function CodeButton({ checkout }: { checkout: Checkout }) {
       <Link {...codeLink(checkout)}>
         <SquareTerminal />
         {/* A phone's top bar needs the room for where the person is. */}
-        <span className="max-md:sr-only">Code</span>
+        <span className="max-md:sr-only">{t("things.code")}</span>
       </Link>
     </Button>
   );

@@ -340,7 +340,7 @@ export const AThemeWithTwoProblems = meta.story({
   },
 });
 
-/** Colours that miss AA are used as they are, and listed with their ratio, picked or not. */
+/** Colors that miss AA are used as they are, and listed with their ratio, picked or not. */
 export const AThemeThatIsHardToRead = meta.story({
   render: () => <ThemeSection />,
   beforeEach: withThemes(
@@ -354,7 +354,7 @@ export const AThemeThatIsHardToRead = meta.story({
   ),
   play: async ({ canvas, userEvent }) => {
     const light = within(canvas.getByRole("list", { name: "Hard to read in light" }));
-    await expect(light.getByText("Secondary text on the page: 3.0:1, below 4.5:1")).toBeVisible();
+    await expect(light.getByText("Secondary text on the page: 3,0:1, below 4,5:1")).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Hard to read in dark" })).toBeVisible();
     await expect(canvas.queryByText(/Every open Loom follows/)).toBeNull();
     for (const more of canvas.getAllByRole("button", { name: /^Show \d+ more$/ })) {
@@ -429,7 +429,7 @@ export const AShortcutThatIsTaken = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: goToSettings }));
     await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      /is already the shortcut for "Search"/,
+      /is already the shortcut for “Search”/,
     );
     await expect(canvas.getByTestId("shortcut-go.settings").textContent).toBe(before);
   },
@@ -550,5 +550,69 @@ export const OnAPhone = meta.story({
     await canvas.findByRole("heading", { name: "Settings", level: 1 });
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBeLessThanOrEqual(main.clientWidth);
+  },
+});
+
+const german = { language: "de-DE" };
+
+/** The whole page in German. */
+export const InGerman = meta.story({
+  ...settingsPage,
+  parameters: { ...settingsPage.parameters, layout: "fullscreen" },
+  globals: german,
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Einstellungen", level: 1 }),
+    ).toBeVisible();
+    const titles = within(canvas.getByRole("main"))
+      .getAllByRole("heading", { level: 2 })
+      .map((title: HTMLElement) => title.textContent);
+    await expect(titles).toEqual([
+      "Design",
+      "Darstellung",
+      "Zahlen und Datum",
+      "Tastatur",
+      "Worktrees",
+      "Backups",
+      "Export",
+      "Geräte",
+      "Fernzugriff",
+      "Doctor",
+    ]);
+  },
+});
+
+/** Its longer words on a phone. */
+export const InGermanOnAPhone = meta.story({
+  ...settingsPage,
+  parameters: { ...settingsPage.parameters, layout: "fullscreen" },
+  globals: { ...german, viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    await canvas.findByRole("heading", { name: "Einstellungen", level: 1 });
+    const main = canvas.getByRole("main");
+    await expect(main.scrollWidth).toBeLessThanOrEqual(main.clientWidth);
+  },
+});
+
+/** In German: the preview of a branch, with the name of the Workspace in it. */
+export const WorktreesInGerman = meta.story({
+  render: () => <WorktreesSection />,
+  globals: german,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Keins" }));
+    await expect(canvas.getByText(/^Ein Workspace namens/)).toHaveTextContent(
+      "Ein Workspace namens „Login reparieren“ bekommt den Branch login-reparieren.",
+    );
+  },
+});
+
+/** In German: what a Theme's file has wrong, the colors that read badly among it. */
+export const AThemeThatIsHardToReadInGerman = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: AThemeThatIsHardToRead.input.beforeEach!,
+  globals: german,
+  play: async ({ canvas }) => {
+    const light = within(canvas.getByRole("list", { name: "Hell schlecht lesbar" }));
+    await expect(light.getByText("Nebentext auf der Seite: 3,0:1, unter 4,5:1")).toBeVisible();
   },
 });

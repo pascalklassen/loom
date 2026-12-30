@@ -15,11 +15,11 @@ export function useRowFacts({
   valuesOf,
   waits,
   today,
-  bars = false,
-}: Pick<ShownRows, "properties" | "valuesOf" | "waits" | "today"> & {
-  /** Numbers with a bar stand on lines of their own beside it (`RowBars`). */
-  bars?: boolean;
-}): (rowId: string) => string[] {
+}: Pick<ShownRows, "properties" | "valuesOf" | "waits" | "today">): (
+  rowId: string,
+  /** Which of them are asked for. */
+  of?: readonly Property[],
+) => string[] {
   const titleOf = usePageNames();
   /** Nothing else says what a bare number is, nor what is ticked. */
   const fact = (property: Property, value: StoredValue) => {
@@ -28,13 +28,39 @@ export function useRowFacts({
     const words = valueInWords(property, value, { today, titleOf });
     return type === "number" ? named(property, words) : words;
   };
-  return (rowId) => {
+  return (rowId, of = properties) => {
     const values = valuesOf(rowId);
-    return properties.flatMap((property) => {
-      if (bars && barOf(property, values[property.id]) !== null) return [];
+    return of.flatMap((property) => {
       if (waits(property.id)) return named(property, "…");
       const value = values[property.id];
       return (value !== undefined && fact(property, value)) || [];
     });
+  };
+}
+
+/**
+ * The same where a number with a bar stands beside it on a line of its own (`RowBars`): the
+ * others in words, and the Properties of the bars. `most` counts both, in the View's order.
+ */
+export function useFactsAndBars(
+  shown: Parameters<typeof useRowFacts>[0],
+  most = Infinity,
+): (rowId: string) => { facts: string[]; bars: Property[] } {
+  const { properties, valuesOf } = shown;
+  const factsOf = useRowFacts(shown);
+  return (rowId) => {
+    const values = valuesOf(rowId);
+    const said = properties
+      .map((property) => ({
+        property,
+        isBar: barOf(property, values[property.id]) !== null,
+        facts: factsOf(rowId, [property]),
+      }))
+      .filter(({ facts }) => facts.length > 0)
+      .slice(0, most);
+    return {
+      facts: said.flatMap(({ isBar, facts }) => (isBar ? [] : facts)),
+      bars: said.flatMap(({ isBar, property }) => (isBar ? [property] : [])),
+    };
   };
 }

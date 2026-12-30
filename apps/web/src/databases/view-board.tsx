@@ -22,7 +22,7 @@ import { isNewIn, NewRowTitle, titleMark } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
-import { useRowFacts } from "./row-facts.ts";
+import { useFactsAndBars } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
@@ -69,7 +69,7 @@ export function ViewBoard({
   /** Starts a new card in this column; null where the Database takes no rows. */
   startIn: ((column: string, from: HTMLElement) => void) | null;
 }) {
-  const factsOf = useRowFacts({ properties, valuesOf, waits, today, bars: true });
+  const saysOf = useFactsAndBars({ properties, valuesOf, waits, today });
   const board = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter(view.folded);
   const fold = (id: string, isFolded: boolean) => {
@@ -168,20 +168,21 @@ export function ViewBoard({
                     </div>
                   </li>
                 )}
-                {shown.map((row) => (
-                  <Card
-                    key={row.id}
-                    row={row}
-                    facts={factsOf(row.id)}
-                    bars={
-                      <RowBars properties={properties} values={valuesOf(row.id)} today={today} />
-                    }
-                    colour={colourOf(row.id)}
-                    properties={properties}
-                    by={by}
-                    moves={moves}
-                  />
-                ))}
+                {shown.map((row) => {
+                  const { facts, bars } = saysOf(row.id);
+                  return (
+                    <Card
+                      key={row.id}
+                      row={row}
+                      facts={facts}
+                      bars={<RowBars properties={bars} values={valuesOf(row.id)} today={today} />}
+                      colour={colourOf(row.id)}
+                      properties={properties}
+                      by={by}
+                      moves={moves}
+                    />
+                  );
+                })}
               </ul>
               <ShowMoreRows
                 of={cardsOf(view.id, id)}

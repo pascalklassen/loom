@@ -1,17 +1,17 @@
 // A View as figures: its totals alone, each a large number with its name under it. A press
 // leads to the rows it is made of. Without totals of its own it counts its rows.
 
-import type { Day, Page, View } from "@loom/contract";
+import type { Day, Page } from "@loom/contract";
 import { figureName, rowsBehind, totalsIn } from "@loom/databases";
-import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { Plus } from "lucide-react";
 import { use, useState } from "react";
 import type { OpenDatabase } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { colouredFigure } from "./row-colours.ts";
 import { RowsBehind, type Behind } from "./rows-behind.tsx";
 import type { ShownTotal } from "./use-totals.ts";
+import type { ViewHandle } from "./view-changes.ts";
+import { AddTotal } from "./view-panels.tsx";
 
 export function ViewFigures({
   label,
@@ -20,18 +20,15 @@ export function ViewFigures({
   figures,
   rows,
   today,
-  addTotal,
-}: {
+  change,
+}: ViewHandle & {
   /** What it is called, for a screen reader. */
   label: string;
-  view: View;
   database: OpenDatabase;
   figures: readonly ShownTotal[];
   /** All that fit. */
   rows: readonly Page[];
   today: Day;
-  /** Opens the panel in which it gets one. */
-  addTotal: (at: HTMLElement) => void;
 }) {
   const onlyToRead = use(OnlyToRead);
   const [behind, setBehind] = useState<Behind | null>(null);
@@ -52,6 +49,7 @@ export function ViewFigures({
                 at,
                 title,
                 property: figure.property,
+                failure: figure.why === undefined ? undefined : figure.words,
                 rows: figure.came ? rowsBehind(rows, figure.came, valuesOf) : [],
               })
             }
@@ -59,16 +57,9 @@ export function ViewFigures({
         ))}
       </ul>
       {isCountAlone && !onlyToRead && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <p className="text-muted-foreground">It counts its rows until you add a total.</p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={({ currentTarget }) => addTotal(currentTarget)}
-          >
-            <Plus />
-            Add a total
-          </Button>
+        <div>
+          <p className="text-muted-foreground">This View counts its rows until you add a total.</p>
+          <AddTotal setup={setup} view={view} change={change} />
         </div>
       )}
       <RowsBehind
@@ -123,8 +114,8 @@ function Figure({
   );
 }
 
-/** The size at which it fits its place, down to that of a small heading: a digit is wider than a comma. */
+/** The size at which it fits its place, down to that of the text: a digit is wider than a comma. */
 const fitting = (words: string): string => {
   const ems = [...words].reduce((sum, sign) => sum + (/[.,\s'’:]/.test(sign) ? 0.32 : 0.66), 0);
-  return `clamp(var(--text-workspace-title), calc((100cqi - 1.25rem) / ${ems.toFixed(2)}), var(--text-figure))`;
+  return `clamp(var(--text-row), calc((100cqi - 1.25rem) / ${ems.toFixed(2)}), var(--text-figure))`;
 };

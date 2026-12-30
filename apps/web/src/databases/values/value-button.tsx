@@ -1,7 +1,7 @@
 // A value as a button that fills its place: what it says, and a press to change it.
 
 import { cn } from "@loom/ui/lib/class-names";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { isText, notText } from "../../find/drawn-text.ts";
 import { Bar } from "../row-bars.tsx";
 
@@ -22,8 +22,8 @@ export function ValueButton({
   empty: string | undefined;
   /** In a table a number stands at its column's end. */
   atEnd?: boolean;
-  /** How full the bar beside a number is; null without one. In a column all are as long. */
-  bar?: number | null;
+  /** How full the bar beside a number is, and the room of that number; null without one. */
+  bar?: { full: number; number: CSSProperties } | null;
   /** Its signs or tags, side by side, in place of the words. */
   children?: ReactNode;
 }) {
@@ -46,15 +46,16 @@ export function ValueButton({
         </span>
       ) : words ? (
         <>
+          {bar && <Bar full={bar.full} className="mr-2 w-20 in-[td]:grow" />}
           <span
+            style={bar?.number}
             className={cn(
               "truncate in-[td:not([data-set])]:max-w-56",
-              bar !== null && "order-2 in-[td]:ml-auto",
+              bar && "shrink-0 in-[td]:text-right",
             )}
           >
             {words}
           </span>
-          {bar !== null && <Bar full={bar} className="mr-2 w-20" />}
         </>
       ) : (
         empty && (

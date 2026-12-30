@@ -173,7 +173,7 @@
   --text-page-title--font-weight: 700;
   --text-page-title--letter-spacing: -0.022em;
   /* A total that stands by itself. */
-  --text-figure: calc(2.25rem * var(--text-scale));
+  --text-figure: calc(2rem * var(--text-scale));
   --text-figure--line-height: 1.2;
   --text-figure--font-weight: 650;
   --text-figure--letter-spacing: -0.022em;

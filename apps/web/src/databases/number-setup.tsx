@@ -49,7 +49,7 @@ export function NumberSetup({ databaseId, property }: { databaseId: string; prop
         />
       </div>
       <div className="flex min-h-row items-start gap-2 px-1">
-        <span className="flex min-h-7 w-18 shrink-0 items-center text-muted-foreground touch:min-h-11">
+        <span className="flex min-h-8 w-18 shrink-0 items-center text-muted-foreground touch:min-h-11">
           Bar
         </span>
         <Picker
@@ -65,6 +65,7 @@ export function NumberSetup({ databaseId, property }: { databaseId: string; prop
         {bar !== undefined && (
           <NumberAsked
             label="Full at"
+            size="default"
             property={property}
             value={bar}
             faultOf={(value) => (value > 0 ? null : "It needs a number over 0.")}

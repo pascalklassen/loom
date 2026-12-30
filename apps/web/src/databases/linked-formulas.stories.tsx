@@ -233,6 +233,25 @@ export const AFilterThatWaits = meta.story({
   },
 });
 
+/** The same of a figure: it waits, and never says a number that would be wrong. */
+export const FiguresThatWait = meta.story({
+  ...specs({
+    known: false,
+    views: [
+      {
+        name: "Begun",
+        layout: "figures",
+        totals: [{ property: hours.id, total: "sum" }],
+        filters: [{ property: hours.id, test: "filled" }],
+      },
+    ],
+  }),
+  play: async ({ canvas }) => {
+    const figure = await canvas.findByRole("button", { name: /^… ?Hours$/ });
+    await expect(figure).toBeDisabled();
+  },
+});
+
 /** Nor is there a total that would be wrong, or a group a row may not stand in. */
 export const TotalsThatWait = meta.story({
   ...specs({

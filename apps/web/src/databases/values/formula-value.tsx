@@ -3,8 +3,9 @@
 // and why on pointing and in what the press shows. While what it reads is still on its
 // way there is "…", and never a number that would be wrong.
 
-import { barOf, shownType, valueInWords } from "@loom/databases";
+import { shownType, valueInWords } from "@loom/databases";
 import { usePageNames } from "../../pages/linked.ts";
+import { barBeside } from "../row-bars.tsx";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
 
@@ -33,7 +34,7 @@ export function FormulaValue({
       spot={spot}
       empty={empty}
       atEnd={shownType(property) === "number"}
-      bar={failure ? null : barOf(property, value)}
+      bar={failure ? null : barBeside(property, value)}
       aria-haspopup="dialog"
       onClick={(event) => setUp?.(event.currentTarget)}
     >

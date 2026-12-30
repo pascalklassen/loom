@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { isNewIn } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
-import { useRowFacts } from "./row-facts.ts";
+import { useFactsAndBars } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
@@ -37,7 +37,7 @@ export function OneColumn({
   /** Opens the panel of the columns' Property. */
   setUp: (at: HTMLElement) => void;
 }) {
-  const factsOf = useRowFacts({ properties, valuesOf, waits, today, bars: true });
+  const saysOf = useFactsAndBars({ properties, valuesOf, waits, today }, factsShown);
   const { pick } = useShownRows.getState();
   const pickedId = picked?.id;
   // It goes on showing when its last card goes. Before the cards are known none is the first with some.
@@ -74,41 +74,44 @@ export function OneColumn({
       {(picked.shown.length > 0 || newRow) && (
         <ul aria-label={picked.name} className="flex flex-col border-t" {...moves.target(picked)}>
           {newRow && <NewListRow naming={newRow} />}
-          {picked.shown.map((row) => (
-            <ListRow
-              key={row.id}
-              row={row}
-              facts={factsOf(row.id).slice(0, factsShown)}
-              bars={<RowBars properties={properties} values={valuesOf(row.id)} today={today} />}
-              colour={colourOf(row.id)}
-              isDragged={moves.isDragged(row.id)}
-              line={moves.lineAt(row.id)}
-              {...moves.source(row.id)}
-              onKeyDown={moves.onKeyDown(row.id)}
-            >
-              {/* One over the other, or little room is left for the title. */}
-              <span className="flex max-w-36 shrink-0 flex-col items-end">
-                <span className="flex max-w-full">
-                  <RowValue
+          {picked.shown.map((row) => {
+            const { facts, bars } = saysOf(row.id);
+            return (
+              <ListRow
+                key={row.id}
+                row={row}
+                facts={facts}
+                bars={<RowBars properties={bars} values={valuesOf(row.id)} today={today} />}
+                colour={colourOf(row.id)}
+                isDragged={moves.isDragged(row.id)}
+                line={moves.lineAt(row.id)}
+                {...moves.source(row.id)}
+                onKeyDown={moves.onKeyDown(row.id)}
+              >
+                {/* One over the other, or little room is left for the title. */}
+                <span className="flex max-w-36 shrink-0 flex-col items-end">
+                  <span className="flex max-w-full">
+                    <RowValue
+                      row={row}
+                      property={by}
+                      value={valuesOf(row.id)[by.id]}
+                      today={today}
+                      empty={`No ${by.name}`}
+                      setUp={setUp}
+                      onKept={(value) => moves.goes(row.id, String(value ?? noValueColumn))}
+                    />
+                  </span>
+                  <RowButtons
                     row={row}
-                    property={by}
-                    value={valuesOf(row.id)[by.id]}
-                    today={today}
-                    empty={`No ${by.name}`}
-                    setUp={setUp}
-                    onKept={(value) => moves.goes(row.id, String(value ?? noValueColumn))}
+                    properties={properties}
+                    onPressed={goesBy(row, { by, moves })}
+                    className="justify-end pr-1 pb-1"
                   />
                 </span>
-                <RowButtons
-                  row={row}
-                  properties={properties}
-                  onPressed={goesBy(row, { by, moves })}
-                  className="justify-end pr-1 pb-1"
-                />
-              </span>
-              <RowMenu row={row} order={moves} into={moves.into(row.id)} />
-            </ListRow>
-          ))}
+                <RowMenu row={row} order={moves} into={moves.into(row.id)} />
+              </ListRow>
+            );
+          })}
         </ul>
       )}
       {/* Where no column has any, the View says why. */}

@@ -1,10 +1,24 @@
 // The bar of a number that has one, beside it where it stands as a value, and on a line of
 // its own with the Property's name where a row is words: on a card and in a list.
 
-import type { Day, Property, RowValues } from "@loom/contract";
+import type { Day, Property, RowValues, StoredValue } from "@loom/contract";
 import { barOf, valueInWords } from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
 import { Fragment } from "react";
+
+/**
+ * How much room the number beside a bar has: as much as what the bar is full at, so that in
+ * a column and in a list the bars of a Property are all as long.
+ */
+export const barNumber = (property: Property) => ({
+  minWidth: `${valueInWords(property, property.bar ?? null).length}ch`,
+});
+
+/** The bar beside a number where that is a value, and the room of the number; null without one. */
+export function barBeside(property: Property, value: StoredValue | null) {
+  const full = barOf(property, value);
+  return full === null ? null : { full, number: barNumber(property) };
+}
 
 /** Says nothing to a screen reader: the number beside it does. */
 export function Bar({ full, className }: { full: number; className?: string }) {
@@ -48,7 +62,7 @@ export function RowBars({
         <Fragment key={property.id}>
           <span className="min-w-0 truncate">{property.name}</span>
           <Bar full={full} />
-          <span className="text-right tabular-nums">
+          <span style={barNumber(property)} className="text-right tabular-nums">
             {valueInWords(property, value, { today })}
           </span>
         </Fragment>

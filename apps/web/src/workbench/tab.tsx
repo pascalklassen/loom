@@ -97,6 +97,14 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
     };
   }, [api, containerApi, pinned, closeTabs]);
 
+  // dockview looks for tabs that don't fit when a tab comes or the strip's width changes,
+  // and this face is drawn after that, or gets wider by itself: a longer name, a letter.
+  useEffect(() => {
+    const observer = new ResizeObserver(() => api.group.model.header.refreshOverflow());
+    observer.observe(face.current!);
+    return () => observer.disconnect();
+  }, [api]);
+
   // The menu key on the focused tab reaches dockview's element, not this face: hand it on.
   useEffect(() => {
     const document = face.current?.ownerDocument;

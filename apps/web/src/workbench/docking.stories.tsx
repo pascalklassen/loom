@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
+import { settled } from "../../.storybook/settled.ts";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { draftKey, useDrafts } from "../files/drafts.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
@@ -212,6 +213,15 @@ const twoGroups: Group[] = [
   { id: "side", files: ["docs/decisions/ui-and-editor.md", ".gitignore"], size: 420 },
 ];
 
+/** Waits for the group's list of tabs that don't fit to have this many. */
+async function listOf(group: HTMLElement, tabs: number) {
+  await waitFor(() => {
+    const list = group.querySelector<HTMLElement>(".dv-tabs-overflow-dropdown-root");
+    if (!list) throw new Error("No overflow list yet");
+    expect(list.textContent).toBe(String(tabs));
+  }, slow);
+}
+
 /** Two groups, each with its tabs, its grip and its menu; the group in use fills its tab more. */
 export const TwoGroups = meta.story({
   ...appAt(at),
@@ -221,10 +231,38 @@ export const TwoGroups = meta.story({
     const side = await groupOf(canvasElement, "ui-and-editor.md");
     await editorReady(main);
     await editorReady(side);
+    // Its second tab has no room beside the first, however late their names were drawn.
+    await listOf(side, 1);
     for (const group of [main, side]) {
       await expect(group.querySelector("[data-group-grip]")).not.toBeNull();
       await expect(within(group).getByRole("button", { name: "Focus group" })).toBeVisible();
     }
+  },
+});
+
+/** A tab that gets wider than there is room for goes into the list, as one that was opened does. */
+export const ATabThatOutgrowsItsGroup = meta.story({
+  ...appAt(at),
+  beforeEach: arranged([
+    { id: "main", files: ["README.md", ".gitignore"], size: 420 },
+    { id: "side", files: ["docs/decisions/ui-and-editor.md"], size: 420 },
+  ]),
+  play: async ({ canvasElement }) => {
+    const main = await groupOf(canvasElement, "README.md");
+    await editorReady(main);
+    await settled();
+    const strip = main.querySelector(".dv-tabs-container")!;
+    const name = within(main).getByText(".gitignore");
+    const widen = (by: number) => {
+      name.style.width = `${name.getBoundingClientRect().width + by}px`;
+    };
+    // First until there is no room left in the strip: from there on only the tab gets wider.
+    widen(main.querySelector(".dv-void-container")!.getBoundingClientRect().width);
+    await settled();
+    await expect(strip.scrollWidth).toBe(strip.clientWidth);
+    await expect(main.querySelector(".dv-tabs-overflow-dropdown-root")).toBeNull();
+    widen(12);
+    await listOf(main, 1);
   },
 });
 

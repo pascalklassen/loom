@@ -12,7 +12,8 @@
 // image (.storybook/screenshot.ts). Only `pnpm screenshots` sets it: references
 // are taken in its Linux container, and another machine draws other pixels.
 
-import { join } from "node:path";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -23,6 +24,8 @@ import { setTouch } from "./.storybook/touch-command.ts";
 
 const screenshots = process.env.LOOM_SCREENSHOTS === "1";
 const repoRoot = join(import.meta.dirname, "..", "..");
+/** The references this run's stories have, a line each: `--update` drops the others. */
+const comparedFile = join(repoRoot, ".cache", "screenshots-compared");
 
 export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
   return defineProject({
@@ -71,8 +74,11 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
           toMatchScreenshot: {
             // `arg` is `<theme>/<story id>`; the -reference, -actual and -diff
             // images of a failure go under .cache/screenshots/.
-            resolveScreenshotPath: ({ arg, ext }) =>
-              join(import.meta.dirname, ".storybook", "screenshots", `${arg}${ext}`),
+            resolveScreenshotPath: ({ arg, ext }) => {
+              mkdirSync(dirname(comparedFile), { recursive: true });
+              appendFileSync(comparedFile, `${arg}${ext}\n`);
+              return join(import.meta.dirname, ".storybook", "screenshots", `${arg}${ext}`);
+            },
             resolveDiffPath: ({ arg, ext }) =>
               join(repoRoot, ".cache", "screenshots", `${arg}${ext}`),
           },

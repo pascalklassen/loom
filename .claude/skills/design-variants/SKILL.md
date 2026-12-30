@@ -62,7 +62,6 @@ Done when the user names a winner you can build without another round.
 
 1. Build the winner as real code, rewritten under the project's rules rather than moved, with its stories by `/write-stories`: one for each state in the brief.
 2. Dispatch the `ui-critic` agent with the brief, the verdict and the winner's story ids. Fix every finding that breaks a rule, and dispatch it again until none does. Tell the user its taste findings.
-3. `pnpm screenshots --update` for the stories it changes.
-4. Delete the variants files. They are never committed: the design's record is the commit that builds the winner, whose message carries every round's question, its variants in a line each, and the verdict.
+3. Delete the variants files. They are never committed: the design's record is the commit that builds the winner, whose message carries every round's question, its variants in a line each, and the verdict.
 
 Done when no `*.variants.*` file is left, the winner's stories pass, the critic's last report breaks no rule, and the commit message holds every round.

@@ -127,6 +127,25 @@ export const FullDay = meta.story({
   },
 });
 
+const box = (element: Element) => element.getBoundingClientRect();
+/** The rows of a day stand apart, and "…" stands within its row, clear of its edges. */
+export const RoomBetweenRows = meta.story({
+  ...onCalendar(byDue, { rows: aBusyDay }),
+  play: async ({ canvas }) => {
+    await month(canvas);
+    const [first, second] = [
+      ...canvas.getByRole("list", { name: "Tuesday, 22 December 2026" }).children,
+    ];
+    await expect(box(second!).top - box(first!).bottom).toBeGreaterThanOrEqual(6);
+    const more = within(second as HTMLElement).getByRole("button", { name: /^More for/ });
+    more.focus();
+    await expect(more).toBeVisible();
+    await expect(box(more).top - box(second!).top).toBeGreaterThanOrEqual(4);
+    await expect(box(second!).right - box(more).right).toBeGreaterThanOrEqual(4);
+    await expect(box(second!).bottom - box(more).bottom).toBeGreaterThanOrEqual(4);
+  },
+});
+
 /** Opened it has all of them. */
 export const FullDayOpened = meta.story({
   ...onCalendar(byDue, { rows: aBusyDay }),

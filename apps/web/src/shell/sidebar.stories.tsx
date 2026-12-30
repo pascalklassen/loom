@@ -190,7 +190,43 @@ export const ARowsButtons = meta.story({
     };
     await expect(place("Explain the live stream")).toBe(place("Tidy the README"));
     await expect(place(chattyWorkspace)).toBe(place("Rename the Chat page"));
-    nav.getByRole("button", { name: "New in Rewrite the README" }).focus();
+    // "+" ends the row, as near to its end as to its top, also after a mark.
+    const add = nav.getByRole("button", { name: "New in Rewrite the README" });
+    add.focus();
+    const button = add.getBoundingClientRect();
+    const row = nav
+      .getByRole("link", { name: "Rewrite the README" })
+      .parentElement!.getBoundingClientRect();
+    await expect(Math.abs(row.right - button.right - (button.top - row.top))).toBeLessThan(2);
+  },
+});
+
+/**
+ * The whole start of a row, up to its icon, folds it, and its name only opens it. A row
+ * with nothing to fold opens from its start too.
+ */
+export const TheArrowOfARow = meta.story({
+  ...appAt("/projects/docs"),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    const link = nav.getByRole("link", { name: "loom-reimagined" });
+    const row = link.parentElement!.getBoundingClientRect();
+    const arrow = nav.getByRole("button", { name: "Fold loom-reimagined" });
+    for (const y of [row.top + 1, row.bottom - 1]) {
+      for (const x of [row.left + 10, link.getBoundingClientRect().left - 1]) {
+        await expect(arrow).toContainElement(document.elementFromPoint(x, y) as HTMLElement);
+      }
+    }
+    await userEvent.click(arrow);
+    await expect(link).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(nav.getByRole("button", { name: "Unfold loom-reimagined" }));
+    await userEvent.click(link);
+    await waitFor(() => expect(link).toHaveAttribute("aria-current", "page"));
+    await userEvent.click(link);
+    await expect(link).toHaveAttribute("aria-expanded", "true");
+    const code = under(nav, "loom-reimagined").getByRole("link", { name: "Code" });
+    const { left, top, height } = code.parentElement!.getBoundingClientRect();
+    await expect(document.elementFromPoint(left + 10, top + height / 2)).toBe(code);
   },
 });
 

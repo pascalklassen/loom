@@ -9,12 +9,13 @@ import { cn } from "@loom/ui/lib/class-names";
 import { ledBy, monthName, monthsOn, weekdays, weeksOf } from "@loom/ui/lib/month";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { use, useLayoutEffect, useRef } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { TodayButton, WithoutDay, type CalendarProps, type MonthProps } from "./month-parts.tsx";
 import { NewRowTitle, titleMark } from "./new-row.tsx";
 import { OneMonth } from "./one-month.tsx";
+import { OnlyToRead } from "./only-to-read.ts";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
@@ -173,9 +174,9 @@ function WholeMonth(props: MonthProps) {
                       )}
                     </div>
                     {(shown.length > 0 || newRow) && (
-                      <ul aria-label={longDay(day)} className="mt-0.5 flex flex-col gap-0.5">
+                      <ul aria-label={longDay(day)} className="mt-1 flex flex-col gap-1.5">
                         {newRow && (
-                          <li className="flex min-h-7 items-center rounded-md bg-popover shadow-card touch:min-h-11">
+                          <li className="flex min-h-8 items-center rounded-md bg-popover shadow-card touch:min-h-11">
                             <NewRowTitle naming={newRow} />
                           </li>
                         )}
@@ -196,7 +197,7 @@ function WholeMonth(props: MonthProps) {
                         variant="ghost"
                         size="xs"
                         aria-expanded={isOpen}
-                        className="mt-0.5 w-full justify-start"
+                        className="mt-1 w-full justify-start"
                         onClick={() =>
                           useShownRows.getState().show(key, isOpen ? undefined : rows.length)
                         }
@@ -243,6 +244,7 @@ function DayRow({
   facts: string[];
   colour: RowColour | null;
 }) {
+  const isOnlyRead = use(OnlyToRead);
   return (
     <li
       {...rowMark(row.id)}
@@ -260,7 +262,12 @@ function DayRow({
         title={[pageTitle(row), ...facts].join(", ")}
         // The row is dragged, not the way to its page.
         draggable={false}
-        className="flex min-w-0 flex-1 flex-col px-1.5 py-1 outline-none after:absolute after:inset-0 after:rounded-md hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring"
+        className={cn(
+          "flex min-w-0 flex-1 flex-col px-1.5 py-1.5 outline-none after:absolute after:inset-0 after:rounded-md hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring",
+          // The words make room for "…" while it shows; a thumb's has its own beside them.
+          !isOnlyRead &&
+            "group-focus-within/row:pr-8 group-hover/row:pr-8 group-has-data-[state=open]/row:pr-8 touch:pr-0!",
+        )}
       >
         <span className="flex items-baseline gap-1 text-xs font-medium text-strong">
           {row.icon && <Emoji>{row.icon}</Emoji>}
@@ -270,15 +277,14 @@ function DayRow({
           <span className="truncate text-2xs text-muted-foreground">{facts.join(", ")}</span>
         )}
       </Link>
-      {/* Over the row's end, where there is no room to keep free for it but under a thumb. */}
-      <span className="absolute top-0 right-0 z-10 rounded-md group-focus-within/row:bg-popover group-hover/row:bg-popover touch:static touch:bg-transparent">
-        <RowMenu row={row} days={moves.items(row)} />
+      <span className="absolute top-1 right-1 z-10 touch:static">
+        <RowMenu row={row} days={moves.items(row)} size="icon-xs" />
       </span>
       <RowButtons
         row={row}
         properties={properties}
         onPressed={moves.onPressed(row.id)}
-        className="basis-full px-1 pb-1"
+        className="basis-full px-1.5 pb-1.5"
       />
     </li>
   );

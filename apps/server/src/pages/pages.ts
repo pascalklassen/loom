@@ -167,6 +167,8 @@ interface PageRow {
   trashed_with: string | null;
   /** 1 for a Database. */
   database: number;
+  /** 1 for one that takes all the width there is. */
+  wide: number;
   /** The id of the nearest Template it is or is in. */
   template: string | null;
 }
@@ -182,7 +184,7 @@ type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
   WHERE from_page = pages.id) AS links_to`;
 const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
-  trashed_with, template, ${linkedIds}, ${pageIsDatabase} AS database`;
+  trashed_with, template, wide, ${linkedIds}, ${pageIsDatabase} AS database`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -193,6 +195,7 @@ const fromRow = (row: ListedRow): Page => ({
   title: row.title,
   icon: row.icon,
   database: row.database === 1,
+  wide: row.wide === 1,
   ...(row.template === null ? {} : { template: row.template }),
   linksTo: JSON.parse(row.links_to) as string[],
   createdAt: row.created_at,
@@ -258,6 +261,7 @@ type Settling = (pageId: string, edit: Edit, passOver?: ReadonlySet<string>) => 
 export type NewPage = PagePlace & {
   title?: string | undefined;
   icon?: string | null | undefined;
+  wide?: boolean | undefined;
   doc?: Node | undefined;
   /** For a Database: how it is set up. */
   setup?: DatabaseSetup | undefined;
@@ -476,6 +480,7 @@ export class Pages {
         values: page.values && this.#asInCopy(page.values, held[0]!.values, top!.copied),
         id: top!.id,
         icon: page.icon ?? template.icon,
+        wide: page.wide ?? template.wide,
         doc: !says
           ? readPage(top!.doc)
           : page.addsToTemplate
@@ -580,6 +585,7 @@ export class Pages {
           id: top!.id,
           title: page.title,
           icon: page.icon,
+          wide: page.wide,
           doc: readPage(top!.doc),
           setup: top!.setup ?? undefined,
           copied: setup ? copied : {},
@@ -603,6 +609,8 @@ export class Pages {
         throw new PageError("conflict", "This Page isn't empty any more.");
       }
       const template = this.#template(templateId);
+      // First, as each change tells of the Page as it is by then.
+      if (template.wide) this.setWide(pageId, true);
       const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(template), pageId);
       const { doc, setup: to, copied } = top!;
       if (to) {
@@ -1189,6 +1197,7 @@ export class Pages {
     {
       title = "",
       icon = null,
+      wide = false,
       doc = readPage(emptyPage()),
       setup,
       dayProperty,
@@ -1224,6 +1233,7 @@ export class Pages {
       title,
       icon,
       database: setup !== undefined,
+      wide,
       ...(nearest === undefined ? {} : { template: nearest }),
       linksTo: pagesLinkedIn(doc),
       createdAt: at,
@@ -1248,8 +1258,8 @@ export class Pages {
     if (status) held[status.id] ??= settled(status, null)!;
     const kept = doc.toJSON() as PageDoc;
     tx.run(
-      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template, wide)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
       page.id,
       page.projectId,
       page.workspaceId,
@@ -1262,6 +1272,7 @@ export class Pages {
       at,
       at,
       page.template ?? null,
+      wide ? 1 : 0,
     );
     if (setup) putSetup(tx, page.id, setup);
     if (dayProperty !== undefined && this.#mayKeepDailyNotes(page)) {
@@ -1364,6 +1375,17 @@ export class Pages {
       const row = this.#row(pageId);
       return this.#takenBefore(by) ? fromRow(row) : change(pageId, { type: "icon", icon }, by).page;
     });
+  }
+
+  /** How it is shown, which is no change to what it says: nothing is written down of it. */
+  setWide(pageId: string, wide: boolean): Page {
+    this.#refuseInTrash(this.#row(pageId));
+    this.#db.write((tx) => {
+      tx.run("UPDATE pages SET wide = ? WHERE id = ?", wide ? 1 : 0, pageId);
+    });
+    const page = fromRow(this.#row(pageId));
+    this.#db.afterWrite(() => this.#tellLists(page));
+    return page;
   }
 
   /**

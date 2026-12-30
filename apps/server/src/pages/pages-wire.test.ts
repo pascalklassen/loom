@@ -582,6 +582,31 @@ test("a closed Workspace's Pages are read, and moved to the Project, but it take
   });
 });
 
+test("a Page takes all the width on every device, and that is no change to what it says", async () => {
+  const desk = await connect();
+  const { client } = desk;
+  const list = await followList(await connect());
+  const page = await newPage(desk, "Long tables");
+  expect(page.wide).toBe(false);
+  const versions = await client.page.versions({ pageId: page.id });
+
+  expect(await client.page.setWide({ pageId: page.id, wide: true })).toEqual({
+    ...page,
+    wide: true,
+  });
+  const inList = () => list.pages.find(({ id }) => id === page.id);
+  await vi.waitFor(() => expect(inList()?.wide).toBe(true));
+  expect(await client.page.versions({ pageId: page.id })).toEqual(versions);
+
+  await client.page.setWide({ pageId: page.id, wide: false });
+  await vi.waitFor(() => expect(inList()?.wide).toBe(false));
+
+  await client.page.remove({ pageId: page.id });
+  await expect(client.page.setWide({ pageId: page.id, wide: true })).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+});
+
 test("a Page's icon is one emoji, or none, and is kept with who picked it", async () => {
   const desk = await connect();
   const { client } = desk;

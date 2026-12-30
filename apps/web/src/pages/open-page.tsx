@@ -38,6 +38,7 @@ import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
+import { pageWidth } from "./page-width.ts";
 import { PageWorkspaces } from "./page-workspaces.tsx";
 import { movePageTo, showIcon, usePages, whereToStart } from "./pages-query.ts";
 import { ReloadNote } from "./reload-note.tsx";
@@ -184,8 +185,7 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
       aria-busy={!opened && stopped === null}
       className={cn(
         "mx-auto flex w-full flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10",
-        // A Database has more to lay out than a column of text.
-        page.database ? "max-w-288" : "max-w-200",
+        pageWidth(page),
       )}
     >
       <UnsentWords pageId={page.id} />

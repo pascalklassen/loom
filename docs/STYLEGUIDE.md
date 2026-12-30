@@ -504,6 +504,11 @@ no Save button and nothing that says "saved".
 
 - The text is `text-document` in a column of 43rem, with 3.5rem beside it for what
   appears next to a block; a phone keeps 1rem.
+- "Full width" in its "…" gives a Page all the room beside the sidebar, for long tables,
+  and a tick says that it has it (`pageWidth`). It is kept for each Page, on every device,
+  and so for a Database and a Template, whose Pages start with it. It is no change to
+  what the Page says, so no Version has it, and an old Version shows in it too. A phone
+  has no such line.
 - The editor draws the blocks, so their look is in one sheet,
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.
@@ -657,7 +662,7 @@ and a Project, and in Settings for everything. All open the shell's one `ExportD
 ## A Database
 
 `apps/web/src/databases`: a Page with its rows in the place of a text. The page is up
-to 72rem wide, so that a table has room; a row's own page is as any Page's.
+to 72rem wide, or all there is with "Full width", so that a table has room; a row's own page is as any Page's.
 
 - Under `narrowUnder` of its own width, wherever it stands, a table is a list: each row its
   title and up to three of its values, and a press opens the row (`useNarrow`). It

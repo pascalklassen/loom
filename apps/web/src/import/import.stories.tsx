@@ -26,6 +26,11 @@ const unclear = `Job,Hours,Due
 Dig the pond,"1.250",03/04/2027
 Lay the path,"2.500",05/06/2027
 `;
+/** Amounts that can be read two ways as well. */
+const euros = `Job,Cost
+Dig the pond,1.250 €
+Lay the path,2.500 €
+`;
 const wrongs = Array.from(
   { length: 7 },
   (_, index) => `Weed bed ${index + 1};${index === 3 ? "soon" : "a while"};1.4.2027`,
@@ -198,6 +203,20 @@ export const AFileThatAsks = meta.story({
     await expect(dialog.getByRole("button", { name: "Import 2 rows" })).toBeDisabled();
     await expect(dialog.getByRole("radiogroup", { name: "How much is 1.250?" })).toBeVisible();
     await expect(dialog.getByRole("radio", { name: "3 Apr 2027" })).toBeVisible();
+  },
+});
+
+/** The answers for euros are written as euros are. */
+export const EurosThatAsk = meta.story({
+  ...withFile(euros, { properties: [{ ...jobs.cost, look: "euro" }] }),
+  play: async (play) => {
+    const dialog = await pick(play, fileOf(euros));
+    const question = within(
+      await dialog.findByRole("radiogroup", { name: "How much is 1.250 €?" }),
+    );
+    await expect(question.getByRole("radio", { name: "1,25\u00a0€" })).toBeVisible();
+    await play.userEvent.click(question.getByRole("radio", { name: "1.250,00\u00a0€" }));
+    await expect(await dialog.findByRole("button", { name: "Import 2 rows" })).toBeEnabled();
   },
 });
 

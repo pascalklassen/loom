@@ -80,7 +80,7 @@ describe("a title takes from a new row", () => {
     ["{Day}", "31 Jul 2026"],
     ["Trip {day} to {HARBOUR}", "Trip 31 Jul 2026 to Kiel"],
     // A year has no comma, and money has its sign.
-    ["{Year}, {Price}", "2026, €1,200.00"],
+    ["{Year}, {Price}", "2026, 1.200,00 €"],
     ["{Season} {Year}", "Autumn 2026"],
     ["Back on {Next}", "Back on 1 Aug 2026"],
     ["With {Boat}", "With Anna"],

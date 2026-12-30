@@ -3,8 +3,9 @@
 
 import { counted } from "@loom/contract";
 import type { CsvPlan } from "./imports.ts";
+import { inLook } from "./numbers.ts";
 
-export const withCommas = (count: number) => count.toLocaleString("en-GB");
+export const withCommas = (count: number) => inLook(count);
 export const rowsCounted = (count: number) =>
   `${withCommas(count)} ${count === 1 ? "row" : "rows"}`;
 

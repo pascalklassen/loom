@@ -14,6 +14,7 @@ import { dayFrom } from "@loom/formula";
 import { asLine } from "./conditions.ts";
 import { dayInWords, readDay } from "./days.ts";
 import type { Gives } from "./formulas.ts";
+import { inLook, numberInWords, numberToEdit, readNumber } from "./numbers.ts";
 import { hasOptions, heldValue, optionNamed, optionOf } from "./options.ts";
 
 /** What of a Property its values go by; `options` for one that has them. */
@@ -37,6 +38,17 @@ export function readValue(property: OfType, words: string, today: Day): ReadValu
   const { type } = property;
   const value = readers[type](text, today, property);
   return value === undefined ? { trouble: trouble[type] } : { value };
+}
+
+/**
+ * The same of what a person types in its place, where `valueToEdit` stood. Only a number can
+ * differ: for euros "1.200" is a thousand and more, while an agent writes 1.2 like that.
+ */
+export function readTyped(property: OfType, words: string, today: Day): ReadValue {
+  const text = asLine(words);
+  if (property.type !== "number" || text === "") return readValue(property, words, today);
+  const value = readNumber(text, property.look, { typed: true });
+  return value === undefined ? { trouble: trouble.number } : { value };
 }
 
 const byName = (property: OfType, name: string) => optionNamed(property, name)?.id;
@@ -68,7 +80,7 @@ const readers: Record<
 };
 
 const trouble: Record<PropertyType, string> = {
-  text: `This is longer than ${maxTextValue.toLocaleString("en-GB")} characters.`,
+  text: `This is longer than ${inLook(maxTextValue)} characters.`,
   number: "This isn't a number.",
   checkbox: "This is neither yes nor no.",
   date: "This isn't a day. Write it like 5 Jan.",
@@ -85,23 +97,6 @@ const trouble: Record<PropertyType, string> = {
 function addressIn(text: string): string | undefined {
   const address = typedAddress(text);
   return address === null || address.length > maxTextValue ? undefined : address;
-}
-
-/**
- * "1,200.50", "-3", "15%", "€ 9", "-US$3". A comma stands only between thousands: "1,5"
- * could be either. Where numbers show as percent, "15" is 15% too.
- */
-function readNumber(text: string, look?: NumberLook): number | undefined {
-  const bare = text
-    .replaceAll("−", "-")
-    .replaceAll(/^(-?)(?:[€£]|(?:US)?\$)\s*|\s*(?:[€£]|(?:US)?\$)$/g, "$1");
-  const found = /^([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?(?:e[+-]?\d+)?)\s*(%?)$/i.exec(bare);
-  if (!found || !/\d/.test(found[1]!.replace(/e.*$/i, ""))) return undefined;
-  const number = Number(found[1]!.replaceAll(",", ""));
-  if (!Number.isFinite(number)) return undefined;
-  // Not -0, which is kept as 0 and would look changed.
-  const isPercent = found[2] === "%" || look === "percent";
-  return (isPercent ? Number((number / 100).toPrecision(15)) : number) + 0;
 }
 
 /**
@@ -203,29 +198,6 @@ export const lookNames: Record<NumberLook, string> = {
   dollar: "Dollar",
   pound: "Pound",
 };
-/** How each look is written, as `Intl` takes it. */
-export const numberStyles: Record<NumberLook, Intl.NumberFormatOptions> = {
-  percent: { style: "percent" },
-  euro: { style: "currency", currency: "EUR" },
-  dollar: { style: "currency", currency: "USD" },
-  pound: { style: "currency", currency: "GBP" },
-};
-
-/** "1,200.5", "15%", "€6.50". Without a number of decimals it has all it needs, money two at least. */
-function numberInWords(value: number, { look, decimals }: OfType, whole = false): string {
-  const isMoney = look !== undefined && look !== "percent";
-  const exactly = whole ? undefined : decimals;
-  // Every figure may be what was changed, also far behind the point.
-  if (exactly === undefined && !isMoney) {
-    const style = look ? numberStyles[look] : {};
-    return value.toLocaleString("en-GB", { ...style, maximumSignificantDigits: 21 });
-  }
-  return value.toLocaleString("en-GB", {
-    ...(look ? numberStyles[look] : {}),
-    minimumFractionDigits: exactly ?? 2,
-    maximumFractionDigits: exactly ?? 20,
-  });
-}
 
 /** The ids in a value that is a list; none in any other. */
 export const listIn = (value: StoredValue | null | undefined): readonly string[] =>
@@ -236,7 +208,7 @@ const siteOf = (address: string) =>
   address.replace(/^(?:https?:\/\/(?:www\.)?|mailto:|tel:)/, "").replace(/\/$/, "");
 
 /**
- * What stands in the field where a value is changed: all of it, as `readValue`
+ * What stands in the field where a value is changed: all of it, as `readTyped`
  * reads it again. What is picked from a list isn't typed, but for its name.
  */
 export function valueToEdit(property: OfType, value: StoredValue | null): string {
@@ -245,8 +217,5 @@ export function valueToEdit(property: OfType, value: StoredValue | null): string
   if (property.type === "date" || hasOptions(property.type) || property.type === "pages") {
     return valueInWords(property, value);
   }
-  if (typeof value === "number" && property.look === "percent") {
-    return `${Number((value * 100).toPrecision(15))}%`;
-  }
-  return String(value);
+  return typeof value === "number" ? numberToEdit(value, property.look) : String(value);
 }

@@ -15,6 +15,7 @@ import {
   newSetup,
   propertiesOf,
   readDay,
+  readTyped,
   readValue,
   shownIn,
   valueInWords,
@@ -98,8 +99,17 @@ test.each<[Shown, number, string, string, string]>([
   [{ look: "percent" }, 0.07, "7%", "7%", "7%"],
   [{ look: "percent" }, 0.12345, "12.345%", "12.345%", "12.345%"],
   [{ look: "percent", decimals: 1 }, 0.12345, "12.3%", "12.345%", "12.345%"],
-  [{ look: "euro" }, 6.5, "€6.50", "€6.50", "6.5"],
-  [{ look: "euro" }, 0.125, "€0.125", "€0.125", "0.125"],
+  [{ look: "euro" }, 6.5, "6,50\u00a0€", "6,50\u00a0€", "6,5"],
+  [{ look: "euro" }, 0.125, "0,125\u00a0€", "0,125\u00a0€", "0,125"],
+  [{ look: "euro" }, 1.125, "1,125\u00a0€", "1,125\u00a0€", "1,125"],
+  [{ look: "euro", decimals: 0 }, -1200, "-1.200\u00a0€", "-1.200,00\u00a0€", "-1200"],
+  [
+    { look: "euro" },
+    1e21,
+    "1.000.000.000.000.000.000.000,00\u00a0€",
+    "1.000.000.000.000.000.000.000,00\u00a0€",
+    "1e+21",
+  ],
   [{ look: "dollar", decimals: 0 }, -1200, "-US$1,200", "-US$1,200.00", "-1200"],
   [{ look: "pound", decimals: 2 }, 9, "£9.00", "£9.00", "9"],
 ])(
@@ -110,14 +120,30 @@ test.each<[Shown, number, string, string, string]>([
     expect(valueInWords(number, value)).toBe(shown);
     expect(valueInWords(number, value, { whole: true })).toBe(whole);
     expect(valueToEdit(number, value)).toBe(edited);
-    // Each of them is read as the number again.
-    for (const each of [whole, edited]) expect(readValue(number, each, today)).toEqual({ value });
+    // Each of them is read as the number again, and so is what an agent is given.
+    for (const each of [whole, edited]) expect(readTyped(number, each, today)).toEqual({ value });
+    for (const each of [whole, String(value)]) {
+      expect(readValue({ type: "number" }, each, today)).toEqual({ value });
+    }
   },
 );
 
 test("a Percent takes a plain number as one of a hundred", () => {
   expect(readValue({ type: "number", look: "percent" }, "15", today)).toEqual({ value: 0.15 });
   expect(readValue({ type: "number" }, "15", today)).toEqual({ value: 15 });
+});
+
+test.each([
+  ["12,50", 12.5],
+  ["12.50", 12.5],
+  ["1.200", 1200],
+  ["1,200", 1.2],
+  ["1.234,50", 1234.5],
+  ["1,234.50", 1234.5],
+  ["€1,200", 1200],
+  ["-3", -3],
+])("a person who types %s for euros means %d", (words, value) => {
+  expect(readTyped({ type: "number", look: "euro" }, words, today)).toEqual({ value });
 });
 
 describe("a value is read as its Property's type", () => {
@@ -132,6 +158,14 @@ describe("a value is read as its Property's type", () => {
     ["number", "15%", 0.15],
     ["number", "€ 9", 9],
     ["number", "9 €", 9],
+    ["number", "12,50", 12.5],
+    ["number", "12.50", 12.5],
+    ["number", "1.234,50 €", 1234.5],
+    ["number", "€1,234.50", 1234.5],
+    ["number", "1.200 €", 1200],
+    ["number", "€1,200", 1200],
+    ["number", "1.200", 1.2],
+    ["number", "1,200", 1200],
     ["number", "1e21", 1e21],
     ["number", "-0", 0],
     ["number", "", null],
@@ -147,7 +181,7 @@ describe("a value is read as its Property's type", () => {
 
   test.each<[PropertyType, string, string]>([
     ["number", "about 300", "This isn't a number."],
-    ["number", "1,5", "This isn't a number."],
+    ["number", "1,5,0", "This isn't a number."],
     ["number", "1e999", "This isn't a number."],
     ["number", "e5", "This isn't a number."],
     ["number", ",", "This isn't a number."],

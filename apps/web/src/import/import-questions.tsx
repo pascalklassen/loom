@@ -7,8 +7,11 @@ import {
   comparedIn,
   dayIn,
   dayInWords,
+  lookOf,
   misfitsCounted,
   plainNumber,
+  readValue,
+  valueInWords,
   withCommas,
   type CsvPlan,
   type CsvTable,
@@ -61,9 +64,7 @@ export function Questions({ plan, picks, today, onPick }: Asks & { today: Day })
             value={picks.numbers}
             answers={(["point", "comma"] as const).map((way) => ({
               way,
-              words: Number(plainNumber(example, way)).toLocaleString("en-GB", {
-                maximumSignificantDigits: 21,
-              }),
+              words: numberMeant(example, way, today),
             }))}
             onAnswer={(numbers) => keep({ numbers })}
           />
@@ -82,6 +83,13 @@ export function Questions({ plan, picks, today, onPick }: Asks & { today: Day })
       })}
     </div>
   );
+}
+
+/** A cell read one of the two ways, as its column would show it: "1.200,00 €" or "1,20 €". */
+function numberMeant(cell: string, way: CsvNumbers, today: Day): string {
+  const column = { type: "number", look: lookOf([cell]) } as const;
+  const read = readValue(column, plainNumber(cell, way) ?? "", today);
+  return "value" in read ? valueInWords(column, read.value) : cell;
 }
 
 function Question<Way extends string>({

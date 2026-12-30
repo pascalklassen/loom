@@ -14,6 +14,7 @@ import {
   type ViewTotal,
 } from "@loom/contract";
 import type { Failure, Gives } from "./formulas.ts";
+import { inLook } from "./numbers.ts";
 import { heldValue } from "./options.ts";
 import { shownType, valueInWords } from "./values.ts";
 
@@ -173,12 +174,12 @@ const looks: ReadonlySet<TotalKind> = new Set([
 /** An average has more digits than anyone gave: two decimals will do where its Property shows all. */
 const averageDecimals = 2;
 
-/** "€31.50", "12", "5 Jan"; "" where there was nothing to work it out from, Excel's code where it failed. */
+/** "31,50 €", "12", "5 Jan"; "" where there was nothing to work it out from, Excel's code where it failed. */
 export function totalInWords(came: Total, today?: Day): string {
   if ("failure" in came) return came.failure.error;
   const { property, total, value } = came;
   if (value === null) return "";
-  if (!property || !looksLikeValues(total)) return value.toLocaleString("en-GB");
+  if (!property || !looksLikeValues(total)) return inLook(Number(value));
   if (total !== "average" || property.decimals !== undefined || typeof value !== "number") {
     return valueInWords(property, value, { today });
   }

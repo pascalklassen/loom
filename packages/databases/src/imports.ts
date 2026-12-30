@@ -37,6 +37,7 @@ import {
   plainNumber,
 } from "./csv-cells.ts";
 import type { CsvTable } from "./csv.ts";
+import { inLook } from "./numbers.ts";
 import { hasOptions, optionsOf, settled } from "./options.ts";
 import { freeName, isTitleNamed, propertiesOf, titleNameOf } from "./properties.ts";
 import { listIn, readValue } from "./values.ts";
@@ -267,7 +268,7 @@ export function csvPlan(
       own.push({ line, column, cell: cells[column]!, trouble });
     let title = asLine(cells[titleAt] ?? "");
     if (title.length > maxPageTitle) {
-      misfit(titleAt, `A title has at most ${maxPageTitle.toLocaleString("en-GB")} characters.`);
+      misfit(titleAt, `A title has at most ${inLook(maxPageTitle)} characters.`);
       title = "";
     }
     const values = readers.map(({ index, read }) => {
@@ -321,7 +322,7 @@ function troubleOf(table: CsvTable, targets: readonly CsvTarget[], setup: Setup)
   const count = table.rows.length;
   if (count === 0) return "There are no rows under the names.";
   if (count > maxCsvRows) {
-    const [has, most] = [count, maxCsvRows].map((each) => each.toLocaleString("en-GB"));
+    const [has, most] = [count, maxCsvRows].map((each) => inLook(each));
     return `This file has ${has} rows. Loom takes up to ${most} at once.`;
   }
   if (table.names.length > maxCsvColumns) return `Loom takes up to ${maxCsvColumns} columns.`;

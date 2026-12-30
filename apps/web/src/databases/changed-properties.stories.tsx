@@ -428,11 +428,11 @@ export const HowANumberLooks = meta.story({
     await expect(await value(canvas, "Share of Order seed potatoes")).toHaveTextContent("12.5%");
     const panel = await editColumn(canvas, userEvent, "Cost");
     await pick(panel, userEvent, "Looks like", "Euro");
-    await waitFor(() => expect(document.body).toHaveTextContent("€48.90"));
+    await waitFor(() => expect(document.body).toHaveTextContent("48,90 €"));
     await pick(panel, userEvent, "Decimals", "None");
     await expect(panel.getByRole("button", { name: "Decimals: None" })).toBeVisible();
     await userEvent.click(panel.getByRole("button", { name: "Close Property" }));
-    await expect(await value(canvas, "Cost of Order seed potatoes")).toHaveTextContent("€23");
+    await expect(await value(canvas, "Cost of Order seed potatoes")).toHaveTextContent("23 €");
   },
 });
 

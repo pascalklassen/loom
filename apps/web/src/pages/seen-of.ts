@@ -7,3 +7,19 @@ export const seenOf = (element: Element): Pick<DOMRect, "top" | "bottom"> =>
     top: 0,
     bottom: window.innerHeight,
   };
+
+/**
+ * How far the caret keeps from the edges of the Page, for its editor. What lies over the
+ * Page's right part (`with-side.tsx`) counts as an edge, asked for when it is needed.
+ */
+export const clearOf = (within: () => Element | null, room: number) => ({
+  top: room,
+  bottom: room,
+  left: room,
+  get right() {
+    const column = within()?.closest("[data-page-column]");
+    const over = column?.closest("main")?.querySelector("[data-floats]");
+    if (!column || !over) return room;
+    return room + column.getBoundingClientRect().right - over.getBoundingClientRect().left;
+  },
+});

@@ -22,6 +22,7 @@ export function SideChat({
   chat,
   startNew,
   started,
+  floats,
   close,
 }: {
   checkout: Checkout;
@@ -31,6 +32,8 @@ export function SideChat({
   startNew: () => void;
   /** The new chat got its first message, and is this Session now. */
   started: (chatId: string) => void;
+  /** Over the page instead of beside it. */
+  floats?: boolean;
   close: () => void;
 }) {
   const sessions = useSessions();
@@ -54,6 +57,7 @@ export function SideChat({
     <SidePlace
       label="Chat"
       title={session?.title ?? (chat === newChat ? "New chat" : "Chat")}
+      floats={floats}
       close={close}
       actions={
         <>

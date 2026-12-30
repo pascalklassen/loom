@@ -30,7 +30,8 @@ function Bar({ finding, field, close }: Pick<Find, "field" | "close"> & { findin
     <div
       role="search"
       aria-label="Find in Page"
-      className="pointer-events-auto flex w-88 max-w-full items-center gap-0.5 rounded-xl bg-popover p-1 text-popover-foreground shadow-float"
+      // Beside what floats over the Page (pages/with-side.tsx), which is nothing in most places.
+      className="pointer-events-auto mr-(--floats) flex w-88 max-w-full items-center gap-0.5 rounded-xl bg-popover p-1 text-popover-foreground shadow-float"
     >
       <InputGroup className="mr-1 min-w-0 flex-1">
         <InputGroupInput

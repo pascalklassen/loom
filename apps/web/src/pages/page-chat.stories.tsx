@@ -21,6 +21,7 @@ import { rememberChat } from "../chats/last-chat.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { client, orpc } from "../rpc/client.ts";
+import { useSidebar } from "../shell/sidebar-store.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import {
   sampleWorkspace,
@@ -39,7 +40,7 @@ import {
   samplePage,
 } from "./page-samples.ts";
 
-// "Ask Claude" on a Page: a chat beside it, with the Page on its message box, and the
+// "Ask Claude" on a Page: a chat over its right part, with the Page on its message box, and the
 // words or blocks it was asked about.
 
 const page = specPage;
@@ -134,6 +135,104 @@ export const FromTheTopBar = meta.story({
       await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
       await waitFor(() => expect(button).toHaveFocus());
     });
+  },
+});
+
+/** How far the Page can be scrolled sideways, and where its column and the chat stand. */
+function placesOf(canvas: Canvas, chat: HTMLElement) {
+  const main: HTMLElement = canvas.getByRole("main");
+  const article = main.querySelector("article")!;
+  const column = article.closest<HTMLElement>("[data-page-column]")!;
+  return {
+    column,
+    article,
+    sideways: column.scrollWidth - column.clientWidth,
+    chatStart: () => chat.getBoundingClientRect().left,
+    /** Where the words end: the column has 3.5rem free after them. */
+    wordsEnd: () => article.getBoundingClientRect().right - 56,
+  };
+}
+
+/** The chat floats: a Page with "Full width" keeps its width, and scrolls to what is under it. */
+export const OverAWidePage = meta.story({
+  ...asking({ ...page, wide: true }, text),
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    const width = () => canvas.getByRole("main").querySelector("article")!.offsetWidth;
+    const before = width();
+    await userEvent.click(await inTopBar(canvas));
+    const { column, sideways, chatStart, wordsEnd } = placesOf(canvas, await chatBeside(canvas));
+    await expect(width()).toBe(before);
+    await expect(wordsEnd()).toBeGreaterThan(chatStart());
+    column.scrollLeft = sideways;
+    await expect(wordsEnd()).toBeLessThan(chatStart());
+    column.scrollLeft = 0;
+  },
+});
+
+const longLine =
+  "The beans go in once the ground is warm, a hand apart, with a cane for each of the plants";
+
+const caretEnd = () => document.getSelection()!.getRangeAt(0).getBoundingClientRect().right;
+
+/** What is typed under the chat comes out from under it. */
+export const TypingUnderTheChat = meta.story({
+  ...asking(page, docOf(line(longLine))),
+  play: async ({ canvas, userEvent }) => {
+    const written = await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const chat = await chatBeside(canvas);
+    await waitFor(async () => expect(await messageOf(chat)).toHaveFocus());
+    const { column, chatStart } = placesOf(canvas, chat);
+    written.focus();
+    const words = written.querySelector("p")!.firstChild!;
+    document.getSelection()!.collapse(words, longLine.length);
+    await expect(caretEnd()).toBeGreaterThan(chatStart());
+    await userEvent.keyboard(".");
+    await waitFor(() => expect(column.scrollLeft).toBeGreaterThan(0));
+    await expect(caretEnd()).toBeLessThan(chatStart());
+  },
+});
+
+/** With room in the Page's margin nothing is covered, and nothing scrolls sideways. */
+export const InTheMargin = meta.story({
+  ...asking(page, text),
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas, userEvent }) => {
+    useSidebar.setState({ hidden: true });
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const { sideways, chatStart, wordsEnd } = placesOf(canvas, await chatBeside(canvas));
+    await expect(sideways).toBe(0);
+    await expect(wordsEnd()).toBeLessThan(chatStart());
+  },
+});
+
+/** Its edge is dragged to size, and moves with the arrow keys; a double-click resets it. */
+export const DraggedWider = meta.story({
+  ...asking(page, text),
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const chat = await chatBeside(canvas);
+    const width = () => Math.round(chat.getBoundingClientRect().width);
+    const edge = within(chat).getByRole("separator", { name: "Width of the chat" });
+    await expect(width()).toBe(400);
+    const { right } = chat.getBoundingClientRect();
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: edge, coords: { clientX: right - 400 } },
+      { target: edge, coords: { clientX: right - 560 } },
+      { keys: "[/MouseLeft]", target: edge, coords: { clientX: right - 560 } },
+    ]);
+    await waitFor(() => expect(width()).toBe(560));
+    edge.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(width()).toBe(544));
+    await userEvent.dblClick(edge);
+    await waitFor(() => expect(width()).toBe(400));
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+    await waitFor(() => expect(width()).toBe(432));
   },
 });
 

@@ -38,7 +38,7 @@ import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
-import { pageWidth } from "./page-width.ts";
+import { pageWidest, pageWidth } from "./page-width.ts";
 import { PageWorkspaces } from "./page-workspaces.tsx";
 import { movePageTo, showIcon, usePages, whereToStart } from "./pages-query.ts";
 import { ReloadNote } from "./reload-note.tsx";
@@ -75,6 +75,8 @@ function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSe
   const version = typeof history === "number" ? history : undefined;
   return (
     <WithSide
+      floats={chatShows}
+      widest={pageWidest(page)}
       over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
       // On a phone the list is a step of its own, before the Version.
       side={
@@ -85,6 +87,7 @@ function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSe
                 chat={chat}
                 startNew={asking.askInNew}
                 started={asking.show}
+                floats
                 close={asking.close}
               />
             )

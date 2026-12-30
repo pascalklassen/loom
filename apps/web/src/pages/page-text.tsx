@@ -34,6 +34,7 @@ import { PageOfTextContext } from "./linked.ts";
 import { pagesAround } from "./linked-pages.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
+import { clearOf } from "./seen-of.ts";
 import { SelectionBar } from "./selection-bar.tsx";
 import { TextOf } from "./text-of.ts";
 import { databasesAround } from "./view-choices.ts";
@@ -77,6 +78,7 @@ export function PageText({
     editorExtensions(page.version, sync.client, { pageId, around, databases, attachments, sync }),
   );
   const atFoot = useWritingAtFoot();
+  const frame = useRef<HTMLDivElement>(null);
   const editor = useEditor({
     extensions,
     content: page.doc,
@@ -94,8 +96,8 @@ export function PageText({
       },
       // The caret keeps clear of the edges. Over a phone's keyboard and the list for "@"
       // there may be four lines in all, where more would send it up and down in turn.
-      scrollThreshold: atFoot ? 24 : 48,
-      scrollMargin: atFoot ? 32 : 64,
+      scrollThreshold: clearOf(() => frame.current, atFoot ? 24 : 48),
+      scrollMargin: clearOf(() => frame.current, atFoot ? 32 : 64),
       handleKeyDown: (view, event) => {
         if (event.key !== "ArrowUp" || event.shiftKey || event.altKey) return false;
         // While a list is open at the caret, its keys go through it.
@@ -134,7 +136,6 @@ export function PageText({
       state.doc.firstChild!.type.name === "paragraph" &&
       state.doc.firstChild!.content.size === 0,
   });
-  const frame = useRef<HTMLDivElement>(null);
   // A phone's keyboard, a panel in its place and a list over it shrink the page as they
   // come up, without moving the caret into sight.
   useEffect(() => {

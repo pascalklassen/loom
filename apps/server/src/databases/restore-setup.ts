@@ -105,6 +105,10 @@ export function restoreSetup(
           left: { what: "property", property: each.name },
         },
         ...kindSteps(db, pages, databaseId, each, asked, asks),
+        {
+          bring: () => changeSettings(pages, databaseId, each.id, { hidden: each.hidden ?? false }),
+          left: { what: "hidden", property: each.name },
+        },
       ]),
     ),
   );

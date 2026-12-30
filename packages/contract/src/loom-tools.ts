@@ -130,6 +130,11 @@ const setToToday = z
   .describe(
     "For a Date that Loom fills in by itself: when it gets today. For a day the person would otherwise have to type each time, such as when something was bought or last updated.",
   );
+const hidden = z
+  .boolean()
+  .describe(
+    "Folds it away on a row's own page, where one press shows it, and leaves it out of new Views: for what is only a step of a calculation, so that the person sees what they fill in. A View there is already shows what its `shown` says.",
+  );
 const newProperty = z.strictObject({
   name: propertyName,
   type: propertyType.describe(
@@ -160,6 +165,7 @@ const newProperty = z.strictObject({
     .describe(`${sets.description} The Properties it sets have to come before it.`),
   remind: remind.optional(),
   setToToday: setToToday.optional(),
+  hidden: hidden.optional(),
 });
 const viewName = z.string().max(maxViewName);
 /** What a filter and a rule for a colour ask of a row. */
@@ -293,7 +299,9 @@ const changedView = z.strictObject({
     .array(propertyName)
     .max(500)
     .optional()
-    .describe("The Properties it shows beside the title, in order. A new one shows all."),
+    .describe(
+      "The Properties it shows beside the title, in order. A new one shows all but the `hidden` ones.",
+    ),
   widths: z
     .record(propertyName, columnWidth.nullable())
     .optional()
@@ -616,6 +624,7 @@ export const loomToolInputs = {
             ),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
+          hidden: hidden.optional(),
           choices: z
             .array(
               z.strictObject({

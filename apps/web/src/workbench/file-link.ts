@@ -41,5 +41,5 @@ export function copyFileLink(
     link.setAttribute(name, value);
   }
   link.append(linkedFileName(to));
-  copyText(address, "Link", lines ? link.outerHTML : undefined);
+  copyText(address, "link", lines ? link.outerHTML : undefined);
 }

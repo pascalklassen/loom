@@ -197,6 +197,8 @@ change; in any other, write the English where it is shown, as before.
 - One with a count has two texts, `rows_one` and `rows_other`, and is asked for as
   `t("trash.rows", { count })`. `listed` joins names to "Beds, Paths and Tools".
 - Call `t` in what draws the text, never for a constant of a module.
+- What is drawn within a text, such as a path in mono, stands in `<Around>`
+  (`apps/web/src/around.tsx`), so that each language puts it where it belongs.
 - For what failed use `withReason(t("…"), error)` and `sayWithReason`, not `couldnt`.
 - What Claude reads is English: `inEnglish`, or the text as it is.
 - German says "du" and is as short as the English. Loom's own words are in `GLOSSARY.md`, In
@@ -1004,6 +1006,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   focus, and a press does nothing. Without anything to set it is disabled and says why, in
   words on the row's page and on a touch screen, in its tooltip elsewhere. A toast says what a
   press set, with Undo.
+- A Property nobody fills in, often a Formula, can be hidden: "Show on a row's page" in its
+  `Panel`, or the sliders icon beside "Add a Property", which opens a `Switch` for each. The
+  row's page keeps hidden ones under a fold at the end, "2 hidden Properties", and a new
+  View leaves them out. A View there already keeps what it shows. One hidden from its own
+  `Panel` stays until that shuts, and the focus then goes to the fold.
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press". A new line starts with what is likely: Done, the day, a tick.

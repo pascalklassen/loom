@@ -236,6 +236,7 @@ export const databaseContract = defineContract({
    * decimals or no bar. `formula` is a Formula's line as it is kept, with ids for names: one
    * that doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
    * reminders of a Date. `todayWhen` says when Loom puts today into one, null for never.
+   * `hidden` folds it away on a row's own page.
    */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -252,6 +253,7 @@ export const databaseContract = defineContract({
         sets: sets.optional(),
         remind: reminders.optional(),
         todayWhen: todayWhen.nullable().optional(),
+        hidden: z.boolean().optional(),
       }),
     )
     .output(did),

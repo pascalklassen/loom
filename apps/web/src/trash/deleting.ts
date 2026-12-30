@@ -42,7 +42,7 @@ export async function deletePage(queryClient: QueryClient, page: Page): Promise<
   const undo = act?.undo ?? (() => void restoreAndSay(queryClient, page.id));
   const line = toast(t("trash.pageDeleted", { title: pageTitle(page) }), {
     description: inside ? t("trash.itsInTheTrashWith", { inside }) : t("trash.itsInTheTrash"),
-    action: { label: t("trash.undo"), onClick: undo },
+    action: { label: t("common.undo"), onClick: undo },
   });
   act?.saidBy(line);
   saidGone(page.id, line);
@@ -94,7 +94,7 @@ export async function removeProject(queryClient: QueryClient, project: Project):
   intoTrash(queryClient, { kind: "project", id, at: Date.now(), by, project, pages });
   const line = toast(t("trash.projectRemoved", { project: name }), {
     description: hasRepository(project) ? t("trash.filesUntouched") : t("trash.itsInTheTrash"),
-    action: { label: t("trash.undo"), onClick: () => void restoreAndSay(queryClient, id) },
+    action: { label: t("common.undo"), onClick: () => void restoreAndSay(queryClient, id) },
   });
   saidGone(id, line);
 }

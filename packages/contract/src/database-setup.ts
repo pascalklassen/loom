@@ -171,6 +171,11 @@ export const property = z.object({
    * for nothing.
    */
   todayWhen: todayWhen.optional(),
+  /**
+   * The person rarely needs to see it: a row's own page has it folded away, and a new View
+   * doesn't show it. The Views there are go by their own choice.
+   */
+  hidden: z.boolean().optional(),
 });
 export type Property = z.infer<typeof property>;
 
@@ -501,6 +506,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "sets", buttonSets),
     setting("property", "remind", reminders),
     setting("property", "todayWhen", todayWhen.nullable()),
+    setting("property", "hidden", z.boolean()),
   ]),
   z.discriminatedUnion("field", [
     optionSetting("there", option.nullable()),

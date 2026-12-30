@@ -166,6 +166,7 @@ const ofProperty: Record<
   sets: (name) => `what ${name} sets`,
   remind: (name) => `when ${name} reminds`,
   "today-when": (name) => `when Loom puts today in ${name}`,
+  hidden: (name) => `whether ${name} is hidden`,
 };
 
 const listed = new Intl.ListFormat("en-GB");

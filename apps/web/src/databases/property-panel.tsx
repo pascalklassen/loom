@@ -25,6 +25,7 @@ import {
 import type { Formula } from "@loom/formula";
 import { Button } from "@loom/ui/components/button";
 import { Panel, type PanelProps } from "@loom/ui/components/panel";
+import { Switch } from "@loom/ui/components/switch";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
@@ -525,6 +526,15 @@ function PropertySetup({
       {property.type === "button" && (
         <ButtonSetup databaseId={databaseId} database={database} property={property} />
       )}
+      <Switch
+        className="mx-1"
+        checked={!property.hidden}
+        onCheckedChange={(shows) =>
+          void changeProperty(queryClient, databaseId, property, { hidden: !shows })
+        }
+      >
+        Show on a row's page
+      </Switch>
       <Button
         variant="ghost"
         size="sm"

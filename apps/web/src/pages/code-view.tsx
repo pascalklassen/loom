@@ -58,7 +58,7 @@ export function CodeView({ editor, node, updateAttributes }: ReactNodeViewProps)
             {languageName(named)}
           </span>
         )}
-        <Button variant="ghost" size="xs" onClick={() => copyText(node.textContent, "Code")}>
+        <Button variant="ghost" size="xs" onClick={() => copyText(node.textContent, "code")}>
           Copy
         </Button>
       </div>

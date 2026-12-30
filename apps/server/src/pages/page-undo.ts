@@ -563,6 +563,7 @@ const leftOfProperty = {
   sets: "sets",
   remind: "remind",
   todayWhen: "today-when",
+  hidden: "hidden",
 } as const;
 
 /** The edits that give a View its filter from before, of the parts that are another by now. */

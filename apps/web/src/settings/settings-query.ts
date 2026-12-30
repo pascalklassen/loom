@@ -1,9 +1,10 @@
 // Settings, live from the server. Reads go through Query; a change is a
 // mutation that shows at once and rolls back if the server refuses it.
 
+import { t } from "@loom/language";
 import { useMutation, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Settings, SettingsPatch } from "@loom/contract";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client } from "../rpc/client.ts";
 import { saveSettingsKey } from "./save-settings.ts";
@@ -52,7 +53,7 @@ export function registerSettingsMutation(queryClient: QueryClient): void {
     onMutate: (patch: SettingsPatch) => showSettings(queryClient, patch),
     onError: (error, _patch, takeBack) => {
       (takeBack as (() => void) | undefined)?.();
-      sayFailed("save the setting", error);
+      sayWithReason(t("settings.saveFailed"), error);
     },
   });
 }

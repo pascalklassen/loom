@@ -1,7 +1,8 @@
 // "Export…": what comes out and where it goes, then how far it is, then where it lies.
 // Loom's server makes it, one at a time, so it goes on when this is closed.
 
-import { counted, exportFileUrl, type ExportOf, type ExportStatus } from "@loom/contract";
+import { exportFileUrl, type ExportOf, type ExportStatus } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -15,7 +16,8 @@ import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FolderOpen, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
-import { couldnt, whyFailed } from "../failure.ts";
+import { Around } from "../around.tsx";
+import { whyFailed, withReason } from "../failure.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
 import { useKnown } from "../shell/trail.ts";
@@ -25,11 +27,11 @@ import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { exportQuery } from "./export-query.ts";
 import { began, heardOf, useExport, type FollowedExport } from "./export-store.ts";
 import {
+  about,
   howFar,
   howMuch,
   leavesTemplates,
   pagesIn,
-  whatIsMissing,
   whatIsUnread,
   whatItIs,
   zipName,
@@ -66,15 +68,17 @@ export function ExportDialog() {
 }
 
 /** For one that ended with the dialog closed. The person knows of one they stopped. */
-function sayItEnded(status: ExportStatus, what: string): void {
+function sayItEnded(status: ExportStatus, what: string | null): void {
   if (status.state === "done") {
-    toast.success(`Exported ${what}`, {
+    toast.success(about("done", what), {
       description: (
         <>
           <span className="block wrap-anywhere">
-            {status.folder ?? `${zipName(status)}, among your downloads`}
+            {status.folder ?? t("export.zipOnly", { zip: zipName(status) })}
           </span>
-          {status.missing > 0 && <span className="block">{whatIsMissing(status.missing)}</span>}
+          {status.missing > 0 && (
+            <span className="block">{t("export.missing", { count: status.missing })}</span>
+          )}
           {status.unread.length > 0 && (
             <span className="block wrap-anywhere">{whatIsUnread(status.unread)}</span>
           )}
@@ -82,7 +86,7 @@ function sayItEnded(status: ExportStatus, what: string): void {
       ),
     });
   } else if (status.state === "failed") {
-    toast.error(`Couldn't export ${what}`, { description: status.why, duration: Infinity });
+    toast.error(about("failed", what), { description: status.why, duration: Infinity });
   }
 }
 
@@ -141,19 +145,21 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
     </p>
   );
   if (taken) {
-    const name = taken.folder.split(/[/\\]/).pop();
+    const name = taken.folder.split(/[/\\]/).pop()!;
     return (
       <>
         <DialogHeader>
-          <DialogTitle className="mr-6 wrap-anywhere">“{name}” is there already</DialogTitle>
+          <DialogTitle className="mr-6 wrap-anywhere">{t("export.isThere", { name })}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            <Path>{taken.folder}</Path> stays as it is. The new folder would be “{taken.free}”.
+            <Around text={(folder) => t("export.staysAsItIs", { folder, free: taken.free })}>
+              <Path>{taken.folder}</Path>
+            </Around>
           </DialogDescription>
         </DialogHeader>
         {problem}
         <DialogFooter className="min-w-0">
           <Button variant="outline" disabled={waits} onClick={() => void choose()}>
-            Another folder…
+            {t("export.anotherFolder")}
           </Button>
           <Button
             autoFocus
@@ -162,7 +168,7 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
             onClick={() => start.mutate({ of, folder: taken.into, anyName: true })}
           >
             {looking && <LoaderCircle className="animate-spin" />}
-            <span className="truncate">Export as “{taken.free}”</span>
+            <span className="truncate">{t("export.exportAs", { free: taken.free })}</span>
           </Button>
         </DialogFooter>
       </>
@@ -173,32 +179,27 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="mr-6 wrap-anywhere">Export {whatItIs(of, all)}</DialogTitle>
+        <DialogTitle className="mr-6 wrap-anywhere">{about("ask", whatItIs(of, all))}</DialogTitle>
         <DialogDescription>
-          {of.kind === "page"
-            ? `The Page${count > 1 ? ` and ${pagesInside(count - 1)}` : ""} as Markdown, to read without Loom.`
-            : `${counted(count, "Page")} as Markdown, to read without Loom.`}
+          {of.kind !== "page"
+            ? t("export.pages", { count })
+            : count > 1
+              ? t("export.aPageWith", { inside: pagesInside(count - 1) })
+              : t("export.aPage")}
         </DialogDescription>
       </DialogHeader>
       <ul className="flex list-disc flex-col gap-1 pl-4 marker:text-muted-foreground">
-        <li>A file for each Page, with links from one to another</li>
-        <li>Pictures and files, in a folder of their own</li>
-        <li>A table and a CSV for each Database</li>
-        {of.kind === "page" && leavesTemplates(of, all) && <li>No Templates</li>}
-        {of.kind !== "page" && (
-          <li>
-            No chats, no code, no Templates, no notes on what Workspaces changed, and nothing from
-            the Trash
-          </li>
-        )}
+        <li>{t("export.aFileEach")}</li>
+        <li>{t("export.pictures")}</li>
+        <li>{t("export.tables")}</li>
+        {of.kind === "page" && leavesTemplates(of, all) && <li>{t("export.noTemplates")}</li>}
+        {of.kind !== "page" && <li>{t("export.leftOut")}</li>}
       </ul>
-      {!toFolder && (
-        <p className="text-muted-foreground">Your browser saves it all as one zip file.</p>
-      )}
+      {!toFolder && <p className="text-muted-foreground">{t("export.asOneZip")}</p>}
       {problem}
       <DialogFooter>
         <Button variant="outline" onClick={close}>
-          Cancel
+          {t("common.cancel")}
         </Button>
         <Button
           autoFocus
@@ -206,14 +207,14 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
           onClick={() => (toFolder ? void choose() : start.mutate({ of }))}
         >
           <Icon className={looking ? "animate-spin" : undefined} />
-          {toFolder ? "Choose a folder…" : "Save the zip file"}
+          {toFolder ? t("export.chooseFolder") : t("export.saveZip")}
         </Button>
       </DialogFooter>
     </>
   );
 }
 
-function Followed({ status, what }: { status: FollowedExport; what: string }) {
+function Followed({ status, what }: { status: FollowedExport; what: string | null }) {
   switch (status.state) {
     case "running":
       return <Running status={status} what={what} />;
@@ -224,28 +225,28 @@ function Followed({ status, what }: { status: FollowedExport; what: string }) {
   }
 }
 
-function Running({ status, what }: { status: ExportStatus; what: string }) {
+function Running({ status, what }: { status: ExportStatus; what: string | null }) {
   const stop = useMutation(orpc.export.stop.mutationOptions());
   const { done, all } = status.pages;
   const share = `${Math.round((done / all) * 100)}%`;
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="mr-6 wrap-anywhere">Exporting {what}</DialogTitle>
+        <DialogTitle className="mr-6 wrap-anywhere">{about("running", what)}</DialogTitle>
         <DialogDescription className="wrap-anywhere">
           {status.into === null ? (
-            <>Your browser saves it as {zipName(status)}.</>
+            t("export.savedAs", { zip: zipName(status) })
           ) : (
-            <>
-              Into <Path>{status.into}</Path>
-            </>
+            <Around text={(folder) => t("export.into", { folder })}>
+              <Path>{status.into}</Path>
+            </Around>
           )}
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-2">
         <div
           role="progressbar"
-          aria-label={`Exporting ${what}`}
+          aria-label={about("running", what)}
           aria-valuenow={done}
           aria-valuemin={0}
           aria-valuemax={all}
@@ -255,11 +256,11 @@ function Running({ status, what }: { status: ExportStatus; what: string }) {
           <span className="block h-full rounded-full bg-primary" style={{ width: share }} />
         </div>
         <p className="tabular-nums">{howFar(status)}</p>
-        <p className="text-muted-foreground">It goes on when you close this.</p>
+        <p className="text-muted-foreground">{t("export.goesOn")}</p>
       </div>
       {stop.isError && (
         <p role="alert" className="wrap-anywhere text-destructive">
-          {couldnt("stop it", stop.error)}
+          {withReason(t("export.stopFailed"), stop.error)}
         </p>
       )}
       <DialogFooter>
@@ -268,51 +269,57 @@ function Running({ status, what }: { status: ExportStatus; what: string }) {
           disabled={stop.isPending}
           onClick={() => stop.mutate({ id: status.id })}
         >
-          Stop
+          {t("export.stop")}
         </Button>
         <Button autoFocus onClick={close}>
-          Close
+          {t("export.close")}
         </Button>
       </DialogFooter>
     </>
   );
 }
 
-function Done({ status, what }: { status: ExportStatus; what: string }) {
+function Done({ status, what }: { status: ExportStatus; what: string | null }) {
   const { folder, missing, unread } = status;
+  const amount = howMuch(status);
   const lacks = [
-    ...(missing > 0 ? [whatIsMissing(missing)] : []),
+    ...(missing > 0 ? [t("export.missing", { count: missing })] : []),
     ...(unread.length > 0 ? [whatIsUnread(unread)] : []),
   ];
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="mr-6 wrap-anywhere">Exported {what}</DialogTitle>
+        <DialogTitle className="mr-6 wrap-anywhere">{about("done", what)}</DialogTitle>
         <DialogDescription role="status" className="wrap-anywhere">
-          {howMuch(status)}, in{" "}
-          {folder === null ? `${zipName(status)}, among your downloads` : <Path>{folder}</Path>}
+          {folder === null ? (
+            t("export.inZip", { amount, zip: zipName(status) })
+          ) : (
+            <Around text={(at) => t("export.inFolder", { amount, folder: at })}>
+              <Path>{folder}</Path>
+            </Around>
+          )}
         </DialogDescription>
       </DialogHeader>
       {lacks.length > 0 && (
-        <p className="wrap-anywhere">{lacks.join(" ")} The Pages say so in their place.</p>
+        <p className="wrap-anywhere">{[...lacks, t("export.pagesSaySo")].join(" ")}</p>
       )}
       <DialogFooter>
         <Button autoFocus onClick={close}>
-          Done
+          {t("export.finish")}
         </Button>
       </DialogFooter>
     </>
   );
 }
 
-function NotDone({ status, what }: { status: FollowedExport; what: string }) {
+function NotDone({ status, what }: { status: FollowedExport; what: string | null }) {
   const { state, why } = status;
   const failed = state === "failed";
   return (
     <>
       <DialogHeader>
         <DialogTitle className="mr-6 wrap-anywhere">
-          {failed ? `Couldn't export ${what}` : `Stopped exporting ${what}`}
+          {about(failed ? "failed" : "stopped", what)}
         </DialogTitle>
         <DialogDescription role={failed ? "alert" : "status"} className="wrap-anywhere">
           {why && <span className="text-destructive">{why}</span>} <WhatIsLeft status={status} />
@@ -320,10 +327,10 @@ function NotDone({ status, what }: { status: FollowedExport; what: string }) {
       </DialogHeader>
       <DialogFooter>
         <Button variant="outline" onClick={close}>
-          Close
+          {t("export.close")}
         </Button>
         <Button autoFocus onClick={() => useExport.setState({ of: status.of, followed: null })}>
-          {failed ? "Try again" : "Start again"}
+          {failed ? t("export.tryAgain") : t("export.startAgain")}
         </Button>
       </DialogFooter>
     </>
@@ -334,26 +341,26 @@ function NotDone({ status, what }: { status: FollowedExport; what: string }) {
 function WhatIsLeft({ status }: { status: FollowedExport }) {
   const { into, size, why, left, lost, name } = status;
   if (into === null) {
-    if (size > 0) return <>What your browser has of {zipName(status)} doesn't open.</>;
+    if (size > 0) return t("export.zipBroken", { zip: zipName(status) });
     // Why it failed says as much.
-    return why ? null : <>Your browser has nothing of it.</>;
+    return why ? null : t("export.browserHasNothing");
   }
   if (left?.seen) {
     return (
-      <>
-        What was written so far couldn't be removed. It is in <Path>{left.folder}</Path>
-      </>
+      <Around text={(folder) => t("export.couldNotRemove", { folder })}>
+        <Path>{left.folder}</Path>
+      </Around>
     );
   }
   if (left) {
     return (
-      <>
-        If <Path>{left.folder}</Path> is left, you can delete it.
-      </>
+      <Around text={(folder) => t("export.maybeLeft", { folder })}>
+        <Path>{left.folder}</Path>
+      </Around>
     );
   }
-  if (lost) return <>If a folder “{name} (unfinished)” is left, you can delete it.</>;
-  return <>Nothing of it is left in the folder.</>;
+  if (lost) return t("export.maybeLeftNamed", { name });
+  return t("export.nothingLeft");
 }
 
 const Path = ({ children }: { children: string }) => (

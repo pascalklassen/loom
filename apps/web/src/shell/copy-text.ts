@@ -1,11 +1,14 @@
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 
+type Copied = "branchName" | "code" | "link" | "message" | "path" | "text" | "worktreePath";
+
 /** Puts `text` on the clipboard, with `html` for whoever takes that, and says so: "Link copied". */
-export function copyText(text: string, what: string, html?: string): void {
+export function copyText(text: string, what: Copied, html?: string): void {
   toast.promise(write(text, html), {
-    loading: "Copying…",
-    success: `${what} copied`,
-    error: `Couldn't copy the ${what.toLowerCase()}`,
+    loading: t("copied.copying"),
+    success: t(`copied.${what}.done`),
+    error: t(`copied.${what}.failed`),
   });
 }
 

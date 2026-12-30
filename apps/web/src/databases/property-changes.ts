@@ -165,6 +165,7 @@ export async function changeProperty(
     sets?: ButtonSet[];
     remind?: Reminder[];
     todayWhen?: TodayWhen;
+    hidden?: boolean;
   },
   /** What the person loses when it fails. */
   lost = "",
@@ -194,9 +195,11 @@ export async function changeProperty(
             ? `change when ${property.name} reminds`
             : to.todayWhen !== undefined
               ? `change when ${property.name} is set to today`
-              : property.type === "pages"
-                ? `change what ${property.name} links to`
-                : `change how ${property.name} looks`,
+              : to.hidden !== undefined
+                ? `${to.hidden ? "hide" : "show"} ${property.name}`
+                : property.type === "pages"
+                  ? `change what ${property.name} links to`
+                  : `change how ${property.name} looks`,
     lost,
   );
 }

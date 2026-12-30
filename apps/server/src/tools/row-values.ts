@@ -288,6 +288,7 @@ export function propertyGiven(
     sets,
     remind,
     setToToday,
+    hidden,
   }: GivenProperty,
   which: string,
   home: FormulaHome,
@@ -348,6 +349,7 @@ export function propertyGiven(
     ...(sets ? { sets: setsGiven(sets, beside, reading) } : {}),
     ...(remind?.length ? { remind: tidyReminders(remind) } : {}),
     ...(todayWhen ? { todayWhen } : {}),
+    ...(hidden ? { hidden } : {}),
   };
 }
 
@@ -513,6 +515,7 @@ export function propertyForAgent(
   if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
   if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
   if (bar !== undefined) about.push(`with a bar that is full at ${bar}`);
+  if (property.hidden) about.push("hidden on a row's page");
   return `${name} (${about.join("; ")})`;
 }
 

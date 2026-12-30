@@ -318,3 +318,40 @@ export const OnAPhone = meta.story({
     await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
   },
 });
+
+const german = { language: "de-DE" };
+
+/** The same in German, up to the question. */
+export const InGerman = meta.story({
+  beforeEach: having({}),
+  globals: german,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/^Letztes Backup:/)).toHaveTextContent(
+      "Letztes Backup: vor 3 Stunden",
+    );
+    await expect(canvas.getByText(/^Zweite Kopie in/)).toHaveTextContent(
+      `Zweite Kopie in ${fine.folder}`,
+    );
+    const list = canvas.getByRole("list", { name: "Backups" });
+    await expect(rows(list)[0]).toMatch(
+      /^Heute, .*18,2 MB, nur neben Looms DatenWiederherstellen$/,
+    );
+    await expect(canvas.getByRole("button", { name: "3 weitere anzeigen" })).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: /^Backup wiederherstellen: Gestern/ }),
+    );
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await expect(
+      dialog.getByRole("heading", {
+        name: /^Loom ganz auf den Stand von gestern, .+ zurückbringen\?$/,
+      }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Abbrechen" })).toHaveFocus();
+  },
+});
+
+/** Its longer words on a phone, with a late copy. */
+export const InGermanOnAPhone = meta.story({
+  ...OnAPhone.input,
+  globals: { ...OnAPhone.input.globals, ...german },
+});

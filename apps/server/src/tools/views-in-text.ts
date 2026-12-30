@@ -32,6 +32,7 @@ import {
   optionOf,
   plainView,
   propertiesOf,
+  shownAtFirst,
   shownIn,
   shownType,
   skippedBecause,
@@ -49,7 +50,7 @@ import { conditionGiven, conditionOf, refusingUnseen, settingsGiven } from "./ch
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
 
 type Line = keyof ViewInText;
 const lineNames = Object.keys(viewInText.shape) as Line[];
@@ -315,8 +316,7 @@ function settingsIn(
   refuseUnseen: ReturnType<typeof refusingUnseen>,
 ): Omit<ViewAttrs, "database"> {
   if (lines.has("kept")) throw noSuchLine();
-  const properties = propertiesOf(setup);
-  const plain = { ...plainView, shown: properties.map(({ id }) => id) };
+  const plain = { ...plainView, shown: shownAtFirst(setup) };
   const { filters: had = [], sorts = [], colours: coloured = [] } = like?.view ?? {};
   const isAsThere = (name: Line) => like !== undefined && like.lines.get(name) === lines.get(name);
   const of = <Name extends Line>(name: Name): ViewInText[Name] => {

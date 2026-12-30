@@ -9,21 +9,20 @@ import {
   hasRepository,
   type BranchPrefixSetting,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { Around } from "../around.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 
-const kinds: { value: BranchPrefixSetting["kind"]; label: string }[] = [
-  { value: "git-username", label: "Git username" },
-  { value: "custom", label: "Custom" },
-  { value: "none", label: "None" },
-];
-
-/** An example Workspace's title, for the preview. */
-const example = "Fix the login";
+const kinds = {
+  "git-username": () => t("settings.worktrees.gitUsername"),
+  custom: () => t("settings.worktrees.custom"),
+  none: () => t("settings.worktrees.none"),
+} satisfies Record<BranchPrefixSetting["kind"], () => string>;
 
 export function BranchPrefixField({
   setting,
@@ -48,6 +47,7 @@ export function BranchPrefixField({
     staleTime: 30_000,
   }).data?.prefix;
 
+  const example = t("settings.worktrees.example");
   const preview =
     kind === "none"
       ? branchNameFor(null, example)
@@ -68,7 +68,7 @@ export function BranchPrefixField({
   return (
     <section aria-labelledby={labelId} className="flex flex-col gap-2">
       <h3 id={labelId} className="text-row font-medium">
-        Branch prefix
+        {t("settings.worktrees.prefix")}
       </h3>
       <form
         className="flex flex-wrap items-center gap-2"
@@ -78,23 +78,23 @@ export function BranchPrefixField({
         }}
       >
         <div role="group" aria-labelledby={labelId} className="flex gap-1">
-          {kinds.map((each) => (
+          {(Object.keys(kinds) as BranchPrefixSetting["kind"][]).map((each) => (
             <Button
-              key={each.value}
+              key={each}
               type="button"
               size="sm"
               variant="choice"
-              aria-pressed={kind === each.value}
-              onClick={() => setKind(each.value)}
+              aria-pressed={kind === each}
+              onClick={() => setKind(each)}
             >
-              {each.label}
+              {kinds[each]()}
             </Button>
           ))}
         </div>
         {kind === "custom" && (
           <Input
-            aria-label="Custom prefix"
-            placeholder="team/ada"
+            aria-label={t("settings.worktrees.customPrefix")}
+            placeholder={t("settings.worktrees.prefixExample")}
             value={custom}
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem ? errorId : undefined}
@@ -103,7 +103,7 @@ export function BranchPrefixField({
           />
         )}
         <Button type="submit" size="sm" variant="outline" disabled={next === null || unchanged}>
-          Save
+          {t("settings.save")}
         </Button>
       </form>
       {problem && (
@@ -113,16 +113,19 @@ export function BranchPrefixField({
       )}
       <p className="text-2xs text-muted-foreground">
         {preview ? (
-          <>
-            A Workspace called “{example}”
-            {kind === "git-username" && first ? ` in ${first.name}` : ""} gets a branch named{" "}
-            <span className="font-mono">{preview}</span>.{" "}
-          </>
+          <Around
+            text={(branch) =>
+              kind === "git-username" && first
+                ? t("settings.worktrees.branchIn", { title: example, project: first.name, branch })
+                : t("settings.worktrees.branchIs", { title: example, branch })
+            }
+          >
+            <span className="font-mono">{preview}</span>
+          </Around>
         ) : (
-          <>A Workspace's branch starts with your git username, once saved. </>
+          t("settings.worktrees.onceSaved")
         )}
-        {kind === "git-username" &&
-          "The username is each Project's: its git config, else your gh login, else user.name."}
+        {kind === "git-username" && ` ${t("settings.worktrees.whichUsername")}`}
       </p>
     </section>
   );

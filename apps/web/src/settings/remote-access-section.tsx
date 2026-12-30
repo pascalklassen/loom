@@ -2,6 +2,7 @@
 // Loom at. The server reads it at start, so a change applies the next time Loom
 // starts. Doctor's "Remote access" check says whether it works.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { normalizePublicOrigin, publicOriginProblem } from "@loom/contract";
@@ -17,7 +18,10 @@ export function RemoteAccessSection() {
   return (
     // A label, not only aria-labelledby: axe drops a labelling heading scrolled out of a
     // small panel's view (label-title-only); a label counts wherever it sits.
-    <Section id="remote-access" title={<label htmlFor="public-origin">Remote access</label>}>
+    <Section
+      id="remote-access"
+      title={<label htmlFor="public-origin">{t("settings.remote.title")}</label>}
+    >
       <PublicOriginField
         key={`origins ${settings.publicOrigins.join(" ")}`}
         origins={settings.publicOrigins}
@@ -57,7 +61,7 @@ function PublicOriginField({
           id="public-origin"
           aria-invalid={tried && problem !== null}
           aria-describedby="public-origin-note"
-          placeholder="https://your-computer.your-tailnet.ts.net"
+          placeholder={t("settings.remote.example")}
           value={value}
           onChange={(event) => {
             setValue(event.target.value);
@@ -65,16 +69,14 @@ function PublicOriginField({
           }}
         />
         <Button type="submit" size="sm" variant="outline" disabled={unchanged}>
-          Save
+          {t("settings.save")}
         </Button>
       </form>
       <p
         id="public-origin-note"
         className={cn("text-2xs", tried && problem ? "text-destructive" : "text-muted-foreground")}
       >
-        {tried && problem
-          ? problem
-          : "The address Tailscale Serve gives this computer, for opening Loom on your phone. It applies the next time Loom starts. Doctor, below, checks it."}
+        {tried && problem ? problem : t("settings.remote.about")}
       </p>
     </div>
   );

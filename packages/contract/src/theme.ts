@@ -9,6 +9,14 @@ import { z } from "zod";
 import { liveListOutput } from "./live-list.ts";
 import { defineContract, procedure } from "./procedure.ts";
 
+/** What is wrong with a value of a theme's file. The server says it in words. */
+export type ThemeFault =
+  | { is: "color" | "tint" | "font" | "name" | "density" | "object" | "file" | "unknown" }
+  | { is: "number" | "pixels"; least: number; most: number };
+
+/** A schema's error is a text, so it holds the fault as one. */
+const fault = (what: ThemeFault) => ({ error: JSON.stringify(what) });
+
 // Written out for both cases and without flags: an editor's schema holds a
 // pattern alone.
 const hex = (digits: number) => `[0-9a-fA-F]{${digits}}`;
@@ -16,20 +24,18 @@ const number = String.raw`\d{1,3}(?:\.\d+)?`;
 const channels = String.raw`(?:rgb|oklch)\(${number} ${number} ${number}`;
 
 /** A colour as Loom reads it: `#1f66b8`, `rgb(31 102 184)` or `oklch(0.5 0.13 255)`. */
-const colour = z.string().regex(new RegExp(String.raw`^(?:#${hex(3)}|#${hex(6)}|${channels}\))$`), {
-  error: "Loom can't read this color. Write it as #1f66b8.",
-});
+const colour = z
+  .string(fault({ is: "color" }))
+  .regex(new RegExp(String.raw`^(?:#${hex(3)}|#${hex(6)}|${channels}\))$`), fault({ is: "color" }));
 
 /** A colour that may be translucent, for what is laid over others. */
 const tint = z
-  .string()
+  .string(fault({ is: "tint" }))
   .regex(
     new RegExp(
       String.raw`^(?:#${hex(3)}|#${hex(6)}(?:${hex(2)})?|${channels}(?: / ${number}%?)?\))$`,
     ),
-    {
-      error: "Loom can't read this color. Write it as #1f66b8, or #1f66b830 to let some through.",
-    },
+    fault({ is: "tint" }),
   );
 
 /** Code's own colours. */
@@ -113,25 +119,28 @@ const themeSide = z
   .partial();
 
 /** A font by its name: one the device has, or one Loom brings. */
-const font = z.string().regex(/^[\p{L}\p{N}](?:[\p{L}\p{N} ._-]{0,78}[\p{L}\p{N}])?$/u, {
-  error: "A font goes by its name alone, such as Georgia.",
-});
+const font = z
+  .string(fault({ is: "font" }))
+  .regex(/^[\p{L}\p{N}](?:[\p{L}\p{N} ._-]{0,78}[\p{L}\p{N}])?$/u, fault({ is: "font" }));
 
-const numberBetween = (least: number, most: number, what = "a number") => {
-  const error = `Use ${what} from ${least} to ${most}.`;
-  return z.number({ error }).min(least, { error }).max(most, { error });
+const numberBetween = (least: number, most: number, is: "number" | "pixels" = "number") => {
+  const wrong = fault({ is, least, most });
+  return z.number(wrong).min(least, wrong).max(most, wrong);
 };
 
 export const themeFile = z
   .object({
     /** What Settings calls it. */
-    name: z.string().regex(/^(?!\s)[^\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]{1,60}$/u, {
-      error: "A name is one line of 1 to 60 characters.",
-    }),
+    name: z
+      .string(fault({ is: "name" }))
+      .regex(
+        /^(?!\s)[^\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]{1,60}$/u,
+        fault({ is: "name" }),
+      ),
     /** The corner of a button, in pixels; those of cards and the message box are in proportion. */
-    roundness: numberBetween(0, 24, "a number of pixels"),
+    roundness: numberBetween(0, 24, "pixels"),
     /** How tall rows, buttons and fields are. Under touch none is lower than a thumb's 44 px. */
-    density: z.enum(["compact", "normal", "roomy"], { error: "Use compact, normal or roomy." }),
+    density: z.enum(["compact", "normal", "roomy"], fault({ is: "density" })),
     fonts: z
       .object({
         interface: font,
@@ -139,7 +148,7 @@ export const themeFile = z
         page: font,
         code: font,
         /** The body text, in pixels. Every other size is in proportion. */
-        size: numberBetween(12, 18, "a number of pixels"),
+        size: numberBetween(12, 18, "pixels"),
       })
       .partial(),
     /** How strong lines are: 0 is none, 1 as Loom has them, 2 double. */
@@ -228,26 +237,32 @@ export const themeContract = defineContract({
     .output(ownTheme),
 });
 
+/** One of them, and the value's place in the file, as `light.page`; "" for the file. */
+export interface FaultAt {
+  at: string;
+  fault: ThemeFault;
+}
+
 /**
  * Reads a theme's file, parsed from JSON. A value that doesn't hold, or whose
- * name Loom doesn't know, is left out and named among the problems.
+ * name Loom doesn't know, is left out and named among the faults.
  */
-export function readTheme(value: unknown): { theme: ThemeFile; problems: ThemeProblem[] } {
-  const problems: ThemeProblem[] = [];
+export function readTheme(value: unknown): { theme: ThemeFile; faults: FaultAt[] } {
+  const faults: FaultAt[] = [];
   // The schema is for the person's editor.
   const { $schema: _, ...file } = isObject(value) ? value : {};
-  const theme = readObject(themeFile, isObject(value) ? file : value, "", problems);
-  return { theme: theme as ThemeFile, problems };
+  const theme = readObject(themeFile, isObject(value) ? file : value, "", faults);
+  return { theme: theme as ThemeFile, faults };
 }
 
 function readObject(
   schema: z.ZodObject,
   value: unknown,
   at: string,
-  problems: ThemeProblem[],
+  faults: FaultAt[],
 ): Record<string, unknown> {
   if (!isObject(value)) {
-    problems.push({ at, message: `${at ? "This" : "A theme"} is an object: { … }.` });
+    faults.push({ at, fault: { is: at ? "object" : "file" } });
     return {};
   }
   const taken: Record<string, unknown> = {};
@@ -256,14 +271,18 @@ function readObject(
     const field = Object.hasOwn(schema.shape, name) ? schema.shape[name] : undefined;
     const inner = field instanceof z.ZodOptional ? field.unwrap() : field;
     if (!inner) {
-      problems.push({ at: place, message: "Loom knows no value of this name." });
+      faults.push({ at: place, fault: { is: "unknown" } });
     } else if (inner instanceof z.ZodObject) {
-      if (isObject(given)) taken[name] = readObject(inner, given, place, problems);
-      else readObject(inner, given, place, problems);
+      if (isObject(given)) taken[name] = readObject(inner, given, place, faults);
+      else readObject(inner, given, place, faults);
     } else {
       const parsed = z.safeParse(inner, given);
       if (parsed.success) taken[name] = parsed.data;
-      else problems.push({ at: place, message: parsed.error.issues[0]!.message });
+      else
+        faults.push({
+          at: place,
+          fault: JSON.parse(parsed.error.issues[0]!.message) as ThemeFault,
+        });
     }
   }
   return taken;

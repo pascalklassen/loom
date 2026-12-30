@@ -66,6 +66,7 @@ function world() {
   const unique = () => `${(counter += 1)}-${Math.random().toString(36).slice(2)}`;
 
   const notifier = new Notifier({
+    say: (write) => write(),
     sessions: {
       get: (id) => sessions.get(id),
       onWaitingOpened: (listener) => {

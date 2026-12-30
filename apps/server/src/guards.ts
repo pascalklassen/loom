@@ -3,6 +3,8 @@
 
 import type { MiddlewareHandler } from "hono";
 import type { Credentials } from "./credentials.ts";
+import type { Reader } from "./databases/database-table.ts";
+import { forThePerson } from "./settings/for-the-person.ts";
 import type { Caller } from "./router.ts";
 import { sourceOf } from "./source-class.ts";
 import { notSignedInPage } from "./web.ts";
@@ -19,6 +21,8 @@ export interface GuardOptions {
   /** `https:` origins of Tailscale Serve or a proxy in front of the listener. */
   publicOrigins: readonly string[];
   credentials: Credentials;
+  /** Knows how the person has things written. */
+  db: Reader;
   /** Whether a request may pass without a credential. */
   isPublic: (method: string, path: string) => boolean;
 }
@@ -65,7 +69,7 @@ export function guards(options: GuardOptions): MiddlewareHandler<GuardEnv> {
       // A page load may only lack the cookie because it came from outside
       // the site; its page finds out (web.ts, notSignedInPage).
       if (c.req.method === "GET" && c.req.header("sec-fetch-dest") === "document") {
-        return c.html(notSignedInPage, 401);
+        return c.html(forThePerson(options.db, notSignedInPage), 401);
       }
       return c.text("Not signed in", 401);
     }

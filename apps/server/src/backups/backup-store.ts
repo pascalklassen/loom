@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { KeptBackup, RestoredBackup } from "@loom/contract";
+import { t } from "@loom/language";
 import { attachmentsDir } from "../attachments/attachment-files.ts";
 import { dayAt } from "../today.ts";
 import {
@@ -16,7 +17,7 @@ import {
   sharedAttachmentsDir,
   thinOutAttachments,
 } from "./backup-attachments.ts";
-import { folderGone, inWords } from "./backup-error.ts";
+import { inWords, isGone } from "./backup-error.ts";
 import {
   backupNameAt,
   copyBackupFile,
@@ -110,9 +111,9 @@ export class BackupStore {
   }
 
   /** All of them, in both places, newest first, and why the picked folder can't be read. */
-  async list(): Promise<{ backups: KeptBackup[]; problem: string | null }> {
+  async list(): Promise<{ backups: KeptBackup[]; problem: (() => string) | null }> {
     const found = new Map<string, KeptBackup>();
-    let problem: string | null = null;
+    let problem: (() => string) | null = null;
     const add = async (folder: string, place: KeptBackup["places"][number]) => {
       for (const backup of await readBackupSizes(folder)) {
         const same = found.get(backup.name);
@@ -122,7 +123,8 @@ export class BackupStore {
     };
     await add(this.dir, "beside").catch(() => {});
     const { folder } = this.#state;
-    if (folder) await add(folder, "second-copy").catch((error) => (problem = noFolder(error)));
+    if (folder)
+      await add(folder, "second-copy").catch((error) => (problem = () => noFolder(error)));
     const backups = [...found.values()].toSorted((a, b) => b.madeAt - a.madeAt);
     return { backups, problem };
   }
@@ -307,8 +309,7 @@ const allOf = (names: readonly string[]): BackupFile[] =>
 
 /** Why the picked folder can't be used, as a sentence. */
 export function noFolder(error: unknown): string {
-  const why = inWords(error);
-  return why === folderGone ? `${why} Is its disk connected?` : why;
+  return isGone(error) ? t("server.failed.folderGoneDisk") : inWords(error);
 }
 
 /**

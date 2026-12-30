@@ -2,7 +2,7 @@
 // offers, and the check that an answer fits the point it answers.
 
 import type { ApprovalWaitingPoint, WaitingAnswer, WaitingPoint } from "@loom/contract";
-import { inEnglish } from "@loom/language";
+import { inEnglish, t } from "@loom/language";
 import { AgentAnswerError } from "./agent.ts";
 
 export const approvalOptionIds = {
@@ -60,15 +60,17 @@ export function checkAnswer(
 ): ApprovalWaitingPoint["options"][number] | Record<string, string> {
   if (point.kind === "approval") {
     if (answer.kind !== "option")
-      throw new AgentAnswerError("An approval takes one of its options.");
+      throw new AgentAnswerError(() => t("refused.chats.approvalTakesOption"));
     const option = point.options.find((candidate) => candidate.id === answer.optionId);
-    if (!option) throw new AgentAnswerError(`This approval has no option "${answer.optionId}".`);
+    if (!option)
+      throw new AgentAnswerError(() => t("refused.chats.noOption", { option: answer.optionId }));
     return option;
   }
-  if (answer.kind !== "answers") throw new AgentAnswerError("A question takes answers.");
+  if (answer.kind !== "answers")
+    throw new AgentAnswerError(() => t("refused.chats.questionTakesAnswers"));
   for (const { question } of point.questions) {
     if (!answer.answers[question]?.trim()) {
-      throw new AgentAnswerError(`"${question}" has no answer.`);
+      throw new AgentAnswerError(() => t("refused.chats.noAnswer", { question }));
     }
   }
   return answer.answers;

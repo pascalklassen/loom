@@ -15,6 +15,7 @@ import {
   type DoctorReport,
   type Project,
 } from "@loom/contract";
+import { numberFormat, t } from "@loom/language";
 
 /** The checks, in the order the Doctor shows them. */
 const doctorCheckIds = doctorCheckId.options;
@@ -30,6 +31,7 @@ import {
   type HostResult,
 } from "./host-command.ts";
 import { checkRemoteAccess, runTailscale } from "./remote-access.ts";
+import { saidBy } from "../settings/spoken-error.ts";
 
 export interface DoctorDeps {
   /** The Worktree root new Worktrees go under. */
@@ -50,24 +52,45 @@ export interface DoctorDeps {
   /** Runs `tailscale`; tests stand in for it. */
   tailscale?: (args: readonly string[]) => Promise<HostResult>;
   now?: () => number;
+  /** Writes a check for the person, in their language. */
+  say: (write: () => DoctorCheck) => DoctorCheck;
 }
+
+/** What a check found, before it is written for the person. */
+export interface Found extends Pick<DoctorCheck, "id" | "status" | "action"> {
+  detail: () => string;
+  fix: (() => string) | null;
+}
+
+/** What each check's words are kept under. */
+const titles = {
+  claude: "claude",
+  "claude-sign-in": "signIn",
+  gh: "gh",
+  git: "git",
+  "long-paths": "longPaths",
+  "worktree-root": "root",
+  defender: "defender",
+  path: "path",
+  "remote-access": "remote",
+} as const satisfies Record<DoctorCheckId, string>;
 
 /** `merge-tree --write-tree` arrived in git 2.38. */
 export const minimumGitVersion = "2.38.0";
 /** Less free space than this under the Worktree root fails the check. */
 export const minimumFreeBytes = 2 * 1024 ** 3;
 
-const pass = (check: Omit<DoctorCheck, "status" | "fix" | "action">): DoctorCheck => ({
+const pass = (check: Omit<Found, "status" | "fix" | "action">): Found => ({
   ...check,
   status: "pass",
   fix: null,
   action: null,
 });
 const fail = (
-  check: Omit<DoctorCheck, "status" | "action">,
+  check: Omit<Found, "status" | "action">,
   action: DoctorCheck["action"] = null,
-): DoctorCheck => ({ ...check, status: "fail", action });
-const skip = (check: Omit<DoctorCheck, "status" | "fix" | "action">): DoctorCheck => ({
+): Found => ({ ...check, status: "fail", action });
+const skip = (check: Omit<Found, "status" | "fix" | "action">): Found => ({
   ...check,
   status: "skip",
   fix: null,
@@ -87,7 +110,22 @@ export class Doctor {
   }
 
   /** One check alone. */
-  runOne(id: DoctorCheckId): Promise<DoctorCheck> {
+  async runOne(id: DoctorCheckId): Promise<DoctorCheck> {
+    return this.#inWords(await this.#look(id));
+  }
+
+  #inWords({ id, status, detail, fix, action }: Found): DoctorCheck {
+    return this.#deps.say(() => ({
+      id,
+      title: t(`server.doctor.${titles[id]}.title`),
+      status,
+      detail: detail(),
+      fix: fix && fix(),
+      action,
+    }));
+  }
+
+  #look(id: DoctorCheckId): Promise<Found> {
     switch (id) {
       case "claude":
         return this.#claude();
@@ -118,43 +156,41 @@ export class Doctor {
   async fix(action: DoctorAction): Promise<DoctorCheck> {
     switch (action) {
       case "add-defender-exclusion":
-        return this.#addDefenderExclusion();
+        return this.#inWords(await this.#addDefenderExclusion());
     }
   }
 
-  async #claude(): Promise<DoctorCheck> {
-    const title = "Claude Code";
+  async #claude(): Promise<Found> {
     const executable = findClaudeExecutable();
     if (!executable) {
       return fail({
         id: "claude",
-        title,
-        detail: "Loom can't find `claude` on the PATH.",
-        fix: "Install Claude Code (https://claude.com/claude-code), then restart Loom.",
+        detail: () => t("server.doctor.claude.missing"),
+        fix: () => t("server.doctor.claude.install"),
       });
     }
     try {
       const version = await installedClaudeVersion(executable);
-      return pass({ id: "claude", title, detail: `Claude Code ${version}, at ${executable}.` });
+      return pass({
+        id: "claude",
+        detail: () => t("server.doctor.claude.found", { version, path: executable }),
+      });
     } catch (error) {
       return fail({
         id: "claude",
-        title,
-        detail: (error as Error).message,
-        fix: "Run `claude update` in a terminal, then check again.",
+        detail: () => saidBy(error),
+        fix: () => t("server.doctor.claude.update"),
       });
     }
   }
 
-  async #claudeSignIn(): Promise<DoctorCheck> {
-    const title = "Claude Code sign-in";
+  async #claudeSignIn(): Promise<Found> {
     const executable = findClaudeExecutable();
     if (!executable) {
       return fail({
         id: "claude-sign-in",
-        title,
-        detail: "Claude Code isn't installed, so it can't be signed in.",
-        fix: "Install Claude Code first.",
+        detail: () => t("server.doctor.signIn.missing"),
+        fix: () => t("server.doctor.signIn.install"),
       });
     }
     const { command, args } = claudeCommand(executable);
@@ -163,75 +199,66 @@ export class Doctor {
     if (status.loggedIn) {
       return pass({
         id: "claude-sign-in",
-        title,
-        detail: `Signed in${status.method ? ` with ${status.method}` : ""}.`,
+        detail: () =>
+          status.method
+            ? t("server.doctor.signIn.doneWith", { method: status.method })
+            : t("server.doctor.signIn.done"),
       });
     }
     return fail({
       id: "claude-sign-in",
-      title,
-      detail: result.failure
-        ? "Loom couldn't ask Claude Code whether it is signed in."
-        : "Claude Code isn't signed in.",
-      fix: "Run `claude auth login` in a terminal and sign in, then check again.",
+      detail: () =>
+        result.failure ? t("server.doctor.signIn.unknown") : t("server.doctor.signIn.signedOut"),
+      fix: () => t("server.doctor.signIn.signIn"),
     });
   }
 
-  async #gh(): Promise<DoctorCheck> {
-    const title = "GitHub CLI";
-    const usedFor = "It is needed only to land workspaces through pull requests.";
+  async #gh(): Promise<Found> {
     try {
       await runGh(["auth", "status", "--hostname", "github.com"], {
         cwd: process.cwd(),
         kind: "network",
       });
-      return pass({ id: "gh", title, detail: "gh is installed and signed in to github.com." });
+      return pass({ id: "gh", detail: () => t("server.doctor.gh.found") });
     } catch (error) {
       const missing = error instanceof CommandError && error.failure === "spawn";
       return fail({
         id: "gh",
-        title,
-        detail: missing
-          ? `Loom can't find \`gh\` on the PATH. ${usedFor}`
-          : `gh isn't signed in to github.com. ${usedFor}`,
-        fix: missing
-          ? "Install the GitHub CLI (https://cli.github.com), then run `gh auth login`."
-          : "Run `gh auth login` in a terminal, then check again.",
+        detail: () => (missing ? t("server.doctor.gh.missing") : t("server.doctor.gh.signedOut")),
+        fix: () => (missing ? t("server.doctor.gh.install") : t("server.doctor.gh.signIn")),
       });
     }
   }
 
-  async #git(): Promise<DoctorCheck> {
-    const title = "Git";
+  async #git(): Promise<Found> {
     try {
       const { stdout } = await runGit(["--version"], { cwd: process.cwd(), kind: "read" });
       const version = parseGitVersion(stdout);
       if (version && compareDotted(version, minimumGitVersion) >= 0) {
-        return pass({ id: "git", title, detail: `Git ${version}.` });
+        return pass({ id: "git", detail: () => t("server.doctor.git.found", { version }) });
       }
       return fail({
         id: "git",
-        title,
-        detail: `Git ${version ?? "of an unknown version"} is too old: Loom needs ${minimumGitVersion} or newer.`,
-        fix: "Update Git (https://git-scm.com/downloads), then restart Loom.",
+        detail: () =>
+          version
+            ? t("server.doctor.git.tooOld", { version, needed: minimumGitVersion })
+            : t("server.doctor.git.unknown", { needed: minimumGitVersion }),
+        fix: () => t("server.doctor.git.update"),
       });
     } catch {
       return fail({
         id: "git",
-        title,
-        detail: "Loom can't run `git`.",
-        fix: "Install Git (https://git-scm.com/downloads), then restart Loom.",
+        detail: () => t("server.doctor.git.cantRun"),
+        fix: () => t("server.doctor.git.install"),
       });
     }
   }
 
-  async #longPaths(): Promise<DoctorCheck> {
-    const title = "Long paths";
+  async #longPaths(): Promise<Found> {
     if (process.platform !== "win32") {
       return skip({
         id: "long-paths",
-        title,
-        detail: "Only Windows limits paths to 260 characters.",
+        detail: () => t("server.doctor.longPaths.onlyWindows"),
       });
     }
     const [registry, gitConfig] = await Promise.all([
@@ -254,68 +281,61 @@ export class Doctor {
     if (windowsOn && gitOn) {
       return pass({
         id: "long-paths",
-        title,
-        detail: "Windows and Git both allow paths over 260 characters.",
+        detail: () => t("server.doctor.longPaths.allowed"),
       });
     }
-    const steps = [
-      windowsOn
-        ? null
-        : "In an administrator terminal, run `reg add HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f`.",
-      gitOn
-        ? null
-        : "Run `git config --global core.longpaths true`, so agents' own git commands allow them too.",
-    ].filter(Boolean);
+    const command =
+      "reg add HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f";
     return fail({
       id: "long-paths",
-      title,
-      detail:
+      detail: () =>
         [
-          windowsOn ? null : "Windows limits paths to 260 characters.",
-          gitOn ? null : "Git's core.longpaths isn't set.",
+          windowsOn ? null : t("server.doctor.longPaths.windowsLimits"),
+          gitOn ? null : t("server.doctor.longPaths.gitLimits"),
+          t("server.doctor.longPaths.problem"),
         ]
           .filter(Boolean)
-          .join(" ") + " Deep folders such as node_modules can then fail in a Worktree.",
-      fix: steps.join(" "),
+          .join(" "),
+      fix: () =>
+        [
+          windowsOn ? null : t("server.doctor.longPaths.inWindows", { command }),
+          gitOn ? null : t("server.doctor.longPaths.inGit"),
+        ]
+          .filter(Boolean)
+          .join(" "),
     });
   }
 
-  #path(): DoctorCheck {
-    const title = "PATH";
+  #path(): Found {
     const source = this.#deps.pathSource ?? { from: "own", why: null };
     const path = process.env.PATH ?? "";
     if (source.from === "login-shell") {
       return pass({
         id: "path",
-        title,
-        detail: `From your login shell, ${source.shell}, then Loom's own: ${path}`,
+        detail: () => t("server.doctor.path.fromShell", { shell: source.shell, path }),
       });
     }
-    if (source.why === null) {
+    const { why } = source;
+    if (why === null) {
       return skip({
         id: "path",
-        title,
-        detail: `Loom uses the PATH it was started with: ${path}`,
+        detail: () => t("server.doctor.path.own", { path }),
       });
     }
     return fail({
       id: "path",
-      title,
-      detail: `Loom couldn't read the PATH your shell sets up (${source.why}), so it uses the one it was started with: ${path}`,
-      fix: "Check that your shell's startup files finish quickly when run without a terminal, then restart Loom. Until then, a command your shell finds may be missing here.",
+      detail: () => t("server.doctor.path.unread", { why: why(), path }),
+      fix: () => t("server.doctor.path.checkShell"),
     });
   }
 
-  async #worktreeRoot(): Promise<DoctorCheck> {
-    const title = "Worktree root";
+  async #worktreeRoot(): Promise<Found> {
     const root = this.#deps.worktreeRoot();
-    const fixRoot = "Choose a different root in Settings.";
     if (!isAbsolute(root)) {
       return fail({
         id: "worktree-root",
-        title,
-        detail: `${root} isn't a full path.`,
-        fix: fixRoot,
+        detail: () => t("server.doctor.root.notAPath", { root }),
+        fix: () => t("server.doctor.root.chooseOther"),
       });
     }
     const inside = this.#deps
@@ -325,9 +345,8 @@ export class Doctor {
     if (inside) {
       return fail({
         id: "worktree-root",
-        title,
-        detail: `${root} and the Project ${inside.name} lie one inside the other.`,
-        fix: `${fixRoot} It must be outside every Project.`,
+        detail: () => t("server.doctor.root.overlaps", { root, project: inside.name }),
+        fix: () => t("server.doctor.root.chooseOutside"),
       });
     }
     try {
@@ -337,9 +356,8 @@ export class Doctor {
     } catch (error) {
       return fail({
         id: "worktree-root",
-        title,
-        detail: `Loom can't make folders in ${root}: ${(error as Error).message}`,
-        fix: `${fixRoot} Or give your account write access to it.`,
+        detail: () => t("server.doctor.root.cantWrite", { root, why: saidBy(error) }),
+        fix: () => t("server.doctor.root.chooseWritable"),
       });
     }
     const space = await statfs(root).catch(() => null);
@@ -347,22 +365,22 @@ export class Doctor {
     if (free !== null && free < minimumFreeBytes) {
       return fail({
         id: "worktree-root",
-        title,
-        detail: `Only ${formatBytes(free)} is free under ${root}.`,
-        fix: "Free up space on that drive, or choose a root on another drive in Settings.",
+        detail: () => t("server.doctor.root.littleSpace", { root, free: formatBytes(free) }),
+        fix: () => t("server.doctor.root.freeSpace"),
       });
     }
     return pass({
       id: "worktree-root",
-      title,
-      detail: `${root}${free === null ? "" : `, with ${formatBytes(free)} free`}.`,
+      detail: () =>
+        free === null
+          ? t("server.doctor.root.fine", { root })
+          : t("server.doctor.root.fineWith", { root, free: formatBytes(free) }),
     });
   }
 
-  async #defender(): Promise<DoctorCheck> {
-    const title = "Windows Defender exclusion";
+  async #defender(): Promise<Found> {
     if (process.platform !== "win32") {
-      return skip({ id: "defender", title, detail: "Windows Defender runs only on Windows." });
+      return skip({ id: "defender", detail: () => t("server.doctor.defender.onlyWindows") });
     }
     const root = this.#deps.worktreeRoot();
     const result = await runPowerShell(
@@ -370,18 +388,14 @@ export class Doctor {
         "ConvertTo-Json -Compress @{ on = [bool]$s.RealTimeProtectionEnabled; paths = @($p.ExclusionPath) }",
     );
     const status = parseDefenderStatus(result.stdout);
-    const why =
-      "Defender scans every file a build writes in a Worktree, which can make installs and builds several times slower.";
     if (!status) {
       return skip({
         id: "defender",
-        title,
-        detail:
-          "Windows Defender doesn't seem to run here; another antivirus may. Exclude the Worktree root there if builds are slow.",
+        detail: () => t("server.doctor.defender.notHere"),
       });
     }
     if (!status.realTimeOn) {
-      return skip({ id: "defender", title, detail: "Defender's real-time protection is off." });
+      return skip({ id: "defender", detail: () => t("server.doctor.defender.off") });
     }
     const excluded =
       status.paths === null
@@ -391,25 +405,23 @@ export class Doctor {
     if (excluded) {
       return pass({
         id: "defender",
-        title,
-        detail:
+        detail: () =>
           status.paths === null
-            ? `Loom excluded ${root}. (Windows shows the list only to administrators.)`
-            : `${root} is excluded from scanning.`,
+            ? t("server.doctor.defender.byLoom", { root })
+            : t("server.doctor.defender.excluded", { root }),
       });
     }
     return fail(
       {
         id: "defender",
-        title,
-        detail: `${root} isn't excluded from Defender's scanning. ${why}`,
-        fix: "Add the exclusion: Windows asks for an administrator's approval. Only the Worktree root is excluded, never your Projects.",
+        detail: () => t("server.doctor.defender.scanned", { root }),
+        fix: () => t("server.doctor.defender.exclude"),
       },
       "add-defender-exclusion",
     );
   }
 
-  async #addDefenderExclusion(): Promise<DoctorCheck> {
+  async #addDefenderExclusion(): Promise<Found> {
     const root = this.#deps.worktreeRoot();
     await mkdir(root, { recursive: true });
     const inner = encodePowerShell(
@@ -426,9 +438,12 @@ export class Doctor {
     if (check.status === "fail" && result.exitCode !== 0) {
       return {
         ...check,
-        detail: /cancel/i.test(result.stderr)
-          ? "The exclusion wasn't added: the approval was declined."
-          : `The exclusion wasn't added: ${result.stderr.trim().split("\n")[0] || "PowerShell failed"}.`,
+        detail: () =>
+          /cancel/i.test(result.stderr)
+            ? t("server.doctor.defender.declined")
+            : t("server.doctor.defender.notAdded", {
+                why: result.stderr.trim().split("\n")[0] || "PowerShell",
+              }),
       };
     }
     return check;
@@ -485,6 +500,8 @@ export function parseDefenderStatus(
   }
 }
 
+const toOneDecimal = numberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 function formatBytes(bytes: number): string {
-  return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
+  return `${toOneDecimal(bytes / 1024 ** 3)} GiB`;
 }

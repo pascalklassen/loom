@@ -2,6 +2,7 @@
 // one is kept in `Pages`, whatever makes, changes, moves or restores a row: it asks here.
 
 import { isTemplate, type Page, type StoredValue } from "@loom/contract";
+import { t } from "@loom/language";
 import { dayInWords } from "@loom/databases";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
@@ -79,14 +80,11 @@ export function isTakenDay(
 export function refuseTakenDay(...row: Parameters<typeof isTakenDay>): void {
   if (!isTakenDay(...row)) return;
   const day = dayInWords(String(row[3]));
-  throw new PageError("conflict", `${day} has a note already, and a day has only one.`);
+  throw new PageError("conflict", () => t("refused.pages.dayTaken", { day }));
 }
 
 /** Throws for the Property that says which day a note is for: it can't go or become another type. */
 export function refuseNotesDay(db: Reader, propertyId: string): void {
   if (markedDatabase(db)?.dayProperty !== propertyId) return;
-  throw new PageError(
-    "conflict",
-    "This Date says which day each daily note is for, so it stays as it is.",
-  );
+  throw new PageError("conflict", () => t("refused.databases.dailyNotesDay"));
 }

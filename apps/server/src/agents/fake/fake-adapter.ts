@@ -66,7 +66,7 @@ export function fakeAdapter({ chunkDelayMs = 5 }: FakeAdapterOptions = {}): Agen
       for (const step of fakeTurn(prompt)) {
         await sleep(chunkDelayMs, undefined, { signal });
         if (step.kind === "say") answer = step.text;
-        else if (step.kind === "fail") throw new AgentCallError(step.error);
+        else if (step.kind === "fail") throw new AgentCallError(() => step.error);
         else if (step.kind === "stream-until-stopped") {
           await new Promise((_, reject) =>
             signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),

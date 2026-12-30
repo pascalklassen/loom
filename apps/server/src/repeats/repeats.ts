@@ -8,7 +8,6 @@ import {
   insideOf,
   isTemplate,
   rowsIn,
-  pageTitle,
   type DatabaseSetup,
   type Day,
   type Page,
@@ -17,6 +16,7 @@ import {
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   broughtInLine,
   eachIn,
@@ -38,6 +38,8 @@ import type { Database, WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, PageChanged, Pages } from "../pages/pages.ts";
 import type { TitleOf } from "../pages/filled-titles.ts";
+import { titleInWords } from "../pages/title-in-words.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import type { Today } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
 import {
@@ -157,7 +159,7 @@ export class Repeats {
       const row = pages.find(pageId);
       const setup = row?.parentId ? setupOf(db, row.parentId) : null;
       if (!row || !setup || isTemplate(row)) {
-        throw new PageError("invalid", "Only a row of a Database can repeat.");
+        throw new PageError("invalid", () => t("refused.databases.repeatType"));
       }
       const template = pages.saveAsTemplate(pageId, by);
       const { changes } = pages.together(by, (together) => {
@@ -294,7 +296,12 @@ export class Repeats {
     became(line.leave, "theirs");
     const back = became(line.bringBack, "made");
     if (back.length > 0)
-      trash.restorePages(back, byLoom(`Planned again by “${titleOf(template)}”`));
+      trash.restorePages(
+        back,
+        byLoom(
+          forThePerson(db, () => t("server.history.plannedAgain", { template: titleOf(template) })),
+        ),
+      );
     const goes = became(line.letGo, "away");
     if (goes.length > 0) trash.removePages(goes, byLoom());
     if (!repeat || !template || !given) return lookNoMore(tx, madeFor);
@@ -365,35 +372,40 @@ export class Repeats {
   ): void {
     const { db, pages } = this.#options;
     const properties = new Map(propertiesOf(setup).map((each) => [each.id, each]));
-    pages.together(byLoom(`Changed as the Template “${titleOf(template)}” was`), (together) => {
-      for (const row of rows) {
-        const page = pages.find(row.pageId);
-        const { madeWith } = row;
-        if (row.state === "theirs" || !madeWith || page?.parentId !== template.parentId) continue;
-        const [held, given] = [this.#held(page), givenOn(row.day)];
-        const now: MadeWith = {
-          ...madeWith,
-          held: { ...madeWith.held },
-          given: { ...madeWith.given },
-        };
-        for (const key of whatFollows(setup)) {
-          const to = given[key] ?? null;
-          if (!isSame(held, given, key)) {
-            const mayFollow = isSame(held, madeWith.held, key);
-            if (!mayFollow || isSame(given, madeWith.given, key)) continue;
-            const property = properties.get(key);
-            if (key === "title") together.retitle(page.id, String(to));
-            else if (key === "icon") together.setIcon(page.id, template.icon);
-            // A link to what is inside the Template stays the row's own.
-            else if (linkTrouble(db, property!, linksOf(property!.type, to), page)) continue;
-            else together.setValue(page.id, key, to);
+    pages.together(
+      byLoom(
+        forThePerson(db, () => t("server.history.changedAs", { template: titleOf(template) })),
+      ),
+      (together) => {
+        for (const row of rows) {
+          const page = pages.find(row.pageId);
+          const { madeWith } = row;
+          if (row.state === "theirs" || !madeWith || page?.parentId !== template.parentId) continue;
+          const [held, given] = [this.#held(page), givenOn(row.day)];
+          const now: MadeWith = {
+            ...madeWith,
+            held: { ...madeWith.held },
+            given: { ...madeWith.given },
+          };
+          for (const key of whatFollows(setup)) {
+            const to = given[key] ?? null;
+            if (!isSame(held, given, key)) {
+              const mayFollow = isSame(held, madeWith.held, key);
+              if (!mayFollow || isSame(given, madeWith.given, key)) continue;
+              const property = properties.get(key);
+              if (key === "title") together.retitle(page.id, String(to));
+              else if (key === "icon") together.setIcon(page.id, template.icon);
+              // A link to what is inside the Template stays the row's own.
+              else if (linkTrouble(db, property!, linksOf(property!.type, to), page)) continue;
+              else together.setValue(page.id, key, to);
+            }
+            now.given[key] = to;
+            now.held[key] = to;
           }
-          now.given[key] = to;
-          now.held[key] = to;
+          if (!sameWith(now, madeWith)) keepRow(tx, madeFor, { ...row, madeWith: now });
         }
-        if (!sameWith(now, madeWith)) keepRow(tx, madeFor, { ...row, madeWith: now });
-      }
-    });
+      },
+    );
   }
 
   /** Makes the rows for these days: after the others, the nearest first. */
@@ -414,28 +426,31 @@ export class Repeats {
       "SELECT max(position) AS position FROM pages WHERE parent_id = ?",
       database.id,
     )!;
-    pages.together(byLoom(`Made by the Template “${titleOf(template)}”`), (together) => {
-      for (const [index, day] of days.entries()) {
-        const { title } = givenOn(day);
-        const { id } = together.create({
-          ...insideOf(database),
-          from: template.id,
-          title: String(title),
-          position: (last.position ?? 0) + index + 1,
-          values: ownOn(day),
-          asGiven: true,
-        });
-        const inside = db.get<{ pages: number }>(
-          `WITH RECURSIVE under (id) AS (
+    pages.together(
+      byLoom(forThePerson(db, () => t("server.history.madeBy", { template: titleOf(template) }))),
+      (together) => {
+        for (const [index, day] of days.entries()) {
+          const { title } = givenOn(day);
+          const { id } = together.create({
+            ...insideOf(database),
+            from: template.id,
+            title: String(title),
+            position: (last.position ?? 0) + index + 1,
+            values: ownOn(day),
+            asGiven: true,
+          });
+          const inside = db.get<{ pages: number }>(
+            `WITH RECURSIVE under (id) AS (
              SELECT ? UNION SELECT pages.id FROM pages JOIN under ON pages.parent_id = under.id
            ) SELECT count(*) - 1 AS pages FROM under`,
-          id,
-        )!;
-        const held = this.#held(pages.find(id)!);
-        const madeWith = { held, given: givenOn(day), inside: inside.pages };
-        keepRow(tx, madeFor, { day, pageId: id, state: "made", madeWith });
-      }
-    });
+            id,
+          )!;
+          const held = this.#held(pages.find(id)!);
+          const madeWith = { held, given: givenOn(day), inside: inside.pages };
+          keepRow(tx, madeFor, { day, pageId: id, state: "made", madeWith });
+        }
+      },
+    );
   }
 }
 
@@ -461,7 +476,7 @@ const asHeld = (values: Given): RowValues =>
   Object.fromEntries(
     Object.entries(values).flatMap(([id, value]) => (value === null ? [] : [[id, value]])),
   );
-const titleOf = (template: Page | undefined) => (template ? pageTitle(template) : "");
+const titleOf = (template: Page | undefined) => (template ? titleInWords(template) : "");
 const byLoom = (what?: string): ChangedBy => ({
   by: { kind: "loom" },
   client: null,

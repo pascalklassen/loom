@@ -368,7 +368,9 @@ test("a web address is kept as it opens, and nothing else is one", async () => {
   const { rows, fill, held } = await databaseWith("Shop", "web", ["Hull"]);
   await fill(rows[0]!, "example.com/tar");
   await vi.waitFor(() => expect(held(rows[0]!)).toBe("https://example.com/tar"));
-  await expect(fill(rows[0]!, "javascript:alert(1)")).rejects.toThrow("This isn't a Web address.");
+  await expect(fill(rows[0]!, "javascript:alert(1)")).rejects.toThrow(
+    "This doesn't fit a Property of the type Web address.",
+  );
 });
 
 test("a row that outlives its Database holds nothing any more, so it links nowhere", async () => {

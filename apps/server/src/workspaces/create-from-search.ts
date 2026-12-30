@@ -16,6 +16,7 @@ import type {
   GithubFailure,
   Workspace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { checkouts, originRef } from "../git/branches.ts";
 import { CommandError, runGh, runGit } from "../git/git-runner.ts";
 import { pathKey } from "../paths.ts";
@@ -50,13 +51,13 @@ function githubFailure(error: unknown): GithubFailure {
 function pullRequestFailure(failure: GithubFailure, number: number): string {
   switch (failure) {
     case "no-gh":
-      return "The GitHub CLI isn't installed. Install it from cli.github.com, then run `gh auth login`";
+      return t("refused.github.missing");
     case "signed-out":
-      return "The GitHub CLI isn't signed in. Run `gh auth login` in a terminal, then try again";
+      return t("refused.github.signedOut");
     case "unreachable":
-      return "GitHub can't be reached. Check the connection, then try again";
+      return t("refused.github.unreachable");
     case "failed":
-      return `Couldn't read PR #${number} from GitHub`;
+      return t("refused.github.unreadable", { number: String(number) });
   }
 }
 
@@ -89,10 +90,10 @@ export async function pullRequestBranches(
       ]),
     ) as typeof pr;
   } catch (error) {
-    throw new WorkspaceError("invalid", pullRequestFailure(githubFailure(error), number));
+    throw new WorkspaceError("invalid", () => pullRequestFailure(githubFailure(error), number));
   }
   if (pr.isCrossRepository) {
-    throw new WorkspaceError("invalid", "PRs from forks aren't supported yet");
+    throw new WorkspaceError("invalid", () => t("refused.workspaces.forkPr"));
   }
   return { head: pr.headRefName, base: pr.baseRefName };
 }

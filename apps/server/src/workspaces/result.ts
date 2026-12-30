@@ -39,7 +39,7 @@ export async function writeResult(
     signal,
   });
   const text = messageFrom(reply).replaceAll(/\s+/g, " ");
-  if (text === "" || text.length > longest) throw new AgentCallError("That was no Result.");
+  if (text === "" || text.length > longest) throw new AgentCallError(() => "That was no Result.");
   return text;
 }
 

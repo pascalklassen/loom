@@ -8,6 +8,7 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readlink, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
+import { t } from "@loom/language";
 import { isInsideOrSame } from "../paths.ts";
 import { WorkspaceError } from "../workspaces/workspace-error.ts";
 
@@ -109,7 +110,11 @@ export function isOutside(error: unknown): boolean {
 }
 
 function outside(path: string): WorkspaceError {
-  return new WorkspaceError("conflict", `${path} is outside the checkout.`, "outside-checkout");
+  return new WorkspaceError(
+    "conflict",
+    () => t("refused.files.outside", { path }),
+    "outside-checkout",
+  );
 }
 
 /** The real path of `path`, or of its nearest folder that exists. */

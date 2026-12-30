@@ -15,6 +15,7 @@ import {
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   asLine,
   csvHeaderKey,
@@ -87,7 +88,7 @@ export class Imports {
         : added(pages, databaseId, column.new, namesIn[index]!),
     );
     if (new Set(ids).size < ids.length) {
-      throw new PageError("invalid", "Two columns can't go to the same Property.");
+      throw new PageError("invalid", () => t("refused.databases.columnsShare"));
     }
     const { views, properties: all } = pages.setup(databaseId);
     const view = ("view" in into && into.view) || (views.length === 1 ? views[0]!.id : undefined);
@@ -222,7 +223,7 @@ function added(
   names: readonly string[],
 ): string {
   if (!typesFromCsv.includes(type)) {
-    throw new PageError("invalid", "A column of a file can't become a Property of this type.");
+    throw new PageError("invalid", () => t("refused.databases.columnType"));
   }
   const setup = pages.setup(databaseId);
   const isNamed = type === "choice" || type === "tags";

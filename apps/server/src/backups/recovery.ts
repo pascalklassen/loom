@@ -2,9 +2,11 @@
 // all it can do is go back to one, or start empty when none opens.
 
 import type { BackupStatus, DatabaseTrouble, KeptBackup } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Clock } from "../clock.ts";
 import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
+import { inKeptLanguage } from "../settings/kept-language.ts";
 import { SettingsStore } from "../settings/settings.ts";
 import { BackupError } from "./backup-error.ts";
 import { BackupStore } from "./backup-store.ts";
@@ -55,8 +57,9 @@ export class Recovery implements BackupDesk {
     };
   }
 
-  list(): Promise<{ backups: KeptBackup[]; problem: string | null }> {
-    return this.#store.list();
+  async list(): Promise<{ backups: KeptBackup[]; problem: string | null }> {
+    const { backups, problem } = await this.#store.list();
+    return { backups, problem: problem && inKeptLanguage(this.#options.dataDir, problem) };
   }
 
   restore(wanted: { name: string; folder?: string | undefined }): Promise<BackupStatus> {
@@ -79,7 +82,7 @@ export class Recovery implements BackupDesk {
   startEmpty(): Promise<BackupStatus> {
     const { dataDir, clock, signIns, trouble } = this.#options;
     return this.#leave(async () => {
-      if (trouble.offer) throw new BackupError("conflict", "There is a backup that opens.");
+      if (trouble.offer) throw new BackupError("conflict", () => t("refused.backups.opens"));
       await stageEmpty(dataDir, signIns);
       return async () => void (await putInPlace(dataDir, new Date(clock.now())));
     });
@@ -99,7 +102,7 @@ export class Recovery implements BackupDesk {
 
   /** Lets `prepare` make the new database ready, then restarts into it. */
   async #leave(prepare: () => Promise<() => Promise<void>>): Promise<BackupStatus> {
-    if (this.#leaving) throw new BackupError("conflict", "Loom is already going back to a backup.");
+    if (this.#leaving) throw new BackupError("conflict", () => t("refused.backups.leaving"));
     this.#leaving = true;
     try {
       const step = await prepare();
@@ -115,5 +118,5 @@ export class Recovery implements BackupDesk {
 }
 
 function noDatabase(): BackupError {
-  return new BackupError("conflict", "Loom has no database to back up. Restore a backup first.");
+  return new BackupError("conflict", () => t("refused.backups.noDatabase"));
 }

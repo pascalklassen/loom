@@ -114,7 +114,7 @@ test("Only a line that works is taken, with what is wrong with any other", async
     });
   await expect(add("formula")).rejects.toThrow("Nothing is written yet.");
   await expect(add("formula", "{property:nothing}*2")).rejects.toThrow(/deleted for good/);
-  await expect(add("formula", `${"1+".repeat(5000)}1`)).rejects.toThrow(/can have up to 8,192/);
+  await expect(add("formula", `${"1+".repeat(5000)}1`)).rejects.toThrow(/can have up to 8\.192/);
   await expect(add("text", "1+1")).rejects.toThrow("Only a Formula has a line.");
   await expect(change("Price", { formula: "1+1" })).rejects.toThrow("Only a Formula has a line.");
 

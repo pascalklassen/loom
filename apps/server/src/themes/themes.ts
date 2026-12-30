@@ -22,9 +22,13 @@ import {
   themeSchemaFile,
   type NewTheme,
   type OwnTheme,
+  type ThemeFault,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { createFileExclusive, writeFileAtomic } from "../atomic-file.ts";
 import { LiveList } from "../live-list.ts";
+import type { Reader } from "../databases/database-table.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import { jsonProblem } from "./json-problem.ts";
 
 const lookEveryMs = 250;
@@ -42,9 +46,10 @@ export function defaultThemesDir(): string {
 }
 
 /** What was found under a name: a file's text, or why Loom doesn't read it. */
-type Found = { text: string } | { refused: string };
+type Found = { text: string } | { refused: () => string };
 
 export class Themes {
+  readonly #db: Reader;
   readonly #dir: string;
   readonly #live: LiveList<OwnTheme>;
   /** What the clients have, by file name. */
@@ -59,7 +64,8 @@ export class Themes {
   /** Why the last look failed as a whole. */
   #failure = "";
 
-  constructor(dir: string) {
+  constructor(db: Reader, dir: string) {
+    this.#db = db;
     this.#dir = dir;
     this.#live = new LiveList(() => this.#list(), {
       onSubscribers: (count) => {
@@ -82,7 +88,9 @@ export class Themes {
     await this.#writeSchema();
     for (let count = 1; ; count += 1) {
       const id = count === 1 ? "my-theme.json" : `my-theme-${count}.json`;
-      const name = count === 1 ? "My theme" : `My theme ${count}`;
+      const name = forThePerson(this.#db, () =>
+        count === 1 ? t("server.themes.first") : t("server.themes.next", { number: String(count) }),
+      );
       const text = JSON.stringify({ $schema: `./${themeSchemaFile}`, name, ...values }, null, 2);
       if (!(await createFileExclusive(join(this.#dir, id), `${text}\n`))) continue;
       await this.#look();
@@ -159,7 +167,8 @@ export class Themes {
       return await this.#findPlainFile(id, join(this.#dir, id));
     } catch (error) {
       // One file Loom may not open keeps no other from showing.
-      return { refused: `Loom can't open it (${(error as NodeJS.ErrnoException).code}).` };
+      const { code = "" } = error as NodeJS.ErrnoException;
+      return { refused: () => t("server.themes.cantOpen", { code }) };
     }
   }
 
@@ -167,7 +176,7 @@ export class Themes {
     const stats = await lstat(path, { bigint: true }).catch(unlessGone);
     if (!stats) return null;
     if (stats.isSymbolicLink()) {
-      return { refused: "It is a link. Loom reads only a file that lies in the folder itself." };
+      return { refused: () => t("server.themes.link") };
     }
     if (!stats.isFile()) return null;
     const stamp = stampOf(stats);
@@ -182,7 +191,7 @@ export class Themes {
   /** Tells the clients of `id` as it is now, trouble only once it has stood for a while. */
   #judge(id: string, found: Found | undefined): void {
     const told = this.#told.get(id);
-    const next = found && this.#themeIn(id, found, told);
+    const next = found && forThePerson(this.#db, () => this.#themeIn(id, found, told));
     if (same(next, told)) {
       this.#trouble.delete(id);
       return;
@@ -218,7 +227,7 @@ export class Themes {
       broken: { line, message },
       problems: [],
     });
-    if ("refused" in found) return broken(null, found.refused);
+    if ("refused" in found) return broken(null, found.refused());
     let value: unknown;
     try {
       value = JSON.parse(found.text);
@@ -226,8 +235,8 @@ export class Themes {
       const { line, message } = jsonProblem(found.text);
       return broken(line, message);
     }
-    const { theme, problems } = readTheme(value);
-    if (problems[0]?.at === "") return broken(1, problems[0].message);
+    const { theme, faults } = readTheme(value);
+    if (faults[0]?.at === "") return broken(1, inWords(faults[0].fault));
     return {
       id,
       name: theme.name ?? stem,
@@ -235,9 +244,10 @@ export class Themes {
       theme,
       broken: null,
       // A name in the file can be as long as the file.
-      problems: problems
-        .slice(0, mostProblems)
-        .map(({ at, message }) => ({ at: at.length > 80 ? `${at.slice(0, 79)}…` : at, message })),
+      problems: faults.slice(0, mostProblems).map(({ at, fault }) => ({
+        at: at.length > 80 ? `${at.slice(0, 79)}…` : at,
+        message: inWords(fault),
+      })),
     };
   }
 
@@ -248,6 +258,13 @@ export class Themes {
       console.error("[themes] writing the schema:", error),
     );
   }
+}
+
+/** What is wrong with a value, in the language that is spoken. */
+function inWords(fault: ThemeFault): string {
+  if (fault.is !== "number" && fault.is !== "pixels") return t(`server.themes.${fault.is}`);
+  const [least, most] = [String(fault.least), String(fault.most)];
+  return t(`server.themes.${fault.is}`, { least, most });
 }
 
 /** The names in the folder that can be a theme's: none while there is no folder. */
@@ -276,7 +293,7 @@ async function readPlainFile(path: string): Promise<Found | null> {
       if (bytesRead === 0) break;
       length += bytesRead;
     }
-    if (length > mostBytes) return { refused: "It is over 64 KB, far more than a theme holds." };
+    if (length > mostBytes) return { refused: () => t("server.themes.tooLarge") };
     // Some editors on Windows start a file with a byte order mark.
     return { text: bytes.toString("utf8", 0, length).replace(/^\uFEFF/, "") };
   } finally {

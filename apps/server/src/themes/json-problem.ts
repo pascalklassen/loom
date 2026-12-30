@@ -1,6 +1,8 @@
 // Where a text stops being JSON, and what is wrong there, in words for whoever
 // writes the file by hand. JSON.parse says neither for every mistake.
 
+import { t } from "@loom/language";
+
 export interface JsonProblem {
   /** From 1. */
   line: number;
@@ -34,33 +36,35 @@ export function jsonProblem(text: string): JsonProblem {
     if (at === text.length) {
       const closing = inside === "[" ? "]" : "}";
       return problem(
-        inside ? `The file ends too early. A \`${closing}\` is missing.` : "The file is empty.",
+        inside
+          ? t("server.themes.json.endsEarly", { sign: closing })
+          : t("server.themes.json.empty"),
       );
     }
     token.lastIndex = at;
     const found = token.exec(text)?.[0];
     if (found === undefined) return problem(notAToken(text.slice(at)));
-    if (expected === "nothing") return problem("Nothing can follow the last `}`.");
+    if (expected === "nothing") return problem(t("server.themes.json.afterEnd"));
 
     if (found === "}" || found === "]") {
       if (inside !== (found === "}" ? "{" : "["))
-        return problem(`\`${found}\` closes nothing here.`);
+        return problem(t("server.themes.json.closesNothing", { sign: found }));
       if (expected === "colon" || (expected === "value" && inside === "{")) {
-        return problem(`A value is missing before \`${found}\`.`);
+        return problem(t("server.themes.json.noValue", { sign: found }));
       }
       if (expected !== "comma" && !first)
-        return problem(`A comma is too many before \`${found}\`.`);
+        return problem(t("server.themes.json.extraComma", { sign: found }));
       open.pop();
       expected = open.length > 0 ? "comma" : "nothing";
     } else if (expected === "comma") {
-      if (found !== ",") return problem(`A comma is missing before \`${shown(found)}\`.`);
+      if (found !== ",") return problem(t("server.themes.json.noComma", { sign: shown(found) }));
       expected = inside === "{" ? "name" : "value";
     } else if (expected === "colon") {
-      if (found !== ":") return problem(`A colon is missing before \`${shown(found)}\`.`);
+      if (found !== ":") return problem(t("server.themes.json.noColon", { sign: shown(found) }));
       expected = "value";
     } else if (expected === "name") {
       if (!found.startsWith('"'))
-        return problem(`A name in quotes belongs before \`${shown(found)}\`.`);
+        return problem(t("server.themes.json.noName", { sign: shown(found) }));
       expected = "colon";
     } else if (found === "{" || found === "[") {
       open.push(found);
@@ -69,7 +73,7 @@ export function jsonProblem(text: string): JsonProblem {
       at = token.lastIndex;
       continue;
     } else if (found === "," || found === ":") {
-      return problem(`A value is missing before \`${found}\`.`);
+      return problem(t("server.themes.json.noValue", { sign: found }));
     } else {
       expected = open.length > 0 ? "comma" : "nothing";
     }
@@ -80,10 +84,10 @@ export function jsonProblem(text: string): JsonProblem {
 
 /** What stands where no token of JSON's can begin. */
 function notAToken(rest: string): string {
-  if (/^\/[/*]/.test(rest)) return "A theme's file takes no comments.";
-  if (rest.startsWith('"')) return "This text lacks its closing quote, or holds a `\\` it can't.";
+  if (/^\/[/*]/.test(rest)) return t("server.themes.json.comments");
+  if (rest.startsWith('"')) return t("server.themes.json.noQuote");
   const word = /^[^\s,:{}[\]"]+/.exec(rest)?.[0] ?? rest.slice(0, 1);
-  return `\`${shown(word)}\` isn't JSON. Names, words and colors go in double quotes.`;
+  return t("server.themes.json.notJson", { word: shown(word) });
 }
 
 /** Short enough for a message, and without the backticks that set it in mono. */

@@ -51,10 +51,10 @@ import {
   withRepeat,
   type NamedDatabase,
 } from "@loom/databases";
-import { formats, writingLike } from "@loom/language";
+import { formats, t, writingLike } from "@loom/language";
 import { refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
-import { PageError } from "../pages/page-error.ts";
+import { PageError, refuseFor } from "../pages/page-error.ts";
 import {
   pageInTrash,
   propertyInTrash,
@@ -419,15 +419,12 @@ export function linkTrouble(
       `SELECT parent_id, template FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
       id,
     );
-    if (!page) return new PageError("not-found", "One of these Pages isn't there anymore.");
+    if (!page) return new PageError("not-found", () => t("refused.pages.gone"));
     if (linksTo !== undefined && page.parent_id !== linksTo) {
-      return new PageError("invalid", "This Property links only to the rows of one Database.");
+      return new PageError("invalid", () => t("refused.databases.onlyItsRows"));
     }
     if (page.template !== null && page.template !== own) {
-      return new PageError(
-        "invalid",
-        "This Page is in a Template. Only what is in the same one can link to it.",
-      );
+      return new PageError("invalid", () => t("refused.databases.inTemplate"));
     }
   }
   return null;
@@ -493,10 +490,7 @@ export function changeSetup(
       const date = setup.properties.find(({ id, deleted }) => id === change.to && !deleted);
       if (!date) throw noSuchProperty();
       if (!givesDayIn(tx, pageId, setup, date.id)) {
-        throw new PageError(
-          "invalid",
-          "Only a Date, or a Formula that gives one, can be the due date.",
-        );
+        throw new PageError("invalid", () => t("refused.databases.dueDateType"));
       }
     }
     const { properties: _p, views: _v, dueDate = null, ...own } = setup;
@@ -506,8 +500,7 @@ export function changeSetup(
   if (change.of === "database" && change.field === "titleName") {
     if (!setup) throw notADatabase();
     const { properties: _p, views: _v, titleName = null, ...own } = setup;
-    const trouble = nameTrouble(change.to ?? plainTitleName, setup, titleColumn);
-    if (trouble !== null) throw new PageError("conflict", trouble);
+    refuseFor(() => nameTrouble(change.to ?? plainTitleName, setup, titleColumn));
     writeOwnSetup(tx, pageId, { ...own, titleName: change.to ?? undefined });
     return { ...change, before: titleName };
   }
@@ -529,14 +522,14 @@ export function changeSetup(
       if (!setup) throw notADatabase();
       // One in the Trash would go for good.
       if (setup.properties.length > 0) {
-        throw new PageError("conflict", "This Database has Properties by now, so it stays one.");
+        throw new PageError("conflict", () => t("refused.databases.hasProperties"));
       }
       if (tx.get("SELECT 1 FROM pages WHERE parent_id = ? AND template = id", pageId)) {
-        throw new PageError("conflict", "This Database has Templates by now, so it stays one.");
+        throw new PageError("conflict", () => t("refused.databases.hasTemplates"));
       }
       tx.run("DELETE FROM databases WHERE page_id = ?", pageId);
     } else {
-      if (setup) throw new PageError("conflict", "This Page is a Database already.");
+      if (setup) throw new PageError("conflict", () => t("refused.databases.already"));
       putSetup(tx, pageId, change.to);
     }
     return { ...change, before: setup };
@@ -601,8 +594,7 @@ function changeProperty(
   if (before.deleted) throw noSuchProperty();
   switch (change.field) {
     case "name": {
-      const trouble = nameTrouble(change.to, setup, change.id);
-      if (trouble !== null) throw new PageError("conflict", trouble);
+      refuseFor(() => nameTrouble(change.to, setup, change.id));
       tx.run("UPDATE properties SET name = ? WHERE id = ?", change.to, change.id);
       return { ...change, before: before.name };
     }
@@ -651,19 +643,18 @@ function changeProperty(
   }
   if (change.field === "remind") {
     if (change.to.length > 0 && !givesDayIn(tx, databaseId, setup, before.id)) {
-      throw new PageError("invalid", "Only a Date, or a Formula that gives one, reminds.");
+      throw new PageError("invalid", () => t("refused.databases.remindType"));
     }
     writeSetup(tx, { ...before, remind: change.to.length > 0 ? change.to : undefined });
     return { ...change, before: before.remind ?? [] };
   }
   if (change.field === "todayWhen") {
-    const trouble = change.to && todayWhenTrouble(setup, before, change.to);
-    if (trouble) throw new PageError("conflict", trouble);
+    refuseFor(() => change.to && todayWhenTrouble(setup, before, change.to));
     writeSetup(tx, { ...before, todayWhen: change.to ?? undefined });
     return { ...change, before: before.todayWhen ?? null };
   }
   if (before.type !== "pages") {
-    throw new PageError("invalid", "Only a Property for Pages can be limited.");
+    throw new PageError("invalid", () => t("refused.databases.limitType"));
   }
   if (change.field === "linksTo") {
     const linksTo = change.to ?? undefined;
@@ -677,20 +668,19 @@ function changeProperty(
 }
 
 /** Why a Property can't get another type, whatever else its Database has; undefined when it may. */
-export function staysAsItWas(from: PropertyType, to: PropertyType): string | undefined {
+export function staysAsItWas(from: PropertyType, to: PropertyType): (() => string) | undefined {
   const stays = [from, to].find(staysAsItIs);
-  return stays && `${typeWords[stays]} can't become another type, nor the other way around.`;
+  if (!stays) return undefined;
+  if (stays === "pages") return () => t("refused.databases.pagesStay");
+  return stays === "formula"
+    ? () => t("refused.databases.formulaStays")
+    : () => t("refused.databases.buttonStays");
 }
-const typeWords: Partial<Record<PropertyType, string>> = {
-  pages: "Pages",
-  formula: "A Formula",
-  button: "A Button",
-};
 
 /** Only a number has a look; a Formula keeps its own while it gives something else. */
 function refuseLook({ type }: Property): void {
   if (type !== "number" && type !== "formula") {
-    throw new PageError("invalid", "Only a Number has a look, decimals and a bar.");
+    throw new PageError("invalid", () => t("refused.databases.lookType"));
   }
 }
 
@@ -702,15 +692,14 @@ function refuseSets(
 ): void {
   if (type !== "button") {
     if (sets.length === 0) return;
-    throw new PageError("invalid", "Only a Button sets values.");
+    throw new PageError("invalid", () => t("refused.databases.setsType"));
   }
   if (new Set(sets.map(({ property }) => property)).size < sets.length) {
-    throw new PageError("invalid", "A Button sets a Property only once.");
+    throw new PageError("invalid", () => t("refused.databases.setsTwice"));
   }
   for (const set of sets) {
     if (had.some((each) => isDeepStrictEqual(each, set))) continue;
-    const trouble = setTrouble(setup, set);
-    if (trouble !== null) throw new PageError("conflict", trouble);
+    refuseFor(() => setTrouble(setup, set));
   }
 }
 
@@ -729,15 +718,17 @@ function lineToKeep(
 ): Pick<Property, "formula"> {
   if (type !== "formula") {
     if (formula === undefined) return {};
-    throw new PageError("invalid", "Only a Formula has a line.");
+    throw new PageError("invalid", () => t("refused.databases.lineType"));
   }
   const formulas = formulasAmong(databasesWith(tx, databaseId, setup));
   const place = { database: databaseId, property: id };
   const opened = formulas.open(formula ?? "", place);
   // Read again as it was written, which is where it can be too long.
-  const { problem } = opened.problem ? opened : formulas.read(opened.line, place);
-  if (problem && mayBeBroken && opened.line !== formula) return { formula };
-  if (problem) throw new PageError("conflict", problem.message);
+  const problem = () =>
+    (opened.problem ? formulas.open(formula ?? "", place) : formulas.read(opened.line, place))
+      .problem;
+  if (problem() && mayBeBroken && opened.line !== formula) return { formula };
+  refuseFor(() => problem()?.message);
   return { formula: opened.formula!.stored };
 }
 
@@ -752,7 +743,7 @@ function copyValues(tx: WriteTransaction, from: string, to: string): void {
   );
 }
 
-export const oneStatus = "A Database has only one Status, and this one has it already.";
+export const oneStatus = () => t("refused.databases.oneStatus");
 
 /** Throws when a link that is there doesn't fit a limit. */
 function refuseLimit(
@@ -768,14 +759,13 @@ function refuseLimit(
       `SELECT title FROM pages WHERE id = ? AND ${pageIsDatabase} AND NOT ${pageInTrash}`,
       to,
     );
-  if (to && !home) throw new PageError("not-found", "There's no such Database to link to.");
+  if (to && !home) throw new PageError("not-found", () => t("refused.databases.noLinkedDatabase"));
   // A link of a Template that doesn't fit is left out where a row starts from it.
   const lists = rowsHolding(tx, databaseId, property.id)
     .filter(({ isTemplate }) => !isTemplate)
     .map(({ value }) => listIn(value));
   const title = home ? pageTitle(home) : "";
-  const trouble = limitTrouble(limit, lists, { title, homeOf: homeIn(tx) });
-  if (trouble !== null) throw new PageError("conflict", trouble);
+  refuseFor(() => limitTrouble(limit, lists, { title, homeOf: homeIn(tx) }));
 }
 
 /** The same for one of the Database's Views. */
@@ -799,7 +789,7 @@ function changeView(
     }
     if (!row) throw noSuchView();
     if (setup.views.length === 1) {
-      throw new PageError("conflict", "A Database keeps at least one View.");
+      throw new PageError("conflict", () => t("refused.databases.lastView"));
     }
     tx.run("DELETE FROM views WHERE id = ?", change.id);
     return { ...change, before };
@@ -807,13 +797,13 @@ function changeView(
   if (!row) throw noSuchView();
   // As it is kept, with what names a Property that was taken back.
   const view = viewFrom(row);
-  const trouble =
+  refuseFor(() =>
     change.field === "name"
       ? change.to.trim()
         ? viewNameTrouble(change.to, setup, change.id)
-        : "It needs a name."
-      : viewTrouble(givesIn(tx, databaseId, setup), view, { [change.field]: change.to });
-  if (trouble !== null) throw new PageError("conflict", trouble);
+        : t("refused.databases.needsName")
+      : viewTrouble(givesIn(tx, databaseId, setup), view, { [change.field]: change.to }),
+  );
   putView(tx, databaseId, { ...view, [change.field]: change.to });
   return { ...change, before: view[change.field] } as SetupEdit;
 }
@@ -823,7 +813,7 @@ export function refuseLinks(db: Reader, propertyId: string, value: StoredValue |
   const property = propertyOf(db, propertyId)?.property;
   if (property?.type !== "pages") return;
   const trouble = limitTrouble(property, [listIn(value)], { title: "", homeOf: homeIn(db) });
-  if (trouble !== null) throw new PageError("conflict", "This Property is limited to other Pages.");
+  if (trouble !== null) throw new PageError("conflict", () => t("refused.databases.limited"));
 }
 
 /** Those of these links that a Property may hold; one to a Page that is gone may stay in any. */
@@ -863,10 +853,12 @@ function changeOption(
     });
   if (change.field === "there" && change.to) {
     if ((property.type === "status") !== (change.to.part !== undefined)) {
-      throw new PageError("invalid", "A status needs a part, and no other value has one.");
+      throw new PageError("invalid", () => t("refused.databases.needsPart"));
     }
     if (!known && options.length >= maxOptions) {
-      throw new PageError("conflict", `A Property has at most ${maxOptions} values.`);
+      throw new PageError("conflict", () =>
+        t("refused.databases.tooManyValues", { number: maxOptions }),
+      );
     }
     const to = { ...change.to, name: freeOptionName(change.to.name, property), deleted: false };
     put(to);
@@ -877,22 +869,24 @@ function changeOption(
     (change.field === "there" && !change.to) ||
     (change.field === "part" && change.to !== before.part);
   if (leaves && isLastOfPart(property, before)) {
-    throw new PageError("conflict", "Each part of a Status keeps at least one.");
+    throw new PageError("conflict", () => t("refused.databases.lastInPart"));
   }
   switch (change.field) {
     case "there":
       put({ ...before, deleted: true });
       return { ...change, before };
     case "name": {
-      const trouble = change.to.trim()
-        ? optionTrouble(change.to, property, before.id)
-        : "It needs a name.";
-      if (trouble !== null) throw new PageError("conflict", trouble);
+      refuseFor(() =>
+        change.to.trim()
+          ? optionTrouble(change.to, property, before.id)
+          : t("refused.databases.needsName"),
+      );
       put({ ...before, name: change.to });
       return { ...change, before: before.name };
     }
     case "part":
-      if (before.part === undefined) throw new PageError("invalid", "Only a status has a part.");
+      if (before.part === undefined)
+        throw new PageError("invalid", () => t("refused.databases.partType"));
       put({ ...before, part: change.to });
       return { ...change, before: before.part };
     case "position":
@@ -978,10 +972,8 @@ export function putValue(
   );
 }
 
-const notADatabase = () => new PageError("not-found", "This Page is no Database.");
+const notADatabase = () => new PageError("not-found", () => t("refused.databases.isNone"));
 export const noSuchProperty = () =>
-  new PageError("not-found", "There's no such Property in this Database anymore.");
-export const noSuchView = () =>
-  new PageError("not-found", "There's no such View in this Database anymore.");
-export const noSuchOption = () =>
-  new PageError("not-found", "This Property has no such value anymore.");
+  new PageError("not-found", () => t("refused.databases.noProperty"));
+export const noSuchView = () => new PageError("not-found", () => t("refused.databases.noView"));
+export const noSuchOption = () => new PageError("not-found", () => t("refused.databases.noValue"));

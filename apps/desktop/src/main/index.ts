@@ -4,6 +4,7 @@
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { speak, spoken, t } from "@loom/language";
 import {
   app,
   BrowserWindow,
@@ -20,7 +21,7 @@ import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts
 import { quickNoteWindow } from "./quick-note-window.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { onSessionEnd } from "./session-end.ts";
-import { installShellUi } from "./shell-ui.ts";
+import { installShellUi, type ShellUi } from "./shell-ui.ts";
 import { inTrayFlag, startAtSignIn } from "./start-at-sign-in.ts";
 import { sayStillRunningOnce } from "./still-running-note.ts";
 import { systemHasTray, waitForTray } from "./system-tray.ts";
@@ -70,6 +71,8 @@ async function run(): Promise<void> {
   let inTray = process.argv.includes(inTrayFlag);
   /** Opens the window or brings it to the front; set once the server runs. */
   let showWindow: (() => void) | null = null;
+  /** Kept referenced: a collected Tray disappears. */
+  let shellUi: ShellUi | null = null;
 
   app.on("before-quit", () => (quitting = true));
   app.on("second-instance", (_event, argv) => {
@@ -89,6 +92,11 @@ async function run(): Promise<void> {
       ...(app.isPackaged ? ["--web-root", join(process.resourcesPath, "web")] : []),
       ...(devOrigin ? ["--dev-origin", devOrigin] : []),
     ],
+    onLanguage: (language) => {
+      if (language === spoken()) return;
+      speak(language);
+      shellUi?.say();
+    },
     onReady: async (info) => {
       appOrigin = devOrigin ?? `http://127.0.0.1:${info.port}`;
       await setSessionCookie(appOrigin, info);
@@ -106,7 +114,7 @@ async function run(): Promise<void> {
   } catch (error) {
     if (!(error instanceof ServerRefusedError)) throw error;
     // Another server, such as `loom serve`, holds this profile's data folder.
-    dialog.showErrorBox("Loom can't start", error.message);
+    dialog.showErrorBox(t("desktop.cantStart"), error.message);
     app.quit();
     return;
   }
@@ -162,8 +170,7 @@ async function run(): Promise<void> {
   if (inTray && !(await waitForTray(() => inTray))) inTray = false;
 
   let updater: Updater | null = null;
-  // Kept referenced: a collected Tray disappears.
-  const shellUi = installShellUi({
+  shellUi = installShellUi({
     showWindow,
     openInBrowser: () => void openInBrowser(server, appOrigin),
     restartToUpdate: () =>
@@ -171,17 +178,17 @@ async function run(): Promise<void> {
         if (why) {
           void dialog.showMessageBox({
             type: "info",
-            message: "Loom didn't restart to update",
+            message: t("desktop.update.notRestarted"),
             detail: why,
           });
         }
       }),
   });
-  app.on("before-quit", () => shellUi.tray.destroy());
+  app.on("before-quit", () => shellUi?.tray.destroy());
   updater = startUpdater({
     busy: () => server.busy(),
     githubToken: () => server.githubToken(),
-    onReady: (version) => shellUi.setUpdateReady(version),
+    onReady: (version) => shellUi?.setUpdateReady(version),
   });
 
   app.on("window-all-closed", () => app.quit());

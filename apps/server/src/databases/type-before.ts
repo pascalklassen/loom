@@ -2,6 +2,7 @@
 // Database, and the way back there: for a Formula that stopped working with that type.
 
 import type { Day, PropertyKind, PropertyType, TypeBefore } from "@loom/contract";
+import { t } from "@loom/language";
 import { kindAgain, kindOf, kindTrouble, typeToGiveBack, type KindBefore } from "@loom/databases";
 import { namedIn } from "@loom/formula";
 import { PageError } from "../pages/page-error.ts";
@@ -85,7 +86,9 @@ export function giveTypeBack(
   if (property.type === type) return { asks: null, kept: null };
   const before = typeChanges(db, [databaseId], [id]).find(({ kind }) => kind.type === type);
   if (!before) {
-    throw new PageError("conflict", `Loom doesn't know anymore how ${property.name} was set up.`);
+    throw new PageError("conflict", () =>
+      t("refused.databases.forgotKind", { name: property.name }),
+    );
   }
   if (kindTrouble(property, type, properties) !== null) throw new PageError("conflict", oneStatus);
   const given = giveKind(db, pages, {

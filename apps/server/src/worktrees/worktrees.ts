@@ -23,6 +23,7 @@ import {
   type ProjectWithRepository,
   type WorkspaceRefusal,
 } from "@loom/contract";
+import { inFigures, t } from "@loom/language";
 import { OutputCollector } from "../commands/output-tail.ts";
 import { runShellCommand } from "../commands/shell-command.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
@@ -33,6 +34,8 @@ import type { Projects } from "../projects/projects.ts";
 import { removeBranchIfLanded, revParse } from "./branch-removal.ts";
 import { removeTree } from "./remove-tree.ts";
 import { copyIncludes } from "./worktree-include.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
+import { saidBy, SpokenError } from "../settings/spoken-error.ts";
 
 export type WorktreeState = "creating" | "ready" | "removing" | "removed";
 
@@ -83,13 +86,13 @@ export interface CommandRun {
 }
 
 /** A request the server refuses, with a message fit to show the person. */
-export class WorktreeError extends Error {
+export class WorktreeError extends SpokenError {
   readonly reason: "invalid" | "not-found" | "conflict";
   /** Why a Workspace's request is refused, when a client acts on it. */
   readonly refusal: WorkspaceRefusal | undefined;
 
-  constructor(reason: WorktreeError["reason"], message: string, refusal?: WorkspaceRefusal) {
-    super(message);
+  constructor(reason: WorktreeError["reason"], say: () => string, refusal?: WorkspaceRefusal) {
+    super(say);
     this.name = "WorktreeError";
     this.reason = reason;
     this.refusal = refusal;
@@ -254,7 +257,9 @@ export class Worktrees {
       (await revParse(project.path, `refs/heads/${base}`)) ??
       (await revParse(project.path, originRef(base)));
     if (!known) {
-      throw new WorktreeError("invalid", `${project.name} has no branch \`${base}\` to start from`);
+      throw new WorktreeError("invalid", () =>
+        t("refused.worktrees.noBase", { project: project.name, branch: base }),
+      );
     }
     if (input.branchName !== undefined) await this.#requireFreeBranch(project, input.branchName);
     if (input.existingBranch !== undefined) {
@@ -293,7 +298,7 @@ export class Worktrees {
     const root = this.#checkedRoot(project);
     const baseBranch = input.baseBranch ?? project.baseBranch;
     if (input.branchName !== undefined) await this.#requireFreeBranch(project, input.branchName);
-    const notes: string[] = [];
+    const notes: (() => string)[] = [];
     const existing =
       input.existingBranch === undefined
         ? null
@@ -322,10 +327,13 @@ export class Worktrees {
       await git(project.path, ["worktree", "add", ...add], "write");
       notes.push(
         ...(await copyIncludes(project.path, reserved.path).catch((error: unknown) => [
-          `Couldn't read .worktreeinclude: ${(error as Error).message}`,
+          () => t("refused.worktrees.includesUnread", { why: (error as Error).message }),
         ])),
       );
-      return this.#update(reserved.id, { state: "ready", notes: JSON.stringify(notes) });
+      return this.#update(reserved.id, {
+        state: "ready",
+        notes: JSON.stringify(forThePerson(this.#db, () => notes.map((note) => note()))),
+      });
     } catch (error) {
       await this.#rollBack(this.get(reserved.id)!, project);
       const message =
@@ -336,7 +344,7 @@ export class Worktrees {
         removed_at: this.#now(),
         branch_kept: 0,
       });
-      throw new WorktreeError("invalid", `Loom couldn't create the Worktree: ${message}`);
+      throw new WorktreeError("invalid", () => t("refused.worktrees.cantCreate", { why: message }));
     }
   }
 
@@ -458,10 +466,10 @@ export class Worktrees {
     const worktree = this.#require(worktreeId);
     if (worktree.state === "removed") return worktree;
     if (worktree.state === "creating") {
-      throw new WorktreeError("conflict", "The Worktree is still being created");
+      throw new WorktreeError("conflict", () => t("refused.worktrees.beingCreated"));
     }
     if (this.#busy.has(worktreeId)) {
-      throw new WorktreeError("conflict", "The Worktree is already being removed");
+      throw new WorktreeError("conflict", () => t("refused.worktrees.beingRemoved"));
     }
     this.#busy.add(worktreeId);
     try {
@@ -469,10 +477,16 @@ export class Worktrees {
         const changes = await this.uncommittedChanges(worktreeId);
         if (changes.length > 0 && !options.discard) {
           const shown = changes.slice(0, 5).join(", ");
-          const more = changes.length > 5 ? ` and ${changes.length - 5} more` : "";
+          const files = () =>
+            changes.length > 5
+              ? t("refused.worktrees.andMore", {
+                  files: shown,
+                  number: inFigures(changes.length - 5),
+                })
+              : shown;
           throw new WorktreeError(
             "conflict",
-            `The Worktree has uncommitted changes (${shown}${more}). Choose "Discard changes" to remove it anyway.`,
+            () => t("refused.worktrees.uncommitted", { files: files() }),
             "uncommitted-changes",
           );
         }
@@ -513,7 +527,7 @@ export class Worktrees {
           if (project && hasRepository(project)) await this.#rollBack(worktree, project);
           this.#update(worktree.id, {
             state: "removed",
-            last_error: "Loom stopped while creating it",
+            last_error: forThePerson(this.#db, () => t("refused.worktrees.stoppedCreating")),
             removed_at: this.#now(),
             branch_kept: 0,
           });
@@ -539,8 +553,9 @@ export class Worktrees {
       }
       await git(project.path, ["worktree", "prune"], "write");
     } catch (error) {
-      this.#update(worktree.id, { last_error: (error as Error).message });
-      throw new WorktreeError("conflict", (error as Error).message);
+      const say = () => saidBy(error);
+      this.#update(worktree.id, { last_error: forThePerson(this.#db, say) });
+      throw new WorktreeError("conflict", say);
     }
     if (!worktree.ownsBranch) {
       return this.#update(worktree.id, {
@@ -589,7 +604,7 @@ export class Worktrees {
   async #startPoint(
     project: ProjectWithRepository,
     branch: string,
-    notes: string[],
+    notes: (() => string)[],
   ): Promise<{ baseRef: string; baseCommit: string }> {
     const remote = originRef(branch);
     if (await hasOrigin(project.path)) {
@@ -598,8 +613,8 @@ export class Worktrees {
       } catch (error) {
         const said = error instanceof CommandError ? error.stderr.trim() : String(error);
         if (!/couldn't find remote ref/i.test(said) && (await revParse(project.path, remote))) {
-          notes.push(
-            `Couldn't fetch ${branch} from origin, so it started from origin's ${branch} as last fetched: ${said.split("\n").at(-1)}`,
+          notes.push(() =>
+            t("refused.worktrees.oldBase", { branch, why: said.split("\n").at(-1)! }),
           );
         }
       }
@@ -609,9 +624,8 @@ export class Worktrees {
     const local = `refs/heads/${branch}`;
     const commit = await revParse(project.path, local);
     if (!commit) {
-      throw new WorktreeError(
-        "invalid",
-        `${project.name} has no branch \`${branch}\` to start from`,
+      throw new WorktreeError("invalid", () =>
+        t("refused.worktrees.noBase", { project: project.name, branch }),
       );
     }
     return { baseRef: local, baseCommit: commit };
@@ -628,19 +642,21 @@ export class Worktrees {
   ): Promise<{ branch: string; tip: string; local: boolean }> {
     const path = (await checkouts(project.path)).get(branch);
     if (path) {
-      const where =
+      throw new WorktreeError(
+        "conflict",
         pathKey(path) === pathKey(resolve(project.path))
-          ? "the Main checkout"
+          ? () => t("refused.worktrees.checkedOutMain", { branch })
           : this.list(project.id).some((worktree) => pathKey(worktree.path) === pathKey(path))
-            ? "another Workspace"
-            : path;
-      throw new WorktreeError("conflict", `${branch} is checked out in ${where}`);
+            ? () => t("refused.worktrees.checkedOutWorkspace", { branch })
+            : () => t("refused.worktrees.checkedOutAt", { branch, path }),
+      );
     }
     const local = await revParse(project.path, `refs/heads/${branch}`);
     if (local) return { branch, tip: local, local: true };
     if (await hasOrigin(project.path)) await fetchBranch(project.path, branch).catch(() => {});
     const tip = await revParse(project.path, originRef(branch));
-    if (!tip) throw new WorktreeError("not-found", `There's no branch ${branch}`);
+    if (!tip)
+      throw new WorktreeError("not-found", () => t("refused.worktrees.noBranch", { branch }));
     return { branch, tip, local: false };
   }
 
@@ -649,10 +665,10 @@ export class Worktrees {
     try {
       await git(project.path, ["check-ref-format", "--branch", branch]);
     } catch {
-      throw new WorktreeError("invalid", `${branch} isn't a valid branch name`);
+      throw new WorktreeError("invalid", () => t("refused.worktrees.badBranch", { branch }));
     }
     if (await branchTaken(project.path, branch)) {
-      throw new WorktreeError("conflict", `There's already a branch ${branch}`);
+      throw new WorktreeError("conflict", () => t("refused.worktrees.branchTaken", { branch }));
     }
   }
 
@@ -720,7 +736,7 @@ export class Worktrees {
         return worktree;
       }
     }
-    throw new WorktreeError("conflict", `Every name for ${base} is taken`);
+    throw new WorktreeError("conflict", () => t("refused.worktrees.namesTaken", { name: base }));
   }
 
   async #gitWorktreePaths(repoPath: string): Promise<Set<string>> {
@@ -736,18 +752,18 @@ export class Worktrees {
   #checkedRoot(project: ProjectWithRepository): string {
     const root = this.#root();
     if (!isAbsolute(root)) {
-      throw new WorktreeError("invalid", `The Worktree root must be a full path, not ${root}`);
+      throw new WorktreeError("invalid", () =>
+        t("refused.worktrees.rootNotAPath", { given: root }),
+      );
     }
     if (isInsideOrSame(project.path, root)) {
-      throw new WorktreeError(
-        "invalid",
-        `The Worktree root ${root} is inside ${project.name}. Choose a root outside every Project.`,
+      throw new WorktreeError("invalid", () =>
+        t("refused.worktrees.rootInProject", { root, project: project.name }),
       );
     }
     if (isInsideOrSame(root, project.path)) {
-      throw new WorktreeError(
-        "invalid",
-        `${project.name} is inside the Worktree root ${root}. Choose a root outside every Project.`,
+      throw new WorktreeError("invalid", () =>
+        t("refused.worktrees.projectInRoot", { root, project: project.name }),
       );
     }
     return resolve(root);
@@ -755,14 +771,15 @@ export class Worktrees {
 
   #require(id: string): Worktree {
     const worktree = this.get(id);
-    if (!worktree) throw new WorktreeError("not-found", `There's no Worktree ${id}`);
+    if (!worktree) throw new WorktreeError("not-found", () => t("refused.worktrees.none", { id }));
     return worktree;
   }
 
   #ready(id: string): Worktree {
     const worktree = this.#require(id);
     if (worktree.state !== "ready") {
-      throw new WorktreeError("conflict", `The Worktree is ${worktree.state}`);
+      const { state } = worktree;
+      throw new WorktreeError("conflict", () => t(`refused.worktrees.is.${state}`));
     }
     return worktree;
   }

@@ -14,6 +14,9 @@ import { SessionError } from "./sessions/sessions.ts";
 import { TrashError } from "./trash/trash.ts";
 import { TurnUndoError } from "./undo/turn-undo.ts";
 import { WorkspaceError } from "./workspaces/workspace-error.ts";
+import type { Reader } from "./databases/database-table.ts";
+import { forThePerson } from "./settings/for-the-person.ts";
+import type { SpokenError } from "./settings/spoken-error.ts";
 
 const codes = {
   invalid: "BAD_REQUEST",
@@ -21,28 +24,35 @@ const codes = {
   conflict: "CONFLICT",
 } as const;
 
-/** The wire's error for one of the server's own, or undefined for anything else. */
-export function wireError(error: unknown): ORPCError<string, unknown> | undefined {
-  if (
-    error instanceof ProjectError ||
-    error instanceof DeviceError ||
-    error instanceof PageError ||
-    error instanceof AttachmentError ||
-    error instanceof TrashError ||
-    error instanceof TurnUndoError ||
-    error instanceof BackupError ||
-    error instanceof ExportError
-  ) {
-    return new ORPCError(codes[error.reason], { message: error.message });
-  }
-  if (error instanceof SessionError || error instanceof WorkspaceError) {
-    return new ORPCError(codes[error.reason], {
-      message: error.message,
-      ...(error.refusal ? { data: { reason: error.refusal } } : {}),
-    });
-  }
-  if (error instanceof ReadOnlyDatabaseError) {
-    return new ORPCError("PRECONDITION_FAILED", { message: error.message });
-  }
-  return undefined;
+/**
+ * The wire's error for one of the server's own, in the person's language, or undefined for
+ * anything else.
+ */
+export function wireError(error: unknown, db: Reader): ORPCError<string, unknown> | undefined {
+  const about = isRefusal(error)
+    ? { code: codes[error.reason], refusal: "refusal" in error ? error.refusal : undefined }
+    : error instanceof ReadOnlyDatabaseError
+      ? { code: "PRECONDITION_FAILED" as const, refusal: undefined }
+      : undefined;
+  if (!about) return undefined;
+  return new ORPCError(about.code, {
+    message: forThePerson(db, (error as SpokenError).say),
+    ...(about.refusal ? { data: { reason: about.refusal } } : {}),
+  });
 }
+
+const refusals = [
+  ProjectError,
+  DeviceError,
+  PageError,
+  AttachmentError,
+  TrashError,
+  TurnUndoError,
+  BackupError,
+  ExportError,
+  SessionError,
+  WorkspaceError,
+] as const;
+
+const isRefusal = (error: unknown): error is InstanceType<(typeof refusals)[number]> =>
+  refusals.some((each) => error instanceof each);

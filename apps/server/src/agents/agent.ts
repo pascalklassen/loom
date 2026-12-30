@@ -12,7 +12,9 @@ import type {
   ToolSet,
   WaitingAnswer,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { AgentTools } from "./agent-tool.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 export interface AgentDefinition {
   /** The agent, as provider handles name it: `claude`, `fake`. */
@@ -132,24 +134,22 @@ export interface AgentAdapter {
   complete(spec: CompleteSpec): Promise<string>;
 }
 
-export class AgentCallError extends Error {
+export class AgentCallError extends SpokenError {
   override name = "AgentCallError";
 }
 
-export class AgentStartError extends Error {
+export class AgentStartError extends SpokenError {
   override name = "AgentStartError";
 }
 
 /** A Session's set of tools that this Loom doesn't know: to guess would be to give it too much. */
 export class UnknownToolSetError extends AgentStartError {
   constructor() {
-    super(
-      "This chat is from a newer Loom, and this one can't tell which tools it has. Update Loom to go on with it.",
-    );
+    super(() => t("refused.chats.newerLoom"));
   }
 }
 
-export class AgentAnswerError extends Error {
+export class AgentAnswerError extends SpokenError {
   override name = "AgentAnswerError";
 }
 

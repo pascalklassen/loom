@@ -9,6 +9,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { wireError } from "../domain-errors.ts";
 import { WorkspaceError } from "../workspaces/workspace-error.ts";
 import type { CheckoutFiles } from "./checkout-files.ts";
+import type { Reader } from "../databases/database-table.ts";
 
 /**
  * The response's own policy: opened on its own as a page, an SVG runs nothing
@@ -16,7 +17,7 @@ import type { CheckoutFiles } from "./checkout-files.ts";
  */
 export const imagePolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
-export function serveImage(files: Pick<CheckoutFiles, "imageBytes">): Handler {
+export function serveImage(files: Pick<CheckoutFiles, "imageBytes">, db: Reader): Handler {
   return async (c) => {
     const { workspaceId, projectId, path } = c.req.query();
     const checkout: CheckoutRef | null = workspaceId
@@ -31,7 +32,7 @@ export function serveImage(files: Pick<CheckoutFiles, "imageBytes">): Handler {
     try {
       bytes = await files.imageBytes(checkout, path);
     } catch (error) {
-      const wire = wireError(error);
+      const wire = wireError(error, db);
       if (!wire) throw error;
       // A path out of the checkout is forbidden, not a conflict to resolve.
       const outside = error instanceof WorkspaceError && error.refusal === "outside-checkout";

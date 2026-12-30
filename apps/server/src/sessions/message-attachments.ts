@@ -15,6 +15,7 @@ import {
   type SentAttachment,
   type Session,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { sizeInWords } from "@loom/pages";
 import type { AgentImage, PromptFile } from "../agents/agent.ts";
 import { AttachmentError, type Attachments } from "../attachments/attachments.ts";
@@ -54,7 +55,7 @@ export class MessageAttachments {
         // New again, so that it stays until its message holds it.
         const { here } = found ? await this.#attachments.begin(id, found.size) : { here: false };
         if (!found || !here) {
-          throw new AttachmentError(`${name} isn't in Loom. Add it to the message again.`);
+          throw new AttachmentError(() => t("refused.files.notInLoom", { name }));
         }
         // It is served by its name, so one that isn't called a picture couldn't show.
         const picture = imageTypeOf(name) && pictureIn(await headOf(found.path, pictureHeadBytes));

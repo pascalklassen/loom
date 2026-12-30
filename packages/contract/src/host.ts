@@ -2,11 +2,14 @@
 // over `parentPort`, or any Node parent over IPC). Not part of the wire.
 
 import { z } from "zod";
+import { language } from "./settings.ts";
 
 export const serverToHost = z.discriminatedUnion("type", [
   /** Sent once, when the server listens. */
   z.object({ type: z.literal("ready"), port: z.int().positive(), secret: z.string().min(1) }),
   z.object({ type: z.literal("login-code"), requestId: z.string(), code: z.string() }),
+  /** The language Loom speaks: first of all, and each time the person picks another. */
+  z.object({ type: z.literal("language"), language }),
   /** The server can't start, and starting it again won't help: another server holds its data
    * folder, or its database couldn't be backed up before an update. */
   z.object({ type: z.literal("refused"), reason: z.string() }),

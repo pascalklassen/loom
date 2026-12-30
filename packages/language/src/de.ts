@@ -656,6 +656,16 @@ export const de = {
     readyToLand: "Bereit zum Übernehmen",
   },
   settings: {
+    wrongOrigin: {
+      notAnAddress: "Das ist keine Webadresse.",
+      notHttps: "Eine öffentliche Adresse beginnt mit https://.",
+      userName: "In einer öffentlichen Adresse geht kein Benutzername.",
+      more: "Schreib sie als {{address}}, ohne etwas nach dem Rechnernamen.",
+    },
+    wrongPrefix: {
+      signs: "Buchstaben, Ziffern, `.`, `_`, `-` und `/` zwischen den Teilen",
+      ending: "Ein Teil darf nicht auf `.` oder `.lock` enden und kein `..` enthalten",
+    },
     title: "Einstellungen",
     note: "Der Loom-Server speichert die Einstellungen, sie gelten also in jedem Fenster und Browser.",
     loading: "Die Einstellungen werden geladen …",
@@ -3628,6 +3638,638 @@ export const de = {
       "⚽ Fußball|🏀 Basketball|🎾 Tennis|🏐 Volleyball|🏓 Tischtennis|🏸 Badminton Federball|🥊 Boxen|🏃 laufen Sport|🚴 Radfahren|🏊 schwimmen|🧗 klettern|🥾 Wanderschuh wandern|⛷️ Skifahren|🏋️ Gewichte Fitness|🧘 Yoga Ruhe|🎲 Würfel Spiel|♟️ Schach|🧩 Puzzle|🃏 Karten Joker|🎨 malen Farbe Kunst|🖌️ Pinsel malen|🖍️ Buntstift malen|✏️ Bleistift schreiben|🖊️ Kugelschreiber Stift schreiben|📐 Geodreieck Design|📏 Lineal messen|✂️ Schere schneiden|🧵 Faden Webstuhl nähen|🧶 Wolle stricken|📷 Kamera Foto|🎥 Filmkamera Film|🎬 Filmklappe Film|📺 Fernseher|🎤 Mikrofon singen|🎧 Kopfhörer Musik|🎵 Musik Note|🎸 Gitarre|🎹 Klavier|🥁 Trommel Schlagzeug|🎻 Geige Violine|🎭 Theater",
     things:
       "💰 Geldsack Geld|💶 Euro Geld|💵 Dollar Geld|💳 Karte Zahlung Bank|🪙 Münze Geld|💎 Diamant Edelstein|📈 Diagramm steigend Wachstum|📉 Diagramm fallend|📊 Balkendiagramm Statistik|⚖️ Waage Recht Balance|💼 Aktentasche Arbeit|👔 Hemd Krawatte Arbeit|🎓 Abschluss Studium|🛒 Einkaufswagen einkaufen|🛍️ Einkaufstaschen einkaufen|👕 Kleidung T-Shirt|👟 Turnschuh Schuh|👓 Brille|⌚ Armbanduhr|💍 Ring Hochzeit|🩺 Stethoskop Arzt Gesundheit|💊 Tablette Medizin|💉 Spritze Impfung|🩹 Pflaster Wunde|🦷 Zahn Zahnarzt|♿ Rollstuhl barrierefrei|🧯 Feuerlöscher|🔮 Kristallkugel Zukunft|🧿 Amulett Auge|🏳️‍🌈 Regenbogenflagge Pride|🇪🇺 Europa Flagge|🇩🇪 Deutschland Flagge|🇦🇹 Österreich Flagge|🇨🇭 Schweiz Flagge|🇬🇧 Vereinigtes Königreich Großbritannien Flagge|🇺🇸 USA Vereinigte Staaten Flagge|🇫🇷 Frankreich Flagge|🇮🇹 Italien Flagge|🇪🇸 Spanien Flagge",
+  },
+  refused: {
+    backups: {
+      folder: "Das ist Looms eigener Ordner. Nimm einen auf einer anderen Festplatte.",
+      leaving: "Loom stellt schon ein Backup wieder her.",
+      presentFirst:
+        "Loom konnte den jetzigen Stand nicht vorher sichern und hat deshalb nichts geändert. {{why}}",
+      databaseFine: "Looms Datenbank ist in Ordnung.",
+      restoreAfter: "{{busy}} Stell das Backup danach wieder her.",
+      unreadableFolder: "Loom kann nicht in {{path}} hineinsehen. {{why}}",
+      opens: "Es gibt ein Backup, das sich öffnen lässt.",
+      noDatabase:
+        "Loom hat keine Datenbank, die es sichern könnte. Stell erst ein Backup wieder her.",
+      gone: "Dieses Backup ist nicht mehr da.",
+      damaged: "Dieses Backup ist beschädigt und lässt sich nicht öffnen. Versuch ein anderes.",
+      unreadable: "Loom konnte dieses Backup nicht lesen. {{why}}",
+      newer:
+        "Dieses Backup stammt von einem neueren Loom, und dieses kann nicht alles darin lesen. Aktualisiere Loom und stell es dann wieder her.",
+      copyDamaged: "Die Kopie ist beschädigt: {{why}}",
+      copyEmpty: "In der Kopie ist nichts von Loom.",
+    },
+    pages: {
+      gone: "Eine dieser Seiten gibt es nicht mehr.",
+      noPage: "Es gibt keine Seite {{id}}",
+      noDatabase: "Es gibt keine Datenbank {{id}}",
+      noProject: "Es gibt kein Projekt {{id}}",
+      noWorkspace: "In diesem Projekt gibt es keinen Workspace {{id}}",
+      inTrash: "Diese Seite ist im Papierkorb. Stell sie erst wieder her.",
+      noPlace: "Die Seite, in die oder neben die sie soll, gibt es nicht.",
+      workspaceClosed: "Dieser Workspace ist geschlossen und nimmt keine neuen Seiten auf.",
+      intoItself: "Eine Seite kann nicht in sich selbst oder in eine Seite darin.",
+      templateStays:
+        "Eine Vorlage gehört zu einem Projekt oder einer Datenbank und bleibt direkt darin.",
+      noTextInDatabase: "Eine Datenbank hat keinen eigenen Text, nur ihre Zeilen haben einen.",
+      newerLoom: "Ein neueres Loom hat diese Seite geschrieben, und dieses kann sie nicht lesen.",
+      notEmpty: "Diese Seite ist nicht mehr leer.",
+      templateSays: "Was eine Vorlage ist, sagt sie selbst.",
+      noTemplate: "Diese Vorlage gibt es nicht mehr.",
+      unknownChange: "Diese Änderung kennt Loom nicht.",
+      noFit: "Diese Änderung passt nicht zur Seite.",
+      carriedOn: "Ein anderes Fenster hat hier schon weitergeschrieben.",
+      versionGone: "Diese Version ist nicht mehr im Verlauf der Seite.",
+      dayTaken: "Für {{day}} gibt es schon eine Notiz, und ein Tag hat nur eine.",
+    },
+    databases: {
+      itsGone: "Das gibt es in dieser Datenbank nicht mehr.",
+      needsName: "Es braucht einen Namen.",
+      onlyItsRows: "Diese Eigenschaft verlinkt nur Zeilen einer bestimmten Datenbank.",
+      inTemplate: "Diese Seite ist in einer Vorlage. Nur was in derselben ist, kann sie verlinken.",
+      dueDateType: "Nur ein Datum oder eine Formel, die eines ergibt, kann die Fälligkeit sein.",
+      hasProperties: "Diese Datenbank hat inzwischen Eigenschaften, also bleibt sie eine.",
+      hasTemplates: "Diese Datenbank hat inzwischen Vorlagen, also bleibt sie eine.",
+      already: "Diese Seite ist schon eine Datenbank.",
+      isNone: "Diese Seite ist keine Datenbank.",
+      remindType: "Nur ein Datum oder eine Formel, die eines ergibt, kann erinnern.",
+      limitType: "Nur eine Eigenschaft für Seiten lässt sich einschränken.",
+      lookType: "Nur eine Zahl hat eine Darstellung, Nachkommastellen und einen Balken.",
+      setsType: "Nur ein Button setzt Werte.",
+      setsTwice: "Ein Button setzt eine Eigenschaft nur einmal.",
+      lineType: "Nur eine Formel hat eine Formelzeile.",
+      noLinkedDatabase: "Die Datenbank, die verlinkt werden soll, gibt es nicht.",
+      lastView: "Eine Datenbank behält mindestens eine Ansicht.",
+      limited: "Diese Eigenschaft ist auf andere Seiten eingeschränkt.",
+      needsPart: "Ein Status braucht einen Bereich, und kein anderer Wert hat einen.",
+      tooManyValues: "Eine Eigenschaft hat höchstens {{number}} Werte.",
+      lastInPart: "Jeder Bereich eines Status behält mindestens einen.",
+      partType: "Nur ein Status hat einen Bereich.",
+      noProperty: "Diese Eigenschaft gibt es in der Datenbank nicht mehr.",
+      noView: "Diese Ansicht gibt es in der Datenbank nicht mehr.",
+      noTemplate: "Diese Vorlage gibt es in der Datenbank nicht mehr.",
+      noValue: "Diesen Wert hat die Eigenschaft nicht mehr.",
+      otherDatabase: "Eine Zeile kann nur neben eine andere ihrer eigenen Datenbank.",
+      noRow: "Diese Seite ist keine Zeile mehr.",
+      pressType: "Nur ein Button lässt sich drücken.",
+      dailyNotes: "In dieser Datenbank sind die Tagesnotizen, und jeder Tag hat dort nur eine.",
+      dailyNotesDay:
+        "Dieses Datum sagt, für welchen Tag eine Tagesnotiz ist, also bleibt es, wie es ist.",
+      valueName: "Ein Wert braucht einen Namen.",
+      columnsShare: "Zwei Spalten können nicht in dieselbe Eigenschaft.",
+      columnType: "Aus der Spalte einer Datei kann keine Eigenschaft dieses Typs werden.",
+      forgotKind: "Loom weiß nicht mehr, wie {{name}} eingerichtet war.",
+      formulaValue:
+        "Was eine Formel ergibt, rechnet Loom aus. Ändere stattdessen ihre Formelzeile.",
+      buttonValue: "Ein Button hat keinen Wert. Drück ihn, oder leg fest, was er setzt.",
+      onePage: "Diese Eigenschaft verlinkt höchstens eine Seite.",
+      notOfType: "Das passt nicht zu einer Eigenschaft vom Typ {{type}}.",
+      otherType: "Die Eigenschaft hat einen anderen Typ.",
+      repeatType: "Nur eine Zeile einer Datenbank kann sich wiederholen.",
+      oneStatus: "Eine Datenbank hat nur einen Status, und diese hat ihn schon.",
+      pagesStay: "Aus Seiten kann kein anderer Typ werden und umgekehrt auch nicht.",
+      formulaStays: "Aus einer Formel kann kein anderer Typ werden und umgekehrt auch nicht.",
+      buttonStays: "Aus einem Button kann kein anderer Typ werden und umgekehrt auch nicht.",
+    },
+    projects: {
+      none: "Es gibt kein Projekt {{id}}",
+      noRepository: "{{project}} hat kein Repository. Füge erst eines hinzu, über „…“ am Projekt.",
+      needsName: "Gib dem Projekt einen Namen oder einen Ordner",
+      hasRepository: "{{project}} hat schon ein Repository",
+      noBranch: "{{project}} hat keinen Branch `{{branch}}`",
+      inTrash: "{{path}} ist im Papierkorb, als Projekt {{project}}. Stell es dort wieder her",
+      here: "{{path}} ist schon in Loom, als Projekt {{project}}",
+      notAPath: "Gib den vollständigen Pfad zum Ordner an, nicht {{given}}",
+      isFile: "{{path}} ist eine Datei, kein Ordner",
+      noFolder: "Unter {{path}} gibt es keinen Ordner",
+      notAllowed: "Loom kann {{path}} nicht lesen: Dein Konto darf den Ordner nicht öffnen",
+      unreadable: "Loom kann {{path}} nicht lesen: {{why}}",
+      noGit: "Loom konnte git nicht ausführen. Ist es installiert und im PATH?",
+      notInGit: "{{path}} liegt in keinem Git-Repository",
+      otherOwner:
+        "{{path}} gehört einem anderen Konto auf diesem Computer, deshalb öffnet git den Ordner nicht. Um es zu erlauben, füge ihn der Git-Einstellung safe.directory hinzu",
+      gitSays: "Loom kann das Repository unter {{path}} nicht lesen. git sagt: {{why}}",
+    },
+    chats: {
+      newerLoom:
+        "Dieser Chat stammt aus einem neueren Loom, und dieses weiß nicht, welche Werkzeuge er hat. Aktualisiere Loom, um weiterzumachen.",
+      noClaude:
+        "Loom hat Claude Code nicht gefunden. Installiere es oder nimm `claude` in den PATH auf und versuch es dann noch einmal.",
+      claudeCantStart: "Claude Code ließ sich von {{path}} aus nicht starten.",
+      claudeNoVersion: "{{path}} --version hat keine Version von Claude Code ausgegeben.",
+      claudeTooOld:
+        "Claude Code {{version}} ist zu alt: Loom braucht {{needed}} oder neuer. Aktualisiere es mit `claude update`.",
+      claudeNoAnswer: "Claude Code hat ohne Antwort aufgehört.",
+      approvalTakesOption: "Eine Freigabe braucht eine ihrer Optionen.",
+      noOption: "Diese Freigabe hat keine Option „{{option}}“.",
+      questionTakesAnswers: "Eine Frage braucht Antworten.",
+      noAnswer: "„{{question}}“ hat keine Antwort.",
+      otherWorking:
+        "Ein anderer Chat arbeitet in diesem Worktree. Halte ihn an, oder warte, bis er fertig ist.",
+      workspaceClosed: "Dieser Workspace ist geschlossen. Sein Chat ist nur noch zum Lesen da.",
+      notInterrupted: "Diese Sitzung ist nicht unterbrochen.",
+      noWaiting: "Diese Freigabe gibt es nicht.",
+      answered: "Das ist schon beantwortet.",
+      notWaiting: "Das wartet nicht mehr auf eine Antwort.",
+      none: "Es gibt keine Sitzung {{id}}",
+      shuttingDown: "Loom wird gerade beendet.",
+      projectInTrash: "Das Projekt dieses Chats ist im Papierkorb.",
+      cantStart: "Der Agent konnte nicht starten: {{why}}",
+      notTaken: "Der Agent hat die Nachricht nicht angenommen. Schick sie noch einmal.",
+      stoppedWaiting:
+        "Der Agent hat nicht mehr gewartet, deshalb hat ihn die Antwort nicht erreicht.",
+    },
+    files: {
+      mainCheckout:
+        "Der Haupt-Checkout eines Projekts ist nur zum Lesen da. Bearbeite seine Dateien in einem Workspace.",
+      changed: "{{path}} hat sich auf der Festplatte geändert, seit der Entwurf begonnen hat.",
+      chatOpensNone: "Dieser Chat öffnet keine Dateien, also auch {{path}} nicht.",
+      noImage: "{{path}} ist kein Bild, das der Agent annimmt.",
+      none: "Im Checkout gibt es keine Datei {{path}}.",
+      outside: "{{path}} liegt außerhalb des Checkouts.",
+      tooLarge: "{{name}} ist zu groß. Mehr als 100 MB gehen nicht.",
+      thisTooLarge: "Diese Datei ist zu groß. Mehr als 100 MB gehen nicht.",
+      tooMuch: "Es kam mehr an als angekündigt. Schick es noch einmal.",
+      damaged: "Es kam beschädigt an. Schick es noch einmal.",
+      notInLoom: "{{name}} ist nicht in Loom. Füge es der Nachricht noch einmal hinzu.",
+      databaseNewer:
+        "{{path}} stammt von einer neueren Version von Loom. Diese kann die Datei lesen, aber nicht ändern.",
+    },
+    others: {
+      deviceGone: "Dieses Gerät ist nicht mehr angemeldet.",
+      notInTrash: "Das ist nicht mehr im Papierkorb.",
+      turnRuns: "Claude arbeitet noch daran.",
+      turnTooOld: "Das ist mehr als 30 Tage her und lässt sich nicht mehr rückgängig machen.",
+      turnNothingLeft: "Von dem, was Claude hier an Seiten geändert hat, ist nichts mehr da.",
+      oneExport: "Loom macht nur einen Export auf einmal. Brich erst den anderen ab.",
+      nothingToExport: "Es gibt keine Seite zum Exportieren.",
+      exportFolder: "Das ist Looms eigener Ordner. Nimm einen anderen.",
+    },
+    workspaces: {
+      modelSilent: "Das Modell hat nichts geantwortet.",
+      none: "Es gibt keinen Workspace {{id}}",
+      needsStart:
+        "Gib dem Workspace einen Namen, eine Quelle, einen Branch oder eine erste Nachricht",
+      pageGone:
+        "Die Seite, von der er starten soll, wurde gelöscht. Wenn sie im Papierkorb ist, stell sie erst wieder her.",
+      fromDatabase:
+        "„{{page}}“ ist eine Datenbank. Ein Workspace startet von einer Seite, etwa von einer ihrer Zeilen.",
+      fromTemplate:
+        "„{{page}}“ ist eine Vorlage. Starte den Workspace von einer Seite, die daraus entstanden ist.",
+      fromInTemplate:
+        "„{{page}}“ ist in einer Vorlage. Starte den Workspace von einer Seite, die daraus entstanden ist.",
+      second:
+        "„{{page}}“ hat schon einen offenen Workspace, „{{workspace}}“. Eine Seite hat immer nur einen.",
+      secondInTrash:
+        "„{{page}}“ hat schon einen offenen Workspace, „{{workspace}}“, dessen Projekt im Papierkorb ist. Stell das Projekt wieder her, um damit weiterzumachen.",
+      noSetup: "Das Projekt hat keinen Setup-Befehl. Leg einen in den Projekteinstellungen fest.",
+      fileUnchanged: "Der Workspace hat {{path}} nicht geändert",
+      nothingToStage: "{{path}} hat keine Änderung zum Stagen.",
+      staleHunk:
+        "{{path}} hat sich geändert, seit der Diff gelesen wurde, deshalb passt der Abschnitt nicht mehr. Sieh dir den Diff noch einmal an.",
+      conflicted: "{{path}} hat einen Konflikt. Löse ihn und stage die ganze Datei.",
+      wholeFile: "{{path}} lässt sich nur als ganze Datei stagen.",
+      cantCommit: "git konnte nicht committen: {{why}}",
+      exitedWith: "es endete mit Code {{code}}",
+      stageToDraft:
+        "Nichts ist gestagt. Stage die Änderung, damit Loom eine Nachricht dafür entwirft.",
+      noModel: "Es ist kein Modell zum Entwerfen eingerichtet.",
+      cantDraft: "Es ließ sich keine Nachricht entwerfen. {{why}}",
+      filesConflict:
+        "Einige Dateien haben noch Konflikte. Löse sie, stage die Dateien und committe dann.",
+      stageToCommit: "Nichts ist gestagt. Stage, was in den Commit soll.",
+      landThroughPr:
+        "Der Workspace eines PR wird übernommen, indem sein PR gemergt wird. Übernimm ihn über den PR.",
+      noResult: "Der Workspace wurde nicht übernommen, also hat er kein Ergebnis.",
+      noCheckCommand:
+        "Das Projekt hat keinen Check-Befehl. Leg einen in den Projekteinstellungen fest.",
+      checkRunsAlready: "Der Check läuft schon.",
+      cantCheck: "Loom konnte den Check nicht ausführen: {{why}}",
+      noWorktree: "Der Workspace hat keinen Worktree zum Durchsehen.",
+      forkPr: "PRs aus Forks gehen noch nicht",
+      couldntStart: "Der Workspace konnte nicht starten.",
+      closed: "Der Workspace ist geschlossen.",
+      agentNotStarted: "Der Agent des Workspace ist noch nicht gestartet.",
+      agentWorks: "Der Agent arbeitet noch. Warte, bis er fertig ist, oder halte ihn an.",
+      checkRuns: "Der Check läuft noch.",
+      noFailedCheck: "Es gibt keinen fehlgeschlagenen Check zum Schicken.",
+      retryAfterFailure: "Das Setup lässt sich nur wiederholen, wenn es fehlgeschlagen ist.",
+      startAnyway: "Trotzdem starten kann nur ein Workspace, dessen Setup fehlgeschlagen ist.",
+      setupWhileOpen: "Das Setup läuft nur in einem offenen Workspace.",
+      noCheckRuns: "Es läuft kein Check.",
+      landWhileOpen: "Nur ein offener Workspace lässt sich übernehmen.",
+      stageWhileOpen: "Dateien stagen geht nur in einem offenen Workspace.",
+      saveWhileOpen: "Dateien lassen sich nur sichern, solange der Workspace offen ist.",
+      commitWhileOpen: "Committen geht nur in einem offenen Workspace.",
+      nothingToWorkIn: "Der Workspace hat gerade keinen Worktree, in dem er arbeiten könnte.",
+      notNow: "Das geht mit dem Workspace gerade nicht.",
+      tryAgainAfter: "{{busy}} Versuch es danach noch einmal.",
+      busy: {
+        creating:
+          "Der Workspace ist beschäftigt: Sein Worktree wird noch angelegt. Versuch es danach noch einmal.",
+        settingUp:
+          "Der Workspace ist beschäftigt: Sein Setup läuft noch. Versuch es danach noch einmal.",
+        landing:
+          "Der Workspace ist beschäftigt: Er wird gerade übernommen. Versuch es danach noch einmal.",
+        closing:
+          "Der Workspace ist beschäftigt: Er wird gerade geschlossen. Versuch es danach noch einmal.",
+        other: "Der Workspace ist beschäftigt. Versuch es danach noch einmal.",
+      },
+      notGreen: {
+        noCheckCommand:
+          "Das Projekt hat keinen Check-Befehl, also ist nichts grün. Übernimm trotzdem und sag, warum, oder lass erst den Check laufen.",
+        notChecked:
+          "Der Check ist noch nicht gelaufen. Übernimm trotzdem und sag, warum, oder lass ihn erst laufen.",
+        checkFailed:
+          "Der letzte Check ist nicht durchgelaufen. Übernimm trotzdem und sag, warum, oder lass ihn erst noch einmal laufen.",
+        changedSince:
+          "Die Dateien haben sich geändert, seit der Check durchgelaufen ist. Übernimm trotzdem und sag, warum, oder lass ihn erst noch einmal laufen.",
+      },
+      now: {
+        creating: "Der Workspace „{{workspace}}“ wird gerade angelegt.",
+        landing: "Der Workspace „{{workspace}}“ wird gerade übernommen.",
+        closing: "Der Workspace „{{workspace}}“ wird gerade geschlossen.",
+      },
+      stopped: {
+        setupCant: "Das Setup konnte nicht laufen: {{why}}",
+        setup: "Das Setup wurde angehalten.",
+        setupFailed: "Das Setup ist fehlgeschlagen.",
+        setupExited: "Das Setup ist mit Code {{code}} fehlgeschlagen.",
+        worktreeGone: "Der Worktree des Workspace ist weg.",
+        closing: "Loom wurde beim Schließen beendet. Schließ ihn noch einmal.",
+        landing:
+          "Loom wurde beim Übernehmen beendet. Sieh dir den Basis-Branch (oder den PR) an, bevor du ihn noch einmal übernimmst: Vielleicht ist er schon drin.",
+        settingUp: "Loom wurde beendet, bevor das Setup fertig war.",
+        making: "Loom wurde beendet, während der Worktree angelegt wurde.",
+      },
+    },
+    github: {
+      missing:
+        "Die GitHub-CLI ist nicht installiert. Installiere sie von cli.github.com und führe dann `gh auth login` aus",
+      signedOut:
+        "Die GitHub-CLI ist nicht angemeldet. Führe `gh auth login` in einem Terminal aus und versuch es dann noch einmal",
+      unreachable:
+        "GitHub ist nicht erreichbar. Prüfe die Verbindung und versuch es dann noch einmal",
+      unreadable: "PR #{{number}} ließ sich nicht von GitHub lesen",
+    },
+    landing: {
+      commit: "Loom konnte die Dateien des Workspace nicht committen: {{why}}",
+      push: "Loom konnte {{branch}} nicht zu origin pushen: {{why}}",
+      noGh: "Loom konnte gh nicht ausführen. Ist die GitHub-CLI installiert und im PATH?",
+      ghFailed: "{{command}} ist fehlgeschlagen: {{why}}",
+      noMergeCommit: "GitHub hat für {{url}} keinen Merge-Commit gemeldet",
+      localAhead:
+        "Der lokale {{branch}} hat Commits, die origin nicht hat, deshalb hat Loom ihn gelassen, wie er war.",
+      localBehind:
+        "Auf GitHub übernommen, aber Loom konnte den lokalen {{branch}} nicht aktualisieren: {{why}}",
+      fetch: "Loom konnte {{branch}} nicht von origin holen: {{why}}",
+      unpushed_one:
+        "Dieser Workspace startete von {{count}} Commit auf {{branch}}, den origin nicht hat, und ein Pull Request würde ihn mitnehmen. Pushe erst {{branch}} (git push origin {{branch}}) und übernimm ihn dann noch einmal, oder wähle „Hier mergen“.",
+      unpushed_other:
+        "Dieser Workspace startete von {{count}} Commits auf {{branch}}, die origin nicht hat, und ein Pull Request würde sie mitnehmen. Pushe erst {{branch}} (git push origin {{branch}}) und übernimm ihn dann noch einmal, oder wähle „Hier mergen“.",
+      conflicts:
+        "Die Änderung des Workspace hat Konflikte mit {{branch}}. Bitte den Agenten, {{branch}} in seinen Branch zu mergen und sie zu lösen.",
+      conflictsIn:
+        "Die Änderung des Workspace hat Konflikte mit {{branch}} in {{files}}. Bitte den Agenten, {{branch}} in seinen Branch zu mergen und sie zu lösen.",
+      nothing: "Es gibt nichts zu übernehmen: {{branch}} hat diese Änderung schon.",
+      cantMove:
+        "Loom konnte {{branch}} in {{path}} nicht weitersetzen: {{why}}. Committe die Änderungen dort oder leg sie beiseite und übernimm ihn dann noch einmal.",
+      moved: "{{branch}} hat sich beim Übernehmen verändert. Übernimm ihn noch einmal.",
+    },
+    worktrees: {
+      fileOpen:
+        "{{path}} ist in einem anderen Programm geöffnet. Schließ das Programm und versuch es noch einmal.",
+      cantDelete: "Loom konnte {{path}} nicht löschen: {{why}}",
+      noBase: "{{project}} hat keinen Branch `{{branch}}`, von dem er starten könnte",
+      includesUnread: ".worktreeinclude ließ sich nicht lesen: {{why}}",
+      cantCreate: "Loom konnte den Worktree nicht anlegen: {{why}}",
+      beingCreated: "Der Worktree wird noch angelegt",
+      beingRemoved: "Der Worktree wird schon entfernt",
+      uncommitted:
+        "Der Worktree hat Änderungen, die nicht committet sind ({{files}}). Wähle „Änderungen verwerfen“, um ihn trotzdem zu entfernen.",
+      andMore: "{{files}} und {{number}} weitere",
+      stoppedCreating: "Loom wurde beendet, während er angelegt wurde",
+      oldBase:
+        "{{branch}} ließ sich nicht von origin holen, deshalb startet er von dem Stand, der zuletzt geholt wurde: {{why}}",
+      checkedOutMain: "{{branch}} ist im Haupt-Checkout ausgecheckt",
+      checkedOutWorkspace: "{{branch}} ist in einem anderen Workspace ausgecheckt",
+      checkedOutAt: "{{branch}} ist in {{path}} ausgecheckt",
+      noBranch: "Es gibt keinen Branch {{branch}}",
+      badBranch: "{{branch}} ist kein gültiger Branch-Name",
+      branchTaken: "Einen Branch {{branch}} gibt es schon",
+      namesTaken: "Alle Namen für {{name}} sind vergeben",
+      rootNotAPath: "Der Ordner für Worktrees muss ein vollständiger Pfad sein, nicht {{given}}",
+      rootInProject:
+        "Der Ordner für Worktrees, {{root}}, liegt in {{project}}. Wähle einen außerhalb aller Projekte.",
+      projectInRoot:
+        "{{project}} liegt im Ordner für Worktrees, {{root}}. Wähle einen außerhalb aller Projekte.",
+      none: "Es gibt keinen Worktree {{id}}",
+      is: {
+        creating: "Der Worktree wird noch angelegt",
+        removing: "Der Worktree wird gerade entfernt",
+        removed: "Der Worktree wurde entfernt",
+      },
+      includes: {
+        outside: "{{path}} übersprungen: .worktreeinclude nimmt nur Pfade im Repository",
+        pattern: "{{path}} übersprungen: .worktreeinclude nimmt genaue Pfade, keine Muster",
+        missing: "{{path}} übersprungen: nicht im Haupt-Checkout",
+        link: "{{path}} übersprungen: ist ein Link",
+        tracked: "{{path}} übersprungen: git ignoriert es nicht, der Worktree hat es also schon",
+        tooLarge:
+          "{{path}} übersprungen: größer als das, was von 2 GiB und 50.000 Dateien noch frei ist",
+        cant: "{{path}} ließ sich nicht kopieren: {{why}}",
+        copied: "{{path}} kopiert",
+        copiedFolder_one: "{{path}} kopiert ({{count}} Datei)",
+        copiedFolder_other: "{{path}} kopiert ({{count}} Dateien)",
+      },
+    },
+  },
+  server: {
+    themes: {
+      color: "Diese Farbe kann Loom nicht lesen. Schreib sie als #1f66b8.",
+      tint: "Diese Farbe kann Loom nicht lesen. Schreib sie als #1f66b8, oder als #1f66b830, damit etwas durchscheint.",
+      font: "Eine Schrift steht nur mit ihrem Namen da, etwa Georgia.",
+      name: "Ein Name ist eine Zeile mit 1 bis 60 Zeichen.",
+      density: "Nimm compact, normal oder roomy.",
+      number: "Nimm eine Zahl von {{least}} bis {{most}}.",
+      pixels: "Nimm eine Anzahl Pixel von {{least}} bis {{most}}.",
+      object: "Das ist ein Objekt: { … }.",
+      file: "Ein Design ist ein Objekt: { … }.",
+      unknown: "Einen Wert mit diesem Namen kennt Loom nicht.",
+      first: "Mein Design",
+      next: "Mein Design {{number}}",
+      cantOpen: "Loom kann es nicht öffnen ({{code}}).",
+      link: "Es ist ein Link. Loom liest nur Dateien, die im Ordner selbst liegen.",
+      tooLarge: "Es hat über 64 KB, viel mehr als ein Design braucht.",
+      json: {
+        endsEarly: "Die Datei hört zu früh auf. Es fehlt ein `{{sign}}`.",
+        empty: "Die Datei ist leer.",
+        afterEnd: "Nach dem letzten `}` darf nichts mehr kommen.",
+        closesNothing: "`{{sign}}` schließt hier nichts.",
+        noValue: "Vor `{{sign}}` fehlt ein Wert.",
+        extraComma: "Vor `{{sign}}` ist ein Komma zu viel.",
+        noComma: "Vor `{{sign}}` fehlt ein Komma.",
+        noColon: "Vor `{{sign}}` fehlt ein Doppelpunkt.",
+        noName: "Vor `{{sign}}` gehört ein Name in Anführungszeichen.",
+        comments: "In der Datei eines Designs gehen keine Kommentare.",
+        noQuote:
+          "Diesem Text fehlt das schließende Anführungszeichen, oder er enthält ein `\\`, das nicht geht.",
+        notJson:
+          "`{{word}}` ist kein JSON. Namen, Wörter und Farben stehen in doppelten Anführungszeichen.",
+      },
+    },
+    history: {
+      movedTo: "Nach {{status}} verschoben",
+      movedBack: "Zurück nach {{status}} verschoben",
+      plannedAgain: "Neu geplant von „{{template}}“",
+      changedAs: "Geändert wie die Vorlage „{{template}}“",
+      madeBy: "Erstellt von der Vorlage „{{template}}“",
+    },
+    doctor: {
+      claude: {
+        title: "Claude Code",
+        missing: "Loom findet `claude` nicht im PATH.",
+        install:
+          "Installiere Claude Code (https://claude.com/claude-code) und starte Loom dann neu.",
+        found: "Claude Code {{version}}, unter {{path}}.",
+        update: "Führe `claude update` in einem Terminal aus und prüfe dann noch einmal.",
+      },
+      signIn: {
+        title: "Anmeldung bei Claude Code",
+        missing: "Claude Code ist nicht installiert und kann deshalb nicht angemeldet sein.",
+        install: "Installiere erst Claude Code.",
+        done: "Angemeldet.",
+        doneWith: "Angemeldet mit {{method}}.",
+        unknown: "Loom konnte Claude Code nicht fragen, ob es angemeldet ist.",
+        signedOut: "Claude Code ist nicht angemeldet.",
+        signIn:
+          "Führe `claude auth login` in einem Terminal aus, melde dich an und prüfe dann noch einmal.",
+      },
+      gh: {
+        title: "GitHub-CLI",
+        found: "gh ist installiert und bei github.com angemeldet.",
+        missing:
+          "Loom findet `gh` nicht im PATH. Es wird nur gebraucht, um Workspaces über Pull Requests zu übernehmen.",
+        signedOut:
+          "gh ist nicht bei github.com angemeldet. Es wird nur gebraucht, um Workspaces über Pull Requests zu übernehmen.",
+        install:
+          "Installiere die GitHub-CLI (https://cli.github.com) und führe dann `gh auth login` aus.",
+        signIn: "Führe `gh auth login` in einem Terminal aus und prüfe dann noch einmal.",
+      },
+      git: {
+        title: "Git",
+        found: "Git {{version}}.",
+        tooOld: "Git {{version}} ist zu alt: Loom braucht {{needed}} oder neuer.",
+        unknown: "Git in unbekannter Version ist zu alt: Loom braucht {{needed}} oder neuer.",
+        update: "Aktualisiere Git (https://git-scm.com/downloads) und starte Loom dann neu.",
+        cantRun: "Loom kann `git` nicht ausführen.",
+        install: "Installiere Git (https://git-scm.com/downloads) und starte Loom dann neu.",
+      },
+      longPaths: {
+        title: "Lange Pfade",
+        onlyWindows: "Nur Windows begrenzt Pfade auf 260 Zeichen.",
+        allowed: "Windows und Git erlauben beide Pfade mit mehr als 260 Zeichen.",
+        inWindows: "Führe in einem Terminal als Administrator `{{command}}` aus.",
+        inGit:
+          "Führe `git config --global core.longpaths true` aus, damit auch die git-Befehle der Agenten sie erlauben.",
+        windowsLimits: "Windows begrenzt Pfade auf 260 Zeichen.",
+        gitLimits: "core.longpaths ist in Git nicht gesetzt.",
+        problem: "Tiefe Ordner wie node_modules können dann in einem Worktree scheitern.",
+      },
+      path: {
+        notStarted: "{{shell}} ließ sich nicht starten",
+        tooSlow: "{{shell}} war nach {{seconds}} s nicht fertig",
+        nothingSaid: "{{shell}} hat seine Umgebung nicht ausgegeben",
+        exited: "{{shell}} endete mit Code {{code}}",
+        whichShell: "Loom weiß nicht, welche Shell deine ist",
+        title: "PATH",
+        fromShell: "Aus deiner Login-Shell, {{shell}}, dann Looms eigener: {{path}}",
+        own: "Loom benutzt den PATH, mit dem es gestartet wurde: {{path}}",
+        unread:
+          "Loom konnte den PATH deiner Shell nicht lesen ({{why}}) und benutzt deshalb den, mit dem es gestartet wurde: {{path}}",
+        checkShell:
+          "Prüfe, ob die Startdateien deiner Shell ohne Terminal schnell durchlaufen, und starte Loom dann neu. Bis dahin kann hier ein Befehl fehlen, den deine Shell findet.",
+      },
+      root: {
+        title: "Ordner für Worktrees",
+        notAPath: "{{root}} ist kein vollständiger Pfad.",
+        chooseOther: "Wähle in den Einstellungen einen anderen Ordner.",
+        overlaps: "{{root}} und das Projekt {{project}} liegen ineinander.",
+        chooseOutside:
+          "Wähle in den Einstellungen einen anderen Ordner. Er muss außerhalb aller Projekte liegen.",
+        cantWrite: "Loom kann in {{root}} keine Ordner anlegen: {{why}}",
+        chooseWritable:
+          "Wähle in den Einstellungen einen anderen Ordner. Oder gib deinem Konto Schreibrechte dafür.",
+        littleSpace: "Unter {{root}} sind nur {{free}} frei.",
+        freeSpace:
+          "Mach auf diesem Laufwerk Platz, oder wähle in den Einstellungen einen Ordner auf einem anderen.",
+        fine: "{{root}}.",
+        fineWith: "{{root}}, mit {{free}} frei.",
+      },
+      defender: {
+        title: "Ausnahme in Windows Defender",
+        onlyWindows: "Windows Defender läuft nur unter Windows.",
+        notHere:
+          "Windows Defender scheint hier nicht zu laufen, vielleicht aber ein anderer Virenschutz. Nimm dort den Ordner für Worktrees aus, wenn Builds langsam sind.",
+        off: "Der Echtzeitschutz von Defender ist aus.",
+        byLoom: "Loom hat {{root}} ausgenommen. (Windows zeigt die Liste nur Administratoren.)",
+        excluded: "{{root}} ist von der Prüfung ausgenommen.",
+        scanned:
+          "{{root}} ist nicht von Defenders Prüfung ausgenommen. Defender prüft jede Datei, die ein Build in einem Worktree schreibt, und das kann Installationen und Builds um ein Vielfaches verlangsamen.",
+        exclude:
+          "Füge die Ausnahme hinzu: Windows fragt dafür nach der Zustimmung eines Administrators. Ausgenommen wird nur der Ordner für Worktrees, nie deine Projekte.",
+        declined: "Die Ausnahme wurde nicht hinzugefügt: Die Zustimmung wurde abgelehnt.",
+        notAdded: "Die Ausnahme wurde nicht hinzugefügt: {{why}}.",
+      },
+      remote: {
+        title: "Zugriff von anderen Geräten",
+        installBoth:
+          "Loom ist nur von diesem Computer aus erreichbar. Um es auf deinem Handy zu öffnen, installiere Tailscale auf diesem Computer und dem Handy (https://tailscale.com/download) und prüfe dann noch einmal.",
+        serve:
+          "Loom ist nur von diesem Computer aus erreichbar. Um es auf deinem Handy zu öffnen, führe `{{command}}` in einem Terminal aus, trag dann {{address}} in den Einstellungen als öffentliche Adresse ein und starte Loom neu.",
+        signIn:
+          "Loom ist nur von diesem Computer aus erreichbar. Um es auf deinem Handy zu öffnen, melde dich auf diesem Computer bei Tailscale an und prüfe dann noch einmal.",
+        notYet: "Die öffentliche Adresse aus den Einstellungen, {{address}}, gilt noch nicht.",
+        restart: "Starte Loom neu und prüfe dann noch einmal.",
+        otherProxy:
+          "Loom ist unter {{address}} über einen Proxy erreichbar, der nicht Tailscale Serve ist. Den prüft Loom nicht.",
+        noTailscale:
+          "{{address}} ist ein Name von Tailscale, aber Loom findet `tailscale` auf diesem Computer nicht.",
+        install:
+          "Installiere Tailscale (https://tailscale.com/download), melde dich an und führe dann `{{command}}` aus. Mehr steht in docs/remote-access.md in Looms Repository.",
+        signedOut: "Tailscale läuft nicht oder ist nicht angemeldet.",
+        signedOutSays: "Tailscale läuft nicht oder ist nicht angemeldet (es meldet {{state}}).",
+        openTailscale: "Öffne Tailscale, melde dich an und prüfe dann noch einmal.",
+        otherName:
+          "Die öffentliche Adresse nennt {{name}}, aber dieser Computer heißt im Tailnet {{own}}.",
+        setOwn:
+          "Trag {{address}} in den Einstellungen als öffentliche Adresse ein und starte Loom dann neu.",
+        notServing: "Tailscale Serve stellt {{address}} nicht bereit.",
+        elsewhere:
+          "Tailscale Serve leitet {{address}} an {{target}} weiter, nicht an Loom auf Port {{port}}.",
+        run: "Führe `{{command}}` in einem Terminal aus und prüfe dann noch einmal. Mehr steht in docs/remote-access.md in Looms Repository.",
+        works:
+          "{{address}} erreicht Loom über Tailscale Serve. Öffne es auf einem Gerät in deinem Tailnet mit einem Anmeldelink aus Einstellungen, Geräte.",
+      },
+    },
+    notifications: {
+      test: "Mitteilungen von Loom kommen auf diesem Gerät an.",
+      question: "Eine Frage",
+    },
+    device: {
+      on: "{{browser}} auf {{system}}",
+      browserOn: "Browser auf {{system}}",
+      browser: "Browser",
+    },
+    signIn: {
+      title: "Loom: Anmeldung",
+      now: "Anmeldung läuft …",
+      to: "Anmeldung bei {{server}} läuft …",
+      already: "Dieser Browser ist schon bei {{server}} angemeldet. Loom wird geöffnet …",
+      expired:
+        "Dieser Anmeldelink für {{server}} wurde schon benutzt oder ist abgelaufen. Erstelle in Loom einen neuen: Einstellungen, dann Geräte.",
+      signedOut: "Nicht angemeldet.",
+      openNew:
+        "Nicht angemeldet. Öffne einen neuen Anmeldelink aus Loom: Einstellungen, dann Geräte.",
+      reload: "Loom konnte diese Seite nicht öffnen. Lade sie neu, um es noch einmal zu versuchen.",
+      serverOn: "Loom auf {{computer}}",
+    },
+    failed: {
+      folderGone: "Der Ordner ist nicht da.",
+      folderGoneDisk: "Der Ordner ist nicht da. Ist seine Festplatte angeschlossen?",
+      diskFull: "Die Festplatte ist voll.",
+      notAllowed: "Loom darf dort nicht schreiben.",
+    },
+    backups: {
+      cantUpdate:
+        "Diese Version von Loom muss ihre Datenbank ändern und konnte sie vorher nicht sichern. {{why}} Es wurde nichts geändert. Loom versucht es beim nächsten Start noch einmal.",
+      noNew: "Loom konnte kein neues Backup anlegen. {{why}}",
+      withoutFiles: "Einige Bilder und Dateien fehlen darin. {{why}}",
+      presentLost: "Loom konnte den jetzigen Stand nicht vorher sichern. {{why}}",
+      nothingIn: "Es ist nichts darin.",
+      allNewer:
+        "Die Backups, die sich öffnen lassen, stammen von einem neueren Loom. Aktualisiere Loom und starte es dann noch einmal.",
+      noneOpens: "Keines von Looms Backups lässt sich öffnen.",
+      noneFound: "Loom hat kein Backup gefunden.",
+    },
+    busy: {
+      agentOn: "Ein Agent arbeitet an „{{chat}}“.",
+      agents: "{{number}} Agenten arbeiten.",
+      settingUp: "Der Workspace „{{workspace}}“ wird gerade eingerichtet.",
+      exporting: "Loom exportiert gerade Seiten.",
+      restoring: "Loom stellt gerade ein Backup wieder her.",
+    },
+    exports: {
+      spreadsheet: "Für eine Tabellenkalkulation: ",
+      viewGone: "Die Datenbank dieser Ansicht wurde gelöscht.",
+      viewGoneNamed: "Die Datenbank dieser Ansicht, „{{database}}“, wurde gelöscht.",
+      textMissing: "Der Text dieser Seite fehlt: Loom konnte ihn nicht lesen.",
+      inside: "Seiten darin: ",
+      chartEmpty: "Dieses Diagramm hat nichts, was es zeigen könnte.",
+      noRows: "Keine Zeilen.",
+      noneFits: "Keine Zeile passt zu diesem Filter.",
+      allRows: "Alle Zeilen:",
+      group_one: "{{group}}: {{count}} Zeile",
+      group_other: "{{group}}: {{count}} Zeilen",
+      neverFetched: "Dein Browser hat die Datei nicht abgeholt.",
+      cutOff: "Der Download wurde unterbrochen.",
+      unfinished: "{{name}} (unfertig)",
+      gone: "Diesen Export gibt es nicht mehr. Starte in Loom einen neuen.",
+    },
+    attachments: {
+      none: "Diesen Anhang gibt es nicht.",
+      missing: "Loom hat diesen Anhang nicht.",
+    },
+    dataInUse:
+      "Ein anderer Loom-Server (Prozess {{process}}) benutzt den Datenordner {{path}}. Beende ihn erst, oder gib diesem einen anderen Datenordner.",
+    dataInUseAt:
+      "Ein anderer Loom-Server (Prozess {{process}}, auf {{address}}) benutzt den Datenordner {{path}}. Beende ihn erst, oder gib diesem einen anderen Datenordner.",
+  },
+  desktop: {
+    cantStart: "Loom kann nicht starten",
+    pickFolder: "Ordner wählen",
+    file: "&Datei",
+    openInBrowser: "Im Browser öffnen",
+    open: "Loom öffnen",
+    quit: "Beenden",
+    restartToUpdate: "Neu starten und auf {{version}} aktualisieren",
+    edit: "Bearbeiten",
+    undo: "Rückgängig",
+    redo: "Wiederholen",
+    cut: "Ausschneiden",
+    copy: "Kopieren",
+    paste: "Einfügen",
+    delete: "Löschen",
+    selectAll: "Alles auswählen",
+    view: "Ansicht",
+    reload: "Neu laden",
+    forceReload: "Vollständig neu laden",
+    developerTools: "Entwicklertools ein- oder ausblenden",
+    actualSize: "Originalgröße",
+    zoomIn: "Vergrößern",
+    zoomOut: "Verkleinern",
+    fullScreen: "Vollbild ein- oder ausschalten",
+    window: "Fenster",
+    minimize: "Minimieren",
+    zoom: "Zoomen",
+    close: "Schließen",
+    stillRunning: {
+      title: "Loom läuft weiter",
+      ok: "OK",
+      byTheClock:
+        "Sein Symbol ist neben der Uhr, vielleicht hinter dem Pfeil dort. Agenten arbeiten weiter, und dein Handy erreicht Loom noch. Um es zu beenden, wähle „Beenden“ im Menü des Symbols oder im Menü „Datei“.",
+      inTheTray:
+        "Sein Symbol ist im Infobereich. Agenten arbeiten weiter, und dein Handy erreicht Loom noch. Um es zu beenden, wähle „Beenden“ im Menü des Symbols oder im Menü „Datei“.",
+    },
+    update: {
+      ready: "Loom {{version}} ist bereit",
+      how: "Wähle „Neu starten und aktualisieren“ in Looms Menü im Infobereich oder im Menü „Datei“.",
+      none: "Es ist kein Update bereit.",
+      silent: "Der Server hat nicht geantwortet.",
+      later: "{{busy}} Loom startet danach neu und aktualisiert sich.",
+      notInstalled: "Das Update wurde nicht installiert: {{why}}",
+      notRestarted: "Loom wurde nicht neu gestartet",
+    },
   },
   trash: {
     title: "Papierkorb",

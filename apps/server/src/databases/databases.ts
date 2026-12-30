@@ -24,6 +24,7 @@ import {
   type StoredValue,
   type View,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   asLine,
   eachIn,
@@ -66,7 +67,7 @@ import { dailyDatabase, refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { Database } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
-import { PageError } from "../pages/page-error.ts";
+import { PageError, refuseFor } from "../pages/page-error.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
 import {
   comesOrGoes,
@@ -143,7 +144,7 @@ export class Databases {
   /** A Database's setup and what its rows hold, then all that changes. */
   follow(databaseId: string, resumeFrom: string | undefined, signal?: AbortSignal) {
     if (!setupOf(this.#db, databaseId)) {
-      throw new PageError("not-found", `There's no Database ${databaseId}`);
+      throw new PageError("not-found", () => t("refused.pages.noDatabase", { id: databaseId }));
     }
     let stream = this.#followed.get(databaseId);
     if (!stream) {
@@ -274,10 +275,14 @@ export class Databases {
   ): Did & { property: Property } {
     return this.#pages.together(by, (pages) => {
       const setup = pages.setup(databaseId);
-      const trouble = nameTrouble(name, setup);
-      if (trouble !== null) throw new PageError("conflict", trouble);
+      refuseFor(() => nameTrouble(name, setup));
       const property = addTo(pages, databaseId, {
-        name: name.trim() || freeName(typeName(type), setup),
+        name:
+          name.trim() ||
+          freeName(
+            forThePerson(this.#db, () => typeName(type)),
+            setup,
+          ),
         type,
         ...(formula === undefined ? {} : { formula }),
         ...(sets === undefined ? {} : { sets }),
@@ -439,7 +444,7 @@ export class Databases {
       for (const { page, values, to } of rows) {
         if (to) {
           if (!areRowsTogether(this.#db, page, to.beside)) {
-            throw new PageError("invalid", "A row goes beside another one of its own Database.");
+            throw new PageError("invalid", () => t("refused.databases.otherDatabase"));
           }
           pages.move(page, to);
         }
@@ -457,11 +462,12 @@ export class Databases {
     return this.#pages.together(by, (pages) => {
       const homeOf = homeIn(this.#db);
       const databaseId = homeOf(page);
-      if (!databaseId) throw new PageError("not-found", "This Page is no row anymore.");
+      if (!databaseId) throw new PageError("not-found", () => t("refused.databases.noRow"));
       const button = propertyIn(pages, databaseId, propertyId);
-      if (button.type !== "button") throw new PageError("invalid", "Only a Button is pressed.");
+      if (button.type !== "button")
+        throw new PageError("invalid", () => t("refused.databases.pressType"));
       const press = this.#pressNow(pages.setup(databaseId), button, page);
-      if (press.is === "empty") throw new PageError("conflict", emptyButton(button));
+      if (press.is === "empty") throw new PageError("conflict", () => emptyButton(button));
       const values = press.is === "ready" ? press.values : {};
       pages.giveValues(page, values);
       return { changes: pages.changes(), values };
@@ -565,8 +571,7 @@ const listedEdits: ReadonlySet<string> = new Set(["made", "title"]);
 const isGone = (edit: SetupEdit & { of: "property" }): boolean =>
   edit.field === "deleted" ? edit.to : edit.field === "there" && edit.to?.deleted !== false;
 
-const noSuchTemplate = () =>
-  new PageError("not-found", "There's no such Template in this Database anymore.");
+const noSuchTemplate = () => new PageError("not-found", () => t("refused.databases.noTemplate"));
 
 /** The changes after which a row holds something else than before, as its Database shows it. */
 const bringsValues: ReadonlySet<string> = new Set(["made", "moved", "value"]);
@@ -627,11 +632,13 @@ export function changeSettings(
     pages.setUp(databaseId, { ...setting, field: "bar", to: bar });
   }
   if (formula !== undefined && formula !== was.formula) {
-    if (was.type !== "formula") throw new PageError("invalid", "Only a Formula has a line.");
+    if (was.type !== "formula")
+      throw new PageError("invalid", () => t("refused.databases.lineType"));
     pages.setUp(databaseId, { ...setting, field: "formula", to: formula });
   }
   if (sets !== undefined && !isDeepStrictEqual(sets, was.sets ?? [])) {
-    if (was.type !== "button") throw new PageError("invalid", "Only a Button sets values.");
+    if (was.type !== "button")
+      throw new PageError("invalid", () => t("refused.databases.setsType"));
     pages.setUp(databaseId, { ...setting, field: "sets", to: sets });
   }
   const reminders = remind && tidyReminders(remind);
@@ -718,12 +725,12 @@ export function setRepeatOf(
   if (to !== null) {
     if (!isTemplateOf(db, template, databaseId)) throw noSuchTemplate();
     if (dailyDatabase(db)?.databaseId === databaseId) {
-      throw new PageError("conflict", "This Database keeps the daily notes: a day has one there.");
+      throw new PageError("conflict", () => t("refused.databases.dailyNotes"));
     }
     const there = eachIn(setup, to);
     const its = there === undefined ? null : setupOf(db, there);
-    const trouble = repeatTrouble(setup, to, its ? givesIn(db, there!, its) : undefined);
-    if (trouble !== null) throw new PageError("conflict", trouble);
+    const gives = its ? givesIn(db, there!, its) : undefined;
+    refuseFor(() => repeatTrouble(setup, to, gives));
   }
   pages.setUp(databaseId, { type: "setup", of: "template", id: template, field: "repeat", to });
 }
@@ -738,7 +745,7 @@ export function addOptionTo(
   const property = propertyIn(pages, databaseId, propertyId);
   const name = asLine(given);
   if (!hasOptions(property.type)) throw noSuchProperty();
-  if (name === "") throw new PageError("invalid", "A value needs a name.");
+  if (name === "") throw new PageError("invalid", () => t("refused.databases.valueName"));
   const there = optionNamed(property, name);
   if (there) return there;
   const id = randomUUID();

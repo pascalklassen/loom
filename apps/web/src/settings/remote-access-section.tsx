@@ -5,11 +5,20 @@
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
-import { normalizePublicOrigin, publicOriginProblem } from "@loom/contract";
+import { normalizePublicOrigin, publicOriginFault } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useState } from "react";
 import { Section } from "./section.tsx";
 import { useSaveSettings, useSettings } from "./settings-query.ts";
+
+/** Why `text` isn't a public origin, in the language that is spoken; null when it is one. */
+function originProblem(text: string): string | null {
+  const fault = publicOriginFault(text);
+  if (!fault) return null;
+  return fault.is === "more"
+    ? t("settings.wrongOrigin.more", { address: fault.address })
+    : t(`settings.wrongOrigin.${fault.is}`);
+}
 
 export function RemoteAccessSection() {
   const settings = useSettings();
@@ -42,7 +51,7 @@ function PublicOriginField({
   const [value, setValue] = useState(stored);
   const [tried, setTried] = useState(false);
   const next = normalizePublicOrigin(value);
-  const problem = next === "" ? null : publicOriginProblem(next);
+  const problem = next === "" ? null : originProblem(next);
   const unchanged = next === stored;
   return (
     <div className="flex flex-col gap-2">

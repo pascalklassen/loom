@@ -1,3 +1,4 @@
+import { speaking } from "@loom/language";
 import { expect, test, vi } from "vitest";
 import { fileMenu, trayMenu } from "./menus.ts";
 
@@ -21,4 +22,19 @@ test("the tray's menu opens Loom and quits it; so does the File menu quit it", (
 test("both offer an update that is ready", () => {
   expect(labels(trayMenu(actions, "1.2.3"))).toContain("Restart to Update to 1.2.3");
   expect(labels(fileMenu(actions, "1.2.3"))).toContain("Restart to Update to 1.2.3");
+});
+
+test("the menus speak the language that is spoken as they are made", () => {
+  const [tray, file] = speaking("de-DE", () => [
+    trayMenu(actions, "1.2.3"),
+    fileMenu(actions, null),
+  ]);
+  expect(labels(tray!)).toEqual([
+    "Loom öffnen",
+    "Im Browser öffnen",
+    "Neu starten und auf 1.2.3 aktualisieren",
+    "separator",
+    "Beenden",
+  ]);
+  expect(labels(file!)).toEqual(["Im Browser öffnen", "separator", "Beenden"]);
 });

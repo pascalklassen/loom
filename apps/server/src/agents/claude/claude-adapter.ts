@@ -26,6 +26,7 @@ import {
   type WaitingAnswer,
   type WaitingPoint,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   AgentCallError,
   declinedWithoutWords,
@@ -61,6 +62,7 @@ import { allowed, loomServer, resultPages } from "./loom-server.ts";
 import { allowsOnlyTheCommand, leavingOpen, readRule, SessionRules } from "./session-rules.ts";
 import { toolSetHooks, toolSetOptions } from "./tool-sets.ts";
 import { websiteHook, websiteRule } from "./websites.ts";
+import { saidBy } from "../../settings/spoken-error.ts";
 
 export const claudeAgentDefinition: AgentDefinition = {
   id: "claude",
@@ -163,12 +165,12 @@ async function complete(spec: CompleteSpec, options: ClaudeAdapterOptions): Prom
       const reason =
         ("errors" in message && message.errors.length > 0 ? message.errors.join("\n") : "") ||
         `Claude Code ended the call with ${message.subtype}.`;
-      throw new AgentCallError(reason);
+      throw new AgentCallError(() => reason);
     }
-    throw new AgentCallError("Claude Code ended without an answer.");
+    throw new AgentCallError(() => t("refused.chats.claudeNoAnswer"));
   } catch (error) {
     if (error instanceof AgentCallError) throw error;
-    throw new AgentCallError(error instanceof Error ? error.message : String(error));
+    throw new AgentCallError(() => saidBy(error));
   } finally {
     spec.signal?.removeEventListener("abort", abort);
     call.close();

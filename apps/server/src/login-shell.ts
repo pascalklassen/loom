@@ -6,13 +6,14 @@
 
 import { userInfo } from "node:os";
 import { delimiter } from "node:path";
+import { inFigures, t } from "@loom/language";
 import { runHostCommand, type HostResult } from "./doctor/host-command.ts";
 
 /** Where the PATH children get came from, for the Doctor. */
 export type PathSource =
   | { from: "login-shell"; shell: string }
   /** The server's own: not Linux, or the shell couldn't say (`why`). */
-  | { from: "own"; why: string | null };
+  | { from: "own"; why: (() => string) | null };
 
 /** How long the login shell has to print its environment. */
 export const loginShellTimeoutMs = 10_000;
@@ -58,20 +59,23 @@ export function mergePaths(first: string, second: string): string {
 export async function readLoginShellPath(
   shell: string,
   { timeoutMs = loginShellTimeoutMs, run = runHostCommand as Run } = {},
-): Promise<{ path: string } | { why: string }> {
+): Promise<{ path: string } | { why: () => string }> {
   // -i and -l: rc files and profile files both, as a terminal would read them.
   const result = await run(shell, ["-i", "-l", "-c", script], { timeoutMs });
-  if (result.failure === "spawn") return { why: `${shell} couldn't be started` };
+  if (result.failure === "spawn")
+    return { why: () => t("server.doctor.path.notStarted", { shell }) };
   if (result.failure === "timeout") {
-    return { why: `${shell} didn't finish within ${timeoutMs / 1000} s` };
+    return {
+      why: () => t("server.doctor.path.tooSlow", { shell, seconds: inFigures(timeoutMs / 1000) }),
+    };
   }
   const path = pathFromShellOutput(result.stdout);
   if (path) return { path };
   return {
-    why:
+    why: () =>
       result.exitCode === 0
-        ? `${shell} didn't print its environment`
-        : `${shell} exited with ${result.exitCode}`,
+        ? t("server.doctor.path.nothingSaid", { shell })
+        : t("server.doctor.path.exited", { shell, code: String(result.exitCode) }),
   };
 }
 
@@ -92,7 +96,7 @@ export async function adoptLoginShellPath({
 } = {}): Promise<PathSource> {
   if (platform !== "linux") return { from: "own", why: null };
   const shell = loginShell(env);
-  if (!shell) return { from: "own", why: "Loom can't tell which shell is yours" };
+  if (!shell) return { from: "own", why: () => t("server.doctor.path.whichShell") };
   const read = await readLoginShellPath(shell, { timeoutMs, run });
   if ("why" in read) return { from: "own", why: read.why };
   env.PATH = mergePaths(read.path, env.PATH ?? "");

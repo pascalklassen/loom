@@ -13,6 +13,7 @@ import {
   type ProjectUpdateInput,
   type ProjectWithRepository,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { originRef } from "../git/branches.ts";
 import { CommandError, runGit } from "../git/git-runner.ts";
@@ -20,13 +21,14 @@ import { LiveList } from "../live-list.ts";
 import { pathKey } from "../paths.ts";
 import { projectInTrash, putInTrash, takeFromTrash, type Deletion } from "../trash/trash-table.ts";
 import { revParse } from "../worktrees/branch-removal.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
-export class ProjectError extends Error {
+export class ProjectError extends SpokenError {
   readonly reason: "invalid" | "conflict" | "not-found";
 
-  constructor(reason: ProjectError["reason"], message: string) {
-    super(message);
+  constructor(reason: ProjectError["reason"], say: () => string) {
+    super(say);
     this.name = "ProjectError";
     this.reason = reason;
   }
@@ -88,11 +90,10 @@ export class Projects {
   /** A Project for what needs its repository. Refuses one that isn't there or has none. */
   withRepository(id: string): ProjectWithRepository {
     const project = this.get(id);
-    if (!project) throw new ProjectError("not-found", `There's no Project ${id}`);
+    if (!project) throw new ProjectError("not-found", () => t("refused.projects.none", { id }));
     if (!hasRepository(project)) {
-      throw new ProjectError(
-        "conflict",
-        `${project.name} has no repository. Add one in its “…” first.`,
+      throw new ProjectError("conflict", () =>
+        t("refused.projects.noRepository", { project: project.name }),
       );
     }
     return project;
@@ -101,7 +102,7 @@ export class Projects {
   async add(input: ProjectAddInput, now = Date.now()): Promise<Project> {
     const repository = input.path === undefined ? null : await readRepository(input.path);
     const name = input.name ?? (repository && basename(repository.path));
-    if (!name) throw new ProjectError("invalid", "Give the Project a name or a folder");
+    if (!name) throw new ProjectError("invalid", () => t("refused.projects.needsName"));
 
     const project = this.#db.write((tx): Project => {
       if (repository) refuseTaken(tx, repository.path);
@@ -130,9 +131,11 @@ export class Projects {
   /** Gives a Project without a repository the one that contains `path`. */
   async addRepository(id: string, path: string): Promise<Project> {
     const without = (project: Project | undefined): void => {
-      if (!project) throw new ProjectError("not-found", `There's no Project ${id}`);
+      if (!project) throw new ProjectError("not-found", () => t("refused.projects.none", { id }));
       if (hasRepository(project)) {
-        throw new ProjectError("conflict", `${project.name} already has a repository`);
+        throw new ProjectError("conflict", () =>
+          t("refused.projects.hasRepository", { project: project.name }),
+        );
       }
     };
     without(this.get(id));
@@ -163,7 +166,9 @@ export class Projects {
         (await revParse(project.path, `refs/heads/${baseBranch}`)) ??
         (await revParse(project.path, originRef(baseBranch)));
       if (!known) {
-        throw new ProjectError("invalid", `${project.name} has no branch \`${baseBranch}\``);
+        throw new ProjectError("invalid", () =>
+          t("refused.projects.noBranch", { project: project.name, branch: baseBranch }),
+        );
       }
     }
     return this.update(input);
@@ -173,7 +178,8 @@ export class Projects {
   update(input: ProjectUpdateInput): Project {
     const project = this.#db.write((tx) => {
       const row = this.#row(input.id);
-      if (!row) throw new ProjectError("not-found", `There's no Project ${input.id}`);
+      if (!row)
+        throw new ProjectError("not-found", () => t("refused.projects.none", { id: input.id }));
       const next: ProjectRow = {
         ...row,
         name: input.name ?? row.name,
@@ -198,7 +204,8 @@ export class Projects {
   /** Puts it into the Trash, with all that is its own. What it returns tells the list. */
   remove(id: string, deletion: Deletion): () => void {
     this.#db.write((tx) => {
-      if (!this.#row(id)) throw new ProjectError("not-found", `There's no Project ${id}`);
+      if (!this.#row(id))
+        throw new ProjectError("not-found", () => t("refused.projects.none", { id }));
       putInTrash(tx, { kind: "project", id }, deletion);
     });
     return () => this.live.removed(id);
@@ -234,35 +241,33 @@ function refuseTaken(tx: WriteTransaction, path: string): void {
     pathKey(path),
   );
   if (!holder) return;
-  throw new ProjectError(
-    "conflict",
+  throw new ProjectError("conflict", () =>
     holder.removed
-      ? `${path} is in the Trash, as the Project ${holder.name}. Restore it there`
-      : `${path} is already in Loom, as the Project ${holder.name}`,
+      ? t("refused.projects.inTrash", { path, project: holder.name })
+      : t("refused.projects.here", { path, project: holder.name }),
   );
 }
 
 /** The repository that contains the folder the person named, or a ProjectError saying why there is none. */
 async function readRepository(input: string): Promise<{ path: string; baseBranch: string }> {
   if (!isAbsolute(input)) {
-    throw new ProjectError("invalid", `Give the full path to the folder, not ${input}`);
+    throw new ProjectError("invalid", () => t("refused.projects.notAPath", { given: input }));
   }
   const folder = resolve(input);
   try {
     if (!(await stat(folder)).isDirectory()) {
-      throw new ProjectError("invalid", `${folder} is a file, not a folder`);
+      throw new ProjectError("invalid", () => t("refused.projects.isFile", { path: folder }));
     }
     await access(folder, constants.R_OK | constants.X_OK);
   } catch (error) {
     if (error instanceof ProjectError) throw error;
     const { code } = error as NodeJS.ErrnoException;
-    throw new ProjectError(
-      "invalid",
+    throw new ProjectError("invalid", () =>
       code === "ENOENT" || code === "ENOTDIR"
-        ? `There's no folder at ${folder}`
+        ? t("refused.projects.noFolder", { path: folder })
         : code === "EACCES" || code === "EPERM"
-          ? `Loom can't read ${folder}: your account isn't allowed to open it`
-          : `Loom can't read ${folder}: ${(error as Error).message}`,
+          ? t("refused.projects.notAllowed", { path: folder })
+          : t("refused.projects.unreadable", { path: folder, why: (error as Error).message }),
     );
   }
   const path = await topLevel(folder);
@@ -281,20 +286,16 @@ async function topLevel(folder: string): Promise<string> {
   } catch (error) {
     if (!(error instanceof CommandError)) throw error;
     if (error.failure === "spawn") {
-      throw new ProjectError("invalid", "Loom couldn't run git. Is it installed and on the PATH?");
+      throw new ProjectError("invalid", () => t("refused.projects.noGit"));
     }
     if (/not a git repository/i.test(error.stderr)) {
-      throw new ProjectError("invalid", `${folder} isn't inside a git repository`);
+      throw new ProjectError("invalid", () => t("refused.projects.notInGit", { path: folder }));
     }
     if (/dubious ownership/i.test(error.stderr)) {
-      throw new ProjectError(
-        "invalid",
-        `Another account on this computer owns ${folder}, so git won't open it. To allow it, add the folder to git's safe.directory setting`,
-      );
+      throw new ProjectError("invalid", () => t("refused.projects.otherOwner", { path: folder }));
     }
-    throw new ProjectError(
-      "invalid",
-      `Loom can't read the repository at ${folder}. git says: ${firstLine(error.stderr)}`,
+    throw new ProjectError("invalid", () =>
+      t("refused.projects.gitSays", { path: folder, why: firstLine(error.stderr) }),
     );
   }
 }

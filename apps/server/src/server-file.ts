@@ -8,17 +8,20 @@ import { readFile, rm } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { contractVersion, serverFile, serverFileName, type ServerFile } from "@loom/contract";
+import { t } from "@loom/language";
 import { createFileExclusive, writeFileAtomic } from "./atomic-file.ts";
+import { SpokenError } from "./settings/spoken-error.ts";
 
 /** Another live server holds the data folder. */
-export class DataDirInUseError extends Error {
+export class DataDirInUseError extends SpokenError {
   readonly holder: ServerFile;
 
   constructor(dataDir: string, holder: ServerFile) {
-    const where = holder.port > 0 ? `, on http://127.0.0.1:${holder.port}` : "";
-    super(
-      `Another Loom server (process ${holder.pid}${where}) is using the data folder ${dataDir}. ` +
-        "Stop it first, or give this one another data folder.",
+    const of = { process: String(holder.pid), path: dataDir };
+    super(() =>
+      holder.port > 0
+        ? t("server.dataInUseAt", { ...of, address: `http://127.0.0.1:${holder.port}` })
+        : t("server.dataInUse", of),
     );
     this.name = "DataDirInUseError";
     this.holder = holder;

@@ -45,6 +45,24 @@ export function speak(language: Language): void {
 }
 
 /**
+ * What `say` gives in another language than the one that is spoken: the server speaks the
+ * person's in what it sends them. As with `writingLike`, it can't wait for anything.
+ */
+export function speaking<Given>(
+  language: Language,
+  say: () => Given extends PromiseLike<unknown> ? never : Given,
+): Given {
+  const before = spoken();
+  if (before === language) return say();
+  speak(language);
+  try {
+    return say();
+  } finally {
+    speak(before);
+  }
+}
+
+/**
  * A text in the language that is spoken. Call it where the text is shown, never for a
  * constant of a module: that would keep the language Loom started in.
  */

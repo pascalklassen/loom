@@ -4,13 +4,14 @@
 // uses, can throw it.
 
 import type { WorkspaceRefusal } from "@loom/contract";
+import { SpokenError } from "../settings/spoken-error.ts";
 
-export class WorkspaceError extends Error {
+export class WorkspaceError extends SpokenError {
   readonly reason: "invalid" | "not-found" | "conflict";
   readonly refusal: WorkspaceRefusal | undefined;
 
-  constructor(reason: WorkspaceError["reason"], message: string, refusal?: WorkspaceRefusal) {
-    super(message);
+  constructor(reason: WorkspaceError["reason"], say: () => string, refusal?: WorkspaceRefusal) {
+    super(say);
     this.name = "WorkspaceError";
     this.reason = reason;
     this.refusal = refusal;
@@ -18,6 +19,6 @@ export class WorkspaceError extends Error {
 }
 
 /** Refuses with a CONFLICT that carries its code. */
-export function refused(refusal: WorkspaceRefusal, message: string): WorkspaceError {
-  return new WorkspaceError("conflict", message, refusal);
+export function refused(refusal: WorkspaceRefusal, say: () => string): WorkspaceError {
+  return new WorkspaceError("conflict", say, refusal);
 }

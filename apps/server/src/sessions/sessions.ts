@@ -37,6 +37,7 @@ import {
   type WaitingPoint,
   type WorkspaceRefusal,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   AgentAnswerError,
   AgentStartError,
@@ -55,17 +56,19 @@ import type { SourceNews } from "../tools/source-news.ts";
 import { heardWith, withNames } from "./from-pages.ts";
 import type { ForAgent, MessageAttachments } from "./message-attachments.ts";
 import { TranscriptStore } from "./transcript-store.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
+import { saidBy, SpokenError } from "../settings/spoken-error.ts";
 
 /**
  * A request the server refuses, with a message fit to show the person, and,
  * for a refusal a client acts on, its code.
  */
-export class SessionError extends Error {
+export class SessionError extends SpokenError {
   readonly reason: "invalid" | "not-found" | "conflict";
   readonly refusal: WorkspaceRefusal | undefined;
 
-  constructor(reason: SessionError["reason"], message: string, refusal?: WorkspaceRefusal) {
-    super(message);
+  constructor(reason: SessionError["reason"], say: () => string, refusal?: WorkspaceRefusal) {
+    super(say);
     this.name = "SessionError";
     this.reason = reason;
     this.refusal = refusal;
@@ -279,7 +282,7 @@ export class Sessions {
     if (working) {
       throw new SessionError(
         "conflict",
-        "Another chat is working in this Worktree. Stop it, or wait for its turn to end.",
+        () => t("refused.chats.otherWorking"),
         "another-session-working",
       );
     }
@@ -384,7 +387,7 @@ export class Sessions {
     if (cwd && !existsSync(cwd)) {
       throw new SessionError(
         "conflict",
-        "This Workspace is closed. Its chat is only there to read.",
+        () => t("refused.chats.workspaceClosed"),
         "workspace-ended",
       );
     }
@@ -471,10 +474,11 @@ export class Sessions {
       message = await this.#messages.forAgent(session, heard, attachments, { takesImages });
     } catch (error) {
       news?.notHeard();
-      const why =
+      const why = forThePerson(this.#db, () =>
         error instanceof AgentStartError || error instanceof SessionError
-          ? error.message
-          : `The agent couldn't start: ${error instanceof Error ? error.message : String(error)}`;
+          ? error.say()
+          : t("refused.chats.cantStart", { why: saidBy(error) }),
+      );
       this.#record(id, { type: "agent-error", text: why });
       this.#finishTurn(id, "failure", why);
       sent();
@@ -491,7 +495,7 @@ export class Sessions {
     if (outcome === "accepted") news?.heard();
     else {
       news?.notHeard();
-      const why = "The agent didn't take the message. Send it again.";
+      const why = forThePerson(this.#db, () => t("refused.chats.notTaken"));
       this.#record(id, { type: "agent-error", text: why });
       this.#finishTurn(id, "failure", why);
     }
@@ -521,7 +525,7 @@ export class Sessions {
    */
   async resume(id: string): Promise<Session> {
     if (this.#require(id).state !== "interrupted") {
-      throw new SessionError("conflict", "This Session isn't interrupted.");
+      throw new SessionError("conflict", () => t("refused.chats.notInterrupted"));
     }
     return this.send(id, resumeMessage);
   }
@@ -583,12 +587,12 @@ export class Sessions {
       id,
       waitingId,
     );
-    if (!row) throw new SessionError("not-found", "There's no such Waiting point.");
+    if (!row) throw new SessionError("not-found", () => t("refused.chats.noWaiting"));
     const point = waitingPoint.parse(JSON.parse(row.point));
     try {
       checkAnswer(point, answer);
     } catch (error) {
-      if (error instanceof AgentAnswerError) throw new SessionError("invalid", error.message);
+      if (error instanceof AgentAnswerError) throw new SessionError("invalid", error.say);
       throw error;
     }
     const won = this.#db.write((tx) => {
@@ -610,9 +614,8 @@ export class Sessions {
       return "won";
     });
     if (won !== "won") {
-      throw new SessionError(
-        "conflict",
-        won === "answered" ? "This was already answered." : "This is no longer waiting.",
+      throw new SessionError("conflict", () =>
+        won === "answered" ? t("refused.chats.answered") : t("refused.chats.notWaiting"),
       );
     }
     this.#record(id, { type: "waiting-answered", waitingId, answer, by });
@@ -623,7 +626,7 @@ export class Sessions {
     if (outcome === "not-open") {
       this.#record(id, {
         type: "agent-error",
-        text: "The agent had stopped waiting, so the answer didn't reach it.",
+        text: forThePerson(this.#db, () => t("refused.chats.stoppedWaiting")),
       });
     }
     if (runtime.openWaiting.size === 0 && this.get(id)?.state === "needs-you") {
@@ -700,13 +703,13 @@ export class Sessions {
 
   #require(id: string): Session {
     const session = this.get(id);
-    if (!session) throw new SessionError("not-found", `There's no Session ${id}`);
+    if (!session) throw new SessionError("not-found", () => t("refused.chats.none", { id }));
     return session;
   }
 
   #requireProject(id: string): Project {
     const project = this.#projects.get(id);
-    if (!project) throw new SessionError("not-found", `There's no Project ${id}`);
+    if (!project) throw new SessionError("not-found", () => t("refused.projects.none", { id }));
     return project;
   }
 
@@ -753,13 +756,14 @@ export class Sessions {
 
   #ensureAgent(id: string, runtime: Runtime): Promise<AgentSession> {
     if (runtime.agent) return Promise.resolve(runtime.agent);
-    if (this.#closing) return Promise.reject(new SessionError("invalid", "Loom is shutting down."));
+    if (this.#closing)
+      return Promise.reject(new SessionError("invalid", () => t("refused.chats.shuttingDown")));
     runtime.starting ??= (async () => {
       const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id)!;
       const { projectId, toolSet } = fromRow(row);
       if (toolSet === null) throw new UnknownToolSetError();
       if (projectId !== null && !this.#projects.get(projectId)) {
-        throw new SessionError("invalid", "This chat's Project is in the Trash.");
+        throw new SessionError("invalid", () => t("refused.chats.projectInTrash"));
       }
       const resume = parseHandle(row.handle);
       // The conversation goes on naming them by their paths.

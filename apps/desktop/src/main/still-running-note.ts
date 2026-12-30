@@ -4,13 +4,9 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { t } from "@loom/language";
 import { app, dialog } from "electron";
 import { writeFileAtomic } from "./atomic-file.ts";
-
-const where =
-  process.platform === "win32"
-    ? "Its icon is next to the clock, maybe behind the arrow there."
-    : "Its icon is in the tray.";
 
 export function sayStillRunningOnce(): void {
   const said = join(app.getPath("userData"), "said-still-running");
@@ -24,8 +20,11 @@ export function sayStillRunningOnce(): void {
   // A message box, not a notification: those can be off, or missed.
   void dialog.showMessageBox({
     type: "info",
-    message: "Loom is still running",
-    buttons: ["OK"],
-    detail: `${where} Agents go on, and your phone still reaches Loom. To end it, choose Quit in the tray's menu or in the File menu.`,
+    message: t("desktop.stillRunning.title"),
+    buttons: [t("desktop.stillRunning.ok")],
+    detail:
+      process.platform === "win32"
+        ? t("desktop.stillRunning.byTheClock")
+        : t("desktop.stillRunning.inTheTray"),
   });
 }

@@ -134,6 +134,54 @@ test("a row from a Template has an empty title, and what the Template says and h
   expect(await saysOf(row)).toBe("What happens?");
 });
 
+/** A Database of bills with a Template of this title, and the way to a row from it. */
+const bills = async (title: string) => {
+  const database = await newDatabase("Bills");
+  const due = await add(database, "Due", "date");
+  const year = await add(database, "Year", "number");
+  const template = await newTemplate(database, title);
+  const make = (more: object = {}) => create({ ...within(database), from: template.id, ...more });
+  return { database, due: due.id, year: year.id, template, make };
+};
+
+describe("a Template's title with braces", () => {
+  test("takes what a new row holds, given or from the Template", async () => {
+    const { due, year, template, make } = await bills('Rent {TEXT([Due],"mmmm")} {Year}');
+    await fill(template, { [year]: 2027 });
+    expect((await make({ values: { [due]: "2027-07-01" } })).title).toBe("Rent July 2027");
+    // Without the day nothing stands for it, and a title of its own is the row's.
+    expect((await make()).title).toBe("Rent 2027");
+    expect((await make({ title: "Deposit" })).title).toBe("Deposit");
+    expect((await pageOf(template.id))!.title).toBe('Rent {TEXT([Due],"mmmm")} {Year}');
+  });
+
+  test("gives an empty row that is filled from it one too, which Undo takes back", async () => {
+    const { database, due, template } = await bills("Rent {Due}");
+    const row = await create({ ...within(database), values: { [due]: "2027-07-01" }, from: null });
+    const { changes } = await loom.client.page.startFrom({ pageId: row.id, template: template.id });
+    expect((await pageOf(row.id))!.title).toBe("Rent 1 Jul 2027");
+    await loom.client.database.takeBack({ changes });
+    expect((await pageOf(row.id))!.title).toBe("");
+  });
+
+  test("goes on to say a Property that is called something else, until Undo", async () => {
+    const { database, due, template } = await bills("Rent {Due} {Skipper}");
+    const { changes } = await loom.client.database.changeProperty({
+      databaseId: database.id,
+      propertyId: due,
+      name: "To pay by",
+    });
+    expect((await pageOf(template.id))!.title).toBe("Rent {To pay by} {Skipper}");
+    await loom.client.database.takeBack({ changes });
+    expect((await pageOf(template.id))!.title).toBe("Rent {Due} {Skipper}");
+  });
+
+  test("is only letters where a Project keeps the Template", async () => {
+    const template = await create({ ...directly(), title: "Notes {TODAY()}", template: true });
+    expect((await create({ ...directly(), from: template.id })).title).toBe("");
+  });
+});
+
 test("what starts from a wide Template is wide, and so is a Template made of a wide Page", async () => {
   const { tasks, bug } = await errands();
   await loom.client.page.setWide({ pageId: bug.id, wide: true });

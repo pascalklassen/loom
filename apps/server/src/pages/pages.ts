@@ -114,6 +114,7 @@ import {
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import { dayAt } from "../today.ts";
+import { titlesFrom, titlesRetold, type TitleOf } from "./filled-titles.ts";
 import {
   dropLostProperties,
   dropLostRows,
@@ -291,6 +292,8 @@ export type NewPage = PagePlace & {
   id?: string | undefined;
   copied?: RowValues | undefined;
   position?: number | undefined;
+  /** From a Template: the title that a row without its own gets, by what it holds. */
+  titled?: TitleOf | undefined;
 };
 /** Makes one Page inside the transaction of `#change`, as it is told. */
 type Making = (page: NewPage, by: ChangedBy) => Saved;
@@ -475,7 +478,10 @@ export class Pages {
     );
   }
 
-  /** The same from a Template, where it starts from one: with all that is in it, but its title. */
+  /**
+   * The same from a Template, where it starts from one: with all that is in it, but its
+   * title, unless that takes something from each row.
+   */
   #start(make: Making, page: NewPage, template: Page | undefined, by: ChangedBy): Page {
     if (!template) return make(page, by).page;
     const says = page.doc && !isEmpty(page.doc) ? page.doc : undefined;
@@ -495,11 +501,20 @@ export class Pages {
             : says,
         setup: top!.setup ?? undefined,
         copied: template.parentId === page.parentId ? top!.copied : {},
+        ...(page.title || page.template || template.parentId !== page.parentId
+          ? {}
+          : { titled: this.titlesFrom(template) }),
       },
       by,
     ).page;
     for (const each of inside) make(insideCopy(each, made), by);
     return made;
+  }
+
+  /** What a Template calls the rows made from it, where its title takes something from each. */
+  titlesFrom(template: Page): TitleOf | undefined {
+    const looked = { pages: () => this.list(), today: dayAt(this.#now()) };
+    return titlesFrom(this.#db, template, looked) ?? undefined;
   }
 
   /**
@@ -605,7 +620,10 @@ export class Pages {
     });
   }
 
-  /** Fills a Page that says nothing yet with what is in a Template. Its title and its values stay. */
+  /**
+   * Fills a Page that says nothing yet with what is in a Template. Its title and its values
+   * stay; without a title it gets the one that the Template has for such a row.
+   */
   startFrom(pageId: string, templateId: string, by: ChangedBy): { changes: number[] } {
     return this.#change((change, _tx, make, made) => {
       const row = this.#row(pageId);
@@ -638,6 +656,11 @@ export class Pages {
           if (isTakenDay(this.#db, page, property.id, value)) continue;
           change(pageId, { type: "value", property: property.id, value }, by);
         }
+        const title =
+          row.title.trim() === "" && !page.template
+            ? this.titlesFrom(template)?.(valuesOf(this.#db, pageId))
+            : undefined;
+        if (title) change(pageId, { type: "title", title }, by);
       }
       for (const each of inside) make(insideCopy(each, page), by);
       return { changes: idsOfChanges(made) };
@@ -668,7 +691,13 @@ export class Pages {
           if (sameValue(held, before)) return;
           change(pageId, { type: "value", property, value: held }, by);
         },
-        setUp: (databaseId, setting) => change(databaseId, setting, by).change.edit as SetupEdit,
+        setUp: (databaseId, setting) => {
+          const set = () => change(databaseId, setting, by).change.edit as SetupEdit;
+          if (setting.of !== "property" || setting.field !== "name") return set();
+          return this.#renamed(databaseId, set, (pageId, title) => {
+            change(pageId, { type: "title", title }, by);
+          });
+        },
         setup: (databaseId) => {
           const setup = setupOf(this.#db, databaseId);
           if (!setup) throw new PageError("not-found", `There's no Database ${databaseId}`);
@@ -695,6 +724,23 @@ export class Pages {
           ).length,
       }),
     );
+  }
+
+  /** Gives a Property another name, and so the titles of Templates that take its value. */
+  #renamed(
+    databaseId: string,
+    rename: () => SetupEdit,
+    retitle: (pageId: string, title: string) => void,
+  ): SetupEdit {
+    const templates = this.#rows(
+      `parent_id = ? AND template = id AND title LIKE '%{%' AND NOT ${pageInTrash}`,
+      databaseId,
+    );
+    if (templates.length === 0) return rename();
+    let renamed: SetupEdit | undefined;
+    const retold = titlesRetold(this.#db, databaseId, templates, () => (renamed = rename()));
+    for (const { id, title } of retold) retitle(id, title);
+    return renamed!;
   }
 
   /** A value as this row or Template would hold it, whose Database has to have the Property. */
@@ -1211,7 +1257,8 @@ export class Pages {
   #make(
     tx: WriteTransaction,
     {
-      title = "",
+      title: given = "",
+      titled,
       icon = null,
       wide = false,
       doc = readPage(emptyPage()),
@@ -1246,7 +1293,7 @@ export class Pages {
           ),
         ),
       id,
-      title,
+      title: given,
       icon,
       database: setup !== undefined,
       wide,
@@ -1263,8 +1310,8 @@ export class Pages {
       const taken = isTakenDay(this.#db, page, property.id, value);
       if (value !== null && !taken) held[property.id] = value;
     }
-    for (const [property, given] of Object.entries(values ?? {})) {
-      const value = this.#valueFor(page, property, given, held[property]);
+    for (const [property, asked] of Object.entries(values ?? {})) {
+      const value = this.#valueFor(page, property, asked, held[property]);
       refuseTakenDay(this.#db, page, property, value);
       if (value === null) delete held[property];
       else held[property] = value;
@@ -1272,6 +1319,8 @@ export class Pages {
     const status = around && !template ? statusOf(around) : null;
     const picked = status && held[status.id] !== undefined;
     if (status) held[status.id] ??= settled(status, null)!;
+    const title = given || (titled?.(held) ?? "");
+    page.title = title;
     const kept = doc.toJSON() as PageDoc;
     tx.run(
       `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template, wide)

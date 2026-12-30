@@ -678,8 +678,11 @@ no Save button and nothing that says "saved".
 - A Template opens as a Page with one line on `card` over its icon: what it is for, whether
   every new row starts from it, and that Pages made from it stay as they are
   (`TemplateLine`). A Database's has a second line, when it makes a row by itself in
-  `strong` after the sign, with "Change…", or else only "Repeat…" (`TemplateRepeat`). A row
-  that came by itself has one line over its icon, `text-xs` and muted, that leads to its
+  `strong` after the sign, with "Change…", or else only "Repeat…" (`TemplateRepeat`).
+  Beside that stands "Value in title", a menu that puts `{Due}` where the title's caret
+  was, or a Date's month. Once there is one the line says that rows fill it in, and in
+  `destructive` which names mean nothing and stay as they are (`TemplateTitle`). A row that
+  came by itself has one line over its icon, `text-xs` and muted, that leads to its
   Template (`MadeByItself`).
 - When a Template repeats is set up in one panel, from its line, from the menu of a row and
   from "…" of its page (`RepeatPanel`). Nothing counts before

@@ -20,7 +20,7 @@ export interface FormulaHome {
  * What is wrong with a line, as far as an agent may know: what is wrong with another
  * Formula it reads, or the way round back to it, can say names that it doesn't see.
  */
-function messageTold(
+export function messageTold(
   { message, broken, loop = [] }: NonNullable<ReturnType<Formulas["read"]>["problem"]>,
   formulas: Formulas,
   all: readonly NamedDatabase[],

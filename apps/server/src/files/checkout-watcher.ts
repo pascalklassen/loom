@@ -239,7 +239,13 @@ async function settle(root: string, batch: [string, Seen][]): Promise<FileChange
       "--",
       ...newFolders,
     ]);
-    for (const path of stdout.split("\0")) if (path && !files.has(path)) files.set(path, "created");
+    // One written before the platform watched its folder is told as updated only.
+    const made = batch.flatMap(([path, { first }]) => (first === "create" ? [`${path}/`] : []));
+    for (const path of stdout.split("\0")) {
+      if (path && (!files.has(path) || made.some((folder) => path.startsWith(folder)))) {
+        files.set(path, "created");
+      }
+    }
   }
   const ignored = await ignoredOf(root, [...files.keys()]);
   return [...files].filter(([path]) => !ignored.has(path)).map(([path, kind]) => ({ kind, path }));

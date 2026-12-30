@@ -60,8 +60,9 @@ function pullRequestFailure(failure: GithubFailure, number: number): string {
   }
 }
 
-async function gh(repoPath: string, args: string[]): Promise<string> {
-  return (await runGh(args, { cwd: repoPath, kind: "network" })).stdout.trim();
+async function gh(repoPath: string, args: string[], signal?: AbortSignal): Promise<string> {
+  const options = { cwd: repoPath, kind: "network", ...(signal ? { signal } : {}) } as const;
+  return (await runGh(args, options)).stdout.trim();
 }
 
 async function git(repoPath: string, args: string[]): Promise<string> {
@@ -223,25 +224,24 @@ export class CreateFromSearch {
     return [];
   }
 
-  /** Open issues and PRs whose words match, newest first. */
+  /**
+   * Open issues and PRs whose words match, newest first. Once one of the two fails the
+   * other is stopped, and has ended before this does: on Windows a gh that runs keeps
+   * the Project's folder from being moved or deleted.
+   */
   async #matching(project: ProjectWithRepository, query: string): Promise<SourceItem[]> {
-    const list = (noun: "pr" | "issue", fields: string) =>
-      gh(project.path, [
-        noun,
-        "list",
-        "--search",
-        query,
-        "--state",
-        "open",
-        "--limit",
-        String(maxItems),
-        "--json",
-        fields,
-      ]).then((text) => JSON.parse(text) as GhItem[]);
-    const [prs, issues] = await Promise.all([
-      list("pr", prFields),
-      list("issue", "number,title,url"),
-    ]);
+    const failed = new AbortController();
+    const list = async (noun: "pr" | "issue", fields: string) => {
+      const search = ["--search", query, "--state", "open", "--limit", String(maxItems)];
+      const args = [noun, "list", ...search, "--json", fields];
+      return JSON.parse(await gh(project.path, args, failed.signal)) as GhItem[];
+    };
+    const both = [list("pr", prFields), list("issue", "number,title,url")] as const;
+    const [prs, issues] = await Promise.all(both).catch(async (error: unknown) => {
+      failed.abort();
+      await Promise.allSettled(both);
+      throw error;
+    });
     return [...prs.map((pr) => itemOf("pr", pr)), ...issues.map((issue) => itemOf("issue", issue))]
       .toSorted((a, b) => b.number - a.number)
       .slice(0, maxItems);

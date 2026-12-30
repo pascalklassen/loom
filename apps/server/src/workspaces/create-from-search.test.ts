@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,6 +184,29 @@ test("a GitHub that can't be reached says so; any other failure says only that i
   );
   ghFails("GraphQL: Something went wrong while executing your query.");
   expect((await sources.search({ projectId, query: "", among: "all" })).githubError).toBe("failed");
+});
+
+test("no gh runs on once the search has answered: it would hold the Project's folder", async () => {
+  // Issues take their time, and PRs fail once that one runs.
+  const pid = join(repoDir, "issues.pid");
+  process.env.LOOM_FAKE_GH = join(repoDir, "gh.mjs");
+  writeFileSync(
+    process.env.LOOM_FAKE_GH,
+    `import { existsSync, renameSync, writeFileSync } from "node:fs";
+const pid = ${JSON.stringify(pid)};
+if (process.argv[2] === "issue") {
+  writeFileSync(pid + ".new", String(process.pid));
+  renameSync(pid + ".new", pid);
+  setTimeout(() => {}, 20_000);
+} else {
+  while (!existsSync(pid)) await new Promise((resolve) => setTimeout(resolve, 10));
+  console.error("GraphQL: Something went wrong while executing your query.");
+  process.exit(1);
+}
+`,
+  );
+  expect((await sources.search({ projectId, query: "", among: "all" })).githubError).toBe("failed");
+  expect(() => process.kill(Number(readFileSync(pid, "utf8")), 0)).toThrow("ESRCH");
 });
 
 test("a PR's branches, read with a gh that isn't signed in, fail in plain words", async () => {

@@ -4,6 +4,7 @@
 
 import { pageTitle, type Page, type ViewPatch } from "@loom/contract";
 import { viewInALine, withColumn } from "@loom/databases";
+import { t } from "@loom/language";
 import { viewIn, type ViewAttrs } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { useEditorState, type ReactNodeViewProps } from "@tiptap/react";
@@ -30,7 +31,7 @@ export function ViewBlockView(block: ReactNodeViewProps) {
   return (
     <DatabaseBlock
       block={block}
-      what="This View"
+      what="view"
       inWords={(database) => <InWords database={database} view={view} />}
     >
       {(database) => <Shown editor={editor} getPos={getPos} database={database} view={view} />}
@@ -75,7 +76,7 @@ function Shown({
     return (
       <div aria-busy className="flex flex-col gap-1">
         <DatabaseName database={page} />
-        <div className="h-16">{slow && <Said>Loading the rows…</Said>}</div>
+        <div className="h-16">{slow && <Said>{t("pages.inText.loadingRows")}</Said>}</div>
       </div>
     );
   }

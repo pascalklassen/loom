@@ -3,6 +3,7 @@
 // them. A new kind (its node is in `pageBlocks` in @loom/pages) is one more entry.
 
 import { fold } from "@loom/contract";
+import { inEnglish, t } from "@loom/language";
 import { Fragment, type Node, type NodeType, type Schema } from "@tiptap/pm/model";
 import {
   Code,
@@ -29,12 +30,31 @@ import {
 import type { EditorState } from "@tiptap/pm/state";
 import { hasLines, kindsIn, type Gather, type Held, type Line, type Make } from "./blocks.ts";
 
+/** Its name is `pages.kinds` in packages/language, and `kindWords` what else it is found by. */
+type KindId =
+  | "text"
+  | "heading-1"
+  | "heading-2"
+  | "heading-3"
+  | "bullets"
+  | "numbers"
+  | "checklist"
+  | "quote"
+  | "callout"
+  | "code"
+  | "fold"
+  | "columns-2"
+  | "columns-3"
+  | "table"
+  | "divider"
+  | "picture"
+  | "file"
+  | "view"
+  | "new-row";
+
 interface Named {
-  id: string;
-  name: string;
+  id: KindId;
   sign: LucideIcon;
-  /** What else it is found by. */
-  words: string;
 }
 
 /** Holds the lines a block has, so any block can be turned into it. */
@@ -146,65 +166,49 @@ const folded: Gather = ([first, ...others], { nodes }) => {
 const lineKinds: readonly LineKind[] = [
   {
     id: "text",
-    name: "Text",
     sign: Type,
-    words: "paragraph plain",
     is: ({ type }) => type.name === "paragraph",
     make: textMade("paragraph"),
   },
-  { id: "heading-1", name: "Large heading", sign: Heading1, words: "h1 title", ...heading(1) },
-  { id: "heading-2", name: "Heading", sign: Heading2, words: "h2", ...heading(2) },
-  { id: "heading-3", name: "Small heading", sign: Heading3, words: "h3", ...heading(3) },
+  { id: "heading-1", sign: Heading1, ...heading(1) },
+  { id: "heading-2", sign: Heading2, ...heading(2) },
+  { id: "heading-3", sign: Heading3, ...heading(3) },
   {
     id: "bullets",
-    name: "Bullets",
     sign: List,
-    words: "list",
     ...listOf("bulletList", "listItem"),
   },
   {
     id: "numbers",
-    name: "Numbers",
     sign: ListOrdered,
-    words: "list ordered",
     ...listOf("orderedList", "listItem"),
   },
   {
     id: "checklist",
-    name: "Checklist",
     sign: ListChecks,
-    words: "todo checkbox list",
     ...listOf("taskList", "taskItem"),
   },
   {
     id: "quote",
-    name: "Quote",
     sign: TextQuote,
-    words: "",
     is: ({ type }) => type.name === "blockquote",
     make: paragraphsIn("blockquote"),
   },
   {
     id: "callout",
-    name: "Callout",
     sign: Lightbulb,
-    words: "note box",
     is: ({ type }) => type.name === "callout",
     make: paragraphsIn("callout"),
   },
   {
     id: "code",
-    name: "Code",
     sign: Code,
-    words: "",
     is: ({ type }) => type.name === "codeBlock",
     make: coded,
   },
   {
     id: "fold",
-    name: "Folding section",
     sign: ListCollapse,
-    words: "toggle details",
     is: ({ type }) => type.name === "fold",
     make: textMade("paragraph"),
     gather: folded,
@@ -229,47 +233,41 @@ const newColumns =
 const ownKinds: readonly OwnKind[] = [
   {
     id: "columns-2",
-    name: "2 columns",
     sign: Columns2,
-    words: "side by side",
     put: newColumns(2),
   },
   {
     id: "columns-3",
-    name: "3 columns",
     sign: Columns3,
-    words: "side by side",
     put: newColumns(3),
   },
-  { id: "table", name: "Table", sign: Table, words: "rows columns", put: newTable },
+  { id: "table", sign: Table, put: newTable },
   {
     id: "divider",
-    name: "Divider",
     sign: Minus,
-    words: "line rule",
     put: ({ nodes }) => nodes["horizontalRule"]!.create(),
   },
 ];
 
 const pickedKinds: readonly PickedKind[] = [
-  { id: "picture", name: "Picture", sign: Image, words: "photo image", accept: "image/*" },
-  { id: "file", name: "File", sign: Paperclip, words: "attachment pdf upload", accept: "" },
+  { id: "picture", sign: Image, accept: "image/*" },
+  { id: "file", sign: Paperclip, accept: "" },
 ];
 
 const viewKind: LeadingKind = {
   id: "view",
-  name: "View of a Database",
+
   sign: Table2,
-  words: "table board database tasks",
+
   leadsTo: "databases",
   puts: "view",
 };
 
 const newRowKind: LeadingKind = {
   id: "new-row",
-  name: "Button for new rows",
+
   sign: SquarePlus,
-  words: "add entry form database",
+
   leadsTo: "databases",
   puts: "newRow",
 };
@@ -289,13 +287,20 @@ export function kindOf({ doc }: Pick<EditorState, "doc">, blocks: Held): KindNow
   return { now: turnsInto.find(({ is }) => withLines.every(({ block, list }) => is(block, list))) };
 }
 
+export const nameOfKind = ({ id }: Named): string => t(`pages.kinds.${id}`);
+
+/** What it is found by, in the person's language and in English, which other apps have taught. */
+const wordsOf = ({ id }: Named): string =>
+  [t, inEnglish]
+    .map((say) => `${say(`pages.kinds.${id}`)} ${say(`pages.kindWords.${id}`)}`)
+    .join(" ");
+
 /** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
 export function kindsFor(words: string): BlockKind[] {
   const asked = fold(words.trim());
-  return [...lineKinds, ...pickedKinds, ...ownKinds, viewKind, newRowKind].filter(
-    ({ name, words: more }) =>
-      fold(`${name} ${more}`)
-        .split(" ")
-        .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
+  return [...lineKinds, ...pickedKinds, ...ownKinds, viewKind, newRowKind].filter((kind) =>
+    fold(wordsOf(kind))
+      .split(" ")
+      .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
   );
 }

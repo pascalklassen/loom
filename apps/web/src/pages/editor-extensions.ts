@@ -4,6 +4,7 @@
 
 import type { LinesSaid } from "@loom/contract";
 import { newRowLabel } from "@loom/databases";
+import { t } from "@loom/language";
 import {
   linkAttributes,
   linkBlocks,
@@ -132,7 +133,9 @@ const namedView =
         name === view.name
           ? {
               leafText: (node: PageNode) =>
-                `View of ${nameOf({ kind: "page", id: viewIn(node)!.database })}`,
+                t("pages.inText.viewOf", {
+                  title: nameOf({ kind: "page", id: viewIn(node)!.database }),
+                }),
             }
           : {},
       // Other programs get a link to its Database.
@@ -235,7 +238,7 @@ export function editorExtensions(
     TableEditing,
     StillUnderPointer,
     Placeholder.configure({
-      placeholder: ({ editor }) => (editor.isEmpty ? "Write something, or type / for more" : ""),
+      placeholder: ({ editor }) => (editor.isEmpty ? t("pages.startWriting") : ""),
     }),
     Extension.create({
       name: "sync",

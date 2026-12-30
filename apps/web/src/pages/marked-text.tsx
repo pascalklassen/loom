@@ -2,6 +2,7 @@
 // old Version, and what Claude changed as its chat shows it. `PageOfTextContext` says
 // which Page it is.
 
+import { t } from "@loom/language";
 import { changedWords, type MarkedDoc } from "@loom/pages";
 import { cn } from "@loom/ui/lib/class-names";
 import { Extension, type AnyExtension, type Mark } from "@tiptap/core";
@@ -23,7 +24,7 @@ import { pagesLinked } from "./linked-pages.ts";
 /** Blocks, as a Page draws them. What it says is fixed: another text is another one. */
 export function MarkedText({
   text,
-  label = "Text",
+  label = t("pages.text"),
   inChat = false,
 }: {
   text: MarkedDoc;

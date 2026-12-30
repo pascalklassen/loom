@@ -2,6 +2,7 @@
 // the text can be typed in, and Copy at the top right, and its lines under them,
 // which scroll sideways by themselves.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -18,7 +19,7 @@ import {
 import { Check, ChevronDown } from "lucide-react";
 import { notText } from "../find/drawn-text.ts";
 import { copyText } from "../shell/copy-text.ts";
-import { languageName, languageOf, languages, plainText } from "./code-languages.ts";
+import { languageName, languageOf, languages } from "./code-languages.ts";
 
 export function CodeView({ editor, node, updateAttributes }: ReactNodeViewProps) {
   const named = node.attrs["language"] as string | null;
@@ -30,7 +31,11 @@ export function CodeView({ editor, node, updateAttributes }: ReactNodeViewProps)
         {editable ? (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="xs" aria-label={`Language: ${languageName(named)}`}>
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-label={t("pages.code.language", { name: languageName(named) })}
+              >
                 {languageName(named)}
                 <ChevronDown />
               </Button>
@@ -42,10 +47,10 @@ export function CodeView({ editor, node, updateAttributes }: ReactNodeViewProps)
                 editor.view.focus();
               }}
             >
-              {[{ id: null, name: plainText }, ...languages].map(({ id, name }) => (
+              {[{ id: null, name: t("code.plainText") }, ...languages].map(({ id, name }) => (
                 <DropdownMenuItem key={name} onSelect={() => updateAttributes({ language: id })}>
                   {name}
-                  {id === now && <Check aria-label="Now" className="ml-auto" />}
+                  {id === now && <Check aria-label={t("shell.now")} className="ml-auto" />}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -59,7 +64,7 @@ export function CodeView({ editor, node, updateAttributes }: ReactNodeViewProps)
           </span>
         )}
         <Button variant="ghost" size="xs" onClick={() => copyText(node.textContent, "code")}>
-          Copy
+          {t("common.copy")}
         </Button>
       </div>
       {/* Its end is reached with the caret, as the text around it is. */}

@@ -17,6 +17,7 @@ import {
   type Page,
   type PagePlace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import {
   Command,
   CommandDialog,
@@ -46,8 +47,8 @@ export function MovePageDialog() {
     <CommandDialog
       open={open && page !== undefined}
       onOpenChange={close}
-      title={page ? `Move “${pageTitle(page)}” to…` : "Move to…"}
-      description="Type to filter; Enter moves the Page there."
+      title={page ? t("pages.move.to", { title: pageTitle(page) }) : t("shell.moveTo")}
+      description={t("pages.move.help")}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         returnFocus();
@@ -78,8 +79,8 @@ function Places({ page, known }: { page: Page; known: Known }) {
   return (
     <Command shouldFilter={false}>
       <CommandInput
-        placeholder={`Move “${pageTitle(page)}” to…`}
-        aria-label="Search places"
+        placeholder={t("pages.move.to", { title: pageTitle(page) })}
+        aria-label={t("pages.move.search")}
         value={search}
         onValueChange={setSearch}
       />
@@ -88,7 +89,7 @@ function Places({ page, known }: { page: Page; known: Known }) {
           {/* An option, since a list box without any is none. */}
           {places.length === 0 && (
             <CommandItem disabled value="none">
-              No place by that name.
+              {t("pages.move.none")}
             </CommandItem>
           )}
           {places.map(({ key, way, title, within, icon, place }) => {
@@ -108,7 +109,7 @@ function Places({ page, known }: { page: Page; known: Known }) {
                 {icon}
                 <span className="truncate">{title}</span>
                 <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-                  {here ? "It’s here now" : within.join(" › ")}
+                  {here ? t("pages.move.here") : within.join(" › ")}
                 </span>
               </CommandItem>
             );
@@ -116,7 +117,7 @@ function Places({ page, known }: { page: Page; known: Known }) {
         </CommandGroup>
       </CommandList>
       <span role="status" className="sr-only">
-        {search.trim() !== "" && `${places.length} found`}
+        {search.trim() !== "" && t("pages.found", { count: places.length })}
       </span>
     </Command>
   );

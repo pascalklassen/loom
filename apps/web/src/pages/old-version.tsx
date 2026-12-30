@@ -2,6 +2,7 @@
 // added and removed marked, and the way back to it on top.
 
 import { pageTitle, type OpenedVersion, type Page } from "@loom/contract";
+import { t } from "@loom/language";
 import { markedChanges, pageFormat, readPage, type MarkedDoc } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -12,7 +13,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { SetupThen } from "../databases/setup-then.tsx";
 import { ValuesThen } from "../databases/values-then.tsx";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { Note } from "../shell/note.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
@@ -46,17 +47,17 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
     <section
       ref={region}
       tabIndex={-1}
-      aria-label="An old Version"
+      aria-label={t("pages.history.oldVersion")}
       className="below-notice h-full scroll-room-0 overflow-y-auto outline-none"
     >
       <Bar page={page} version={version} />
       {error ? (
-        <Note>{couldnt("load this Version", error)}</Note>
+        <Note>{withReason(t("pages.history.loadVersionFailed"), error)}</Note>
       ) : !version ? (
-        <Note busy>Loading the Version…</Note>
+        <Note busy>{t("pages.history.loadingVersion")}</Note>
       ) : version.format !== pageFormat ? (
         <div className="mx-auto max-w-200 px-4 pt-4 sm:px-14">
-          <ReloadNote>A newer Loom wrote on this Page. Reload to see its history.</ReloadNote>
+          <ReloadNote>{t("pages.history.outdated")}</ReloadNote>
         </div>
       ) : (
         <PageOfTextContext value={page.id}>
@@ -94,23 +95,30 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
         >
           {version && versionInWords(version, now)}
           {isNow && version && (
-            <span className="font-normal text-muted-foreground">, as it is now</span>
+            <span className="font-normal text-muted-foreground">
+              {t("pages.history.asItIsNow")}
+            </span>
           )}
         </p>
         {!wide && (
-          <Button variant="ghost" size="icon-sm" aria-label="Back to now" onClick={toNow}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("pages.history.backToNow")}
+            onClick={toNow}
+          >
             <X />
           </Button>
         )}
         <div className="flex flex-wrap items-center gap-1 max-md:w-full">
           {!wide && (
             <Button variant="ghost" size="sm" onClick={() => backToList(router, page)}>
-              All Versions
+              {t("pages.history.all")}
             </Button>
           )}
           {wide && (
             <Button variant="ghost" size="sm" onClick={toNow}>
-              Back to now
+              {t("pages.history.backToNow")}
             </Button>
           )}
           {version && !isNow && version.format === pageFormat && (
@@ -120,7 +128,7 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
               disabled={restoring.waiting || asks}
               onClick={restoring.restore}
             >
-              Restore this Version
+              {t("pages.history.restore")}
             </Button>
           )}
         </div>
@@ -166,7 +174,7 @@ function AsItStood({ page, version }: { page: Page; version: OpenedVersion }) {
       />
       <h1 className="font-page text-page-title wrap-break-word text-strong">
         {!content.title && !before?.title && (
-          <span className="text-muted-foreground">Untitled</span>
+          <span className="text-muted-foreground">{t("common.untitled")}</span>
         )}
         <MarkedWords was={before?.title ?? content.title} is={content.title} />
       </h1>

@@ -609,3 +609,27 @@ export const OnAnEmptyPageOnAPhone = meta.story({
     await expect(canvas.getByRole("button", { name: "Make it a Database" })).toBeVisible();
   },
 });
+
+/** The line on top of one in German, on a phone. */
+export const OpenInGerman = meta.story({
+  ...withTemplates({ at: pruning.page, every: pruning }),
+  globals: { language: "de-DE", ...phone },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "Vorlage für Jobs in the garden, gilt für jede neue Zeile. Seiten, die schon daraus entstanden sind, bleiben, wie sie sind.",
+      ),
+    ).toBeVisible();
+  },
+});
+
+/** An empty Page in German: a Template to start from, or a Database. */
+export const OnAnEmptyPageInGerman = meta.story({
+  ...inTheProject(`/pages/${blank.id}`),
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("group", { name: "Mit einer Vorlage anfangen" }),
+    ).toBeVisible();
+  },
+});

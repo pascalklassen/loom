@@ -3,6 +3,7 @@
 
 import type { Page, Property } from "@loom/contract";
 import { blankFor, blanksIn, fillsIn, monthBlankFor, shownType } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -47,10 +48,12 @@ export function TemplateTitle({
         <div className="flex min-w-0 flex-1 basis-56 items-start gap-1.5 text-strong">
           <Braces aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <div role="status">
-            {lost.length < blanks.length && <p>Each new row fills in what stands in {"{ }"}.</p>}
+            {lost.length < blanks.length && (
+              <p>{t("pages.templates.fillsIn", { braces: "{ }" })}</p>
+            )}
             {lost.map(({ written, trouble }, index) => (
               <p key={index} className="text-destructive">
-                {written} stays as it is. {trouble}
+                {t("pages.templates.staysAsItIs", { written })} {trouble}
               </p>
             ))}
           </div>
@@ -61,7 +64,7 @@ export function TemplateTitle({
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">
               {blanks.length === 0 && <Braces />}
-              Value in title
+              {t("pages.templates.valueInTitle")}
               <ChevronDown />
             </Button>
           </DropdownMenuTrigger>
@@ -86,7 +89,10 @@ function linesFor(property: Property) {
   const { name, type } = property;
   const day = { name, type, blank: blankFor(property) };
   if (shownType(property) !== "date") return [day];
-  return [day, { name: `Month of ${name}`, type, blank: monthBlankFor(property) }];
+  return [
+    day,
+    { name: t("pages.templates.monthOf", { name }), type, blank: monthBlankFor(property) },
+  ];
 }
 
 /** Types it for the person where the caret was, with a space after a word. */

@@ -3,6 +3,7 @@
 // in sight. Nothing here takes the focus from the text by itself, or the keyboard
 // would go with every tap.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Withheld } from "@loom/ui/components/withheld";
 import { isActive } from "@tiptap/core";
@@ -35,7 +36,7 @@ import { AddressField } from "./address-field.tsx";
 import { useAskAbout } from "./ask-claude.tsx";
 import { kindChoices, useBlockActions, type BlockAction, type Choice } from "./block-actions.ts";
 import { addHere } from "./block-editing.ts";
-import { kindOf, kindsFor } from "./block-kinds.ts";
+import { kindOf, kindsFor, nameOfKind } from "./block-kinds.ts";
 import { held, MarkedBlocks } from "./blocks.ts";
 import { useKeyboardPlace } from "./keyboard-place.ts";
 import {
@@ -61,11 +62,12 @@ import {
 } from "./phone-panel.ts";
 import { looks } from "./selection-bar.tsx";
 
-const panelNames: Record<Panel, string> = {
-  add: "Add a block",
-  block: "This block",
-  kind: "Turn into",
-};
+const panelName = (panel: Panel): string =>
+  ({
+    add: t("pages.add.block"),
+    block: t("pages.block.this"),
+    kind: t("pages.block.turnInto"),
+  })[panel];
 const panelId = "writing-panel";
 
 export function PhoneBar({ editor, around }: { editor: Editor; around: PagesAround }) {
@@ -111,7 +113,13 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
     <Foot>
       <div
         role={typing ? "group" : "toolbar"}
-        aria-label={typing ? "Link" : words ? "Selected text" : "Writing"}
+        aria-label={
+          typing
+            ? t("pages.link.name")
+            : words
+              ? t("pages.writing.selected")
+              : t("pages.writing.name")
+        }
         className="flex min-h-12 items-center border-t bg-background px-1 text-row"
         onMouseDown={keepFocus}
       >
@@ -122,17 +130,17 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
             {words ? (
               <>
                 <KindButton state={state} {...opens("kind")} />
-                {looks.map(({ mark, name, sign }) => (
+                {looks.map(({ mark, sign }) => (
                   <Tool
                     key={mark}
-                    name={name}
+                    name={t(`pages.writing.${mark}`)}
                     sign={sign}
                     aria-pressed={isActive(state, mark)}
                     onClick={() => editor.commands.toggleMark(mark)}
                   />
                 ))}
                 <Tool
-                  name="Link"
+                  name={t("pages.link.name")}
                   sign={Link}
                   aria-pressed={isActive(state, "link")}
                   onClick={() => {
@@ -142,7 +150,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
                 />
                 {askAbout && (
                   <Tool
-                    name="Ask Claude about this"
+                    name={t("pages.ask.aboutThis")}
                     sign={Sparkles}
                     onClick={() => leaveFor(() => askAbout(words))}
                   />
@@ -150,9 +158,9 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
               </>
             ) : (
               <>
-                <Tool name={panelNames.add} sign={Plus} {...opens("add")} />
+                <Tool name={panelName("add")} sign={Plus} {...opens("add")} />
                 <Tool
-                  name="Link to"
+                  name={t("pages.link.to")}
                   sign={AtSign}
                   disabled={!takesLink(state, caretOf(state))}
                   onClick={() => {
@@ -161,7 +169,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
                   }}
                 />
                 <Tool
-                  name="Add a photo or a file"
+                  name={t("pages.writing.addFile")}
                   sign={Image}
                   onClick={() => {
                     closePanel(view);
@@ -169,15 +177,15 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
                     writeOn(view);
                   }}
                 />
-                <Tool name={panelNames.block} sign={GripVertical} {...opens("block")} />
+                <Tool name={panelName("block")} sign={GripVertical} {...opens("block")} />
                 <Tool
-                  name="Undo"
+                  name={t("common.undo")}
                   sign={Undo2}
                   disabled={undoDepth(state) === 0}
                   onClick={step(() => editor.commands.undo())}
                 />
                 <Tool
-                  name="Redo"
+                  name={t("pages.writing.redo")}
                   sign={Redo2}
                   disabled={redoDepth(state) === 0}
                   onClick={step(() => editor.commands.redo())}
@@ -186,7 +194,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
             )}
             <span className="flex-1" />
             <Tool
-              name="Put the keyboard away"
+              name={t("pages.writing.keyboardAway")}
               sign={ChevronDown}
               onClick={() => leaveFor(() => {})}
             />
@@ -196,7 +204,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
       {panel && (
         <PanelBox
           key={panel}
-          name={panelNames[panel]}
+          name={panelName(panel)}
           height={height}
           onClose={() => writeOn(view)}
           onLeave={() => leavePanel(view)}
@@ -212,7 +220,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
                   writeOn(view);
                 }}
               >
-                {kind.name}
+                {nameOfKind(kind)}
               </Row>
             ))}
           {panel === "kind" && (
@@ -293,7 +301,9 @@ function KindButton({
   const { now } = kind;
   return (
     <Tool
-      name={now ? `Turn into, now ${now.name}` : "Turn into"}
+      name={
+        now ? t("pages.block.turnIntoNow", { kind: nameOfKind(now) }) : t("pages.block.turnInto")
+      }
       sign={now?.sign ?? Type}
       {...button}
     />
@@ -431,7 +441,7 @@ function ThisBlock({
   const { state, view } = editor;
   /** By its name, as each step makes the actions anew. */
   const [picking, setPicking] = useState<string | null>(null);
-  const actions = useBlockActions(editor, "Tap");
+  const actions = useBlockActions(editor, "tap");
   if (!actions) return null;
   const { own, columns, turnInto, duplicate, moves, ask, remove } = actions;
   const pick = (from: string | null) => {
@@ -444,7 +454,7 @@ function ThisBlock({
     return (
       <>
         <Row sign={ChevronLeft} onClick={() => pick(null)}>
-          Back
+          {t("shell.back")}
         </Row>
         <Choices of={picked.choices} sign={picked.sign} onPick={({ run }) => step(run)()} />
       </>
@@ -495,14 +505,14 @@ function ThisBlock({
             withheld={withheldDent(state, "in")}
             onClick={step(() => dent(view, "in"))}
           >
-            Indent
+            {t("pages.block.indent")}
           </Row>
           <Row
             sign={IndentDecrease}
             withheld={withheldDent(state, "out")}
             onClick={step(() => dent(view, "out"))}
           >
-            Outdent
+            {t("pages.block.outdent")}
           </Row>
         </>
       )}

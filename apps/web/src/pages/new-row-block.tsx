@@ -6,6 +6,7 @@
 import { everyTemplateOf, pageTitle, templatesOf, titleColumn, type Page } from "@loom/contract";
 import type { Day, NewRowSettings, Property, QuickValue, RowValues } from "@loom/contract";
 import { newRowAsks, newRowGiven, newRowLabel, newRowStart } from "@loom/databases";
+import { listed, t } from "@loom/language";
 import { newRowIn, type NewRowAttrs } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
@@ -42,7 +43,7 @@ export function NewRowBlockView(block: ReactNodeViewProps) {
   return (
     <DatabaseBlock
       block={block}
-      what="This button"
+      what="button"
       inWords={(database) => <InWords database={database} button={button} />}
     >
       {(database) => <Shown editor={editor} getPos={getPos} database={database} button={button} />}
@@ -50,13 +51,12 @@ export function NewRowBlockView(block: ReactNodeViewProps) {
   );
 }
 
-// Not `listed`, which would join them in the person's language: these texts are English still.
-const listed = new Intl.ListFormat("en-GB");
-
 /** "Asks for Amount and Title" */
 function asksOf({ setup }: OpenDatabase, button: NewRowAttrs): string {
   const asks = newRowAsks(setup, button).map(({ name }) => name);
-  return asks.length > 0 ? `Asks for ${listed.format(asks)}` : "Asks for nothing";
+  return asks.length > 0
+    ? t("pages.newRow.asksFor", { names: listed(asks) })
+    : t("pages.newRow.asksNothing");
 }
 
 /** What it is, where nothing is pressed: in a chat, and where a change took it away. */
@@ -67,17 +67,15 @@ function InWords({ database: page, button }: { database: Page; button: NewRowAtt
       <DatabaseName database={page} />
       {database && (
         <Said>
-          Button for new rows “{newRowLabel(button, page)}”. {asksOf(database, button)}
+          {t("pages.newRow.inWords", {
+            label: newRowLabel(button, page),
+            asks: asksOf(database, button),
+          })}
         </Said>
       )}
     </div>
   );
 }
-
-const whyNot = {
-  closed: "The Workspace of its Database is closed, so it takes no new rows.",
-  template: "It adds rows in the Pages that are made from this Template.",
-};
 
 function Shown({
   editor,
@@ -117,8 +115,8 @@ function Shown({
       values,
       says: (made) =>
         made.title.trim()
-          ? `“${pageTitle(made)}” is in ${pageTitle(page)} now`
-          : `A new row is in ${pageTitle(page)} now`,
+          ? t("pages.newRow.added", { title: pageTitle(made), database: pageTitle(page) })
+          : t("pages.newRow.addedUntitled", { database: pageTitle(page) }),
     });
     setAdding(false);
     if (!row) return;
@@ -156,19 +154,22 @@ function Shown({
                 variant="ghost"
                 size="icon-sm"
                 {...blockMore}
-                aria-label={`More for the button ${label}`}
+                aria-label={t("pages.newRow.moreFor", { label })}
               >
                 <Ellipsis />
               </Button>
             </DropdownMenuTrigger>
             <TreeDropdownItems
-              items={[{ label: "Set up", run: () => setSetupAt(more.current) }, ...items]}
+              items={[
+                { label: t("pages.newRow.setUp"), run: () => setSetupAt(more.current) },
+                ...items,
+              ]}
             />
           </DropdownMenu>
         )}
       </div>
       {!editable && database && <Said>{asksOf(database, button)}</Said>}
-      {editable && why && <Said>{whyNot[why]}</Said>}
+      {editable && why && <Said>{t(`pages.newRow.${why}`)}</Said>}
       {today && (
         <Panel
           open={askingAt !== null}
@@ -252,7 +253,9 @@ function Asked({
       />
       <Button type="submit" size="sm" className="self-end" disabled={adding}>
         <span className="grid place-items-center">
-          <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>Add</span>
+          <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>
+            {t("pages.newRow.add")}
+          </span>
           {spinner && <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />}
         </span>
       </Button>

@@ -12,6 +12,7 @@ import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from
 import { canSplit, type Mappable } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { FetchedPicture } from "@loom/contract";
+import { t } from "@loom/language";
 import type { PageSync, PageText } from "@loom/pages";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { holdsBlocks } from "./blocks.ts";
@@ -178,7 +179,10 @@ function boxOf({ width, height, words, isNamed }: Fetching): HTMLElement {
   const box = document.createElement("span");
   box.className = "picture-on-its-way";
   box.setAttribute("role", "img");
-  box.setAttribute("aria-label", isNamed ? `Getting ${words}…` : "Getting the picture…");
+  box.setAttribute(
+    "aria-label",
+    isNamed ? t("pages.attached.getting", { name: words }) : t("pages.attached.gettingPicture"),
+  );
   box.style.setProperty("--own-width", `${width}px`);
   box.style.aspectRatio = `${width} / ${height}`;
   return box;

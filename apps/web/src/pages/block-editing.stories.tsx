@@ -79,21 +79,25 @@ const grip = { name: "Move or change this block" };
 const mouse = { pointerId: 1, pointerType: "mouse", button: 0 };
 
 /** Rests the pointer on the line with these words, and gives the grip that shows for it. */
-async function gripOf(canvas: Canvas, text: string | RegExp): Promise<HTMLElement> {
+async function gripOf(
+  canvas: Canvas,
+  text: string | RegExp,
+  { name } = grip,
+): Promise<HTMLElement> {
   const { left, top, height } = (await words(canvas, text)).getBoundingClientRect();
   await fireEvent.pointerMove(await textOf(canvas), {
     ...mouse,
     clientX: left + 4,
     clientY: top + height / 2,
   });
-  return canvas.findByRole("button", grip);
+  return canvas.findByRole("button", { name });
 }
 const middleOf = (element: Element) => {
   const { left, top, width, height } = element.getBoundingClientRect();
   return { clientX: left + width / 2, clientY: top + height / 2 };
 };
-async function openMenu(canvas: Canvas, text: string | RegExp): Promise<HTMLElement> {
-  const button = await gripOf(canvas, text);
+async function openMenu(canvas: Canvas, text: string | RegExp, by = grip): Promise<HTMLElement> {
+  const button = await gripOf(canvas, text, by);
   await fireEvent.pointerDown(button, { ...mouse, ...middleOf(button) });
   await fireEvent.pointerUp(button, { ...mouse, ...middleOf(button) });
   return screen.findByRole("menu");
@@ -771,5 +775,49 @@ export const MarkedWhileAChangeArrives = meta.story({
     await words(canvas, "Again Elsewhere: One");
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await becomes(loaded, ["Again Elsewhere: One", "Two"]);
+  },
+});
+
+const german = { language: "de-DE" };
+const foundInGerman = async () =>
+  within(await screen.findByRole("listbox", { name: "Block hinzufügen" }))
+    .getAllByRole("option")
+    .map((each) => each.textContent);
+
+/** Every kind of block in German, which are found by their German words and the English ones. */
+export const TheListInGerman = meta.story({
+  ...writingOn(page, docOf(line("Beans by the fence."), line(""))),
+  globals: german,
+  play: async ({ canvas, userEvent }) => {
+    const text = await textOf(canvas);
+    text.focus();
+    document.getSelection()!.collapse(text.lastElementChild, 0);
+    await userEvent.keyboard("/überschrift");
+    await waitFor(async () =>
+      expect(await foundInGerman()).toEqual([
+        "Große Überschrift",
+        "Überschrift",
+        "Kleine Überschrift",
+      ]),
+    );
+    await userEvent.keyboard("{Backspace>11/}todo");
+    await waitFor(async () => expect(await foundInGerman()).toEqual(["Checkliste"]));
+    await userEvent.keyboard("{Backspace>4/}");
+    await waitFor(async () => expect(await foundInGerman()).toHaveLength(19));
+  },
+});
+
+/** The grip's menu in German. */
+export const TheGripsMenuInGerman = meta.story({
+  ...writingOn(page, beds),
+  globals: german,
+  play: async ({ canvas }) => {
+    const menu = within(
+      await openMenu(canvas, "Peas, the early ones", {
+        name: "Diesen Block verschieben oder ändern",
+      }),
+    );
+    await expect(menu.getByRole("menuitem", { name: "Umwandeln in" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Claude fragen" })).toBeVisible();
   },
 });

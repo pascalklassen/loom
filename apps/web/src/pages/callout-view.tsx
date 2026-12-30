@@ -1,6 +1,7 @@
 // A callout as the editor draws it: its icon, which a click changes where the text
 // can be typed in, beside its lines.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Popover, PopoverTrigger } from "@loom/ui/components/popover";
 import {
@@ -23,7 +24,7 @@ export function CalloutView({ editor, node, updateAttributes }: ReactNodeViewPro
         {editable ? (
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Change the callout's icon">
+              <Button variant="ghost" size="icon-sm" aria-label={t("pages.icons.ofCallout")}>
                 <span aria-hidden className="text-document">
                   {icon}
                 </span>

@@ -1,5 +1,6 @@
 // A block's menu: what can be done to it (block-actions.ts), drawn as a menu's items.
 
+import { t } from "@loom/language";
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -16,7 +17,7 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { useBlockActions, type BlockAction } from "./block-actions.ts";
 
 export function BlockMenuItems({ editor }: { editor: Editor }) {
-  const actions = useBlockActions(editor, "Click");
+  const actions = useBlockActions(editor, "click");
   if (!actions) return null;
   const { own, columns, turnInto, duplicate, moves, ask, remove } = actions;
   const groups = [own, columns, [turnInto], [duplicate, ...moves, ask], [remove]]
@@ -42,7 +43,7 @@ function Item({ action }: { action: BlockAction }) {
             <DropdownMenuItem key={choice.name} onSelect={choice.run}>
               {choice.sign && <choice.sign />}
               {choice.name}
-              {choice.isNow && <Check aria-label="Now" className="ml-auto" />}
+              {choice.isNow && <Check aria-label={t("shell.now")} className="ml-auto" />}
             </DropdownMenuItem>
           ))}
         </DropdownMenuSubContent>

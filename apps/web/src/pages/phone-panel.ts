@@ -2,6 +2,7 @@
 // which one is open, and what it is about, marked in the text. The text has no focus
 // meanwhile, and gets it back with the caret where it was.
 
+import { t } from "@loom/language";
 import { Extension } from "@tiptap/core";
 import type { NodeType } from "@tiptap/pm/model";
 import { liftListItem, sinkListItem } from "@tiptap/pm/schema-list";
@@ -141,10 +142,10 @@ function show(view: EditorView, { top, bottom }: { top: number; bottom: number }
 export function withheldDent(state: EditorState, way: "in" | "out"): string | null {
   const { $from } = state.selection;
   const item = $from.nodeAfter!.type;
-  if (way === "in") return sinkListItem(item)(state) ? null : "No item above it.";
-  if (holdsBlocks($from.node(-1))) return "It's all the way out.";
+  if (way === "in") return sinkListItem(item)(state) ? null : t("pages.block.noneAbove");
+  if (holdsBlocks($from.node(-1))) return t("pages.block.allTheWayOut");
   // Out of a list in an item of another kind it would be no item any more.
-  return $from.node($from.depth - 1).type === item ? null : "The list around it is another kind.";
+  return $from.node($from.depth - 1).type === item ? null : t("pages.block.otherList");
 }
 
 /** Takes the marked item into the one above it, or out beside the one it is in. */

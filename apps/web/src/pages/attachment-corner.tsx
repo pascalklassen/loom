@@ -1,6 +1,7 @@
 // "…" at the corner of a picture or a file: its menu under touch, where the grip isn't,
 // and from the keyboard, which reaches it with Tab.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -39,7 +40,7 @@ export function AttachmentCorner({
     >
       <div className="attachment-corner">
         <DropdownMenuTrigger asChild>
-          <Button variant={variant} size="icon-sm" aria-label={`More for ${name}`}>
+          <Button variant={variant} size="icon-sm" aria-label={t("shell.moreFor", { title: name })}>
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>

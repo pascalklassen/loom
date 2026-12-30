@@ -648,3 +648,18 @@ export const RestoredOnAPhone = meta.story({
     await waitFor(() => expect(text.querySelector("[data-arrived]")).toBeNull());
   },
 });
+
+/** In German: the list by day, and a Version with who made it. */
+export const AVersionInGerman = meta.story({
+  ...withHistory(week, "?history=all"),
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    const list = await canvas.findByRole("complementary", { name: "Verlauf" });
+    await choose(list, /16:10/, userEvent);
+    const version = await canvas.findByRole("region", { name: "Eine alte Version" });
+    await waitFor(() => expect(version).toHaveTextContent("Gestern, 16:10, von Claude"));
+    await expect(
+      within(version).getByRole("button", { name: "Diese Version wiederherstellen" }),
+    ).toBeVisible();
+  },
+});

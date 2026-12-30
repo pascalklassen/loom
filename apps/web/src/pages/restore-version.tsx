@@ -8,14 +8,15 @@ import {
   type Page,
   type RestoreAsks,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ComponentProps } from "react";
+import { momentInWords } from "./version-words.ts";
 import { leftInWords } from "../chats/turn-undo.tsx";
-import { dayInWords, timeInWords } from "../day-words.ts";
 import { AskFirst, misfitsInWords } from "../databases/ask-first.tsx";
 import { did, rememberChanges } from "../databases/ways-back.ts";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { usePages } from "./pages-query.ts";
 
@@ -32,13 +33,15 @@ export function useRestoring(page: Page, version: OpenedVersion | undefined, don
         done();
         const missing = missingInWords(left);
         if (!restored) {
-          if (missing) toast("There was nothing to restore", { description: missing });
+          if (missing) toast(t("pages.history.nothingToRestore"), { description: missing });
         } else if (home || missing) {
-          const when = `${dayInWords(version!.at, Date.now())}, ${timeInWords(version!.at)}`;
-          did(queryClient, `Restored the Version of ${when}.`, changes, { description: missing });
+          const when = momentInWords(version!.at, Date.now());
+          did(queryClient, t("pages.history.restored", { when }), changes, {
+            description: missing,
+          });
         }
       },
-      onError: (error) => sayFailed("restore this Version", error),
+      onError: (error) => sayWithReason(t("pages.history.restoreFailed"), error),
     }),
   );
   const restore = (emptying: Record<string, number> = {}) => {
@@ -62,8 +65,10 @@ export function useRestoring(page: Page, version: OpenedVersion | undefined, don
 function missingInWords(left: readonly LeftAlone[]): string | undefined {
   const others = left.filter(({ what }) => what !== "database");
   const words = [
-    ...(others.length < left.length ? ["It stays a Database, since it has Properties."] : []),
-    ...(others.length > 0 ? [`Not brought back: ${leftInWords(others)}.`] : []),
+    ...(others.length < left.length ? [t("pages.history.staysDatabase")] : []),
+    ...(others.length > 0
+      ? [t("pages.history.notBroughtBack", { names: leftInWords(others) })]
+      : []),
   ];
   return words.join(" ") || undefined;
 }
@@ -79,8 +84,8 @@ export function AskToRestore({
   Pick<ComponentProps<typeof AskFirst>, "inset" | "wordsInset">) {
   return (
     <AskFirst
-      label="Restore this Version?"
-      goOn="Restore anyway"
+      label={t("pages.history.restoreAsk")}
+      goOn={t("pages.history.restoreAnyway")}
       waiting={waiting}
       cancel={cancel}
       change={goOn}
@@ -88,20 +93,16 @@ export function AskToRestore({
     >
       {asks.map(({ propertyId, property, type, ...fit }) => (
         <p key={propertyId}>
-          {misfitsInWords(fit, property)} {whatBecomes(type, fit.misfits === 1)}
+          {misfitsInWords(fit, property)} {whatBecomes(type, fit.misfits)}
         </p>
       ))}
-      <p>
-        {asks.length === 1
-          ? "The Property as it is now goes to the Trash with all its values."
-          : "The Properties as they are now go to the Trash with all their values."}
-      </p>
+      <p>{t("pages.history.propertyGoes", { count: asks.length })}</p>
     </AskFirst>
   );
 }
 
-function whatBecomes(type: RestoreAsks["type"], isOne: boolean): string {
-  if (type === "status") return `${isOne ? "That Task gets" : "Those Tasks get"} another status.`;
-  if (type === "tags") return `${isOne ? "That row keeps" : "Those rows keep"} what does fit.`;
-  return `${isOne ? "It" : "Those"} will be empty.`;
+function whatBecomes(type: RestoreAsks["type"], count: number): string {
+  if (type === "status") return t("pages.history.otherStatus", { count });
+  if (type === "tags") return t("pages.history.keepsFitting", { count });
+  return t("pages.history.willBeEmpty", { count });
 }

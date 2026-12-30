@@ -1,6 +1,7 @@
 // A picture in a Page: in one of three widths, which its edges are dragged to, with a
 // caption under it. A click shows it large.
 
+import { t } from "@loom/language";
 import { pictureWidths, type PictureAttrs, type PictureWidth } from "@loom/pages";
 import { Textarea } from "@loom/ui/components/textarea";
 import { TextSelection } from "@tiptap/pm/state";
@@ -63,7 +64,7 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
         ) : (
           <div className="picture-frame">
             <ShownLarge name={name} caption={caption} large={picture("picture-large")}>
-              <button type="button" title="Show large">
+              <button type="button" title={t("pages.picture.showLarge")}>
                 {picture()}
               </button>
             </ShownLarge>
@@ -156,7 +157,7 @@ function Edges({
       key={side}
       aria-hidden
       data-edge={side}
-      title="Drag to change the width"
+      title={t("pages.picture.dragWidth")}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -209,7 +210,12 @@ function Caption({
   return (
     <figcaption>
       {editable ? (
-        <button type="button" {...isText} title="Change the caption" onClick={onWrite}>
+        <button
+          type="button"
+          {...isText}
+          title={t("pages.picture.changeCaption")}
+          onClick={onWrite}
+        >
           {caption}
         </button>
       ) : (
@@ -265,8 +271,8 @@ function CaptionField({
       ref={field}
       variant="caption"
       rows={1}
-      aria-label="Caption"
-      placeholder="What it shows"
+      aria-label={t("pages.picture.caption")}
+      placeholder={t("pages.picture.whatItShows")}
       value={words}
       onChange={(event) => {
         const now = event.target.value.replaceAll(/\s*\n\s*/g, " ");

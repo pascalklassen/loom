@@ -3,6 +3,7 @@
 
 import { pageTitle, type Project, type Page, type ViewLayout } from "@loom/contract";
 import { layoutName } from "@loom/databases";
+import { t } from "@loom/language";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useQuery } from "@tanstack/react-query";
 import { useEditorState, type Editor } from "@tiptap/react";
@@ -21,6 +22,7 @@ import {
   pointAt,
   type AddChoice,
 } from "./block-editing.ts";
+import { nameOfKind } from "./block-kinds.ts";
 import { Aside, CaretList, FootList, type CaretOption, type ListToPick } from "./caret-list.tsx";
 import { PageIcon } from "./page-icon.tsx";
 import { usePages } from "./pages-query.ts";
@@ -61,10 +63,10 @@ export function AddList({
     id: addListId,
     label:
       step === null
-        ? "Add a block"
+        ? t("pages.add.block")
         : step.is === "databases"
-          ? "Pick a Database"
-          : `Start from a View of “${titleIn(pages, step.of)}”`,
+          ? t("pages.add.pickDatabase")
+          : t("pages.add.startFromView", { title: titleIn(pages, step.of) }),
     options: (choices ?? []).map((choice) => optionOf(choice, { projects, here })),
     onPoint: (at) => pointAt(editor.view, at),
     onPick: (at) => pick(editor.view, choices![at]!, around),
@@ -75,7 +77,7 @@ export function AddList({
       aria-busy={choices === null || undefined}
       className="px-2 py-1 text-muted-foreground"
     >
-      {choices === null ? "Loading its Views…" : "Nothing by that name."}
+      {choices === null ? t("pages.add.loadingViews") : t("pages.add.nothing")}
     </p>
   );
   const note = choices?.length ? null : nothing;
@@ -100,7 +102,7 @@ const layoutSigns: Record<ViewLayout, typeof Table2> = {
 
 const titleIn = (pages: readonly Page[], id: string): string => {
   const page = pages.find((each) => each.id === id);
-  return page ? pageTitle(page) : "Database";
+  return page ? pageTitle(page) : t("pages.aDatabase");
 };
 
 function optionOf(
@@ -120,7 +122,7 @@ function optionOf(
   });
   switch (choice.kind) {
     case "block":
-      return named(<choice.block.sign aria-hidden />, choice.block.name);
+      return named(<choice.block.sign aria-hidden />, nameOfKind(choice.block));
     case "database": {
       const { page } = choice;
       const project = projects.find((each) => each.id === page.projectId);
@@ -139,10 +141,10 @@ function optionOf(
     }
     case "new-database": {
       const { title, withheld } = choice;
-      const name = title ? `New Database “${title}”` : "New Database";
+      const name = title ? t("pages.add.newDatabase", { title }) : t("shell.newDatabase");
       const isNew = { separated: true, disabled: withheld !== null };
       if (withheld === null)
-        return { ...named(<Plus aria-hidden />, name, "in this Page"), ...isNew };
+        return { ...named(<Plus aria-hidden />, name, t("pages.add.inThisPage")), ...isNew };
       return {
         id,
         ...isNew,

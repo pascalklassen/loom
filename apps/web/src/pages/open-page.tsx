@@ -5,6 +5,7 @@
 // the title; then come the Workspaces started from it.
 
 import { directlyIn, type Page, type PageSnapshot } from "@loom/contract";
+import { t } from "@loom/language";
 import type { PageSync, StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -56,9 +57,9 @@ export function OpenPage({ pageId, history, view, chat }: { pageId: string } & P
   const page = pages?.find(({ id }) => id === pageId);
   const [wasOpen, setWasOpen] = useState(false);
   if (page && !wasOpen) setWasOpen(true);
-  if (!projects || !pages) return <Note busy>Loading the Page…</Note>;
+  if (!projects || !pages) return <Note busy>{t("pages.loading")}</Note>;
   if (!page) {
-    if (!trash) return <Note busy>Loading the Page…</Note>;
+    if (!trash) return <Note busy>{t("pages.loading")}</Note>;
     const entry = entryOfPage(trash, pageId);
     if (entry) return <InTheTrash entry={entry} pageId={pageId} wasOpen={wasOpen} />;
   }
@@ -193,7 +194,7 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
       )}
     >
       <UnsentWords pageId={page.id} />
-      {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
+      {stopped && <ReloadNote>{t(`pages.stopped.${stopped}`)}</ReloadNote>}
       <InAClosedWorkspace page={page} />
       <TemplateLine page={page} title={title} titleField={titleField} readOnly={closed} />
       <MadeByItself page={page} />
@@ -260,14 +261,14 @@ function InAClosedWorkspace({ page }: { page: Page }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-card p-3">
       <p className="min-w-0 flex-1 basis-56 text-row wrap-anywhere">
-        This Page is in “{workspace.title}”, a Workspace that is closed.
+        {t("pages.inClosedWorkspace", { workspace: workspace.title })}
       </p>
       <Button
         variant="outline"
         className="max-w-full"
         onClick={() => void movePageTo(queryClient, page.id, { in: directlyIn(project.id) })}
       >
-        <span className="truncate">Move to {project.name}</span>
+        <span className="truncate">{t("pages.moveToProject", { project: project.name })}</span>
       </Button>
     </div>
   );
@@ -278,9 +279,3 @@ function isEmpty({ doc }: PageSnapshot): boolean {
   const blocks = doc["content"] as { type: string; content?: unknown[] }[] | undefined;
   return blocks?.length === 1 && blocks[0]!.type === "paragraph" && !blocks[0]!.content?.length;
 }
-
-const whyStopped: Record<StoppedBecause, string> = {
-  outdated: "A newer Loom wrote on this Page. Reload to go on.",
-  refused: "Loom couldn't keep what you changed here last. Copy the words you need, then reload.",
-  gone: "This Page was deleted for good, so what you changed last wasn't sent.",
-};

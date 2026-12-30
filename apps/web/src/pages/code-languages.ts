@@ -1,6 +1,8 @@
 // The languages a block of code can be in: those the highlighter knows
 // (code/highlighter.ts), by the names people call them.
 
+import { t } from "@loom/language";
+
 interface Language {
   id: string;
   name: string;
@@ -27,8 +29,6 @@ export const languages: readonly Language[] = [
   { id: "yaml", name: "YAML", also: ["yml"] },
 ];
 
-export const plainText = "Plain text";
-
 /** The one a block says it is in, or undefined for none, and for one Loom has no colours for. */
 export function languageOf(named: string | null): Language | undefined {
   const asked = named?.toLowerCase();
@@ -37,4 +37,4 @@ export function languageOf(named: string | null): Language | undefined {
 
 /** What to call it: one Loom doesn't know keeps the name it came with. */
 export const languageName = (named: string | null): string =>
-  languageOf(named)?.name ?? named ?? plainText;
+  languageOf(named)?.name ?? named ?? t("code.plainText");

@@ -11,6 +11,7 @@ import {
   type Session,
   type Workspace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { useQuery } from "@tanstack/react-query";
 import { GitPullRequestArrow } from "lucide-react";
 import { useState } from "react";
@@ -35,7 +36,7 @@ export function PageWorkspaces({ page }: { page: Page }) {
   if (started.length === 0) return null;
   return (
     <section className="flex flex-col gap-1">
-      <PageRows label="Workspaces from this Page">
+      <PageRows label={t("pages.workspaces.from")}>
         {(all ? started : started.slice(0, linesAtFirst)).map((workspace) => (
           <WorkspaceLine
             key={workspace.id}
@@ -76,7 +77,9 @@ function WorkspaceLine({
         ) : (
           ended && (
             <QuietStatus>
-              {workspace.state === "failed" ? "Couldn't be made" : "Closed without landing"}
+              {workspace.state === "failed"
+                ? t("pages.workspaces.notMade")
+                : t("pages.workspaces.closed")}
             </QuietStatus>
           )
         )
@@ -92,5 +95,7 @@ function usePlaceOf({ projectId }: Workspace, page: Page): string | undefined {
   const project = useProjects()?.find(({ id }) => id === projectId);
   const removed = entryOfProject(useTrash(), projectId);
   if (project) return projectId === page.projectId ? undefined : project.name;
-  return removed?.kind === "project" ? `${removed.project.name}, in the Trash` : undefined;
+  return removed?.kind === "project"
+    ? t("pages.workspaces.inTrash", { project: removed.project.name })
+    : undefined;
 }

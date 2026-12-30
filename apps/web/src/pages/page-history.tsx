@@ -10,7 +10,7 @@ import { GitPullRequestArrow, MessageCircle } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { dayInWords, timeInWords } from "../day-words.ts";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { chatLink, workspaceLink } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { SidePlace } from "../shell/side-place.tsx";
@@ -44,9 +44,9 @@ export function PageHistory({
           choose={(id) => showVersion(router, page, id)}
         />
       ) : error ? (
-        <Note>{couldnt("load the history", error)}</Note>
+        <Note>{withReason(t("pages.history.loadFailed"), error)}</Note>
       ) : (
-        <Note busy>Loading the history…</Note>
+        <Note busy>{t("pages.history.loading")}</Note>
       )}
     </SidePlace>
   );
@@ -157,7 +157,7 @@ function VersionRow({
         <span className={cn("shrink-0 tabular-nums", whenWidth)}>{when}</span>
         <span className="min-w-0 flex-1">
           {authorInWords(version)}
-          {isNow && <span className="text-muted-foreground">, as it is now</span>}
+          {isNow && <span className="text-muted-foreground">{t("pages.history.asItIsNow")}</span>}
           {[reason, ...didInWords(version)].map(
             (line) =>
               line && (
@@ -190,7 +190,7 @@ function byDay(versions: readonly PageVersion[], now: number) {
   const days: { title: string; versions: PageVersion[]; older: boolean }[] = [];
   for (const version of versions) {
     const older = version.at < since;
-    const title = older ? "Older, one a day" : capitalized(dayInWords(version.at, now));
+    const title = older ? t("pages.history.older") : capitalized(dayInWords(version.at, now));
     const last = days.at(-1);
     if (last?.title === title) last.versions.push(version);
     else days.push({ title, versions: [version], older });

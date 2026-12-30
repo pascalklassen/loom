@@ -2,6 +2,7 @@
 // the grip is dragged to move it, and clicked for its menu, which `Enter` on a
 // marked block opens too. Under touch neither shows: nothing is dragged there.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -264,8 +265,8 @@ export function BlockGrip({
             variant="ghost"
             size="icon-xs"
             tabIndex={-1}
-            aria-label="Add a block below"
-            title="Add a block below"
+            aria-label={t("pages.block.addBelow")}
+            title={t("pages.block.addBelow")}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => addAt(view, at)}
           >
@@ -285,8 +286,8 @@ export function BlockGrip({
               size="icon-xs"
               tabIndex={-1}
               className="cursor-grab touch-none active:cursor-grabbing"
-              aria-label="Move or change this block"
-              title="Drag to move, click for more"
+              aria-label={t("pages.block.moveOrChange")}
+              title={t("pages.block.gripHelp")}
               onPointerDown={(event) => {
                 // It may become a drag, so the menu waits for the release.
                 event.preventDefault();

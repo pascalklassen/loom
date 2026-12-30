@@ -3,6 +3,7 @@
 // photo takes a moment for, while the person writes on; a quiet line holds its place.
 // Then it stands there, and is sent from outside the text (attachments/sending.ts).
 
+import { listed, t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { attachmentOf } from "@loom/pages";
 import { Extension } from "@tiptap/core";
@@ -73,8 +74,8 @@ async function addInTurn(view: EditorView, files: readonly File[], key: number):
       const { type, attrs, file: ready } = await prepareFile(file);
       const waiting = view.isDestroyed ? undefined : waitingIn(view.state, key);
       if (!waiting) {
-        const names = [file.name, ...left].join(", ");
-        toast.error(`${names} wasn't added, because the Page was closed.`);
+        const names = [file.name, ...left];
+        toast.error(t("pages.attached.pageClosed", { names: listed(names), count: names.length }));
         return;
       }
       sendAttachment(server, attrs.id, ready, { pageId, name: attrs.name });
@@ -83,7 +84,11 @@ async function addInTurn(view: EditorView, files: readonly File[], key: number):
       view.dispatch(closeHistory(tr.setMeta(pluginKey, { key, at, above: false, names: left })));
     } catch (error) {
       if (!(error instanceof NotAddedError)) console.error(error);
-      toast.error(error instanceof NotAddedError ? error.message : `Couldn't add ${file.name}.`);
+      toast.error(
+        error instanceof NotAddedError
+          ? error.message
+          : t("pages.attached.addFailed", { name: file.name }),
+      );
       if (view.isDestroyed) return;
       const waiting = waitingIn(view.state, key);
       if (!waiting) return;
@@ -135,7 +140,10 @@ function placeholders({ doc }: EditorState, waiting: readonly Waiting[]): Decora
         const line = document.createElement("div");
         line.className = "adding-files";
         line.setAttribute("role", "status");
-        line.textContent = `Adding ${names.length === 1 ? names[0] : `${names.length} files`}…`;
+        line.textContent =
+          names.length === 1
+            ? t("pages.attached.adding", { name: names[0]! })
+            : t("pages.attached.addingFiles", { count: names.length });
         return line;
       };
       return Decoration.widget(above ? at : end, draw, { key: `${key}-${names.length}`, side: -1 });

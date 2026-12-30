@@ -3,9 +3,11 @@
 // has only the file's name. A press brings it too, where there is no file to open.
 
 import { linesInWords, type FileNow, type LinkedFile, type LinesSaid } from "@loom/contract";
+import { t } from "@loom/language";
 import { linkTargetOf } from "@loom/pages";
 import type { Editor } from "@tiptap/react";
-import { Fragment, useRef, type ReactNode, type RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
+import { Filled, slot } from "../filled.tsx";
 import { commitAge } from "../git/commit-age.ts";
 import { checkoutOfFile, onlyIn, useLinkable, useLinked, usePageOfText } from "./linked.ts";
 import { usePlaceBeside, useRestedLink, type RestedLink } from "./rested-link.ts";
@@ -14,22 +16,19 @@ import { usePlaceBeside, useRestedLink, type RestedLink } from "./rested-link.ts
 function newsOf(file: FileNow): ReactNode[] {
   switch (file.state) {
     case "there":
-      return file.rewritten ? ["These lines have changed"] : [];
+      return file.rewritten ? [t("pages.file.linesChanged")] : [];
     case "deleted": {
       const { by } = file;
-      if (!by) return ["Deleted, but not committed yet"];
+      if (!by) return [t("pages.file.deletedNotCommitted")];
       return [
-        <Fragment key="by">
-          Deleted {commitAge(by.at)} by <span className="font-mono">{by.hash.slice(0, 7)}</span>
-        </Fragment>,
-        `“${by.subject}”`,
+        <Filled key="by" text={t("pages.file.deletedBy", { ago: commitAge(by.at), commit: slot })}>
+          <span className="font-mono">{by.hash.slice(0, 7)}</span>
+        </Filled>,
+        t("common.quoted", { title: by.subject }),
       ];
     }
     case "not-here":
-      return [
-        "Not in this Project's code",
-        "Its Workspace may have closed without landing, or the Project's folder isn't up to date.",
-      ];
+      return [t("pages.file.notHere"), t("pages.file.notHereWhy")];
     case "unknown":
       return [];
   }
@@ -107,7 +106,7 @@ function AboutFile({
       <span className="font-mono text-xs wrap-anywhere text-strong">{path}</span>
       {[
         ...(file ? newsOf(file) : []),
-        ...(work ? [`Only in “${work.title}” until it lands`] : []),
+        ...(work ? [t("pages.file.onlyIn", { workspace: work.title })] : []),
       ].map((each, at) => (
         <span key={at} className="text-xs wrap-anywhere">
           {each}
@@ -115,9 +114,12 @@ function AboutFile({
       ))}
       <span className="text-2xs wrap-anywhere text-muted-foreground">
         {[
-          path !== to.path && `Linked as ${to.path}`,
-          lines && `${lines.from === lines.to ? "Line" : "Lines"} ${linesInWords(lines)}`,
-          project ? project.name : "Its Project is deleted",
+          path !== to.path && t("pages.file.linkedAs", { path: to.path }),
+          lines &&
+            t(`pages.file.${lines.from === lines.to ? "line" : "lines"}`, {
+              lines: linesInWords(lines),
+            }),
+          project ? project.name : t("pages.file.projectDeleted"),
         ]
           .filter(Boolean)
           .join(" · ")}

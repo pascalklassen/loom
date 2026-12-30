@@ -1,6 +1,7 @@
 // Where the address is typed that some words of a Page lead to: in the bar over them,
 // or in the card of the link they are already.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import type { Editor } from "@tiptap/react";
@@ -64,10 +65,10 @@ export function AddressField({
         autoCapitalize="none"
         autoComplete="off"
         spellCheck={false}
-        aria-label="Address"
+        aria-label={t("pages.link.address")}
         aria-invalid={wrong}
         aria-describedby={wrong ? why : undefined}
-        placeholder="Paste or type an address"
+        placeholder={t("pages.link.example")}
         value={typed}
         onFocus={({ currentTarget }) => currentTarget.select()}
         onChange={({ target }) => {
@@ -77,20 +78,26 @@ export function AddressField({
       />
       {now && inBar && (
         <Button type="button" variant="ghost" size="sm" onClick={() => link(null)}>
-          Remove
+          {t("common.remove")}
         </Button>
       )}
       <Button type="submit" size="sm">
-        {now ? "Save" : "Link"}
+        {now ? t("common.save") : t("pages.link.make")}
       </Button>
       {hasClose && (
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Close" onClick={done}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("common.close")}
+          onClick={done}
+        >
           <X />
         </Button>
       )}
       {wrong && (
         <p id={why} role="alert" className="w-full px-1 py-0.5 text-destructive">
-          That isn't an address. One looks like example.com.
+          {t("pages.link.wrong")}
         </p>
       )}
     </form>

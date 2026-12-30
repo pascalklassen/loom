@@ -52,7 +52,7 @@ export function NewRowSetup({
     <Panel
       open={at !== null}
       anchor={at}
-      title="Button for new rows"
+      title={t("pages.kinds.new-row")}
       kind="lines"
       onClose={() => {
         setLabel(null);
@@ -60,7 +60,7 @@ export function NewRowSetup({
       }}
     >
       <label className="flex min-w-0 items-center justify-between gap-3 px-1">
-        <span className="text-muted-foreground">Says</span>
+        <span className="text-muted-foreground">{t("pages.newRow.says")}</span>
         <Input
           className="max-w-52"
           placeholder={newRowLabel({ label: "" }, database)}
@@ -80,12 +80,17 @@ export function NewRowSetup({
       </label>
       {templates.length > 0 && (
         <div className="flex min-w-0 items-center justify-between gap-3 px-1">
-          <span className="text-muted-foreground">Starts from</span>
+          <span className="text-muted-foreground">{t("pages.newRow.startsFrom")}</span>
           <Picker
-            label="Starts from"
+            label={t("pages.newRow.startsFrom")}
             now={template?.id ?? null}
             choices={[
-              { id: null, name: every ? `${pageTitle(every)}, as every new row` : "No Template" },
+              {
+                id: null,
+                name: every
+                  ? t("pages.newRow.asEvery", { template: pageTitle(every) })
+                  : t("pages.newRow.noTemplate"),
+              },
               ...templates.map((each) => ({ id: each.id, name: pageTitle(each) })),
             ]}
             onPick={(id) => change({ template: id })}
@@ -93,10 +98,8 @@ export function NewRowSetup({
         </div>
       )}
       <p className="px-1 text-pretty text-muted-foreground">
-        {picked.length > 0
-          ? "A press asks for these, then adds the row."
-          : "A press adds the row at once. What you ask for here comes first."}
-        {picked.length >= maxNewRowAsks && ` There can be ${maxNewRowAsks} at most.`}
+        {picked.length > 0 ? t("pages.newRow.asksFirst") : t("pages.newRow.atOnce")}
+        {picked.length >= maxNewRowAsks && ` ${t("pages.newRow.atMost", { most: maxNewRowAsks })}`}
       </p>
       <PropertyLines
         properties={newRowProperties(setup)}

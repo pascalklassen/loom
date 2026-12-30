@@ -2,8 +2,21 @@
 // are folded is the View's own; which one shows where there is room for one only is
 // this window's.
 
-import type { Page, Property, RowValues, View } from "@loom/contract";
-import { columnName, columnsOf, type BoardColumn } from "@loom/databases";
+import {
+  noValueColumn,
+  type Page,
+  type Property,
+  type RowValues,
+  type StoredValue,
+  type View,
+} from "@loom/contract";
+import {
+  columnName,
+  columnsOf,
+  valueInColumn,
+  type BoardColumn,
+  type NamedGroup,
+} from "@loom/databases";
 import { useShownRows } from "./shown-rows.ts";
 
 /** How many cards of a column show at first, and how many more each time. */
@@ -14,6 +27,8 @@ export const cardsOf = (viewId: string, column: string) => `${viewId}:${column}`
 
 export interface ShownColumn extends BoardColumn<Page> {
   name: string;
+  /** What a card in it holds; undefined where none can be put. */
+  value: StoredValue | null | undefined;
   isFolded: boolean;
   /** Its cards that show. */
   shown: Page[];
@@ -25,6 +40,8 @@ export interface BoardColumns {
   all: ShownColumn[];
   /** The one that shows where there is room for one only: the one picked, or the first with cards. */
   picked: ShownColumn | undefined;
+  /** All a card can be put into: the one without a value shows only once there is a card in it. */
+  into: NamedGroup[];
 }
 
 export function useBoardColumns({
@@ -48,14 +65,16 @@ export function useBoardColumns({
 }): BoardColumns {
   const most = useShownRows((state) => state.most);
   const asked = useShownRows((state) => state.column[view.id]);
-  if (!by) return { all: [], picked: undefined };
+  if (!by) return { all: [], picked: undefined, into: [] };
   const all = columnsOf(rows, { by, valuesOf, withNone }).map((column): ShownColumn => {
     const first = most[cardsOf(view.id, column.id)] ?? cardsAtOnce;
     const shows = ({ id }: Page, index: number) => index < first || id === staying;
     return {
       ...column,
       name: columnName(by, column),
-      isFolded: (view.folded as string[]).includes(column.id),
+      // A Task always has a status, so none is moved to where there is none.
+      value: by.type === "status" && !column.option ? undefined : valueInColumn(column.id),
+      isFolded: view.folded.includes(column.id),
       shown: column.rows.filter(shows),
       hidden: column.rows.flatMap((row, index) => (shows(row, index) ? [] : [row.id])),
     };
@@ -66,5 +85,14 @@ export function useBoardColumns({
     open.find((column) => column.rows.length > 0) ??
     open[0] ??
     all[0];
-  return { all, picked };
+  const none: NamedGroup[] = all.some(({ id }) => id === noValueColumn)
+    ? []
+    : [
+        {
+          id: noValueColumn,
+          name: columnName(by, { option: null }),
+          value: by.type === "status" ? undefined : null,
+        },
+      ];
+  return { all, picked, into: [...all, ...none].filter(({ value }) => value !== undefined) };
 }

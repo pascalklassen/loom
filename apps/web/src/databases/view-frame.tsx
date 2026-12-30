@@ -5,6 +5,7 @@
 
 import {
   everyTemplateOf,
+  groupSteps,
   noValueColumn,
   rowsIn,
   templatesOf,
@@ -21,17 +22,25 @@ import {
   conditionsOf,
   dayProperties,
   daysFrom,
-  isDaySettable,
+  groupNamed,
+  groupOf,
+  groupProperties,
+  groupsFrom,
   holdsValues,
+  isDaySettable,
   layoutNames,
   layoutSet,
+  newGroups,
   optionsOf,
   propertiesOf,
   rowsOf,
   shownIn,
   sortsOf,
-  valuesOfNewIn,
+  stepNames,
+  valueInColumn,
+  valueOfNew,
   valuesOverTemplate,
+  type GivenValues,
   type ThisPage,
 } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
@@ -44,7 +53,12 @@ import { Ellipsis, Plus } from "lucide-react";
 import { use, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { openToday, useDailyNotes } from "../daily-notes/daily-notes-query.ts";
 import { usePages } from "../pages/pages-query.ts";
-import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
+import {
+  TreeDropdownItems,
+  type MenuOfChoices,
+  type TreeMenuItem,
+  type TreeMenuLine,
+} from "../shell/tree-menu.tsx";
 import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { BrokenLines, useBroken } from "./broken-formula.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
@@ -62,7 +76,10 @@ import { useCardMoves } from "./use-card-moves.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
+import { groupRowsAtOnce, useRowGroups } from "./use-row-groups.ts";
 import { useStayingRow } from "./use-staying-row.ts";
+import { TotalLines } from "./table-totals.tsx";
+import { useTotals } from "./use-totals.ts";
 import {
   openValue,
   valueSpot,
@@ -73,7 +90,7 @@ import { ViewBoard } from "./view-board.tsx";
 import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewList } from "./view-list.tsx";
-import { FilterButton, SortButton } from "./view-panels.tsx";
+import { FilterButton, SortButton, TotalsPanel } from "./view-panels.tsx";
 import type { ViewTabs } from "./view-pills.tsx";
 import { ViewTable } from "./view-table.tsx";
 
@@ -141,7 +158,14 @@ export function ViewFrame({
   const { setup, valuesOf, waits } = database;
   const all = useMemo(() => rowsIn(pages ?? [], page), [pages, page]);
   // Which rows fit isn't known while a Formula it asks for waits; how they are sorted can come later.
-  const unsure = conditionsOf(setup, view).some(({ property }) => waits(property));
+  const isBoard = view.layout === "board";
+  const isCalendar = view.layout === "calendar";
+  const isPlain = !isBoard && !isCalendar;
+  const grouped = useMemo(() => groupsFrom(setup, view), [setup, view]);
+  const groupedBy = isPlain && grouped.by ? grouped : null;
+  const unsure =
+    conditionsOf(setup, view).some(({ property }) => waits(property)) ||
+    (groupedBy !== null && waits(groupedBy.by.id));
   const fitting = useMemo(() => {
     if (unsure) return [];
     const sorts = view.sorts.filter(({ property }) => !waits(property));
@@ -163,13 +187,10 @@ export function ViewFrame({
   const isSorted = sortsOf(setup, view).length > 0;
   const next = listed[most]?.id ?? null;
   const order = useRowOrder({ rows, next, sorted: isSorted, placed });
-  const isBoard = view.layout === "board";
   const from = columnsFrom(setup, view);
   const by = isBoard ? from.by : null;
-  const isCalendar = view.layout === "calendar";
   const fromDays = daysFrom(setup, view);
   const on = isCalendar ? fromDays.on : null;
-  const isPlain = !isBoard && !isCalendar;
   /** What it goes by is there, so it has a place for its rows. */
   const isLaidOut = isPlain || by !== null || on !== null;
   // The column a card stands in says that value, and so does the day a row stands on; nothing
@@ -189,6 +210,7 @@ export function ViewFrame({
   });
   const broken = useBroken(page.id, database);
   const more = useRef<HTMLButtonElement>(null);
+  const [totalsAt, setTotalsAt] = useState<HTMLElement | null>(null);
   /** The values of a Choice are a board's columns, so one without any goes on to them. */
   const setUpColumns = (property: Property) => {
     if (property.type === "choice") panels.open(property, more.current!);
@@ -199,16 +221,28 @@ export function ViewFrame({
   /** What a new row holds besides what its Template does. */
   const newValues = (template: Page | null) =>
     valuesOverTemplate(setup, view, today, heldBy(template), thisPage);
+  /** What a new row holds so that it stands in this column or group. */
+  const heldIn = (id: string): GivenValues => {
+    if (by) return { [by.id]: valueInColumn(id) };
+    if (!groupedBy) return {};
+    const value = valueOfNew(groupedBy, groupNamed(groupedBy, id, {}), today);
+    return value === undefined ? {} : { [groupedBy.by.id]: value };
+  };
   const { naming, start } = useNaming(
     async (title, pressed, { column, day, template = every ?? null }) => {
       const values = newValues(template);
       if (on && day) values[on.id] = day;
       const made = await makeRow(queryClient, page, title, {
         template,
-        values: by && column ? valuesOfNewIn(values, by, column) : values,
+        values: { ...values, ...(column === undefined ? {} : heldIn(column)) },
       });
       // Whoever left it for something else is at that.
-      if (made && pressed) stayOnTop(made.id);
+      if (made && pressed) {
+        if (groupedBy && column !== undefined) {
+          groups?.hold(made.id, heldIn(column)[groupedBy.by.id] ?? null);
+        }
+        stayOnTop(made.id);
+      }
       return made;
     },
     // On a card or a day no value is changed where it stands.
@@ -222,17 +256,40 @@ export function ViewFrame({
     withNone: naming?.column === noValueColumn,
     staying,
   });
-  const moves = useCardMoves({ by, columns: columns.all, isSorted, stay, letGo });
+  const groups = useRowGroups({
+    view,
+    setup,
+    from: groupedBy,
+    rows: listed,
+    fitting,
+    valuesOf,
+    today,
+    atOnce: inPage ? rowsAtOnceInPage : groupRowsAtOnce,
+    staying,
+    newIn: naming?.column,
+  });
+  const totals = useTotals({ view, database, fitting, unsure, today });
+  const moves = useCardMoves({
+    by: by ?? groupedBy?.by ?? null,
+    columns: groups?.all ?? columns.all,
+    into: groups?.into ?? columns.into,
+    isSorted,
+    stay: (id, to, value) => {
+      if (value !== undefined) groups?.hold(id, value);
+      stay(id, to);
+    },
+    letGo,
+  });
   /** Has a new card start in this column, which folds open for it; where one shows, none is folded. */
   const startIn = (column: string, at: HTMLElement, template?: Page | null) => {
-    if (!narrow && view.folded.some((id) => id === column)) {
+    if (!(narrow && isBoard) && view.folded.some((id) => id === column)) {
       change({ folded: view.folded.filter((id) => id !== column) });
     }
     start(at, { column, template });
   };
 
   const filtered = all.length > 0 && conditionsOf(setup, view).length > 0;
-  const working = slow && "Working out which rows fit this filter…";
+  const working = slow && `Working out which rows fit this ${filtered ? "filter" : "View"}…`;
   const noRows = unsure ? working : filtered ? "No row fits this filter." : "No rows yet.";
 
   const shown: ShownRows = {
@@ -246,6 +303,10 @@ export function ViewFrame({
     naming,
     order,
   };
+  const mayStart = mayAdd && !keepsDailyNotes ? startIn : null;
+  // Without rows there is nothing to add up.
+  const shownTotals = fitting.length > 0 || unsure ? totals : { ...totals, all: [] };
+  const inGroups = { view, change, groups, moves, startIn: mayStart, totals: shownTotals };
   const layouts: MenuOfChoices = {
     label: "Layout",
     choices: viewLayouts.map((layout) => ({
@@ -257,6 +318,32 @@ export function ViewFrame({
       },
     })),
   };
+  const groupBy: TreeMenuLine[] = [
+    {
+      label: "Group by",
+      choices: [
+        { label: "None", picked: !groupedBy, run: () => change({ groups: null }) },
+        ...groupProperties(setup).map((property) => ({
+          label: property.name,
+          picked: property.id === groupedBy?.by.id,
+          run: () =>
+            property.id !== groupedBy?.by.id && change({ groups: newGroups(property), folded: [] }),
+        })),
+      ],
+    },
+    ...(groupedBy?.step
+      ? [
+          {
+            label: "One group for each",
+            choices: groupSteps.map((step) => ({
+              label: stepNames[step],
+              picked: step === groupedBy.step,
+              run: () => change({ groups: { property: groupedBy.by.id, step }, folded: [] }),
+            })),
+          },
+        ]
+      : []),
+  ];
   const others = columnProperties(setup);
   const comeFrom: MenuOfChoices = {
     label: "Columns from",
@@ -310,6 +397,12 @@ export function ViewFrame({
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
             ...(isCalendar && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
+            ...(isPlain
+              ? [
+                  ...(groupProperties(setup).length > 0 ? groupBy : []),
+                  { label: "Totals", run: () => setTotalsAt(more.current) },
+                ]
+              : []),
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
             ...(tabs?.items ?? []),
             ...(inPage?.items ?? []),
@@ -327,6 +420,9 @@ export function ViewFrame({
             if (keepsDailyNotes && template === undefined) return void openToday(router);
             const used = template === undefined ? (every ?? null) : template;
             const values = { ...heldBy(used), ...newValues(used) };
+            if (groupedBy) {
+              return startIn(groupOf(groupedBy, values[groupedBy.by.id]), at, template);
+            }
             if (on) {
               if (!isDaySettable(on)) return start(at, { day: null, template });
               const held = values[on.id];
@@ -354,6 +450,13 @@ export function ViewFrame({
         {!onlyToRead && tools}
       </div>
       {panels.panel}
+      <TotalsPanel
+        setup={setup}
+        view={view}
+        change={change}
+        at={totalsAt}
+        close={() => setTotalsAt(null)}
+      />
       <div
         {...valuesTogether}
         {...(tabs && { role: "tabpanel", "aria-label": view.name })}
@@ -413,18 +516,17 @@ export function ViewFrame({
             by={by}
             view={view}
             change={change}
-            startIn={mayAdd && !keepsDailyNotes ? startIn : null}
+            startIn={mayStart}
           />
         ) : narrow ? (
-          <ViewList {...shown} />
+          <ViewList {...shown} {...inGroups} />
         ) : (
           <ViewTable
             key={view.id}
             {...shown}
+            {...inGroups}
             databaseId={page.id}
             database={database}
-            view={view}
-            change={change}
           />
         )}
         {by && !onlyToRead && optionsOf(by).length === 0 && (
@@ -453,7 +555,7 @@ export function ViewFrame({
             Add a Property
           </Button>
         )}
-        {isPlain && (
+        {isPlain && !groups && (
           <ShowMoreRows
             of={view.id}
             hidden={listed.slice(most).map(({ id }) => id)}
@@ -461,6 +563,7 @@ export function ViewFrame({
             inLine={narrow}
           />
         )}
+        {narrow && <TotalLines totals={shownTotals.all} />}
       </div>
     </div>
   );
@@ -468,7 +571,7 @@ export function ViewFrame({
 
 /** What a new row is started with. */
 interface Start {
-  /** On a board: the column it is made in. */
+  /** On a board the column, else the group, it is made in. */
   column?: string | undefined;
   /** On a calendar: the day it is made on, or null where a Formula gives its day. */
   day?: Day | null | undefined;

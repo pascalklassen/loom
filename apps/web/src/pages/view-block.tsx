@@ -306,15 +306,16 @@ function Shown({
 
 /** The settings a change gives: of a View's columns, which change one at a time, those that are others then. */
 function patchOf(
-  now: Pick<ViewAttrs, "shown" | "widths">,
+  now: Pick<ViewAttrs, "shown" | "widths" | "totals">,
   { column, ...patch }: ViewChange,
 ): ViewPatch {
   if (!column) return patch;
-  const { shown, widths } = withColumn(now, column);
+  const { shown, widths, totals } = withColumn(now, column);
   return {
     ...patch,
     ...(shown === now.shown ? {} : { shown }),
     ...(widths === now.widths ? {} : { widths }),
+    ...(totals === now.totals ? {} : { totals }),
   };
 }
 

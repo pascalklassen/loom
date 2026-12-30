@@ -260,6 +260,8 @@ test("a new Database has one table that shows its Properties", () => {
         shown: ["1"],
         widths: {},
         on: null,
+        groups: null,
+        totals: [],
       },
     ],
   });

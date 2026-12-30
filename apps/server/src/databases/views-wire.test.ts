@@ -271,6 +271,50 @@ test("a Property that is taken back stays while a board has its columns from it"
   );
 });
 
+test("a View keeps its groups and totals, in every window, while their Property is in the Trash too", async () => {
+  const { page, window, ids, change, view } = await books(["Pages", "number"], ["Read", "date"]);
+  const [first] = window.setup!.views as [View];
+  const { client } = loom;
+  const [databaseId, read] = [page.id, ids["Read"]!];
+  const set = {
+    groups: { property: read, step: "year" },
+    totals: [
+      { property: ids["Pages"]!, total: "sum" },
+      { property: read, total: "latest" },
+    ],
+    folded: ["2026-01-01"],
+  };
+  await change(first, set);
+  await vi.waitFor(() => expect(view(first.id)).toMatchObject(set));
+  await client.database.removeProperty({ databaseId, propertyId: read });
+  await vi.waitFor(() => expect(window.setup!.properties[1]!.deleted).toBe(true));
+  expect(view(first.id)).toMatchObject(set);
+  await client.trash.restore({ id: read });
+  expect(view(first.id)).toMatchObject(set);
+  await expect(change(first, { groups: { property: ids["Pages"]! } })).rejects.toThrow("Pages");
+  await expect(change(first, { totals: [{ property: read, total: "sum" }] })).rejects.toThrow(
+    "Read",
+  );
+});
+
+test("a Property that is taken back stays while a View is grouped by it or totals it", async () => {
+  const { page, window, change, view } = await books();
+  const [first] = window.setup!.views as [View];
+  const { client } = loom;
+  const { property, changes } = await client.database.addProperty({
+    databaseId: page.id,
+    type: "date",
+  });
+  const totals = [{ property: property.id, total: "latest" }];
+  const totalled = await change(first, { totals });
+  await vi.waitFor(() => expect(view(first.id)!.totals).toHaveLength(1));
+  const { left } = await client.database.takeBack({ changes });
+  expect(left).toEqual([{ page: page.id, left: [{ what: "property", property: "Date" }] }]);
+  const back = await client.database.takeBack({ changes: [...changes, ...totalled.changes] });
+  expect(back.left).toEqual([]);
+  await vi.waitFor(() => expect(view(first.id)!.totals).toEqual([]));
+});
+
 test("a board has its columns and its cards back once their Property is restored", async () => {
   const { page, window, ids, change, view } = await books(["Shelf", "choice"]);
   const [first] = window.setup!.views as [View];

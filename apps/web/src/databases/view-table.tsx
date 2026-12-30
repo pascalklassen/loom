@@ -4,15 +4,17 @@
 // The names are a head of their own over the table: what scrolls sideways can't also
 // hold them at the top of the page, which scrolls down. The table's own head says
 // them to a screen reader and takes no room; the one that shows is as wide, column
-// by column, and goes along with the table sideways (`names-over-table.ts`).
+// by column, and goes along with the table sideways (`names-over-table.ts`). So does the
+// line of totals, which stays at the bottom of the page.
 
-import { pageTitle, titleColumn } from "@loom/contract";
+import { pageTitle, titleColumn, type Page, type Property } from "@loom/contract";
+import { shownType, totalNames } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { use, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { use, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
@@ -20,17 +22,25 @@ import { useBroken } from "./broken-formula.tsx";
 import { ColumnName, columnMark, TitleName, widthStyle, type Resize } from "./column-name.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { dueDateItems } from "./due-date.ts";
+import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { useNamesOverTable } from "./names-over-table.ts";
-import { FirstValue, NewRowTitle, titleMark } from "./new-row.tsx";
+import { FirstValue, isNewIn, NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { RowMenu } from "./row-menu.tsx";
+import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
-import { useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
+import { TotalCell, TotalWords } from "./table-totals.tsx";
+import { cardsOf } from "./use-board-columns.ts";
+import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
+import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
+import { notFromFields } from "./use-row-order.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
 import type { ViewHandle } from "./view-changes.ts";
+import type { ShownTotal } from "./use-totals.ts";
 import type { ShownRows } from "./view-frame.tsx";
+import type { InGroups } from "./view-list.tsx";
 
 /** What stays at the left. A line sets it off once the table goes on under it. */
 const atLeft =
@@ -59,10 +69,15 @@ export function ViewTable({
   database,
   view,
   change,
-}: ShownRows & ViewHandle & { databaseId: string; database: OpenDatabase }) {
+  groups,
+  moves,
+  startIn,
+  totals,
+}: ShownRows & InGroups & { databaseId: string; database: OpenDatabase }) {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
   const names = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const panels = usePropertyPanel({
     databaseId,
@@ -79,7 +94,9 @@ export function ViewTable({
     return failure && { ...failure, why: broken.get(propertyId)?.why ?? failure.why };
   };
   const ids = properties.map(({ id }) => id);
+  const hasFoot = totals.all.length > 0;
   useNamesOverTable(table, names, ids.join(" "));
+  useNamesOverTable(table, foot, `${ids.join(" ")} ${hasFoot}`);
   const focusAfter = useFocusAfter(ids);
   const place = (id: string, before: string | null) => change({ column: { id, before } });
   const columns = useDragOrder({ ids, across: true, place });
@@ -111,6 +128,52 @@ export function ViewTable({
     // Only as it appears.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [view.id]);
+
+  const totalOf = (column: string) => totals.all.find((total) => total.column === column);
+  /** A row, with what moves it: by itself, or in and out of a group. */
+  const drawn = (row: Page, { line, isDragged, menu, ...moving }: Moving) => {
+    const values = valuesOf(row.id);
+    return (
+      <tr
+        key={row.id}
+        {...rowMark(row.id)}
+        {...moving}
+        data-line={line ?? undefined}
+        className={cn(rowByItself, "group/row", isDragged && "opacity-50")}
+      >
+        <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
+          <Link
+            {...pageLink(row)}
+            {...titleMark(row.id)}
+            title={pageTitle(row)}
+            // The row is dragged, not the way to it.
+            draggable={false}
+            className="flex min-h-7.5 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
+          >
+            {row.icon && <Emoji>{row.icon}</Emoji>}
+            <span className="truncate">{pageTitle(row)}</span>
+          </Link>
+        </th>
+        {properties.map((property) => (
+          <td
+            key={property.id}
+            data-set={isSet(property.id) || undefined}
+            className={cn(cell, "data-set:max-w-0")}
+          >
+            <RowValue
+              row={row}
+              property={property}
+              value={values[property.id]}
+              failure={failureOf(row.id, property.id)}
+              today={today}
+              setUp={(at) => panels.open(property, at, { row: row.id })}
+            />
+          </td>
+        ))}
+        <td className={cn(cell, atRight)}>{menu}</td>
+      </tr>
+    );
+  };
 
   return (
     <div className="group/table">
@@ -187,7 +250,12 @@ export function ViewTable({
                 Title
               </ColumnHead>
               {properties.map(({ id, name }) => (
-                <ColumnHead key={id} {...columnMark(id)} style={widthStyle(view.widths[id])}>
+                <ColumnHead
+                  key={id}
+                  {...columnMark(id)}
+                  style={widthStyle(view.widths[id])}
+                  total={totalOf(id)}
+                >
                   {name}
                   {broken.has(id) && <span className="inline-block w-5" />}
                 </ColumnHead>
@@ -198,72 +266,93 @@ export function ViewTable({
               </td>
             </tr>
           </thead>
-          <tbody>
-            {naming && (
-              <tr>
-                <th scope="row" className={cn(cell, atLeft)}>
-                  <NewRowTitle naming={naming} />
-                </th>
-                {properties.map((property, index) => (
-                  <td key={property.id} className={cell}>
-                    {index === 0 && naming.onWith && (
-                      <FirstValue property={property} onWith={naming.onWith} />
-                    )}
-                  </td>
-                ))}
-                <td className={cn(cell, atRight)} />
-              </tr>
-            )}
-            {rows.map((row) => {
-              const values = valuesOf(row.id);
+          {groups ? (
+            groups.all.map((group) => {
+              const newRow = isNewIn(naming, group);
               return (
-                <tr
-                  key={row.id}
-                  {...rowMark(row.id)}
-                  {...order.source(row.id)}
-                  {...order.target(row.id)}
-                  data-line={order.lineAt(row.id) ?? undefined}
-                  onKeyDown={order.onKeyDown(row.id)}
-                  className={cn(rowByItself, "group/row", order.isDragged(row.id) && "opacity-50")}
-                >
-                  <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
-                    <Link
-                      {...pageLink(row)}
-                      {...titleMark(row.id)}
-                      title={pageTitle(row)}
-                      // The row is dragged, not the way to it.
-                      draggable={false}
-                      className="flex min-h-7.5 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
-                    >
-                      {row.icon && <Emoji>{row.icon}</Emoji>}
-                      <span className="truncate">{pageTitle(row)}</span>
-                    </Link>
-                  </th>
-                  {properties.map((property) => (
-                    <td
-                      key={property.id}
-                      data-set={isSet(property.id) || undefined}
-                      className={cn(cell, "data-set:max-w-0")}
-                    >
-                      <RowValue
-                        row={row}
-                        property={property}
-                        value={values[property.id]}
-                        failure={failureOf(row.id, property.id)}
-                        today={today}
-                        setUp={(at) => panels.open(property, at, { row: row.id })}
-                      />
-                    </td>
-                  ))}
-                  <td className={cn(cell, atRight)}>
-                    <RowMenu row={row} order={order} />
-                  </td>
-                </tr>
+                <tbody key={group.id} {...moves.target(group)}>
+                  <GroupRow
+                    group={group}
+                    properties={properties}
+                    totals={totals.of(group.fitting)}
+                    isOver={moves.isOver(group.id)}
+                    startIn={startIn && canStartIn(groups, group) ? startIn : null}
+                    view={view}
+                    change={change}
+                  />
+                  {!group.isFolded && (
+                    <>
+                      {newRow && <NewRow naming={newRow} properties={properties} />}
+                      {group.shown.map((row) =>
+                        drawn(row, {
+                          ...notFromFields(moves.source(row.id)),
+                          onKeyDown: moves.onKeyDown(row.id),
+                          line: moves.lineAt(row.id),
+                          isDragged: moves.isDragged(row.id),
+                          menu: <RowMenu row={row} order={moves} into={moves.into(row.id)} />,
+                        }),
+                      )}
+                      {group.hidden.length > 0 && (
+                        <tr>
+                          <td className={cn("h-list-row", atLeft)}>
+                            <ShowMoreRows
+                              of={cardsOf(view.id, group.id)}
+                              hidden={group.hidden}
+                              atOnce={groupRowsAtOnce}
+                              label={`in ${group.name}`}
+                            />
+                          </td>
+                          <td colSpan={properties.length + 1} />
+                        </tr>
+                      )}
+                    </>
+                  )}
+                </tbody>
               );
-            })}
-          </tbody>
+            })
+          ) : (
+            <tbody>
+              {naming && <NewRow naming={naming} properties={properties} />}
+              {rows.map((row) =>
+                drawn(row, {
+                  ...order.source(row.id),
+                  ...order.target(row.id),
+                  onKeyDown: order.onKeyDown(row.id),
+                  line: order.lineAt(row.id),
+                  isDragged: order.isDragged(row.id),
+                  menu: <RowMenu row={row} order={order} />,
+                }),
+              )}
+            </tbody>
+          )}
         </table>
       </div>
+      {hasFoot && (
+        <div
+          ref={foot}
+          role="group"
+          aria-label="Totals"
+          // Its line lies on that of the last row.
+          className="sticky bottom-0 z-20 -mt-px overflow-clip border-t bg-background"
+        >
+          <div className="grid">
+            <div className={cn(atLeft, "relative px-0.5 py-1")}>
+              <TotalCell total={totalOf(titleColumn)} view={view} change={change} />
+            </div>
+            {properties.map((property) => (
+              <div key={property.id} className="min-w-0 px-0.5 py-1">
+                <TotalCell
+                  total={totalOf(property.id)}
+                  property={property}
+                  view={view}
+                  change={change}
+                />
+              </div>
+            ))}
+            <div className={cn(atRight, "relative")} />
+          </div>
+        </div>
+      )}
       {panels.panel}
     </div>
   );
@@ -273,8 +362,88 @@ export function ViewTable({
 const cell =
   "h-list-row border-b px-0.5 py-0 font-normal group-data-[line=end]/row:shadow-mark-below group-data-[line=start]/row:shadow-mark-above";
 
+/** What has a row move, and its "…". */
+type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
+  ReturnType<DragOrder["source"]> &
+  Partial<ReturnType<DragOrder["target"]>> & {
+    line: Edge | null;
+    isDragged: boolean;
+    menu: ReactNode;
+  };
+
+/** The new row, while it gets its title. */
+const NewRow = ({ naming, properties }: { naming: Naming; properties: readonly Property[] }) => (
+  <tr>
+    <th scope="row" className={cn(cell, atLeft)}>
+      <NewRowTitle naming={naming} />
+    </th>
+    {properties.map((property, index) => (
+      <td key={property.id} className={cell}>
+        {index === 0 && naming.onWith && <FirstValue property={property} onWith={naming.onWith} />}
+      </td>
+    ))}
+    <td className={cn(cell, atRight)} />
+  </tr>
+);
+
+/** The line over a group, with its totals under the names of their columns. */
+function GroupRow({
+  group,
+  properties,
+  totals,
+  isOver,
+  startIn,
+  view,
+  change,
+}: ViewHandle &
+  GroupActs & {
+    group: RowGroup;
+    properties: readonly Property[];
+    totals: readonly ShownTotal[];
+    isOver: boolean;
+  }) {
+  const inGroup = "h-12 border-b px-0.5 pt-3 pb-0.5 align-bottom font-normal";
+  return (
+    <tr className={cn(rowByItself, "group/head")}>
+      <th scope="rowgroup" className={cn(inGroup, atLeft, "max-w-0")}>
+        <GroupName group={group} isOver={isOver} view={view} change={change} />
+      </th>
+      {properties.map((property) => {
+        const total = totals.find(({ column }) => column === property.id);
+        return (
+          <td key={property.id} className={inGroup}>
+            {total?.words && (
+              <span
+                title={total.why}
+                className={cn(
+                  "flex min-h-8 items-center px-2",
+                  shownType(property) === "number" && "justify-end",
+                )}
+              >
+                <span className="sr-only">{totalNames[total.total]} </span>
+                <TotalWords total={total} />
+              </span>
+            )}
+          </td>
+        );
+      })}
+      <td className={cn(inGroup, atRight)}>
+        {startIn && <NewInGroup group={group} startIn={startIn} />}
+      </td>
+    </tr>
+  );
+}
+
 /** Takes the room its name needs in the head that shows, and none of its own height. */
-function ColumnHead({ className, children, ...props }: ComponentProps<"th">) {
+function ColumnHead({
+  className,
+  total,
+  children,
+  ...props
+}: ComponentProps<"th"> & {
+  /** What stands at the column's other end needs room as well. */
+  total?: ShownTotal | undefined;
+}) {
   return (
     <th scope="col" {...props} className={cn("p-0", className)}>
       <span
@@ -283,6 +452,16 @@ function ColumnHead({ className, children, ...props }: ComponentProps<"th">) {
       >
         {children}
       </span>
+      {total && (
+        <span
+          {...notText}
+          aria-hidden
+          className="flex h-0 max-w-56 gap-1.5 overflow-hidden px-2.5 text-row font-medium whitespace-nowrap tabular-nums"
+        >
+          <span className="text-xs">{totalNames[total.total]}</span>
+          {total.words}
+        </span>
+      )}
     </th>
   );
 }

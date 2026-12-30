@@ -1,10 +1,10 @@
-// How a card of a board goes elsewhere: dragged into another column, where it takes that
-// one's value, or to another place among its cards, which is the one order by hand. Alt
-// and an arrow does the same, and so does its "…". A drop is one act, so one Undo takes
-// back both what it holds and where it stands.
+// How a card of a board, or a row of a table with groups, goes elsewhere: dragged into
+// another column or group, where it takes that one's value, or to another place among its
+// cards, which is the one order by hand. Alt and an arrow does the same, and so does its
+// "…". A drop is one act, so one Undo takes back both what it holds and where it stands.
 
-import { noValueColumn, type BesidePage, type Property } from "@loom/contract";
-import { valueInColumn } from "@loom/databases";
+import type { BesidePage, Page, Property, StoredValue } from "@loom/contract";
+import type { NamedGroup } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, type DragEvent, type KeyboardEvent } from "react";
 import { formatChord } from "../keyboard/chords.ts";
@@ -14,7 +14,6 @@ import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import { inView, partWithFocus } from "./at-view.ts";
 import { setValue } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
-import type { ShownColumn } from "./use-board-columns.ts";
 import { stepped, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
 import { useRowDrag } from "./use-row-drag.ts";
 import type { RowOrder } from "./use-row-order.ts";
@@ -23,6 +22,14 @@ const platform = detectPlatform();
 
 /** Marks what stands for a column where its cards don't show: it is given the focus then. */
 export const columnMark = (column: string) => ({ "data-board-column": column });
+
+/** A column of a board or a group of a table, with the cards or rows in it. */
+export interface MoveColumn extends NamedGroup {
+  isFolded: boolean;
+  rows: readonly Page[];
+  shown: readonly Page[];
+  hidden: readonly string[];
+}
 
 /** Where a dragged card would go: into a column, and there beside another card where that counts. */
 interface Aim {
@@ -34,13 +41,13 @@ export interface CardMoves extends Pick<RowOrder, "withheld" | "step" | "onKeyDo
   isDragged: (id: string) => boolean;
   source: DragOrder["source"];
   /** For all that takes a card for a column: the column, folded or not, or its pill. */
-  target: (column: ShownColumn) => ReturnType<DragOrder["target"]>;
+  target: (column: MoveColumn) => ReturnType<DragOrder["target"]>;
   /** Whether a drop now would go into this column. */
   isOver: (column: string) => boolean;
   /** At which edge of this card the dragged one would go. */
   lineAt: (id: string) => Edge | null;
-  /** The columns a card can go to, for its menu. */
-  into: (id: string) => MenuOfChoices;
+  /** The columns a card can go to, for its menu; undefined where there are none to pick from. */
+  into: (id: string) => MenuOfChoices | undefined;
   /** This card goes to another column: then it has the focus there, or what stands for that. */
   goes: (id: string, column: string) => void;
 }
@@ -48,17 +55,20 @@ export interface CardMoves extends Pick<RowOrder, "withheld" | "step" | "onKeyDo
 export function useCardMoves({
   by,
   columns,
+  into,
   isSorted,
   stay,
   letGo,
 }: {
   /** Null where the View has no columns, and so no cards to move. */
   by: Property | null;
-  columns: readonly ShownColumn[];
+  columns: readonly MoveColumn[];
+  /** All a card can be put into, also those that don't show while they are empty. */
+  into: readonly NamedGroup[];
   /** Whether the View sorts its rows: then cards go from column to column alone. */
   isSorted: boolean;
-  /** The card stays there in sight, until the person is at something else. */
-  stay: (id: string, to?: BesidePage) => void;
+  /** The card stays there in sight, until the person is at something else. It holds `value` now. */
+  stay: (id: string, to?: BesidePage, value?: StoredValue | null) => void;
   letGo: (id: string) => void;
 }): CardMoves {
   const queryClient = useQueryClient();
@@ -69,8 +79,9 @@ export function useCardMoves({
   /** None for a row that went meanwhile. */
   const columnOf = (id: string) => columns.find(({ rows }) => rows.some((row) => row.id === id));
   const shownBeside = (id: string) => columnOf(id)?.shown.map((row) => row.id) ?? [];
-  /** A Task always has a status, so none is moved to where there is none. */
-  const takesCards = (column: string) => by?.type !== "status" || column !== noValueColumn;
+  /** What a card holds there; undefined where none can be put, as in the group of a month. */
+  const valueIn = (column: string) => into.find(({ id }) => id === column)?.value;
+  const takesCards = (column: string) => valueIn(column) !== undefined;
 
   const goes = (id: string, column: string) => {
     const had = partWithFocus();
@@ -84,12 +95,13 @@ export function useCardMoves({
     const from = columnOf(id);
     const row = from?.rows.find((each) => each.id === id);
     if (!from || !row) return;
-    stay(id, to);
     const isInOrder = column === from.id;
-    if (isInOrder ? !to : !by) return;
+    const value = isInOrder ? undefined : valueIn(column);
+    stay(id, to, value);
+    if (isInOrder ? !to : !by || value === undefined) return;
     const isDone = isInOrder
       ? await movePageTo(queryClient, id, to!)
-      : await setValue(queryClient, row, by!, valueInColumn(column), to);
+      : await setValue(queryClient, row, by!, value!, to);
     if (!isDone) letGo(id);
   };
   const go = (id: string, column: string) => {
@@ -99,9 +111,9 @@ export function useCardMoves({
   };
 
   /** Where a drop would go here and now; undefined where it would do nothing. */
-  const aimAt = (id: string, column: ShownColumn, event: DragEvent): Aim | undefined => {
-    if (!takesCards(column.id)) return undefined;
+  const aimAt = (id: string, column: MoveColumn, event: DragEvent): Aim | undefined => {
     const isHere = columnOf(id)?.id === column.id;
+    if (!isHere && !takesCards(column.id)) return undefined;
     const cards = column.shown.flatMap((row) => {
       const card = event.currentTarget.querySelector(`[data-row="${row.id}"]`);
       return card && row.id !== id ? [{ id: row.id, box: card.getBoundingClientRect() }] : [];
@@ -170,23 +182,18 @@ export function useCardMoves({
       if (key === "ArrowUp" || key === "ArrowDown") step(id, key === "ArrowUp" ? -1 : 1);
       else aside(id, key === "ArrowLeft" ? -1 : 1);
     },
-    into: (id) => ({
-      label: `Change ${by?.name}`,
-      keys: [formatChord("Alt+ArrowLeft", platform), formatChord("Alt+ArrowRight", platform)],
-      choices: [
-        ...columns.map(({ id: column, name }) => ({ column, name })),
-        // It shows only once there is a card in it.
-        ...(columns.some((each) => each.id === noValueColumn)
-          ? []
-          : [{ column: noValueColumn, name: `No ${by?.name}` }]),
-      ]
-        .filter(({ column }) => takesCards(column))
-        .map(({ column, name }) => ({
+    into: (id) => {
+      if (into.length === 0) return undefined;
+      return {
+        label: `Change ${by?.name}`,
+        keys: [formatChord("Alt+ArrowLeft", platform), formatChord("Alt+ArrowRight", platform)],
+        choices: into.map(({ id: column, name }) => ({
           label: name,
           picked: columnOf(id)?.id === column,
           run: () => go(id, column),
         })),
-    }),
+      };
+    },
     goes,
   };
 }

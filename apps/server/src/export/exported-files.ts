@@ -8,6 +8,7 @@ import { setImmediate } from "node:timers/promises";
 import {
   deletedName,
   linkedFilePath,
+  counted,
   pageTitle,
   rowsIn,
   type DatabaseSetup,
@@ -21,12 +22,18 @@ import {
 } from "@loom/contract";
 import {
   conditionsOf,
+  groupsFrom,
+  groupsOf,
   holdsValues,
   propertiesOf,
   rowsAsDrawn,
   rowsOf,
   toldIn,
+  totalInFull,
+  totalInWords,
+  totalsShown,
   viewsOf,
+  workTotal,
   workedOut,
   type WorkedOut,
 } from "@loom/databases";
@@ -43,6 +50,7 @@ import {
   markdownFile,
   tableOf,
   title,
+  words as plainWords,
   writtenOut,
   type Block,
   type Leading,
@@ -160,7 +168,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
         lineOf("For a spreadsheet: ", { text: basename(table), address: addressFrom(file, table) }),
         ...viewsOf(setup).flatMap((view) => [
           ...(setup.views.length > 1 ? [title(view.name, 2)] : []),
-          viewWritten(view, { database, rows, pageOf, today: source.today }),
+          ...viewWritten(view, { database, rows, pageOf, today: source.today }),
         ]),
       );
     }
@@ -174,7 +182,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       const rows = rowsIn(source.pages, viewed);
       return [
         lineOf(pageOf(viewed.id)),
-        viewWritten(shown, { database, rows, pageOf, today: source.today, page }),
+        ...viewWritten(shown, { database, rows, pageOf, today: source.today, page }),
       ];
     };
     blocks.push(
@@ -267,21 +275,46 @@ function viewWritten(
     today: Day;
     page?: Page;
   },
-): Block {
+): Block[] {
   const { setup, valuesOf } = database;
   const fitting = rowsOf(rows, { setup, view, valuesOf, today, page });
   if (fitting.length === 0) {
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
-    return lineOf(isFiltered ? "No row fits this filter." : "No rows.");
+    return [lineOf(isFiltered ? "No row fits this filter." : "No rows.")];
   }
   const shown = toldIn(setup, view).filter(holdsValues);
-  return tableOf(
-    ["Title", ...shown.map(({ name }) => name)],
-    rowsAsDrawn(fitting, { setup, view, valuesOf }).map(({ id }) => [
-      [pageOf(id)],
-      ...shown.map((property) => valueToRead(property, database, id, pageOf)),
+  const totals = totalsShown(setup, view);
+  const totalled = (some: readonly Page[]): Block[] => {
+    const facts = totals.flatMap((total) => {
+      const value = totalInWords(workTotal(some, total, database));
+      return value ? [{ name: totalInFull(total), value: [plainWords(value)] }] : [];
+    });
+    return facts.length > 0 ? [listOf(facts)] : [];
+  };
+  const written = (some: readonly Page[]): Block[] => [
+    tableOf(
+      ["Title", ...shown.map(({ name }) => name)],
+      some.map(({ id }) => [
+        [pageOf(id)],
+        ...shown.map((property) => valueToRead(property, database, id, pageOf)),
+      ]),
+    ),
+    ...totalled(some),
+  ];
+  const from = groupsFrom(setup, view);
+  if (view.layout !== "table" || !from.by) {
+    return written(rowsAsDrawn(fitting, { setup, view, valuesOf }));
+  }
+  const titleOf = (id: string) => pageOf(id).text;
+  const groups = groupsOf(fitting, from, { valuesOf, setup, view, titleOf });
+  const all = groups.length > 1 ? totalled(fitting) : [];
+  return [
+    ...groups.flatMap(({ name, rows: its }) => [
+      lineOf(plainWords(`${name}: ${counted(its.length, "row")}`)),
+      ...written(its),
     ]),
-  );
+    ...(all.length > 0 ? [lineOf("All rows:"), ...all] : []),
+  ];
 }
 
 function attachmentsOf(doc: Node): FileAttrs[] {

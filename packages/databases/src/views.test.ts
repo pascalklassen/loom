@@ -103,6 +103,10 @@ describe("one condition", () => {
       [["Gloves", "Rope"], ["Gloves"], null],
       "Gloves null",
     ],
+    ["hours", { test: "less-than", value: 2 }, [1.5, 2, null, -3], "1.5 -3"],
+    ["hours", { test: "more-than", value: 2 }, [1.5, 2, null, 3], "3"],
+    // An empty value is no 0.
+    ["hours", { test: "exactly", value: 0 }, [0, null, 1], "0"],
     ["due", { test: "today" }, ["2026-12-27", today, "2026-12-29", null], today],
     // No day is never before today.
     ["due", { test: "before-today" }, ["2026-12-27", today, null], "2026-12-27"],

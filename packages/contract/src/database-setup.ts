@@ -172,6 +172,9 @@ export const conditionTests = [
   "empty",
   "filled",
   "this-page",
+  "less-than",
+  "more-than",
+  "exactly",
 ] as const;
 export const conditionTest = z.enum(conditionTests);
 export type ConditionTest = z.infer<typeof conditionTest>;
@@ -180,8 +183,11 @@ export type ConditionTest = z.infer<typeof conditionTest>;
 export const viewCondition = z.object({
   property: propertyId,
   test: conditionTest,
-  /** For "is" and "not": one of the Property's options, or a whole part of a Status. */
-  value: z.union([option.shape.id, statusPart]).optional(),
+  /**
+   * For "is" and "not": one of the Property's options, or a whole part of a Status. For
+   * "less-than", "more-than" and "exactly": a number, as a row holds it.
+   */
+  value: z.union([option.shape.id, statusPart, z.number()]).optional(),
 });
 export type ViewCondition = z.infer<typeof viewCondition>;
 
@@ -210,14 +216,56 @@ export type ViewLayout = z.infer<typeof viewLayout>;
 /** Names a board's column of the rows without a value, which is no option's. */
 export const noValueColumn = "none";
 
+/** How the days of a Date go together where rows are put in groups by it. */
+export const groupSteps = ["day", "week", "month", "quarter", "year"] as const;
+export const groupStep = z.enum(groupSteps);
+export type GroupStep = z.infer<typeof groupStep>;
+
+/** What puts a View's rows together in groups. */
+export const viewGroups = z.object({
+  property: propertyId,
+  /** Of a Date, and only that has one; without it the days of a month go together. */
+  step: groupStep.optional(),
+});
+export type ViewGroups = z.infer<typeof viewGroups>;
+
+/**
+ * One group: the id of an option or of a Page, "true" or "false", the first day of the
+ * days that go together, or `noValueColumn`. A board's columns are groups by their option.
+ */
+export const groupKey = z.string().min(1).max(40);
+
+/** What can be worked out over the rows of a View; which of them a type has says `totalsFor` (`@loom/databases`). */
+export const totalKinds = [
+  "count",
+  "filled",
+  "empty",
+  "sum",
+  "average",
+  "smallest",
+  "largest",
+  "earliest",
+  "latest",
+  "ticked",
+] as const;
+export const totalKind = z.enum(totalKinds);
+export type TotalKind = z.infer<typeof totalKind>;
+
+/** One total: of a Property's values, or of the rows themselves by `titleColumn`. */
+export const viewTotal = z.object({
+  property: z.union([propertyId, z.literal(titleColumn)]),
+  total: totalKind,
+});
+export type ViewTotal = z.infer<typeof viewTotal>;
+
 /** What of a View its own page and one in a Page's text set up alike. */
 export const viewSettings = z.object({
   layout: viewLayout.default("table"),
   /** Of a board: the Status or the Choice whose values are its columns. */
   by: propertyId.nullable().default(null),
-  /** Of a board: the columns folded down to their name, by the option's id or `noValueColumn`. */
+  /** The columns of a board, or the groups of a table, that are folded down to their name. */
   folded: z
-    .array(z.union([option.shape.id, z.literal(noValueColumn)]))
+    .array(groupKey)
     .max(maxOptions + 1)
     .default([]),
   /** Whether a row has to fit all of the conditions, or any of them. */
@@ -231,6 +279,10 @@ export const viewSettings = z.object({
   widths: z.record(z.union([propertyId, z.literal(titleColumn)]), columnWidth).default({}),
   /** Of a calendar: the Date whose days its rows stand on, or a Formula that gives one. */
   on: propertyId.nullable().default(null),
+  /** What puts the rows of a table together, each group with totals of its own. */
+  groups: viewGroups.nullable().default(null),
+  /** What is worked out over the rows, in order, once for each Property. */
+  totals: z.array(viewTotal).max(100).default([]),
 });
 export type ViewSettings = z.infer<typeof viewSettings>;
 
@@ -337,6 +389,8 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("by"),
     viewSetting("folded"),
     viewSetting("on"),
+    viewSetting("groups"),
+    viewSetting("totals"),
   ]),
 ]);
 export type SetupEdit = z.infer<typeof setupEdit>;

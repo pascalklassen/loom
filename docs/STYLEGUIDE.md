@@ -708,6 +708,27 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
+- A Number is asked for in a field of the panel (`NumberAsked`), read as its values are:
+  15 is 15% under percent. What can't be read stays, with the reason under it.
+- Totals are a line under the table, each under its column: a caption for what it is, then
+  the value in ink. The line is there once there is one, and stays at the bottom of the
+  window while the table goes on under it. A press on a place in it picks a total, as a
+  column's menu does under "Total"; "Totals" in the View's "…" has all of them as a `Panel`
+  of `lines`, which is also the way to them from a list. It counts every row that fits, also
+  those under "Show 50 more", and says "…" as long as a Formula does. One that can't be
+  worked out has Excel's code, and names the row and why on top of its menu. Without rows
+  there is no line. Under a list each total is a line of its own, "Hours: 12".
+- "Group by" in the View's "…" puts a table's rows under a line for each Group that has
+  any: its name, a Status's or a Choice's as its tag, the count, and its totals in ink under
+  the names of their columns. A press folds it to that line. Days go together by month until
+  "One group for each" says otherwise. The Groups stand in the person's order, the earliest
+  day or Page first, and the rows without a value last; a View that sorts by the same Property the other
+  way round turns them too. Twenty rows of each show, then "Show 20 more".
+- A Group's "+" starts a row in it. A row goes to another Group as a card goes to another
+  column: by dragging, `Alt+←` and `Alt+→`, or "Change Size" in its "…", but not into the
+  Group of a month or of what a Formula gives, as no single value says that. One whose value
+  the person changes stays in its Group until they are at something else. In a list
+  the Groups are lists one under the other, with their totals in words.
 - A board has a column for each value of a Status or a Choice, 13 to 20rem wide (from
   18rem on a touch screen, so that its name has room beside the two buttons), on the
   sidebar's tone, with its cards lifted off it. Its head is the value's tag, the count, and

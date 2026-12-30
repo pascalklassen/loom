@@ -121,8 +121,9 @@ The body is `text-row`. A Theme can set its size; every step follows in proporti
 | `shadow-mark-above` | the same line over the row a dragged one goes before |
 | `h-row` | a row in a side area |
 | `min-h-list-row` | a row in a list on a page |
+| `h-control`, `size-control`, and `-sm`, `-lg`, `-pill` | a button or a field, which the kit sizes; on a page only for what stands beside one and is as tall |
 
-On a touch screen both grow to a thumb's height by themselves (Small screens).
+On a touch screen rows grow to a thumb's height by themselves (Small screens).
 
 A theme can change every value here, so a component names the token.
 `pnpm lint` (`loom/theme-tokens`) refuses a corner, shadow, font or spacing

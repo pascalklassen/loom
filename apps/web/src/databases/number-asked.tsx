@@ -5,7 +5,6 @@ import type { Property } from "@loom/contract";
 import { readTyped, shownType, valueToEdit } from "@loom/databases";
 import { t } from "@loom/language";
 import { Input } from "@loom/ui/components/input";
-import { cn } from "@loom/ui/lib/class-names";
 import { useId, useState } from "react";
 import { useToday } from "./database-query.ts";
 
@@ -46,7 +45,8 @@ export function NumberAsked({
   return (
     <span className="flex min-w-0 flex-col gap-1">
       <Input
-        className={cn("w-20", size === "sm" && "h-7")}
+        variant={size === "sm" ? "small" : "default"}
+        className="w-20"
         aria-label={label}
         aria-invalid={trouble !== null || undefined}
         aria-describedby={trouble === null ? undefined : why}

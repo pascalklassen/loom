@@ -126,9 +126,11 @@
   --code-font: "JetBrains Mono Variable", ui-monospace, monospace;
   /* Every text step is multiplied by it. */
   --text-scale: 1;
-  /* Density: a row in a side area, and one in a list on a page. */
+  /* Density: a row in a side area, one in a list on a page, and a button or a field, whose
+     other sizes go by it (globals.css). */
   --row-height: 1.875rem;
   --list-row-height: 2.375rem;
+  --control-height: 2rem;
 }
 
 .dark {

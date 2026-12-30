@@ -20,7 +20,7 @@ const tokenStyle = {
 
 /** Button's `ghost` in its `sm` size, over the styles Sonner gives its buttons. */
 const toastButton =
-  "h-7! rounded-lg! bg-transparent! px-2.5! text-foreground! hover:bg-accent! hover:text-accent-foreground! focus-visible:border-ring! focus-visible:ring-3! focus-visible:ring-ring/50! touch:h-11! touch:px-3.5! touch:text-row!";
+  "h-control-sm! rounded-lg! bg-transparent! px-2.5! text-foreground! hover:bg-accent! hover:text-accent-foreground! focus-visible:border-ring! focus-visible:ring-3! focus-visible:ring-ring/50! touch:h-11! touch:px-3.5! touch:text-row!";
 
 /** One per app. Follows the side on <html>, not a separate setting. */
 function Toaster(props: ToasterProps) {

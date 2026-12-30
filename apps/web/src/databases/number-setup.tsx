@@ -53,7 +53,7 @@ export function NumberSetup({ databaseId, property }: { databaseId: string; prop
         />
       </div>
       <div className="flex min-h-row items-start gap-2 px-1">
-        <span className="flex min-h-8 w-18 shrink-0 items-center text-muted-foreground touch:min-h-11">
+        <span className="flex min-h-control w-18 shrink-0 items-center text-muted-foreground touch:min-h-11">
           {t("databases.setup.bar")}
         </span>
         <Picker

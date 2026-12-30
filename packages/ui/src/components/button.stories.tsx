@@ -1,3 +1,5 @@
+import { applyTheme } from "@loom/ui/lib/document-theme";
+import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
 import {
   ChevronDown,
   ChevronRight,
@@ -11,6 +13,7 @@ import {
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
+import { Kbd } from "./kbd.tsx";
 
 const meta = preview.meta({
   component: Button,
@@ -219,6 +222,28 @@ export const Working = meta.story({
 });
 
 export const Small = meta.story({ args: { size: "sm", variant: "outline", children: "Commit" } });
+
+/** A quick note's Save in a compact theme: some of the button shows all around the shortcut. */
+export const ShortcutInACompactTheme = meta.story({
+  args: { size: "sm" },
+  render: (args) => (
+    <Button {...args}>
+      Save
+      <Kbd>Ctrl+Enter</Kbd>
+    </Button>
+  ),
+  beforeEach: () => {
+    applyTheme(resolveTheme({ density: "compact" }));
+    return () => applyTheme(loomTheme);
+  },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button").getBoundingClientRect();
+    const shortcut = canvas.getByText("Ctrl+Enter").getBoundingClientRect();
+    await expect(button.height).toBe(24);
+    await expect(shortcut.top - button.top).toBeGreaterThanOrEqual(4);
+    await expect(button.bottom - shortcut.bottom).toBeGreaterThanOrEqual(4);
+  },
+});
 
 export const IconOnly = meta.story({
   args: { size: "icon", variant: "ghost", "aria-label": "Delete", children: <Trash2 /> },

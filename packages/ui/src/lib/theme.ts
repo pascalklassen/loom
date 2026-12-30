@@ -96,11 +96,14 @@ const shadows = {
   },
 };
 
-/** In pixels: a row in a side area, one in a list on a page, and one of the file tree. */
-const rowHeights = {
-  compact: { row: 26, listRow: 32, treeRow: 24 },
-  normal: { row: 30, listRow: 38, treeRow: 28 },
-  roomy: { row: 36, listRow: 44, treeRow: 34 },
+/**
+ * In pixels: a row in a side area, one in a list on a page, one of the file tree, and a
+ * button or a field. A roomy theme has more room around those, not larger ones.
+ */
+const heights = {
+  compact: { row: 26, listRow: 32, treeRow: 24, control: 28 },
+  normal: { row: 30, listRow: 38, treeRow: 28, control: 32 },
+  roomy: { row: 36, listRow: 44, treeRow: 34, control: 32 },
 } as const;
 
 /** The fonts Loom brings, by their plain names. */
@@ -127,7 +130,7 @@ export const base = readTheme(loom).theme as Required<ThemeFile> &
 export function resolveTheme(file: ThemeFile): Theme {
   const size = file.fonts?.size ?? base.fonts.size!;
   const scale = size / base.fonts.size!;
-  const rows = rowHeights[file.density ?? base.density];
+  const tall = heights[file.density ?? base.density];
   const interfaceStack = fontOr(file.fonts?.interface, interfaceFont);
   const codeStack = fontOr(file.fonts?.code, codeFont);
   const alike = {
@@ -136,8 +139,9 @@ export function resolveTheme(file: ThemeFile): Theme {
     "page-font": file.fonts?.page ? fontOr(file.fonts.page, interfaceFont) : interfaceStack,
     "code-font": codeStack,
     "text-scale": String(Number(scale.toFixed(4))),
-    "row-height": rem(rows.row),
-    "list-row-height": rem(rows.listRow),
+    "row-height": rem(tall.row),
+    "list-row-height": rem(tall.listRow),
+    "control-height": rem(tall.control),
   };
   const on = (side: Side) => {
     const colours = coloursOf(file[side] ?? {}, side);
@@ -160,7 +164,7 @@ export function resolveTheme(file: ThemeFile): Theme {
       fontSize: 13.5 * scale,
       lineHeight: Math.round(22 * scale),
     },
-    treeRow: rows.treeRow,
+    treeRow: tall.treeRow,
   };
 }
 

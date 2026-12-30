@@ -151,12 +151,19 @@ describe("one control each", () => {
   });
 
   test.each([
-    ["compact", "1.625rem", "2rem"],
-    ["normal", "1.875rem", "2.375rem"],
-    ["roomy", "2.25rem", "2.75rem"],
-  ] as const)("%s rows are %s in a side area and %s in a list", (density, row, listRow) => {
-    expect(light({ density })).toMatchObject({ "row-height": row, "list-row-height": listRow });
-  });
+    ["compact", "1.625rem", "2rem", "1.75rem"],
+    ["normal", "1.875rem", "2.375rem", "2rem"],
+    ["roomy", "2.25rem", "2.75rem", "2rem"],
+  ] as const)(
+    "%s rows are %s in a side area and %s in a list, a button %s",
+    (density, row, listRow, control) => {
+      expect(light({ density })).toMatchObject({
+        "row-height": row,
+        "list-row-height": listRow,
+        "control-height": control,
+      });
+    },
+  );
 
   test("a font comes before Loom's own; the ones Loom brings go by their plain name", () => {
     const loom = light({})["interface-font"]!;

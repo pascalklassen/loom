@@ -1,6 +1,6 @@
 {
   "name": "Atom One",
-  "roundness": 3,
+  "roundness": 5,
   "density": "compact",
   "fonts": {
     "size": 13
@@ -17,7 +17,7 @@
     "hover": "#383a4214",
     "chosen": "#383a421f",
     "chip": "#383a4217",
-    "line": "#dbdbdc",
+    "line": "#e0e0e1",
     "outline": "#a0a1a7",
     "link": "#1f53ca",
     "button": "#4e69f2",
@@ -63,7 +63,7 @@
     "hover": "#abb2bf12",
     "chosen": "#abb2bf1a",
     "chip": "#abb2bf17",
-    "line": "#181a1f",
+    "line": "#333842",
     "outline": "#5c6370",
     "link": "#61afef",
     "button": "#4b74c6",

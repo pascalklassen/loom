@@ -144,6 +144,11 @@
   /* Density: `h-row` in a side area, `h-list-row` in a list on a page; a thumb's height under touch. */
   --spacing-row: max(var(--row-height), var(--thumb));
   --spacing-list-row: max(var(--list-row-height), var(--thumb));
+  /* Buttons and fields, each size by the density too. Under touch the kit gives them a thumb's height. */
+  --spacing-control: var(--control-height);
+  --spacing-control-sm: calc(var(--control-height) - 0.25rem);
+  --spacing-control-lg: calc(var(--control-height) + 0.25rem);
+  --spacing-control-pill: calc(var(--control-height) - 0.125rem);
 }
 
 /*

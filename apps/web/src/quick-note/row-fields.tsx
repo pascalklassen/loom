@@ -132,7 +132,7 @@ function RowField({
             aria-labelledby={label}
             aria-invalid={trouble !== null || undefined}
             aria-describedby={trouble === null ? undefined : why}
-            className="h-7 touch:h-11"
+            variant="small"
             autoComplete="off"
             {...(id === titleColumn
               ? { maxLength: maxPageTitle, placeholder: t("common.untitled") }

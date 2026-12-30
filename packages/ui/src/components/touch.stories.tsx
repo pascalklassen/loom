@@ -1,3 +1,5 @@
+import { applyTheme } from "@loom/ui/lib/document-theme";
+import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
 import { GitBranch, Search, Smile, Trash2 } from "lucide-react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
@@ -142,11 +144,13 @@ export const OnATablet = meta.story({
   },
 });
 
+const heightIn = (canvas: ReturnType<typeof within>) => (role: string, name: string) =>
+  canvas.getByRole(role, { name }).getBoundingClientRect().height;
+
 /** With a mouse, each keeps its dense size. */
 export const WithAMouse = meta.story({
   play: async ({ canvas }) => {
-    const height = (role: string, name: string) =>
-      canvas.getByRole(role, { name }).getBoundingClientRect().height;
+    const height = heightIn(canvas);
     await expect(
       [...textSizes, ...iconSizes].map((size) => [size, height("button", size)]),
     ).toEqual([
@@ -166,6 +170,49 @@ export const WithAMouse = meta.story({
     await expect(height("option", "login-tests")).toBe(32);
     await expect(height("button", "A row in a side area")).toBe(30);
     await expect(height("button", "A row in a list on a page")).toBe(38);
+  },
+});
+
+/** With a mouse in a compact theme, buttons and fields are smaller, as rows are; none is under 24 px. */
+export const InACompactTheme = meta.story({
+  beforeEach: () => {
+    applyTheme(resolveTheme({ density: "compact" }));
+    return () => applyTheme(loomTheme);
+  },
+  play: async ({ canvas }) => {
+    const height = heightIn(canvas);
+    await expect(
+      [...textSizes, ...iconSizes].map((size) => [size, height("button", size)]),
+    ).toEqual([
+      ["xs", 24],
+      ["sm", 24],
+      ["default", 28],
+      ["lg", 32],
+      ["icon-xs", 24],
+      ["icon-sm", 24],
+      ["icon", 28],
+      ["icon-lg", 32],
+      ["send", 28],
+    ]);
+    await expect(height("textbox", "Project name")).toBe(28);
+    // A line of text and the room around it are a fraction of a pixel more.
+    await expect(height("option", "login-tests")).toBeCloseTo(28, 0);
+    await expect(height("button", "A row in a side area")).toBe(26);
+  },
+});
+
+/** The same theme on a phone: a thumb's height all the same. */
+export const InACompactThemeOnAPhone = meta.story({
+  globals: { viewport: { value: "phone" } },
+  beforeEach: () => {
+    applyTheme(resolveTheme({ density: "compact" }));
+    return () => applyTheme(loomTheme);
+  },
+  play: async ({ canvas }) => {
+    const height = heightIn(canvas);
+    await expect(height("button", "sm")).toBe(44);
+    await expect(height("button", "icon-sm")).toBe(44);
+    await expect(height("textbox", "Project name")).toBe(44);
   },
 });
 

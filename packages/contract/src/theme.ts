@@ -78,6 +78,8 @@ const themeSide = z
     outline: colour,
 
     link: colour,
+    /** The main button, a ticked box, a switch that is on; the link's colour unless set. */
+    button: colour,
     error: colour,
     needsYou: colour,
     needsYouText: colour,
@@ -192,12 +194,16 @@ export type OwnTheme = z.infer<typeof ownTheme>;
 /** Whether a `theme` setting names a file of the person's own. */
 export const isOwnThemeId = (id: string): boolean => id.endsWith(".json");
 
-/** `secondary`, `link` and `error` only where what follows from page and text would be hard to read. */
+/**
+ * `button` where the theme it starts from has its own; `secondary`, `link` and `error` only
+ * where what follows from page and text would be hard to read.
+ */
 const newSide = themeSide.pick({
   page: true,
   text: true,
   secondary: true,
   link: true,
+  button: true,
   error: true,
 });
 

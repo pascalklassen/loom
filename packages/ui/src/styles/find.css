@@ -6,6 +6,6 @@
   background-color: color-mix(in srgb, var(--strong) 18%, transparent);
 }
 ::highlight(find-current) {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
+  background-color: var(--strong);
+  color: var(--background);
 }

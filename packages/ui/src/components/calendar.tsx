@@ -128,7 +128,8 @@ function Calendar({
                         "relative h-8 w-full rounded-lg tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring group-data-over/day:ring-2 group-data-over/day:ring-strong touch:min-h-11",
                         !day.startsWith(at.slice(0, 7)) && "text-muted-foreground",
                         day === today && "font-semibold text-strong ring-1 ring-input ring-inset",
-                        day === value && "bg-primary text-primary-foreground hover:bg-primary/80",
+                        day === value &&
+                          "bg-primary text-primary-foreground hover:bg-primary-hover",
                       )}
                     >
                       {Number(day.slice(8))}

@@ -300,7 +300,7 @@ export const CssCheck = meta.story({
     // The default variant is bg-primary, --primary in tokens.css (light): fails if
     // the ui kit's stylesheet or Tailwind did not load.
     // waitFor: the theme decorator swaps the <html> class after the first render.
-    await waitFor(() => expect(getComputedStyle(button).backgroundColor).toBe("rgb(31, 30, 28)"));
+    await waitFor(() => expect(getComputedStyle(button).backgroundColor).toBe("rgb(19, 105, 203)"));
     // Tailwind 4 leaves buttons on the arrow; globals.css gives them the pointer.
     await expect(getComputedStyle(button).cursor).toBe("pointer");
   },

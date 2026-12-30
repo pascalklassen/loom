@@ -22,7 +22,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Floating | `popover` | dialogs, menus, Search, toasts |
 | Strong text | `strong` | titles, the item in use, the line that marks what shows |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
-| Main action | `primary` | the one main action of a view: ink, with the page's colour on it |
+| Main action | `primary` | the one main action of a view, in the Theme's own button colour; a ticked box, a switch that is on, the picked day, how far something is |
 | Hover | `accent` | the row or button under the pointer |
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Links | `link` | links, and nothing else |
@@ -39,8 +39,9 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
-- Blue means a link or the focus. What is active, picked or about to take a
-  drop is marked in ink or by the chosen fill.
+- Blue text is a link, and a blue ring the focus. A fill in `primary` is the main
+  action. What is active, picked or about to take a drop is marked in ink or by the
+  chosen fill.
 - A few choices side by side are `choice` buttons with `aria-pressed`.
 - A status is `StatusTag` (in words, beside a title) or `StatusMark` (at a
   row's end). Each mark has its own shape: a dot, a ring, a check, and for what
@@ -132,7 +133,9 @@ written as a value, and a `dark:` class.
 Loom ships four (`packages/ui/src/themes`), in the format a person's own has
 (`docs/adr/0006-a-theme-is-values-not-css.md`): Loom, Notion, GitHub and Atom
 One. A side that sets its page or text has its other neutral colours mixed from
-the two (`packages/ui/src/lib/theme.ts`). Every story is in Loom's own;
+the two (`packages/ui/src/lib/theme.ts`). Its `button` is `primary`: Loom's is the blue of
+its icon, GitHub's a green. A Theme without one has its link's colour there, and what is
+written on it is white or black, whichever meets AA. Every story is in Loom's own;
 `theme-overview.stories.tsx` has one picture of each of the others, and Pages
 have one in a theme that names Literata for them.
 

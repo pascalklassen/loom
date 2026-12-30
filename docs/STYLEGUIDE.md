@@ -343,7 +343,8 @@ message box, in `text-chat`.
   Landing". One of a message stands alone: "Looked at gauge.jpg". A search says how
   many there are, "nothing found" included, and folds open to its words in full and
   to the Pages Claude was given. One that changes Pages ("Made", "Edited", "Moved", "Deleted") folds open to what it
-  changed; of several it says "5 Pages", with a row for each behind it.
+  changed; of several it says "5 Pages", with a row for each behind it. A file that became
+  rows is "Imported jobs.csv into Jobs", with how many, and "Read jobs.csv" while Claude only looked.
 - What went with a message stands over its words (`MessageAttachments`): pictures
   side by side, small, large at a click, then a line for each file with its size.
   One that is gone says so, as in a Page.
@@ -689,6 +690,25 @@ and a Project, and in Settings for everything. All open the shell's one `ExportD
 - A folder that is there already is no failure: the dialog names the new one, and offers
   another place. What didn't work says why in `destructive`, then in grey what is left
   on the disk, and no more than Loom knows of it.
+
+## An import
+
+`apps/web/src/import`: "Import…" stands in the "…" of a Database, and "From a CSV file…"
+under "New Database". All open the shell's one `ImportDialog` (`askToImport`).
+
+- The dialog is one page, in the order a person thinks: the file, which is picked or
+  dropped anywhere on it, what only they know, where each column goes, the rows as they
+  will be, how many come in, and Import with their count. Each answer changes the rows
+  under it at once, and nothing is made before Import.
+- It asks only what the file leaves open, with a value of the file and what it would be
+  each way: "1.234" as 1,234 or 1.23. Until then Import waits, and the line over it says
+  for what. How the file
+  was read stands under the columns, to be picked otherwise when Loom got it wrong.
+- What doesn't fit is named by its line in the file, with why, and stays empty or leaves
+  its row out, as the person says. It is a plain list, not in `destructive`: a few odd
+  values are usual in such a file. Only a file that can't come in at all says so in that.
+- One Undo takes back all of it. The Trash has the rows as one entry, "214 rows of
+  Expenses", and so has it whenever more than 20 rows of a Database go at once.
 
 ## A Database
 

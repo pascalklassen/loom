@@ -158,3 +158,26 @@ export const OnAPhone = meta.story({
     await expect(dialog.getByRole("button", { name: "Discard and close" })).toBeVisible();
   },
 });
+
+/** In German on a phone: what goes, and both buttons whole. */
+export const InGermanOnAPhone = meta.story({
+  globals: { language: "de-DE", viewport: { value: "phone" } },
+  beforeEach: () =>
+    useDrafts.getState().edit(draftKey(doneWorkspace.id, "README.md"), "Edited", null),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Mehr für/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Schließen …" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Schließen, ohne zu übernehmen?",
+    });
+    await waitFor(() => expect(dialog.getAnimations().length).toBe(0));
+    const [changes, drafts] = within(within(dialog).getByRole("alert")).getAllByText(/verloren/);
+    await expect(changes).toHaveTextContent(/^2 Dateien sind nicht committet/);
+    await expect(drafts).toHaveTextContent(
+      "1 Datei hat ungespeicherte Änderungen, die verloren wären: README.md.",
+    );
+    await expect(
+      within(dialog).getByRole("button", { name: "Verwerfen und schließen" }),
+    ).toBeVisible();
+  },
+});

@@ -16,6 +16,7 @@ import {
   type SourceItem,
   type Workspace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Command, CommandGroup, CommandItem, CommandList } from "@loom/ui/components/command";
 import {
@@ -43,6 +44,7 @@ import {
 import { useMemo, type KeyboardEvent, type RefObject } from "react";
 import { Code } from "../code/code-spans.tsx";
 import { pagesToLink } from "../pages/linked-pages.ts";
+import { Filled, slot } from "../filled.tsx";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -56,21 +58,13 @@ import {
   type Picked,
 } from "./new-workspace-store.ts";
 
-const tabs: readonly { key: CreateFromTab; label: string; icon: typeof Sparkles }[] = [
-  { key: "anything", label: "Anything", icon: Sparkles },
-  { key: "pages", label: "Pages", icon: FileText },
-  { key: "github", label: "GitHub issues and PRs", icon: GitPullRequest },
-  { key: "branches", label: "Branches", icon: GitBranch },
-  { key: "name", label: "A name", icon: Type },
+const tabs: readonly { key: CreateFromTab; icon: typeof Sparkles }[] = [
+  { key: "anything", icon: Sparkles },
+  { key: "pages", icon: FileText },
+  { key: "github", icon: GitPullRequest },
+  { key: "branches", icon: GitBranch },
+  { key: "name", icon: Type },
 ];
-
-const placeholders: Record<CreateFromTab, string> = {
-  anything: "A name, a Page, #123, a branch or a URL",
-  pages: "Search Pages",
-  github: "Search issues and PRs, or #123",
-  branches: "Search branches",
-  name: "The Workspace's name",
-};
 
 /** A row's detail, muted, and as strong as the row while it is highlighted. */
 const rowDetail =
@@ -200,8 +194,8 @@ export function CreateFrom(props: CreateFromProps) {
     >
       {/* Under touch the tabs and a branch's name are wider than a phone: the branch goes under them. */}
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <div role="tablist" aria-label="Create from" className="flex gap-0.5">
-          {tabs.map(({ key, label, icon: Icon }) => (
+        <div role="tablist" aria-label={t("workspaces.from.label")} className="flex gap-0.5">
+          {tabs.map(({ key, icon: Icon }) => (
             <Button
               key={key}
               type="button"
@@ -209,8 +203,8 @@ export function CreateFrom(props: CreateFromProps) {
               size="icon-sm"
               role="tab"
               aria-selected={draft.tab === key}
-              aria-label={label}
-              title={label}
+              aria-label={t(`workspaces.from.tabs.${key}`)}
+              title={t(`workspaces.from.tabs.${key}`)}
               onClick={() => {
                 update({ tab: key });
                 props.inputRef.current?.focus();
@@ -221,7 +215,7 @@ export function CreateFrom(props: CreateFromProps) {
           ))}
         </div>
         {isPullRequest(draft.picked) ? (
-          <span className="text-2xs text-muted-foreground">Starts from the PR's branch</span>
+          <span className="text-2xs text-muted-foreground">{t("workspaces.from.prsBranch")}</span>
         ) : (
           <BaseBranchPicker
             projectId={projectId}
@@ -231,7 +225,7 @@ export function CreateFrom(props: CreateFromProps) {
         )}
       </div>
 
-      <Command shouldFilter={false} label="Create from results" loop>
+      <Command shouldFilter={false} label={t("workspaces.from.results")} loop>
         <InputGroup>
           <InputGroupAddon>
             {searching ? <LoaderCircle className="animate-spin" /> : <Search />}
@@ -240,9 +234,9 @@ export function CreateFrom(props: CreateFromProps) {
             ref={props.inputRef}
             // The dialog opens on what to make it from.
             autoFocus={props.autoFocus}
-            aria-label={isName ? "Create from: a name" : "Create from"}
+            aria-label={t(isName ? "workspaces.from.labelName" : "workspaces.from.label")}
             value={typed}
-            placeholder={placeholders[draft.tab]}
+            placeholder={t(`workspaces.from.examples.${draft.tab}`)}
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={onKeyDown}
           />
@@ -259,7 +253,7 @@ export function CreateFrom(props: CreateFromProps) {
         {/* The results scroll here, a Tab stop, so they scroll from the keyboard too: cmdk keeps its list out of the Tab order. */}
         <div
           tabIndex={0}
-          aria-label="Results"
+          aria-label={t("workspaces.from.resultsShort")}
           role="group"
           // Nine rows high, whatever it holds, so the dialog keeps its height. Every row
           // is 32 px, a group's heading too (CommandGroup's `rows`), so it ends on a whole row;
@@ -277,7 +271,7 @@ export function CreateFrom(props: CreateFromProps) {
           )}
           <CommandList hidden={rows === 0} scrolls={false}>
             {emojiRows.length > 0 && (
-              <CommandGroup heading="Emoji" variant="rows">
+              <CommandGroup heading={t("workspaces.from.emoji")} variant="rows">
                 {emojiRows.map((each) => (
                   <CommandItem
                     key={each.code}
@@ -297,27 +291,29 @@ export function CreateFrom(props: CreateFromProps) {
                   onSelect={() => update({ name: draft.query.trim(), query: "", picked: null })}
                 >
                   <Type />
-                  <span className="truncate">Use “{draft.query.trim()}” as the name</span>
+                  <span className="truncate">
+                    {t("workspaces.from.useAsName", { name: draft.query.trim() })}
+                  </span>
                 </CommandItem>
               </CommandGroup>
             )}
             {found?.elsewhere && <Elsewhere {...props} elsewhere={found.elsewhere} />}
             {pages.length > 0 && (
-              <CommandGroup heading="Pages" variant="rows">
+              <CommandGroup heading={t("workspaces.from.tabs.pages")} variant="rows">
                 {pages.map((page) => (
                   <PageRow key={page.id} page={page} {...props} />
                 ))}
               </CommandGroup>
             )}
             {found && found.items.length > 0 && (
-              <CommandGroup heading="Issues and PRs" variant="rows">
+              <CommandGroup heading={t("workspaces.from.issues")} variant="rows">
                 {found.items.map((item) => (
                   <SourceRow key={`${item.kind}-${item.number}`} item={item} {...props} />
                 ))}
               </CommandGroup>
             )}
             {found && found.branches.length > 0 && (
-              <CommandGroup heading="Branches" variant="rows">
+              <CommandGroup heading={t("workspaces.from.tabs.branches")} variant="rows">
                 {found.branches.map((branch) => (
                   <BranchRow key={branch.name} branch={branch} {...props} />
                 ))}
@@ -326,16 +322,18 @@ export function CreateFrom(props: CreateFromProps) {
           </CommandList>
           {rows === 0 && (isPages ? allPages : found) && !searching && (
             <p role="status" className="py-6 text-center text-row">
-              {isPages
-                ? "No Page matches."
-                : draft.tab === "branches"
-                  ? "No branch matches."
-                  : "Nothing matches."}
+              {t(
+                isPages
+                  ? "workspaces.from.noPage"
+                  : draft.tab === "branches"
+                    ? "workspaces.from.noBranch"
+                    : "workspaces.from.nothing",
+              )}
             </p>
           )}
           {isName && (
             <p className="px-2 py-2 text-2xs text-muted-foreground">
-              A new branch named after it, from the base branch. Type a colon for an emoji.
+              {t("workspaces.from.aboutName")}
             </p>
           )}
         </div>
@@ -349,24 +347,20 @@ function GithubFailureNote({ failure }: { failure: GithubFailure }) {
   switch (failure) {
     case "signed-out":
       return (
-        <>
-          Couldn't search GitHub: the GitHub CLI isn't signed in. Run <Code>gh auth login</Code> in
-          a terminal, then search again.
-        </>
+        <Filled text={t("workspaces.from.signedOut", { command: slot })}>
+          <Code>gh auth login</Code>
+        </Filled>
       );
     case "no-gh":
       return (
-        <>
-          Couldn't search GitHub: the GitHub CLI isn't installed. Install it from cli.github.com,
-          then run <Code>gh auth login</Code>.
-        </>
+        <Filled text={t("workspaces.from.noGh", { command: slot })}>
+          <Code>gh auth login</Code>
+        </Filled>
       );
     case "unreachable":
-      return (
-        <>Couldn't search GitHub: it can't be reached. Check the connection, then search again.</>
-      );
+      return t("workspaces.from.unreachable");
     case "failed":
-      return <>Couldn't search GitHub just now. Search again in a moment.</>;
+      return t("workspaces.from.failed");
   }
 }
 
@@ -394,7 +388,7 @@ function PageRow({
         <span className={`max-w-32 truncate ${rowDetail}`}>{projectNames.get(page.projectId)}</span>
       )}
       {/* Not its name: beside the Page's, which it often has too, both would be cut. */}
-      {holder && <span className={`shrink-0 ${rowDetail}`}>Open Workspace</span>}
+      {holder && <span className={`shrink-0 ${rowDetail}`}>{t("workspaces.open")}</span>}
     </CommandItem>
   );
 }
@@ -407,7 +401,7 @@ function SourceRow({
 }: { item: SourceItem } & CreateFromProps) {
   const Icon = item.kind === "pr" ? GitPullRequest : CircleDot;
   const holder = item.workspaceId
-    ? (workspaceTitles.get(item.workspaceId) ?? "its Workspace")
+    ? (workspaceTitles.get(item.workspaceId) ?? t("workspaces.from.itsWorkspace"))
     : null;
   return (
     <CommandItem
@@ -421,11 +415,15 @@ function SourceRow({
         }
       }}
     >
-      <Icon aria-label={item.kind === "pr" ? "PR" : "Issue"} />
+      <Icon aria-label={t(item.kind === "pr" ? "workspaces.from.pr" : "workspaces.from.issue")} />
       <span className={rowDetail}>#{item.number}</span>
       <span className="min-w-0 flex-1 truncate">{item.title}</span>
-      {item.fromFork && <span className={rowDetail}>From a fork</span>}
-      {holder && <span className={`truncate ${rowDetail}`}>Open {holder}</span>}
+      {item.fromFork && <span className={rowDetail}>{t("workspaces.from.fork")}</span>}
+      {holder && (
+        <span className={`truncate ${rowDetail}`}>
+          {t("workspaces.from.openIt", { title: holder })}
+        </span>
+      )}
     </CommandItem>
   );
 }
@@ -439,7 +437,7 @@ function BranchRow({
   const where = branch.checkedOut;
   const holder =
     where?.kind === "workspace"
-      ? (workspaceTitles.get(where.workspaceId) ?? "its Workspace")
+      ? (workspaceTitles.get(where.workspaceId) ?? t("workspaces.from.itsWorkspace"))
       : null;
   return (
     <CommandItem
@@ -453,13 +451,19 @@ function BranchRow({
       <GitBranch aria-hidden />
       <span className="min-w-0 flex-1 truncate font-mono">{branch.name}</span>
       {branch.remoteOnly && !where && <span className={rowDetail}>origin</span>}
-      {where?.kind === "main" && <span className={rowDetail}>In the Main checkout</span>}
+      {where?.kind === "main" && (
+        <span className={rowDetail}>{t("workspaces.from.mainCheckout")}</span>
+      )}
       {where?.kind === "elsewhere" && (
         <span title={where.path} className={`max-w-48 truncate ${rowDetail}`}>
-          Checked out in {where.path}
+          {t("workspaces.from.checkedOut", { path: where.path })}
         </span>
       )}
-      {holder && <span className={`truncate ${rowDetail}`}>Open {holder}</span>}
+      {holder && (
+        <span className={`truncate ${rowDetail}`}>
+          {t("workspaces.from.openIt", { title: holder })}
+        </span>
+      )}
     </CommandItem>
   );
 }
@@ -480,8 +484,8 @@ function Elsewhere({
         <ArrowRightLeft aria-hidden />
         <span className="min-w-0 flex-1 truncate">
           {elsewhere.projectId
-            ? `It's in ${name ?? elsewhere.repo}: switch to that Project`
-            : `${elsewhere.repo} isn't a Project in Loom`}
+            ? t("workspaces.from.switchTo", { project: name ?? elsewhere.repo })
+            : t("workspaces.from.notInLoom", { repository: elsewhere.repo })}
         </span>
       </CommandItem>
     </CommandGroup>
@@ -504,7 +508,11 @@ function BaseBranchPicker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" aria-label={`Base branch: ${shown}`}>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label={t("projects.baseBranchIs", { branch: shown })}
+        >
           <GitBranch />
           <span className="max-w-40 truncate font-mono">{shown}</span>
           <ChevronDown />
@@ -518,7 +526,9 @@ function BaseBranchPicker({
           >
             <span className="font-mono">{refName(bases, branch.name)}</span>
             {branch.name === bases.default && (
-              <span className="ml-auto text-2xs text-muted-foreground">default</span>
+              <span className="ml-auto text-2xs text-muted-foreground">
+                {t("workspaces.from.default")}
+              </span>
             )}
           </DropdownMenuItem>
         ))}
@@ -540,8 +550,8 @@ function EmojiButton({ onPick }: { onPick: (char: string) => void }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Add an emoji"
-          title="Add an emoji (or type :)"
+          aria-label={t("workspaces.from.addEmoji")}
+          title={t("workspaces.from.addEmojiHint")}
         >
           <Smile />
         </Button>

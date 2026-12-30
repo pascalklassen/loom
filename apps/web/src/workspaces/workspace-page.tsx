@@ -6,6 +6,7 @@
 
 import type { Session, Workspace } from "@loom/contract";
 import { workspaceActions, workspaceStateFacts } from "@loom/contract";
+import { t } from "@loom/language";
 import { useDialogOpen } from "../use-dialog-open.ts";
 import { useIsMutating } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -49,7 +50,7 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
     snapshot !== undefined && workspaceActions(snapshot.workspace, session).changes.allowed;
   const change = useWholeChange(workspaceId, readable);
   useEffect(() => rememberChat({ projectId, workspaceId }, null), [projectId, workspaceId]);
-  if (!snapshot) return <Note busy>Loading the Workspace…</Note>;
+  if (!snapshot) return <Note busy>{t("workspaces.page.loading")}</Note>;
   const { workspace, output } = snapshot;
   const { worktree } = workspace;
   const { ended } = workspaceStateFacts[workspace.state];
@@ -114,9 +115,7 @@ function WorkspaceChat({ workspace, bar }: { workspace: Workspace; bar: ReactNod
       {workspace.state === "open" && (
         <>
           <ChatColumn className="flex flex-col gap-3 pb-3">
-            <p className="text-row text-muted-foreground">
-              No agent works here yet. Edit the files yourself, or start one with a message.
-            </p>
+            <p className="text-row text-muted-foreground">{t("workspaces.page.noAgent")}</p>
             <Notes workspace={workspace} />
           </ChatColumn>
           {/* It takes the focus, as the Workspace opens on it. */}

@@ -13,6 +13,7 @@ import {
   type Reasoning,
   type Workspace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { create } from "zustand";
 
 /** What the Workspace is made from, besides a name. */
@@ -55,16 +56,13 @@ export function pickedName(picked: Picked): string {
   }
 }
 
-/** What it says of a Page it was started from: which that is, Claude is told by Loom. */
-const doThePage = "Do what this Page describes.";
-
 /**
  * The first message a pick writes when there is none yet: an issue's or PR's
- * number, title and URL. A branch writes none. A Page isn't named: it would then be
+ * number, title and URL. A branch writes none. Which Page it is, Claude is told by Loom. A Page isn't named: it would then be
  * mentioned, or on its way to GitHub.
  */
 export function pickedMessage(picked: Picked): string | null {
-  if (picked.kind === "page") return doThePage;
+  if (picked.kind === "page") return t("workspaces.new.doThePage");
   if (picked.kind !== "source") return null;
   const { number, title, url } = picked.source;
   return `#${number} ${title}\n${url}`;

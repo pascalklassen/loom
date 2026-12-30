@@ -1,6 +1,7 @@
 // What a Workspace's "…" holds, on its row in the sidebar and in its page's top bar.
 
 import { workspaceActions, type Session, type Workspace } from "@loom/contract";
+import { t } from "@loom/language";
 import type { AnyRouter } from "@tanstack/react-router";
 import { copyText } from "../shell/copy-text.ts";
 import { workspaceLink } from "../shell/links.ts";
@@ -25,28 +26,28 @@ export function workspaceMenu(
   const path = workspace.worktree?.path;
   return [
     {
-      label: "Copy branch name",
+      label: t("workspaces.menu.copyBranch"),
       run: () => branch && copyText(branch, "branchName"),
-      withheld: branch ? null : "The Worktree isn't made yet.",
+      withheld: branch ? null : t("workspaces.menu.notMade"),
     },
     {
-      label: "Copy Worktree path",
+      label: t("workspaces.menu.copyPath"),
       run: () => path && copyText(path, "worktreePath"),
-      withheld: path ? null : "The Worktree isn't made yet.",
+      withheld: path ? null : t("workspaces.menu.notMade"),
     },
     {
-      label: "Land…",
+      label: t("workspaces.menu.land"),
       run: () => void ask("landing"),
       withheld: can.land.allowed ? null : withheldWords("landing", can.land.reason),
       separated: true,
     },
     {
-      label: "Close…",
+      label: t("workspaces.menu.close"),
       run: () => void ask("closing"),
       withheld: can.close.allowed
         ? null
         : workspace.state === "landing"
-          ? "Landing closes the Workspace itself."
+          ? t("workspaces.menu.landingCloses")
           : withheldWords("closing", can.close.reason),
       destructive: true,
     },

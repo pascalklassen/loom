@@ -1,6 +1,6 @@
 import type { BaseBranches, CreateFromResults, CreateFromQuery, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import { pasteInto, writtenIn } from "../../.storybook/message-box.ts";
 import { gardenPhoto, sent } from "../attachments/attachment-samples.ts";
@@ -861,5 +861,46 @@ export const OnAPhone = meta.story({
     // The bar reaches the screen's edge: nothing scrolls past below it.
     const footer = create.closest("[data-slot=dialog-footer]")!;
     await expect(Math.round(footer.getBoundingClientRect().bottom)).toBe(view.innerHeight);
+  },
+});
+
+const dialogInGerman = async () => {
+  const dialog = await screen.findByRole("dialog", { name: "Neuer Workspace" });
+  await waitFor(() => expect(dialog.getAnimations().length).toBe(0));
+  return within(dialog);
+};
+
+/** In German, with results of each kind and GitHub out of reach. */
+export const InGerman = meta.story({
+  globals: { language: "de-DE" },
+  beforeEach: withData({ query: "login" }, (queryClient) =>
+    seedSearch(
+      queryClient,
+      { query: "login", among: "all" },
+      { ...login, githubError: "signed-out" },
+    ),
+  ),
+  play: async () => {
+    const dialog = await dialogInGerman();
+    await expect(
+      await dialog.findByRole("option", { name: "„login“ als Namen nehmen" }),
+    ).toBeVisible();
+    await expect(await dialog.findByRole("status")).toHaveTextContent(
+      "Führ gh auth login in einem Terminal aus und such dann erneut.",
+    );
+    await expect(dialog.getByRole("option", { name: /Aus einem Fork/ })).toBeInTheDocument();
+    await expect(dialog.getByText("Heißt wie der Workspace")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Basis-Branch: origin/main" })).toBeVisible();
+  },
+});
+
+/** In German on a phone: the footer keeps "Weitere anlegen" beside Anlegen. */
+export const InGermanOnAPhone = meta.story({
+  globals: { language: "de-DE", viewport: { value: "phone" } },
+  beforeEach: withData({ query: "login", name: "Anmeldung ohne Passwort" }),
+  play: async () => {
+    const dialog = await dialogInGerman();
+    await expect(dialog.getByRole("switch", { name: "Weitere anlegen" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Anlegen" })).toBeEnabled();
   },
 });

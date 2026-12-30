@@ -5,6 +5,7 @@
 // stopped, without Land, and while the Workspace lands.
 
 import { workspaceActions, type Session, type Workspace } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -21,7 +22,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { CheckoutContext } from "../chats/checkout-path.ts";
 import { Counts } from "../chats/edit-diff.tsx";
 import { useWorkingChat } from "../chats/sessions-query.ts";
-import { couldnt, sayFailed } from "../failure.ts";
+import { sayWithReason, withReason } from "../failure.ts";
 import { useWholeChange } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -92,18 +93,18 @@ export function ChangeBar({
   useEscape(shows && panel !== null, close);
   if (!shows) return null;
 
-  const base = workspace.worktree?.baseBranch ?? "the base branch";
+  const base = workspace.worktree?.baseBranch ?? t("workspaces.baseBranch");
   const why = can.land.allowed
     ? null
     : landing
-      ? `Landing on ${base}…`
+      ? t("workspaces.bar.landingOn", { branch: base })
       : withheldWords("landing", can.land.reason);
   const ready = workspaceStatus(workspace, session);
   return (
     <CheckoutContext value={workspace.worktree?.path ?? null}>
       <section
         ref={section}
-        aria-label="Changes so far"
+        aria-label={t("workspaces.bar.label")}
         className="mx-2 flex flex-col rounded-t-xl border border-b-0 bg-sidebar text-row text-sidebar-foreground sm:mx-3"
       >
         {panel === "files" && files.length > 0 && (
@@ -124,11 +125,15 @@ export function ChangeBar({
         <div className="flex flex-wrap items-center gap-1 p-1">
           {change.isError ? (
             <p role="alert" className="min-w-0 flex-1 px-2 text-destructive">
-              {couldnt("read the changes", change.error)}
+              {withReason(t("workspaces.changesReadFailed"), change.error)}
             </p>
           ) : files.length === 0 ? (
             // Until the change is known, or where it can't be read, nothing is said of it.
-            change.data && <p className="min-w-0 flex-1 px-2 text-muted-foreground">No changes</p>
+            change.data && (
+              <p className="min-w-0 flex-1 px-2 text-muted-foreground">
+                {t("workspaces.bar.none")}
+              </p>
+            )
           ) : (
             <BarToggle
               ref={toggles.files}
@@ -141,8 +146,8 @@ export function ChangeBar({
                 <ChevronUp aria-hidden className="size-4 shrink-0" />
               )}
               <span className="font-medium text-strong">
-                {files.length === 1 ? "1 file" : `${files.length} files`}{" "}
-                <span className="max-sm:sr-only">changed</span>
+                {t("workspaces.bar.files", { count: files.length })}{" "}
+                <span className="max-sm:sr-only">{t("workspaces.bar.changed")}</span>
               </span>
               <Counts
                 added={sum(files.map((file) => file.additions))}
@@ -170,7 +175,7 @@ export function ChangeBar({
                 aria-describedby={why ? whyId : undefined}
                 onClick={() => askForDialog("landing", workspace.id)}
               >
-                Land
+                {t("workspaces.bar.land")}
               </Button>
             )}
           </div>
@@ -230,25 +235,24 @@ function BarToggle({
   );
 }
 
-/** How the Check goes. A phone has room for the last word, or for the icon alone. */
-const checkFaces: Record<Run["state"], { words: ReactNode; icon: ReactNode }> = {
-  running: {
-    words: <span className="max-sm:sr-only">Checking…</span>,
-    icon: <LoaderCircle className="animate-spin" />,
-  },
-  passed: { words: <CheckWords last="passed" />, icon: <CircleCheck className="text-ok" /> },
-  failed: { words: <CheckWords last="failed" />, icon: <CircleX className="text-destructive" /> },
-  stopped: {
-    words: <CheckWords last="stopped" />,
-    icon: <CircleX className="text-muted-foreground" />,
-  },
+const checkIcons: Record<Run["state"], ReactNode> = {
+  running: <LoaderCircle className="animate-spin" />,
+  passed: <CircleCheck className="text-ok" />,
+  failed: <CircleX className="text-destructive" />,
+  stopped: <CircleX className="text-muted-foreground" />,
 };
 
-function CheckWords({ last }: { last: string }) {
+/** How the Check goes. A phone has room for the last word, or for the icon alone. */
+function CheckWords({ state }: { state: Run["state"] }) {
+  if (state === "running") {
+    return <span className="max-sm:sr-only">{t("workspaces.check.checking")}</span>;
+  }
   return (
     <>
-      <span className="max-sm:sr-only">Check</span>{" "}
-      <span className="inline-block max-sm:first-letter:uppercase">{last}</span>
+      <span className="max-sm:sr-only">{t("workspaces.check.name")}</span>{" "}
+      <span className="inline-block max-sm:first-letter:uppercase">
+        {t(`workspaces.check.${state}`)}
+      </span>
     </>
   );
 }
@@ -256,7 +260,7 @@ function CheckWords({ last }: { last: string }) {
 function useRunCheck(workspaceId: string) {
   const run = useMutation({
     ...orpc.workspace.runCheck.mutationOptions(),
-    onError: (error) => sayFailed("run the check", error),
+    onError: (error) => sayWithReason(t("workspaces.check.runFailed"), error),
   });
   return { pending: run.isPending, run: () => run.mutate({ workspaceId }) };
 }
@@ -281,7 +285,7 @@ function CheckControl({
   const { pending, run } = useRunCheck(workspace.id);
   const stop = useMutation({
     ...orpc.workspace.stopCheck.mutationOptions(),
-    onError: (error) => sayFailed("stop the check", error),
+    onError: (error) => sayWithReason(t("workspaces.check.stopFailed"), error),
   });
   if (!check) {
     return (
@@ -293,28 +297,27 @@ function CheckControl({
         onClick={run}
       >
         <Play />
-        <span>
-          <span className="max-sm:sr-only">Run</span>{" "}
-          <span className="inline-block max-sm:first-letter:uppercase">check</span>
+        <span className="max-sm:sr-only">{t("workspaces.check.run")}</span>
+        <span aria-hidden className="sm:hidden">
+          {t("workspaces.check.runShort")}
         </span>
       </Button>
     );
   }
-  const face = checkFaces[check.state];
   return (
     <>
       <Button ref={toggle} size="sm" variant="ghost" aria-expanded={open} onClick={onToggle}>
-        {face.icon}
+        {checkIcons[check.state]}
         <span role="status" data-testid="check-state">
-          {face.words}
+          <CheckWords state={check.state} />
         </span>
       </Button>
       {can.stopCheck.allowed && (
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Stop the check"
-          title="Stop the check"
+          aria-label={t("workspaces.check.stop")}
+          title={t("workspaces.check.stop")}
           disabled={stop.isPending}
           onClick={() => stop.mutate({ workspaceId: workspace.id })}
         >
@@ -344,7 +347,7 @@ function CheckResult({
   const send = useMutation({
     ...orpc.workspace.sendCheck.mutationOptions(),
     onSuccess: onSent,
-    onError: (error) => sayFailed("send the check's output", error),
+    onError: (error) => sayWithReason(t("workspaces.check.sendFailed"), error),
   });
   const whyId = useId();
   const running = check.state === "running";
@@ -362,10 +365,10 @@ function CheckResult({
         <span className="text-muted-foreground">{outcomeOf(check)}</span>
       </p>
       {output ? (
-        <OutputLog label="Check output" output={output} short />
+        <OutputLog label={t("workspaces.check.output")} output={output} short />
       ) : (
         <p className="text-muted-foreground">
-          {running ? "It hasn't printed anything yet." : "It printed nothing."}
+          {t(running ? "workspaces.check.nothingYet" : "workspaces.check.nothing")}
         </p>
       )}
       {!running && (
@@ -378,7 +381,7 @@ function CheckResult({
               onClick={() => send.mutate({ workspaceId: workspace.id })}
             >
               <SendHorizontal />
-              Send to Claude
+              {t("workspaces.check.send")}
             </Button>
           )}
           <Button
@@ -388,7 +391,7 @@ function CheckResult({
             onClick={run}
           >
             <Play />
-            Run again
+            {t("workspaces.check.runAgain")}
           </Button>
           {failed && whyNot && (
             <p id={whyId} className="text-2xs text-muted-foreground">
@@ -402,14 +405,7 @@ function CheckResult({
 }
 
 function outcomeOf({ state, exitCode }: Run): string {
-  switch (state) {
-    case "running":
-      return "is running";
-    case "passed":
-      return "passed";
-    case "failed":
-      return exitCode === null ? "failed" : `failed with exit code ${exitCode}`;
-    case "stopped":
-      return "was stopped";
-  }
+  return state === "failed" && exitCode !== null
+    ? t("workspaces.check.outcome.failedWith", { code: String(exitCode) })
+    : t(`workspaces.check.outcome.${state}`);
 }

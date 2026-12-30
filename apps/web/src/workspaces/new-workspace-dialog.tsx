@@ -21,6 +21,7 @@ import {
   type Workspace,
   type WorkspaceSource,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import {
@@ -71,13 +72,14 @@ import { contextMessage, type ContextChip, type PlacedMention } from "../chats/c
 import { useAddFiles, useOnceThere } from "../chats/message-files.ts";
 import { MessageField } from "../chats/message-field.tsx";
 import { Code, CodeSpans } from "../code/code-spans.tsx";
-import { couldnt, sayFailed } from "../failure.ts";
+import { sayWithReason, withReason } from "../failure.ts";
 import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
+import { Filled, slot, slots } from "../filled.tsx";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
@@ -256,10 +258,10 @@ function NewWorkspaceForm({
         useComposerStore.getState().restore(composerKey, took.sent);
       }
       if (formRef.current) return;
-      sayFailed("create the Workspace", error, {
-        after: "What you filled in is still in New Workspace.",
+      sayWithReason(t("workspaces.new.failed"), error, {
+        after: t("workspaces.new.stillThere"),
         ...(refusalOf(error) === "page-has-workspace" && {
-          action: { label: "Open Workspace", onClick: () => openHolder(input.source) },
+          action: { label: t("workspaces.open"), onClick: () => openHolder(input.source) },
         }),
       });
     },
@@ -322,7 +324,7 @@ function NewWorkspaceForm({
   return (
     <form
       ref={formRef}
-      aria-label="New Workspace"
+      aria-label={t("workspaces.new.title")}
       className="contents"
       onSubmit={(event) => {
         event.preventDefault();
@@ -336,11 +338,8 @@ function NewWorkspaceForm({
       }}
     >
       <DialogHeader>
-        <DialogTitle>New Workspace</DialogTitle>
-        <DialogDescription className="sr-only">
-          Its own Worktree and branch, made from a name, a Page, an issue, a PR or a branch. A first
-          message is optional.
-        </DialogDescription>
+        <DialogTitle>{t("workspaces.new.title")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("workspaces.new.about")}</DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-4 max-md:content-start md:grid-cols-2">
@@ -386,11 +385,15 @@ function NewWorkspaceForm({
                 <Button
                   variant="outline"
                   className="min-w-0 flex-1 justify-start"
-                  aria-label={isPlace ? `Project: ${project?.name ?? ""}` : "Pick a Project"}
+                  aria-label={
+                    isPlace
+                      ? t("home.projectIs", { project: project?.name ?? "" })
+                      : t("workspaces.new.pickProject")
+                  }
                 >
                   {isPlace && project && <ProjectMark project={project} />}
                   <span className="flex-1 truncate text-left">
-                    {isPlace ? project?.name : "Pick a Project"}
+                    {isPlace ? project?.name : t("workspaces.new.pickProject")}
                   </span>
                   <ChevronDown />
                 </Button>
@@ -405,7 +408,7 @@ function NewWorkspaceForm({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={onAddProject}>
                   <FolderPlus />
-                  New Project…
+                  {t("workspaces.new.newProject")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -413,8 +416,8 @@ function NewWorkspaceForm({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="New Project"
-              title="New Project"
+              aria-label={t("projects.new")}
+              title={t("projects.new")}
               onClick={onAddProject}
             >
               <FolderPlus />
@@ -426,7 +429,7 @@ function NewWorkspaceForm({
           {picked?.kind === "page" && holder && (
             <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <p className="min-w-0 flex-1 basis-48 wrap-anywhere">
-                “{pageTitle(picked.page)}” already has an open Workspace.
+                {t("workspaces.new.hasOne", { title: pageTitle(picked.page) })}
               </p>
               <Button
                 type="button"
@@ -438,7 +441,7 @@ function NewWorkspaceForm({
                   open(holder);
                 }}
               >
-                Open Workspace
+                {t("workspaces.open")}
               </Button>
             </div>
           )}
@@ -460,8 +463,8 @@ function NewWorkspaceForm({
             />
             <MessageField
               composerKey={composerKey}
-              label="First message"
-              placeholder="First message (optional). Without one, it opens for you to work in."
+              label={t("workspaces.new.message")}
+              placeholder={t("workspaces.new.messageExample")}
               checkout={{ projectId }}
               opensFiles
               frame={box}
@@ -480,7 +483,7 @@ function NewWorkspaceForm({
           {project?.setupCommand && (
             <Checkbox checked={draft.runSetup} onCheckedChange={(runSetup) => update({ runSetup })}>
               <span>
-                Run setup{" "}
+                {t("workspaces.new.runSetup")}{" "}
                 <span className="font-mono text-2xs text-muted-foreground">
                   {project.setupCommand}
                 </span>
@@ -494,12 +497,12 @@ function NewWorkspaceForm({
       {/* "Create more" at the start and Create at the end, at every width, so an error between them moves neither. */}
       <DialogFooter className="flex-row items-center justify-between sm:justify-between max-md:sticky max-md:-bottom-4">
         <Switch checked={more} onCheckedChange={setMore}>
-          <span className="text-muted-foreground">Create more</span>
+          <span className="text-muted-foreground">{t("workspaces.new.more")}</span>
         </Switch>
         {/* With a Workspace open from the Page, that is said beside it. */}
         {create.isError && !holder && (
           <p role="alert" className="min-w-0 flex-1 text-destructive">
-            <CodeSpans text={couldnt("create the Workspace", create.error)} />
+            <CodeSpans text={withReason(t("workspaces.new.failed"), create.error)} />
           </p>
         )}
         <Button
@@ -510,7 +513,9 @@ function NewWorkspaceForm({
         >
           {/* The spinner comes in over the label, in the room the label keeps, so Create keeps its width. */}
           <span className="grid place-items-center">
-            <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>Create</span>
+            <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>
+              {t("workspaces.new.create")}
+            </span>
             {spinner && (
               <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />
             )}
@@ -544,8 +549,9 @@ function PickAProject({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <p id={note} className="text-muted-foreground wrap-anywhere">
-        “{without.name}” has no repository.{" "}
-        {projects.length > 0 ? "Pick the Project to change." : "No other Project has one yet."}
+        {projects.length > 0
+          ? t("workspaces.new.noRepository", { project: without.name })
+          : t("workspaces.new.noneHasOne", { project: without.name })}
       </p>
       {projects.length > 0 ? (
         <ul aria-labelledby={note} className="flex flex-col">
@@ -573,7 +579,7 @@ function PickAProject({
           onClick={onAddRepository}
         >
           <FolderGit2 />
-          Add a repository…
+          {t("projects.addRepositoryMenu")}
         </Button>
       )}
     </div>
@@ -587,7 +593,7 @@ function PickedRow({ picked, onClear }: { picked: Picked | null; onClear: () => 
   const { icon, label } = lookOf(picked, pages);
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-muted-foreground">From</span>
+      <span className="text-muted-foreground">{t("workspaces.new.from")}</span>
       {/* A chip, on the fill the composer's context chips have too. */}
       <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md bg-chip pl-2 text-foreground [&>svg]:size-3.5 [&>svg]:shrink-0">
         {icon}
@@ -596,7 +602,7 @@ function PickedRow({ picked, onClear }: { picked: Picked | null; onClear: () => 
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label={`Remove ${label}`}
+          aria-label={t("workspaces.new.removePicked", { title: label })}
           onClick={onClear}
         >
           <X />
@@ -651,16 +657,16 @@ function Fields({
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
       <label htmlFor={nameId} className="text-muted-foreground">
-        Name
+        {t("workspaces.new.name")}
       </label>
       <Input
         id={nameId}
         value={draft.name}
-        placeholder="From the first message"
+        placeholder={t("workspaces.new.nameExample")}
         onChange={(event) => update({ name: event.target.value })}
       />
       <label htmlFor={branchId} className="text-muted-foreground">
-        Branch
+        {t("workspaces.new.branch")}
       </label>
       {ownBranch ? (
         <span id={branchId} className="truncate font-mono text-2xs text-muted-foreground">
@@ -668,7 +674,7 @@ function Fields({
         </span>
       ) : prOfUnknownBranch ? (
         <span id={branchId} className="truncate text-2xs text-muted-foreground">
-          The PR's own branch
+          {t("workspaces.new.prsBranch")}
         </span>
       ) : draft.branchName === null ? (
         <span className="flex min-w-0 items-center gap-1">
@@ -676,14 +682,14 @@ function Fields({
             id={branchId}
             className={cn("truncate text-2xs text-muted-foreground", branch && "font-mono")}
           >
-            {branch ?? "Named after the Workspace"}
+            {branch ?? t("workspaces.new.branchLater")}
           </span>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label="Name the branch"
-            title="Name the branch"
+            aria-label={t("workspaces.new.nameBranch")}
+            title={t("workspaces.new.nameBranch")}
             onClick={() => update({ branchName: branch ?? "" })}
           >
             <Pencil />
@@ -704,8 +710,8 @@ function Fields({
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label="Name the branch automatically"
-            title="Name the branch automatically"
+            aria-label={t("workspaces.new.branchByItself")}
+            title={t("workspaces.new.branchByItself")}
             onClick={() => update({ branchName: null })}
           >
             <X />
@@ -714,13 +720,17 @@ function Fields({
       )}
       {branchTaken && (
         <p id={branchError} role="alert" className="col-start-2 text-2xs text-destructive">
-          There's already a branch <Code>{draft.branchName}</Code>.
+          <Filled text={t("workspaces.new.branchTaken", { branch: slot })}>
+            <Code>{draft.branchName}</Code>
+          </Filled>
         </p>
       )}
       {renumbered && wanted && branch && (
         <p className="col-start-2 text-2xs text-muted-foreground">
-          <Code>{wanted}</Code> is taken, so this one ends in{" "}
-          <Code>{branch.slice(wanted.length)}</Code>.
+          <Filled
+            text={t("workspaces.new.renumbered", { branch: slots[0], end: slots[1] })}
+            parts={[<Code>{wanted}</Code>, <Code>{branch.slice(wanted.length)}</Code>]}
+          />
         </p>
       )}
     </div>

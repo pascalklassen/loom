@@ -30,8 +30,9 @@ import {
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { Panel } from "@loom/ui/components/panel";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, LoaderCircle } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useDailyNotes } from "../daily-notes/daily-notes-query.ts";
@@ -39,6 +40,7 @@ import { useDatabaseNow, useToday } from "../databases/database-query.ts";
 import { Picker } from "../databases/picker.tsx";
 import { DayPanel } from "../databases/values/date-value.tsx";
 import { usePages } from "../pages/pages-query.ts";
+import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { repeatRow, setRepeat } from "./repeat-changes.ts";
 import { closeRepeat, useRepeating } from "./repeat-store.ts";
 
@@ -59,9 +61,9 @@ function OpenRepeat({ page, database, at }: { page: Page; database: Page; at: HT
   if (!known || !today) return null;
   const withheld =
     daily?.databaseId === database.id
-      ? "This Database keeps the daily notes: “Today” makes the one for each day."
+      ? "Rows here can't repeat. This Database keeps the daily notes, and “Today” makes the one for each day."
       : database.template !== undefined
-        ? "This Database is in a Template itself. Rows come in what is made from it."
+        ? "Rows here can't repeat, as this Database is in a Template itself. They can in what is made from it."
         : null;
   return (
     <Panel
@@ -118,6 +120,7 @@ function RepeatForm({
     draft.monthday === undefined ? null : String(draft.monthday),
   );
   const [isSending, setIsSending] = useState(false);
+  const isSlow = useAfter(isSending, spinnerAfterMs);
   const why = useId();
   const give = (part: Partial<Repeat>) => setDraft((was) => ({ ...was, ...part }));
 
@@ -298,7 +301,7 @@ function RepeatForm({
           <Button
             type="button"
             variant="ghost"
-            className="mr-auto -ml-1"
+            className="mr-auto -ml-1.75"
             onClick={() => {
               flushSync(closeRepeat);
               void setRepeat(queryClient, databaseId, page, null);
@@ -308,7 +311,14 @@ function RepeatForm({
           </Button>
         )}
         <Button type="submit" disabled={trouble !== null || isSending}>
-          {now ? "Save" : "Repeat"}
+          <span className="grid place-items-center">
+            <span className={cn("col-start-1 row-start-1", isSlow && "opacity-0")}>
+              {now ? "Save" : "Repeat"}
+            </span>
+            {isSlow && (
+              <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />
+            )}
+          </span>
         </Button>
       </div>
     </form>
@@ -330,7 +340,7 @@ function NextDays({ days, today, atOnce }: { days: Day[]; today: Day; atOnce: nu
       Next:{" "}
       {days.map((day, index) => (
         <span key={day}>
-          {index > 0 && ", "}
+          {index > 0 && " · "}
           <time dateTime={day} title={longDay(day)} className="whitespace-nowrap text-strong">
             {dayInWords(day, today)}
           </time>

@@ -31,7 +31,7 @@ export function TemplateRepeat({
   const repeat = repeatOf(known.setup, template.id);
   if (!repeat && readOnly) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 touch:gap-y-2">
       {repeat && (
         <p className="flex min-w-0 flex-1 basis-56 items-start gap-1.5 text-strong">
           <Repeat aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

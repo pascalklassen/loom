@@ -88,20 +88,30 @@ export const OnATemplate = meta.story({
       await canvas.findByText("Repeats every month on the 1st, a year ahead."),
     ).toBeVisible();
     await expect(
-      canvas.getByText(/Rows still to come follow it, where nobody changed them\.$/),
+      canvas.getByText(/stay as they are, and rows still to come follow it\.$/),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Change…" })).toBeVisible();
   },
 });
 
-/** One that doesn't offers it. */
+/** One that doesn't offers it. Its setup starts with each month from today on. */
+export const ToSetUp = meta.story({
+  ...repeating(null),
+  play: async ({ canvas, userEvent }) => {
+    const its = await open(canvas, userEvent, "Repeat…");
+    await expect(its.getByRole("button", { name: "Repeat" })).toBeVisible();
+    await expect(its.queryByRole("button", { name: "Stop repeating" })).toBeNull();
+  },
+});
+
+/** Confirmed, the line says it. */
 export const NotYet = meta.story({
   ...repeating(null),
   play: async ({ canvas, userEvent, loaded }) => {
     const its = await open(canvas, userEvent, "Repeat…");
     // Each month from today on, into the first Date there is, on its day.
     await expect(its.getByRole("textbox", { name: "Every how many" })).toHaveValue("1");
-    await nextIs(its, "Next: Today, 15 Jan 2027, 15 Feb 2027.");
+    await nextIs(its, "Next: Today · 15 Jan 2027 · 15 Feb 2027.");
     await userEvent.click(its.getByRole("button", { name: "Repeat" }));
     await expect(await canvas.findByText("Repeats every month on the 15th.")).toBeVisible();
     await expect(repeatNow(loaded)).toMatchObject({ unit: "month", date: jobs.due.id, ahead: 0 });
@@ -117,7 +127,7 @@ export const ByMonths = meta.story({
   play: async ({ canvas, userEvent }) => {
     const its = await open(canvas, userEvent);
     await type(its, userEvent, "On which day of the month", "31");
-    await nextIs(its, "Next: 31 Dec, 31 Jan 2027, 28 Feb 2027. 12 rows are there at once.");
+    await nextIs(its, "Next: 31 Dec · 31 Jan 2027 · 28 Feb 2027. 12 rows are there at once.");
     await expect(its.getByText("or the last of a shorter month")).toBeVisible();
   },
 });
@@ -137,7 +147,7 @@ export const ByWeeks = meta.story({
     await userEvent.click(days.getByRole("button", { name: "Thursday" }));
     await userEvent.click(days.getByRole("button", { name: "Tuesday" }));
     await type(its, userEvent, "Every how many", "2");
-    await nextIs(its, "Next: Thursday, 31 Dec, 14 Jan 2027. 3 rows are there at once.");
+    await nextIs(its, "Next: Thursday · 31 Dec · 14 Jan 2027. 3 rows are there at once.");
     await userEvent.click(its.getByRole("button", { name: "Save" }));
     await expect(
       await canvas.findByText("Repeats every 2 weeks on Thursday, a month ahead."),
@@ -162,7 +172,7 @@ export const ByDays = meta.story({
     const its = await open(canvas, userEvent);
     await pick(its, userEvent, /^Repeats by/, "day");
     await type(its, userEvent, "Every how many", "10");
-    await nextIs(its, "Next: Monday, 31 Dec, 10 Jan 2027.");
+    await nextIs(its, "Next: Monday · 31 Dec · 10 Jan 2027.");
   },
 });
 
@@ -172,7 +182,7 @@ export const ByYears = meta.story({
   play: async ({ canvas, userEvent }) => {
     const its = await open(canvas, userEvent);
     await pick(its, userEvent, /^Repeats by/, "year");
-    await nextIs(its, "Next: 24 Dec, 24 Dec 2027, 24 Dec 2028.");
+    await nextIs(its, "Next: 24 Dec · 24 Dec 2027 · 24 Dec 2028.");
   },
 });
 
@@ -186,6 +196,15 @@ export const WithAnEnd = meta.story({
     const its = await open(canvas, userEvent);
     await nextIs(its, "Next: 1 Jan 2027.");
     await expect(its.getByRole("button", { name: "Until which day: 31 Jan 2027" })).toBeVisible();
+  },
+});
+
+/** Over: its last day is behind. */
+export const Over = meta.story({
+  ...repeating({ ...monthly, from: "2026-10-01", until: "2026-12-01", ahead: 0 }),
+  play: async ({ canvas, userEvent }) => {
+    const its = await open(canvas, userEvent);
+    await expect(its.getByText("It is over: no day is to come.")).toBeVisible();
   },
 });
 
@@ -225,21 +244,22 @@ export const ARow = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Repeat…" }));
     const its = await panel();
-    await nextIs(its, "Next: Thursday, 17 Jan 2027, 17 Feb 2027.");
+    await nextIs(its, "Next: Thursday · 17 Jan 2027 · 17 Feb 2027.");
     await userEvent.click(its.getByRole("button", { name: "Repeat" }));
     await waitFor(() =>
-      expect(body().getByText("It is a Template now, and this row its first.")).toBeVisible(),
+      expect(body().getByText("Made a Template from it. This row is the first.")).toBeVisible(),
     );
     await expect(known(loaded).setup.repeats).toMatchObject([{ from: "2026-12-17" }]);
     await expect(rowTitles(canvas)).toHaveLength(2);
   },
 });
 
+const cameRow = { ...fence!, values: { ...fence!.values, [jobs.due.id]: "2027-01-01" } };
 /** A row that came by itself says so, and leads to its Template. */
 export const ARowThatCame = meta.story({
-  ...repeating(monthly, { at: fence!.page }),
+  ...repeating(monthly, { at: fence!.page, rows: [cameRow] }),
   beforeEach: ({ loaded }: { loaded: Loaded }) => {
-    const undo = repeating(monthly, { at: fence!.page }).beforeEach({ loaded });
+    const undo = repeating(monthly, { at: fence!.page, rows: [cameRow] }).beforeEach({ loaded });
     (loaded.queryClient as QueryClient).setQueryData(
       orpc.database.madeBy.queryKey({ input: { pageId: fence!.page.id } }),
       () => ({ template: pruning.page.id, day: "2027-01-01" }),
@@ -272,7 +292,7 @@ export const NotForDailyNotes = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Repeat…" }));
     const its = await panel();
-    await expect(its.getByText(/^This Database keeps the daily notes/)).toBeVisible();
+    await expect(its.getByText(/^Rows here can't repeat/)).toBeVisible();
     await expect(its.queryByRole("button", { name: "Repeat" })).toBeNull();
   },
 });
@@ -283,7 +303,7 @@ export const OnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     const its = await open(canvas, userEvent);
-    await nextIs(its, "Next: Thursday, Monday, 24 Dec. 9 rows are there at once.");
+    await nextIs(its, "Next: Thursday · Monday · 24 Dec. 9 rows are there at once.");
     await expect(its.getByRole("button", { name: "Save" })).toBeVisible();
   },
 });

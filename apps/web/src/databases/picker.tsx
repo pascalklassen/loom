@@ -1,6 +1,7 @@
 // One of a few, picked from a menu: the button says what counts now. In the panels of
 // a Property and of a View's filter and sorting.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -80,7 +81,7 @@ export function Picker<Id extends string | null>({
                 {withheld}
               </span>
             )}
-            {id === now && <Check aria-label="Now" className="ml-auto" />}
+            {id === now && <Check aria-label={t("shell.now")} className="ml-auto" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

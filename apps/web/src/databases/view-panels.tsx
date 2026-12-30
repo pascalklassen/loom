@@ -3,6 +3,7 @@
 // (colours-panel.tsx). Each change counts at once, and there is no Save. A line whose
 // Property or value is gone says so and is skipped; a Property comes back from there.
 
+import { Filled, slot } from "../filled.tsx";
 import {
   maxTotalLabel,
   titleColumn,
@@ -21,6 +22,7 @@ import {
   totalKindName,
   totalsOfColumn,
 } from "@loom/databases";
+import { spoken, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { ArrowUpDown, ListFilter } from "lucide-react";
@@ -36,14 +38,14 @@ type Of = ViewHandle & Pick<OpenDatabase, "setup">;
 /** In a Page's text a filter can also ask for links to that Page. */
 type Asked = Of & { inPage: boolean };
 interface InBar {
-  /** There is no room for a sign beside a count. */
+  /** There is no room for a sign beside a count, nor in German beside its longer words. */
   narrow: boolean;
 }
 
 export function FilterButton({ narrow, ...of }: Asked & InBar) {
   return (
     <PanelButton
-      label="Filter"
+      label={t("databases.lines.filter")}
       count={of.view.filters.length}
       icon={<ListFilter />}
       narrow={narrow}
@@ -55,7 +57,12 @@ export function FilterButton({ narrow, ...of }: Asked & InBar) {
 
 export function SortButton({ narrow, ...of }: Of & InBar) {
   return (
-    <PanelButton label="Sort" count={of.view.sorts.length} icon={<ArrowUpDown />} narrow={narrow}>
+    <PanelButton
+      label={t("databases.lines.sort")}
+      count={of.view.sorts.length}
+      icon={<ArrowUpDown />}
+      narrow={narrow}
+    >
       <Sorts {...of} />
     </PanelButton>
   );
@@ -82,7 +89,7 @@ function PanelButton({
         aria-expanded={at !== null}
         onClick={(event) => setAt(event.currentTarget)}
       >
-        {!(narrow && count > 0) && icon}
+        {!(narrow && (count > 0 || spoken() === "de-DE")) && icon}
         {label}
         {count > 0 && <span className="text-strong tabular-nums">{count}</span>}
       </Button>
@@ -104,14 +111,17 @@ export function TotalsPanel({
   close: () => void;
 }) {
   return (
-    <Panel open={at !== null} anchor={at} title="Totals" kind="lines" onClose={close}>
+    <Panel
+      open={at !== null}
+      anchor={at}
+      title={t("databases.lines.totals")}
+      kind="lines"
+      onClose={close}
+    >
       <TotalLines {...of} />
     </Panel>
   );
 }
-
-/** What the count of the rows is called among the Properties. */
-const theRows = "Rows";
 
 function TotalLines({ setup, view, change }: Of) {
   const { totals } = view;
@@ -120,7 +130,7 @@ function TotalLines({ setup, view, change }: Of) {
   return (
     <>
       {totals.length > 0 && (
-        <ul aria-label="Totals" className="flex flex-col gap-2">
+        <ul aria-label={t("databases.lines.totals")} className="flex flex-col gap-2">
           {totals.map(({ property: id, total, label }) => {
             const drop = () => set(id, null);
             const property = properties.find((each) => each.id === id);
@@ -128,10 +138,8 @@ function TotalLines({ setup, view, change }: Of) {
             if (id !== titleColumn && (!property || !kinds.includes(total))) {
               const gone = setup.properties.find((each) => each.id === id);
               const skipped = {
-                name: gone?.name ?? "A Property",
-                why: property
-                  ? "can't be totalled like this now, so this is skipped"
-                  : "was deleted, so this is skipped",
+                name: gone?.name ?? t("databases.setup.aProperty"),
+                why: property ? t("databases.lines.cantTotal") : t("databases.skipped.deleted"),
               };
               return (
                 <Skipped
@@ -142,11 +150,16 @@ function TotalLines({ setup, view, change }: Of) {
                 />
               );
             }
-            const name = property?.name ?? theRows;
+            const name = property?.name ?? t("databases.rowsFigure");
             return (
-              <Line key={id} name={name} drop={drop} dropLabel="Remove the total of">
+              <Line
+                key={id}
+                name={name}
+                drop={drop}
+                dropLabel={t("databases.lines.removeTotal", { property: name })}
+              >
                 <Picker
-                  label={`Total of ${name}`}
+                  label={t("databases.lines.totalOf", { property: name })}
                   now={total}
                   choices={kinds.map((kind) => ({ id: kind, name: totalKindName(kind) }))}
                   onPick={(kind) => set(id, kind)}
@@ -180,7 +193,7 @@ function LabelField({
   const [typed, setTyped] = useState<string | null>(null);
   const trouble =
     (typed ?? "").trim().length > maxTotalLabel
-      ? `A label has at most ${maxTotalLabel} characters.`
+      ? t("databases.lines.labelTooLong", { most: String(maxTotalLabel) })
       : null;
   const keepTyped = () => {
     setTyped(null);
@@ -190,8 +203,8 @@ function LabelField({
   return (
     <NameField
       listed
-      label={`Label of the total of ${of}`}
-      placeholder="Label"
+      label={t("databases.lines.labelOf", { property: of })}
+      placeholder={t("databases.lines.label")}
       name={typed ?? label}
       onName={setTyped}
       trouble={trouble}
@@ -215,9 +228,9 @@ export function AddTotal({ setup, view, change }: Of) {
   if (left.length === 0 && has(titleColumn)) return null;
   return (
     <AddFrom
-      label="Add a total"
+      label={t("databases.lines.addTotal")}
       choices={[
-        ...(has(titleColumn) ? [] : [{ id: titleColumn, name: theRows }]),
+        ...(has(titleColumn) ? [] : [{ id: titleColumn, name: t("databases.rowsFigure") }]),
         ...left.map(signed),
       ]}
       onAdd={(id) => {
@@ -237,21 +250,21 @@ function Filters({ setup, view, change, inPage }: Asked) {
     <>
       {filters.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 px-1">
-          Rows where
-          <Picker
-            label="How many must be true"
-            now={match}
-            choices={[
-              { id: "all", name: "all" },
-              { id: "any", name: "any" },
-            ]}
-            onPick={(next) => change({ match: next })}
-          />
-          of these are true
+          <Filled text={t("databases.lines.rowsWhere", { all: slot })}>
+            <Picker
+              label={t("databases.lines.howMany")}
+              now={match}
+              choices={[
+                { id: "all", name: t("databases.lines.all") },
+                { id: "any", name: t("databases.lines.any") },
+              ]}
+              onPick={(next) => change({ match: next })}
+            />
+          </Filled>
         </div>
       )}
       {filters.length > 0 && (
-        <ul aria-label="Conditions" className="flex flex-col gap-2">
+        <ul aria-label={t("databases.lines.conditions")} className="flex flex-col gap-2">
           {filters.map((condition, index) => {
             const drop = () => set(filters.toSpliced(index, 1));
             const property = properties.find(({ id }) => id === condition.property);
@@ -263,7 +276,12 @@ function Filters({ setup, view, change, inPage }: Asked) {
               return <Skipped key={key} skipped={skipped!} drop={drop} inTrash={gone} />;
             }
             return (
-              <Line key={key} name={property.name} drop={drop} dropLabel="Remove the condition on">
+              <Line
+                key={key}
+                name={property.name}
+                drop={drop}
+                dropLabel={t("databases.lines.removeCondition", { property: property.name })}
+              >
                 <ConditionAsked
                   property={property}
                   asked={condition}
@@ -276,10 +294,10 @@ function Filters({ setup, view, change, inPage }: Asked) {
         </ul>
       )}
       {askable.length === 0 ? (
-        <p className="px-1 text-muted-foreground">There is no Property to ask about yet.</p>
+        <p className="px-1 text-muted-foreground">{t("databases.lines.noProperty")}</p>
       ) : (
         <AddFrom
-          label="Add a condition"
+          label={t("databases.lines.addCondition")}
           choices={askable.map(signed)}
           onAdd={(id) =>
             set([
@@ -306,7 +324,7 @@ function Sorts({ setup, view, change }: Of) {
   return (
     <>
       {sorts.length > 0 && (
-        <ul aria-label="Sorted by" className="flex flex-col gap-2">
+        <ul aria-label={t("databases.lines.sortedBy")} className="flex flex-col gap-2">
           {sorts.map((sort, index) => {
             const drop = () => set(sorts.toSpliced(index, 1));
             const property = properties.find(({ id }) => id === sort.property);
@@ -321,10 +339,10 @@ function Sorts({ setup, view, change }: Of) {
                 key={sort.property}
                 name={property.name}
                 drop={drop}
-                dropLabel="Stop sorting by"
+                dropLabel={t("databases.lines.stopSorting", { property: property.name })}
               >
                 <Picker
-                  label={`How ${property.name} sorts`}
+                  label={t("databases.lines.howSorts", { property: property.name })}
                   now={sort.down ? "down" : "up"}
                   choices={[
                     { id: "up", name: asItIs },
@@ -339,12 +357,12 @@ function Sorts({ setup, view, change }: Of) {
       )}
       <p className="px-1 text-xs text-muted-foreground">
         {sortsOf(setup, view).length > 0
-          ? "Remove the sorting to put rows in order by hand."
-          : "Rows are in the order you gave them."}
+          ? t("databases.lines.removeSorting")
+          : t("databases.lines.byHand")}
       </p>
       {left.length > 0 && (
         <AddFrom
-          label="Sort by"
+          label={t("databases.lines.sortBy")}
           choices={left.map(signed)}
           onAdd={(property) => set([...sorts, { property, down: false }])}
         />

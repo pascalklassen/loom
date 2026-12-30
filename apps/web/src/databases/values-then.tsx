@@ -1,8 +1,9 @@
 // What a row held when a Version of it was made, by the names its Properties had then, with
 // what that Version changed marked.
 
-import { counted, type OpenedVersion, type Property, type StoredValue } from "@loom/contract";
+import { type OpenedVersion, type Property, type StoredValue } from "@loom/contract";
 import { holdsValues, sameValue, valueInWords } from "@loom/databases";
+import { t } from "@loom/language";
 import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
 import { TypeSign } from "./property-types.tsx";
@@ -39,7 +40,7 @@ export function ValuesThen({
   return (
     <div className="flex flex-col gap-1 text-row">
       {lines.length > 0 && (
-        <dl aria-label="Properties then">
+        <dl aria-label={t("databases.earlier.properties")}>
           {lines.map(({ property, was, is }) => (
             <div key={property.id} className="flex min-h-7.5 items-baseline gap-1 py-1">
               <dt className="flex w-32 shrink-0 items-baseline gap-1.5 text-muted-foreground">
@@ -50,7 +51,9 @@ export function ValuesThen({
               </dt>
               <dd className="min-w-0 flex-1 wrap-anywhere">
                 <MarkedWords was={was} is={is} />
-                {!is && !was && <span className="text-muted-foreground">Empty</span>}
+                {!is && !was && (
+                  <span className="text-muted-foreground">{t("databases.cell.empty")}</span>
+                )}
               </dd>
             </div>
           ))}
@@ -58,8 +61,7 @@ export function ValuesThen({
       )}
       {unnamed.length > 0 && (
         <p className="text-muted-foreground">
-          {counted(unnamed.length, "value")} of{" "}
-          {unnamed.length === 1 ? "a Property that is" : "Properties that are"} gone for good.
+          {t("databases.earlier.gone", { count: unnamed.length })}
         </p>
       )}
     </div>

@@ -3,6 +3,7 @@
 
 import type { Page } from "@loom/contract";
 import { viewsOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -30,7 +31,7 @@ export function DatabaseRows(props: Rows) {
   const today = useToday();
   const slow = useAfter(true, 200);
   if (!database || !today) {
-    return <div aria-busy>{slow && <Note>Loading the rows…</Note>}</div>;
+    return <div aria-busy>{slow && <Note>{t("databases.view.loading")}</Note>}</div>;
   }
   return <Views {...props} database={database} today={today} />;
 }

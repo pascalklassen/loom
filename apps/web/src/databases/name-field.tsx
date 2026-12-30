@@ -1,13 +1,14 @@
 // The field for a name in a panel: a Property's, a View's, or one of the values a Choice
 // can have. Why a name can't be taken stands under it at once.
 
+import { t } from "@loom/language";
 import { Input } from "@loom/ui/components/input";
 import { cn } from "@loom/ui/lib/class-names";
 import { useId, useState, type ComponentProps } from "react";
 
 export function NameField({
   name,
-  label = "Name",
+  label = t("projects.name"),
   listed = false,
   whole = false,
   onName,
@@ -30,7 +31,7 @@ export function NameField({
       <Input
         variant={listed ? "listed" : "default"}
         aria-label={label}
-        placeholder="Name"
+        placeholder={t("projects.name")}
         aria-invalid={trouble !== null || undefined}
         aria-describedby={trouble === null ? undefined : why}
         enterKeyHint={listed ? "done" : undefined}

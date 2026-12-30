@@ -10,6 +10,7 @@ import {
   type PropertyFit,
 } from "@loom/contract";
 import { isSortable, shownType, sortWays } from "@loom/databases";
+import { t } from "@loom/language";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -41,7 +42,12 @@ import { totalChoices } from "./use-totals.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
 const platform = detectPlatform();
-const widths = { Narrow: 112, Medium: 176, Wide: 304 };
+const widths = [
+  ["fit", undefined],
+  ["narrow", 112],
+  ["medium", 176],
+  ["wide", 304],
+] as const;
 
 /** Marks a column in the table's own head, whose width counts. */
 export const columnMark = (column: string) => ({ "data-column": column });
@@ -51,8 +57,8 @@ export const widthStyle = (width: number | undefined) =>
   width === undefined ? {} : { width, minWidth: width, maxWidth: width };
 
 const widthChoices = ({ view, change }: ViewHandle, column: string): MenuChoice[] =>
-  [["To fit", undefined] as const, ...Object.entries(widths)].map(([label, width]) => ({
-    label,
+  widths.map(([name, width]) => ({
+    label: t(`databases.view.widths.${name}`),
     picked: view.widths[column] === width,
     run: () => change({ column: { id: column, width: width ?? null } }),
   }));
@@ -116,9 +122,12 @@ export function TitleName({
   resize: Resize;
 }) {
   const items: (TreeMenuItem | MenuOfChoices)[] = [
-    { label: "Edit", run: () => edit(inView(`[data-property-name="${titleColumn}"]`)!) },
+    {
+      label: t("databases.view.edit"),
+      run: () => edit(inView(`[data-property-name="${titleColumn}"]`)!),
+    },
     totalChoices(handle, undefined)!,
-    { label: "Width", choices: widthChoices(handle, titleColumn) },
+    { label: t("databases.view.width"), choices: widthChoices(handle, titleColumn) },
   ];
   return (
     <div className="relative min-w-0 px-0.5 py-1">
@@ -196,7 +205,7 @@ export function ColumnName({
           },
         ]
       : []),
-    { label: "Edit", separated: back !== undefined, run: () => edit(button()!) },
+    { label: t("databases.view.edit"), separated: back !== undefined, run: () => edit(button()!) },
     ...(isSortable(property)
       ? sortWays(property).map((label, index) => ({
           label,
@@ -208,28 +217,28 @@ export function ColumnName({
     ...(total ? [total] : []),
     ...due,
     {
-      label: "Move left",
+      label: t("databases.view.left"),
       separated: true,
       keys: formatChord("Alt+ArrowLeft", platform),
-      withheld: ids[0] === id ? "It is the first one." : null,
+      withheld: ids[0] === id ? t("databases.view.first") : null,
       run: () => step(-1),
     },
     {
-      label: "Move right",
+      label: t("databases.view.right"),
       keys: formatChord("Alt+ArrowRight", platform),
-      withheld: ids.at(-1) === id ? "It is the last one." : null,
+      withheld: ids.at(-1) === id ? t("databases.view.last") : null,
       run: () => step(1),
     },
-    { label: "Width", choices: widthChoices({ view, change }, id) },
+    { label: t("databases.view.width"), choices: widthChoices({ view, change }, id) },
     {
-      label: "Hide in this View",
+      label: t("databases.view.hide"),
       run: () => {
         focusBeside();
         change({ column: { id, shown: false } });
       },
     },
     {
-      label: "Delete",
+      label: t("shell.delete"),
       separated: true,
       run: () => {
         focusBeside();

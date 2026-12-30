@@ -3,6 +3,7 @@
 
 import { titleColumn, type Property } from "@loom/contract";
 import { shownType } from "@loom/databases";
+import { t } from "@loom/language";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
 import { use, type ReactNode } from "react";
@@ -49,10 +50,10 @@ export function TotalCell({
             "group/total outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-accent touch:min-h-11 touch:items-center",
           )}
         >
-          <span className="sr-only">Total of {name}:</span>
+          <span className="sr-only">{t("databases.lines.totalOf", { property: name })}:</span>
           {says ?? (
             <span className="text-xs text-muted-foreground opacity-0 group-hover/total:opacity-100 group-focus-visible/total:opacity-100 group-aria-expanded/total:opacity-100 touch:opacity-100">
-              Total
+              {t("databases.lines.total")}
             </span>
           )}
         </button>
@@ -89,7 +90,7 @@ export const TotalWords = ({ total: { words, why } }: { total: ShownTotal }) => 
 export function TotalLines({ totals }: { totals: readonly ShownTotal[] }) {
   if (totals.length === 0) return null;
   return (
-    <ul aria-label="Totals" className="flex flex-col gap-0.5 py-3 text-row">
+    <ul aria-label={t("databases.lines.totals")} className="flex flex-col gap-0.5 py-3 text-row">
       {totals.map((total) => (
         <li key={total.column} className="wrap-anywhere">
           <Named total={total} />

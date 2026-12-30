@@ -4,6 +4,7 @@
 
 import { viewLayouts, type View, type ViewLayout } from "@loom/contract";
 import { layoutName, viewNameTrouble, viewsOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
@@ -97,7 +98,12 @@ export function useViewTabs({
   return {
     pills: (
       <div ref={pills} className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1.5">
-        <div role="tablist" aria-label="Views" onKeyDown={onKeyDown} className="contents">
+        <div
+          role="tablist"
+          aria-label={t("databases.view.views")}
+          onKeyDown={onKeyDown}
+          className="contents"
+        >
           {views.map(({ id, name }) => (
             <span
               key={id}
@@ -132,8 +138,8 @@ export function useViewTabs({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Add a View"
-              title="Add a View"
+              aria-label={t("databases.view.add")}
+              title={t("databases.view.add")}
               className="-ml-7.5 touch:-ml-11.5"
               disabled={adding}
             >
@@ -153,7 +159,7 @@ export function useViewTabs({
             key={renamed.id}
             open
             anchor={renaming.at}
-            title={renaming.isNew ? "New View" : "Rename this View"}
+            title={t(renaming.isNew ? "databases.view.new" : "databases.view.renameThis")}
             onClose={closeRenaming}
           >
             <OtherName
@@ -169,26 +175,26 @@ export function useViewTabs({
     ),
     items: [
       {
-        label: "Rename",
+        label: t("databases.view.rename"),
         separated: true,
         run: () => setRenaming({ id: view.id, at: pillOf(view.id)!, isNew: false }),
       },
       {
-        label: "Move left",
+        label: t("databases.view.left"),
         keys: formatChord("Alt+ArrowLeft", platform),
-        withheld: ids[0] === view.id ? "It is the first one." : null,
+        withheld: ids[0] === view.id ? t("databases.view.first") : null,
         run: () => step(-1),
       },
       {
-        label: "Move right",
+        label: t("databases.view.right"),
         keys: formatChord("Alt+ArrowRight", platform),
-        withheld: ids.at(-1) === view.id ? "It is the last one." : null,
+        withheld: ids.at(-1) === view.id ? t("databases.view.last") : null,
         run: () => step(1),
       },
       {
-        label: "Delete this View",
+        label: t("databases.view.delete"),
         separated: true,
-        withheld: views.length === 1 ? "A Database keeps at least one View." : null,
+        withheld: views.length === 1 ? t("databases.view.keepsOne") : null,
         run: () => {
           focusAfter(() => pills.current?.querySelector<HTMLElement>("[aria-selected=true]"));
           void removeView(queryClient, databaseId, view);

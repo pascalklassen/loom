@@ -2,6 +2,7 @@
 // rows then.
 
 import { databaseOf, type Page } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { Database } from "lucide-react";
@@ -26,7 +27,7 @@ export function MakeItADatabase({ page }: { page: Page }) {
       }}
     >
       <Database />
-      Make it a Database
+      {t("databases.view.makeDatabase")}
     </Button>
   );
 }

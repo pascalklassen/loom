@@ -2,8 +2,9 @@
 // narrows while they type. Tags stay open for more. A new value for a Choice or Tags is
 // made right here; a status needs its part, so that is done in the Property's panel.
 
-import { fold, type Property } from "@loom/contract";
+import { fold } from "@loom/contract";
 import { listIn, optionNamed, optionOf, optionsOf, valueInWords } from "@loom/databases";
+import { t } from "@loom/language";
 import { Panel } from "@loom/ui/components/panel";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Settings2 } from "lucide-react";
@@ -72,10 +73,6 @@ export function PickedValue(props: ValueProps) {
   );
 }
 
-const placeholders: Partial<Record<Property["type"], string>> = {
-  status: "Find a status",
-};
-
 function Options({
   row,
   property,
@@ -131,7 +128,11 @@ function Options({
             show: (
               <>
                 <Settings2 aria-hidden />
-                {property.type === "status" ? "Edit statuses" : "Edit values"}
+                {t(
+                  property.type === "status"
+                    ? "databases.cell.editStatuses"
+                    : "databases.cell.editValues",
+                )}
               </>
             ),
             run: toSetup,
@@ -140,7 +141,7 @@ function Options({
       : [];
     if (words !== "") {
       if (property.type === "status" && options.length === 0) {
-        const none = "There is no such status.";
+        const none = t("databases.trouble.noSuchStatus");
         return [{ id: "nothing", disabled: true, show: none, run: () => {} }, ...setup];
       }
       if (property.type === "status" || optionNamed(property, words)) return options;
@@ -149,7 +150,7 @@ function Options({
         show: (
           <>
             <Plus aria-hidden />
-            <span className="truncate">Make “{words}”</span>
+            <span className="truncate">{t("databases.cell.make", { name: words })}</span>
           </>
         ),
         run: () => void make(words),
@@ -158,7 +159,11 @@ function Options({
     }
     const none: PickLine = {
       id: "none",
-      show: <span className="truncate text-muted-foreground">No {property.name}</span>,
+      show: (
+        <span className="truncate text-muted-foreground">
+          {t("databases.without", { property: property.name })}
+        </span>
+      ),
       run: () => {
         keep(null);
         close();
@@ -169,7 +174,9 @@ function Options({
   return (
     <PickList
       label={label}
-      placeholder={placeholders[property.type] ?? "Find one, or make a new one"}
+      placeholder={t(
+        property.type === "status" ? "databases.cell.findStatus" : "databases.cell.findOrMake",
+      )}
       linesFor={linesFor}
       takeLast={isTags ? () => keepTags(tags.slice(0, -1)) : undefined}
     />

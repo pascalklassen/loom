@@ -5,6 +5,7 @@
 
 import type { PropertyType } from "@loom/contract";
 import { readTyped, valueInWords, valueToEdit } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@loom/ui/components/popover";
@@ -170,8 +171,8 @@ function WebLink({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={`Change ${label}`}
-          title="Change"
+          aria-label={t("databases.cell.changeOf", { cell: label })}
+          title={t("databases.cell.change")}
           onClick={change}
         >
           <Pencil />

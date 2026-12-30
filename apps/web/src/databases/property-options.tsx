@@ -4,6 +4,7 @@
 
 import { statusParts, type Option, type Property, type StatusPart } from "@loom/contract";
 import { isLastOfPart, optionsOf, optionTrouble, partName } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
@@ -19,7 +20,6 @@ import { addOption, changeOption, removeOption } from "./property-changes.ts";
 import { OptionTag } from "./values/option-tag.tsx";
 
 const platform = detectPlatform();
-const lastOfPart = "Each part keeps at least one.";
 
 /** Where a dragged one would go: into this list, in front of this one or last. */
 interface Spot {
@@ -91,22 +91,22 @@ export function PropertyOptions({
           {options.map((option, index) => {
             const next = options[index + 1]?.id ?? null;
             const others = statusParts.filter((each) => each !== part);
-            const stays = isLastOfPart(property, option) ? lastOfPart : null;
+            const stays = isLastOfPart(property, option) ? t("databases.setup.lastOfPart") : null;
             const items: TreeMenuItem[] = [
               {
-                label: "Move up",
+                label: t("shell.moveUp"),
                 keys: formatChord("Alt+ArrowUp", platform),
-                withheld: index === 0 ? "It is the first one." : null,
+                withheld: index === 0 ? t("databases.view.first") : null,
                 run: () => step(option, options, -1),
               },
               {
-                label: "Move down",
+                label: t("shell.moveDown"),
                 keys: formatChord("Alt+ArrowDown", platform),
-                withheld: next === null ? "It is the last one." : null,
+                withheld: next === null ? t("databases.view.last") : null,
                 run: () => step(option, options, 1),
               },
               ...(part ? others : []).map((to, at) => ({
-                label: `Move to ${partName(to)}`,
+                label: t("databases.setup.moveTo", { part: partName(to) }),
                 separated: at === 0,
                 withheld: stays,
                 run: () => {
@@ -115,7 +115,7 @@ export function PropertyOptions({
                 },
               })),
               {
-                label: "Delete",
+                label: t("shell.delete"),
                 separated: true,
                 withheld: stays,
                 run: () => {
@@ -167,7 +167,7 @@ export function PropertyOptions({
                 <OtherName
                   listed
                   autoFocus={false}
-                  label={`Name of ${option.name}`}
+                  label={t("databases.setup.optionName", { option: option.name })}
                   data-focus={`name ${option.id}`}
                   name={option.name}
                   troubleWith={(words) => optionTrouble(words, property, option.id)}
@@ -180,7 +180,7 @@ export function PropertyOptions({
                       size="icon-sm"
                       className="mt-0.5 touch:mt-0"
                       data-focus={`more ${option.id}`}
-                      aria-label={`More for ${option.name}`}
+                      aria-label={t("shell.moreFor", { title: option.name })}
                     >
                       <Ellipsis />
                     </Button>
@@ -200,7 +200,11 @@ export function PropertyOptions({
             </span>
             <NewOption
               property={property}
-              label={part ? `New status under ${name}` : "New value"}
+              label={
+                part
+                  ? t("databases.setup.newStatusUnder", { part: name })
+                  : t("databases.setup.newValue")
+              }
               autoFocus={isNew && !part && !touchSized()}
               add={(added) => addOption(queryClient, which, { name: added, part })}
             />
@@ -213,7 +217,7 @@ export function PropertyOptions({
     <div ref={lists} className="flex flex-col gap-1.5">
       {property.type === "status"
         ? statusParts.map((part) => listOf(part, partName(part)))
-        : listOf(undefined, "Values")}
+        : listOf(undefined, t("databases.setup.options"))}
     </div>
   );
 }
@@ -251,7 +255,9 @@ function NewOption({
     <NameField
       listed
       label={label}
-      placeholder={property.type === "status" ? "New status" : "New value"}
+      placeholder={t(
+        property.type === "status" ? "databases.setup.newStatus" : "databases.setup.newValue",
+      )}
       autoFocus={autoFocus}
       name={words}
       trouble={trouble}

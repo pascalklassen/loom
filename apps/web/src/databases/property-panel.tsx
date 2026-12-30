@@ -23,6 +23,7 @@ import {
   typeTrouble,
 } from "@loom/databases";
 import type { Formula } from "@loom/formula";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel, type PanelProps } from "@loom/ui/components/panel";
 import { Switch } from "@loom/ui/components/switch";
@@ -157,7 +158,7 @@ export function usePropertyPanel({
   const go = (next: Step) => setOpened((now) => now && { ...now, step: next });
   const back = opened?.fromList
     ? {
-        label: "Properties",
+        label: t("things.properties"),
         go: unlessHeld(() => go(from ? { is: "list", from } : { is: "list" })),
       }
     : undefined;
@@ -181,7 +182,7 @@ export function usePropertyPanel({
     switch (step?.is) {
       case "list":
         return {
-          title: "Properties",
+          title: t("things.properties"),
           key: "list",
           inside: view && change && (
             <PropertyList
@@ -205,20 +206,20 @@ export function usePropertyPanel({
         };
       case "title":
         return {
-          title: "Property",
+          title: t("databases.setup.property"),
           key: titleColumn,
           back,
           inside: <TitleSetup databaseId={databaseId} setup={database.setup} close={close} />,
         };
       case "new":
         return {
-          title: "New Property",
+          title: t("databases.setup.new"),
           key: "new",
           ...(step.formula
             ? {
                 kind: "formula",
                 back: {
-                  label: "All types",
+                  label: t("databases.setup.allTypes"),
                   // The line waits there, whether it works or not.
                   go: (by) => {
                     if (by === "leaving" || (guard.current?.(by) ?? true)) go({ is: "new" });
@@ -244,8 +245,8 @@ export function usePropertyPanel({
         return (
           property && {
             ...(property.type === "formula"
-              ? { title: "Formula", kind: "formula" }
-              : { title: "Property" }),
+              ? { title: t("databases.types.formula"), kind: "formula" }
+              : { title: t("databases.setup.property") }),
             key: property.id,
             back,
             inside: (
@@ -353,8 +354,13 @@ function NewProperty({
     setMaking(false);
     if (!made) return;
     if (view && !isItsOwn) change?.({ column: { id: made.property.id, shown: true } });
-    if (by === "leaving") did(queryClient, `Added ${made.property.name}.`, made.changes);
-    else onMade(made.property);
+    if (by === "leaving") {
+      did(
+        queryClient,
+        `${t("databases.did.added", { property: made.property.name })}.`,
+        made.changes,
+      );
+    } else onMade(made.property);
   };
   const choices = () => [...types.current!.querySelectorAll<HTMLElement>("button:not(:disabled)")];
   const byArrows = (event: KeyboardEvent) => {
@@ -394,13 +400,13 @@ function NewProperty({
         <div
           ref={types}
           role="group"
-          aria-label="Type"
+          aria-label={t("databases.setup.type")}
           className="-mx-1 flex flex-col"
           onKeyDown={byArrows}
         >
           {propertyTypes.map((type) => {
             const why = typeTrouble(type, properties);
-            const about = why ?? (type === "status" ? "Makes every row a Task" : null);
+            const about = why ?? (type === "status" ? t("databases.setup.makesTasks") : null);
             return (
               <button
                 key={type}
@@ -445,7 +451,7 @@ function TitleSetup({
         keep={(name) => void renameTitle(queryClient, databaseId, setup, name)}
         close={close}
       />
-      <p className="text-xs text-muted-foreground">The title of each row. It is always there.</p>
+      <p className="text-xs text-muted-foreground">{t("databases.setup.aboutTitle")}</p>
     </>
   );
 }
@@ -533,7 +539,7 @@ function PropertySetup({
           void changeProperty(queryClient, databaseId, property, { hidden: !shows })
         }
       >
-        Show on a row's page
+        {t("databases.setup.onPage")}
       </Switch>
       <Button
         variant="ghost"
@@ -545,7 +551,7 @@ function PropertySetup({
         }}
       >
         <Trash2 />
-        Delete
+        {t("shell.delete")}
       </Button>
     </>
   );

@@ -1,8 +1,8 @@
 // A calendar where there is no room for rows on the days: the date picker's month, with a
 // mark on each day that has any, and under it the rows of the day that is picked.
 
-import { counted } from "@loom/contract";
 import { longDay } from "@loom/databases";
+import { inFigures, t } from "@loom/language";
 import { Calendar } from "@loom/ui/components/calendar";
 import { TodayButton, WithoutDay, type MonthProps } from "./month-parts.tsx";
 import { RowButtons } from "./row-buttons.tsx";
@@ -28,7 +28,9 @@ export function OneMonth(props: MonthProps) {
         onPick={goTo}
         marks={(day) => {
           const there = byDay.days.get(day);
-          return there ? counted(there.length, "row") : null;
+          return there
+            ? t("databases.rows", { count: there.length, number: inFigures(there.length) })
+            : null;
         }}
         target={moves.target}
         action={<TodayButton onClick={() => goTo(today)} />}
@@ -59,7 +61,9 @@ export function OneMonth(props: MonthProps) {
           ))}
         </ul>
       ) : (
-        !unsure && <p className="text-row text-muted-foreground">Nothing on this day.</p>
+        !unsure && (
+          <p className="text-row text-muted-foreground">{t("databases.view.nothingThatDay")}</p>
+        )
       )}
       <WithoutDay {...props} />
     </div>

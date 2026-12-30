@@ -13,6 +13,7 @@ const finished = [
   "apps/web/src/backups",
   "apps/web/src/crash",
   "apps/web/src/daily-notes",
+  "apps/web/src/databases",
   "apps/web/src/doctor",
   "apps/web/src/export",
   "apps/web/src/find",

@@ -2,6 +2,7 @@
 // its Properties. All of it opens the row, where the values are changed, but for its "…".
 
 import { pageTitle, type Page, type RowColour } from "@loom/contract";
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
@@ -132,7 +133,7 @@ export function ViewList({
                     of={cardsOf(view.id, group.id)}
                     hidden={group.hidden}
                     atOnce={groupRowsAtOnce}
-                    label={`in ${group.name}`}
+                    label={t("databases.view.in", { group: group.name })}
                     inLine
                   />
                 </>

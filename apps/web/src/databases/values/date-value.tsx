@@ -2,6 +2,7 @@
 
 import type { Day } from "@loom/contract";
 import { addDays, readDay, readValue, valueInWords, valueToEdit } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Calendar, type CalendarHandle } from "@loom/ui/components/calendar";
 import { Input } from "@loom/ui/components/input";
@@ -115,7 +116,7 @@ export function DayPanel({
         aria-label={label}
         aria-invalid={trouble !== null || undefined}
         aria-describedby={trouble === null ? undefined : why}
-        placeholder="5 Jan"
+        placeholder={t("databases.cell.dayExample")}
         enterKeyHint="done"
         value={words}
         onFocus={(event) => event.target.select()}
@@ -145,10 +146,10 @@ export function DayPanel({
       <div className="-mx-1 flex touch:mx-0">
         {(
           [
-            ["Today", today],
-            ["Tomorrow", addDays(today, 1)],
-            ["In a week", addDays(today, 7)],
-            ["No date", null],
+            [t("databases.view.today"), today],
+            [t("databases.cell.tomorrow"), addDays(today, 1)],
+            [t("databases.cell.inAWeek"), addDays(today, 7)],
+            [t("databases.cell.noDate"), null],
           ] as const
         ).map(([name, day]) => (
           <Button

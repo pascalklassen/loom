@@ -1,6 +1,7 @@
 // A field that narrows the list under it, in a value's panel: the arrows move, Enter
 // or a press takes.
 
+import { t } from "@loom/language";
 import {
   Command,
   CommandGroup,
@@ -90,7 +91,7 @@ export function PickList({
                       }}
                     >
                       {show}
-                      {picked && <span className="sr-only"> (picked)</span>}
+                      {picked && <span className="sr-only"> {t("databases.cell.picked")}</span>}
                     </CommandItem>
                   ))}
                 </CommandGroup>

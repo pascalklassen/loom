@@ -2,6 +2,7 @@
 // others where that is given by hand.
 
 import { pageTitle, type Page } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
@@ -48,7 +49,7 @@ export function RowMenu({
             variant="ghost"
             size={size}
             data-row-more=""
-            aria-label={`More for ${pageTitle(row)}`}
+            aria-label={t("shell.moreFor", { title: pageTitle(row) })}
           >
             <Ellipsis />
           </Button>
@@ -56,29 +57,33 @@ export function RowMenu({
       </span>
       <TreeDropdownItems
         items={[
-          { label: "Open", run: () => void router.navigate(pageLink(row)) },
+          { label: t("common.open"), run: () => void router.navigate(pageLink(row)) },
           ...(into ? [into] : []),
           ...days,
           ...(order
             ? [
                 {
-                  label: "Move up",
+                  label: t("shell.moveUp"),
                   separated: true,
                   keys: formatChord("Alt+ArrowUp", platform),
                   withheld: order.withheld(row.id, -1),
                   run: () => order.step(row.id, -1),
                 },
                 {
-                  label: "Move down",
+                  label: t("shell.moveDown"),
                   keys: formatChord("Alt+ArrowDown", platform),
                   withheld: order.withheld(row.id, 1),
                   run: () => order.step(row.id, 1),
                 },
               ]
             : []),
-          { label: "Move to…", run: () => askWhereTo(row.id) },
-          { label: "Repeat…", run: () => askRepeat(row.id) },
-          { label: "Delete", run: () => void deletePage(queryClient, row), separated: true },
+          { label: t("shell.moveTo"), run: () => askWhereTo(row.id) },
+          { label: t("databases.view.repeat"), run: () => askRepeat(row.id) },
+          {
+            label: t("shell.delete"),
+            run: () => void deletePage(queryClient, row),
+            separated: true,
+          },
         ]}
       />
     </DropdownMenu>

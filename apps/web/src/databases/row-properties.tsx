@@ -4,6 +4,7 @@
 
 import { databaseOf, type Page, type Property } from "@loom/contract";
 import { propertiesOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,8 +26,6 @@ import { nameOf, usePropertyPanel } from "./property-panel.tsx";
 import { TypeSign } from "./property-types.tsx";
 import { valuesTogether } from "./values/from-value-to-value.ts";
 import { RowValue } from "./values/row-value.tsx";
-
-const words = { picked: "Show", others: "Hidden", pick: "Show" };
 
 /**
  * Whether a Page's Properties are known, or it has none: until then what is under
@@ -122,7 +121,7 @@ function Properties({
               value={values[property.id]}
               failure={failureOf(property.id)}
               today={today}
-              empty="Empty"
+              empty={t("databases.cell.empty")}
               setUp={(at) => panels.open(property, at)}
             />
           </dd>
@@ -133,7 +132,7 @@ function Properties({
   return (
     <div {...valuesTogether} className="flex flex-col items-start">
       {listed(
-        "Properties",
+        t("things.properties"),
         properties.filter((each) => !isAside(each)),
       )}
       {aside.length > 0 && (
@@ -146,11 +145,11 @@ function Properties({
           onClick={() => setUnfolded(!unfolded)}
         >
           {unfolded ? <ChevronDown /> : <ChevronRight />}
-          {aside.length === 1 ? "1 hidden Property" : `${aside.length} hidden Properties`}
+          {t("databases.setup.hidden", { count: aside.length })}
           <BrokenSign broken={aside.map(({ id }) => broken.get(id)).find(Boolean)} />
         </Button>
       )}
-      {aside.length > 0 && unfolded && listed("Hidden Properties", aside)}
+      {aside.length > 0 && unfolded && listed(t("databases.setup.hiddenOnes"), aside)}
       <div className="-ml-2.5 flex items-center touch:-ml-3.5">
         <Button
           variant="ghost"
@@ -159,14 +158,14 @@ function Properties({
           onClick={(event) => panels.open(null, event.currentTarget)}
         >
           <Plus />
-          Add a Property
+          {t("databases.setup.add")}
         </Button>
         {properties.length > 0 && (
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Choose which Properties show"
-            title="Choose which Properties show"
+            aria-label={t("databases.setup.choose")}
+            title={t("databases.setup.choose")}
             aria-expanded={choosingAt !== null}
             onClick={(event) => setChoosingAt(event.currentTarget)}
           >
@@ -177,14 +176,18 @@ function Properties({
       <Panel
         open={choosingAt !== null}
         anchor={choosingAt}
-        title="On a row's page"
+        title={t("databases.setup.onPages")}
         kind="setup"
         onClose={() => setChoosingAt(null)}
       >
         <PropertyLines
           properties={properties}
           picked={properties.filter(({ hidden }) => !hidden).map(({ id }) => id)}
-          words={words}
+          words={{
+            picked: t("databases.setup.shown"),
+            others: t("databases.setup.notShown"),
+            pick: (property) => t("databases.setup.show", { property }),
+          }}
           pick={(id, shows) =>
             void changeProperty(
               queryClient,

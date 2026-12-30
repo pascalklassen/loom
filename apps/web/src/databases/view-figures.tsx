@@ -3,6 +3,7 @@
 
 import type { Day, Page } from "@loom/contract";
 import { figureName, rowsBehind, totalsIn } from "@loom/databases";
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import { use, useState } from "react";
 import type { OpenDatabase } from "./database-query.ts";
@@ -58,7 +59,7 @@ export function ViewFigures({
       </ul>
       {isCountAlone && !onlyToRead && (
         <div>
-          <p className="text-muted-foreground">This View counts its rows until you add a total.</p>
+          <p className="text-muted-foreground">{t("databases.view.countsRows")}</p>
           <AddTotal setup={setup} view={view} change={change} />
         </div>
       )}

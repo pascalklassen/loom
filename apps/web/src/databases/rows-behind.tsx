@@ -3,6 +3,7 @@
 
 import { pageTitle, type Day, type Page, type Property } from "@loom/contract";
 import { valueInWords } from "@loom/databases";
+import { t } from "@loom/language";
 import { Panel } from "@loom/ui/components/panel";
 import { Link } from "@tanstack/react-router";
 import { Emoji } from "../pages/page-icon.tsx";
@@ -61,7 +62,8 @@ function Rows({
   of,
 }: Behind & { valuesOf: OpenDatabase["valuesOf"]; today: Day; of: string }) {
   const most = useMost(of, rowsAtOnce);
-  if (rows.length === 0) return <p className="px-1 text-muted-foreground">No row adds to it.</p>;
+  if (rows.length === 0)
+    return <p className="px-1 text-muted-foreground">{t("databases.view.noneAdds")}</p>;
   return (
     <>
       <ul aria-label={title} className="flex flex-col">

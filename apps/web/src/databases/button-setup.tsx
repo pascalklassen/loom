@@ -4,6 +4,7 @@
 
 import type { ButtonSet, Property, StoredValue } from "@loom/contract";
 import { emptyButton, isSettable, newSet, propertiesOf, setsOf, setsToday } from "@loom/databases";
+import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePages } from "../pages/pages-query.ts";
 import { databaseNow, useToday, type OpenDatabase } from "./database-query.ts";
@@ -12,6 +13,8 @@ import { AddFrom, Picker } from "./picker.tsx";
 import { changeProperty } from "./property-changes.ts";
 import { valueSpot, valuesTogether } from "./values/from-value-to-value.ts";
 import { ways } from "./values/row-value.tsx";
+
+const stop = (property: string) => t("databases.setup.button.stop", { property });
 
 export function ButtonSetup({
   databaseId,
@@ -43,7 +46,9 @@ export function ButtonSetup({
   return (
     <div className="flex flex-col gap-2">
       <p id="what-it-sets" className="px-1 text-muted-foreground">
-        {all.some(({ to }) => to !== undefined) ? "One press sets" : emptyButton(button)}
+        {all.some(({ to }) => to !== undefined)
+          ? t("databases.setup.button.sets")
+          : emptyButton(button)}
       </p>
       {all.length > 0 && (
         <ul aria-labelledby="what-it-sets" {...valuesTogether} className="flex flex-col gap-2">
@@ -52,8 +57,11 @@ export function ButtonSetup({
               return (
                 <Skipped
                   key={set.property}
-                  skipped={{ name: property?.name ?? "A Property", why: `${skipped}.` }}
-                  dropLabel="Stop setting"
+                  skipped={{
+                    name: property?.name ?? t("databases.setup.aProperty"),
+                    why: `${skipped}.`,
+                  }}
+                  dropLabel={stop(property?.name ?? t("databases.setup.aProperty"))}
                   drop={() => drop(set.property)}
                   inTrash={inTrash(setup, set)}
                 />
@@ -65,16 +73,16 @@ export function ButtonSetup({
               <Line
                 key={set.property}
                 name={property.name}
-                dropLabel="Stop setting"
+                dropLabel={stop(property.name)}
                 drop={() => drop(set.property)}
               >
                 {property.type === "date" && (
                   <Picker
-                    label={`Which day ${property.name} is set to`}
+                    label={t("databases.setup.button.whichDay", { property: property.name })}
                     now={isToday ? "today" : "day"}
                     choices={[
-                      { id: "today", name: "Day of the press" },
-                      { id: "day", name: "A day" },
+                      { id: "today", name: t("databases.setup.button.dayOfPress") },
+                      { id: "day", name: t("databases.setup.button.aDay") },
                     ]}
                     onPick={(which) =>
                       give(set.property, which === "today" ? { today: true } : today)
@@ -89,9 +97,9 @@ export function ButtonSetup({
                       value={to}
                       failure={undefined}
                       today={today}
-                      label={`What ${property.name} is set to`}
+                      label={t("databases.setup.button.what", { property: property.name })}
                       spot={valueSpot(button.id, property.id)}
-                      empty="Empty"
+                      empty={t("databases.cell.empty")}
                       keep={(next) => give(set.property, next)}
                       inSetup={{ now: () => heldIn(setsNow(), property.id) }}
                     />
@@ -99,7 +107,7 @@ export function ButtonSetup({
                 )}
                 {skipped && (
                   <p className="basis-full px-1 text-xs text-muted-foreground">
-                    {property.name} {skipped}.
+                    {t("databases.setup.button.misses", { property: property.name, why: skipped })}
                   </p>
                 )}
               </Line>
@@ -109,13 +117,15 @@ export function ButtonSetup({
       )}
       {left.length > 0 && (
         <AddFrom
-          label="Set a Property"
+          label={t("databases.setup.button.add")}
           choices={left.map(signed)}
           onAdd={(id) => keep([...setsNow(), newSet(left.find((each) => each.id === id)!)])}
         />
       )}
       {left.length === 0 && all.length === 0 && (
-        <p className="px-1 text-xs text-muted-foreground">There is no Property it could set yet.</p>
+        <p className="px-1 text-xs text-muted-foreground">
+          {t("databases.setup.button.nothingToSet")}
+        </p>
       )}
     </div>
   );

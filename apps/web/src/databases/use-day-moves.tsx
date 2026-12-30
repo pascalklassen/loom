@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { use, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { pageTitle } from "@loom/contract";
+import { t } from "@loom/language";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
@@ -30,10 +31,10 @@ const rowMenu = "[data-row-more]";
 
 /** What each key does, in the order a row's "…" has them. */
 const steps = [
-  { key: "ArrowLeft", days: -1, label: "Move a day earlier" },
-  { key: "ArrowRight", days: 1, label: "Move a day later" },
-  { key: "ArrowUp", days: -7, label: "Move a week earlier" },
-  { key: "ArrowDown", days: 7, label: "Move a week later" },
+  { key: "ArrowLeft", days: -1, way: "dayEarlier" },
+  { key: "ArrowRight", days: 1, way: "dayLater" },
+  { key: "ArrowUp", days: -7, way: "weekEarlier" },
+  { key: "ArrowDown", days: 7, way: "weekLater" },
 ] as const;
 
 export interface DayMoves {
@@ -124,9 +125,9 @@ export function useDayMoves({
     items: (row) => {
       const day = places.get(row.id)?.day;
       const change: TreeMenuItem = {
-        label: `Change ${on.name}…`,
+        label: t("databases.view.changeDay", { property: on.name }),
         separated: true,
-        withheld: isSettable ? null : "A Formula gives it.",
+        withheld: isSettable ? null : t("databases.view.givenByFormula"),
         run: () =>
           setPicking({
             row,
@@ -136,10 +137,10 @@ export function useDayMoves({
       if (!isSettable) return [change];
       return [
         change,
-        ...steps.map(({ key, days: by, label }) => ({
-          label,
+        ...steps.map(({ key, days: by, way }) => ({
+          label: t(`databases.view.days.${way}`),
           keys: formatChord(`Alt+${key}`, platform),
-          withheld: day ? null : "It has no day yet.",
+          withheld: day ? null : t("databases.view.noDayYet"),
           run: () => day && go(row.id, addDays(day, by), rowMenu),
         })),
       ];
@@ -149,7 +150,7 @@ export function useDayMoves({
         property={on}
         value={places.get(picking.row.id)?.day ?? null}
         today={today}
-        label={`${on.name} of ${pageTitle(picking.row)}`}
+        label={t("databases.cell.of", { property: on.name, row: pageTitle(picking.row) })}
         at={picking.at}
         keep={(value) => go(picking.row.id, value === null ? null : String(value), rowMenu)}
         close={() => flushSync(() => setPicking(null))}

@@ -4,6 +4,7 @@
 
 import type { Property, TodayWhen } from "@loom/contract";
 import { isFollowable, propertiesOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { useQueryClient } from "@tanstack/react-query";
 import { databaseNow, type OpenDatabase } from "./database-query.ts";
@@ -12,6 +13,8 @@ import { AddFrom } from "./picker.tsx";
 import { changeProperty } from "./property-changes.ts";
 
 const never: TodayWhen = { made: false, changed: [] };
+
+const stop = (property: string) => t("databases.setup.today.stop", { property });
 
 export function TodaySetup({
   databaseId,
@@ -36,12 +39,12 @@ export function TodaySetup({
   return (
     <div className="flex flex-col gap-1.5">
       <Checkbox className="mx-1" checked={made} onCheckedChange={(on) => keep({ made: on })}>
-        Today in each new row
+        {t("databases.setup.today.inNew")}
       </Checkbox>
       {changed.length > 0 && (
         <>
           <p id="today-when" className="px-1 text-muted-foreground">
-            Today when one of these changes
+            {t("databases.setup.today.whenThese")}
           </p>
           <ul aria-labelledby="today-when" className="flex flex-col gap-1.5">
             {changed.map((id) => {
@@ -49,7 +52,7 @@ export function TodaySetup({
               const drop = () => keep({ changed: now().changed.filter((each) => each !== id) });
               if (property && !property.deleted && isFollowable(property, date)) {
                 return (
-                  <Line key={id} name={property.name} dropLabel="Stop going by" drop={drop}>
+                  <Line key={id} name={property.name} dropLabel={stop(property.name)} drop={drop}>
                     {null}
                   </Line>
                 );
@@ -58,10 +61,10 @@ export function TodaySetup({
                 <Skipped
                   key={id}
                   skipped={{
-                    name: property?.name ?? "A Property",
-                    why: "was deleted, so this is skipped.",
+                    name: property?.name ?? t("databases.setup.aProperty"),
+                    why: `${t("databases.skipped.deleted")}.`,
                   }}
-                  dropLabel="Stop going by"
+                  dropLabel={stop(property?.name ?? t("databases.setup.aProperty"))}
                   drop={drop}
                   inTrash={inTrash(setup, { property: id })}
                 />
@@ -72,7 +75,11 @@ export function TodaySetup({
       )}
       {left.length > 0 && (
         <AddFrom
-          label={changed.length === 0 ? "Today when another Property changes" : "Another Property"}
+          label={t(
+            changed.length === 0
+              ? "databases.setup.today.whenSomething"
+              : "databases.setup.today.another",
+          )}
           choices={left.map(signed)}
           onAdd={(id) => keep({ changed: [...now().changed, id] })}
         />

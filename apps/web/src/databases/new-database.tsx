@@ -3,6 +3,7 @@
 
 import type { LoomTemplate, PagePlace } from "@loom/contract";
 import { loomTemplates } from "@loom/databases";
+import { t } from "@loom/language";
 import type { AnyRouter } from "@tanstack/react-router";
 import { FileUp } from "lucide-react";
 import { askToImport } from "../import/import-store.ts";
@@ -33,14 +34,18 @@ export function newDatabaseChoices(
     if (place) void newPage(router, place, { database });
   };
   return [
-    { label: "Empty", icon: <PageIcon icon={null} database />, run: make(true) },
+    {
+      label: t("databases.view.emptyOne"),
+      icon: <PageIcon icon={null} database />,
+      run: make(true),
+    },
     ...loomStarts.map(({ id, name, icon }) => ({
       label: name(),
       icon: <PageIcon icon={icon} />,
       run: make(id),
     })),
     {
-      label: "From a CSV file…",
+      label: t("databases.view.fromCsv"),
       icon: <FileUp />,
       run: () => {
         const place = placeNow();

@@ -9,6 +9,7 @@
 
 import { pageTitle, titleColumn, type Page, type Property } from "@loom/contract";
 import { shownType, titleNameOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -191,7 +192,7 @@ export function ViewTable({
       <div
         ref={names}
         role="group"
-        aria-label="Properties"
+        aria-label={t("things.properties")}
         className="sticky top-0 z-20 overflow-clip border-b bg-background"
       >
         <div className="grid">
@@ -228,15 +229,15 @@ export function ViewTable({
               <Button
                 variant="ghost"
                 size={properties.length === 0 ? "sm" : "icon-sm"}
-                aria-label="Add a Property"
-                title="Add a Property"
+                aria-label={t("databases.setup.add")}
+                title={t("databases.setup.add")}
                 data-add-property=""
                 aria-expanded={panels.isOpen(null)}
                 className={cn(properties.length === 0 && "mr-auto")}
                 onClick={(event) => panels.open(null, event.currentTarget)}
               >
                 <Plus />
-                {properties.length === 0 && "Add a Property"}
+                {properties.length === 0 && t("databases.setup.add")}
               </Button>
             )}
           </div>
@@ -318,7 +319,7 @@ export function ViewTable({
                               of={cardsOf(view.id, group.id)}
                               hidden={group.hidden}
                               atOnce={groupRowsAtOnce}
-                              label={`in ${group.name}`}
+                              label={t("databases.view.in", { group: group.name })}
                             />
                           </td>
                           <td colSpan={properties.length + 1} />
@@ -350,7 +351,7 @@ export function ViewTable({
         <div
           ref={foot}
           role="group"
-          aria-label="Totals"
+          aria-label={t("databases.lines.totals")}
           // Its line lies on that of the last row.
           className="sticky bottom-0 z-20 -mt-px overflow-clip border-t bg-background"
         >

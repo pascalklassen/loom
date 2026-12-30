@@ -10,14 +10,13 @@ import {
   type Page,
 } from "@loom/contract";
 import { newRowAsks, newRowLabel, newRowProperties } from "@loom/databases";
+import { t } from "@loom/language";
 import { Input } from "@loom/ui/components/input";
 import { Panel } from "@loom/ui/components/panel";
 import { useState } from "react";
 import { Picker } from "../databases/picker.tsx";
 import { PropertyLines } from "../databases/property-lines.tsx";
 import { inFrontOf } from "../databases/use-drag-order.tsx";
-
-const words = { picked: "Asks for", others: "Doesn't ask for", pick: "Ask for" };
 
 export function NewRowSetup({
   at,
@@ -102,7 +101,11 @@ export function NewRowSetup({
       <PropertyLines
         properties={newRowProperties(setup)}
         picked={picked}
-        words={words}
+        words={{
+          picked: t("databases.setup.asksFor"),
+          others: t("databases.setup.asksNotFor"),
+          pick: (property) => t("databases.setup.askFor", { property }),
+        }}
         place={(id, before) => askFor(inFrontOf(picked, id, before))}
         pick={(id, isPicked) =>
           askFor(isPicked ? [...picked, id] : picked.filter((each) => each !== id))

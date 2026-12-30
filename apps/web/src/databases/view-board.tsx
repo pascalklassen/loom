@@ -10,6 +10,7 @@ import {
   type RowColour,
   type StoredValue,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
@@ -106,7 +107,7 @@ export function ViewBoard({
                 type="button"
                 {...columnMark(id)}
                 aria-expanded={false}
-                title={`Unfold ${name}`}
+                title={t("shell.unfold", { title: name })}
                 onClick={() => fold(id, false)}
                 // Its text runs down, and so "px" is over and under it.
                 className={cn(
@@ -141,8 +142,8 @@ export function ViewBoard({
                     variant="ghost"
                     size="icon-xs"
                     {...columnMark(id)}
-                    aria-label={`Fold ${name}`}
-                    title={`Fold ${name}`}
+                    aria-label={t("shell.fold", { title: name })}
+                    title={t("shell.fold", { title: name })}
                     onClick={() => fold(id, true)}
                   >
                     <FoldHorizontal />
@@ -151,8 +152,8 @@ export function ViewBoard({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={`New in ${name}`}
-                      title={`New in ${name}`}
+                      aria-label={t("shell.newIn", { place: name })}
+                      title={t("shell.newIn", { place: name })}
                       onClick={(event) => startIn(id, event.currentTarget)}
                     >
                       <Plus />
@@ -188,7 +189,7 @@ export function ViewBoard({
                 of={cardsOf(view.id, id)}
                 hidden={hidden}
                 atOnce={cardsAtOnce}
-                label={`in ${name}`}
+                label={t("databases.view.in", { group: name })}
               />
             </section>
           </div>
@@ -202,7 +203,7 @@ const Count = ({ of: { length } }: { of: readonly Page[] }) => (
   <span {...notText} className="text-xs font-normal text-muted-foreground tabular-nums">
     {" "}
     {length}
-    <span className="sr-only"> {length === 1 ? "row" : "rows"}</span>
+    <span className="sr-only"> {t("databases.view.countOfRows", { count: length })}</span>
   </span>
 );
 

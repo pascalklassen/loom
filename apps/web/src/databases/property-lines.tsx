@@ -3,6 +3,7 @@
 // by their arrows, where their order can be another, and a switch picks or drops each.
 
 import type { Property } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Switch } from "@loom/ui/components/switch";
 import { cn } from "@loom/ui/lib/class-names";
@@ -35,8 +36,8 @@ export function PropertyLines({
     /** What the two lists are called: "In this View", "Not in this View". */
     picked: string;
     others: string;
-    /** What a switch does to one, before its name: "Show". */
-    pick: string;
+    /** What a switch does to one: "Show Hours". */
+    pick: (property: string) => string;
   };
   /** Without it they stay in the order they have. */
   place?: (id: string, before: string | null) => void;
@@ -114,7 +115,7 @@ export function PropertyLines({
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={`Move ${name} up`}
+              aria-label={t("databases.setup.up", { property: name })}
               disabled={at === 0}
               onClick={() => step(id, -1)}
             >
@@ -123,7 +124,7 @@ export function PropertyLines({
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={`Move ${name} down`}
+              aria-label={t("databases.setup.down", { property: name })}
               disabled={at === shownIds.length - 1}
               onClick={() => step(id, 1)}
             >
@@ -132,7 +133,7 @@ export function PropertyLines({
           </>
         )}
         <Switch
-          aria-label={`${words.pick} ${name}`}
+          aria-label={words.pick(name)}
           className="mx-1.5"
           checked={isPicked}
           onCheckedChange={(on) => {

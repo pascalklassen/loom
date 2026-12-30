@@ -2,6 +2,7 @@
 // has the group's name and how many rows it has, and takes rows that are dragged to it.
 
 import { valueOfNew, type NamedGroup } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ChevronRight, Plus } from "lucide-react";
@@ -47,7 +48,10 @@ export function GroupName({
       <span {...notText} className="text-xs font-normal text-muted-foreground tabular-nums">
         {" "}
         {fitting.length}
-        <span className="sr-only"> {fitting.length === 1 ? "row" : "rows"}</span>
+        <span className="sr-only">
+          {" "}
+          {t("databases.view.countOfRows", { count: fitting.length })}
+        </span>
       </span>
     </button>
   );
@@ -68,8 +72,8 @@ export const NewInGroup = ({
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label={`New in ${name}`}
-      title={`New in ${name}`}
+      aria-label={t("shell.newIn", { place: name })}
+      title={t("shell.newIn", { place: name })}
       onClick={(event) => startIn(id, event.currentTarget)}
     >
       <Plus />

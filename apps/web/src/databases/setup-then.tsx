@@ -12,6 +12,7 @@ import {
   viewsOf,
   withGives,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { useMemo } from "react";
 import { usePageNames } from "../pages/linked.ts";
 import { MarkedWords } from "../pages/marked-text.tsx";
@@ -55,7 +56,7 @@ export function SetupThen({
   return (
     <div className="flex flex-col gap-6 text-row">
       {did.length > 0 && (
-        <ul aria-label="What changed" className="flex flex-col gap-1">
+        <ul aria-label={t("databases.earlier.changed")} className="flex flex-col gap-1">
           {did.map((words) => (
             <li key={words} className="wrap-anywhere">
               {words}
@@ -65,9 +66,7 @@ export function SetupThen({
       )}
       <PropertiesThen now={then} before={earlier} />
       <ViewsThen setup={then.setup} before={earlier.setup} />
-      <p className="text-muted-foreground">
-        Rows aren't part of a Version. They stay as they are today.
-      </p>
+      <p className="text-muted-foreground">{t("databases.earlier.rowsStay")}</p>
     </div>
   );
 }
@@ -118,11 +117,19 @@ const typed = (property?: Property) => (property ? typeName(property.type) : "")
 function PropertiesThen({ now, before }: { now: Then; before: Then }) {
   const titleOf = usePageNames();
   const all = together(propertiesOf(now.setup), propertiesOf(before.setup));
-  if (all.length === 0) return <p className="text-muted-foreground">It had no Properties yet.</p>;
+  if (all.length === 0)
+    return <p className="text-muted-foreground">{t("databases.earlier.none")}</p>;
   const held = (property: Property | undefined, { setup, formulas }: Then) =>
     property ? heldInWords(property, titleOf, formulas, setup.properties) : "";
   return (
-    <Table label="Properties then" names={["Property", "Type", "What it holds"]}>
+    <Table
+      label={t("databases.earlier.properties")}
+      names={[
+        t("databases.setup.property"),
+        t("databases.setup.type"),
+        t("databases.earlier.holds"),
+      ]}
+    >
       {all.map(({ id, is, was }) => (
         <tr key={id} className="border-b">
           <th scope="row" className={`${cell} w-1/3 wrap-anywhere font-medium text-strong`}>
@@ -141,23 +148,22 @@ function PropertiesThen({ now, before }: { now: Then; before: Then }) {
 }
 
 const shown = (setup: DatabaseSetup, view?: View) => view && viewInWords(setup, view);
-const parts = [
-  ["Layout", "layout"],
-  ["Rows", "rows"],
-  ["Order", "order"],
-  ["Shows", "shown"],
-  ["Colors", "colours"],
-] as const;
+const parts = ["layout", "rows", "order", "shown", "colours"] as const;
 
 function ViewsThen({ setup, before }: { setup: DatabaseSetup; before: DatabaseSetup }) {
   return (
-    <Table label="Views then" names={["View", "What it shows"]}>
+    <Table
+      label={t("databases.earlier.views")}
+      names={[t("databases.earlier.view"), t("databases.earlier.shows")]}
+    >
       {together(viewsOf(setup), viewsOf(before)).map(({ id, is, was }) => {
         const [then, earlier] = [shown(setup, is), shown(before, was)];
         // That it is a table goes without saying.
-        const isPlain = [then, earlier].every((said) => !said || said.layout === "Table");
+        const isPlain = [then, earlier].every(
+          (said) => !said || said.layout === t("databases.layouts.table"),
+        );
         // Nor does it say that no row has a colour.
-        const said = parts.filter(([, part]) => {
+        const said = parts.filter((part) => {
           if (part === "layout") return !isPlain;
           return part !== "colours" || then?.colours || earlier?.colours;
         });
@@ -168,9 +174,11 @@ function ViewsThen({ setup, before }: { setup: DatabaseSetup; before: DatabaseSe
             </th>
             <td className={`${cell} wrap-anywhere`}>
               <dl className="flex flex-col gap-1">
-                {said.map(([name, part]) => (
+                {said.map((part) => (
                   <div key={part} className="flex gap-2">
-                    <dt className="w-12 shrink-0 text-muted-foreground">{name}</dt>
+                    <dt className="w-12 shrink-0 text-muted-foreground">
+                      {t(`databases.earlier.parts.${part === "colours" ? "colors" : part}`)}
+                    </dt>
                     <dd className="min-w-0">
                       <MarkedWords was={earlier?.[part] ?? ""} is={then?.[part] ?? ""} />
                     </dd>

@@ -3,7 +3,13 @@
 // (colours-panel.tsx). Each change counts at once, and there is no Save. A line whose
 // Property or value is gone says so and is skipped; a Property comes back from there.
 
-import { titleColumn, type TotalKind, type ViewCondition, type ViewSort } from "@loom/contract";
+import {
+  maxTotalLabel,
+  titleColumn,
+  type TotalKind,
+  type ViewCondition,
+  type ViewSort,
+} from "@loom/contract";
 import {
   isAskable,
   isSortable,
@@ -21,6 +27,7 @@ import { ArrowUpDown, ListFilter } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ConditionAsked } from "./condition-asked.tsx";
 import type { OpenDatabase } from "./database-query.ts";
+import { NameField } from "./name-field.tsx";
 import { inTrash, Line, signed, Skipped } from "./panel-lines.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
 import type { ViewHandle } from "./view-changes.ts";
@@ -114,7 +121,7 @@ function TotalLines({ setup, view, change }: Of) {
     <>
       {totals.length > 0 && (
         <ul aria-label="Totals" className="flex flex-col gap-2">
-          {totals.map(({ property: id, total }) => {
+          {totals.map(({ property: id, total, label }) => {
             const drop = () => set(id, null);
             const property = properties.find((each) => each.id === id);
             const kinds = totalsOfColumn(property);
@@ -144,6 +151,11 @@ function TotalLines({ setup, view, change }: Of) {
                   choices={kinds.map((kind) => ({ id: kind, name: totalNames[kind] }))}
                   onPick={(kind) => set(id, kind)}
                 />
+                <LabelField
+                  of={name}
+                  label={label}
+                  keep={(to) => change({ column: { id, label: to } })}
+                />
               </Line>
             );
           })}
@@ -151,6 +163,45 @@ function TotalLines({ setup, view, change }: Of) {
       )}
       <AddTotal setup={setup} view={view} change={change} />
     </>
+  );
+}
+
+/** What the person calls a total. Empty, it has Loom's name. */
+function LabelField({
+  of,
+  label = "",
+  keep,
+}: {
+  of: string;
+  label: string | undefined;
+  keep: (label: string | null) => void;
+}) {
+  /** What the person typed; a field that was only open keeps nothing. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const trouble =
+    (typed ?? "").trim().length > maxTotalLabel
+      ? `A label has at most ${maxTotalLabel} characters.`
+      : null;
+  const keepTyped = () => {
+    setTyped(null);
+    const words = typed?.trim();
+    if (words !== undefined && !trouble && words !== label) keep(words || null);
+  };
+  return (
+    <NameField
+      listed
+      label={`Label of the total of ${of}`}
+      placeholder="Label"
+      name={typed ?? label}
+      onName={setTyped}
+      trouble={trouble}
+      onBlur={keepTyped}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing || trouble) return;
+        event.preventDefault();
+        keepTyped();
+      }}
+    />
   );
 }
 

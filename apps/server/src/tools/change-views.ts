@@ -336,7 +336,11 @@ function totalsGiven(
   }: { columnOf: (name: string) => string; refuseFault: (to: ViewPatch) => void },
 ): ViewPatch {
   if (!totals) return {};
-  const given = totals.map(({ property, total }) => ({ property: columnOf(property), total }));
+  const given = totals.map(({ property, total, label }) => ({
+    property: columnOf(property),
+    total,
+    ...(label === undefined ? {} : { label }),
+  }));
   refuseFault({ totals: given });
   return { totals: given };
 }

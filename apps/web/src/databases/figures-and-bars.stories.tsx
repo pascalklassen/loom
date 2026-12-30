@@ -197,6 +197,57 @@ export const ColouredByARule = meta.story({
   },
 });
 
+const leftOver = {
+  property: cost.id,
+  total: "sum",
+  label: "Left until the end of the month",
+} as const;
+const redBelowZero = {
+  property: cost.id,
+  test: "less-than",
+  value: 0,
+  colour: "red",
+} as const;
+
+/** One the person gave a label, and which a rule makes red below zero. */
+export const LabelledAndRed = meta.story({
+  ...figuresOf(
+    { totals: [leftOver, ...five.slice(0, 2)], colours: [redBelowZero] },
+    {
+      rows: rows.map((row, index) =>
+        index === 0 ? { ...row, values: { ...row.values, [cost.id]: -1200 } } : row,
+      ),
+    },
+  ),
+  play: async ({ canvas }) => {
+    const left = await figure(canvas, /Left until the end of the month$/);
+    await expect(left).toHaveTextContent(/^-525,00/);
+    await waitFor(() => expect(left.className).toContain("row-red"));
+  },
+});
+
+/** A total gets its label in the panel of the totals, and Loom's own name back once that is empty. */
+export const GivingALabel = meta.story({
+  ...figuresOf({ totals: five.slice(0, 2) }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "More for the View Jobs" }));
+    await userEvent.click(await item("Totals"));
+    const panel = within(await body().findByRole("dialog", { name: "Totals" }));
+    const label = panel.getByRole("textbox", { name: "Label of the total of Hours" });
+    await userEvent.type(label, "Still to do{Enter}");
+    await waitFor(() =>
+      expect(viewNow(loaded).totals[0]).toEqual({ ...five[0], label: "Still to do" }),
+    );
+    await userEvent.clear(label);
+    await userEvent.tab();
+    await waitFor(() => expect(viewNow(loaded).totals[0]).toEqual(five[0]));
+    await userEvent.type(label, "Still to do{Enter}");
+    await waitFor(() => expect(viewNow(loaded).totals[0]).toHaveProperty("label"));
+  },
+});
+
+export const GivingALabelOnAPhone = GivingALabel.extend({ globals: phone });
+
 /** Where there is little room there are two beside each other. */
 export const FiguresOnAPhone = meta.story({
   ...figuresOf({ totals: five }),

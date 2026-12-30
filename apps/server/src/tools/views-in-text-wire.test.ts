@@ -249,7 +249,7 @@ describe("a View Claude sees the Database of", () => {
     const placed = written(
       `database: ${address(own.database)}`,
       'layout: "figures"',
-      'totals: [{"property":"Berth","total":"filled"},{"property":"Title","total":"count"}]',
+      'totals: [{"property":"Berth","total":"filled"},{"property":"Title","total":"count","label":"In the yard"}]',
       "shown: []",
     );
     await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });
@@ -261,7 +261,7 @@ describe("a View Claude sees the Database of", () => {
     for (const line of placed.split("\n").slice(1, -1)) expect(text).toContain(line);
     const told = text.slice(text.indexOf("(The View"));
     expect(told).toContain("adds up 3 rows now");
-    expect(told).toContain("Totals: Filled in of Berth 2, Count 3");
+    expect(told).toContain("Totals: Filled in of Berth 2, Count, called “In the yard” 3");
     expect(told).not.toContain("| --- |");
   });
 

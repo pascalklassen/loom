@@ -529,7 +529,7 @@ export const newView = (
 /** What a View shows, how wide and with which totals, with one column changed and the others as they are. */
 export function withColumn(
   { shown, widths, totals: were }: Pick<View, "shown" | "widths" | "totals">,
-  { id, shown: isToShow, before, width, total }: ViewColumn,
+  { id, shown: isToShow, before, width, total, label }: ViewColumn,
 ): Pick<View, "shown" | "widths" | "totals"> {
   const isShown = shown.includes(id);
   const others = shown.filter((each) => each !== id);
@@ -540,7 +540,8 @@ export function withColumn(
     const at = before == null ? -1 : others.indexOf(before);
     columns = others.toSpliced(at === -1 ? others.length : at, 0, id);
   }
-  const totals = total === undefined ? were : withTotal(were, id, total);
+  const totals =
+    total === undefined && label === undefined ? were : withTotal(were, id, { total, label });
   if (width === undefined) return { shown: columns, widths, totals };
   const { [id]: _was, ...otherWidths } = widths;
   return {

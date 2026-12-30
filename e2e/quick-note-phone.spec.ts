@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { chromium, expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { keptPageWorker } from "../apps/web/scripts/kept-page.ts";
 import { PageWindow } from "../apps/server/src/testing/page-window.ts";
+import { fallAsleep, wakeUp } from "../apps/server/src/testing/process-sleep.ts";
 import { spawnServer, type SpawnedServer } from "../apps/server/src/testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../apps/server/src/testing/ws-client.ts";
 
@@ -19,6 +20,7 @@ class Loom {
   readonly #dataDir = mkdtempSync(join(tmpdir(), "loom-e2e-"));
   server!: SpawnedServer;
   desk!: WsClient;
+  #sleeps = false;
 
   async start(): Promise<void> {
     cpSync(join(import.meta.dirname, "../apps/web/dist"), this.#webRoot, { recursive: true });
@@ -26,13 +28,15 @@ class Loom {
   }
 
   /** The computer sleeps: whoever calls gets no answer, and no error either. */
-  sleep(): void {
-    process.kill(this.server.child.pid!, "SIGSTOP");
+  async sleep(): Promise<void> {
+    await fallAsleep(this.server.child.pid!);
+    this.#sleeps = true;
   }
 
   async wake(): Promise<void> {
-    if (this.server?.child.exitCode === null) {
-      process.kill(this.server.child.pid!, "SIGCONT");
+    if (this.#sleeps) {
+      await wakeUp(this.server.child.pid!);
+      this.#sleeps = false;
       return;
     }
     this.server = await spawnServer(["--web-root", this.#webRoot], { dataDir: this.#dataDir });
@@ -41,7 +45,7 @@ class Loom {
 
   /** Loom ends, as for an update, or because nobody started it. */
   async stop(): Promise<void> {
-    this.desk.close();
+    this.desk?.close();
     await this.server.stop();
   }
 
@@ -95,10 +99,8 @@ class Loom {
   }
 
   async end(): Promise<void> {
-    if (this.server?.child.exitCode === null) {
-      await this.wake();
-      await this.stop();
-    }
+    if (this.#sleeps) await this.wake();
+    if (this.server?.child.exitCode === null) await this.stop();
     for (const dir of [this.#webRoot, this.#dataDir]) {
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
@@ -166,12 +168,11 @@ test("what is saved while the computer sleeps waits on the phone, and is sent on
   loom,
   device,
 }) => {
-  test.skip(process.platform === "win32", "a process can't be put to sleep there");
   const { id: projectId } = await loom.desk.client.project.add({ name: "Moving" });
   await loom.desk.client.dailyNotes.keepIn({ projectId });
   await installed(loom, device);
 
-  loom.sleep();
+  await loom.sleep();
   // Not one request reaches the computer, and the box is there at once.
   const page = await openIcon(loom, device);
   await save(page, "Ask the landlord");

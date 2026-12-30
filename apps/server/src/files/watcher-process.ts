@@ -24,6 +24,11 @@ const [bindingPath] = process.argv.slice(2);
 if (!bindingPath || !process.send) throw new Error("Only the server starts this.");
 const binding = createRequire(import.meta.url)(bindingPath) as WatcherBinding;
 const tell = (message: WatcherMessage) => void process.send!(message);
+/**
+ * On Windows the binding says that it watches as soon as its thread was asked to, and what
+ * changes before that has begun is never told. The thread has this long for it.
+ */
+const beginsMs = process.platform === "win32" ? 100 : 0;
 
 process.on("disconnect", () => process.exit(0));
 process.on("message", ({ id, dir, options }: WatcherRequest) => {
@@ -34,7 +39,7 @@ process.on("message", ({ id, dir, options }: WatcherRequest) => {
       options,
     )
     .then(
-      () => tell({ id, type: "watching" }),
+      () => setTimeout(() => tell({ id, type: "watching" }), beginsMs),
       (error: unknown) =>
         tell({ id, type: "failed", why: error instanceof Error ? error.message : String(error) }),
     );

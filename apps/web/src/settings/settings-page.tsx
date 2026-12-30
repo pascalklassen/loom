@@ -9,6 +9,7 @@ import { AppearanceSection } from "./appearance-section.tsx";
 import { DevicesSection } from "./devices-section.tsx";
 import { FormatsSection } from "./formats-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
+import { LanguageSection } from "./language-section.tsx";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
 import { useSettings } from "./settings-query.ts";
 import { ThemeSection } from "./theme-section.tsx";
@@ -22,6 +23,7 @@ export function SettingsPage() {
         <div className="flex flex-col gap-10 pt-2">
           <ThemeSection />
           <AppearanceSection />
+          <LanguageSection />
           <FormatsSection />
           <KeyboardSection />
           <WorktreesSection />

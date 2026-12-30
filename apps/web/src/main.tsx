@@ -23,6 +23,7 @@ import { detectPlatform } from "./keyboard/platform.ts";
 import { createAppRouter } from "./router.ts";
 import { registerSettingsMutation, settingsQuery } from "./settings/settings-query.ts";
 import { markCopies } from "./shell/marked-copies.ts";
+import { followLanguage } from "./settings/chosen-language.ts";
 import { followFormats, InChosenFormats } from "./settings/formats.ts";
 import { followLook } from "./settings/look.ts";
 
@@ -31,6 +32,7 @@ registerSettingsMutation(queryClient);
 // Before the first render, so nothing renders in a look the settings have left.
 followLook(queryClient);
 followFormats(queryClient);
+followLanguage(queryClient);
 followKeyboard();
 styleScrollbars();
 const router = createAppRouter({ queryClient });

@@ -1,12 +1,11 @@
 // Speaks the language this device was last told, before the first render: main.tsx imports
-// it for that. Until every text has a German one there is no choice for it in Settings,
-// only this entry in the browser's storage: loom.language = de-DE.
+// it for that. The settings on the server decide (settings/chosen-language.ts).
 
-import { firstLanguage, languages, speak } from "@loom/language";
+import { firstLanguage, languages, speak, type Language } from "@loom/language";
 
 const hintKey = "loom.language";
 
-function hinted() {
+export function hintedLanguage(): Language {
   try {
     const hint = localStorage.getItem(hintKey);
     return languages.find((each) => each === hint) ?? firstLanguage;
@@ -16,6 +15,17 @@ function hinted() {
   }
 }
 
-const language = hinted();
-speak(language);
-document.documentElement.lang = language;
+export function hintLanguage(language: Language): void {
+  try {
+    localStorage.setItem(hintKey, language);
+  } catch {
+    // Each load starts in Loom's first language, until the settings are here.
+  }
+}
+
+export function speakInThisWindow(language: Language): void {
+  speak(language);
+  document.documentElement.lang = language;
+}
+
+speakInThisWindow(hintedLanguage());

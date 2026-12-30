@@ -700,6 +700,7 @@ export const de = {
       ownUntilFixed: "Loom zeigt sein eigenes Design, bis die Datei in Ordnung ist.",
       keepsLast: "Loom behält die letzte Version, die funktioniert hat.",
     },
+    language: "Sprache",
     formats: {
       title: "Zahlen und Datum",
       german: "Deutsch",

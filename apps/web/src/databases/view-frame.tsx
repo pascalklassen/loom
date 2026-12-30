@@ -1,5 +1,6 @@
 // A View of a Database: those of its rows that fit it, in its order, as a table, a board
-// or a calendar where there is room, and as a list where there isn't. Over them are Filter,
+// or a calendar where there is room, and as a list where there isn't, or what they come to
+// as figures. Over them are Filter,
 // Sort, "…" and New. It takes the View and the way to change it, and never asks where
 // that is kept, so that one in a Page's text can plug in too.
 
@@ -93,6 +94,7 @@ import {
 import { ViewBoard } from "./view-board.tsx";
 import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
+import { ViewFigures } from "./view-figures.tsx";
 import { ViewList } from "./view-list.tsx";
 import { FilterButton, SortButton, TotalsPanel } from "./view-panels.tsx";
 import type { ViewTabs } from "./view-pills.tsx";
@@ -166,7 +168,8 @@ export function ViewFrame({
   // Which rows fit isn't known while a Formula it asks for waits; how they are sorted can come later.
   const isBoard = view.layout === "board";
   const isCalendar = view.layout === "calendar";
-  const isPlain = !isBoard && !isCalendar;
+  const isFigures = view.layout === "figures";
+  const isPlain = view.layout === "table";
   const grouped = useMemo(() => groupsFrom(setup, view), [setup, view]);
   const groupedBy = isPlain && grouped.by ? grouped : null;
   const unsure =
@@ -386,13 +389,16 @@ export function ViewFrame({
         inPage={inPage !== undefined}
         narrow={narrow}
       />
-      <SortButton
-        key={`sort ${view.id}`}
-        setup={setup}
-        view={view}
-        change={change}
-        narrow={narrow}
-      />
+      {/* What a figure adds up has no order. */}
+      {!isFigures && (
+        <SortButton
+          key={`sort ${view.id}`}
+          setup={setup}
+          view={view}
+          change={change}
+          narrow={narrow}
+        />
+      )}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -411,11 +417,9 @@ export function ViewFrame({
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
             ...(isCalendar && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
-            ...(isPlain
-              ? [
-                  ...(groupProperties(setup).length > 0 ? groupBy : []),
-                  { label: "Totals", run: () => setTotalsAt(more.current) },
-                ]
+            ...(isPlain && groupProperties(setup).length > 0 ? groupBy : []),
+            ...(isPlain || isFigures
+              ? [{ label: "Totals", run: () => setTotalsAt(more.current) }]
               : []),
             { label: "Colours", run: () => setColoursAt(more.current) },
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
@@ -492,7 +496,18 @@ export function ViewFrame({
             open={(property, at) => panels.open(property, at)}
           />
         )}
-        {isBoard && !from.by ? (
+        {isFigures ? (
+          <ViewFigures
+            key={view.id}
+            label={view.name}
+            view={view}
+            database={database}
+            figures={totals.all}
+            rows={fitting}
+            today={today}
+            addTotal={setTotalsAt}
+          />
+        ) : isBoard && !from.by ? (
           <NothingToGoBy
             {...{ layout: "board", setup, view, change, narrow }}
             databaseId={page.id}
@@ -586,7 +601,7 @@ export function ViewFrame({
             inLine={narrow}
           />
         )}
-        {narrow && <TotalLines totals={shownTotals.all} />}
+        {narrow && isPlain && <TotalLines totals={shownTotals.all} />}
       </div>
     </div>
   );

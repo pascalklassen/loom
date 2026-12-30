@@ -222,9 +222,9 @@ export const databaseContract = defineContract({
   /**
    * Changes what is given. `linksTo` and `single` are for Pages, and are refused
    * while a row has a link that doesn't fit; null lets it link to any Page again.
-   * `look` and `decimals` are a Number's or a Formula's; null for a plain one, or all
-   * decimals. `formula` is a Formula's line as it is kept, with ids for names: one that
-   * doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
+   * `look`, `decimals` and `bar` are a Number's or a Formula's; null for a plain one, all
+   * decimals or no bar. `formula` is a Formula's line as it is kept, with ids for names: one
+   * that doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
    * reminders of a Date.
    */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
@@ -237,6 +237,7 @@ export const databaseContract = defineContract({
         single: z.boolean().optional(),
         look: property.shape.look.unwrap().nullable().optional(),
         decimals: property.shape.decimals.unwrap().nullable().optional(),
+        bar: property.shape.bar.unwrap().nullable().optional(),
         formula: formulaLine.optional(),
         sets: sets.optional(),
         remind: reminders.optional(),

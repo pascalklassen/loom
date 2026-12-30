@@ -27,3 +27,6 @@ export const colouredListRow: Record<RowColour, string> = {
   green: "row-green -mx-2 bg-background px-2",
   faint: "row-faint",
 };
+
+/** For a figure, whose place is a fill of its own. */
+export const colouredFigure: Record<RowColour, string> = colouredRow;

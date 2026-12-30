@@ -14,11 +14,12 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
 import { FoldHorizontal, Plus } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import { isNewIn, NewRowTitle, titleMark } from "./new-row.tsx";
+import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
@@ -68,7 +69,7 @@ export function ViewBoard({
   /** Starts a new card in this column; null where the Database takes no rows. */
   startIn: ((column: string, from: HTMLElement) => void) | null;
 }) {
-  const factsOf = useRowFacts({ properties, valuesOf, waits, today });
+  const factsOf = useRowFacts({ properties, valuesOf, waits, today, bars: true });
   const board = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter(view.folded);
   const fold = (id: string, isFolded: boolean) => {
@@ -172,6 +173,9 @@ export function ViewBoard({
                     key={row.id}
                     row={row}
                     facts={factsOf(row.id)}
+                    bars={
+                      <RowBars properties={properties} values={valuesOf(row.id)} today={today} />
+                    }
                     colour={colourOf(row.id)}
                     properties={properties}
                     by={by}
@@ -205,6 +209,7 @@ const Count = ({ of: { length } }: { of: readonly Page[] }) => (
 function Card({
   row,
   facts,
+  bars,
   colour,
   properties,
   by,
@@ -212,6 +217,8 @@ function Card({
 }: Pick<BoardProps, "properties" | "by" | "moves"> & {
   row: Page;
   facts: string[];
+  /** Under them, its numbers that have a bar. */
+  bars: ReactNode;
   colour: RowColour | null;
 }) {
   return (
@@ -244,6 +251,7 @@ function Card({
               {facts.join(", ")}
             </span>
           )}
+          {bars}
         </Link>
         {/* Over the way to its page, which fills the card. */}
         <span className="relative z-10">

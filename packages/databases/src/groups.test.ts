@@ -1,13 +1,16 @@
 // Rows put together in groups, and what is worked out over them, as tables of input and
 // answer. Today is Monday, 28 December 2026.
 
-import type { Property, RowValues, StoredValue, TotalKind } from "@loom/contract";
+import type { Property, RowValues, StoredValue, TotalKind, View } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import {
+  figureName,
   groupProperties,
   groupsFrom,
   groupsOf,
   newGroups,
+  newView,
+  rowsBehind,
   nextStep,
   skippedGroups,
   stepInWords,
@@ -15,6 +18,7 @@ import {
   totalInWords,
   totalName,
   totalsIn,
+  totalsShown,
   viewTrouble,
   withTotal,
   workTotal,
@@ -280,6 +284,51 @@ describe("totals", () => {
     expect(withTotal([hours, title], "hours", null)).toEqual([title]);
     expect(withTotal([title], "hours", null)).toEqual([title]);
   });
+});
+
+describe("the rows behind a total", () => {
+  const { all, valuesOf } = rows({ hours: 2 }, {}, { hours: 5, watered: true }, { hours: 5 });
+  const behind = (
+    id: string | null,
+    total: TotalKind,
+    failureOf: () => Failure | undefined = () => undefined,
+  ) => {
+    const found = setup.properties.find((each) => each.id === id) ?? null;
+    const came = workTotal(all, { property: found, total }, { valuesOf, failureOf });
+    return rowsBehind(all, came, valuesOf).map((row) => row.id);
+  };
+  test.each<[string | null, TotalKind, string[]]>([
+    [null, "count", ["0", "1", "2", "3"]],
+    ["hours", "sum", ["0", "2", "3"]],
+    ["hours", "largest", ["2", "3"]],
+    ["hours", "smallest", ["0"]],
+    ["hours", "empty", ["1"]],
+    ["watered", "ticked", ["2"]],
+    ["due", "earliest", []],
+  ])("of %s, %s", (id, total, expected) => {
+    expect(behind(id, total)).toEqual(expected);
+  });
+
+  test("is the one it can't be worked out for", () => {
+    expect(behind("rate", "sum", () => ({ error: "#DIV/0!", why: "It divides by 0." }))).toEqual([
+      "0",
+    ]);
+  });
+});
+
+test("figures show a View's totals, and count its rows while there are none", () => {
+  const view = newView({ name: "Now", shown: [], layout: "figures" }, 0, "v");
+  const shown = (totals: View["totals"]) =>
+    totalsShown({ ...setup, views: [] }, { ...view, totals }).map(figureName);
+  expect(shown([])).toEqual(["Rows"]);
+  // What it added up is gone.
+  expect(shown([{ property: "gone", total: "filled" }])).toEqual(["Rows"]);
+  expect(
+    shown([
+      { property: "hours", total: "sum" },
+      { property: "cost", total: "average" },
+    ]),
+  ).toEqual(["Hours", "Average Cost"]);
 });
 
 describe("what a View can't be set to", () => {

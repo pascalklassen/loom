@@ -89,6 +89,7 @@ export type NumberLook = z.infer<typeof numberLook>;
 /** The most decimals a Number can be set to show. */
 export const mostDecimals = 4;
 const decimals = z.int().min(0).max(mostDecimals);
+const barFull = z.number().positive();
 
 /**
  * A Formula's line as it is kept: with the ids of what it names, which are longer than
@@ -143,6 +144,8 @@ export const property = z.object({
   look: numberLook.optional(),
   /** The same: how many decimals it shows; without it all that there are. */
   decimals: decimals.optional(),
+  /** The same: the number at which the bar beside it is full; without it there is no bar. */
+  bar: barFull.optional(),
   /** Of a Formula, and each has one. */
   formula: formulaLine.optional(),
   /**
@@ -163,6 +166,7 @@ export const propertyKind = property.pick({
   single: true,
   look: true,
   decimals: true,
+  bar: true,
   formula: true,
   sets: true,
   remind: true,
@@ -234,9 +238,9 @@ export const plainTitleName = "Title";
 
 /**
  * A table; a board: a column for each value of a Status or a Choice, with the rows as cards;
- * or a calendar: a month with the rows on their days.
+ * a calendar: a month with the rows on their days; or figures: its totals alone, large.
  */
-export const viewLayouts = ["table", "board", "calendar"] as const;
+export const viewLayouts = ["table", "board", "calendar", "figures"] as const;
 export const viewLayout = z.enum(viewLayouts);
 export type ViewLayout = z.infer<typeof viewLayout>;
 
@@ -424,6 +428,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "deleted", z.boolean()),
     setting("property", "look", numberLook.nullable()),
     setting("property", "decimals", decimals.nullable()),
+    setting("property", "bar", barFull.nullable()),
     setting("property", "formula", formulaLine),
     setting("property", "linksTo", z.uuid().nullable()),
     setting("property", "single", z.boolean()),

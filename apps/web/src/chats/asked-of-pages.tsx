@@ -14,7 +14,14 @@ import {
   type PropertyType,
   statusParts,
 } from "@loom/contract";
-import { lookNames, partNames, testWords, typeNames } from "@loom/databases";
+import {
+  asLayout,
+  lookNames,
+  partNames,
+  testWords,
+  typeNames,
+  valueInWords,
+} from "@loom/databases";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import type { ComponentProps, ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
@@ -214,16 +221,31 @@ function typeInWords(property: string, type: PropertyType, emptying = 0): string
   return `Change ${property} to ${typeNames[type]}${emptying > 0 ? `. ${loses}` : ""}`;
 }
 
-/** "shown as Euro", "with 2 decimals" */
-const lookInWords = ({ look, decimals }: Pick<Given, "look" | "decimals"> | PlainLook) => [
+/** "shown as Euro", "with 2 decimals", "with a bar up to 100%" */
+const lookInWords = ({
+  look,
+  decimals,
+  bar,
+}: Pick<Given, "look" | "decimals" | "bar"> | PlainLook) => [
   ...(look === undefined ? [] : [`shown as ${look === null ? "a plain number" : lookNames[look]}`]),
   ...(decimals === undefined
     ? []
     : [
         `with ${decimals === null ? "decimals as needed" : decimals === 0 ? "no decimals" : counted(decimals, "decimal")}`,
       ]),
+  ...(bar === undefined
+    ? []
+    : [
+        bar === null
+          ? "without a bar"
+          : `with a bar up to ${valueInWords({ type: "number", look: look ?? undefined }, bar)}`,
+      ]),
 ];
-type PlainLook = { look?: NumberLook | null | undefined; decimals?: number | null | undefined };
+type PlainLook = {
+  look?: NumberLook | null | undefined;
+  decimals?: number | null | undefined;
+  bar?: number | null | undefined;
+};
 
 /** "From the Template “Bug”", "Every new row: from no Template" */
 function FromTemplate({ every = false, from }: { every?: boolean; from: string | null }) {
@@ -270,7 +292,7 @@ function viewInWords(asked: GivenView): string[] {
     ...(before === undefined
       ? []
       : [`Put ${called} ${before === null ? "last" : `before “${before}”`}`]),
-    ...(layout ? [`Make ${called} a ${layout}`] : []),
+    ...(layout ? [`Make ${called} ${asLayout(layout)}`] : []),
     ...(columnsFrom ? [`${called}: columns from ${columnsFrom}`] : []),
     ...(on ? [`${called}: days from ${on}`] : []),
     ...(folded

@@ -197,10 +197,10 @@ function kindSteps(
     }));
   }
   if (then.type === "formula") {
-    const { look = null, decimals = null, formula } = then;
+    const { look = null, decimals = null, bar = null, formula } = then;
     return [
       { to: { formula }, left: { what: "formula", property: name } },
-      { to: { look, decimals }, left: { what: "look", property: name } },
+      { to: { look, decimals, bar }, left: { what: "look", property: name } },
     ].map(({ to, left }) => ({
       bring: () => changeSettings(pages, databaseId, id, to),
       left: left as LeftAlone,

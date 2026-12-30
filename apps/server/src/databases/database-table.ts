@@ -605,6 +605,10 @@ function changeProperty(
       refuseLook(before);
       writeSetup(tx, { ...before, decimals: change.to ?? undefined });
       return { ...change, before: before.decimals ?? null };
+    case "bar":
+      refuseLook(before);
+      writeSetup(tx, { ...before, bar: change.to ?? undefined });
+      return { ...change, before: before.bar ?? null };
   }
   if (change.field === "formula") {
     const kept = lineToKeep(tx, databaseId, setup, { ...before, formula: change.to });
@@ -649,7 +653,7 @@ const typeWords: Partial<Record<PropertyType, string>> = {
 /** Only a number has a look; a Formula keeps its own while it gives something else. */
 function refuseLook({ type }: Property): void {
   if (type !== "number" && type !== "formula") {
-    throw new PageError("invalid", "Only a Number has a look and decimals.");
+    throw new PageError("invalid", "Only a Number has a look, decimals and a bar.");
   }
 }
 

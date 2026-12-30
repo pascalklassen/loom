@@ -32,6 +32,7 @@ import {
   toldIn,
   totalInFull,
   totalInWords,
+  figureName,
   totalsShown,
   viewsOf,
   workTotal,
@@ -279,6 +280,13 @@ function viewWritten(
 ): Block[] {
   const { setup, valuesOf } = database;
   const fitting = rowsOf(rows, { setup, view, valuesOf, today, page });
+  if (view.layout === "figures") {
+    const figures = totalsShown(setup, view).map((total) => ({
+      name: figureName(total),
+      value: [plainWords(totalInWords(workTotal(fitting, total, database)) || "–")],
+    }));
+    return [listOf(figures)];
+  }
   if (fitting.length === 0) {
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
     return [lineOf(isFiltered ? "No row fits this filter." : "No rows.")];

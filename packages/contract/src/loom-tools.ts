@@ -79,6 +79,12 @@ const decimals = z
   .min(0)
   .max(mostDecimals)
   .describe("The same: how many decimals it shows. Left out, all that it has.");
+const bar = z
+  .number()
+  .positive()
+  .describe(
+    "The same: shows a bar beside the number, which is full at this one: 1 for a percentage that goes up to 100%.",
+  );
 /** As long as an Excel formula may be; what is longer is refused where it is read. */
 const formula = z
   .string()
@@ -116,6 +122,7 @@ const newProperty = z.object({
   single: single.optional(),
   look: look.optional(),
   decimals: decimals.optional(),
+  bar: bar.optional(),
   formula: formula
     .optional()
     .describe(`${formula.description} The Properties it reads have to come before it.`),
@@ -150,7 +157,7 @@ const changedView = z.object({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “board”: a column for each value of a Status or a Choice, with the rows as cards, or “calendar”: a month with the rows on their days. Another value for a row, by edit, moves its card or gives it another day.",
+      "“table”, which a new one is, “board”: a column for each value of a Status or a Choice, with the rows as cards, “calendar”: a month with the rows on their days, or “figures”: its `totals` alone as large numbers, each with its name under it, or how many rows there are while it has none. Another value for a row, by edit, moves its card or gives it another day.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -183,7 +190,7 @@ const changedView = z.object({
     .max(100)
     .optional()
     .describe(
-      "Of a table: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
+      "Of a table or of figures: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
     ),
   colours: z
     .array(askedCondition.extend({ colour: rowColour }))
@@ -495,6 +502,7 @@ export const loomToolInputs = {
             .nullable()
             .optional()
             .describe(`${decimals.description} Null for that.`),
+          bar: bar.nullable().optional().describe(`${bar.description} Null for none.`),
           formula: formula.optional().describe("Another line for a Formula."),
           sets: sets
             .optional()

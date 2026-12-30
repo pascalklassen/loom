@@ -1,5 +1,5 @@
-// What the layouts of a View have in common: each but the table goes by one Property, a
-// board's columns and a calendar's days. Where a View is written as a table, in an export
+// What the layouts of a View have in common: some go by one Property, a board's columns and
+// a calendar's days. Where a View is written as a table, in an export
 // and for an agent, its rows come in the order they are drawn in and say that value.
 
 import type {
@@ -28,6 +28,7 @@ export function layoutSet(
 ): Pick<ViewPatch, "layout" | "by" | "on"> {
   switch (layout) {
     case "table":
+    case "figures":
       return { layout };
     case "board": {
       const { by } = columnsFrom(setup, was);

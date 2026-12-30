@@ -559,12 +559,13 @@ export function changeSettings(
     single,
     look,
     decimals,
+    bar,
     formula,
     sets,
     remind,
   }: Pick<
     Asked<"changeProperty">,
-    "linksTo" | "single" | "look" | "decimals" | "formula" | "sets" | "remind"
+    "linksTo" | "single" | "look" | "decimals" | "bar" | "formula" | "sets" | "remind"
   >,
 ): void {
   const was = propertyIn(pages, databaseId, id);
@@ -580,6 +581,9 @@ export function changeSettings(
   }
   if (decimals !== undefined && decimals !== (was.decimals ?? null)) {
     pages.setUp(databaseId, { ...setting, field: "decimals", to: decimals });
+  }
+  if (bar !== undefined && bar !== (was.bar ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "bar", to: bar });
   }
   if (formula !== undefined && formula !== was.formula) {
     if (was.type !== "formula") throw new PageError("invalid", "Only a Formula has a line.");

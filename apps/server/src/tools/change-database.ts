@@ -304,8 +304,10 @@ function changeProperty(
     const now = databases.gives(databaseId, pages.setup(databaseId)).properties;
     const gives = shownType(now.find((each) => each.id === id)!);
     // Another kind of value would never show it.
-    if ((settings.look || settings.decimals != null) && gives !== "number") {
-      throw new ToolRefusal("`look` and `decimals` are for a Number, or a Formula that gives one.");
+    if ((settings.look || settings.decimals != null || settings.bar) && gives !== "number") {
+      throw new ToolRefusal(
+        "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one.",
+      );
     }
   });
   for (const each of choices) changeOption(told, id, each);

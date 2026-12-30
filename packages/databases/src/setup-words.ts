@@ -24,7 +24,7 @@ import { remindersInWords } from "./reminders.ts";
 import { repeatInWords } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { totalNames, totalsIn, type CountingTotal } from "./totals.ts";
-import { lookNames } from "./values.ts";
+import { lookNames, valueInWords } from "./values.ts";
 import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";
 
 /** A change to a setup, as far as its words go by it. */
@@ -92,7 +92,7 @@ export function setupInWords(
         case "widths":
           return `Changed how wide the columns of “${view}” are`;
         case "layout":
-          return `Made “${view}” a ${edit.to}`;
+          return `Made “${view}” ${asLayout(edit.to as ViewLayout)}`;
         case "by":
           return `“${view}” takes its columns from ${edit.to === null ? "nothing" : property}`;
         case "folded":
@@ -120,6 +120,7 @@ export function setupInWords(
           return edit.to ? `Deleted ${property}` : `Restored ${property}`;
         case "look":
         case "decimals":
+        case "bar":
           return `Changed how ${property} looks`;
         case "formula":
           return `Changed the Formula of ${property}`;
@@ -254,7 +255,7 @@ export function heldInWords(
   formulas: Formulas,
   properties: readonly Property[],
 ): string {
-  const { type, linksTo, single, look, decimals } = property;
+  const { type, linksTo, single, look, decimals, bar } = property;
   if (hasOptions(type)) {
     const options = optionsOf(property);
     if (options.length === 0) return "No values yet";
@@ -286,6 +287,7 @@ export function heldInWords(
     type === "formula" && lineOf(formulas, property.id),
     look && lookNames[look],
     decimals !== undefined && digits,
+    bar !== undefined && `a bar up to ${valueInWords(property, bar)}`,
   ]
     .filter(Boolean)
     .join(", ");
@@ -295,7 +297,11 @@ export const layoutNames: Record<ViewLayout, string> = {
   table: "Table",
   board: "Board",
   calendar: "Calendar",
+  figures: "Figures",
 };
+/** What a View becomes: "a table", but "figures". */
+export const asLayout = (layout: ViewLayout): string =>
+  layout === "figures" ? layout : `a ${layout}`;
 
 /** What a View is, and shows of which rows, in which order. What is skipped says nothing. */
 export function viewInWords(
@@ -361,9 +367,14 @@ export function groupsInWords(setup: DatabaseSetup, view: ViewSettings): string 
   return from.step ? `the ${stepNames[from.step].toLowerCase()} of ${from.by.name}` : from.by.name;
 }
 
-/** The totals a View shows: a board shows none. */
-export const totalsShown = (setup: DatabaseSetup, view: ViewSettings): CountingTotal[] =>
-  view.layout === "table" ? totalsIn(setup, view) : [];
+/** The totals a View shows: a board shows none, and figures always one, of the rows if of nothing else. */
+export function totalsShown(setup: DatabaseSetup, view: ViewSettings): CountingTotal[] {
+  if (view.layout !== "table" && view.layout !== "figures") return [];
+  const totals = totalsIn(setup, view);
+  return view.layout === "figures" && totals.length === 0
+    ? [{ property: null, total: "count" }]
+    : totals;
+}
 
 /** "Sum of Hours", "Count" */
 export const totalInFull = ({ property, total }: CountingTotal): string =>

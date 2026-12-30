@@ -63,10 +63,15 @@ function calendarInWords(setup: DatabaseSetup, view: View): string {
     : "a calendar without days [it takes them from no Property]";
 }
 
+/** "figures: Sum of Hours, Count" */
+const figuresInWords = (setup: DatabaseSetup, view: View): string =>
+  `figures: ${totalsShown(setup, view).map(totalInFull).join(", ")}`;
+
 const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => string> = {
   table: tableInWords,
   board: boardInWords,
   calendar: calendarInWords,
+  figures: figuresInWords,
 };
 
 function lineOf(setup: DatabaseSetup, view: View): string {

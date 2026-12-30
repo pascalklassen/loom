@@ -183,7 +183,8 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
     : grouped.by
       ? foldedGroups(grouped, view.folded)
       : [];
-  const totals = totalsShown(setup, view);
+  // Figures without any count the rows, which goes without saying.
+  const totals = view.totals.length > 0 ? totalsShown(setup, view) : [];
   const widths = Object.entries(view.widths).flatMap(([id, width]) => {
     const column = id === titleColumn ? titleNameOf(setup) : nameOf(id);
     return column === undefined ? [] : [[column, width]];
@@ -326,23 +327,25 @@ function settingsIn(
     const { by, on, folded, groups, totals } = like?.view ?? plain;
     const layout = of("layout") ?? "table";
     const isTable = layout === "table";
+    const hasTotals = isTable || layout === "figures";
     const asked = {
       layout,
       ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
       ...(layout === "calendar" ? { on: of("on") } : {}),
-      ...(isTable ? { groups: of("groups"), totals: of("totals"), folded: of("folded") } : {}),
+      ...(isTable ? { groups: of("groups"), folded: of("folded") } : {}),
+      ...(hasTotals ? { totals: of("totals") } : {}),
     };
     // What is folded of a table's groups is no line where it can't be said.
     const isFoldedAsBefore = isTable
       ? !lines.has("folded") && !lines.has("groups")
-      : layout === "calendar";
+      : layout !== "board";
     return {
       layout,
       // What only another layout goes by is there again once the View has that again.
       by,
       on,
       groups: isTable ? null : groups,
-      totals: isTable ? [] : totals,
+      totals: hasTotals ? [] : totals,
       folded: [],
       ...settingsGiven(asked, setup, { ...plain, by, on }, refuseUnseen),
       ...(isFoldedAsBefore ? { folded } : {}),

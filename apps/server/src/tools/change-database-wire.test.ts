@@ -1026,7 +1026,32 @@ test("a number has a look, which Claude is told, and the chat reads all its deci
   );
   expect(
     await refused(chat, ...call({ add: [{ name: "A", type: "text", decimals: 1 }] })),
-  ).toContain("`look` and `decimals` are for a Number");
+  ).toContain("`look`, `decimals` and `bar` are for a Number");
+});
+
+test("a number has a bar beside it, and Undo takes that away again", async () => {
+  const { chat, database, property, call } = await yard("Keel", [{ title: "Skiff" }]);
+  const added = await did(
+    chat,
+    ...call({ add: [{ name: "Ready", type: "number", look: "percent", bar: 1 }] }),
+  );
+  expect(added.text).toContain(
+    "Ready (Number; in percent, so 0.15 is 15%; with a bar that is full at 1)",
+  );
+  await vi.waitFor(() => expect(property("Ready")).toMatchObject({ bar: 1 }));
+  const { turn, made } = await turnOf(chat, [
+    ...call({ change: [{ property: "Ready", bar: 1.5 }] }),
+  ]);
+  expect(made[0]!.change).toEqual({ type: "setup", did: ["Changed how Ready looks"] });
+  await vi.waitFor(() => expect(property("Ready")).toMatchObject({ bar: 1.5 }));
+  await undo(chat, turn);
+  await vi.waitFor(() => expect(property("Ready")).toMatchObject({ bar: 1 }));
+  await did(chat, "read", { page: database.id });
+  await did(chat, ...call({ change: [{ property: "Ready", bar: null }] }));
+  await vi.waitFor(() => expect(property("Ready")).not.toHaveProperty("bar"));
+  expect(await refused(chat, ...call({ change: [{ property: "Wood", bar: 5 }] }))).toContain(
+    "Only a Number has a look",
+  );
 });
 
 test("Claude is told which values a row leaves behind where it moves", async () => {

@@ -241,16 +241,21 @@ export function settingsGiven(
   if (drawn !== "board" && columns !== undefined) {
     throw new ToolRefusal("`columnsFrom` is for a View whose `layout` is “board”.");
   }
-  if (drawn !== "table" && (asked.groups || asked.totals?.length)) {
-    throw new ToolRefusal("`groups` and `totals` are for a View whose `layout` is “table”.");
+  const isFigures = drawn === "figures";
+  if (drawn !== "table" && asked.groups) {
+    throw new ToolRefusal("`groups` is for a View whose `layout` is “table”.");
+  }
+  if (drawn !== "table" && !isFigures && asked.totals?.length) {
+    throw new ToolRefusal("`totals` is for a View whose `layout` is “table” or “figures”.");
+  }
+  if ((drawn === "calendar" || isFigures) && folded?.length) {
+    throw new ToolRefusal(`${isFigures ? "Figures have" : "A calendar has"} nothing to fold.`);
   }
   if (drawn === "table") {
     return { ...given, ...rowsOfTable(asked, { setup, view, idOf, columnOf, refuseFault }) };
   }
-  if (drawn === "calendar") {
-    if (folded?.length) throw new ToolRefusal("A calendar has nothing to fold.");
-    return given;
-  }
+  if (isFigures) return { ...given, ...totalsGiven(asked, { columnOf, refuseFault }) };
+  if (drawn === "calendar") return given;
   if (columns !== undefined) {
     given.by = idOf(columns);
     refuseFault({ by: given.by });
@@ -275,6 +280,20 @@ export function settingsGiven(
     given.folded = [...new Set(ids)];
   }
   return given;
+}
+
+/** The totals of a table or of figures. */
+function totalsGiven(
+  { totals }: AskedSettings,
+  {
+    columnOf,
+    refuseFault,
+  }: { columnOf: (name: string) => string; refuseFault: (to: ViewPatch) => void },
+): ViewPatch {
+  if (!totals) return {};
+  const given = totals.map(({ property, total }) => ({ property: columnOf(property), total }));
+  refuseFault({ totals: given });
+  return { totals: given };
 }
 
 /** The groups of a table, those that are folded, and its totals. */
@@ -306,10 +325,7 @@ function rowsOfTable(
       given.groups = { property, ...(counts ? { step: counts } : {}) };
     }
   }
-  if (totals) {
-    given.totals = totals.map(({ property, total }) => ({ property: columnOf(property), total }));
-    refuseFault({ totals: given.totals });
-  }
+  Object.assign(given, totalsGiven({ totals }, { columnOf, refuseFault }));
   if (folded) {
     const from = groupsFrom(setup, {
       groups: given.groups === undefined ? view.groups : given.groups,

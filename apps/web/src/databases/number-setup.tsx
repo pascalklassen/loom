@@ -1,9 +1,10 @@
-// How a Number looks, in its Property's panel: what it stands for, and how many
-// decimals it shows. What a row holds stays the number it is.
+// How a Number looks, in its Property's panel: what it stands for, how many decimals it
+// shows, and whether a bar stands beside it. What a row holds stays the number it is.
 
 import { counted, mostDecimals, numberLooks, type NumberLook, type Property } from "@loom/contract";
-import { lookNames } from "@loom/databases";
+import { lookNames, usualBar } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
+import { NumberAsked } from "./number-asked.tsx";
 import { Picker } from "./picker.tsx";
 import { changeProperty } from "./property-changes.ts";
 
@@ -12,9 +13,10 @@ const asNeeded = "as-needed";
 
 export function NumberSetup({ databaseId, property }: { databaseId: string; property: Property }) {
   const queryClient = useQueryClient();
-  const change = (to: { look: NumberLook | null } | { decimals: number | null }) =>
-    void changeProperty(queryClient, databaseId, property, to);
-  const { look = null, decimals } = property;
+  const change = (
+    to: { look: NumberLook | null } | { decimals: number | null } | { bar: number | null },
+  ) => void changeProperty(queryClient, databaseId, property, to);
+  const { look = null, decimals, bar } = property;
   return (
     <>
       <div className="flex min-h-row items-center gap-2 px-1">
@@ -45,6 +47,30 @@ export function NumberSetup({ databaseId, property }: { databaseId: string; prop
           ]}
           onPick={(next) => change({ decimals: next === asNeeded ? null : Number(next) })}
         />
+      </div>
+      <div className="flex min-h-row items-start gap-2 px-1">
+        <span className="flex min-h-7 w-18 shrink-0 items-center text-muted-foreground touch:min-h-11">
+          Bar
+        </span>
+        <Picker
+          label="Bar"
+          now={bar === undefined ? "none" : "full-at"}
+          size="default"
+          choices={[
+            { id: "none", name: "None" },
+            { id: "full-at", name: "Full at" },
+          ]}
+          onPick={(next) => change({ bar: next === "none" ? null : usualBar(property) })}
+        />
+        {bar !== undefined && (
+          <NumberAsked
+            label="Full at"
+            property={property}
+            value={bar}
+            faultOf={(value) => (value > 0 ? null : "It needs a number over 0.")}
+            keep={(value) => change({ bar: value })}
+          />
+        )}
       </div>
     </>
   );

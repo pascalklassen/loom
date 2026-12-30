@@ -3,6 +3,7 @@
 import { cn } from "@loom/ui/lib/class-names";
 import type { ComponentProps, ReactNode } from "react";
 import { isText, notText } from "../../find/drawn-text.ts";
+import { Bar } from "../row-bars.tsx";
 
 export function ValueButton({
   label,
@@ -10,6 +11,7 @@ export function ValueButton({
   spot,
   empty,
   atEnd = false,
+  bar = null,
   children,
   ...props
 }: Omit<ComponentProps<"button">, "className"> & {
@@ -20,6 +22,8 @@ export function ValueButton({
   empty: string | undefined;
   /** In a table a number stands at its column's end. */
   atEnd?: boolean;
+  /** How full the bar beside a number is; null without one. In a column all are as long. */
+  bar?: number | null;
   /** Its signs or tags, side by side, in place of the words. */
   children?: ReactNode;
 }) {
@@ -41,7 +45,17 @@ export function ValueButton({
           {children}
         </span>
       ) : words ? (
-        <span className="truncate in-[td:not([data-set])]:max-w-56">{words}</span>
+        <>
+          <span
+            className={cn(
+              "truncate in-[td:not([data-set])]:max-w-56",
+              bar !== null && "order-2 in-[td]:ml-auto",
+            )}
+          >
+            {words}
+          </span>
+          {bar !== null && <Bar full={bar} className="mr-2 w-20" />}
+        </>
       ) : (
         empty && (
           <span {...notText} className="text-muted-foreground">

@@ -638,6 +638,7 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
     on: null,
     groups: null,
     totals: [],
+    colours: [],
     match: "all",
     filters: [{ property: "overdue", test: "unticked" }],
     sorts: [{ property: "left", down: true }],

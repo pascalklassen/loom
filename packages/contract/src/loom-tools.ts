@@ -21,6 +21,8 @@ import {
   repeat,
   statusPart,
   totalKind,
+  rowColour,
+  viewColour,
   viewCondition,
   viewLayout,
 } from "./database-setup.ts";
@@ -118,6 +120,23 @@ const newProperty = z.object({
     .describe(`${sets.description} The Properties it sets have to come before it.`),
 });
 const viewName = z.string().max(maxViewName);
+/** What a filter and a rule for a colour ask of a row. */
+const askedCondition = z.object({
+  property: propertyName,
+  test: conditionTest
+    .exclude(["this-page"])
+    .describe(
+      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, and “less-than”, “more-than” and “exactly” for a Number, with `number`. A Formula is asked what the type it gives is asked.",
+    ),
+  value: optionName.optional().describe("The name of one of the Property's values."),
+  part: statusPart
+    .optional()
+    .describe("Of a Status, in place of `value`: every status that counts as this."),
+  number: z
+    .number()
+    .optional()
+    .describe("What a Number is compared with, as it is kept: 15% is 0.15."),
+});
 const changedView = z.object({
   view: viewName
     .optional()
@@ -161,6 +180,13 @@ const changedView = z.object({
     .describe(
       "Of a table: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
     ),
+  colours: z
+    .array(askedCondition.extend({ colour: rowColour }))
+    .max(100)
+    .optional()
+    .describe(
+      "Which rows stand out, in place of all the rules it has: each is a condition as `filters` has them, and the `colour` of the rows for which it is true, “red”, “amber”, “green” or “faint” for grey text. The first that is true for a row counts. [] for none.",
+    ),
   before: viewName
     .nullable()
     .optional()
@@ -174,24 +200,7 @@ const changedView = z.object({
     .optional()
     .describe("Whether a row has to fit all of `filters`, or any of them."),
   filters: z
-    .array(
-      z.object({
-        property: propertyName,
-        test: conditionTest
-          .exclude(["this-page"])
-          .describe(
-            "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, and “less-than”, “more-than” and “exactly” for a Number, with `number`. A Formula is asked what the type it gives is asked.",
-          ),
-        value: optionName.optional().describe("The name of one of the Property's values."),
-        part: statusPart
-          .optional()
-          .describe("Of a Status, in place of `value`: every status that counts as this."),
-        number: z
-          .number()
-          .optional()
-          .describe("What a Number is compared with, as it is kept: 15% is 0.15."),
-      }),
-    )
+    .array(askedCondition)
     .max(100)
     .optional()
     .describe("Which rows it shows, in place of all the conditions it has; [] for every row."),
@@ -228,7 +237,7 @@ const changedView = z.object({
     ),
 });
 
-const pageCondition = changedView.shape.filters.unwrap().element.extend({ test: conditionTest });
+const pageCondition = askedCondition.extend({ test: conditionTest });
 /**
  * A View in a Page's text as an agent reads and writes it: a line for each of these,
  * its value as JSON, under the Database's address.
@@ -254,6 +263,12 @@ export const viewInText = changedView
           /** One that counts for nothing now, by the ids it was kept with. */
           z.object({ skipped: viewCondition }),
         ]),
+      )
+      .max(100)
+      .optional(),
+    colours: z
+      .array(
+        z.union([pageCondition.extend({ colour: rowColour }), z.object({ skipped: viewColour })]),
       )
       .max(100)
       .optional(),

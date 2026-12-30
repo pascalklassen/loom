@@ -94,6 +94,7 @@ export function WithoutDay({
               key={row.id}
               row={row}
               facts={factsOf(row.id)}
+              colour={shown.colourOf(row.id)}
               isDragged={moves.isDragged(row.id)}
               line={null}
               {...moves.source(row.id)}

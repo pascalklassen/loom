@@ -14,7 +14,7 @@ import { ListRow, NewListRow } from "./view-list.tsx";
 const factsShown = 3;
 
 export function OneMonth(props: MonthProps) {
-  const { label, at, goTo, byDay, moves, today, naming, unsure, properties } = props;
+  const { label, at, goTo, byDay, moves, today, naming, unsure, properties, colourOf } = props;
   const factsOf = useRowFacts(props);
   const rows = byDay.days.get(at) ?? [];
   const newRow = naming?.day === at ? naming : null;
@@ -42,6 +42,7 @@ export function OneMonth(props: MonthProps) {
               key={row.id}
               row={row}
               facts={factsOf(row.id).slice(0, factsShown)}
+              colour={colourOf(row.id)}
               isDragged={moves.isDragged(row.id)}
               line={null}
               {...moves.source(row.id)}

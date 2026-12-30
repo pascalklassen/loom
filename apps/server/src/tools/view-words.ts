@@ -69,7 +69,7 @@ const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => st
 };
 
 function lineOf(setup: DatabaseSetup, view: View): string {
-  const { name, layout, match, filters, sorts, widths } = view;
+  const { name, layout, match, filters, sorts, widths, colours } = view;
   const propertyOf = (id: string) => setup.properties.find((each) => each.id === id);
   const skipped = (asked: Parameters<typeof skippedBecause>[1]) =>
     skippedBecause(setup, asked)
@@ -84,6 +84,13 @@ function lineOf(setup: DatabaseSetup, view: View): string {
             .join(", ")}`,
         ]
       : ["all rows"]),
+    ...(colours.length > 0
+      ? [
+          `colours, the first that is true counts: ${colours
+            .map((each) => `${each.colour} where ${conditionInWords(setup, each)}${skipped(each)}`)
+            .join(", ")}`,
+        ]
+      : []),
     sorts.length > 0
       ? `sorted by ${sorts
           .map((sort) => {

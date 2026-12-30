@@ -303,6 +303,40 @@ test("Claude can't make a board without a Status or a Choice, but adds one in th
   expect(text).toContain("- Table: a board with columns from Use; all rows");
 });
 
+test("Claude colours rows by rules, reads them, and it is undone", async () => {
+  const { chat, databaseId, idOf, optionOf, view, call, undo } = await yard("Keel");
+  await did(chat, "read", { page: databaseId });
+  const { turn, made } = await turnOf(chat, [
+    ...call([
+      {
+        view: "Table",
+        colours: [
+          { property: "Due", test: "before-today", colour: "red" },
+          { property: "wood", test: "is", value: "Oak", colour: "faint" },
+        ],
+      },
+    ]),
+  ]);
+  expect(made[0]!.change).toEqual({ type: "setup", did: ["Changed the colours of “Table”"] });
+  await vi.waitFor(() =>
+    expect(view("Table")!.colours).toEqual([
+      { property: idOf("Due"), test: "before-today", colour: "red" },
+      { property: idOf("Wood"), test: "is", value: optionOf("Wood", "Oak"), colour: "faint" },
+    ]),
+  );
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain(
+    "colours, the first that is true counts: red where Due is before today, faint where Wood is Oak",
+  );
+  const no = async (views: Views) => refused(chat, ...call(views));
+  expect(
+    await no([{ view: "Table", colours: [{ property: "Due", test: "ticked", colour: "red" }] }]),
+  ).toContain("A Date is asked one of");
+
+  await undo(turn);
+  await vi.waitFor(() => expect(view("Table")!.colours).toEqual([]));
+});
+
 test("Claude makes a calendar and picks its days, and it is undone", async () => {
   const { chat, databaseId, idOf, view, call, undo } = await yard("Tide");
   const table = view("Table")!;

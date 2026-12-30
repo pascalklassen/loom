@@ -214,6 +214,7 @@ describe("a View Claude sees the Database of", () => {
       'folded: ["Southquay",null]',
       'filters: [{"property":"Hours","test":"exactly","number":3},{"property":"Hours","test":"empty"}]',
       'match: "any"',
+      'colours: [{"property":"Hours","test":"more-than","number":2,"colour":"amber"}]',
       'shown: ["Hours"]',
     );
     await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });

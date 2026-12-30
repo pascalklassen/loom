@@ -186,6 +186,7 @@ export {
   type Around,
   type ReadValue,
 } from "./values.ts";
+export { colourIn, colourNames, coloursOf } from "./colours.ts";
 export {
   asksForNumber,
   asksForValue,

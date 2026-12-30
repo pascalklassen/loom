@@ -4,9 +4,10 @@
 
 import type { Property } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import type { OpenDatabase } from "./database-query.ts";
@@ -19,7 +20,7 @@ export const signed = ({ id, name, type }: Property) => ({
   sign: <TypeSign type={type} />,
 });
 
-export function Line({
+export const Line = ({
   name,
   dropLabel,
   drop,
@@ -30,9 +31,29 @@ export function Line({
   dropLabel: string;
   drop: () => void;
   children: ReactNode;
+}) => (
+  <OpenLine name={name} end={<Drop label={`${dropLabel} ${name}`} drop={drop} />}>
+    {children}
+  </OpenLine>
+);
+
+/** The same with something else at its ends: one that is put in order has a handle and a menu. */
+export function OpenLine({
+  name,
+  start,
+  end,
+  isDragged = false,
+  children,
+  ...props
+}: Omit<ComponentProps<"li">, "className"> & {
+  name: string;
+  start?: ReactNode;
+  end: ReactNode;
+  isDragged?: boolean;
 }) {
   return (
-    <li className="flex items-start gap-1.5">
+    <li {...props} className={cn("relative flex items-start gap-1.5", isDragged && "opacity-50")}>
+      {start}
       <div className="flex min-w-0 flex-1 flex-wrap items-start gap-1.5">
         {/* On a phone what is asked of it stands together under the name. */}
         <span className="flex min-h-7 max-w-full min-w-16 items-center px-1 font-medium text-strong max-md:-mb-1.5 max-md:basis-full touch:min-h-11">
@@ -40,7 +61,7 @@ export function Line({
         </span>
         {children}
       </div>
-      <Drop label={`${dropLabel} ${name}`} drop={drop} />
+      {end}
     </li>
   );
 }

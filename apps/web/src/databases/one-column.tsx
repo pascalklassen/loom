@@ -26,6 +26,7 @@ export function OneColumn({
   properties,
   valuesOf,
   waits,
+  colourOf,
   unsure,
   today,
   naming,
@@ -77,6 +78,7 @@ export function OneColumn({
               key={row.id}
               row={row}
               facts={factsOf(row.id).slice(0, factsShown)}
+              colour={colourOf(row.id)}
               isDragged={moves.isDragged(row.id)}
               line={moves.lineAt(row.id)}
               {...moves.source(row.id)}

@@ -27,6 +27,9 @@
     "addedEdge": "#448361",
     "removedLine": "#fce9e7",
     "removedEdge": "#d44c47",
+    "rowRed": "#fdf0ee",
+    "rowAmber": "#fbf1e6",
+    "rowGreen": "#edf5f0",
     "code": {
       "text": "#2c2c2b",
       "comment": "#66635e",
@@ -69,6 +72,9 @@
     "addedEdge": "#2d9964",
     "removedLine": "#331a18",
     "removedEdge": "#cd4945",
+    "rowRed": "#331a18",
+    "rowAmber": "#362716",
+    "rowGreen": "#18291f",
     "code": {
       "text": "#f0efed",
       "comment": "#9b9b9b",

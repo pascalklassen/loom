@@ -34,6 +34,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Destructive | `destructive` | actions that can't be undone, and errors; git status `!`, removed lines' count |
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
+| Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card or a calendar entry that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
@@ -737,6 +738,12 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   Group of a month or of what a Formula gives, as no single value says that. One whose value
   the person changes stays in its Group until they are at something else. In a list
   the Groups are lists one under the other, with their totals in words.
+- "Colours" in the View's "…" has the rules that colour its rows, as lines like Filter's:
+  a condition, its colour as a swatch, and "…" to put it in order, which a drag and
+  `Alt` with an arrow do too. The first rule that is true for a row counts. A fill lies
+  under all of the row, its fixed ends too, and its captions step up to body text; a
+  faint row has no fill, and its text is secondary. A colour never says something that
+  no value says, as nobody but the person who made the rule knows what it stands for.
 - A board has a column for each value of a Status or a Choice, 13 to 20rem wide (from
   18rem on a touch screen, so that its name has room beside the two buttons), on the
   sidebar's tone, with its cards lifted off it. Its head is the value's tag, the count, and

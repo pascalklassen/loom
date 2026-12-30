@@ -27,6 +27,7 @@ import { useNamesOverTable } from "./names-over-table.ts";
 import { FirstValue, isNewIn, NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
+import { colouredRow } from "./row-colours.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
@@ -64,6 +65,7 @@ export function ViewTable({
   rows,
   properties,
   valuesOf,
+  colourOf,
   today,
   naming,
   order,
@@ -135,13 +137,19 @@ export function ViewTable({
   /** A row, with what moves it: by itself, or in and out of a group. */
   const drawn = (row: Page, { line, isDragged, menu, ...moving }: Moving) => {
     const values = valuesOf(row.id);
+    const colour = colourOf(row.id);
     return (
       <tr
         key={row.id}
         {...rowMark(row.id)}
         {...moving}
         data-line={line ?? undefined}
-        className={cn(rowByItself, "group/row", isDragged && "opacity-50")}
+        className={cn(
+          rowByItself,
+          "group/row",
+          colour && colouredRow[colour],
+          isDragged && "opacity-50",
+        )}
       >
         <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
           <Link

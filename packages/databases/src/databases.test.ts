@@ -262,6 +262,7 @@ test("a new Database has one table that shows its Properties", () => {
         on: null,
         groups: null,
         totals: [],
+        colours: [],
       },
     ],
   });

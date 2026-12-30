@@ -14,6 +14,7 @@ import { typeNames, type Formulas } from "@loom/formula";
 import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { setInWords, setsInWords } from "./buttons.ts";
 import { daysFrom } from "./calendars.ts";
+import { colourNames, coloursOf } from "./colours.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom, stepNames } from "./groups.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
@@ -96,6 +97,8 @@ export function setupInWords(
           return edit.to ? `Grouped “${view}” by ${property}` : `Took the groups out of “${view}”`;
         case "totals":
           return `Changed the totals of “${view}”`;
+        case "colours":
+          return `Changed the colours of “${view}”`;
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
@@ -285,7 +288,7 @@ export const layoutNames: Record<ViewLayout, string> = {
 export function viewInWords(
   setup: DatabaseSetup,
   view: ViewSettings,
-): { layout: string; rows: string; order: string; shown: string } {
+): { layout: string; rows: string; order: string; shown: string; colours: string } {
   const folded = foldedIn(setup, view);
   const asked = askedIn(setup, view);
   const sorted = sortsOf(setup, view).map(({ property: id, down }) => {
@@ -304,6 +307,9 @@ export function viewInWords(
       shown.join(", ") || "Only the title",
       ...(totals.length > 0 ? [`totals: ${totals.join(", ")}`] : []),
     ].join("; "),
+    colours: coloursOf(setup, view)
+      .map((each) => `${colourNames[each.colour]} where ${conditionInWords(setup, each)}`)
+      .join(", "),
   };
 }
 

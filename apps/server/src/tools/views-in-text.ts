@@ -17,6 +17,8 @@ import {
   viewInText,
   type DatabaseSetup,
   type Page,
+  type StatusPart,
+  type ViewCondition,
   type ViewInText,
 } from "@loom/contract";
 import {
@@ -41,11 +43,11 @@ import { viewsIn, type ViewAttrs } from "@loom/pages";
 import type { ViewWords } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
-import { conditionGiven, refusingUnseen, settingsGiven } from "./change-views.ts";
+import { conditionGiven, conditionOf, refusingUnseen, settingsGiven } from "./change-views.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, totals, folded, match, filters, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text.';
 
 type Line = keyof ViewInText;
 const lineNames = Object.keys(viewInText.shape) as Line[];
@@ -203,19 +205,13 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
     ...(on ? { on: on.name } : {}),
     ...(view.match === "any" ? { match: view.match } : {}),
     ...(view.filters.length > 0
+      ? { filters: view.filters.map((each) => conditionSaid(setup, each) ?? { skipped: each }) }
+      : {}),
+    ...(view.colours.length > 0
       ? {
-          filters: view.filters.map((condition) => {
-            const { property: id, test, value } = condition;
-            const property = setup.properties.find((each) => each.id === id);
-            if (!property || skippedBecause(setup, condition)) return { skipped: condition };
-            if (typeof value === "number") return { property: property.name, test, number: value };
-            const option = asksForValue(test) ? optionOf(property, value ?? null) : undefined;
-            return {
-              property: property.name,
-              test,
-              ...(option ? { value: option.name } : {}),
-              ...(asksForValue(test) && !option ? { part: value as "todo" } : {}),
-            };
+          colours: view.colours.map((each) => {
+            const asked = conditionSaid(setup, each);
+            return asked ? { ...asked, colour: each.colour } : { skipped: each };
           }),
         }
       : {}),
@@ -231,6 +227,21 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
     ...(widths.length > 0 ? { widths: Object.fromEntries(widths) } : {}),
   };
   return Object.entries(said).map(([name, value]) => [name as Line, JSON.stringify(value)]);
+}
+
+/** A condition by the names of what it asks; null for one that counts for nothing now. */
+function conditionSaid(setup: DatabaseSetup, condition: ViewCondition) {
+  const { property: id, test, value } = condition;
+  const property = setup.properties.find((each) => each.id === id);
+  if (!property || skippedBecause(setup, condition)) return null;
+  if (typeof value === "number") return { property: property.name, test, number: value };
+  const option = asksForValue(test) ? optionOf(property, value ?? null) : undefined;
+  return {
+    property: property.name,
+    test,
+    ...(option ? { value: option.name } : {}),
+    ...(asksForValue(test) && !option ? { part: value as StatusPart } : {}),
+  };
 }
 
 /** The folded groups of a table as an agent names them: those that can still be there. */
@@ -259,6 +270,13 @@ function valueIn<Name extends Line>(name: Name, written: string): ViewInText[Nam
   );
 }
 
+/** One that is skipped, which can only be there already. */
+const asWas = <Asked extends ViewCondition>(all: readonly Asked[], skipped: Asked): Asked => {
+  const there = all.find((one) => isDeepStrictEqual(one, skipped));
+  if (there) return there;
+  throw new ToolRefusal("`skipped` can only stay as read gave it.");
+};
+
 /**
  * What the lines say. One that reads as in `like`, a View that stands there, is as it is
  * kept in that, with whatever it names that is gone by now.
@@ -272,7 +290,7 @@ function settingsIn(
   if (lines.has("kept")) throw noSuchLine();
   const properties = propertiesOf(setup);
   const plain = { ...plainView, shown: properties.map(({ id }) => id) };
-  const { filters: had = [], sorts = [] } = like?.view ?? {};
+  const { filters: had = [], sorts = [], colours: coloured = [] } = like?.view ?? {};
   const isAsThere = (name: Line) => like !== undefined && like.lines.get(name) === lines.get(name);
   const of = <Name extends Line>(name: Name): ViewInText[Name] => {
     const written = lines.get(name);
@@ -285,13 +303,23 @@ function settingsIn(
       : (settingsGiven({ [name]: of(name) }, setup, { ...plain, sorts }, refuseUnseen)[name] ??
         plain[name]);
   const filters = () =>
-    of("filters")?.map((each) => {
-      if (!("skipped" in each)) {
-        return conditionGiven(setup, each, { inPage: true, had, refuseUnseen });
-      }
-      const there = like?.view.filters.find((one) => isDeepStrictEqual(one, each.skipped));
-      if (there) return there;
-      throw new ToolRefusal("`skipped` can only stay as read gave it.");
+    of("filters")?.map((each) =>
+      "skipped" in each
+        ? asWas(had, each.skipped)
+        : conditionGiven(setup, each, { inPage: true, had, refuseUnseen }),
+    ) ?? [];
+  const colours = () =>
+    of("colours")?.map((each) => {
+      if ("skipped" in each) return asWas(coloured, each.skipped);
+      const { colour, ...asked } = each;
+      return {
+        ...conditionGiven(setup, asked, {
+          inPage: true,
+          had: coloured.map(conditionOf),
+          refuseUnseen,
+        }),
+        colour,
+      };
     }) ?? [];
   const laidOut = () => {
     const { by, on, folded, groups, totals } = like?.view ?? plain;
@@ -325,6 +353,7 @@ function settingsIn(
     shown: setting("shown"),
     widths: setting("widths"),
     filters: like && isAsThere("filters") ? like.view.filters : filters(),
+    colours: like && isAsThere("colours") ? like.view.colours : colours(),
     ...(like && layoutLines.every(isAsThere)
       ? {
           layout: like.view.layout,

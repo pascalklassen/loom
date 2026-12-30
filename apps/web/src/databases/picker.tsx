@@ -25,6 +25,7 @@ export function Picker<Id extends string | null>({
   label,
   now,
   words,
+  bySign = false,
   size = "sm",
   disabled = false,
   choices,
@@ -35,12 +36,15 @@ export function Picker<Id extends string | null>({
   now: Id;
   /** What the button says, where that isn't the name of the choice. */
   words?: string | undefined;
+  /** The button shows the sign of what is picked alone. */
+  bySign?: boolean;
   size?: "sm" | "default";
   disabled?: boolean;
   choices: readonly Choice<Id>[];
   onPick: (id: Id) => void;
 }) {
-  const says = words ?? choices.find(({ id }) => id === now)?.name;
+  const picked = choices.find(({ id }) => id === now);
+  const says = words ?? picked?.name;
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -49,9 +53,10 @@ export function Picker<Id extends string | null>({
           size={size}
           disabled={disabled}
           aria-label={`${label}: ${says}`}
-          className="min-w-0 shrink"
+          title={bySign ? says : undefined}
+          className={cn("min-w-0", !bySign && "shrink")}
         >
-          <span className="truncate">{says}</span>
+          {bySign ? picked?.sign : <span className="truncate">{says}</span>}
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>

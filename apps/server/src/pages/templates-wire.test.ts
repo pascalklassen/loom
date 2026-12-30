@@ -13,7 +13,7 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
-import { formulasAmong } from "@loom/databases";
+import { formulasAmong, valuesOverTemplate } from "@loom/databases";
 import { pagesLinkedIn, readPage, stepsBetween, viewsIn, type PageDoc } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
@@ -255,6 +255,81 @@ test("what a row's Template holds of itself and of what is in it is the row's ow
   );
 });
 
+test("a row made in a View on “this Page” has the Template's links as its own, and that Page beside them", async () => {
+  const { tasks, bug } = await errands();
+  const { client } = loom;
+  const about = await add(tasks, "About", "pages");
+  const steps = await create({ ...within(bug), title: "Steps" });
+  const gone = await create({ ...directly(), title: "Gone" });
+  const here = await create({ ...directly(), title: "The garden" });
+  await fill(bug, { [about.id]: [steps.id, bug.id, gone.id] });
+  await client.page.remove({ pageId: gone.id });
+
+  // As the window has it, which knows what the Template holds.
+  const madeIn = async (page: Page) => {
+    const window = await DatabaseWindow.open(loom, tasks.id);
+    const filters = [{ property: about.id, test: "this-page" as const }];
+    const [view, held] = [{ match: "all" as const, filters }, window.values(bug.id)];
+    const values = valuesOverTemplate(window.setup!, view, "2026-12-29", held, page);
+    return create({ ...within(tasks), from: bug.id, values });
+  };
+  const row = await madeIn(here);
+  const [copy] = await inside(row);
+  expect(copy!.title).toBe("Steps");
+  expect(await holds(row)).toMatchObject({ About: [copy!.id, row.id, gone.id, here.id] });
+
+  // One that a later limit leaves out of any new row is left out here too.
+  await fill(bug, { [about.id]: [here.id] });
+  await client.page.remove({ pageId: row.id });
+  const plans = await newDatabase("Plans");
+  await client.database.changeProperty({
+    databaseId: tasks.id,
+    propertyId: about.id,
+    linksTo: plans.id,
+  });
+  const plan = await create({ ...within(plans), title: "Plan" });
+  expect(await holds(await madeIn(plan))).toMatchObject({ About: [plan.id] });
+});
+
+test("a Page in the Trash isn't filled from a Template", async () => {
+  const { client } = loom;
+  const visit = await create({ ...directly(), title: "Visit", template: true });
+  await write(visit, "What grows there");
+  const page = await create({ ...directly(), title: "The old orchard" });
+  await client.page.remove({ pageId: page.id });
+  await expect(client.page.startFrom({ pageId: page.id, template: visit.id })).rejects.toThrow(
+    "This Page is in the Trash. Restore it first.",
+  );
+  await client.trash.restore({ id: page.id });
+  expect(await saysOf(page)).toBe("");
+});
+
+test("only what is in a Template links to what is in it", async () => {
+  const { client } = loom;
+  const { tasks, bug } = await errands();
+  const about = await add(tasks, "About", "pages");
+  const steps = await create({ ...within(bug), title: "Steps" });
+  const visit = await create({ ...directly(), title: "Visit", template: true });
+  const row = await create({ ...within(tasks), title: "Fence" });
+
+  const refused = "This Page is in a Template. Only what is in the same one can link to it.";
+  for (const link of [bug, steps, visit]) {
+    const values = { [about.id]: [link.id] };
+    await expect(create({ ...within(tasks), values })).rejects.toThrow(refused);
+    await expect(fill(row, values)).rejects.toThrow(refused);
+  }
+  expect(rowsIn(await pages(), tasks).map(({ id }) => id)).toEqual([row.id]);
+  await expect(fill(bug, { [about.id]: [visit.id] })).rejects.toThrow(refused);
+  await fill(bug, { [about.id]: [steps.id, row.id] });
+
+  // A row that links to what became a Template's keeps that link, and gets no other.
+  const note = await create({ ...directly(), title: "Note" });
+  await fill(row, { [about.id]: [note.id] });
+  await client.page.move({ pageId: note.id, to: { in: within(bug) } });
+  await fill(row, { [about.id]: [note.id, tasks.id] });
+  expect(await holds(row)).toMatchObject({ About: [note.id, tasks.id] });
+});
+
 test("a row saved as a Template leaves its Status and its days, and a Database in it its rows", async () => {
   const { tasks, status, size, due, small } = await errands();
   const done = status.options!.find(({ part }) => part === "done")!.id;
@@ -486,6 +561,91 @@ test("an empty Page is filled from a Template, and keeps its title and what it h
   await client.page.startFrom({ pageId: page.id, template: lists.id });
   expect(await pageOf(page.id)).toMatchObject({ title: "Weekend", database: true });
   expect((await DatabaseWindow.open(loom, page.id)).names).toEqual(["Shop"]);
+});
+
+/** A Page that became a Database from a Template, and the way back. */
+async function becameDatabase() {
+  const { client } = loom;
+  const lists = await create({ ...directly(), title: "List", database: true, template: true });
+  const shop = await add(lists, "Shop", "choice");
+  const market = await option(lists, shop.id, "Market");
+  const price = await add(lists, "Price", "number");
+  await client.database.addProperty({
+    databaseId: lists.id,
+    name: "Twice",
+    type: "formula",
+    formula: `{property:${price.id}}*2`,
+  });
+  const [view] = (await setupOf(lists)).views;
+  await client.database.changeView({
+    databaseId: lists.id,
+    viewId: view!.id,
+    layout: "board",
+    by: shop.id,
+    filters: [{ property: shop.id, test: "is", value: market }],
+  });
+  await create({ ...within(lists), title: "Bread", values: { [shop.id]: market } });
+  const page = await create({ ...directly(), title: "Weekend" });
+  const { changes } = await client.page.startFrom({ pageId: page.id, template: lists.id });
+  return { page, undo: () => client.database.takeBack({ changes }) };
+}
+const stays = (page: Page) => [{ page: page.id, left: [{ what: "database" }] }];
+
+describe("a Page that became a Database from a Template", () => {
+  test("is an empty Page again after Undo, with the Pages that came along", async () => {
+    const { page, undo } = await becameDatabase();
+    expect(await pageOf(page.id)).toMatchObject({ database: true });
+    expect(await undo()).toMatchObject({ left: [] });
+    expect(await pageOf(page.id)).toMatchObject({ title: "Weekend", database: false });
+    expect((await inside(page)).map(({ title }) => title)).toEqual(["Bread"]);
+    await write(page, "Nothing planned.");
+  });
+
+  test("stays one, whole, once anyone set it up further or gave a row a value", async () => {
+    const { client } = loom;
+    const renamed = await becameDatabase();
+    const [shop, price] = (await setupOf(renamed.page)).properties;
+    await client.database.changeProperty({
+      databaseId: renamed.page.id,
+      propertyId: shop!.id,
+      name: "Where",
+    });
+    expect((await renamed.undo()).left).toEqual(stays(renamed.page));
+    expect(await propertyNames(renamed.page)).toEqual(["Where", "Price", "Twice"]);
+    expect(price!.name).toBe("Price");
+
+    const filled = await becameDatabase();
+    const [bread] = await inside(filled.page);
+    await fill(bread!, { [(await setupOf(filled.page)).properties[1]!.id]: 3 });
+    expect((await filled.undo()).left).toEqual(stays(filled.page));
+    expect(await holds(bread!)).toMatchObject({ Price: 3 });
+
+    const more = await becameDatabase();
+    await newTemplate(more.page, "Loaf");
+    expect((await more.undo()).left).toEqual(stays(more.page));
+    expect(await propertyNames(more.page)).toEqual(["Shop", "Price", "Twice"]);
+  });
+
+  test("stays one where a Formula elsewhere reads it by now", async () => {
+    const { page, undo } = await becameDatabase();
+    const { client } = loom;
+    const price = (await setupOf(page)).properties[1]!;
+    const trips = await newDatabase("Trips");
+    const buys = await add(trips, "Buys", "pages");
+    await client.database.changeProperty({
+      databaseId: trips.id,
+      propertyId: buys.id,
+      linksTo: page.id,
+    });
+    await client.database.addProperty({
+      databaseId: trips.id,
+      name: "Total",
+      type: "formula",
+      formula: `SUM({property:${buys.id}}.{property:${price.id}})`,
+    });
+    expect((await undo()).left).toEqual(stays(page));
+    expect(await propertyNames(page)).toEqual(["Shop", "Price", "Twice"]);
+  });
 });
 
 test("a copied Database's Formulas read its own Properties, and one that broke stays so", async () => {

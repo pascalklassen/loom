@@ -46,13 +46,12 @@ export class DailyNotes {
     for (const { stream } of [trash.live, today]) stream.onPublished(() => this.#tell());
   }
 
-  /** The Database that keeps them, null before the person picked its Project, and today's note. */
+  /** The Database that keeps them, null while a Project is to be picked for it, and today's note. */
   known(): Known {
     const { db, today } = this.#options;
-    return {
-      databaseId: dailyDatabase(db)?.databaseId ?? null,
-      todaysId: noteOf(db, today.day) ?? null,
-    };
+    const kept = dailyDatabase(db);
+    if (!kept) return { databaseId: null, todaysId: null };
+    return { databaseId: kept.databaseId, todaysId: noteOf(db, today.day) ?? null };
   }
 
   /** Makes the Database for them, unless there is one that isn't in the Trash. */
@@ -78,7 +77,10 @@ export class DailyNotes {
       const { dayProperty } = dailyDatabase(db)!;
       // What else it says is from the Template for every new row, as in any Database.
       const note = { title: longDay(day), values: { [dayProperty]: day } };
-      const says = startsWith.length > 0 && { doc: docOf(startsWith), addsToTemplate: true };
+      const says = {
+        addsToTemplate: true,
+        ...(startsWith.length > 0 && { doc: docOf(startsWith) }),
+      };
       return pages.create({ ...insideOf(database), ...note, ...says }, by);
     });
   }

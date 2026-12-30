@@ -192,7 +192,7 @@ function Shown({
   const slow = useAfter(true, 200);
   const pageId = use(TextOf)!;
   const here = usePages()?.find(({ id }) => id === pageId);
-  const mayAdd = useClosedWorkspaceOf(page) === undefined;
+  const closed = useClosedWorkspaceOf(page) !== undefined;
   const { editable, nth, up, down } = useEditorState({
     editor,
     selector: ({ editor: { isEditable, state } }) => {
@@ -206,6 +206,8 @@ function Shown({
       };
     },
   });
+  // A row made in a Template would be a real one, unless its Database is copied along too.
+  const mayAdd = !closed && (here?.template === undefined || here.template === page.template);
   /** What is folded or picked where nothing is kept, for as long as it shows. */
   const [asRead, setAsRead] = useState<ViewPatch>({});
   if (!database || !today || !here) {

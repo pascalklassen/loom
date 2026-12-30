@@ -337,7 +337,7 @@ export async function addPlainProject(page: Page, name: string): Promise<Locator
   return nav;
 }
 
-/** Makes a Database from New in the sidebar, which opens it, and returns its address. */
+/** Makes an empty Database from New in the sidebar, which opens it, and returns its address. */
 export async function addDatabase(page: Page, name: string): Promise<string> {
   const nav = await sidebar(page);
   await nav.getByRole("button", { name: "New", exact: true }).click();

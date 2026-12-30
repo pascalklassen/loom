@@ -283,9 +283,10 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   them show, the button is gone and the first one it showed has the focus.
 - Today opens today's note, made on the way, and is its row in the sidebar: the tree
   marks nothing meanwhile. Until a Project was picked for the daily notes, or their
-  Database was made from Loom's own Template, it is a page that asks which. With their Database in the Trash it is that Database's page there,
-  with "Pick another Project" beside Restore. Home's "Today" section leads to the same
-  note, once a Project was picked.
+  Database was made from Loom's own Template, it is a page that asks which, and again
+  while that Database is in a Template or a Workspace. With it in the Trash it is that
+  Database's page there, with "Pick another Project" beside Restore. Home's "Today"
+  section leads to the same note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
 - `Ctrl+F` finds words in the open Page or chat (`FindBar`,

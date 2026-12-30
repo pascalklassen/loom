@@ -2449,6 +2449,13 @@ export const en = {
       failed: "Failed",
       idle: "Idle",
     },
+    /** The chats beside a page to pick from, under the name of the one that shows. */
+    others: {
+      label: "Chats",
+      find: "Find a chat",
+      none: "No chat has that name",
+      shown: "(open)",
+    },
   },
   workspaces: {
     open: "Open Workspace",

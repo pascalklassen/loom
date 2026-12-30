@@ -1,5 +1,5 @@
 // A checkout's chat beside a page of its (`shell/side-place.tsx`): the chat
-// itself, as its own page shows it, with the ways to a new one and to that page.
+// itself, as its own page shows it, with the ways to the other ones, a new one and that page.
 
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
@@ -14,6 +14,7 @@ import { chatLink, newChatLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { SidePlace } from "../shell/side-place.tsx";
 import { belongsTo, NewChat, notHere, useChatFolder } from "./chat-page.tsx";
+import { ChatSwitcher } from "./chat-switcher.tsx";
 import { newChat, rememberChat } from "./last-chat.ts";
 import { useSessions } from "./sessions-query.ts";
 import { ThreadView } from "./thread-view.tsx";
@@ -21,7 +22,7 @@ import { ThreadView } from "./thread-view.tsx";
 export function SideChat({
   checkout,
   chat,
-  startNew,
+  turnTo,
   started,
   floats,
   close,
@@ -29,8 +30,8 @@ export function SideChat({
   checkout: Checkout;
   /** A Session's id, or `newChat`. */
   chat: string;
-  /** The person wants a new chat here. */
-  startNew: () => void;
+  /** The person wants another chat here, by its id, or a `newChat`. */
+  turnTo: (chat: string) => void;
   /** The new chat got its first message, and is this Session now. */
   started: (chatId: string) => void;
   /** Over the page instead of beside it. */
@@ -41,6 +42,8 @@ export function SideChat({
   const found = sessions?.find(({ id }) => id === chat);
   const session = found && belongsTo(found, checkout) ? found : undefined;
   const folder = useChatFolder(session);
+  const chats = sessions?.filter((each) => belongsTo(each, checkout)) ?? [];
+  const title = session?.title ?? (chat === newChat ? t("things.newChat") : t("things.chat"));
   // It is where the person writes next, unless that would bring up a keyboard over it.
   const autoFocus = !touchSized();
 
@@ -57,7 +60,12 @@ export function SideChat({
   return (
     <SidePlace
       of="chat"
-      title={session?.title ?? (chat === newChat ? t("things.newChat") : t("things.chat"))}
+      title={title}
+      picker={
+        chats.some(({ id }) => id !== chat) ? (
+          <ChatSwitcher title={title} chat={chat} chats={chats} turnTo={turnTo} />
+        ) : undefined
+      }
       floats={floats}
       close={close}
       actions={
@@ -66,9 +74,9 @@ export function SideChat({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="New chat"
-              title="New chat"
-              onClick={startNew}
+              aria-label={t("things.newChat")}
+              title={t("things.newChat")}
+              onClick={() => turnTo(newChat)}
             >
               <SquarePen />
             </Button>

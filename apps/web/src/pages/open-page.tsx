@@ -86,7 +86,7 @@ function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSe
               <SideChat
                 checkout={asking.checkout}
                 chat={chat}
-                startNew={asking.askInNew}
+                turnTo={asking.turnTo}
                 started={asking.show}
                 floats
                 close={asking.close}

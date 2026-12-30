@@ -2,7 +2,7 @@
 
 import { useRouter } from "@tanstack/react-router";
 import { SideChat } from "../chats/side-chat.tsx";
-import { askInNewChat, closeChat, showChat } from "./ask-claude.ts";
+import { closeChat, showChat, turnToChat } from "./ask-claude.ts";
 import type { CodePlace } from "./place.ts";
 
 export function ChatBeside({ place, chat }: { place: CodePlace; chat: string }) {
@@ -11,7 +11,7 @@ export function ChatBeside({ place, chat }: { place: CodePlace; chat: string }) 
     <SideChat
       checkout={place}
       chat={chat}
-      startNew={() => askInNewChat(router)}
+      turnTo={(other) => turnToChat(router, other)}
       started={(chatId) => showChat(router, chatId)}
       close={() => closeChat(router)}
     />

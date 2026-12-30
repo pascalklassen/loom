@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { createContext } from "react";
 import { askBeside, chatBeside, closeBeside, showBeside } from "../chats/chat-beside.ts";
-import type { ContextChip } from "../chats/context-chips.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
+import { chipKey, type ContextChip } from "../chats/context-chips.ts";
 import { newChat, pagesChat } from "../chats/last-chat.ts";
 import type { Checkout } from "../shell/links.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -20,8 +21,8 @@ export interface PageChat {
   checkout: Checkout;
   /** Opens a chat beside the Page, about these words of it if there are any. */
   ask: (words?: string) => void;
-  /** The same in a chat of its own. */
-  askInNew: () => void;
+  /** Goes on in another chat, or a `newChat`, about the same. */
+  turnTo: (chat: string) => void;
   show: (chat: string) => void;
   close: () => void;
 }
@@ -32,6 +33,14 @@ export interface PageChat {
  * Page) isn't there then.
  */
 export const AskClaude = createContext<PageChat["ask"] | null>(null);
+
+/** The words of the Page that Ask Claude put on a message box, while they are still there. */
+function wordsAskedAbout(page: Page): string | undefined {
+  const { offered, chips } = useComposerStore.getState();
+  const words = offered?.chips.find((chip) => chip.kind === "words" && chip.pageId === page.id);
+  const there = words && chips[offered!.key]?.some((chip) => chipKey(chip) === chipKey(words));
+  return there && words.kind === "words" ? words.words : undefined;
+}
 
 /** The chat beside a Page. */
 export function usePageChat(page: Page): PageChat {
@@ -53,7 +62,7 @@ export function usePageChat(page: Page): PageChat {
   return {
     checkout,
     ask: (words) => askIn(chatBeside(router) ?? pagesChat(router, checkout) ?? newChat, words),
-    askInNew: () => askIn(newChat),
+    turnTo: (chat) => askIn(chat, wordsAskedAbout(page)),
     show: (chat) => showBeside(router, withChat, chat),
     close: () => closeBeside(router, withChat),
   };

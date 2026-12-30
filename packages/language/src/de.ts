@@ -2479,6 +2479,12 @@ export const de = {
       failed: "Fehlgeschlagen",
       idle: "Ruht",
     },
+    others: {
+      label: "Chats",
+      find: "Chat finden",
+      none: "Kein Chat heißt so",
+      shown: "(offen)",
+    },
   },
   workspaces: {
     open: "Workspace öffnen",

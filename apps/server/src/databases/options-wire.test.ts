@@ -140,7 +140,7 @@ test("a value that is deleted goes from its rows, and Undo brings it back to the
   await vi.waitFor(() => expect(names()).toEqual(["Ash"]));
   expect(rows.map(held)).toEqual([["Ash"], null, ["Ash"]]);
   expect(window.deltas).toHaveLength(before + 1);
-  await expect(fill(hull, [oak])).rejects.toThrow("no such value any more");
+  await expect(fill(hull, [oak])).rejects.toThrow("no such value anymore");
 
   await fill(mast, [ash]);
   expect(await client.database.takeBack({ changes: removed.changes })).toMatchObject({
@@ -291,7 +291,7 @@ test("a Pages Property links, beside what the text links to", async () => {
   await client.page.remove({ pageId: oak.id });
   await fill(hull, [tar.id, oak.id]);
   await fill(hull, [tar.id]);
-  await expect(fill(hull, [oak.id])).rejects.toThrow("One of these Pages isn't there any more.");
+  await expect(fill(hull, [oak.id])).rejects.toThrow("One of these Pages isn't there anymore.");
 });
 
 test("a Pages Property is limited once every link that is there fits", async () => {

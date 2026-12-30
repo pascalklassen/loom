@@ -197,7 +197,7 @@ export const DropRefused = meta.story({
   ...onCalendar(),
   play: async ({ canvas, loaded }) => {
     (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.setValues.mutationKey(), {
-      mutationFn: async () => Promise.reject(new Error("There's no such row any more.")),
+      mutationFn: async () => Promise.reject(new Error("There's no such row anymore.")),
     });
     const friday = await cellOf(canvas, "2026-12-18");
     const drag = dragging(rowOf(canvas, "Mend the fence"), friday, {});

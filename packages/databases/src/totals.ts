@@ -49,7 +49,7 @@ export const totalNames: Record<TotalKind, string> = {
   largest: "Largest",
   earliest: "Earliest",
   latest: "Latest",
-  ticked: "Ticked",
+  ticked: "Checked",
 };
 
 type Properties = Pick<DatabaseSetup, "properties">;

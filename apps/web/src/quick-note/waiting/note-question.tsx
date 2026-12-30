@@ -115,8 +115,8 @@ function TaskQuestion({
         </Heading>
         <p className="text-row wrap-anywhere text-muted-foreground">
           {asks === "database"
-            ? `${name} takes no Tasks any more.`
-            : `${name} has no due date any more, and this was due ${task?.due ? longDay(task.due) : "on a day"}.`}
+            ? `${name} takes no Tasks anymore.`
+            : `${name} has no due date anymore, and this was due ${task?.due ? longDay(task.due) : "on a day"}.`}
         </p>
       </div>
       {picks ? (
@@ -201,7 +201,7 @@ function RowQuestion({ waiting, later, heading: Heading }: AskedOfRow) {
           Where does “{nameOfNote(waiting.note)}” go?
         </Heading>
         <p className="text-row wrap-anywhere text-muted-foreground">
-          {quoted(waiting.database)} isn't there any more.
+          {quoted(waiting.database)} isn't there anymore.
           {isFilledIn && " What you filled in goes along in the text."}
         </p>
       </div>

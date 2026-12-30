@@ -339,7 +339,7 @@ test("Change a Database is refused for what was changed since, and for what can'
   expect(await refusal({ add: [{ name: "Size", type: "number", choices: ["L"] }] })).toContain(
     "`choices` is for a Choice or Tags",
   );
-  expect(await refusal({ change: [{ property: "Colour", name: "Paint" }] })).toContain(
+  expect(await refusal({ change: [{ property: "Color", name: "Paint" }] })).toContain(
     "- Wood (Choice)",
   );
   const onWood = (choice: object) => refusal({ change: [{ property: "Wood", choices: [choice] }] });

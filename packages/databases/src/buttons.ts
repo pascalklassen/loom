@@ -173,7 +173,7 @@ export function newSet(property: Property): ButtonSet {
  */
 export function setTrouble({ properties }: Properties, { property: id, to }: ButtonSet) {
   const property = properties.find((each) => each.id === id);
-  if (!property) return "There's no such Property in this Database any more.";
+  if (!property) return "There's no such Property in this Database anymore.";
   const { name } = property;
   if (!isSettable(property)) return `A Button can't set ${name}, which holds no value of its own.`;
   if (to === null) return property.type === "status" ? `${name} always has a value.` : null;

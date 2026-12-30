@@ -126,7 +126,7 @@ test("Claude changes a line and sorts a View by it, and Undo takes both back", a
   await vi.waitFor(() => expect(window.setup!.views[0]!.sorts).toHaveLength(1));
   const { text } = await did(chat, "read", { page: databaseId });
   expect(text).toContain("sorted by Half (Largest first)");
-  expect(text).toContain("rows where all of these are true: Dear is ticked");
+  expect(text).toContain("rows where all of these are true: Dear is checked");
 
   const undone = await loom.client.session.undoTurn({ sessionId: chat.id, turn, again: false });
   expect(undone.pages.flatMap(({ left }) => left)).toEqual([]);

@@ -23,7 +23,7 @@ export function useFavourite(key: string | undefined): Favourite | null {
       showSettings(queryClient, { favourites: withFavourite(favourites ?? [], input) }),
     onError: (error, _input, takeBack) => {
       takeBack?.();
-      sayFailed("change the favourites", error);
+      sayFailed("change the favorites", error);
     },
   });
   if (!favourites || key === undefined || !isThing(key)) return null;

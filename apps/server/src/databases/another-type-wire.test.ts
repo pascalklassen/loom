@@ -211,7 +211,7 @@ test("a Text becomes a Choice, and that a Status with all of it under To do", as
   expect(column("Shelf")).toEqual({ Ark: "Hall", Bee: "Hall", Cog: "Attic", Dory: null });
 });
 
-test("Pages can't become another type nor the other way round, and no second Status is made", async () => {
+test("Pages can't become another type nor the other way around, and no second Status is made", async () => {
   const { client } = loom;
   const { of } = await databaseOf({ Crew: "pages", Length: "text", State: "status" });
   for (const [name, type] of [

@@ -86,7 +86,7 @@ export class CommandError extends Error {
         : details.failure === "timeout"
           ? "timed out and was stopped"
           : details.failure === "aborted"
-            ? "was cancelled"
+            ? "was canceled"
             : "could not start";
     super(`${what} ${why}`, { cause: details.cause });
     this.name = "CommandError";

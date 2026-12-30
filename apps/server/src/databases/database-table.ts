@@ -415,7 +415,7 @@ export function linkTrouble(
       `SELECT parent_id, template FROM pages WHERE id = ? AND NOT ${pageInTrash}`,
       id,
     );
-    if (!page) return new PageError("not-found", "One of these Pages isn't there any more.");
+    if (!page) return new PageError("not-found", "One of these Pages isn't there anymore.");
     if (linksTo !== undefined && page.parent_id !== linksTo) {
       return new PageError("invalid", "This Property links only to the rows of one Database.");
     }
@@ -660,7 +660,7 @@ function changeProperty(
 /** Why a Property can't get another type, whatever else its Database has; undefined when it may. */
 export function staysAsItWas(from: PropertyType, to: PropertyType): string | undefined {
   const stays = [from, to].find(staysAsItIs);
-  return stays && `${typeWords[stays]} can't become another type, nor the other way round.`;
+  return stays && `${typeWords[stays]} can't become another type, nor the other way around.`;
 }
 const typeWords: Partial<Record<PropertyType, string>> = {
   pages: "Pages",
@@ -961,8 +961,8 @@ export function putValue(
 
 const notADatabase = () => new PageError("not-found", "This Page is no Database.");
 export const noSuchProperty = () =>
-  new PageError("not-found", "There's no such Property in this Database any more.");
+  new PageError("not-found", "There's no such Property in this Database anymore.");
 export const noSuchView = () =>
-  new PageError("not-found", "There's no such View in this Database any more.");
+  new PageError("not-found", "There's no such View in this Database anymore.");
 export const noSuchOption = () =>
-  new PageError("not-found", "This Property has no such value any more.");
+  new PageError("not-found", "This Property has no such value anymore.");

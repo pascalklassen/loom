@@ -304,7 +304,7 @@ export class SourceNews {
     const rest = isAll
       ? ""
       : "\n[Loom: this isn't all that was changed. Read the Page for the rest.]";
-    return `[Loom: the Page this Workspace was started from, ${pageAddressOf(now.pageId)}, isn't as you know it any more: someone else changed it. A line with - was there before, a line with + is there now, and … stands for what is still the same. Take it into account, and read the Page again before you change it.]\n${asContent(lines.join("\n"))}${rest}`;
+    return `[Loom: the Page this Workspace was started from, ${pageAddressOf(now.pageId)}, isn't as you know it anymore: someone else changed it. A line with - was there before, a line with + is there now, and … stands for what is still the same. Take it into account, and read the Page again before you change it.]\n${asContent(lines.join("\n"))}${rest}`;
   }
 
   #learn(sessionId: string, known: Known): void {

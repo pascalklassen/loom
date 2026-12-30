@@ -14,13 +14,13 @@ test.each([
     "a word without quotes",
     '{\n\n  "a": red }',
     3,
-    "`red` isn't JSON. Names, words and colours go in double quotes.",
+    "`red` isn't JSON. Names, words and colors go in double quotes.",
   ],
   [
     "a name without quotes",
     "{ page: 1 }",
     1,
-    "`page` isn't JSON. Names, words and colours go in double quotes.",
+    "`page` isn't JSON. Names, words and colors go in double quotes.",
   ],
   [
     "a quote left open",
@@ -37,7 +37,7 @@ test.each([
     "a number as nobody writes it",
     '{ "a": 04 }',
     1,
-    "`04` isn't JSON. Names, words and colours go in double quotes.",
+    "`04` isn't JSON. Names, words and colors go in double quotes.",
   ],
 ])("%s", (_what, text, line, message) => {
   expect(() => JSON.parse(text)).toThrow(SyntaxError);

@@ -519,20 +519,20 @@ test("Undo of a restore gives each thing its name again, or says which it has no
 test("a value that is back with a Version stays out of the rows that lost it, whatever is undone", async () => {
   const { client } = loom;
   const { database, databaseId, of, row, set, window } = await databaseOf({
-    Colour: "choice",
+    Color: "choice",
     Note: "text",
   });
-  const colour = of("Colour");
+  const colour = of("Color");
   const blue = await client.database.addOption({ ...colour, name: "Blue" });
   const red = await client.database.addOption({ ...colour, name: "Red" });
-  const ark = await row("Ark", { Colour: blue.option.id });
-  const bee = await row("Bee", { Colour: blue.option.id });
+  const ark = await row("Ark", { Color: blue.option.id });
+  const bee = await row("Bee", { Color: blue.option.id });
   const old = await newest(database);
   await later();
   await client.database.removeOption({ ...colour, optionId: blue.option.id });
   expect(await restore(database, old.id)).toMatchObject({ restored: true, left: [] });
   await vi.waitFor(() => expect(window.setup!.properties[0]!.options![0]!.deleted).toBe(false));
-  const heldBy = (page: Page) => window.holds(page)["Colour"] ?? null;
+  const heldBy = (page: Page) => window.holds(page)["Color"] ?? null;
   expect([ark, bee].map(heldBy)).toEqual([null, null]);
 
   // Something else of the row is undone, or of the Property, or the row was away.
@@ -544,7 +544,7 @@ test("a value that is back with a Version stays out of the rows that lost it, wh
   await client.trash.restore({ id: bee.id });
   await vi.waitFor(() => expect(window.setup!.properties[0]!.options![1]!.deleted).toBe(false));
   const again = await DatabaseWindow.open(loom, databaseId);
-  expect([ark, bee].map((page) => again.holds(page)["Colour"] ?? null)).toEqual([null, null]);
+  expect([ark, bee].map((page) => again.holds(page)["Color"] ?? null)).toEqual([null, null]);
 });
 
 test("values that an old type can't hold are asked for first, and kept in the Trash", async () => {

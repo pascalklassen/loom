@@ -323,7 +323,7 @@ describe("a View Claude sees the Database of", () => {
       refused(chat, "create", {
         pages: [{ title: "New", text: written(`database: ${address(own.database)}`, ...lines) }],
       });
-    expect(await make('sorts: [{"property":"Colour"}]')).toContain("no such Property");
+    expect(await make('sorts: [{"property":"Color"}]')).toContain("no such Property");
     expect(await make('colour: "red"')).toContain("Each line of a View");
     expect(await make("filters: nothing")).toContain("`filters` needs a value as JSON");
     expect(await make("layout: ?")).toContain('expected one of "table"|"board"|"calendar"');
@@ -500,7 +500,7 @@ describe("a View of a Database in another Project", () => {
       [
         written(`database: ${database}`),
         written(`database: ${database}`, 'layout: "board"', 'columnsFrom: "Berth"'),
-        written(`database: ${database}`, 'filters: [{"property":"Colour","test":"empty"}]'),
+        written(`database: ${database}`, 'filters: [{"property":"Color","test":"empty"}]'),
         `- In a list\n\n  \`\`\`view\n  database: ${database}\n  \`\`\``,
       ].flatMap((text): [LoomToolName, Record<string, unknown>][] => [
         ["create", { pages: [{ title: "Taken", text }] }],

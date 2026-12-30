@@ -168,7 +168,7 @@ test("a row holds values of each type, and none that doesn't fit", async () => {
   );
   const other = await newDatabase("Films");
   await expect(fill(await newRow(other, "Alien"), { [length.id]: 5 })).rejects.toThrow(
-    "There's no such Property in this Database any more.",
+    "There's no such Property in this Database anymore.",
   );
   await expect(newRow(other, "Alien", { [length.id]: 5 })).rejects.toThrow("no such Property");
   expect(rowsIn(await pages(), other)).toHaveLength(1);

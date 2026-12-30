@@ -139,8 +139,8 @@ function FavouriteStar() {
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label="Favourite"
-      title={favourite.is ? "Remove from favourites" : "Add to favourites"}
+      aria-label="Favorite"
+      title={favourite.is ? "Remove from favorites" : "Add to favorites"}
       aria-pressed={favourite.is}
       onClick={favourite.toggle}
     >

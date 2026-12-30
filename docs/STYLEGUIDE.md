@@ -181,6 +181,8 @@ need, so nothing shifts when it changes.
   in a line, `sayFailed` in a toast, and `whyFailed` alone where the place says what was
   tried, as in a dialog. Nothing prints an error's own `message`.
 - Sentence case, no exclamation marks.
+- US English: "Favorites", "Colors", "anymore", "checked". `pnpm ratchets` refuses a British
+  spelling in words that show. Names in the code and in what is stored keep theirs.
 
 ## A way back out
 
@@ -254,9 +256,9 @@ Below Tailwind's `md` the page takes the whole screen:
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
 - The sidebar holds, from the top: "Loom" and New, Search, Home, Today, All tasks, the
-  Inbox with its count, Favourites, Projects, and the Trash and Settings at the bottom.
-  Favourites and Projects scroll; a hairline over the Trash says that more is
-  below. Favourites
+  Inbox with its count, Favorites, Projects, and the Trash and Settings at the bottom.
+  Favorites and Projects scroll; a hairline over the Trash says that more is
+  below. Favorites
   isn't there while nothing is one.
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name (heavier for the current Project), and at its
@@ -825,7 +827,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   a card and in a list each stands on a line with its Property's name (`RowBars`), and is one
   of the values that may show there, and in a
   calendar the number stands alone.
-- "Colours" in the View's "…" has the rules that colour its rows, as lines like Filter's:
+- "Colors" in the View's "…" has the rules that colour its rows, as lines like Filter's:
   a condition, its colour as a swatch, and "…" to put it in order, which a drag and
   `Alt` with an arrow do too. The first rule that is true for a row counts. A fill lies
   under all of the row, its fixed ends too, and its captions step up to body text; a

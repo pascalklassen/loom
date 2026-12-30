@@ -450,7 +450,7 @@ export class Databases {
     return this.#pages.together(by, (pages) => {
       const homeOf = homeIn(this.#db);
       const databaseId = homeOf(page);
-      if (!databaseId) throw new PageError("not-found", "This Page is no row any more.");
+      if (!databaseId) throw new PageError("not-found", "This Page is no row anymore.");
       const button = propertyIn(pages, databaseId, propertyId);
       if (button.type !== "button") throw new PageError("invalid", "Only a Button is pressed.");
       const press = this.#pressNow(pages.setup(databaseId), button, page);
@@ -559,7 +559,7 @@ const isGone = (edit: SetupEdit & { of: "property" }): boolean =>
   edit.field === "deleted" ? edit.to : edit.field === "there" && edit.to?.deleted !== false;
 
 const noSuchTemplate = () =>
-  new PageError("not-found", "There's no such Template in this Database any more.");
+  new PageError("not-found", "There's no such Template in this Database anymore.");
 
 /** The changes after which a row holds something else than before, as its Database shows it. */
 const bringsValues: ReadonlySet<string> = new Set(["made", "moved", "value"]);

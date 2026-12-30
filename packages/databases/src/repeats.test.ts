@@ -144,7 +144,7 @@ describe("a Template's rows brought in line", () => {
       {},
     ],
     [
-      "one that isn't planned any more goes, but for one that was changed and one that is over",
+      "one that isn't planned anymore goes, but for one that was changed and one that is over",
       [
         null,
         day("01-10"),
@@ -231,7 +231,7 @@ describe("a repeat in a setup", () => {
       "“Rent” makes a row by itself every month on the 1st",
     ]);
     expect(setupChangesInWords(repeats, setup, () => "Rent")).toEqual([
-      "“Rent” makes no rows by itself any more",
+      "“Rent” makes no rows by itself anymore",
     ]);
     expect(withSetupEdit(repeats, { ...edit, to: null, before: repeat })).toEqual(setup);
   });
@@ -249,7 +249,7 @@ describe("a repeat in a setup", () => {
     [repeat, null],
     [{ ...repeat, until: "2026-12-31" }, "It would end before it begins."],
     [{ ...repeat, monthday: 31, until: "2027-01-30" }, "There is no such day before it ends."],
-    [{ ...repeat, date: "gone" }, "There's no such Property in this Database any more."],
+    [{ ...repeat, date: "gone" }, "There's no such Property in this Database anymore."],
     [{ ...repeat, date: "notes" }, "Only a Date can say which day a row is for."],
   ])("%o: %s", (asked, trouble) => {
     expect(repeatTrouble(setup, asked)).toBe(trouble);

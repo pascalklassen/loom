@@ -29,24 +29,24 @@ export function lostFrom(
   }
   for (const each of view.colours.filter(isLost)) {
     const colour = colourNames[each.colour].toLowerCase();
-    lost.push(`no longer has the colour ${colour} for “${conditionInWords(before, each)}”`);
+    lost.push(`no longer has the color ${colour} for “${conditionInWords(before, each)}”`);
   }
   if (view.layout === "table" || view.layout === "chart") {
     const { by } = groupsFrom(before, view);
-    if (by && !groupsFrom(after, view).by) lost.push(`has no groups by ${by.name} any more`);
+    if (by && !groupsFrom(after, view).by) lost.push(`has no groups by ${by.name} anymore`);
   }
   if (view.layout === "board") {
     const { by } = columnsFrom(before, view);
-    if (by && !columnsFrom(after, view).by) lost.push(`has no columns from ${by.name} any more`);
+    if (by && !columnsFrom(after, view).by) lost.push(`has no columns from ${by.name} anymore`);
   }
   if (view.layout === "calendar") {
     const { on } = daysFrom(before, view);
-    if (on && !daysFrom(after, view).on) lost.push(`has no days from ${on.name} any more`);
+    if (on && !daysFrom(after, view).on) lost.push(`has no days from ${on.name} anymore`);
   }
   const left = new Set(totalsShown(after, view).map(({ property }) => property?.id));
   for (const total of totalsShown(before, view)) {
     if (total.property && !left.has(total.property.id)) {
-      lost.push(`has no total “${totalInFull(total)}” any more`);
+      lost.push(`has no total “${totalInFull(total)}” anymore`);
     }
   }
   return lost;

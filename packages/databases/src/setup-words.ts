@@ -73,7 +73,7 @@ export function setupInWords(
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
     case "template":
       return edit.to === null
-        ? `“${template}” makes no rows by itself any more`
+        ? `“${template}” makes no rows by itself anymore`
         : `“${template}” makes a row by itself ${repeatInWords(edit.to, undefined, { by: property || undefined })}`;
     case "view":
       switch (edit.field) {
@@ -109,7 +109,7 @@ export function setupInWords(
         case "totals":
           return `Changed the totals of “${view}”`;
         case "colours":
-          return `Changed the colours of “${view}”`;
+          return `Changed the colors of “${view}”`;
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
@@ -134,7 +134,7 @@ export function setupInWords(
         case "remind":
           return edit.to.length > 0
             ? `${property} reminds ${remindersInWords(edit.to)}`
-            : `${property} reminds of nothing any more`;
+            : `${property} reminds of nothing anymore`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":

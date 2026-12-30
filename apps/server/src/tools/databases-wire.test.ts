@@ -275,9 +275,9 @@ test("Find picks rows by what they hold, and lists a Database without its rows",
     in: page.id,
     where: [condition],
   });
-  const unknown = await refused(chat, "find", where({ property: "Colour", is: "red" }));
+  const unknown = await refused(chat, "find", where({ property: "Color", is: "red" }));
   expect(unknown).toContain("- Author (Text)\n- Pages (Number)");
-  expect(unknown).not.toContain("Colour");
+  expect(unknown).not.toContain("Color");
   expect(await refused(chat, "find", where({ property: "Author", from: "A" }))).toContain(
     "for a Number or a Date",
   );

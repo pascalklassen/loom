@@ -42,7 +42,7 @@ export function ColoursPanel({
   close: () => void;
 }) {
   return (
-    <Panel open={at !== null} anchor={at} title="Colours" kind="lines" onClose={close}>
+    <Panel open={at !== null} anchor={at} title="Colors" kind="lines" onClose={close}>
       <Colours {...of} />
     </Panel>
   );
@@ -145,7 +145,7 @@ function Colours({ setup, view, change, inPage }: Of) {
                     {deleted && <Restore name={name} propertyId={deleted} />}
                     <Picker<RowColour>
                       bySign
-                      label={`Colour where this is true of ${name}`}
+                      label={`Color where this is true of ${name}`}
                       now={colour}
                       choices={swatches}
                       onPick={(next) => set(colours.with(index, { ...rule, colour: next }))}
@@ -205,8 +205,8 @@ function Colours({ setup, view, change, inPage }: Of) {
         <>
           <p className="px-1 text-xs text-muted-foreground">
             {colours.length > 1
-              ? "The first rule that is true for a row gives it its colour."
-              : "A rule colours the rows for which it is true."}
+              ? "The first rule that is true for a row gives it its color."
+              : "A rule colors the rows for which it is true."}
           </p>
           <AddFrom
             label="Add a rule"

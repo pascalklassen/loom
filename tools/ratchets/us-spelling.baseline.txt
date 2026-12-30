@@ -1,0 +1,8 @@
+apps/server/src/tools/change-views.ts says “colours”
+apps/server/src/tools/view-words.ts says “colours”
+apps/server/src/tools/views-in-text.ts says “colours”
+apps/web/src/pages/emoji.ts says “colour”
+packages/contract/src/loom-tools.ts says “colour”
+packages/contract/src/loom-tools.ts says “grey”
+packages/contract/src/loom-tools.ts says “ticked”
+packages/contract/src/loom-tools.ts says “unticked”

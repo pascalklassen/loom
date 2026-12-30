@@ -79,7 +79,7 @@ export const WithEverything = meta.story({
     const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     // Home is no thing to keep.
-    await expect(canvas.queryByRole("button", { name: "Favourite" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Favorite" })).toBeNull();
   },
 });
 

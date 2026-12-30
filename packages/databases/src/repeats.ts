@@ -213,7 +213,7 @@ export function eachOf(
   if (!by || eachIn(setup, repeat) === undefined) {
     return { trouble: "Only a Property for Pages of one Database can say what a row is for." };
   }
-  if (!there) return { trouble: "The Database it makes rows for isn't there any more." };
+  if (!there) return { trouble: "The Database it makes rows for isn't there anymore." };
   for (const id of [each.begins, each.ends]) {
     const property = id === undefined ? undefined : thereIn(there, id);
     if (id !== undefined && (!property || !givesDays(property))) {
@@ -357,7 +357,7 @@ export function repeatTrouble(
   }
   if (date === undefined) return null;
   const property = properties.find(({ id, deleted }) => id === date && !deleted);
-  if (!property) return "There's no such Property in this Database any more.";
+  if (!property) return "There's no such Property in this Database anymore.";
   return property.type === "date" ? null : "Only a Date can say which day a row is for.";
 }
 

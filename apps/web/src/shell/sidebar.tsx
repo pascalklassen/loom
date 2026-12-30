@@ -107,9 +107,9 @@ export function Sidebar() {
       >
         {nodes && nodes.favourites.length > 0 && (
           <div className="pb-4">
-            <h2 className={cn(groupTitle, "flex min-h-6.5 items-center pl-2")}>Favourites</h2>
+            <h2 className={cn(groupTitle, "flex min-h-6.5 items-center pl-2")}>Favorites</h2>
             {/* Marked for the place itself alone; the tree has the nearest row to it. */}
-            <Tree label="Favourites" nodes={nodes.favourites} trail={trail.slice(-1)} />
+            <Tree label="Favorites" nodes={nodes.favourites} trail={trail.slice(-1)} />
           </div>
         )}
         <ProjectsHead nodes={nodes?.projects ?? []} />

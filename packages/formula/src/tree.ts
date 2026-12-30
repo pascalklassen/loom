@@ -64,7 +64,7 @@ export function treeOf(tokens: readonly Token[]): Node {
   function inside<Read>(opening: Place, read: () => Read): Read {
     depth += 1;
     if (depth > maxDepth) {
-      throw new Wrong(`Brackets can go ${maxDepth} deep, and these go deeper.`, opening);
+      throw new Wrong(`Parentheses can go ${maxDepth} deep, and these go deeper.`, opening);
     }
     const found = read();
     depth -= 1;

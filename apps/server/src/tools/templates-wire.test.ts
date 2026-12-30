@@ -136,7 +136,7 @@ test("it makes a Template and changes one, and says which every new row starts f
   expect((await did(chat, "read", { page: plain!.id })).text).toContain("(It has no text yet.)");
   expect(
     await refused(chat, "change_database", { database: tasks.id, newRowsFrom: row!.id }),
-  ).toContain("There's no such Template in this Database any more.");
+  ).toContain("There's no such Template in this Database anymore.");
 });
 
 test("a turn that made a Page from a Template and set one up is undone whole", async () => {
@@ -306,12 +306,12 @@ test("the due date of Loom's Tasks is there again after Undo and Redo, and in wh
 });
 
 test("a Template's title with braces is told as what it takes, and what in it means nothing", async () => {
-  const title = "Fix {Size}: {Colour}";
+  const title = "Fix {Size}: {Color}";
   const { pages: asked } = await did(chat, "create", {
     pages: [{ title, in: tasks.id, template: true }],
   });
   const [made] = asked!;
-  const told = `Its title takes {Size} from each new row. {Colour} stays as it is written: There's no Property called “Colour”.`;
+  const told = `Its title takes {Size} from each new row. {Color} stays as it is written: There's no Property called “Color”.`;
   expect((await did(chat, "read", { page: made!.id })).text).toContain(told);
   const { text } = await did(chat, "edit", { edits: [{ page: made!.id, title: "Fix {Size}" }] });
   expect(text).toContain("Its title takes {Size} from each new row.");

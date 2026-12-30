@@ -83,7 +83,7 @@ test("a change is told in a few lines, not as the whole Database", async () => {
 
   const view = await change({ views: [{ view: "Open", sorts: [] }] });
   expect(view).toContain(
-    "The View Open: a table; rows where all of these are true: Paid is not ticked",
+    "The View Open: a table; rows where all of these are true: Paid is not checked",
   );
   expect(view).not.toContain("Shelf (");
 
@@ -101,9 +101,9 @@ test("deleting a Property names each View that loses by it, in the Pages' texts 
   const { pages: made } = await did(chat, "create", { pages: [{ title: "Ledger", text: view }] });
   const told = await change({ change: [{ property: "Paid", delete: true }] });
   const [, after] = told.split(besides);
-  expect(after).toContain("The View “Open” is no longer filtered by “Paid is not ticked”");
+  expect(after).toContain("The View “Open” is no longer filtered by “Paid is not checked”");
   expect(after).toContain(
-    `A View in [Ledger](/pages/${made![0]!.id}) is no longer filtered by “Paid is ticked”`,
+    `A View in [Ledger](/pages/${made![0]!.id}) is no longer filtered by “Paid is checked”`,
   );
   expect(after).toContain("The Button Settle: Paid");
   expect(after).not.toContain("Formula");
@@ -112,11 +112,11 @@ test("deleting a Property names each View that loses by it, in the Pages' texts 
 test("so does it name the Formulas that stop working, and the due date that is gone", async () => {
   const { change } = await orders("Slip");
   const sum = await change({ change: [{ property: "Amount", delete: true }] });
-  expect(sum.split(besides)[1]).toContain("The Formula Sum doesn't work any more: ");
+  expect(sum.split(besides)[1]).toContain("The Formula Sum doesn't work anymore: ");
   const due = await change({ change: [{ property: "Due", delete: true }] });
   const [, after] = due.split(besides);
   expect(after).toContain("The View “Open” is no longer sorted by Due");
-  expect(after).toContain("No Date is the due date any more, which Due was");
+  expect(after).toContain("No Date is the due date anymore, which Due was");
   // It was told of that one before.
   expect(after).not.toContain("Formula");
 });

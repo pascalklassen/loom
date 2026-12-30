@@ -21,7 +21,7 @@ function withPages(queryClient: QueryClient) {
       workspaceId: ids.needsYou,
     }),
     // Its Workspace is closed, so it has no row.
-    samplePage(pageIds.long, "Colours that were tried", day, { workspaceId: ids.closed }),
+    samplePage(pageIds.long, "Colors that were tried", day, { workspaceId: ids.closed }),
     samplePage(pageIds.untitled, "", 5),
   ]);
   return undo;
@@ -54,14 +54,14 @@ export const OnAProjectsPage = meta.story({
     await expect(names(await main.findByRole("list", { name: "Pages" }))).toEqual([
       "The first version of Pages",
       "Untitled",
-      "Colours that were tried",
+      "Colors that were tried",
       "What the README has to say",
     ]);
     await expect(main.getByText("Try a new palette", { selector: "span" })).toBeVisible();
     const tree = within(canvas.getByRole("list", { name: "In loom-reimagined" }));
     const rows = tree.getAllByRole("link").map((link) => link.textContent);
     await expect(rows.slice(6, 8)).toEqual(["Untitled", "The first version of Pages"]);
-    await expect(rows).not.toContain("Colours that were tried");
+    await expect(rows).not.toContain("Colors that were tried");
     await userEvent.click(tree.getByRole("button", { name: "Unfold Rewrite the README" }));
     await expect(names(canvas.getByRole("list", { name: "In Rewrite the README" }))).toEqual([
       "What the README has to say",

@@ -51,7 +51,7 @@ export async function stageBackup(
   present: Present,
   now: number,
 ): Promise<StagedRestore> {
-  let refusal: unknown = new BackupError("invalid", "That backup isn't there any more.");
+  let refusal: unknown = new BackupError("invalid", "That backup isn't there anymore.");
   const copies = [...new Set(paths.map((path) => join(dirname(path), sharedAttachmentsDir)))];
   for (const path of paths) {
     try {

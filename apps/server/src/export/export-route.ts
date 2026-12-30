@@ -11,7 +11,7 @@ import type { Exports } from "./exports.ts";
 export function exportRoutes(app: Hono<GuardEnv>, exports: Exports): void {
   app.get(`${exportRoute}/:id`, (c) => {
     const file = exports.send(c.req.param("id"), { peek: c.req.method === "HEAD" });
-    if (!file) return c.text("There's no such export any more. Start another one in Loom.", 404);
+    if (!file) return c.text("There's no such export anymore. Start another one in Loom.", 404);
     c.header("Content-Type", "application/zip");
     c.header("Content-Disposition", `attachment; ${savedAs(file.name)}`);
     c.header("Cache-Control", "no-store");

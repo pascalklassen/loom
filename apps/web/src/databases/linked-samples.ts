@@ -67,7 +67,7 @@ const tasks: Task[] = [
   ["Rank what is found", 0, "Done", 4],
   ["Show where it was found", 0, "Under way", 3],
   ["Search while typing", 0, "To do", 2],
-  ["Pick the colours", 1, "Done", 2],
+  ["Pick the colors", 1, "Done", 2],
   ["Check the contrast", 1, "Done", 1],
   ["Break between blocks", 2, "To do", 8],
 ];

@@ -400,10 +400,10 @@ export const FilteredAndSorted = meta.story({
     await expect(rowTitles(canvas)).toEqual(["Gravel"]);
     await userEvent.click(await canvas.findByRole("button", { name: "Filter 1" }));
     const filter = await panel("Filter");
-    await userEvent.click(filter.getByRole("button", { name: "What Dear must be: is ticked" }));
-    await userEvent.click(await body().findByRole("menuitem", { name: "is not ticked" }));
+    await userEvent.click(filter.getByRole("button", { name: "What Dear must be: is checked" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "is not checked" }));
     await expect(
-      filter.getByRole("button", { name: "What Dear must be: is not ticked" }),
+      filter.getByRole("button", { name: "What Dear must be: is not checked" }),
     ).toBeVisible();
     await waitFor(() =>
       expect(titlesBeside(canvas)).toEqual([

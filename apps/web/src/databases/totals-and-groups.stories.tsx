@@ -94,7 +94,7 @@ export const Totals = meta.story({
     const label = within(sum).getByText("Sum");
     await waitFor(() => expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth));
     await expect(await totalOf(canvas, "Due")).toHaveTextContent("Earliest5 Dec");
-    await expect(await totalOf(canvas, "Done")).toHaveTextContent("Ticked2");
+    await expect(await totalOf(canvas, "Done")).toHaveTextContent("Checked2");
     // A Choice can be counted, and nothing is asked of it yet.
     await expect(await totalOf(canvas, "Size")).toHaveTextContent("Total");
   },

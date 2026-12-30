@@ -238,5 +238,5 @@ test("a colour reads the same however it is written", () => {
   expect(toHex("#1f66b8")).toBe("#1f66b8");
   expect(toHex("#1f66b826")).toBe("#1f66b826");
   expect(toHex("#16b")).toBe("#1166bb");
-  expect(() => toHex("var(--link)")).toThrow("Not a colour Loom reads");
+  expect(() => toHex("var(--link)")).toThrow("Not a color Loom reads");
 });

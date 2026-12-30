@@ -261,7 +261,7 @@ export function skippedGroups(
   if (from.by) return null;
   const { lost } = from;
   return lost && !lost.deleted
-    ? { name: lost.name, why: "can't group rows any more, so they stand in no groups" }
+    ? { name: lost.name, why: "can't group rows anymore, so they stand in no groups" }
     : {
         name: lost?.name ?? "The Property it was grouped by",
         why: "was deleted, so rows stand in no groups",

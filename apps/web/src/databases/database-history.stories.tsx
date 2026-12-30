@@ -291,7 +291,7 @@ export const AFormulaThen = meta.story({
       ["Dear", "Formula", "[Total]>30"],
     ]);
     await expect(within(version).getByRole("table", { name: "Views then" })).toHaveTextContent(
-      "Dear is ticked",
+      "Dear is checked",
     );
   },
 });

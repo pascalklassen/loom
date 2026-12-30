@@ -346,7 +346,7 @@ describe("in a View", () => {
 
   test.each([
     ["total", "number", "Smallest first"],
-    ["late", "checkbox", "Ticked first"],
+    ["late", "checkbox", "Checked first"],
     ["next", "date", "Earliest first"],
     ["said", "text", "A to Z"],
   ] as const)("%s is asked and sorted as a %s", (id, type, way) => {

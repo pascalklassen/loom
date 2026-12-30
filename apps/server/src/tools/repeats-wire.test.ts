@@ -76,7 +76,7 @@ test("Claude has a Template make rows, reads when it does, and has it stop", asy
 
   const stopped = await did(chat, "change_database", change([{ template: bins.id, stop: true }]));
   expect(stopped.pages![0]!.change).toMatchObject({
-    did: ["“Bins” makes no rows by itself any more"],
+    did: ["“Bins” makes no rows by itself anymore"],
   });
   await expectRows(0);
 });

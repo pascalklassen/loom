@@ -28,7 +28,7 @@ export function parseColour(value: string): Colour {
   }
   const call = /^(rgb|oklch)\(([^)]+)\)$/.exec(value.trim());
   const parts = call?.[2]!.split(/[\s/]+/).filter(Boolean) ?? [];
-  if (!call || parts.length < 3) throw new Error(`Not a colour Loom reads: ${value}`);
+  if (!call || parts.length < 3) throw new Error(`Not a color Loom reads: ${value}`);
   const [x, y, z] = parts.slice(0, 3).map(Number.parseFloat) as [number, number, number];
   return {
     rgb:

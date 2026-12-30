@@ -560,7 +560,7 @@ export class Pages {
   #template(pageId: string): Page {
     const template = this.find(pageId);
     if (template && isTemplate(template)) return template;
-    throw new PageError("not-found", "There's no such Template any more.");
+    throw new PageError("not-found", "There's no such Template anymore.");
   }
 
   /** A Page with everything inside it, but for the rows of its Databases where those stay behind. */
@@ -631,7 +631,7 @@ export class Pages {
       const page = fromRow(row);
       const text = this.#docOf(row);
       if (row.database || !isEmpty(text)) {
-        throw new PageError("conflict", "This Page isn't empty any more.");
+        throw new PageError("conflict", "This Page isn't empty anymore.");
       }
       const template = this.#template(templateId);
       // First, as each change tells of the Page as it is by then.

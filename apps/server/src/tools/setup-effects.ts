@@ -130,7 +130,7 @@ function sideEffects(
       if (problem === undefined) continue;
       const other = home === page.id ? undefined : seen.find((each) => each.id === home);
       lines.push(
-        `The Formula ${name}${other ? ` in ${linkToPage(other)}` : ""} doesn't work any more: ${problem}`,
+        `The Formula ${name}${other ? ` in ${linkToPage(other)}` : ""} doesn't work anymore: ${problem}`,
       );
     }
   }
@@ -145,7 +145,7 @@ function sideEffects(
   }
   const due = dueDateOf(before);
   if (due && after.dueDate === due.id && !dueDateOf(after)) {
-    lines.push(`No Date is the due date any more, which ${due.name} was`);
+    lines.push(`No Date is the due date anymore, which ${due.name} was`);
   }
   for (const template of seen) {
     const repeat = repeatOf(after, template.id);
@@ -157,7 +157,7 @@ function sideEffects(
     const date = repeat && repeatDateOf(before, repeat);
     if (date && !repeatDateOf(after, repeat)) {
       lines.push(
-        `The rows that ${linkToPage(template)} makes by itself get no day any more, as ${date.name} had it`,
+        `The rows that ${linkToPage(template)} makes by itself get no day anymore, as ${date.name} had it`,
       );
     }
   }

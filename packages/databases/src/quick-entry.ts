@@ -50,7 +50,7 @@ export function readQuickValue(
   { words, option }: Pick<QuickValue, "words" | "option">,
   today: Day,
 ): ReadValue {
-  if (!isQuick(property)) return { trouble: "Quick note can't fill this in any more." };
+  if (!isQuick(property)) return { trouble: "Quick note can't fill this in anymore." };
   // A value that was renamed since is still the one.
   if (option !== undefined && hasOptions(property.type) && optionOf(property, option)) {
     return { value: option };

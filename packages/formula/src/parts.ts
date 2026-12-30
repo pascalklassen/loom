@@ -27,6 +27,8 @@ export interface Part {
   node: Node;
   /** How many parts stand inside one another here, those of the Formulas it reads included. */
   height: number;
+  /** Set where it is the same for every Page, and so worked out once for all of them. */
+  fixed?: true | undefined;
   /** For signs in a row, what stands between them. */
   parts?: readonly Part[] | undefined;
   /** For one that decides, such as IF: those of which it gives one. */
@@ -55,7 +57,7 @@ export const kindInWords = ({ of, many }: PartKind) =>
 
 /** The name a part goes by in a sentence. */
 function called(part: Part): string {
-  return part.node.is === "name" ? part.node.steps.at(-1)!.name : "this";
+  return (part.node.is === "name" && part.node.steps.at(-1)?.name) || "this";
 }
 /** "Price is text", "Hours holds several numbers". */
 export const whatItIs = (part: Part) => {
@@ -68,7 +70,8 @@ export const whatItIs = (part: Part) => {
 export function wayTo(wanted: readonly PartKind["of"][], part: Part): string {
   const { node, kind } = part;
   if (kind.of === "pages" && wanted.includes("text") && node.is === "name") {
-    const names = node.steps.map(({ name }) => inBrackets(name)).join(".");
+    const steps = node.steps.map(({ name }) => inBrackets(name));
+    const names = [...(node.all ? [`ALL(${inBrackets(node.all.name)})`] : []), ...steps].join(".");
     return ` ${kind.many === undefined ? "Its title is" : "Their titles are"} ${names}.[Title].`;
   }
   if (wanted.includes("date") && node.is === "text") {

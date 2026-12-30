@@ -4,6 +4,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { appAt } from "../../.storybook/app-at.ts";
 import {
   body,
+  takeSuggested,
   nameIn,
   names,
   phone,
@@ -133,6 +134,24 @@ export const SuggestionsThroughALink = meta.story({
   },
 });
 
+/** Every row of a Database, whether it links here or not, is found by the Database's name. */
+export const EveryRow = meta.story({
+  ...specs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await value(canvas, "Hours of Dark reading"));
+    await userEvent.clear(field());
+    await userEvent.type(field(), "SUM(ALL(");
+    await expect(await suggested()).toHaveLength(2);
+    await userEvent.keyboard("ta");
+    await waitFor(async () => expect(await suggested()).toHaveLength(1));
+    await takeSuggested(userEvent);
+    await expect(field()).toHaveValue("SUM(ALL([Tasks])");
+    await userEvent.keyboard(".[[Hours])");
+    await expect(field()).toHaveValue("SUM(ALL([Tasks]).[Hours])");
+    await says(/^“Dark reading” gives \d+$/);
+  },
+});
+
 /** Two Properties of the Tasks lead here, so there are two names to pick from. */
 export const TwoWaysIn = meta.story({
   ...specs({ ofEach: [state, spec, ofTasks.hours, touches] }),
@@ -140,7 +159,9 @@ export const TwoWaysIn = meta.story({
     await userEvent.click(await value(canvas, "Hours of Dark reading"));
     await userEvent.clear(field());
     await userEvent.type(field(), "COUNTA([[Tas");
-    const both = await suggested();
+    const [every, ...both] = (await suggested()).toReversed();
+    await expect(every).toMatch(/^ALL\(\[Tasks\]\)/);
+    both.reverse();
     await expect(both).toHaveLength(2);
     await expect(both[0]).toMatch(/^Tasks, Spec/);
     await expect(both[1]).toMatch(/^Tasks, Touches/);

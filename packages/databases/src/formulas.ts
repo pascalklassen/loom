@@ -329,6 +329,14 @@ function sourceOf({
       for (const row of from) see(row);
       return from;
     },
+    rows: (databaseId) => {
+      see(databaseId);
+      const own = rowsOf(databaseId).filter((row) => !isTemplate(row));
+      return own.map(({ id: row }) => {
+        see(row);
+        return row;
+      });
+    },
   };
 }
 

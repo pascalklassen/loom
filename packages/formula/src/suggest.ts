@@ -1,11 +1,12 @@
 // What can stand at the caret of a line that isn't finished.
 
 import { functionNamed, functions, type FunctionHelp } from "./functions.ts";
-import { plainTitle, type Named, type Names } from "./names.ts";
+import { firstNames, plainTitle, type Named, type Names } from "./names.ts";
 import type { PartKind } from "./parts.ts";
 import { typeNames, type FormulaPlace } from "./setup.ts";
 import { asWanted } from "./tied.ts";
 import { inBrackets, inQuotes, nameAt, tokensOf, wordEnd, type Token } from "./tokens.ts";
+import { isAll } from "./tree.ts";
 import { folded } from "./values.ts";
 
 export interface Suggestion {
@@ -49,11 +50,15 @@ export function completions(
   const call = helpFor(calls.at(-1));
   const found = (items: readonly Suggestion[]): Suggestions => ({ items, call });
 
+  // In ALL( ) stands a Database's name.
+  const isOpened = (token: Token | undefined, at: number) =>
+    isSign(token, "(") && isAll(tokens[tokens.length + at - 1]);
   if (last?.is === "odd") {
     if (!last.open) return found([]);
     const { is, written } = last.open;
     const end = is === "name" ? endOfName(line, last.from) : endOfText(line, caret);
     const typed = { from: last.from, to: end ?? caret };
+    if (is === "name" && isOpened(tokens.at(-2), -2)) return found(databasesFor(typed, written));
     return found(
       is === "name"
         ? namesFor(tokens, typed, written)
@@ -64,11 +69,13 @@ export function completions(
   if (isSign(last, ".")) return found(namesFor([...tokens, last!], here, ""));
   if (last?.is === "word" && last.to === caret) {
     const typed = { from: last.from, to: wordEnd(line, caret) };
+    if (isOpened(tokens.at(-2), -2)) return found(databasesFor(typed, last.word));
     if (isSign(tokens.at(-2), ".")) return found(namesFor(tokens, typed, last.word));
     return found([...functionsFor(typed, last.word), ...namesFor([last], typed, last.word)]);
   }
   // After a value comes a sign, and only then the next one.
   if (last && (last.is !== "sign" || last.sign === ")" || last.sign === "%")) return found([]);
+  if (isOpened(last, -1)) return found(databasesFor(here, ""));
   return found([
     ...valuesFor(tokens, here, ""),
     ...namesFor([], here, ""),
@@ -77,8 +84,7 @@ export function completions(
 
   /** The names of the Database that the links right before the last word lead to. */
   function namesFor(before: readonly Token[], { from, to }: Typed, asked: string): Suggestion[] {
-    let start = before.length - 1;
-    while (isSign(before[start - 1], ".") && before[start - 2]?.is === "name") start -= 2;
+    const start = pathStart(before, before.length - 1);
     const path = before.slice(start, -2);
     let database: string | undefined = place.database;
     if (path.length > 0) {
@@ -98,7 +104,18 @@ export function completions(
     );
     const title = usable.filter(({ meaning }) => meaning.is === "title");
     const rest = usable.filter(({ meaning }) => meaning.is !== "title");
-    return fitting([...title, ...rest], asked).map(({ name, meaning, property }) => {
+    // Those that aren't linked here, once one is asked for.
+    const others =
+      path.length > 0 || asked.trim() === ""
+        ? []
+        : databases()
+            .filter(({ name }) => folded(name).startsWith(folded(asked.trim())))
+            .map(({ name }): Suggestion => {
+              const text = `ALL(${inBrackets(name)})`;
+              const about = "every row of a Database";
+              return { is: "name", name: text, about, text, from, to, caret: text.length };
+            });
+    const own = fitting([...title, ...rest], asked).map(({ name, meaning, property }) => {
       const text = inBrackets(name);
       const about =
         meaning.is === "title"
@@ -106,7 +123,23 @@ export function completions(
           : meaning.is === "linked"
             ? `Pages, linked by ${property!.name}`
             : typeNames[property!.type];
-      return { is: "name", name, about, text, from, to, caret: text.length };
+      return { is: "name" as const, name, about, text, from, to, caret: text.length };
+    });
+    return [...own, ...others];
+  }
+
+  function databases() {
+    return [...around.names.databasesFrom(place.database).names].map(([name, database]) => ({
+      name,
+      about: firstNames(database),
+    }));
+  }
+  function databasesFor({ from, to }: Typed, asked: string): Suggestion[] {
+    // Its closing bracket may be there already.
+    const close = line[to] === ")" ? 1 : 0;
+    return fitting(databases(), asked).map(({ name, about }) => {
+      const text = `${inBrackets(name)})`;
+      return { is: "name", name, about, text, from, to: to + close, caret: text.length };
     });
   }
 
@@ -225,6 +258,16 @@ function helpFor(call: OpenCall | undefined): Suggestions["call"] {
   return { of, argument: first + ((count - first) % again) };
 }
 
+/** Where a name with those before its dots begins, which can be ALL([Tasks]). */
+function pathStart(tokens: readonly Token[], at: number): number {
+  let start = at;
+  while (isSign(tokens[start - 1], ".") && tokens[start - 2]) {
+    start -= 2;
+    if (isSign(tokens[start], ")") && isAll(tokens[start - 3])) return start - 3;
+  }
+  return start;
+}
+
 /** The last whole value of some words: a name with its dots, or a function with its brackets. */
 function lastValue(tokens: readonly Token[]): Typed | undefined {
   const last = tokens.at(-1);
@@ -238,7 +281,7 @@ function lastValue(tokens: readonly Token[]): Typed | undefined {
       if (depth === 0) break;
     }
     if (tokens[start - 1]?.is === "word") start -= 1;
-  } else while (isSign(tokens[start - 1], ".") && tokens[start - 2]) start -= 2;
+  } else start = pathStart(tokens, start);
   const first = tokens[Math.max(0, start)]!;
   return { from: first.from, to: last.to };
 }

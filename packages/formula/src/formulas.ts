@@ -24,7 +24,7 @@ import { Wrong, type Problem } from "./wrong.ts";
 export interface Reads {
   /** Properties, its links included, by id. */
   properties: readonly string[];
-  /** The Databases those belong to, and those whose Pages link in. */
+  /** The Databases those belong to, those whose Pages link in, and those it reads every row of. */
   databases: readonly string[];
   /** The Pages Properties it follows: out of a Page, or in to it. */
   links: readonly { property: string; way: "out" | "in" }[];
@@ -124,8 +124,9 @@ class Reader implements Formulas {
     const found = new Set<string>();
     for (const token of tokensOf(this.#stored(property), true)) {
       const { meaning } = token.is === "name" ? token : {};
+      if (meaning?.is === "database") found.add(meaning.database);
       const { property: of } = token.is === "text" ? (token.value ?? {}) : {};
-      const id = of ?? (meaning && meaning.is !== "title" ? meaning.property : undefined);
+      const id = of ?? (meaning && "property" in meaning ? meaning.property : undefined);
       const home = id === undefined ? undefined : this.#names.property(id)?.database.id;
       if (home !== undefined) found.add(home);
     }
@@ -192,6 +193,7 @@ class Reader implements Formulas {
 
   #leadsTo(meaning: NonNullable<Extract<Token, { is: "name" }>["meaning"]>): string | undefined {
     if (meaning.is === "title") return undefined;
+    if (meaning.is === "database") return meaning.database;
     const found = this.#names.property(meaning.property);
     if (meaning.is === "linked") return found?.database.id;
     // One that isn't read yet is on the way round to this one, and never works anyway.
@@ -241,6 +243,7 @@ class Reader implements Formulas {
         property: (id) => tell((to) => to.properties.add(id)),
         link: (property, way) =>
           tell((to) => to.links.set(`${way} ${property}`, { property, way })),
+        all: (id) => tell((to) => to.databases.add(id)),
         title: () => tell((to) => (to.titles = true)),
         today: () => tell((to) => (to.today = true)),
       },
@@ -335,7 +338,7 @@ function formulasIn(tokens: readonly Token[], names: Names): string[] {
 export function namedIn(stored: string): string[] {
   const found = tokensOf(stored, true).flatMap((token) => {
     if (token.is === "text") return token.value?.property ?? [];
-    if (token.is !== "name" || !token.meaning || token.meaning.is === "title") return [];
+    if (token.is !== "name" || !token.meaning || !("property" in token.meaning)) return [];
     return token.meaning.property;
   });
   return [...new Set(found)];
@@ -359,6 +362,8 @@ function keep(tokens: readonly Token[], line: string): string {
 class Reading {
   readonly #names: Names;
   readonly properties = new Set<string>();
+  /** Those of which it reads every row. */
+  readonly databases = new Set<string>();
   readonly links = new Map<string, Reads["links"][number]>();
   titles = false;
   today = false;
@@ -367,6 +372,7 @@ class Reading {
   }
   add(reads: Reads) {
     for (const each of reads.properties) this.properties.add(each);
+    for (const each of reads.databases) this.databases.add(each);
     for (const each of reads.links) this.links.set(`${each.way} ${each.property}`, each);
     this.titles ||= reads.titles;
     this.today ||= reads.today;
@@ -378,7 +384,12 @@ class Reading {
     ]);
     return {
       properties: [...all],
-      databases: [...new Set([...all].map((id) => this.#names.property(id)!.database.id))],
+      databases: [
+        ...new Set([
+          ...[...all].map((id) => this.#names.property(id)!.database.id),
+          ...this.databases,
+        ]),
+      ],
       links: [...this.links.values()],
       titles: this.titles,
       today: this.today,

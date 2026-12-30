@@ -89,7 +89,7 @@ A field that a Database defines and each of its rows fills in with a value, or l
 _Avoid_: field, column, attribute
 
 **Formula**:
-A Property that Loom works out for each row, from the row's other Properties and those of the Pages it links to or that link to it. It always gives one kind of value, such as a number or a date.
+A Property that Loom works out for each row, from the row's other Properties, those of the Pages it links to or that link to it, and all the rows of any Database. It always gives one kind of value, such as a number or a date.
 _Avoid_: rollup, calculated field
 
 **Button**:

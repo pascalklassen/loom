@@ -80,6 +80,7 @@ test("every day of 800 years is the one a calendar has", () => {
     title: () => null,
     value: (page) => Number(page),
     linksTo: () => [],
+    rows: () => [],
   });
   const start = Date.UTC(1600, 0, 1);
   const wrong: string[] = [];

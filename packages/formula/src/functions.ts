@@ -398,6 +398,17 @@ const all: LoomFunction[] = [
     }),
   },
   {
+    name: "ALL",
+    group: "Lists",
+    arguments: [plain("Database")],
+    about: "Every row of a Database, whether it links here or not. A dot reads a Property of each.",
+    example: "SUM(ALL([Tasks]).[Hours])",
+    // Not a function to the rest of the language, as it takes a name and no value (`all` in tree.ts).
+    give: ({ node }) => {
+      throw new Wrong("ALL needs the name of a Database in [ ]: ALL([Tasks]).", node);
+    },
+  },
+  {
     name: "COUNT",
     group: "Lists",
     arguments: [again("numbers or dates")],

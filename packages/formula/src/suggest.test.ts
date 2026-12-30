@@ -200,7 +200,7 @@ test("the functions are the ones decided on", () => {
   // https://github.com/pascalklassen/loom/issues/29, "The first functions", and what came since.
   expect(listed).toEqual([
     "Numbers: SUM AVERAGE MIN MAX ROUND ROUNDUP ROUNDDOWN ABS MOD",
-    "Lists: COUNT COUNTA COUNTIF SUMIF FILTER",
+    "Lists: ALL COUNT COUNTA COUNTIF SUMIF FILTER",
     "Logic: IF IFS SWITCH AND OR NOT ISBLANK IFERROR",
     "Dates: TODAY DATE YEAR MONTH DAY DAYS EDATE EOMONTH WEEKDAY ISOWEEKNUM",
     "Text: LEN LEFT RIGHT SUBSTITUTE TEXT TEXTJOIN",

@@ -155,6 +155,11 @@ export const property = z.object({
   sets: buttonSets.optional(),
   /** Of a Date, or a Formula that gives one: when Loom says that a row's day is near, each once. */
   remind: reminders.optional(),
+  /**
+   * The person rarely needs to see it: a row's own page has it folded away, and a new View
+   * doesn't show it. The Views there are go by their own choice.
+   */
+  hidden: z.boolean().optional(),
 });
 export type Property = z.infer<typeof property>;
 
@@ -483,6 +488,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "single", z.boolean()),
     setting("property", "sets", buttonSets),
     setting("property", "remind", reminders),
+    setting("property", "hidden", z.boolean()),
   ]),
   z.discriminatedUnion("field", [
     optionSetting("there", option.nullable()),

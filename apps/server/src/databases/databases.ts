@@ -49,6 +49,7 @@ import {
   quickProperties,
   repeatOf,
   repeatTrouble,
+  shownAtFirst,
   tidyRepeat,
   typeNames,
   viewPlaced,
@@ -578,7 +579,7 @@ function propertyIn(pages: TogetherPages, databaseId: string, propertyId: string
   return property;
 }
 
-/** Changes what is given of what only one type has, where that is something else than it has. */
+/** Changes what is given of what a Property has beside its name and type, where that is something else than it has. */
 export function changeSettings(
   pages: TogetherPages,
   databaseId: string,
@@ -592,9 +593,10 @@ export function changeSettings(
     formula,
     sets,
     remind,
+    hidden,
   }: Pick<
     Asked<"changeProperty">,
-    "linksTo" | "single" | "look" | "decimals" | "bar" | "formula" | "sets" | "remind"
+    "linksTo" | "single" | "look" | "decimals" | "bar" | "formula" | "sets" | "remind" | "hidden"
   >,
 ): void {
   const was = propertyIn(pages, databaseId, id);
@@ -625,6 +627,9 @@ export function changeSettings(
   const reminders = remind && tidyReminders(remind);
   if (reminders && !isDeepStrictEqual(reminders, was.remind ?? [])) {
     pages.setUp(databaseId, { ...setting, field: "remind", to: reminders });
+  }
+  if (hidden !== undefined && hidden !== (was.hidden ?? false)) {
+    pages.setUp(databaseId, { ...setting, field: "hidden", to: hidden });
   }
 }
 
@@ -778,14 +783,14 @@ export function removeOptionOf(
   pages.setUp(databaseId, { ...setting, to: null });
 }
 
-/** Puts a new View after the others. Unless it is told which, it shows every Property. */
+/** Puts a new View after the others. Unless it is told which, it shows every Property that isn't hidden. */
 export function addViewTo(
   pages: TogetherPages,
   databaseId: string,
   { shown, ...asked }: Omit<Parameters<typeof newView>[0], "shown"> & { shown?: string[] },
 ): View {
   const setup = pages.setup(databaseId);
-  const all = shown ?? propertiesOf(setup).map(({ id }) => id);
+  const all = shown ?? shownAtFirst(setup);
   const view = newView({ ...asked, shown: all }, viewPositionAtEnd(setup), randomUUID());
   const { id } = view;
   const edit = pages.setUp(databaseId, {

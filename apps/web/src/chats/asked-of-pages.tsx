@@ -173,6 +173,9 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
                 ? []
                 : [`${property}: link to ${to.single ? "one Page at most" : "several Pages"}`]),
               ...lookInWords(to).map((words) => `${property}: ${words}`),
+              ...(to.hidden === undefined
+                ? []
+                : [`${to.hidden ? "Hide" : "Show"} ${property} on the pages of rows`]),
               ...choices.map((choice) => `${property}: ${choiceInWords(choice)}`),
             ].map((line, index) => <p key={`change ${at} ${index}`}>{line}</p>),
           )}
@@ -249,7 +252,15 @@ type GivenChoice = NonNullable<
 >[number];
 
 /** "Wood (Choice: Oak, Ash)"; of a Status what each counts as, and what it makes of the rows. */
-function newInWords({ name, type, choices = [], statuses = {}, single, ...given }: Given): string {
+function newInWords({
+  name,
+  type,
+  choices = [],
+  statuses = {},
+  single,
+  hidden,
+  ...given
+}: Given): string {
   if (type === "status") {
     const parts = statusParts.flatMap((part) =>
       statuses[part]?.length ? [`${partNames[part]}: ${statuses[part].join(", ")}`] : [],
@@ -257,7 +268,7 @@ function newInWords({ name, type, choices = [], statuses = {}, single, ...given 
     return [`${name} (Status), so every row is a Task`, ...parts].join("; ");
   }
   const about = `${typeNames[type]}${choices.length > 0 ? `: ${choices.join(", ")}` : ""}`;
-  return `${name} (${[about, ...(single ? ["one at most"] : []), ...lookInWords(given)].join(", ")})`;
+  return `${name} (${[about, ...(single ? ["one at most"] : []), ...lookInWords(given), ...(hidden ? ["hidden on the pages of rows"] : [])].join(", ")})`;
 }
 
 /** "Change Length to Number. 12 values would be empty; the old ones go to the Trash." */

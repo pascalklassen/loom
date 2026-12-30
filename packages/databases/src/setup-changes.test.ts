@@ -101,6 +101,12 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
     having(price, { look: "euro", decimals: 2 }),
     ["Changed how Price looks"],
   ],
+  ["hidden", having(price, { hidden: true }), ["Hid Price on the pages of rows"]],
+  [
+    "another type of one that stays hidden",
+    having(price, { hidden: true, type: "text" }),
+    ["Hid Price on the pages of rows", "Changed Price to Text"],
+  ],
   [
     "limits",
     having(spec, { linksTo: id(99), single: true }),

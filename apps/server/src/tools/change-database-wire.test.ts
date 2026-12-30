@@ -1090,6 +1090,43 @@ test("a number has a bar beside it, and Undo takes that away again", async () =>
   );
 });
 
+test("a hidden Property is in no new View, stays hidden as another type, and Undo shows it again", async () => {
+  const { chat, database, property, window, call } = await yard("Bilge");
+  const added = await did(
+    chat,
+    ...call({
+      add: [
+        { name: "Each", type: "number" },
+        { name: "Rate", type: "number", hidden: true },
+      ],
+    }),
+  );
+  expect(added.text).toContain("Rate (Number; hidden on a row's page)");
+  const { turn, made } = await turnOf(chat, [
+    ...call({
+      change: [{ property: "Each", hidden: true, type: "text" }],
+      views: [{ name: "New" }],
+    }),
+  ]);
+  expect(made[0]!.change).toMatchObject({
+    did: expect.arrayContaining(["Hid Each on the pages of rows", "Changed Each to Text"]),
+  });
+  await vi.waitFor(() => expect(property("Each")).toMatchObject({ type: "text", hidden: true }));
+  const { shown } = window.setup!.views.find(({ name }) => name === "New")!;
+  expect(shown).toContain(property("Wood").id);
+  expect(shown).not.toContain(property("Each").id);
+  expect(shown).not.toContain(property("Rate").id);
+  await undo(chat, turn);
+  await vi.waitFor(() => expect(property("Each")).toMatchObject({ type: "number" }));
+  expect(property("Each").hidden ?? false).toBe(false);
+  await loom.client.database.changeProperty({
+    databaseId: database.id,
+    propertyId: property("Rate").id,
+    hidden: false,
+  });
+  await vi.waitFor(() => expect(property("Rate").hidden ?? false).toBe(false));
+});
+
 test("Claude is told which values a row leaves behind where it moves", async () => {
   const { chat, rows, holds, plan, call } = await yard("Anchor", [
     { title: "Skiff", values: { Wood: "Oak", State: "Drying" } },

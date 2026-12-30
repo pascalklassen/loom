@@ -135,6 +135,10 @@ export function setupInWords(
           return edit.to.length > 0
             ? `${property} reminds ${remindersInWords(edit.to)}`
             : `${property} reminds of nothing anymore`;
+        case "hidden":
+          return edit.to
+            ? `Hid ${property} on the pages of rows`
+            : `${property} shows on the pages of rows again`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":

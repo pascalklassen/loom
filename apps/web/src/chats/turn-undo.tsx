@@ -165,6 +165,7 @@ const ofProperty: Record<
   formula: (name) => `the Formula of ${name}`,
   sets: (name) => `what ${name} sets`,
   remind: (name) => `when ${name} reminds`,
+  hidden: (name) => `whether ${name} is hidden`,
 };
 
 const listed = new Intl.ListFormat("en-GB");

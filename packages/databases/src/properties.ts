@@ -28,12 +28,19 @@ export function propertiesOf({ properties }: Pick<DatabaseSetup, "properties">):
   return properties.filter(({ deleted }) => !deleted).toSorted((a, b) => a.position - b.position);
 }
 
-/** What a Property is set up with, apart from its name and place. */
+/** Those a new View shows, by their ids: all that aren't hidden. */
+export const shownAtFirst = (setup: Pick<DatabaseSetup, "properties">): string[] =>
+  propertiesOf(setup)
+    .filter(({ hidden }) => !hidden)
+    .map(({ id }) => id);
+
+/** What a Property is set up with, apart from its name and place, and from whether it is hidden. */
 export function kindOf({
   id: _id,
   position: _position,
   name: _name,
   deleted: _deleted,
+  hidden: _hidden,
   ...kind
 }: Property): PropertyKind {
   return kind;
@@ -110,7 +117,7 @@ export function typeTrouble(type: PropertyType, properties: readonly Property[])
 }
 
 /** A Property that is to be made; without `options` it has those its type starts with. */
-export type NewProperty = Pick<Property, "name"> & PropertyKind;
+export type NewProperty = Pick<Property, "name" | "hidden"> & PropertyKind;
 
 export const newProperty = (
   property: NewProperty,
@@ -134,7 +141,7 @@ export function newSetup(
   { dueDate }: { dueDate?: string | undefined } = {},
 ): DatabaseSetup {
   const made = properties.map((property, position) => newProperty(property, position, newId));
-  const shown = made.map(({ id }) => id);
+  const shown = shownAtFirst({ properties: made });
   const due = dueDate !== undefined && oneCalled(made, dueDate);
   return {
     properties: made,

@@ -570,7 +570,8 @@ function asGiven(property: Property, value: StoredValue | undefined, linkOf: Lin
   if (shownType(property) === "pages") return listIn(held).map(linkOf).join(", ");
   return hasOptions(property.type) ? valueInWords(property, held) : String(held);
 }
-const inList = (
+/** A row's value of one Property as it stands in a list; "" for none. */
+export const valueInList = (
   { valuesOf, failureOf }: Rows,
   property: Property,
   row: string,
@@ -594,7 +595,7 @@ export function valuesInLine(rows: Rows, row: string, linkOf: LinkOf): string {
   return propertiesOf(rows.setup)
     .filter(holdsValues)
     .flatMap((property) => {
-      const words = inList(rows, property, row, linkOf);
+      const words = valueInList(rows, property, row, linkOf);
       return words ? [`${property.name}: ${words}`] : [];
     })
     .join("; ");
@@ -633,7 +634,7 @@ export function rowsAsTable(
     lines: rows.map((row) =>
       line([
         linkToPage(row),
-        ...properties.map((property) => inList(told, property, row.id, linkOf)),
+        ...properties.map((property) => valueInList(told, property, row.id, linkOf)),
       ]),
     ),
   };

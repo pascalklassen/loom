@@ -38,6 +38,9 @@ export function askingAbout(tool: LoomToolName, input: Record<string, unknown>):
     return isPicture ? "Look at this picture?" : "Read this file?";
   }
   if (tool === "change_database") return "Set up this Database?";
+  if (tool === "try_out") {
+    return input["steps"] ? "Try this out on a copy?" : "Try out this Database?";
+  }
   if (tool === "import_csv") {
     return Array.isArray(input["columns"]) ? "Import this file?" : "Read this file?";
   }
@@ -45,6 +48,9 @@ export function askingAbout(tool: LoomToolName, input: Record<string, unknown>):
   const many = Array.isArray(pages) && pages.length > 1;
   return `${does[tool]} ${many ? `these ${pages.length} Pages` : "this Page"}?`;
 }
+type OnlyLooks = "find" | "read" | "try_out";
+const changesNothing = (tool: LoomToolName): tool is OnlyLooks =>
+  tool === "find" || tool === "read" || tool === "try_out";
 const does = { create: "Make", edit: "Edit", move: "Move", delete: "Delete" } as const;
 
 /** What the call is about. */
@@ -55,7 +61,7 @@ export function AskedOfPages({
   tool: LoomToolName;
   input: Record<string, unknown>;
 }) {
-  const asked = tool === "find" || tool === "read" ? null : wanted(tool, input);
+  const asked = changesNothing(tool) ? null : wanted(tool, input);
   if (!asked) {
     return (
       <p className="flex flex-wrap items-center gap-x-2">
@@ -80,7 +86,7 @@ export function AskedOfPages({
 }
 
 /** A piece for each Page; null for a call that doesn't fit, which will be refused. */
-function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): ReactNode[] | null {
+function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNode[] | null {
   const read = <Name extends LoomToolName>(name: Name) => loomToolAsked(name, input);
   switch (tool) {
     case "create":

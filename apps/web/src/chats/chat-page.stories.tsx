@@ -1393,6 +1393,42 @@ export const AskedToImportAFile = meta.story({
   },
 });
 
+/** Claude looked what a Button would do, without pressing it. It changed nothing, so nothing folds open. */
+export const TryingOutADatabase = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.tryingOut.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const [tried, onACopy] = (await canvas.findAllByText("Tried out")).map(
+      (each) => each.parentElement!,
+    ) as [HTMLElement, HTMLElement];
+    await expect(onACopy).toHaveTextContent("Tried out3 steps on a copy");
+    await expect(within(tried).getByRole("link", { name: "Jobs in the garden" })).toBeVisible();
+    await expect(canvas.getByText("Trying out")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /^Couldn't try out/ }));
+    await expect(canvas.getByText("Paid is no Button.")).toBeVisible();
+  },
+});
+
+/** A rule of the person's own has Claude ask first. */
+export const AskedToTryOutADatabase = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToTryOut.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Try out this Database\?Jobs in the garden/);
+  },
+});
+
+/** The same for steps on a copy. */
+export const AskedToTryOutOnACopy = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToTryOnACopy.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Try this out on a copy\?3 steps on a copy/);
+  },
+});
+
 /** Another type and a deleted Property say what is kept, and a row that left what stayed behind. */
 export const DatabaseGivenTypesByClaude = meta.story({
   ...withRows(tenRows),

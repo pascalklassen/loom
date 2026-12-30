@@ -93,7 +93,7 @@ A Property that Loom works out for each row, from the row's other Properties, th
 _Avoid_: rollup, calculated field
 
 **Button**:
-A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one.
+A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
 
 **View**:
 A way of looking at one Database, as a table, a board, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
@@ -128,6 +128,10 @@ _Avoid_: deadline
 **Reminder**:
 That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time. It goes once to each Device with notifications on, and stays in an open Loom until the person has seen it. A row that is done has none.
 _Avoid_: alarm, alert, notification (that is how it reaches a Device)
+
+**Trial**:
+A copy of all Pages on which Claude tries something out, with rows it makes up, Buttons it presses and days that go by. The person never sees it, nothing in it changes theirs, and it is gone ten minutes after Claude last used it.
+_Avoid_: sandbox, dry run, test mode
 
 **Daily note**:
 The row for one day in the Database the person keeps for daily notes. A day has at most one, and a skipped day has none.

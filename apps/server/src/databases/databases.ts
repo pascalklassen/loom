@@ -55,6 +55,7 @@ import {
   viewPositionAtEnd,
   withColumn,
   type NamedDatabase,
+  type Press,
   type WorkedOut,
   tidyReminders,
 } from "@loom/databases";
@@ -452,15 +453,27 @@ export class Databases {
       if (!databaseId) throw new PageError("not-found", "This Page is no row anymore.");
       const button = propertyIn(pages, databaseId, propertyId);
       if (button.type !== "button") throw new PageError("invalid", "Only a Button is pressed.");
-      const press = pressOf(pages.setup(databaseId), button, {
-        values: valuesOf(this.#db, page),
-        today: this.#today(),
-        homeOf,
-      });
+      const press = this.#pressNow(pages.setup(databaseId), button, page);
       if (press.is === "empty") throw new PageError("conflict", emptyButton(button));
       const values = press.is === "ready" ? press.values : {};
       for (const [id, value] of Object.entries(values)) pages.setValue(page, id, value);
       return { changes: pages.changes(), values };
+    });
+  }
+
+  /** What one press would do to a row as it is now. Nothing is pressed. */
+  wouldPress({ page, propertyId }: Asked<"press">): Press {
+    const databaseId = homeIn(this.#db)(page);
+    const setup = databaseId ? this.setup(databaseId) : null;
+    const button = setup && propertiesOf(setup).find(({ id }) => id === propertyId);
+    return button ? this.#pressNow(setup, button, page) : { is: "empty" };
+  }
+
+  #pressNow(setup: DatabaseSetup, button: Property, page: string): Press {
+    return pressOf(setup, button, {
+      values: valuesOf(this.#db, page),
+      today: this.#today(),
+      homeOf: homeIn(this.#db),
     });
   }
 

@@ -563,6 +563,20 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       namesIn: [{ ...made, namesIn: null }],
       misfits: [{ ...made, misfits: "leave-out" }],
     },
+    try_out: {
+      steps: [
+        ...texts.map((text) => ({
+          steps: [{ tool: "create", input: { pages: [{ title: out, text, in: "Garden" }] } }],
+        })),
+        { steps: [{ tool: "read", input: { page: out } }] },
+        { steps: [{ tool: "press", input: { page: out, button: out } }] },
+      ],
+      goOn: [{ goOn: true, steps: [{ tool: "read", input: { page: "/pages/new-1" } }] }],
+      database: [{ database: out, reminders: 31 }],
+      button: [{ database: list, button: out }],
+      reminders: [{ database: list, reminders: 31 }],
+      rows: [{ database: list, reminders: 31, rows: [out] }],
+    },
   };
   const written = new Set([page.id]);
   for (const [tool, by] of Object.entries(tries)) {

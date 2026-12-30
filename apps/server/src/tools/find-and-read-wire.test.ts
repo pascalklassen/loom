@@ -744,6 +744,23 @@ describe("a Session sees nothing of another Project", () => {
       namesIn: () => intoHidden({ namesIn: 1 }),
       misfits: () => intoHidden({ misfits: "empty" }),
     },
+    try_out: {
+      steps: () => [
+        ...elsewhere().flatMap((page) =>
+          [
+            { tool: "read", input: { page } },
+            { tool: "press", input: { page, button: "Sugar" } },
+            { tool: "edit", input: { edits: [{ page, title: "Mine" }] } },
+          ].map((step) => ({ steps: [step] })),
+        ),
+        { steps: [{ tool: "find", input: { words: "marzipan" } }] },
+      ],
+      goOn: () => [{ goOn: true, steps: [{ tool: "find", input: { words: "sugar" } }] }],
+      database: () => elsewhere().map((database) => ({ database, reminders: 31 })),
+      button: () => elsewhere().map((database) => ({ database, button: "Sugar" })),
+      reminders: () => elsewhere().map((database) => ({ database, reminders: 366 })),
+      rows: () => elsewhere().map((row) => ({ database: list.id, reminders: 31, rows: [row] })),
+    },
   };
   const intoHidden = (more: Record<string, unknown>) =>
     Object.values(hidden).map((database) => ({

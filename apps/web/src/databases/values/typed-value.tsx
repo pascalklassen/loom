@@ -4,7 +4,7 @@
 // and a pencil beside it changes it.
 
 import type { PropertyType } from "@loom/contract";
-import { readValue, valueInWords, valueToEdit } from "@loom/databases";
+import { readTyped, valueInWords, valueToEdit } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@loom/ui/components/popover";
@@ -58,7 +58,7 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
   /** Whether the words could be kept. Untouched, they aren't: the value may have changed since. */
   const keepWords = (words: string): boolean => {
     if (words === atFirst) return true;
-    const read = readValue(property, words, today);
+    const read = readTyped(property, words, today);
     if ("trouble" in read) {
       setTrouble(read.trouble);
       return false;

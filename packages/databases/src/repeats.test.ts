@@ -1,12 +1,16 @@
-import type { DatabaseSetup, Day, Repeat } from "@loom/contract";
+import type { DatabaseSetup, Day, Property, Repeat, RowValues, StoredValue } from "@loom/contract";
 import { describe, expect, it } from "vitest";
 import {
   broughtInLine,
   nextDays,
   plannedDays,
+  repeatFor,
   repeatInWords,
+  repeatNames,
   repeatOf,
   repeatTrouble,
+  sameNamed,
+  takenValue,
   tidyRepeat,
   type BroughtInLine,
   type RepeatedRow,
@@ -249,5 +253,157 @@ describe("a repeat in a setup", () => {
     [{ ...repeat, date: "notes" }, "Only a Date can say which day a row is for."],
   ])("%o: %s", (asked, trouble) => {
     expect(repeatTrouble(setup, asked)).toBe(trouble);
+  });
+});
+
+const property = (id: string, about: Partial<Property> & Pick<Property, "type">): Property => ({
+  id,
+  name: id,
+  position: 0,
+  deleted: false,
+  ...about,
+});
+const option = (id: string, name: string) => ({ id, name, position: 0, deleted: false });
+
+describe("a repeat for each row of another Database", () => {
+  const payments = {
+    properties: [
+      property("Contract", { type: "pages", linksTo: "contracts" }),
+      property("Anything", { type: "pages" }),
+      property("Due", { type: "date" }),
+      property("Amount", { type: "number" }),
+      property("Account", {
+        type: "choice",
+        options: [option("a1", "Giro"), option("a2", "Cash")],
+      }),
+      property("Tags", { type: "tags", options: [option("t1", "Home")] }),
+      property("Notes", { type: "text" }),
+    ],
+  };
+  const contracts = {
+    properties: [
+      property("Start", { type: "date" }),
+      property("End", { type: "date" }),
+      { ...property("Begins", { type: "formula" }), gives: "date" as const },
+      { ...property("amount", { type: "formula" }), gives: "number" as const },
+      property("Account", {
+        type: "status",
+        options: [option("b1", "giro"), option("b2", "Depot")],
+      }),
+      property("Tags", { type: "tags", options: [option("s1", "Home"), option("s2", "Away")] }),
+      property("Notes", { type: "number" }),
+    ],
+  };
+  const take = (id: string, value: StoredValue | null) => {
+    const [to, its] = [payments, contracts].map(({ properties }) =>
+      (properties as Property[]).find(({ name }) => name === id),
+    );
+    return takenValue(to!, its!, value);
+  };
+  const each = { by: "Contract", begins: "Start", ends: "End" };
+  const quarterly = from("2027-01-15", { every: 3, date: "Due", each });
+
+  it.each<[string, Repeat, RowValues, Day[]]>([
+    [
+      "goes by its own days",
+      quarterly,
+      { Start: "2026-11-05", End: "2027-06-01" },
+      ["2026-11-05", "2027-02-05", "2027-05-05"],
+    ],
+    [
+      "on the day of the month that is said",
+      { ...quarterly, monthday: 1 },
+      { Start: "2026-11-05" },
+      ["2026-12-01", "2027-03-01", "2027-06-01"],
+    ],
+    [
+      "on the weekday it begins on",
+      { ...quarterly, every: 1, unit: "week" },
+      { Start: "2027-01-07", End: "2027-01-20" },
+      ["2027-01-07", "2027-01-14"],
+    ],
+    [
+      "ends with whichever is first",
+      { ...quarterly, until: "2027-02-28" },
+      { Start: "2026-11-05", End: "2027-06-01" },
+      ["2026-11-05", "2027-02-05"],
+    ],
+    [
+      "begins with the others where only its end is its own",
+      { ...quarterly, each: { by: "Contract", ends: "End" } },
+      { End: "2027-05-01" },
+      ["2027-01-15", "2027-04-15"],
+    ],
+    ["makes nothing before it says when it begins", quarterly, { End: "2027-06-01" }, []],
+    [
+      "makes nothing once it ends too early",
+      quarterly,
+      { Start: "2027-02-01", End: "2027-01-01" },
+      [],
+    ],
+  ])("%s", (_name, repeat, held, days) => {
+    const its = repeatFor(repeat, held);
+    expect(its ? nextDays(its, "2026-01-01", 3) : []).toEqual(days);
+  });
+
+  it.each<[string, Partial<Repeat>, string | null]>([
+    ["what is there", {}, null],
+    ["a Formula that gives a day", { each: { ...each, begins: "Begins" } }, null],
+    [
+      "a first day after the last one, where each has its own",
+      { from: "2028-01-01", until: "2027-01-01" },
+      null,
+    ],
+    [
+      "a Property for any Page",
+      { each: { ...each, by: "Anything" } },
+      "Only a Property for Pages of one",
+    ],
+    ["what is no Date there", { each: { ...each, ends: "amount" } }, "Only a Date there"],
+    ["what is gone", { each: { ...each, begins: "Gone" } }, "Only a Date there"],
+    [
+      "values that fit",
+      { each: { ...each, takes: [{ property: "Amount", from: "amount" }] } },
+      null,
+    ],
+    [
+      "values that don't",
+      { each: { ...each, takes: [{ property: "Notes", from: "Notes" }] } },
+      "of the same type",
+    ],
+    [
+      "the day of the row itself",
+      { each: { ...each, takes: [{ property: "Due", from: "Start" }] } },
+      "can't be taken over too",
+    ],
+  ])("can go by %s, or not", (_name, about, trouble) => {
+    const said = repeatTrouble(payments, { ...quarterly, ...about }, contracts);
+    expect(said ?? "It works.").toContain(trouble ?? "It works.");
+  });
+
+  it("offers to take over what is called the same and can be", () => {
+    const pairs = sameNamed(payments, contracts, quarterly);
+    expect(pairs.map(({ to, from: its }) => [to.id, its.id])).toEqual([
+      ["Amount", "amount"],
+      ["Account", "Account"],
+      ["Tags", "Tags"],
+    ]);
+  });
+
+  it("takes options over by their names", () => {
+    expect([take("Account", "b1"), take("Account", "b2"), take("Account", null)]).toEqual([
+      "a1",
+      null,
+      null,
+    ]);
+    expect([take("Tags", ["s2", "s1"]), take("Tags", ["s2"])]).toEqual([["t1"], null]);
+  });
+
+  it("says so", () => {
+    expect(
+      repeatInWords(quarterly, "2026-12-30", repeatNames(quarterly, payments, contracts)),
+    ).toBe("every 3 months, for each Contract, from its Start, until its End");
+    const yearly = from("2027-06-05", { unit: "year", each: { by: "Contract" } });
+    expect(repeatInWords(yearly)).toBe("every year on 5 Jun, for each row of another Database");
   });
 });

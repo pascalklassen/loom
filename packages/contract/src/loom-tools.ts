@@ -350,14 +350,43 @@ const repeats = z.strictObject({
     .min(1)
     .max(7)
     .optional()
-    .describe("Of weeks: on which weekdays. Without it, that of `from`."),
+    .describe("Of weeks: on which weekdays. Without it, that of its first day."),
   monthday: repeat.shape.monthday.describe(
-    "Of months: on which day; 31 is the last day of a shorter month too. Without it, that of `from`.",
+    "Of months: on which day; 31 is the last day of a shorter month too. Without it, that of its first day.",
   ),
   from: day
     .optional()
     .describe("The first day it may be, and of years which day it is; today without it."),
   until: day.optional().describe("The last day it may be; for good without it."),
+  each: z
+    .strictObject({
+      by: propertyName.describe(
+        "The Property for Pages in this Database that links a row to the one it is for. Its `linksTo` has to name one Database: each row there gets rows of its own, also those that come later.",
+      ),
+      begins: propertyName
+        .optional()
+        .describe(
+          "The Date there, or a Formula that gives one, that says when it begins, instead of `from`. A row without that day gets none, so a Formula can say which rows count.",
+        ),
+      ends: propertyName
+        .optional()
+        .describe("The Date there, or a Formula that gives one, that says on which day it ends."),
+      takes: z
+        .array(
+          z.strictObject({
+            property: propertyName.describe("In this Database"),
+            from: propertyName.describe("Over there, of the same type"),
+          }),
+        )
+        .optional()
+        .describe(
+          "Values each row takes over, instead of the Template's. A day that is over keeps what it was then. A title with braces can name what a row is for too.",
+        ),
+    })
+    .optional()
+    .describe(
+      "Makes the rows for each row of another Database, by what that says, as a payment for each contract. Without it the Template makes its own.",
+    ),
   date: propertyName
     .nullable()
     .optional()
@@ -540,7 +569,7 @@ export const loomToolInputs = {
             .literal(true)
             .optional()
             .describe(
-              "Puts the Property into the Trash with its values, from where the person can restore it.",
+              "Puts the Property into the Trash with its values, from where the person can restore it. What goes by it, such as a View's filter, is skipped from then on, and you are told what that is.",
             ),
           look: look.nullable().optional().describe(`${look.description} Null for a plain number.`),
           decimals: decimals

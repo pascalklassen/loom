@@ -50,7 +50,10 @@ import {
   tidyReminders,
   readValue,
   repeatDateOf,
+  eachIn,
+  eachOf,
   repeatInWords,
+  repeatNames,
   repeatOf,
   setInWords,
   setsInWords,
@@ -425,39 +428,47 @@ function optionsInWords(property: Property): string {
   return more > 0 ? `${words}, and ${more} more` : words;
 }
 
+type ToldProperties = Pick<WorkedOut<DatabaseSetup>, "setup" | "formulas" | "namesUnseen">;
+
 /** A Database's Properties: each with its type, and what its values can be. */
-export function propertiesForAgent(
-  worked: Pick<WorkedOut<DatabaseSetup>, "setup" | "formulas" | "namesUnseen">,
-  seen: readonly Page[],
-): string {
-  const dueDate = dueDateOf(worked.setup)?.id;
-  const each = propertiesOf(worked.setup).map((property) => {
-    const { id, name, type, linksTo, single, look, decimals, bar } = property;
-    const about: string[] = [typeNames[type]];
-    if (type === "formula") {
-      const { line: words, problem } = formulaTold(worked, id);
-      about[0] = `${typeNames[type]}: ${words}`;
-      about.push(
-        problem ? `doesn't work now: ${problem}` : `gives a ${typeNames[shownType(property)]}`,
-      );
-    }
-    if (type === "button") about.push(setsForAgent(worked.setup, property, seen));
-    if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
-    if (linksTo !== undefined) {
-      const home = seen.find((page) => page.id === linksTo);
-      about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
-    }
-    if (single) about.push("one at most");
-    if (property.id === dueDate) about.push("the due date");
-    if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
-    if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
-    if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
-    if (bar !== undefined) about.push(`with a bar that is full at ${bar}`);
-    return `${name} (${about.join("; ")})`;
-  });
+export function propertiesForAgent(worked: ToldProperties, seen: readonly Page[]): string {
+  const each = propertiesOf(worked.setup).map((property) =>
+    propertyForAgent(worked, property, seen),
+  );
   const { titleName } = worked.setup;
   const titles = titleName === undefined ? "" : `\nThe rows' titles are called ${titleName}`;
   return `Properties: ${each.join(", ") || "none yet"}${titles}${quickForAgent(worked.setup)}`;
+}
+
+/** "Due (Date; the due date)". Without `line` a Formula says only what it gives. */
+export function propertyForAgent(
+  worked: ToldProperties,
+  property: Property,
+  seen: readonly Page[],
+  { line = true }: { line?: boolean } = {},
+): string {
+  const { id, name, type, linksTo, single, look, decimals, bar } = property;
+  const about: string[] = [typeNames[type]];
+  if (type === "formula") {
+    const { line: words, problem } = formulaTold(worked, id);
+    if (line) about[0] = `${typeNames[type]}: ${words}`;
+    about.push(
+      problem ? `doesn't work now: ${problem}` : `gives a ${typeNames[shownType(property)]}`,
+    );
+  }
+  if (type === "button") about.push(setsForAgent(worked.setup, property, seen));
+  if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
+  if (linksTo !== undefined) {
+    const home = seen.find((page) => page.id === linksTo);
+    about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
+  }
+  if (single) about.push("one at most");
+  if (id === dueDateOf(worked.setup)?.id) about.push("the due date");
+  if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
+  if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
+  if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
+  if (bar !== undefined) about.push(`with a bar that is full at ${bar}`);
+  return `${name} (${about.join("; ")})`;
 }
 
 /** What Quick note asks for, where that was picked. */
@@ -481,27 +492,50 @@ function setsForAgent(setup: DatabaseSetup, button: Property, seen: readonly Pag
 
 /** A Database's Templates, and which of them every new row starts from; "" for one without. */
 export function templatesForAgent(
+  tools: Seeing,
   setup: DatabaseSetup,
   { id }: Page,
-  seen: readonly Page[],
+  which: (templateId: string) => boolean = () => true,
 ): string {
+  const seen = tools.sight.pages();
   const every = everyTemplateOf(seen, id, setup);
-  const each = templatesOf(seen, { databaseId: id }).map((page) => {
-    const repeat = repeatOf(setup, page.id);
-    const about = [
-      ...(page === every ? ["for every new row"] : []),
-      ...(repeat ? [repeatForAgent(setup, repeat)] : []),
-    ];
-    return `${linkToPage(page)}${about.length > 0 ? ` (${about.join("; ")})` : ""}`;
-  });
+  const each = templatesOf(seen, { databaseId: id })
+    .filter((page) => which(page.id))
+    .map((page) => {
+      const repeat = repeatOf(setup, page.id);
+      const about = [
+        ...(page === every ? ["for every new row"] : []),
+        ...(repeat ? [repeatForAgent(tools, setup, repeat)] : []),
+      ];
+      return `${linkToPage(page)}${about.length > 0 ? ` (${about.join("; ")})` : ""}`;
+    });
   return each.length === 0 ? "" : `\nTemplates: ${each.join(", ")}`;
 }
 
+type Seeing = Pick<SessionTools, "sight" | "databases">;
+/** How a Database is set up, as long as the Session sees it. */
+export const setupSeen = (
+  { sight, databases }: Seeing,
+  databaseId: string | undefined,
+): DatabaseSetup | null => {
+  if (databaseId === undefined || !sight.seeing()(databaseId)) return null;
+  const setup = databases.setup(databaseId);
+  return setup && databases.gives(databaseId, setup);
+};
+
 /** "makes a row by itself every month on the 1st, from 2027-01-01, with the day in Due" */
-function repeatForAgent(setup: DatabaseSetup, repeat: Repeat): string {
+export function repeatForAgent(tools: Seeing, setup: DatabaseSetup, repeat: Repeat): string {
   const date = repeatDateOf(setup, repeat);
-  const day = date ? `, with the day in ${date.name}` : "";
-  return `makes a row by itself ${repeatInWords(repeat)}, from ${repeat.from}${day}`;
+  const there = setupSeen(tools, eachIn(setup, repeat)) ?? undefined;
+  const each = eachOf(setup, repeat, there);
+  const takes =
+    "trouble" in each ? [] : each.takes.map(({ to, from }) => `${to.name} from ${from.name}`);
+  return [
+    `makes a row by itself ${repeatInWords(repeat, undefined, repeatNames(repeat, setup, there))}`,
+    ...(repeat.each?.begins === undefined ? [`from ${repeat.from}`] : []),
+    ...(date ? [`with the day in ${date.name}`] : []),
+    ...(takes.length > 0 ? [`taking over ${takes.join(", ")}`] : []),
+  ].join(", ");
 }
 
 /** ", a Template", or what else a Page has to do with one; "" for any other Page. */

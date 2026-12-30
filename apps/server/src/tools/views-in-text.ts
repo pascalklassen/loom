@@ -186,6 +186,13 @@ export const areOfView = (words: string): boolean =>
   /^\s*(```+\s*view\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
   words.split("\n").some((line) => isLine(/^\s*([a-zA-Z]+)\s*:/.exec(line)?.[1] ?? ""));
 
+/** Whether a View reads otherwise once its Database is set up as `after`. */
+export const readsOtherwise = (
+  view: ViewAttrs,
+  { before, after }: { before: DatabaseSetup; after: DatabaseSetup },
+): boolean =>
+  JSON.stringify(settingLines(view, before)) !== JSON.stringify(settingLines(view, after));
+
 /** What differs from a plain table, but for its layout and what it shows, which are always said. */
 function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
   const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;

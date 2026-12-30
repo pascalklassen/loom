@@ -26,6 +26,7 @@ import {
 } from "@loom/contract";
 import {
   asLine,
+  eachIn,
   emptyButton,
   freeName,
   freeViewName,
@@ -83,6 +84,7 @@ import {
   noSuchProperty,
   noSuchView,
   oneStatus,
+  pagesNaming,
   pagesWithValue,
   setupOf,
   staysAsItWas,
@@ -517,6 +519,11 @@ export class Databases {
     });
   }
 
+  /** The Pages whose text may have a View that names one of these Properties or values. */
+  textsNaming(ids: readonly string[]): readonly string[] {
+    return ids.length === 0 ? [] : pagesNaming(this.#db, ids);
+  }
+
   /** What one row holds, by Property. */
   values(pageId: string): RowValues {
     return valuesOf(this.#db, pageId);
@@ -675,7 +682,9 @@ export function setRepeatOf(
     if (dailyDatabase(db)?.databaseId === databaseId) {
       throw new PageError("conflict", "This Database keeps the daily notes: a day has one there.");
     }
-    const trouble = repeatTrouble(setup, to);
+    const there = eachIn(setup, to);
+    const its = there === undefined ? null : setupOf(db, there);
+    const trouble = repeatTrouble(setup, to, its ? givesIn(db, there!, its) : undefined);
     if (trouble !== null) throw new PageError("conflict", trouble);
   }
   pages.setUp(databaseId, { type: "setup", of: "template", id: template, field: "repeat", to });

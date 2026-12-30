@@ -1,8 +1,10 @@
 // When a Template makes a row by itself: how often, from when until when, into which Date
-// and how long before its day. Nothing counts before it is
+// and how long before its day, and whether it does for each row of another Database
+// (repeat-each.tsx). Nothing counts before it is
 // confirmed, as each change makes rows and takes others away. It shows the next three days.
 
 import {
+  counted,
   databaseOf,
   isTemplate,
   longestAhead,
@@ -42,6 +44,15 @@ import { DayPanel } from "../databases/values/date-value.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { repeatRow, setRepeat } from "./repeat-changes.ts";
+import {
+  DayThere,
+  daysForEach,
+  ForEach,
+  TakesOver,
+  useLinked,
+  useThere,
+  type There,
+} from "./repeat-each.tsx";
 import { closeRepeat, useRepeating } from "./repeat-store.ts";
 
 /** The one the shell shows. */
@@ -123,6 +134,12 @@ function RepeatForm({
   const isSlow = useAfter(isSending, spinnerAfterMs);
   const why = useId();
   const give = (part: Partial<Repeat>) => setDraft((was) => ({ ...was, ...part }));
+  const giveEach = (part: Partial<NonNullable<Repeat["each"]>>) =>
+    setDraft(({ each, ...was }) => (each ? { ...was, each: tidyEach({ ...each, ...part }) } : was));
+  const linked = useLinked(databaseId, setup);
+  const there = useThere(databaseId, setup, draft);
+  /** Each begins on a day of its own, which says the rest where nothing is given. */
+  const hasItsOwn = draft.each?.begins !== undefined;
 
   const numbers = {
     every: Number(every),
@@ -134,12 +151,19 @@ function RepeatForm({
       ? "A month has the days from 1 to 31."
       : null;
   const repeat = typedWrong === null ? tidyRepeat({ ...draft, ...numbers }) : null;
-  const trouble = typedWrong ?? (repeat && repeatTrouble(setup, repeat));
-  const next = repeat && trouble === null ? nextDays(repeat, today, 3) : [];
-  const atOnce =
-    repeat && trouble === null
-      ? plannedDays(repeat, today, addDays(today, repeat.ahead)).length
-      : 0;
+  const isKnown = there !== undefined;
+  const trouble =
+    typedWrong ?? (repeat && isKnown ? repeatTrouble(setup, repeat, there ?? undefined) : null);
+  const works = repeat && isKnown && trouble === null ? repeat : null;
+  const plan = !works
+    ? { next: [], atOnce: 0, begun: 0 }
+    : there
+      ? daysForEach(works, there, today)
+      : {
+          next: nextDays(works, today, 3),
+          atOnce: plannedDays(works, today, addDays(today, works.ahead)).length,
+          begun: 1,
+        };
 
   const dates = propertiesOf(setup).filter(({ type }) => type === "date");
   const ahead = aheads.some(({ days }) => days === draft.ahead)
@@ -148,19 +172,39 @@ function RepeatForm({
         (a, b) => a.days - b.days,
       );
   const send = () => {
-    if (!repeat || trouble !== null || isSending) return;
+    if (!works || isSending) return;
     if (!isRow) {
       flushSync(closeRepeat);
-      void setRepeat(queryClient, databaseId, page, repeat);
+      void setRepeat(queryClient, databaseId, page, works);
       return;
     }
     setIsSending(true);
-    void repeatRow(queryClient, page, repeat).then((done) => {
+    void repeatRow(queryClient, page, works).then((done) => {
       setIsSending(false);
       if (done) flushSync(closeRepeat);
     });
   };
-  const on = tidyRepeat({ ...draft, unit: "week" }).weekdays!;
+  const on = tidyRepeat({ ...draft, unit: "week" }).weekdays ?? [];
+  const from = (
+    <DayButton
+      label="From which day"
+      day={draft.from}
+      today={today}
+      none="Today"
+      keep={(day) => give({ from: day ?? today })}
+    />
+  );
+  const keepUntil = (day: Day | null) =>
+    setDraft(({ until: _was, ...rest }) => (day ? { ...rest, until: day } : rest));
+  const until = (
+    <DayButton
+      label="Until which day"
+      day={draft.until ?? null}
+      today={today}
+      none="For good"
+      keep={keepUntil}
+    />
+  );
   return (
     <form
       className="flex flex-col gap-2.5"
@@ -169,6 +213,20 @@ function RepeatForm({
         send();
       }}
     >
+      {(linked.length > 0 || draft.each) && (
+        <Asked name="Makes">
+          <ForEach
+            linked={linked}
+            setup={setup}
+            repeat={draft}
+            give={(each) => {
+              setDraft(({ each: _was, ...rest }) => (each ? { ...rest, each } : rest));
+              // The day of its own month is what each begins with.
+              if (each?.begins !== undefined && !now?.each) setMonthday(null);
+            }}
+          />
+        </Asked>
+      )}
       <Asked name="Every">
         <Input
           aria-label="Every how many"
@@ -208,8 +266,9 @@ function RepeatForm({
                   const left = isOn
                     ? on.filter((each) => each !== index + 1)
                     : [...on, index + 1].toSorted((a, b) => a - b);
-                  // One at least.
+                  // One at least, but where each has a day of its own.
                   if (left.length > 0) give({ weekdays: left });
+                  else if (hasItsOwn) setDraft(({ weekdays: _was, ...rest }) => rest);
                 }}
               >
                 <span aria-hidden>{name.slice(0, 2)}</span>
@@ -225,14 +284,21 @@ function RepeatForm({
             aria-label="On which day of the month"
             inputMode="numeric"
             className="w-14"
-            value={monthday ?? String(Number(draft.from.slice(8)))}
+            value={monthday ?? (hasItsOwn ? "" : String(Number(draft.from.slice(8))))}
             aria-invalid={
               (numbers.monthday !== undefined && !isWhole(numbers.monthday, 31)) || undefined
             }
             aria-describedby={why}
             onFocus={(event) => event.target.select()}
-            onChange={(event) => setMonthday(event.target.value)}
+            onChange={(event) =>
+              setMonthday(hasItsOwn && event.target.value === "" ? null : event.target.value)
+            }
           />
+          {hasItsOwn && monthday === null && (
+            <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+              Empty, it is the day each begins on
+            </span>
+          )}
           {(repeat?.monthday ?? 0) > 28 && (
             <span className="min-w-0 flex-1 text-xs text-muted-foreground">
               or the last of a shorter month
@@ -241,25 +307,46 @@ function RepeatForm({
         </Asked>
       )}
       <Asked name="From">
-        <DayButton
-          label="From which day"
-          day={draft.from}
-          today={today}
-          none="Today"
-          keep={(from) => give({ from: from ?? today })}
-        />
+        {there ? (
+          <DayThere
+            label="Which day it begins"
+            all="One day for all"
+            there={there}
+            now={draft.each?.begins}
+            onPick={(begins) => giveEach({ begins })}
+          >
+            {from}
+          </DayThere>
+        ) : (
+          from
+        )}
       </Asked>
       <Asked name="Until">
-        <DayButton
-          label="Until which day"
-          day={draft.until ?? null}
-          today={today}
-          none="For good"
-          keep={(until) =>
-            setDraft(({ until: _was, ...rest }) => (until ? { ...rest, until } : rest))
-          }
-        />
+        {there ? (
+          <DayThere
+            label="Which day it ends"
+            all="One day for all"
+            there={there}
+            now={draft.each?.ends}
+            onPick={(ends) => {
+              if (ends) keepUntil(null);
+              giveEach({ ends });
+            }}
+          >
+            {until}
+          </DayThere>
+        ) : (
+          until
+        )}
       </Asked>
+      {there && (
+        <TakesOver
+          setup={setup}
+          there={there}
+          repeat={draft}
+          give={(takes) => giveEach({ takes })}
+        />
+      )}
       {dates.length > 0 && (
         <Asked name="Day goes in">
           <Picker<string | null>
@@ -294,7 +381,15 @@ function RepeatForm({
             : "border-t px-1 pt-2.5 text-destructive"
         }
       >
-        {trouble ?? <NextDays days={next} today={today} atOnce={atOnce} />}
+        {trouble ??
+          (works && (
+            <NextDays
+              days={plan.next}
+              today={today}
+              atOnce={plan.atOnce}
+              {...(there ? { each: { ...there, begun: plan.begun } } : {})}
+            />
+          ))}
       </p>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {now && (
@@ -310,7 +405,7 @@ function RepeatForm({
             Stop repeating
           </Button>
         )}
-        <Button type="submit" disabled={trouble !== null || isSending}>
+        <Button type="submit" disabled={!works || isSending}>
           <span className="grid place-items-center">
             <span className={cn("col-start-1 row-start-1", isSlow && "opacity-0")}>
               {now ? "Save" : "Repeat"}
@@ -325,6 +420,16 @@ function RepeatForm({
   );
 }
 
+/** Without what isn't given any more. */
+const tidyEach = ({ begins, ends, ...each }: Each): NonNullable<Repeat["each"]> => ({
+  ...each,
+  ...(begins === undefined ? {} : { begins }),
+  ...(ends === undefined ? {} : { ends }),
+});
+type Each = {
+  [Part in keyof NonNullable<Repeat["each"]>]: NonNullable<Repeat["each"]>[Part] | undefined;
+} & { by: string };
+
 /** One thing it asks, in a line with its name. */
 const Asked = ({ name, children }: { name: string; children: ReactNode }) => (
   <div className="flex min-h-row items-center gap-2 px-1">
@@ -333,8 +438,23 @@ const Asked = ({ name, children }: { name: string; children: ReactNode }) => (
   </div>
 );
 
-function NextDays({ days, today, atOnce }: { days: Day[]; today: Day; atOnce: number }) {
-  if (days.length === 0) return "It is over: no day is to come.";
+function NextDays({
+  days,
+  today,
+  atOnce,
+  each,
+}: {
+  days: Day[];
+  today: Day;
+  atOnce: number;
+  /** What it is for each of, and for how many a day is to come. */
+  each?: Pick<There, "name" | "rows"> & { begun: number };
+}) {
+  if (days.length === 0) {
+    return each
+      ? `No row in ${each.name} has a day to come yet. Once one does, it gets its rows.`
+      : "It is over: no day is to come.";
+  }
   return (
     <>
       Next:{" "}
@@ -347,6 +467,8 @@ function NextDays({ days, today, atOnce }: { days: Day[]; today: Day; atOnce: nu
         </span>
       ))}
       .{atOnce > 1 && ` ${atOnce} rows are there at once.`}
+      {each &&
+        ` They are for ${each.begun} of the ${counted(each.rows.length, "row")} in ${each.name}.`}
     </>
   );
 }

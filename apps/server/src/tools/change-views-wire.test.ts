@@ -108,7 +108,7 @@ test("Claude makes a View with a filter, a sorting and columns, and reads it bac
   // One act for each call, so one delta.
   expect(window.deltas).toHaveLength(1);
   const line =
-    "- By due date: a table; rows where all of these are true: State is not any under Done, Wood is Oak, Due is in the next 7 days; sorted by Due (Earliest first), then Wood (The other way around); shows Due, State; widths Title 300, Due 120";
+    "By due date: a table; rows where all of these are true: State is not any under Done, Wood is Oak, Due is in the next 7 days; sorted by Due (Earliest first), then Wood (The other way around); shows Due, State; widths Title 300, Due 120";
   expect(answer.text).toContain(line);
   const read = await did(chat, "read", { page: databaseId });
   expect(read.text).toContain(line);
@@ -399,7 +399,7 @@ test("Claude can't make a board without a Status or a Choice, but adds one in th
   );
   const add = [{ name: "Use", type: "choice" as const, choices: ["Mooring", "Rigging"] }];
   const { text } = await did(chat, "change_database", { database, add, views });
-  expect(text).toContain("- Table: a board with columns from Use; all rows");
+  expect(text).toContain("Table: a board with columns from Use; all rows");
 });
 
 test("Claude colours rows by rules, reads them, and it is undone", async () => {

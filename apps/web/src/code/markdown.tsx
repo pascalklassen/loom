@@ -6,13 +6,69 @@
 import { linkTargetAt, type LinkTarget } from "@loom/contract";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { cn } from "@loom/ui/lib/class-names";
-import { Children, createContext, isValidElement, use, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import {
+  Children,
+  createContext,
+  isValidElement,
+  use,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { MessageLink } from "../chats/all-projects.tsx";
 import { isLoomsPicture, outsideAddress, wordsForPicture } from "../outside-address.ts";
 import { LoomLink } from "../pages/page-link.tsx";
 import { CodeBlock } from "./code-block.tsx";
+
+type Drawn = NonNullable<ExtraProps["node"]>["children"][number];
+
+const lettersIn = (node: Drawn): number =>
+  node.type === "text"
+    ? node.value.length
+    : node.type === "element"
+      ? node.children.reduce((sum, child) => sum + lettersIn(child), 0)
+      : 0;
+
+/**
+ * How narrow a table's cell may get before the table scrolls instead. A few words, a date
+ * or a name in code stay on one line, and a sentence has room for some words in each. Only
+ * what is longer than the widest cell breaks within a word: a message breaks one anywhere,
+ * which would let a column get as narrow as one letter.
+ */
+function cellWidth(cell: Drawn | undefined): string {
+  const letters = cell ? lettersIn(cell) : 0;
+  return cn(
+    "max-w-160 wrap-break-word",
+    letters <= 20 ? "whitespace-nowrap" : letters <= 60 ? "min-w-32" : "min-w-56",
+  );
+}
+
+/** A table that scrolls sideways where it is too wide; the arrow keys do that too, once Tab is on it. */
+function Table({ children }: { children?: ReactNode }) {
+  const [scroller, setScroller] = useState<HTMLElement | null>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    if (!scroller) return;
+    const observer = new ResizeObserver(() =>
+      setScrolls(scroller.scrollWidth > scroller.clientWidth),
+    );
+    observer.observe(scroller);
+    // It grows while an answer streams in.
+    observer.observe(scroller.firstElementChild!);
+    return () => observer.disconnect();
+  }, [scroller]);
+  return (
+    <div
+      ref={setScroller}
+      {...(scrolls && { role: "group", "aria-label": "Table", tabIndex: 0 })}
+      className="overflow-x-auto rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      <table className="border-collapse text-row">{children}</table>
+    </div>
+  );
+}
 
 const shared = {
   pre: ({ children }) => {
@@ -62,18 +118,17 @@ const shared = {
     </blockquote>
   ),
   hr: () => <hr className="border-border" />,
-  table: ({ children }) => (
-    <div className="overflow-x-auto">
-      <table className="border-collapse text-row">{children}</table>
-    </div>
-  ),
-  th: ({ children, style }) => (
-    <th style={style} className="border px-2 py-1 text-left font-semibold text-strong">
+  table: ({ children }) => <Table>{children}</Table>,
+  th: ({ children, style, node }) => (
+    <th
+      style={style}
+      className={cn("border px-2 py-1 text-left font-semibold text-strong", cellWidth(node))}
+    >
       {children}
     </th>
   ),
-  td: ({ children, style }) => (
-    <td style={style} className="border px-2 py-1">
+  td: ({ children, style, node }) => (
+    <td style={style} className={cn("border px-2 py-1", cellWidth(node))}>
       {children}
     </td>
   ),
@@ -162,7 +217,13 @@ export function Markdown({
   const base = variant === "document" ? documentComponents : messageComponents;
   return (
     <div
-      className={cn("flex flex-col gap-3", variant === "document" ? "text-document" : "text-chat")}
+      className={cn(
+        "flex flex-col gap-3",
+        variant === "document"
+          ? "text-document"
+          : // Its lines stay readable in a chat of any width; code and tables take what they need.
+            "text-chat [&>:is(h2,p,ul,ol,blockquote)]:max-w-208",
+      )}
     >
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={own ? { ...base, ...own } : base}>
         {text}

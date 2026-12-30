@@ -198,7 +198,7 @@ export const TotalThatFails = meta.story({
     ],
   }),
   play: async ({ canvas, userEvent }) => {
-    await expect(await totalOf(canvas, "Price")).toHaveTextContent("Sum€145.60");
+    await expect(await totalOf(canvas, "Price")).toHaveTextContent("Sum145,60 €");
     // Nothing is in it, so there is no average, which is no failure.
     await expect(await totalOf(canvas, "Paid")).toHaveTextContent(/Average$/);
     const failed = await totalOf(canvas, "For one");

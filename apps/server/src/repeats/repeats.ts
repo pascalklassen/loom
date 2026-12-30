@@ -7,6 +7,7 @@
 import {
   insideOf,
   isTemplate,
+  rowsIn,
   pageTitle,
   type DatabaseSetup,
   type Day,
@@ -18,16 +19,21 @@ import {
 } from "@loom/contract";
 import {
   broughtInLine,
+  eachIn,
+  eachOf,
   listIn,
   nextDays,
   propertiesOf,
   repeatDateOf,
+  repeatFor,
   repeatOf,
   sameValue,
   settled,
+  takenValue,
 } from "@loom/databases";
 import { linkTrouble, setupOf, valuesOf } from "../databases/database-table.ts";
 import { setRepeatOf } from "../databases/databases.ts";
+import { workedOutIn } from "../databases/work-out.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, PageChanged, Pages } from "../pages/pages.ts";
@@ -36,15 +42,20 @@ import type { Today } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
 import {
   forgetTemplate,
+  itself,
   keepRow,
+  lookAtNone,
   lookedAt,
+  lookedFor,
   lookedOn,
   lookNoMore,
   madeBy,
+  madeByThemselves,
   repeating,
   rowsOf,
   type Given,
   type KeptRow,
+  type MadeFor,
   type MadeWith,
 } from "./repeated-rows.ts";
 
@@ -57,12 +68,37 @@ export interface RepeatsOptions {
   isClosed: (workspaceId: string) => boolean;
 }
 
+/** What a Template makes rows by for one row of another Database, or for itself. */
+interface MadeOf {
+  repeat: Repeat;
+  /** What each has from there: the link to it, and what it takes over. */
+  gets: RowValues;
+}
+
+interface Bringing {
+  database: Page;
+  setup: DatabaseSetup;
+  /** Undefined while it is in the Trash. */
+  template: Page | undefined;
+  madeFor: MadeFor;
+  /** Null where nothing is planned any more. */
+  repeat: Repeat | null;
+  /** What the row of a day is given: what its Template has, what it is made for, and the day. */
+  given: ((day: Day) => Given) | undefined;
+  /** What of that isn't its Template's. */
+  ownOn: (day: Day) => RowValues;
+}
+/** With the Template there. */
+type Known = Required<{ [Part in "template" | "given"]: NonNullable<Bringing[Part]> }>;
+
 /** A Template is typed on for a while, and what comes out of the Trash comes one by one. */
 const gatherMs = 300;
 
 export class Repeats {
   readonly #options: RepeatsOptions;
   #timer: NodeJS.Timeout | null = null;
+  /** The Databases whose rows say what is made for each; `any` once a Formula says it, which can read others. */
+  #reads: { databases: Set<string>; any: boolean } = { databases: new Set(), any: false };
 
   constructor(options: RepeatsOptions) {
     this.#options = options;
@@ -70,7 +106,9 @@ export class Repeats {
     pages.onChanged((changed) => {
       // What was just set up shows its rows at once.
       if (changed.some(isRepeat)) this.#lookIn(0);
-      else if (changed.some(mayMatter)) this.#lookIn(gatherMs);
+      else if (changed.some((each) => mayMatter(each) || this.#isReadIn(each))) {
+        this.#lookIn(gatherMs);
+      }
     });
     trash.live.stream.onPublished(() => this.#lookIn(gatherMs));
     today.stream.onPublished(() => this.look());
@@ -80,6 +118,7 @@ export class Repeats {
   look(): void {
     this.stop();
     const { db } = this.#options;
+    this.#reads = { databases: new Set(), any: false };
     for (const id of repeating(db)) {
       try {
         db.write((tx) => this.#bringInLine(tx, id));
@@ -93,6 +132,12 @@ export class Repeats {
   stop(): void {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
+  }
+
+  /** Whether a change may be one to what rows are made for. */
+  #isReadIn({ page, edit }: PageChanged): boolean {
+    if (edit.type === "steps" || edit.type === "icon") return false;
+    return this.#reads.any || (page.parentId !== null && this.#reads.databases.has(page.parentId));
   }
 
   #lookIn(ms: number): void {
@@ -120,9 +165,12 @@ export class Repeats {
         return { changes: together.changes() };
       });
       const date = repeatDateOf(setup, repeat);
-      const its = date && valuesOf(db, pageId)[date.id];
+      const held = valuesOf(db, pageId);
+      const its = date && held[date.id];
       const day = typeof its === "string" ? its : nextDays(repeat, repeat.from, 1)[0]!;
-      keepRow(tx, template.id, { day, pageId, state: "theirs", madeWith: null });
+      const [linked = itself] = repeat.each ? listIn(held[repeat.each.by] ?? null) : [];
+      const madeFor = { template: template.id, page: linked };
+      keepRow(tx, madeFor, { day, pageId, state: "theirs", madeWith: null });
       return { template, changes };
     });
   }
@@ -133,14 +181,14 @@ export class Repeats {
   }
 
   #bringInLine(tx: WriteTransaction, templateId: string): void {
-    const { db, pages, trash, today, isClosed } = this.#options;
+    const { db, pages, today, isClosed } = this.#options;
     const kept = db.get<{ parent_id: string | null }>(
       "SELECT parent_id FROM pages WHERE id = ?",
       templateId,
     );
     if (!kept) return forgetTemplate(tx, templateId);
     // One of a Project makes no rows.
-    if (kept.parent_id === null) return lookNoMore(tx, templateId);
+    if (kept.parent_id === null) return lookAtNone(tx, templateId);
     const database = pages.find(kept.parent_id);
     const setup = database && setupOf(db, database.id);
     // It catches up once it is back.
@@ -154,12 +202,74 @@ export class Repeats {
       if (pages.keepsDailyNotes(database.id)) return;
     }
 
-    const { day: now } = today;
+    const forEach = repeat ? this.#madeFor(repeat, setup, today.day) : new Map<string, MadeOf>();
+    // Nor does anything follow while it isn't known what they are for.
+    if (!forEach) return;
     const its = template && this.#given(template, setup);
+    const titled = template && pages.titlesFrom(template);
     const date = repeat ? repeatDateOf(setup, repeat) : undefined;
-    /** What the row of a day is given: what its Template has, and the day. */
-    const given = its && givenEachDay(its, date, pages.titlesFrom(template));
-    const rows = rowsOf(db, templateId);
+    for (const page of new Set([...lookedFor(db, templateId), ...forEach.keys()])) {
+      const one = forEach.get(page);
+      this.#bringOneInLine(tx, {
+        database,
+        setup,
+        template,
+        madeFor: { template: templateId, page },
+        repeat: one?.repeat ?? null,
+        given: its && givenEachDay({ ...its, ...one?.gets }, date, titled),
+        ownOn: (day) => ({ ...one?.gets, ...(date ? { [date.id]: day } : {}) }),
+      });
+    }
+  }
+
+  /**
+   * What a Template makes rows for, by the Page: itself, or each row of another Database that
+   * says when it begins. Null while that Database, or what is read there, isn't there.
+   */
+  #madeFor(repeat: Repeat, setup: DatabaseSetup, today: Day): Map<string, MadeOf> | null {
+    if (!repeat.each) return new Map([[itself, { repeat, gets: {} }]]);
+    const { db, pages, isClosed } = this.#options;
+    const databaseId = eachIn(setup, repeat);
+    if (databaseId === undefined) return null;
+    this.#reads.databases.add(databaseId);
+    const there = pages.list();
+    const database = there.find(({ id }) => id === databaseId);
+    if (!database || database.template !== undefined) return null;
+    if (database.workspaceId !== null && isClosed(database.workspaceId)) return null;
+    const worked = workedOutIn(db, { databaseId, pages: () => there, today });
+    const each = worked && eachOf(setup, repeat, worked.setup);
+    if (!each || "trouble" in each) return null;
+    const read = [repeat.each.begins, repeat.each.ends, ...each.takes.map(({ from }) => from.id)];
+    this.#reads.any ||= worked.setup.properties.some(
+      ({ id, type }) => type === "formula" && read.includes(id),
+    );
+    // One that was made by itself gets none of its own, or two that make rows for each other
+    // would never end.
+    const made = madeByThemselves(db);
+    const found = new Map<string, MadeOf>();
+    for (const row of rowsIn(there, database)) {
+      const held = made.has(row.id) ? null : worked.valuesOf(row.id);
+      const its = held && repeatFor(repeat, held);
+      if (!its) continue;
+      const taken = each.takes.flatMap(({ to, from }) => {
+        const value = takenValue(to, from, held[from.id]);
+        const isThere = value !== null && !linkTrouble(db, to, linksOf(to.type, value), row);
+        return isThere ? [[to.id, value] as const] : [];
+      });
+      const gets = { ...Object.fromEntries(taken), [each.by.id]: [row.id] };
+      found.set(row.id, { repeat: its, gets });
+    }
+    return found;
+  }
+
+  /** The rows a Template makes for one row of another Database, or for itself. */
+  #bringOneInLine(
+    tx: WriteTransaction,
+    { database, setup, template, madeFor, repeat, given, ownOn }: Bringing,
+  ): void {
+    const { db, pages, trash, today } = this.#options;
+    const { day: now } = today;
+    const rows = rowsOf(db, madeFor);
     const byDay = new Map(rows.map((row) => [row.day, row]));
     const seen = rows.map((row) => {
       // Nothing follows any more for one that is over.
@@ -175,10 +285,10 @@ export class Repeats {
         isChanged: !page || this.#isChanged(page, database, setup, row, given?.(row.day)),
       } as const;
     });
-    const line = broughtInLine(repeat, now, lookedOn(db, templateId), seen);
+    const line = broughtInLine(repeat, now, lookedOn(db, madeFor), seen);
 
     const became = (days: readonly Day[], state: KeptRow["state"]) => {
-      for (const day of days) keepRow(tx, templateId, { ...byDay.get(day)!, state });
+      for (const day of days) keepRow(tx, madeFor, { ...byDay.get(day)!, state });
       return days.map((day) => byDay.get(day)!.pageId);
     };
     became(line.leave, "theirs");
@@ -187,12 +297,12 @@ export class Repeats {
       trash.restorePages(back, byLoom(`Planned again by “${titleOf(template)}”`));
     const goes = became(line.letGo, "away");
     if (goes.length > 0) trash.removePages(goes, byLoom());
-    if (!repeat || !template || !given) return lookNoMore(tx, templateId);
+    if (!repeat || !template || !given) return lookNoMore(tx, madeFor);
     const gone = new Set([...line.letGo, ...line.leave]);
     const follow = rows.filter(({ day }) => day >= now && !gone.has(day));
-    this.#follow(tx, template, setup, follow, given);
-    this.#make(tx, template, database, line.make, given, date);
-    lookedAt(tx, templateId, now);
+    this.#follow(tx, { template, madeFor, setup, given, rows: follow });
+    this.#make(tx, { template, madeFor, database, given, ownOn, days: line.make });
+    lookedAt(tx, madeFor, now);
   }
 
   /** What a Template has for its rows. */
@@ -245,10 +355,13 @@ export class Repeats {
   /** Gives rows to come what changed in their Template, where they still hold what they were made with. */
   #follow(
     tx: WriteTransaction,
-    template: Page,
-    setup: DatabaseSetup,
-    rows: readonly KeptRow[],
-    givenOn: (day: Day) => Given,
+    {
+      template,
+      madeFor,
+      setup,
+      given: givenOn,
+      rows,
+    }: Pick<Bringing, "madeFor" | "setup"> & Known & { rows: readonly KeptRow[] },
   ): void {
     const { db, pages } = this.#options;
     const properties = new Map(propertiesOf(setup).map((each) => [each.id, each]));
@@ -278,7 +391,7 @@ export class Repeats {
           now.given[key] = to;
           now.held[key] = to;
         }
-        if (!sameWith(now, madeWith)) keepRow(tx, template.id, { ...row, madeWith: now });
+        if (!sameWith(now, madeWith)) keepRow(tx, madeFor, { ...row, madeWith: now });
       }
     });
   }
@@ -286,11 +399,14 @@ export class Repeats {
   /** Makes the rows for these days: after the others, the nearest first. */
   #make(
     tx: WriteTransaction,
-    template: Page,
-    database: Page,
-    days: readonly Day[],
-    givenOn: (day: Day) => Given,
-    date: Property | undefined,
+    {
+      template,
+      madeFor,
+      database,
+      given: givenOn,
+      ownOn,
+      days,
+    }: Pick<Bringing, "madeFor" | "database" | "ownOn"> & Known & { days: readonly Day[] },
   ): void {
     if (days.length === 0) return;
     const { db, pages } = this.#options;
@@ -300,12 +416,13 @@ export class Repeats {
     )!;
     pages.together(byLoom(`Made by the Template “${titleOf(template)}”`), (together) => {
       for (const [index, day] of days.entries()) {
+        const { title } = givenOn(day);
         const { id } = together.create({
           ...insideOf(database),
           from: template.id,
-          title: String(givenOn(day)["title"]),
+          title: String(title),
           position: (last.position ?? 0) + index + 1,
-          ...(date ? { values: { [date.id]: day } } : {}),
+          values: ownOn(day),
         });
         const inside = db.get<{ pages: number }>(
           `WITH RECURSIVE under (id) AS (
@@ -315,7 +432,7 @@ export class Repeats {
         )!;
         const held = this.#held(pages.find(id)!);
         const madeWith = { held, given: givenOn(day), inside: inside.pages };
-        keepRow(tx, template.id, { day, pageId: id, state: "made", madeWith });
+        keepRow(tx, madeFor, { day, pageId: id, state: "made", madeWith });
       }
     });
   }

@@ -287,7 +287,7 @@ export const PartsBelowZero = meta.story({
   ...balanceOf({ groups: byBed, ...as("parts") }),
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText("Kale comes to -€25.00, and a whole has no part below zero."),
+      await canvas.findByText("Kale comes to -25,00 €, and a whole has no part below zero."),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Draw it as bars" })).toBeVisible();
   },
@@ -297,7 +297,7 @@ export const PartsBelowZeroAsBars = PartsBelowZero.extend({
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Draw it as bars" }));
     await waitFor(() => expect(viewNow(loaded).chart.kind).toBe("bars"));
-    await expect(await point(canvas, "Kale, Balance: -€25.00")).toBeVisible();
+    await expect(await point(canvas, "Kale, Balance: -25,00\u00a0€")).toBeVisible();
   },
 });
 

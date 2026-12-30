@@ -86,7 +86,7 @@ export const FiveFigures = meta.story({
       "30.5Hours",
       "10Rows",
       "5 DecEarliest Due",
-      "€68.75Average Cost",
+      "68,75\u00a0€Average Cost",
       "2Done",
     ]);
     // What has no order can't be sorted, and a row made here wouldn't show.
@@ -145,7 +145,7 @@ export const LongFigures = meta.story({
     },
   ),
   play: async ({ canvas }) => {
-    const long = within(await figure(canvas, /Cost$/)).getByText(/^€123,456/);
+    const long = within(await figure(canvas, /Cost$/)).getByText(/^123\.456\.789/);
     await expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth);
   },
 });
@@ -263,7 +263,7 @@ export const BarsOnCards = meta.story({
   ...barsIn({ layout: "board", by: picked.size.id }),
   play: async ({ canvas }) => {
     const card = (await canvas.findByRole("link", { name: /^Mend the fence/ })) as HTMLElement;
-    await expect(card).toHaveTextContent("Ready50%Saved€87.50");
+    await expect(card).toHaveTextContent("Ready50%Saved87,50 €");
     await expect(fullOf(card)).toEqual([0.5, 0.4375, 0.4375]);
   },
 });

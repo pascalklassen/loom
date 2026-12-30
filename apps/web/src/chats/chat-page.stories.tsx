@@ -747,7 +747,7 @@ export const AnInterruptedTurn = meta.story({
   },
 });
 
-/** A long message and a long answer: a column of 43rem, 15 px at 1.6. */
+/** A long message and a long answer: lines of up to 52rem, 15 px at 1.6. */
 export const ALongMessage = meta.story({
   args: { chatId: states.long.session.id },
   play: async ({ canvas }) => {
@@ -755,7 +755,7 @@ export const ALongMessage = meta.story({
     const words = await within(transcript).findByText(/^The live stream has three parts/);
     const { fontSize, lineHeight } = getComputedStyle(words);
     await expect([fontSize, lineHeight]).toEqual(["15px", "24px"]);
-    await expect(words.getBoundingClientRect().width).toBeLessThanOrEqual(43 * 16);
+    await expect(words.getBoundingClientRect().width).toBeLessThanOrEqual(52 * 16);
     await expect(transcript.scrollWidth).toBeLessThanOrEqual(transcript.clientWidth);
   },
 });

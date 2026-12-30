@@ -16,6 +16,7 @@ import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AttachmentServerContext } from "../src/attachments/attachment-server.ts";
 import { SampleAttachmentServer } from "../src/attachments/attachment-samples.ts";
+import { useChatWidth } from "../src/chats/chat-width.ts";
 import { quickNoteKey, useComposerStore } from "../src/chats/composer-store.ts";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
@@ -115,6 +116,7 @@ export default definePreview({
       closeRepeat();
       useRemoveProject.setState({ open: false, project: null, opener: null });
       useSideWidth.setState({ width: null });
+      useChatWidth.setState({ full: true });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });

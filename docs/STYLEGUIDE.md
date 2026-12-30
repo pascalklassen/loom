@@ -342,6 +342,15 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 `apps/web/src/chats`: one column (`ChatColumn`), from the title to the
 message box, in `text-chat`.
 
+- On a page of its own it has all the room beside the sidebar. "Full width" in its "…",
+  ticked at first, gives it a column of 43rem instead, for every chat and Workspace on this
+  device (`chat-width.ts`). Beside a page it is never wider than that column, and a phone
+  has no such line.
+- However wide it is, what is written keeps to lines of 52rem, Claude's at the start and
+  the person's at the end. Tables, code and diffs take what they need of the rest.
+- A table in Markdown, in a chat or a document, scrolls sideways before its columns get
+  too narrow (`cellWidth` in `apps/web/src/code/markdown.tsx`): up to 20 letters stay on one
+  line, and a sentence has room for some words in each.
 - What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
@@ -693,7 +702,10 @@ no Save button and nothing that says "saved".
   from "…" of its page (`RepeatPanel`). Nothing counts before
   "Save" or "Repeat", as each change makes rows and takes others away. Above that button it
   shows the next three days, and how many rows are there at once when it is several, or in
-  their place what can't work.
+  their place what can't work. Where a Property links to one Database, "Makes" comes first:
+  "One row" or "One for each Contract". For each, "From" and "Until" offer the Dates there
+  before one day for all, "Takes over" ticks what has the same name in both, and the days
+  say for how many of its rows they are (`repeat-each.tsx`).
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
   The icon before stands struck through beside the new one. A row's values stand in
@@ -905,6 +917,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   the type says how many, with an example, and what becomes of them; it takes the focus,
   and "Change to Number" is what goes on. The old Property is then in the Trash whole, as
   "Takes (Text)". A type it can't have stays in the menu, faint, with the reason.
+- Delete puts a Property into the Trash at once. A View that went by it shows other rows then, so
+  the toast says what it lost: "“Open” is no longer filtered by “Paid is ticked”."
 - A row that is moved where some of its Properties aren't says so in a toast that names
   them and holds Undo. It doesn't ask before.
 - What a Choice, Tags or a Status can be is a list of names in that `Panel`, typed in
@@ -918,9 +932,13 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   are in the way.
 - A Number has a look (plain, percent or a currency) and its decimals, for all
   its values. What the person types is read in that look: 15 is 15% under percent.
+- Euros are written as in Germany, "1.234,50 €", wherever an amount stands; other numbers
+  are "1,234.50", "15%", "£9.00". `numbers.ts` in `@loom/databases` is the one place that
+  knows this, so no screen formats a Property's number itself. "12,50" and "12.50" are both
+  read. "1.200" typed for euros is a thousand and more, and for any other number "1,200" is.
 - A Formula's `Panel` is wider and has its line, typed in the code's font
   (`FormulaField`). Suggestions stand under it while something is typed: arrows, then
-  Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives €4.00", for the row it
+  Enter or Tab. What a function does has a line of its own there. Under a hairline is what it gives, "“Rope” gives 4,00 €", for the row it
   was opened at, or else the first; or what is wrong, in a sentence, with a wavy line
   under its letters. While a word is being typed nothing is wrong with it yet. A new one
   is made once its line works.

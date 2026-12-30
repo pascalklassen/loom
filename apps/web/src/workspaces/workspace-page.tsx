@@ -11,6 +11,7 @@ import { useIsMutating } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { ChatColumn } from "../chats/chat-column.tsx";
+import { useFullWidthItems } from "../chats/chat-width.ts";
 import {
   firstChatKey,
   isWritten,
@@ -179,8 +180,10 @@ function WorkspaceMenu({
 }) {
   const router = useRouter();
   const findItem = useFindItem();
+  const widthItems = useFullWidthItems();
   const items = [
     copyLinkItem(router, workspaceLink(workspace)),
+    ...widthItems,
     ...workspaceMenu(router, workspace, session),
   ];
   return (

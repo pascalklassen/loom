@@ -339,7 +339,7 @@ export const AFormulaRestored = meta.story({
     await body().findByText(/^Restored the Version of .*9:00 AM\.$/);
     // Beside the history the rows are a list.
     await expect(await canvas.findByRole("link", { name: /Gravel/ })).toHaveTextContent(
-      "Total €168.00",
+      "Total 168,00 €",
     );
   },
 });
@@ -708,7 +708,10 @@ export const ARowsVersionWithoutFormulas = meta.story({
   play: async ({ canvas }) => {
     const version = await oldVersion(canvas);
     await within(version).findByText("Amount");
-    await expect(linesOf(version.querySelector("dl")!)).toEqual(["Price: €30.00", "Amount: 4"]);
+    await expect(linesOf(version.querySelector("dl")!)).toEqual([
+      "Price: 30,00\u00a0€",
+      "Amount: 4",
+    ]);
   },
 });
 

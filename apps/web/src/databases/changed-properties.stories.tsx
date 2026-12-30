@@ -206,6 +206,34 @@ export const DeletedProperty = meta.story({
   },
 });
 
+/** A View went by it, and would show other rows without a word: the line says so. */
+export const DeletedPropertyThatAViewGoesBy = meta.story({
+  ...gardenJobs({
+    rows: tenThatTake,
+    properties: [jobs.who, takes],
+    views: [
+      { name: "Table" },
+      {
+        name: "Known",
+        filters: [{ property: takes.id, test: "filled" }],
+        sorts: [{ property: takes.id, down: false }],
+      },
+    ],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await nameIn(canvas, "Takes"));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
+    await body().findByText("Takes is in the Trash.");
+    await waitFor(() =>
+      expect(
+        body().getByText(
+          "“Known” is no longer filtered by “Takes is not empty”, and is no longer sorted by Takes.",
+        ),
+      ).toBeVisible(),
+    );
+  },
+});
+
 /** The Undo in its line. */
 export const DeletedPropertyBack = meta.story({
   ...written(),
@@ -400,11 +428,11 @@ export const HowANumberLooks = meta.story({
     await expect(await value(canvas, "Share of Order seed potatoes")).toHaveTextContent("12.5%");
     const panel = await editColumn(canvas, userEvent, "Cost");
     await pick(panel, userEvent, "Looks like", "Euro");
-    await waitFor(() => expect(document.body).toHaveTextContent("€48.90"));
+    await waitFor(() => expect(document.body).toHaveTextContent("48,90 €"));
     await pick(panel, userEvent, "Decimals", "None");
     await expect(panel.getByRole("button", { name: "Decimals: None" })).toBeVisible();
     await userEvent.click(panel.getByRole("button", { name: "Close Property" }));
-    await expect(await value(canvas, "Cost of Order seed potatoes")).toHaveTextContent("€23");
+    await expect(await value(canvas, "Cost of Order seed potatoes")).toHaveTextContent("23 €");
   },
 });
 

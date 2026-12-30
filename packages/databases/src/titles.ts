@@ -13,6 +13,7 @@ import {
   type Problem,
 } from "@loom/formula";
 import { typeGiven, type Failure, type Gives } from "./formulas.ts";
+import { inLook } from "./numbers.ts";
 import { propertiesOf } from "./properties.ts";
 import { valueInWords } from "./values.ts";
 
@@ -114,7 +115,7 @@ const inTitle = (
   titleOf: (pageId: string) => string,
 ): string =>
   typeof value === "number" && property.look === undefined && property.decimals === undefined
-    ? value.toLocaleString("en-GB", { useGrouping: false, maximumSignificantDigits: 15 })
+    ? inLook(value, undefined, { useGrouping: false, maximumSignificantDigits: 15 })
     : valueInWords(property, value, { titleOf });
 
 /** The same title once a Property or a Database that it names is called something else. */

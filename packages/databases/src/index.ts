@@ -44,7 +44,8 @@ export {
   type SetNow,
 } from "./buttons.ts";
 export { csvText, readCsv, titleForCsv, type CsvLine, type CsvTable } from "./csv.ts";
-export { dayIn, plainNumber } from "./csv-cells.ts";
+export { dayIn, lookOf, plainNumber } from "./csv-cells.ts";
+export { inLook } from "./numbers.ts";
 export {
   comparedIn,
   csvHeaderKey,
@@ -166,17 +167,25 @@ export {
 export {
   aheads,
   broughtInLine,
+  canTake,
+  eachIn,
+  eachOf,
   newRepeat,
   nextDays,
   ordinal,
   plannedDays,
   repeatDateOf,
+  repeatFor,
   repeatInWords,
+  repeatNames,
   repeatOf,
   repeatTrouble,
+  sameNamed,
+  takenValue,
   tidyRepeat,
   withRepeat,
   type BroughtInLine,
+  type Each,
   type RepeatedRow,
 } from "./repeats.ts";
 export { setupChanges, withSetupEdit } from "./setup-changes.ts";
@@ -209,6 +218,7 @@ export {
   givesDays,
   listIn,
   lookNames,
+  readTyped,
   readValue,
   shownType,
   valueInWords,
@@ -276,6 +286,7 @@ export {
   quickStart,
   readQuickValue,
 } from "./quick-entry.ts";
+export { lostFrom, viewsThatLost } from "./lost.ts";
 export { neededBy, withoutGone } from "./view-names.ts";
 export {
   blankFor,

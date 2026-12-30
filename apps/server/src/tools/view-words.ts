@@ -27,7 +27,7 @@ export function viewsForAgent(
 ): string {
   return [
     "Views, the first one opens first:",
-    ...viewsOf(setup).map((view) => [lineOf(setup, view), ...under(view)].join("\n  - ")),
+    ...viewsOf(setup).map((view) => [viewForAgent(setup, view), ...under(view)].join("\n  - ")),
   ].join("\n- ");
 }
 
@@ -89,7 +89,8 @@ const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => st
   chart: drawnInWords,
 };
 
-function lineOf(setup: DatabaseSetup, view: View): string {
+/** "Open: a table; rows where all of these are true: State is To do; …" */
+export function viewForAgent(setup: DatabaseSetup, view: View): string {
   const { name, layout, match, filters, sorts, widths, colours } = view;
   const propertyOf = (id: string) => setup.properties.find((each) => each.id === id);
   const skipped = (asked: Parameters<typeof skippedBecause>[1]) =>

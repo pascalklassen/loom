@@ -318,7 +318,7 @@ function QuestionBody({
           className="flex flex-col gap-2"
           disabled={!open || answer.isPending}
         >
-          <legend className="mb-2 text-foreground">{question.question}</legend>
+          <legend className="mb-2 max-w-208 text-foreground">{question.question}</legend>
           {/* Once settled, the outcome line says what was chosen. */}
           {open && (
             <div className="flex flex-wrap gap-2">

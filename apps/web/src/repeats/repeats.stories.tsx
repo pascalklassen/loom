@@ -14,13 +14,19 @@ import preview from "../../.storybook/preview.tsx";
 import { dailyNotesQuery } from "../daily-notes/daily-notes-query.ts";
 import {
   databasePage,
+  idOf,
   jobs,
   picked,
+  property,
+  seedDatabase,
+  seedListed,
+  setupOf,
   templates,
   tenRows,
   tenTasks,
   type SampleRow,
 } from "../databases/database-samples.ts";
+import { samplePage } from "../pages/page-samples.ts";
 import { orpc } from "../rpc/client.ts";
 
 // A Template that makes rows by itself: the line on it, its setup for each step, a row that
@@ -325,5 +331,127 @@ export const TheLineOnAPhone = meta.story({
         "Repeats every 2 weeks on Monday, Wednesday and Friday, until 31 Dec 2027, half a year ahead.",
       ),
     ).toBeVisible();
+  },
+});
+
+/** A plot is let from a day on, some until another one, for so many hours of work a month. */
+const plots = samplePage(idOf("ba", 9700), "Plots", 60, { database: true });
+const lets = {
+  since: property(60, "Since", "date"),
+  until: property(61, "Let until", "date"),
+  hours: property(62, "Hours", "number"),
+  who: property(63, "Who", "text"),
+};
+const plot = property(64, "Plot", "pages", { linksTo: plots.id, single: true });
+const letPlots: SampleRow[] = (
+  [
+    ["By the pond", { [lets.since.id]: "2026-03-20", [lets.hours.id]: 4 }],
+    ["The hill", { [lets.since.id]: "2027-01-05", [lets.until.id]: "2027-03-31" }],
+    ["Behind the shed", {}],
+  ] as const
+).map(([title, values], index) => ({
+  page: samplePage(idOf("ba", 9701 + index), title, index, { parentId: plots.id }),
+  values,
+}));
+const forEach: Repeat = {
+  every: 1,
+  unit: "month",
+  from: "2026-12-01",
+  date: jobs.due.id,
+  ahead: 60,
+  each: {
+    by: plot.id,
+    begins: lets.since.id,
+    ends: lets.until.id,
+    takes: [{ property: jobs.hours.id, from: lets.hours.id }],
+  },
+};
+/** The same, where a job can be for a plot. */
+const ofPlots = (repeat: Repeat | null, shown = letPlots) => {
+  const story = repeating(repeat, {
+    properties: [...properties, jobs.hours, plot],
+    others: [plots, ...shown.map(({ page }) => page)],
+  });
+  return {
+    ...story,
+    beforeEach: ({ loaded }: { loaded: Loaded }) => {
+      const undo = story.beforeEach({ loaded });
+      const queryClient = loaded.queryClient as QueryClient;
+      seedDatabase(queryClient, plots.id, setupOf(Object.values(lets)), shown);
+      seedListed(queryClient, plots, setupOf(Object.values(lets)));
+      return undo;
+    },
+  };
+};
+
+/** It can make a row for each of another Database, from its first day until its last. */
+export const ForEachOfAnother = meta.story({
+  ...ofPlots(forEach),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await expect(
+      await canvas.findByText(
+        "Repeats every month, for each Plot, from its Since, until its Let until, 60 days ahead.",
+      ),
+    ).toBeVisible();
+    const its = await open(canvas, userEvent);
+    await expect(
+      its.getByRole("button", { name: "What it makes: One for each Plot" }),
+    ).toBeVisible();
+    await expect(its.getByRole("button", { name: "Which day it begins: Its Since" })).toBeVisible();
+    await expect(its.getByText("Empty, it is the day each begins on")).toBeVisible();
+    await nextIs(its, "Next: Sunday · 5 Jan 2027 · 20 Jan 2027. 4 rows are there at once.");
+    await nextIs(its, "They are for 2 of the 3 rows in Plots.");
+    const takes = within(its.getByRole("group", { name: "Takes over" }));
+    await userEvent.click(takes.getByRole("checkbox", { name: "Who" }));
+    await userEvent.click(its.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(repeatNow(loaded)?.each?.takes?.map(({ property: id }) => id)).toEqual([
+        jobs.who.id,
+        jobs.hours.id,
+      ]),
+    );
+  },
+});
+
+/** Picked, it begins with the first Date there, and takes over what has the same name. */
+export const PickedForEach = meta.story({
+  ...ofPlots(null),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const its = await open(canvas, userEvent, "Repeat…");
+    await pick(its, userEvent, /^What it makes: One row/, "One for each Plot");
+    await expect(
+      await its.findByRole("button", { name: "Which day it begins: Its Since" }),
+    ).toBeVisible();
+    await expect(its.getByRole("checkbox", { name: "Hours" })).toBeChecked();
+    await type(its, userEvent, "On which day of the month", "1");
+    await pick(its, userEvent, /^Which day it ends/, "Its Let until");
+    await nextIs(its, "Next: 1 Jan 2027 · 1 Feb 2027 · 1 Mar 2027.");
+    await userEvent.click(its.getByRole("button", { name: "Repeat" }));
+    await expect(
+      await canvas.findByText(
+        "Repeats every month on the 1st, for each Plot, from its Since, until its Let until.",
+      ),
+    ).toBeVisible();
+    await expect(repeatNow(loaded)).toMatchObject({ monthday: 1, each: { by: plot.id } });
+  },
+});
+
+/** While none there says when it begins, it makes nothing yet. */
+export const ForEachOfNone = meta.story({
+  ...ofPlots(forEach, letPlots.slice(2)),
+  play: async ({ canvas, userEvent }) => {
+    const its = await open(canvas, userEvent);
+    await expect(its.getByText(/^No row in Plots has a day to come yet\./)).toBeVisible();
+    await expect(its.getByRole("button", { name: "Save" })).toBeEnabled();
+  },
+});
+
+/** On a phone. */
+export const ForEachOnAPhone = meta.story({
+  ...ofPlots(forEach),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const its = await open(canvas, userEvent);
+    await nextIs(its, "They are for 2 of the 3 rows in Plots.");
   },
 });

@@ -353,6 +353,11 @@ class ClaudeSession implements AgentSession {
         ...(hooks.length > 0 ? { hooks: { PreToolUse: hooks } } : {}),
         ...(spec.model ? { model: spec.model } : {}),
         ...(spec.reasoning ? { effort: spec.reasoning } : {}),
+        // Claude Code would tell a resumed conversation of the tools as they were with its
+        // first message. A newer Loom's do more, and refuse what they don't know. While
+        // nothing changed, the same words go out, so the model's cache holds (tried on
+        // CLI 2.1.358). What Loom says of its tools as a whole stays as it was first said.
+        extraArgs: { "system-prompt-snapshot": "off" },
         // Loom picks the id of a new conversation, so it is known before the CLI runs.
         ...(spec.resume ? { resume: nativeId } : { sessionId: nativeId }),
         canUseTool: this.#canUseTool,

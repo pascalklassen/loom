@@ -263,7 +263,7 @@ describe("the scale", () => {
   });
 
   test("its numbers are as short as they can be", () => {
-    expect(said([300], "euro")).toEqual(["€0", "€100", "€200", "€300"]);
+    expect(said([300], "euro")).toEqual(["0\u00a0€", "100\u00a0€", "200\u00a0€", "300\u00a0€"]);
     expect(said([0.4], "percent")).toEqual(["0%", "10%", "20%", "30%", "40%"]);
     expect(said([50_000], "pound").at(-1)).toBe("£60k");
   });

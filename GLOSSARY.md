@@ -114,7 +114,7 @@ _Avoid_: aggregate, summary, rollup
 What a new Page is copied from, with everything inside it. Its title is only its own name, unless a Database's Template has braces in it: then each new row gets that title, with what stands in them filled in from its values. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it, but for the rows its Repeat made; a Database can mark one that every new row starts from.
 
 **Repeat**:
-That a Database's Template makes a row by itself, again and again: every so many days, weeks, months or years, each row for one day. Rows still to come follow the Template as long as nobody changed them; from its day on a row is on its own.
+That a Database's Template makes a row by itself, again and again: every so many days, weeks, months or years, each row for one day. Rows still to come follow the Template as long as nobody changed them; from its day on a row is on its own. It can be for each row of another Database instead, which says when that begins and ends, and gives values to take over.
 _Avoid_: recurring, series, schedule
 
 **Task**:

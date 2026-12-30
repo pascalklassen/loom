@@ -341,13 +341,18 @@ test("a Project deleted for good takes Pages, chats and Workspaces along, and le
   const barn = await client.project.add({ path: repo });
   // Its agent is at work until it is stopped.
   const workspace = await client.workspace.create({ projectId: barn.id, text: "hang on" });
-  await vi.waitFor(() =>
-    expect(loom.workspaces.find(({ id }) => id === workspace.id)?.state).toBe("open"),
+  // Its Worktree takes git more than a second on a busy Windows.
+  const madeIn = { timeout: 15_000 };
+  await vi.waitFor(
+    () => expect(loom.workspaces.find(({ id }) => id === workspace.id)?.state).toBe("open"),
+    madeIn,
   );
-  await vi.waitFor(() =>
-    expect(loom.sessions.find(({ workspaceId }) => workspaceId === workspace.id)?.state).toBe(
-      "working",
-    ),
+  await vi.waitFor(
+    () =>
+      expect(loom.sessions.find(({ workspaceId }) => workspaceId === workspace.id)?.state).toBe(
+        "working",
+      ),
+    madeIn,
   );
   const { worktree } = loom.workspaces.find(({ id }) => id === workspace.id)!;
   await client.session.create({ projectId: barn.id, text: "hello" });
@@ -376,7 +381,7 @@ test("a Project deleted for good takes Pages, chats and Workspaces along, and le
   expect(existsSync(worktree!.path)).toBe(true);
   // Its repository is free again.
   expect(await client.project.add({ path: repo })).toMatchObject({ name: "barn" });
-});
+}, 30_000);
 
 test("nothing leaves the Trash on its own, over a year and a restart, until it is emptied", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "loom-trash-"));

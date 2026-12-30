@@ -743,12 +743,21 @@ test("a PDF that Loom ended over twice isn't tried a third time", async () => {
   const projectId = await project("Last words", at.loom);
   const { page, address } = await pageWith(projectId, "Curse", { "endless.pdf": endlessPdf() }, at);
   const db = new DatabaseSync(join(dataDir, "loom.db"), { readOnly: true });
+  // What a Loom that was killed noted is still there as the next one starts, which notes
+  // another word once it has begun itself.
+  let noted = "begun";
   const hasBegun = () =>
-    vi.waitFor(() => expect(db.prepare("SELECT 1 FROM attachment_texts").all()).toHaveLength(1));
+    vi.waitFor(() => {
+      const outcomes = db.prepare("SELECT outcome FROM attachment_texts").all();
+      expect(outcomes).toEqual([{ outcome: noted }]);
+    }, 10_000);
   // A Loom that is stopped in the middle says nothing about the PDF.
   for (const how of ["stopped", "stopped", "killed", "stopped", "killed"]) {
     await hasBegun();
-    if (how === "killed") at.server.child.kill("SIGKILL");
+    if (how === "killed") {
+      at.server.child.kill("SIGKILL");
+      noted = "begun-again";
+    }
     await at.stop();
     const over = db.prepare("SELECT 1 FROM attachment_texts WHERE outcome = 'too-much'").all();
     expect(over).toEqual([]);

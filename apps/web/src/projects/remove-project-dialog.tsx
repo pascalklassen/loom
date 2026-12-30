@@ -1,5 +1,6 @@
 // Before a Project with Pages leaves Loom: how much goes into the Trash with it.
 
+import { t } from "@loom/language";
 import { hasRepository, type Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
@@ -41,16 +42,18 @@ function Question({ project }: { project: Project }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="mr-6 wrap-anywhere">Remove {project.name} from Loom?</DialogTitle>
+        <DialogTitle className="mr-6 wrap-anywhere">
+          {t("projects.askRemove", { project: project.name })}
+        </DialogTitle>
         <DialogDescription>
-          It goes to the Trash with its {projectHolds(project.id, pages, known)}, and can be
-          restored from there.{hasRepository(project) && " Its files are untouched."}
+          {t("projects.goesToTrash", { holds: projectHolds(project.id, pages, known) })}
+          {hasRepository(project) && ` ${t("projects.filesUntouched")}`}
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>
         {/* First, so the dialog opens on it. */}
         <Button variant="outline" onClick={close}>
-          Cancel
+          {t("common.cancel")}
         </Button>
         <Button
           onClick={() => {
@@ -58,7 +61,7 @@ function Question({ project }: { project: Project }) {
             void removeProject(queryClient, project);
           }}
         >
-          Remove
+          {t("projects.removeIt")}
         </Button>
       </DialogFooter>
     </>

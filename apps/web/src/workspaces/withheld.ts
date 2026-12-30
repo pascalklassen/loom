@@ -2,22 +2,37 @@
 // (clients read the lifecycle's reason and choose their own words for it).
 
 import type { WorkspaceRefusal } from "@loom/contract";
+import { t } from "@loom/language";
 
-const waits: Partial<Record<WorkspaceRefusal, string>> = {
-  "in-progress": "while the Workspace is busy",
-  "not-ready": "until the Workspace is open",
-  "agent-not-started": "until Claude has started",
-  "agent-working": "until Claude is done",
-  "another-session-working": "until the other chat's turn ends",
-  "check-running": "until the check finishes",
-  "no-failed-check": "for a failed check",
-  "nothing-staged": "until something is staged",
-  "unresolved-conflicts": "until the conflicts are resolved and staged",
-};
+const waits = {
+  "in-progress": "withheld.inProgress",
+  "not-ready": "withheld.notReady",
+  "agent-not-started": "withheld.agentNotStarted",
+  "agent-working": "withheld.agentWorking",
+  "another-session-working": "withheld.anotherSessionWorking",
+  "check-running": "withheld.checkRunning",
+  "no-failed-check": "withheld.noFailedCheck",
+  "nothing-staged": "withheld.nothingStaged",
+  "unresolved-conflicts": "withheld.unresolvedConflicts",
+  "workspace-ended": "withheld.ended",
+} as const satisfies Partial<Record<WorkspaceRefusal, string>>;
 
-/** "Landing waits until Claude is done." `doing` names the action as a noun. */
-export function withheldWords(doing: string, reason: WorkspaceRefusal): string {
-  if (reason === "workspace-ended") return `${doing} is over: the Workspace is closed.`;
-  const phrase = waits[reason];
-  return phrase ? `${doing} waits ${phrase}.` : `${doing} isn't possible now.`;
+type Doing =
+  | "sending"
+  | "staging"
+  | "committing"
+  | "landing"
+  | "closing"
+  | "newChat"
+  | "runningCheck"
+  | "stoppingCheck"
+  | "sendingCheck"
+  | "runningSetup"
+  | "runningSetupAgain"
+  | "startingAnyway";
+
+/** "Landing waits until Claude is done." */
+export function withheldWords(doing: Doing, reason: WorkspaceRefusal): string {
+  const text = reason in waits ? waits[reason as keyof typeof waits] : "withheld.notNow";
+  return t(text, { doing: t(`withheld.doing.${doing}`) });
 }

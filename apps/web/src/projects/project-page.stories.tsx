@@ -210,3 +210,23 @@ export const RemovedMeanwhile = meta.story({
     await expect(canvas.queryByRole("button", { name: "Favorite" })).toBeNull();
   },
 });
+
+const german = { language: "de-DE" };
+
+/** Its page and its "…" in German. */
+export const InGerman = meta.story({
+  ...appAt("/projects/loom"),
+  globals: german,
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole("list", { name: "Offene Workspaces" })).toBeVisible();
+    const bar = within(await canvas.findByRole("banner"));
+    await userEvent.click(await bar.findByRole("button", { name: "Mehr für loom-reimagined" }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Neue Vorlage",
+      "Projekteinstellungen",
+      "Exportieren …Es hat keine Seiten.",
+      "Aus Loom entfernen",
+    ]);
+  },
+});

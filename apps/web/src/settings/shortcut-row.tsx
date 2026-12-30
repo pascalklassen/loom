@@ -21,7 +21,7 @@ export function whoseChord(chord: Chord, keybindings: Keybindings, except?: stri
   if (!holder || holder.id === except) return null;
   return t("settings.keyboard.isTaken", {
     shortcut: formatChord(chord, platform),
-    action: holder.title,
+    action: holder.title(),
   });
 }
 

@@ -43,21 +43,21 @@ function KeybindingsEditor({
   overrides: Keybindings;
   onChange: (next: Keybindings) => void;
 }) {
-  return actions.map(({ id, title, ...action }) => (
+  return actions.map((action) => (
     <ShortcutRow
-      key={id}
-      id={id}
-      title={title}
-      chords={chordsFor({ id, title, ...action }, platform, overrides)}
+      key={action.id}
+      id={action.id}
+      title={action.title()}
+      chords={chordsFor(action, platform, overrides)}
       onRecord={(chord) => {
-        const trouble = whoseChord(chord, overrides, id);
-        if (trouble === null) onChange({ ...overrides, [id]: [chord] });
+        const trouble = whoseChord(chord, overrides, action.id);
+        if (trouble === null) onChange({ ...overrides, [action.id]: [chord] });
         return trouble;
       }}
       onReset={
-        id in overrides &&
+        action.id in overrides &&
         (() => {
-          const { [id]: _removed, ...rest } = overrides;
+          const { [action.id]: _removed, ...rest } = overrides;
           onChange(rest);
         })
       }

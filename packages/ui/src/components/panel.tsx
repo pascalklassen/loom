@@ -3,6 +3,7 @@
 // step in its place, with the way back. Loom uses it for a Database's Properties and
 // a row's values (apps/web/src/databases).
 
+import { t } from "@loom/language";
 import * as React from "react";
 import { cva } from "class-variance-authority";
 import { ArrowLeft, X } from "lucide-react";
@@ -153,7 +154,7 @@ function OpenPanel({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Close ${title}`}
+            aria-label={t("ui.closeNamed", { title })}
             onClick={() => leave(onClose)}
           >
             <X />

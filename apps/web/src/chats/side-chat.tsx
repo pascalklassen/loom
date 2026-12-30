@@ -1,6 +1,7 @@
 // A checkout's chat beside a page of its (`shell/side-place.tsx`): the chat
 // itself, as its own page shows it, with the ways to a new one and to that page.
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
 import { Link, useRouter } from "@tanstack/react-router";
@@ -55,8 +56,8 @@ export function SideChat({
   const page = session ? chatLink(session) : chat === newChat ? newChatLink(checkout) : undefined;
   return (
     <SidePlace
-      label="Chat"
-      title={session?.title ?? (chat === newChat ? "New chat" : "Chat")}
+      of="chat"
+      title={session?.title ?? (chat === newChat ? t("things.newChat") : t("things.chat"))}
       floats={floats}
       close={close}
       actions={

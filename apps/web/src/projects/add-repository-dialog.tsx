@@ -1,6 +1,7 @@
 // "Add a repository…", in the "…" of a Project without one: its folder. The
 // Project has code and Workspaces from then on.
 
+import { t } from "@loom/language";
 import type { Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
@@ -40,13 +41,13 @@ function AddRepositoryForm({ project, onClose }: { project: Project; onClose: ()
   const add = useMutation({
     ...orpc.project.addRepository.mutationOptions(),
     onSuccess: ({ name }) => {
-      toast.success(`${name} has a repository now`);
+      toast.success(t("projects.hasRepository", { project: name }));
       onClose();
     },
   });
   return (
     <form
-      aria-label="Add a repository"
+      aria-label={t("projects.addRepository")}
       className="contents"
       onSubmit={(event) => {
         event.preventDefault();
@@ -54,10 +55,10 @@ function AddRepositoryForm({ project, onClose }: { project: Project; onClose: ()
       }}
     >
       <DialogHeader>
-        <DialogTitle className="mr-6">Add a repository to {project.name}</DialogTitle>
-        <DialogDescription>
-          The Project then has code and Workspaces. The folder's files stay where they are.
-        </DialogDescription>
+        <DialogTitle className="mr-6">
+          {t("projects.addRepositoryTo", { project: project.name })}
+        </DialogTitle>
+        <DialogDescription>{t("projects.thenHasCode")}</DialogDescription>
       </DialogHeader>
       <RepositoryFolder
         value={folder}
@@ -70,7 +71,7 @@ function AddRepositoryForm({ project, onClose }: { project: Project; onClose: ()
       />
       <DialogFooter>
         <Button type="submit" disabled={!folder.trim() || add.isPending}>
-          Add repository
+          {t("projects.addIt")}
         </Button>
       </DialogFooter>
     </form>

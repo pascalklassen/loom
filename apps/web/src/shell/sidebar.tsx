@@ -3,6 +3,7 @@
 // bottom, under a hairline while more of the tree is below it. Beside the page in
 // a wide window, in a drawer in a narrow one (`shell.tsx`).
 
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
@@ -46,7 +47,7 @@ export function Sidebar() {
   const searchChip = shortcutLabel("palette.toggle", useSettings()?.keybindings);
   return (
     <nav
-      aria-label="Sidebar"
+      aria-label={t("shell.sidebar")}
       className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground"
     >
       {/* Level with the top bar; on Windows it moves the window too. */}
@@ -60,7 +61,7 @@ export function Sidebar() {
       <div className="flex shrink-0 flex-col gap-px px-2">
         <button type="button" className={rowClasses} onClick={() => setSearching(true)}>
           <Search aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-left">Search</span>
+          <span className="min-w-0 flex-1 truncate text-left">{t("search.title")}</span>
           {searchChip && (
             <span className="touch:hidden">
               <Kbd>{searchChip}</Kbd>
@@ -73,7 +74,7 @@ export function Sidebar() {
           over={step.allProjects}
           icon={<House aria-hidden />}
         >
-          Home
+          {t("places.home")}
         </SidebarLink>
         <SidebarLink
           link={useTodaysLink()}
@@ -81,16 +82,16 @@ export function Sidebar() {
           over={step.today}
           icon={<CalendarDays aria-hidden />}
         >
-          Today
+          {t("places.today")}
         </SidebarLink>
         <SidebarLink link={allTasksLink} step={step.allTasks} icon={<ListTodo aria-hidden />}>
-          All tasks
+          {t("places.allTasks")}
         </SidebarLink>
         <SidebarLink link={inboxLink} step={step.inbox} icon={<Inbox aria-hidden />}>
-          Inbox
+          {t("places.inbox")}
           {count !== undefined && count > 0 && (
             <>
-              <span className="sr-only"> ({count} waiting)</span>
+              <span className="sr-only"> {t("shell.waiting", { count })}</span>
               <span
                 aria-hidden
                 className="ml-auto px-1.5 text-2xs text-muted-foreground tabular-nums"
@@ -107,22 +108,24 @@ export function Sidebar() {
       >
         {nodes && nodes.favourites.length > 0 && (
           <div className="pb-4">
-            <h2 className={cn(groupTitle, "flex min-h-6.5 items-center pl-2")}>Favorites</h2>
+            <h2 className={cn(groupTitle, "flex min-h-6.5 items-center pl-2")}>
+              {t("shell.favorites")}
+            </h2>
             {/* Marked for the place itself alone; the tree has the nearest row to it. */}
-            <Tree label="Favorites" nodes={nodes.favourites} trail={trail.slice(-1)} />
+            <Tree name="favorites" nodes={nodes.favourites} trail={trail.slice(-1)} />
           </div>
         )}
         <ProjectsHead nodes={nodes?.projects ?? []} />
         {nodes === undefined ? (
           <p aria-busy="true" className="px-2 text-row text-muted-foreground">
-            Loading Projects…
+            {t("shell.loadingProjects")}
           </p>
         ) : nodes.projects.length === 0 ? (
-          <p className="px-2 text-row text-muted-foreground">No Projects yet.</p>
+          <p className="px-2 text-row text-muted-foreground">{t("shell.noProjects")}</p>
         ) : (
           // Today's note is marked once, at Today.
           <Tree
-            label="Projects"
+            name="projects"
             nodes={nodes.projects}
             trail={trail.includes(todays) ? nowhere : trail}
           />
@@ -134,10 +137,10 @@ export function Sidebar() {
         className="flex shrink-0 flex-col gap-px border-t border-transparent px-2 pt-1 pb-2 data-more:border-border"
       >
         <SidebarLink link={trashLink} step={step.trash} icon={<Trash2 aria-hidden />}>
-          Trash
+          {t("places.trash")}
         </SidebarLink>
         <SidebarLink link={settingsLink} step={step.settings} icon={<Settings aria-hidden />}>
-          Settings
+          {t("places.settings")}
         </SidebarLink>
       </div>
     </nav>
@@ -204,7 +207,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
   const allFolded = nodes.every((node) => !(unfolded[node.key] ?? node.unfoldedAtFirst));
   return (
     <div className="group/head flex min-h-6.5 items-center pr-1 pl-2 touch:pr-0">
-      <h2 className={cn(groupTitle, "flex-1")}>Projects</h2>
+      <h2 className={cn(groupTitle, "flex-1")}>{t("shell.projects")}</h2>
       <span
         className={cn(
           "flex opacity-0 group-focus-within/head:opacity-100 group-hover/head:opacity-100 touch:opacity-100",
@@ -216,7 +219,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={allFolded ? "Expand all" : "Collapse all"}
+            aria-label={allFolded ? t("shell.expandAll") : t("shell.collapseAll")}
             onClick={() =>
               setUnfolded(
                 nodes.map((node) => node.key),
@@ -230,7 +233,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="New Project"
+          aria-label={t("projects.new")}
           onClick={() => setAddingProject(true)}
         >
           <FolderPlus />

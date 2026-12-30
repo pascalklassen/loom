@@ -3,6 +3,7 @@
 // it for a Date of a Database (apps/web/src/databases/values), and for a View that is a
 // calendar where there is no room for its rows on the days (one-month.tsx there).
 
+import { t } from "@loom/language";
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@loom/ui/components/button";
@@ -69,7 +70,7 @@ function Calendar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="The month before"
+          aria-label={t("ui.monthBefore")}
           onClick={() => onAt(monthsOn(at, -1))}
         >
           <ChevronLeft />
@@ -77,7 +78,7 @@ function Calendar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="The month after"
+          aria-label={t("ui.monthAfter")}
           onClick={() => onAt(monthsOn(at, 1))}
         >
           <ChevronRight />

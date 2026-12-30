@@ -509,3 +509,19 @@ export const LeavingWhileAChatStarts = meta.story({
     await expect(writtenIn(message())).toBe("Something else");
   },
 });
+
+/** In German, with the sidebar beside it. */
+export const InGerman = meta.story({
+  ...appAt("/"),
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    const main = within(await canvas.findByRole("main"));
+    await expect(
+      await main.findByRole("heading", { name: "Guten Morgen", level: 1 }),
+    ).toBeVisible();
+    await expect(sections(main)).toEqual(["Wartet auf dich", "Zuletzt geöffnet", "Neueste Chats"]);
+    const sidebar = within(canvas.getByRole("navigation", { name: "Seitenleiste" }));
+    await expect(sidebar.getByRole("link", { name: "Posteingang (2 warten)" })).toBeVisible();
+    await expect(sidebar.getByRole("list", { name: "Projekte" })).toBeVisible();
+  },
+});

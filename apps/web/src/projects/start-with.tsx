@@ -1,6 +1,7 @@
 // What a Project without anything in it offers on its page: a Page, or a Database from
 // one of Loom's own Templates.
 
+import { t } from "@loom/language";
 import { directlyIn } from "@loom/contract";
 import { useIsMutating } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -21,12 +22,12 @@ export function StartWith({ projectId }: { projectId: string }) {
   const long = useAfter(making, spinnerAfterMs);
   const [pressed, setPressed] = useState<string | null>(null);
   const starts = [
-    { id: undefined, name: "Page", icon: null, about: "Text, lists, links" },
+    { id: undefined, name: t("things.page"), icon: null, about: t("projects.aPage") },
     ...loomStarts,
   ];
   return (
-    <PageSection title="Start with">
-      <PageCards label="Start with">
+    <PageSection title={t("projects.startWith")}>
+      <PageCards label={t("projects.startWith")}>
         {starts.map(({ id, name, icon, about }) => (
           <PageCard
             key={name}

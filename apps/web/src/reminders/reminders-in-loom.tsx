@@ -1,6 +1,7 @@
 // In an open Loom a reminder is a toast that stays until the person has seen it, in this
 // window or another. It leads to its row, or with several to their Database.
 
+import { t } from "@loom/language";
 import type { Reminded } from "@loom/contract";
 import { remindedInWords } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
@@ -35,13 +36,13 @@ export function RemindersInLoom() {
       description: body,
       duration: Infinity,
       action: {
-        label: "Open",
+        label: t("reminders.open"),
         onClick: () => {
           see();
           void navigate(pageLink({ id: rows.length === 1 ? rows[0]!.id : database.id }));
         },
       },
-      cancel: { label: "Dismiss", onClick: see },
+      cancel: { label: t("reminders.dismiss"), onClick: see },
       // Swiped away. One that went by itself is none of the person's doing.
       onDismiss: () => {
         if (showing.current.has(id)) see();

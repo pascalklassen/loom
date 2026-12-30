@@ -365,7 +365,7 @@ export const OtherChatsInGerman = OtherChats.extend({
   globals: { language: "de-DE" },
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
-    await userEvent.click(await inTopBar(canvas));
+    await userEvent.click(await canvas.findByRole("button", { name: "Claude fragen" }));
     const chat = await chatBeside(canvas);
     await userEvent.click(within(chat).getByRole("button", { name: idle.title }));
     await expect(await screen.findByRole("combobox", { name: "Chat finden" })).toBeVisible();

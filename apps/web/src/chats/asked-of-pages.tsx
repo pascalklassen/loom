@@ -1,9 +1,9 @@
 // What Claude wants to do to Pages, whole, on the card that asks: seen only when a
 // rule of the person's own has a tool of Loom's ask first.
 
+import { capitalized } from "../words.ts";
 import {
   attachmentNameFrom,
-  counted,
   imageTypeOf,
   loomToolAsked,
   pageIdFrom,
@@ -13,9 +13,9 @@ import {
   type NumberLook,
   type PropertyType,
   statusParts,
-  type ViewLayout,
 } from "@loom/contract";
 import { lookName, partName, testInWords, typeName, valueInWords } from "@loom/databases";
+import { listed, t } from "@loom/language";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import type { ComponentProps, ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
@@ -24,28 +24,28 @@ import { LoomToolSubject } from "./loom-tool-line.tsx";
 
 /** The question over the card. */
 export function askingAbout(tool: LoomToolName, input: Record<string, unknown>): string {
-  if (tool === "find") return "Look through your Pages?";
+  if (tool === "find") return t("chats.asks.find");
   if (tool === "read") {
     const { attachment } = input;
-    if (typeof attachment !== "string") return "Read this Page?";
+    if (typeof attachment !== "string") return t("chats.asks.readPage");
     const isPicture = imageTypeOf(attachmentNameFrom(attachment) ?? "") !== null;
-    return isPicture ? "Look at this picture?" : "Read this file?";
+    return t(isPicture ? "chats.asks.lookAt" : "chats.asks.readFile");
   }
-  if (tool === "change_database") return "Set up this Database?";
+  if (tool === "change_database") return t("chats.asks.setUp");
   if (tool === "try_out") {
-    return input["steps"] ? "Try this out on a copy?" : "Try out this Database?";
+    return t(input["steps"] ? "chats.asks.tryCopy" : "chats.asks.tryDatabase");
   }
   if (tool === "import_csv") {
-    return Array.isArray(input["columns"]) ? "Import this file?" : "Read this file?";
+    return t(Array.isArray(input["columns"]) ? "chats.asks.importFile" : "chats.asks.readFile");
   }
   const [pages] = Object.values(input);
-  const many = Array.isArray(pages) && pages.length > 1;
-  return `${does[tool]} ${many ? `these ${pages.length} Pages` : "this Page"}?`;
+  return t(`chats.asks.${tool}`, {
+    count: Array.isArray(pages) && pages.length > 1 ? pages.length : 1,
+  });
 }
 type OnlyLooks = "find" | "read" | "try_out";
 const changesNothing = (tool: LoomToolName): tool is OnlyLooks =>
   tool === "find" || tool === "read" || tool === "try_out";
-const does = { create: "Make", edit: "Edit", move: "Move", delete: "Delete" } as const;
 
 /** What the call is about. */
 export function AskedOfPages({
@@ -65,7 +65,7 @@ export function AskedOfPages({
   }
   return (
     <ul
-      aria-label="Pages"
+      aria-label={t("chats.asked.pages")}
       // It scrolls by itself, so the keyboard has to reach it.
       tabIndex={0}
       className="flex max-h-72 flex-col gap-3 overflow-y-auto rounded-lg bg-background px-4 py-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -92,10 +92,15 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
                 {icon} {pageTitle({ title })}
                 {where !== undefined && <Where word="in" place={where} />}
               </p>
-              {template && <p>A Template</p>}
+              {template && <p>{t("chats.changed.aTemplate")}</p>}
               {from !== undefined && <FromTemplate from={from} />}
               {database && (
-                <p>{["A Database", ...database.properties.map(({ name }) => name)].join(", ")}</p>
+                <p>
+                  {[
+                    t("chats.asked.aDatabase"),
+                    ...database.properties.map(({ name }) => name),
+                  ].join(", ")}
+                </p>
               )}
               <Values values={values} />
               {text && <Markdown text={text} components={{ img: Placed }} />}
@@ -108,9 +113,11 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
         read("edit")?.edits.map(({ page, title, icon, values, passages = [] }) => (
           <>
             <Named page={page} />
-            {title !== undefined && <p>New title: {title}</p>}
+            {title !== undefined && <p>{t("chats.asked.newTitle", { title })}</p>}
             {icon !== undefined && (
-              <p>{icon === null ? "Without its icon" : `New icon: ${icon}`}</p>
+              <p>
+                {icon === null ? t("chats.asked.withoutIcon") : t("chats.asked.newIcon", { icon })}
+              </p>
             )}
             <Values values={values} />
             {passages.map(({ old, new: words }, at) => (
@@ -142,34 +149,36 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
           <Named page={asked.database} />
           {asked.add?.map((property, at) => (
             <p key={`add ${at}`}>
-              {`Add ${newInWords(property)}`}
+              {t("chats.asked.addProperty", { property: newInWords(property) })}
               {property.linksTo !== undefined && <OnlyFrom database={property.linksTo} />}
             </p>
           ))}
           {asked.change?.flatMap(({ property, choices = [], ...to }, at) =>
             [
-              ...(to.delete ? [`Delete ${property}, into the Trash`] : []),
-              ...(to.name === undefined ? [] : [`Rename ${property} to ${to.name}`]),
+              ...(to.delete ? [t("chats.asked.deleteProperty", { property })] : []),
+              ...(to.name === undefined
+                ? []
+                : [t("chats.asked.renameProperty", { from: property, to: to.name })]),
               ...(to.type === undefined ? [] : [typeInWords(property, to.type, to.emptying)]),
               ...(to.linksTo === undefined
                 ? []
                 : [
                     to.linksTo === null ? (
-                      `${property}: link to any Page`
+                      t("chats.asked.linkAny", { property })
                     ) : (
                       <>
-                        {property}: link to Pages
+                        {t("chats.asked.linkPages", { property })}
                         <OnlyFrom database={to.linksTo} />
                       </>
                     ),
                   ]),
               ...(to.single === undefined
                 ? []
-                : [`${property}: link to ${to.single ? "one Page at most" : "several Pages"}`]),
+                : [t(`chats.asked.${to.single ? "linkOne" : "linkSeveral"}`, { property })]),
               ...lookInWords(to).map((words) => `${property}: ${words}`),
               ...(to.hidden === undefined
                 ? []
-                : [`${to.hidden ? "Hide" : "Show"} ${property} on the pages of rows`]),
+                : [t(`chats.asked.${to.hidden ? "hide" : "show"}`, { property })]),
               ...choices.map((choice) => `${property}: ${choiceInWords(choice)}`),
             ].map((line, index) => <p key={`change ${at} ${index}`}>{line}</p>),
           )}
@@ -185,26 +194,28 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
       if (!asked?.columns) return null;
       return [
         <>
-          <p className="wrap-anywhere">
+          <p className="flex flex-wrap items-center gap-x-2">
             <LoomToolSubject tool="import_csv" input={asked} />
           </p>
           {asked.in !== undefined && (
             <p>
-              A new Database <Where word="in" place={asked.in} />
+              {t("chats.asked.newDatabase")} <Where word="in" place={asked.in} />
             </p>
           )}
           {asked.columns.map(({ column, to, type, look }, at) => (
             <p key={at} className="wrap-anywhere">
-              {column} becomes{" "}
-              {type ? `a new Property, ${newInWords({ name: to, type, look })}` : to}
+              {type
+                ? t("chats.asked.becomesNew", {
+                    column,
+                    property: newInWords({ name: to, type, look }),
+                  })
+                : t("chats.asked.becomes", { column, property: to })}
             </p>
           ))}
           {asked.sameBy && <p>{sameInWords(asked.sameBy)}</p>}
           {asked.misfits && (
             <p>
-              {asked.misfits === "empty"
-                ? "Values that don't fit are left empty"
-                : "Rows with a value that doesn't fit are left out"}
+              {t(asked.misfits === "empty" ? "chats.asked.misfitsEmpty" : "chats.asked.misfitsOut")}
             </p>
           )}
         </>,
@@ -216,9 +227,8 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
 /** "A row is there already when Day and Amount are the same" */
 const sameInWords = (columns: readonly string[]): string =>
   columns.length === 0
-    ? "Every line is a new row"
-    : `A row is there already when ${listed.format(columns)} ${columns.length === 1 ? "is" : "are"} the same`;
-const listed = new Intl.ListFormat("en-GB");
+    ? t("chats.asked.allNew")
+    : t("chats.asked.same", { columns: listed(columns), count: columns.length });
 
 /** A picture or a file it would add, in words: it isn't Loom's yet, so there is nothing to show. */
 function Placed({ alt, src }: ComponentProps<"img">) {
@@ -259,16 +269,16 @@ function newInWords({
     const parts = statusParts.flatMap((part) =>
       statuses[part]?.length ? [`${partName(part)}: ${statuses[part].join(", ")}`] : [],
     );
-    return [`${name} (Status), so every row is a Task`, ...parts].join("; ");
+    return [t("chats.asked.status", { name }), ...parts].join("; ");
   }
   const about = `${typeName(type)}${choices.length > 0 ? `: ${choices.join(", ")}` : ""}`;
-  return `${name} (${[about, ...(single ? ["one at most"] : []), ...lookInWords(given), ...(hidden ? ["hidden on the pages of rows"] : [])].join(", ")})`;
+  return `${name} (${[about, ...(single ? [t("chats.asked.atMostOne")] : []), ...lookInWords(given), ...(hidden ? [t("chats.asked.hiddenOnPages")] : [])].join(", ")})`;
 }
 
 /** "Change Length to Number. 12 values would be empty; the old ones go to the Trash." */
 function typeInWords(property: string, type: PropertyType, emptying = 0): string {
-  const loses = `Up to ${counted(emptying, "value")} would be empty; the old ones go to the Trash.`;
-  return `Change ${property} to ${typeName(type)}${emptying > 0 ? `. ${loses}` : ""}`;
+  const change = t("chats.asked.type", { property, type: typeName(type) });
+  return emptying > 0 ? `${change}. ${t("chats.asked.loses", { count: emptying })}` : change;
 }
 
 /** "shown as Euro", "with 2 decimals", "with a bar up to 100%" */
@@ -277,18 +287,30 @@ const lookInWords = ({
   decimals,
   bar,
 }: Pick<Given, "look" | "decimals" | "bar"> | PlainLook) => [
-  ...(look === undefined ? [] : [`shown as ${look === null ? "a plain number" : lookName(look)}`]),
+  ...(look === undefined
+    ? []
+    : [
+        t("chats.asked.shownAs", {
+          look: look === null ? t("chats.asked.plainNumber") : lookName(look),
+        }),
+      ]),
   ...(decimals === undefined
     ? []
     : [
-        `with ${decimals === null ? "decimals as needed" : decimals === 0 ? "no decimals" : counted(decimals, "decimal")}`,
+        decimals === null
+          ? t("chats.asked.decimalsAsNeeded")
+          : decimals === 0
+            ? t("chats.asked.noDecimals")
+            : t("chats.asked.decimals", { count: decimals }),
       ]),
   ...(bar === undefined
     ? []
     : [
         bar === null
-          ? "without a bar"
-          : `with a bar up to ${valueInWords({ type: "number", look: look ?? undefined }, bar)}`,
+          ? t("chats.asked.noBar")
+          : t("chats.asked.bar", {
+              top: valueInWords({ type: "number", look: look ?? undefined }, bar),
+            }),
       ]),
 ];
 type PlainLook = {
@@ -297,82 +319,110 @@ type PlainLook = {
   bar?: number | null | undefined;
 };
 
+/** What a Page is called that Claude names by its address. */
+const useTitleOf = (address: string): string =>
+  usePageTitle(pageIdFrom(address)) ?? t("chats.asked.notThere");
+
 /** "From the Template “Bug”", "Every new row: from no Template" */
 function FromTemplate({ every = false, from }: { every?: boolean; from: string | null }) {
-  const title = usePageTitle(pageIdFrom(from ?? ""), "a Page that isn't there");
-  const words = from === null ? "no Template" : `the Template “${title}”`;
-  return <p>{every ? `Every new row: from ${words}` : `From ${words}`}</p>;
+  const template = useTitleOf(from ?? "");
+  const which = every ? "everyFrom" : "from";
+  return (
+    <p>{from === null ? t(`chats.asked.${which}None`) : t(`chats.asked.${which}`, { template })}</p>
+  );
 }
 
 /** " only from People" */
 function OnlyFrom({ database }: { database: string }) {
-  return ` only from ${usePageTitle(pageIdFrom(database), "a Page that isn't there")}`;
+  const title = useTitleOf(database);
+  return t("chats.asked.onlyFrom", { database: title });
 }
 
 /** "rename Oak to Old oak, put it under Done" */
 function choiceInWords({ choice, name, part, before, delete: goes }: GivenChoice): string {
-  if (goes) return `delete ${choice}`;
+  if (goes) return t("chats.asked.choice.delete", { choice: choice ?? "" });
   return [
     ...(choice === undefined
-      ? [`add ${name}`]
+      ? [t("chats.asked.choice.add", { name: name ?? "" })]
       : name === undefined
         ? []
-        : [`rename ${choice} to ${name}`]),
-    ...(part === undefined ? [] : [`put ${choice ?? "it"} under ${partName(part)}`]),
-    ...(before === undefined
+        : [t("chats.asked.choice.rename", { from: choice, to: name })]),
+    ...(part === undefined
       ? []
-      : [`put ${choice ?? "it"} ${before === null ? "last" : `before ${before}`}`]),
+      : [
+          choice === undefined
+            ? t("chats.asked.choice.itUnder", { part: partName(part) })
+            : t("chats.asked.choice.under", { choice, part: partName(part) }),
+        ]),
+    ...(before === undefined ? [] : [placeInWords(choice, before)]),
   ].join(", ");
+}
+
+/** "put Oak before Ash", "put it last" */
+function placeInWords(choice: string | undefined, before: string | null): string {
+  if (before === null) {
+    return choice === undefined
+      ? t("chats.asked.choice.itLast")
+      : t("chats.asked.choice.last", { choice });
+  }
+  return choice === undefined
+    ? t("chats.asked.choice.itBefore", { before })
+    : t("chats.asked.choice.before", { choice, before });
 }
 
 type GivenView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
 
 /** What is asked of one View, a line for each thing: "“Open”: rows where State is not any under Done". */
 function viewInWords(asked: GivenView): string[] {
-  const { view, name, before, match, filters, sorts, shown, widths } = asked;
+  const { view: was, name, before, match, filters, sorts, shown, widths } = asked;
   const { layout, columnsFrom, folded, on } = asked;
-  if (asked.delete) return [`Delete the View “${view}”`];
-  const called = `“${name ?? view}”`;
-  return [
-    ...(view === undefined
-      ? [`Add the View ${called}`]
-      : name === undefined
-        ? []
-        : [`Rename the View “${view}” to ${called}`]),
-    ...(before === undefined
-      ? []
-      : [`Put ${called} ${before === null ? "last" : `before “${before}”`}`]),
-    ...(layout ? [`Make ${called} ${asLayout(layout)}`] : []),
-    ...(columnsFrom ? [`${called}: columns from ${columnsFrom}`] : []),
-    ...(on ? [`${called}: days from ${on}`] : []),
-    ...(folded
-      ? [
-          folded.length === 0
-            ? `${called}: no column folded`
-            : `${called}: folded ${folded.map((each) => each ?? "rows without a value").join(", ")}`,
-        ]
-      : []),
-    ...(filters
-      ? [
-          filters.length === 0
-            ? `${called}: every row`
-            : `${called}: rows where ${filters.map(conditionInWords).join(match === "any" ? " or " : " and ")}`,
-        ]
-      : match
-        ? [
-            `${called}: rows where ${match} of its conditions ${match === "any" ? "is" : "are"} true`,
-          ]
-        : []),
-    ...(sorts
-      ? [
-          sorts.length === 0
-            ? `${called}: in the order by hand`
-            : `${called}: sorted by ${sorts.map(({ property, down }) => `${property}${down ? " (the other way around)" : ""}`).join(", then ")}`,
-        ]
-      : []),
-    ...(shown ? [`${called}: shows ${["the title", ...shown].join(", ")}`] : []),
-    ...(widths ? [`${called}: how wide ${Object.keys(widths).join(", ")} is`] : []),
+  if (asked.delete) return [t("chats.asked.view.delete", { view: was ?? "" })];
+  const view = name ?? was ?? "";
+  const lines: (string | false | undefined)[] = [
+    was === undefined
+      ? t("chats.asked.view.add", { view })
+      : name !== undefined && t("chats.asked.view.rename", { from: was, to: name }),
+    before === null && t("chats.asked.view.last", { view }),
+    typeof before === "string" && t("chats.asked.view.before", { view, before }),
+    layout && t(`chats.asked.view.layouts.${layout}`, { view }),
+    columnsFrom && t("chats.asked.view.columnsFrom", { view, property: columnsFrom }),
+    on && t("chats.asked.view.daysFrom", { view, property: on }),
+    folded &&
+      (folded.length === 0
+        ? t("chats.asked.view.noneFolded", { view })
+        : t("chats.asked.view.folded", {
+            view,
+            columns: folded.map((each) => each ?? t("chats.asked.view.withoutValue")).join(", "),
+          })),
+    filters
+      ? filters.length === 0
+        ? t("chats.asked.view.everyRow", { view })
+        : t("chats.asked.view.rowsWhere", {
+            view,
+            conditions: filters
+              .map(conditionInWords)
+              .join(t(match === "any" ? "databases.holds.or" : "databases.holds.and")),
+          })
+      : match && t(`chats.asked.view.${match}`, { view }),
+    sorts &&
+      (sorts.length === 0
+        ? t("chats.asked.view.byHand", { view })
+        : t("chats.asked.view.sorted", {
+            view,
+            properties: sorts
+              .map(({ property, down }) =>
+                down ? t("chats.asked.view.otherWay", { property }) : property,
+              )
+              .join(t("databases.holds.next")),
+          })),
+    shown &&
+      t("chats.asked.view.shows", {
+        view,
+        names: [t("chats.asked.view.theTitle"), ...shown].join(", "),
+      }),
+    widths && t("chats.asked.view.widths", { view, names: Object.keys(widths).join(", ") }),
   ];
+  return lines.filter((line) => typeof line === "string");
 }
 
 const conditionInWords = ({
@@ -381,7 +431,7 @@ const conditionInWords = ({
   value,
   part,
 }: NonNullable<GivenView["filters"]>[number]): string =>
-  [property, testInWords(test), part ? `any under ${partName(part)}` : value]
+  [property, testInWords(test), part ? t("databases.anyUnder", { part: partName(part) }) : value]
     .filter(Boolean)
     .join(" ");
 
@@ -390,13 +440,15 @@ function Values({ values = {} }: { values?: LoomToolInput<"edit">["edits"][numbe
   return Object.entries(values).map(([property, value]) => (
     <p key={property} className="wrap-anywhere">
       {property}:{" "}
-      {value === null || [value].flat().join("") === "" ? "empty" : [value].flat().join(", ")}
+      {value === null || [value].flat().join("") === ""
+        ? t("chats.asked.empty")
+        : [value].flat().join(", ")}
     </p>
   ));
 }
 
 function Named({ page, children }: { page: string; children?: ReactNode }) {
-  const title = usePageTitle(pageIdFrom(page), "A Page that isn't there");
+  const title = usePageTitle(pageIdFrom(page)) ?? capitalized(t("chats.asked.notThere"));
   return (
     <p className="font-medium text-strong">
       {title}
@@ -406,17 +458,16 @@ function Named({ page, children }: { page: string; children?: ReactNode }) {
 }
 
 /** A place as Claude names it: a Page by its address, or in words. */
-function Where({ word, place }: { word: string; place: string }) {
+function Where({ word, place }: { word: "in" | "into" | "before" | "after"; place: string }) {
   const title = usePageTitle(pageIdFrom(place));
-  const words =
-    place === "project" ? "the Project" : place === "workspace" ? "the Workspace" : place;
   return (
     <span className="font-normal">
       {" "}
-      {word} {title ?? words}
+      {title === undefined && (word === "in" || word === "into") && isOwnPlace(place)
+        ? t(`chats.asked.${word}${places[place]}`)
+        : t(`chats.asked.${word}`, { place: title ?? place })}
     </span>
   );
 }
-
-/** What a View becomes: "a table", but "figures". */
-const asLayout = (layout: ViewLayout): string => (layout === "figures" ? layout : `a ${layout}`);
+const places = { project: "Project", workspace: "Workspace" } as const;
+const isOwnPlace = (place: string): place is keyof typeof places => Object.hasOwn(places, place);

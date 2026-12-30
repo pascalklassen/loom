@@ -3,6 +3,7 @@
 // does from anywhere else.
 
 import { pageTitle } from "@loom/contract";
+import { t } from "@loom/language";
 import { MessageBoxField } from "@loom/ui/components/message-box";
 import { touchSized } from "@loom/ui/lib/touch";
 import { splitBlock } from "@tiptap/pm/commands";
@@ -46,7 +47,7 @@ const nothing: readonly PlacedMention[] = [];
 export function MessageField({
   ownKey,
   composerKey,
-  label = "Message",
+  label = t("chats.write.message"),
   placeholder,
   autoFocus = false,
   checkout,

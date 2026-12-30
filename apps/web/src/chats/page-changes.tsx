@@ -2,8 +2,10 @@
 // and what changed in it, folded open there or under the line of the call. It is
 // what the call reported then, whatever has become of the Page since.
 
-import { counted, type Page, type ToolPageChange } from "@loom/contract";
+import { Filled, slot, slots } from "../filled.tsx";
+import { type Page, type ToolPageChange } from "@loom/contract";
 import { rowsCounted } from "@loom/databases";
+import { listed, t } from "@loom/language";
 import {
   markedChanges,
   migratePage,
@@ -32,8 +34,6 @@ import { FoldRow } from "./fold-row.tsx";
 import { useFold } from "./folds.ts";
 import type { ChangedPage } from "./transcript.ts";
 import { UndoButton, type UndoneInTurn } from "./turn-undo.tsx";
-
-const listed = new Intl.ListFormat("en-GB");
 
 /** How many rows of a Database show before the rest is asked for. */
 const shownRows = 10;
@@ -109,15 +109,23 @@ function ChangedRowsRow({
         <>
           {projectName !== null && <ProjectName>{projectName}</ProjectName>}
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {counted(rows.length, "row")}
+            {rowsCounted(rows.length)}
           </span>
         </>
       }
-      end={<Became>{became ?? (isNew && outcomes.has(undefined) ? "New" : null)}</Became>}
+      end={
+        <Became>
+          {became
+            ? t(`chats.undo.became.${became}`)
+            : isNew && outcomes.has(undefined)
+              ? t("shell.new")
+              : null}
+        </Became>
+      }
       fold={useFold(fold)}
     >
       {itself && <Changes page={itself} title={title} />}
-      <ul aria-label={`Rows of ${title}`} className="flex w-full flex-col pl-4">
+      <ul aria-label={t("trash.rowsOf", { database: title })} className="flex w-full flex-col pl-4">
         {(all.open ? rows : rows.slice(0, shownRows)).map((page) => (
           <ChangedPageRow
             key={page.id}
@@ -134,8 +142,8 @@ function ChangedRowsRow({
         more={all.open ? 0 : rows.length - shownRows}
         onShow={all.toggle}
       />
-      <WaysOn id={id} what="Database">
-        {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}
+      <WaysOn id={id} isDatabase>
+        {undo && <UndoButton undo={undo} about={{ title }} />}
       </WaysOn>
     </FoldRow>
   );
@@ -161,9 +169,16 @@ function ChangedPageRow({
   const within = rowOf ? [projectName, rowOf.title].filter(Boolean).join(between) : null;
   const outcome = undone?.outcomeOf(page);
   const undo = undone?.undoOf([page]);
-  const deleted = was("deleted") && (!outcome || outcome === "Deleted for good");
-  const became =
-    outcome ?? (deleted ? "Deleted" : changes.some(isMade) ? "New" : was("moved") ? "Moved" : null);
+  const deleted = was("deleted") && (!outcome || outcome === "deletedForGood");
+  const became = outcome
+    ? t(`chats.undo.became.${outcome}`)
+    : deleted
+      ? t("trash.deleted")
+      : changes.some(isMade)
+        ? t("shell.new")
+        : was("moved")
+          ? t("chats.changed.moved")
+          : null;
   return (
     <FoldRow
       icon={<PageSign id={id} />}
@@ -179,7 +194,7 @@ function ChangedPageRow({
       fold={useFold(fold)}
     >
       <PageChanges id={id} title={title} changes={changes} inGroup={inGroup}>
-        {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}
+        {undo && <UndoButton undo={undo} about={{ title }} />}
       </PageChanges>
     </FoldRow>
   );
@@ -268,7 +283,7 @@ export function PageChanges({
   return (
     <>
       <Changes page={page} title={page.title} inGroup={inGroup} />
-      <WaysOn id={page.id} what={isDatabase ? "Database" : "Page"}>
+      <WaysOn id={page.id} isDatabase={isDatabase}>
         {children}
       </WaysOn>
     </>
@@ -295,16 +310,18 @@ const Changes = ({
 
 const WaysOn = ({
   id,
-  what,
+  isDatabase = false,
   children,
 }: {
   id: string;
-  what: "Page" | "Database";
+  isDatabase?: boolean;
   children: ReactNode;
 }) => (
   <div className="flex flex-wrap items-center pt-1">
     <Button variant="ghost" size="xs" asChild>
-      <Link {...pageLink({ id })}>Open {what}</Link>
+      <Link {...pageLink({ id })}>
+        {t(isDatabase ? "chats.changed.openDatabase" : "chats.changed.openPage")}
+      </Link>
     </Button>
     {children}
   </div>
@@ -312,6 +329,9 @@ const WaysOn = ({
 
 type Blocks = PageDoc[];
 const quiet = "text-row wrap-anywhere text-muted-foreground";
+const Inked = ({ children }: { children: ReactNode }) => (
+  <span className="text-foreground">{children}</span>
+);
 
 function PageChange({
   change,
@@ -327,14 +347,16 @@ function PageChange({
       return (
         <>
           <p className={quiet}>
-            From <span className="text-foreground">{change.from}</span> to{" "}
-            <span className="text-foreground">{change.to}</span>
+            <Filled
+              text={t("chats.changed.fromTo", { from: slots[0], to: slots[1] })}
+              parts={[<Inked key="from">{change.from}</Inked>, <Inked key="to">{change.to}</Inked>]}
+            />
           </p>
           {change.left && (
             <p className={quiet}>
-              Without its values for{" "}
-              <span className="text-foreground">{listed.format(change.left)}</span>, which it has
-              again once it is back
+              <Filled text={t("chats.changed.withoutValues", { names: slot })}>
+                <Inked>{listed(change.left)}</Inked>
+              </Filled>
             </p>
           )}
         </>
@@ -342,7 +364,9 @@ function PageChange({
     case "deleted":
       return (
         <p className={quiet}>
-          Went into the Trash{change.along > 0 && `, with ${pagesInside(change.along)}`}.
+          {change.along > 0
+            ? t("chats.changed.trashedWith", { inside: pagesInside(change.along) })
+            : t("chats.changed.trashed")}
         </p>
       );
     case "created":
@@ -350,21 +374,24 @@ function PageChange({
         <>
           {!inGroup && (
             <p className={quiet}>
-              In <span className="text-foreground">{change.in}</span>
+              <Filled text={t("chats.changed.in", { place: slot })}>
+                <Inked>{change.in}</Inked>
+              </Filled>
             </p>
           )}
-          {change.template && <p className={quiet}>A Template</p>}
+          {change.template && <p className={quiet}>{t("chats.changed.aTemplate")}</p>}
           {change.from !== undefined && (
             <p className={quiet}>
-              From the Template <span className="text-foreground">“{change.from}”</span>
+              <Filled text={t("chats.changed.fromTemplate", { template: slot })}>
+                <Inked>{t("common.quoted", { title: change.from })}</Inked>
+              </Filled>
             </p>
           )}
           {change.properties && change.properties.length > 0 && (
             <p className={quiet}>
-              Properties:{" "}
-              <span className="text-foreground">
-                {change.properties.map(({ name }) => name).join(", ")}
-              </span>
+              <Filled text={t("chats.changed.properties", { names: slot })}>
+                <Inked>{change.properties.map(({ name }) => name).join(", ")}</Inked>
+              </Filled>
             </p>
           )}
           {change.values && change.values.length > 0 && (
@@ -377,9 +404,9 @@ function PageChange({
             </Values>
           )}
           {saysSomething(change.text) && (
-            <Said label={`What ${title} said`}>
+            <Said label={t("chats.changed.said", { title })}>
               <Passage before={[]} after={change.text} format={change.format} marked={false} />
-              {change.cut && <p className={quiet}>It goes on in the Page.</p>}
+              {change.cut && <p className={quiet}>{t("chats.changed.goesOn")}</p>}
             </Said>
           )}
         </>
@@ -388,7 +415,7 @@ function PageChange({
       return <Imported {...change} inGroup={inGroup} />;
     case "setup":
       return (
-        <ul aria-label={`Setup of ${title}`}>
+        <ul aria-label={t("chats.changed.setup", { title })}>
           {change.did.map((words, at) => (
             <li key={at} className={cn(quiet, "text-foreground")}>
               {words}
@@ -413,10 +440,10 @@ function PageChange({
             </Values>
           )}
           {(change.title || change.icon || change.passages.length > 0) && (
-            <Said label={`What changed in ${title}`}>
+            <Said label={t("chats.changed.what", { title })}>
               {change.title && (
                 <p className="text-chat wrap-anywhere text-strong">
-                  <span className="text-muted-foreground">Title: </span>
+                  <span className="text-muted-foreground">{t("chats.changed.title")} </span>
                   <MarkedWords was={change.title.from} is={change.title.to} />
                 </p>
               )}
@@ -446,25 +473,34 @@ function Imported({
     <>
       {place !== undefined && !inGroup && (
         <p className={quiet}>
-          In <span className="text-foreground">{place}</span>
+          <Filled text={t("chats.changed.in", { place: slot })}>
+            <Inked>{place}</Inked>
+          </Filled>
         </p>
       )}
       <p className={quiet}>
-        <span className="text-foreground">{rowsCounted(rows)}</span> from{" "}
-        <span className="text-foreground">{file}</span>
+        <Filled
+          text={t("chats.changed.imported", { rows: slots[0], file: slots[1] })}
+          parts={[<Inked key="rows">{rowsCounted(rows)}</Inked>, <Inked key="file">{file}</Inked>]}
+        />
       </p>
       {properties.length > 0 && (
         <p className={quiet}>
-          New Properties:{" "}
-          <span className="text-foreground">{properties.map(({ name }) => name).join(", ")}</span>
+          <Filled text={t("chats.changed.newProperties", { names: slot })}>
+            <Inked>{properties.map(({ name }) => name).join(", ")}</Inked>
+          </Filled>
         </p>
       )}
-      {there > 0 && <p className={quiet}>There already: {rowsCounted(there)}</p>}
+      {there > 0 && (
+        <p className={quiet}>{t("chats.changed.there", { rows: rowsCounted(there) })}</p>
+      )}
       {leftOut > 0 && (
-        <p className={quiet}>Left out, for a value that didn't fit: {rowsCounted(leftOut)}</p>
+        <p className={quiet}>{t("chats.changed.leftOut", { rows: rowsCounted(leftOut) })}</p>
       )}
       {emptied > 0 && (
-        <p className={quiet}>Left empty, as they didn't fit: {counted(emptied, "value")}</p>
+        <p className={quiet}>
+          {t("chats.changed.emptied", { values: t("databases.values", { count: emptied }) })}
+        </p>
       )}
     </>
   );
@@ -472,7 +508,7 @@ function Imported({
 
 /** What a row holds, a line for each Property. */
 const Values = ({ of: row, children }: { of: string; children: ReactNode }) => (
-  <div role="group" aria-label={`Values of ${row}`}>
+  <div role="group" aria-label={t("chats.changed.values", { row })}>
     {children}
   </div>
 );
@@ -498,7 +534,7 @@ function Said({ label, children }: { label: string; children: ReactNode }) {
 function ChangedIcon({ was, is }: { was: string | null; is: string | null }) {
   return (
     <p className="text-chat">
-      <span className="text-muted-foreground">Icon: </span>
+      <span className="text-muted-foreground">{t("chats.changed.icon")} </span>
       {was && <del className="page-change">{was}</del>}
       {is && <ins className="page-change">{is}</ins>}
     </p>
@@ -527,6 +563,6 @@ function Passage({
       return null;
     }
   }, [before, after, format, marked]);
-  if (!text) return <p className={quiet}>A newer Loom wrote this. Reload to see it.</p>;
-  return <MarkedText text={text} label="Passage" inChat />;
+  if (!text) return <p className={quiet}>{t("chats.changed.newer")}</p>;
+  return <MarkedText text={text} label={t("chats.changed.passage")} inChat />;
 }

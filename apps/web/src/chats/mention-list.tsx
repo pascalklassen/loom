@@ -3,6 +3,7 @@
 // stays in the words, whose keys go through the list.
 
 import { pageTitle } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Editor } from "@tiptap/react";
 import { FileCode } from "lucide-react";
 import type { RefObject } from "react";
@@ -47,7 +48,7 @@ export function MentionList({
       overFrame={!wide}
       at={Math.min(mentioning.at, choices.length - 1)}
       id={mentionListId}
-      label={opensFiles ? "Mention a Page or attach a file" : "Mention a Page"}
+      label={t(opensFiles ? "chats.write.mentionOrAttach" : "chats.write.mention")}
       options={choices.map((choice, index) => ({
         id: mentionOptionId(choice),
         separated: index === firstFile,
@@ -71,7 +72,7 @@ export function MentionList({
     >
       {choices.length === 0 && (
         <p role="status" className="px-2 py-1.5 text-muted-foreground">
-          {opensFiles ? "No Page or file has this in its name." : "No Page has this in its name."}
+          {t(opensFiles ? "chats.write.noPageOrFile" : "chats.write.noPage")}
         </p>
       )}
     </CaretList>

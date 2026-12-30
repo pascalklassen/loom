@@ -1,6 +1,6 @@
 // What failed, and why, for the person: the one place that says it. A line beside what
-// failed is `couldnt`, a toast `sayFailed`; `whyFailed` alone stands where the place says
-// what was tried, as in a dialog or under a field.
+// failed is `withReason`, a toast `sayWithReason`; `whyFailed` alone stands where the place
+// says what was tried, as in a dialog or under a field.
 
 import { t } from "@loom/language";
 import { ORPCError } from "@orpc/client";
@@ -47,14 +47,3 @@ export function sayWithReason(
   });
 }
 type Besides = { before?: string; after?: string } & ExternalToast;
-
-/**
- * "Couldn't create the Project: Loom can't be reached." Only for a feature whose texts are
- * not in packages/language yet: German has no place for an attempt after "Couldn't".
- */
-export const couldnt = (attempt: string, error: unknown): string =>
-  `Couldn't ${attempt}: ${whyFailed(error)}`;
-
-/** The same in a toast. */
-export const sayFailed = (attempt: string, error: unknown, besides?: Besides): void =>
-  sayWithReason(`Couldn't ${attempt}`, error, besides);

@@ -177,8 +177,8 @@ need, so nothing shifts when it changes.
 - Claim a result once it exists. "Link copied" appears after the clipboard
   write resolves; until then the copy is about the attempt ("Copying…").
 - Say what failed in plain words, and why: "Couldn't create the Project: Loom can't be
-  reached." `apps/web/src/failure.ts` says it for whatever is asked of the server: `couldnt`
-  in a line, `sayFailed` in a toast, and `whyFailed` alone where the place says what was
+  reached." `apps/web/src/failure.ts` says it for whatever is asked of the server: `withReason`
+  in a line, `sayWithReason` in a toast, and `whyFailed` alone where the place says what was
   tried, as in a dialog. Nothing prints an error's own `message`.
 - Sentence case, no exclamation marks.
 - US English: "Favorites", "Colors", "anymore", "checked". `pnpm ratchets` refuses a British
@@ -188,9 +188,8 @@ need, so nothing shifts when it changes.
 
 Loom speaks US English and German. What it says stands in `packages/language/src/en.ts` and
 `de.ts`, by name and grouped by feature; why is in `docs/adr/0013-texts-by-name-in-two-files.md`.
-Features move there one at a time. In one that is listed as `finished` in
-`tools/ratchets/texts-by-name.ratchet.mjs`, a new text goes into both files, in the same
-change; in any other, write the English where it is shown, as before.
+A new text goes into both files, in the same change; `pnpm ratchets` refuses one that is
+written into the web app's code.
 
 - A text is a whole sentence or a whole label, with `{{arguments}}` for what changes. Never put
   one together from pieces: German orders its words in another way.
@@ -199,7 +198,8 @@ change; in any other, write the English where it is shown, as before.
 - Call `t` in what draws the text, never for a constant of a module.
 - What is drawn within a text, such as a path in mono, stands in `<Around>`
   (`apps/web/src/around.tsx`), so that each language puts it where it belongs.
-- For what failed use `withReason(t("…"), error)` and `sayWithReason`, not `couldnt`.
+- What failed is a sentence of its own, `withReason(t("…"), error)`: German has no place for
+  an attempt after "Couldn't".
 - What Claude reads is English: `inEnglish`, or the text as it is.
 - German says "du" and is as short as the English. Loom's own words are in `GLOSSARY.md`, In
   German. Quotes are „…“, and "…" has a space before it.

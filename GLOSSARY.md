@@ -216,6 +216,9 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Project       | das Projekt                |                                                       |
 | Workspace     | der Workspace              | die Workspaces; never Arbeitsbereich                  |
 | Worktree      | der Worktree               |                                                       |
+| Session       | die Sitzung                | only where a Chat isn't meant                         |
+| Transcript    | der Chatverlauf            |                                                       |
+| Waiting point, Approval | die Freigabe     |                                                       |
 | Chat          | der Chat                   | die Chats; never Unterhaltung                         |
 | Code          | der Code                   |                                                       |
 | Base branch   | der Basis-Branch           |                                                       |

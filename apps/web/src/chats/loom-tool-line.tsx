@@ -5,7 +5,6 @@
 
 import {
   attachmentNameFrom,
-  counted,
   imageTypeOf,
   loomToolAsked,
   pageIdFrom,
@@ -14,6 +13,7 @@ import {
   type ToolPage,
 } from "@loom/contract";
 import { titleForCsv } from "@loom/databases";
+import { t } from "@loom/language";
 import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -29,109 +29,21 @@ import {
 } from "lucide-react";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { pageLink } from "../shell/links.ts";
-import {
-  LineFrame,
-  Output,
-  StateIcon,
-  stepOf,
-  type ToolRow,
-  type ToolWords,
-} from "./tool-line.tsx";
+import { LineFrame, Output, Said, StateIcon, type ToolRow, type ToolWords } from "./tool-line.tsx";
 import { ChangedPages, PageChanges, PageSign } from "./page-changes.tsx";
 import type { ChangedPage } from "./transcript.ts";
 
-const searching: ToolWords = {
-  icon: Search,
-  asking: "Wants to search Pages for",
-  running: "Searching Pages for",
-  done: "Searched Pages for",
-  failed: "Couldn't search Pages for",
-  cutOff: "Was searching Pages for",
-};
-const listing: ToolWords = {
-  icon: Search,
-  asking: "Wants to look through the Pages",
-  running: "Looking through the Pages",
-  done: "Looked through the Pages",
-  failed: "Couldn't look through the Pages",
-  cutOff: "Was looking through the Pages",
-};
-const reading: ToolWords = {
-  icon: BookOpen,
-  asking: "Wants to read",
-  running: "Reading",
-  done: "Read",
-  failed: "Couldn't read",
-  cutOff: "Was reading",
-};
-const looking: ToolWords = {
-  icon: Image,
-  asking: "Wants to look at",
-  running: "Looking at",
-  done: "Looked at",
-  failed: "Couldn't look at",
-  cutOff: "Was looking at",
-};
-
-const making: ToolWords = {
-  icon: FilePlus2,
-  asking: "Wants to make",
-  running: "Making",
-  done: "Made",
-  failed: "Couldn't make",
-  cutOff: "Was making",
-};
-const editing: ToolWords = {
-  icon: FilePen,
-  asking: "Wants to edit",
-  running: "Editing",
-  done: "Edited",
-  failed: "Couldn't edit",
-  cutOff: "Was editing",
-};
-const moving: ToolWords = {
-  icon: FolderInput,
-  asking: "Wants to move",
-  running: "Moving",
-  done: "Moved",
-  failed: "Couldn't move",
-  cutOff: "Was moving",
-};
-const deleting: ToolWords = {
-  icon: Trash2,
-  asking: "Wants to delete",
-  running: "Deleting",
-  done: "Deleted",
-  failed: "Couldn't delete",
-  cutOff: "Was deleting",
-};
-
-const settingUp: ToolWords = {
-  icon: Settings2,
-  asking: "Wants to set up",
-  running: "Setting up",
-  done: "Set up",
-  failed: "Couldn't set up",
-  cutOff: "Was setting up",
-};
-
-const importing: ToolWords = {
-  icon: FileInput,
-  asking: "Wants to import",
-  running: "Importing",
-  done: "Imported",
-  failed: "Couldn't import",
-  cutOff: "Was importing",
-};
-
-const trying: ToolWords = {
-  icon: FlaskConical,
-  asking: "Wants to try out",
-  running: "Trying out",
-  done: "Tried out",
-  failed: "Couldn't try out",
-  cutOff: "Was trying out",
-};
+const searching: ToolWords = { icon: Search, does: "searchingPages" };
+const listing: ToolWords = { icon: Search, does: "listing" };
+const reading: ToolWords = { icon: BookOpen, does: "reading" };
+const looking: ToolWords = { icon: Image, does: "looking" };
+const making: ToolWords = { icon: FilePlus2, does: "making" };
+const editing: ToolWords = { icon: FilePen, does: "editing" };
+const moving: ToolWords = { icon: FolderInput, does: "moving" };
+const deleting: ToolWords = { icon: Trash2, does: "deleting" };
+const settingUp: ToolWords = { icon: Settings2, does: "settingUp" };
+const importing: ToolWords = { icon: FileInput, does: "importing" };
+const trying: ToolWords = { icon: FlaskConical, does: "trying" };
 
 const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   find: ({ words }) => (words === null ? listing : searching),
@@ -180,7 +92,7 @@ const byAddress = ({ page }: { page: string }) => ({ id: pageIdFrom(page) });
 
 /** A file goes by an address, or by a path as either system writes one. */
 const fileNameOf = (file: string): string =>
-  attachmentNameFrom(file) ?? file.split(/[\\/]/).findLast(Boolean) ?? "a file";
+  attachmentNameFrom(file) ?? file.split(/[\\/]/).findLast(Boolean) ?? t("chats.call.aFile");
 
 /** What a call asks for. */
 interface Asked {
@@ -202,7 +114,9 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
     const data = loomToolAsked("read", input);
     const { page, attachment, part = 1 } = data ?? {};
     const file =
-      attachment === undefined ? undefined : (attachmentNameFrom(attachment) ?? "a file");
+      attachment === undefined
+        ? undefined
+        : (attachmentNameFrom(attachment) ?? t("chats.call.aFile"));
     // One of a message is in no Page.
     const pages = page === undefined && file !== undefined ? [] : [{ id: pageIdFrom(page ?? "") }];
     return { words: null, pages, file, part };
@@ -226,7 +140,7 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
   const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
   if (tool === "import_csv") {
     const data = loomToolAsked("import_csv", input);
-    const file = data ? fileNameOf(data.file) : "a file";
+    const file = data ? fileNameOf(data.file) : t("chats.call.aFile");
     return { words: null, pages, file, looks: data?.columns === undefined, part: 1 };
   }
   return { words: null, pages, part: 1 };
@@ -255,16 +169,18 @@ export function LoomToolSubject({
   const { words, pages, file, looks, steps, part } = askedFor(tool, input);
   const [page] = pages;
   const id = page?.id ?? made ?? null;
-  const title = usePageTitle(id, before ?? page?.title) ?? "a Page";
+  const title = usePageTitle(id, before ?? page?.title) ?? t("chats.call.aPage");
   const home = usePageTitle(rowsOf?.id ?? null, rowsOf?.title);
   const name = "min-w-0 truncate text-foreground";
   // Cut only where folding the line open shows them whole.
   const whole = "min-w-0 wrap-anywhere text-foreground in-data-folded:truncate";
   return (
     <>
-      {words !== null && <span className={whole}>“{words}”</span>}
+      {words !== null && <span className={whole}>{t("common.quoted", { title: words })}</span>}
       {steps !== undefined && (
-        <span className={name}>{steps > 0 ? `${counted(steps, "step")} on a copy` : "a copy"}</span>
+        <span className={name}>
+          {steps > 0 ? t("chats.call.steps", { count: steps }) : t("chats.call.aCopy")}
+        </span>
       )}
       {file !== undefined && (
         <span title={file} className={linked ? name : whole}>
@@ -272,11 +188,15 @@ export function LoomToolSubject({
         </span>
       )}
       {(tool === "find" || file !== undefined) && page && (
-        <span className="shrink-0">{tool === "import_csv" ? (looks ? "for" : "into") : "in"}</span>
+        <span className="shrink-0">
+          {t(`chats.call.${tool === "import_csv" ? (looks ? "for" : "into") : "in"}`)}
+        </span>
       )}
       {pages.length > 1 ? (
         <span className={name}>
-          {pages.length} {rowsOf ? `rows of ${home}` : "Pages"}
+          {rowsOf
+            ? t("chats.call.rows", { number: pages.length, title: home ?? "" })
+            : t("chats.call.pages", { number: pages.length })}
         </span>
       ) : linked && id ? (
         <Link
@@ -288,7 +208,7 @@ export function LoomToolSubject({
       ) : (
         page && <span className={name}>{title}</span>
       )}
-      {part > 1 && <span className="shrink-0">part {part}</span>}
+      {part > 1 && <span className="shrink-0">{t("chats.call.part", { part })}</span>}
     </>
   );
 }
@@ -313,26 +233,29 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
       line={
         <>
           <StateIcon row={row} icon={own.icon} said />
-          <span className="shrink-0">{own[stepOf(row)]}</span>
-          <LoomToolSubject
-            tool={tool}
-            input={row.input}
-            before={tool === "find" ? undefined : pages[0]?.title}
-            made={tool === "create" || tool === "import_csv" ? pages[0]?.id : undefined}
-            rowsOf={sharedBy(pages)}
-            linked
-          />
-          {isNothingNew && <span className="shrink-0 text-2xs">nothing new</span>}
+          <Said row={row} does={own.does}>
+            <LoomToolSubject
+              tool={tool}
+              input={row.input}
+              before={tool === "find" ? undefined : pages[0]?.title}
+              made={tool === "create" || tool === "import_csv" ? pages[0]?.id : undefined}
+              rowsOf={sharedBy(pages)}
+              linked
+            />
+          </Said>
+          {isNothingNew && <span className="shrink-0 text-2xs">{t("chats.call.nothingNew")}</span>}
           {found && (
             <span className="shrink-0 text-2xs">
-              {inAll === 0 ? "nothing found" : `${inAll} found`}
+              {inAll === 0
+                ? t("chats.call.nothingFound")
+                : t("chats.call.found", { number: inAll })}
             </span>
           )}
         </>
       }
     >
       {isError ? (
-        <Output label="Error" text={output} isError />
+        <Output label={t("chats.call.error")} text={output} isError />
       ) : changed.length > 0 ? (
         <Changed pages={changed} fold={row.id} />
       ) : (
@@ -355,7 +278,7 @@ function Changed({ pages, fold }: { pages: readonly ChangedPage[]; fold: string 
   const [only, ...more] = pages;
   if (only && more.length === 0) return <PageChanges {...only} />;
   return (
-    <ul aria-label="Changed Pages" className="flex w-full flex-col">
+    <ul aria-label={t("chats.changed.listPages")} className="flex w-full flex-col">
       <ChangedPages pages={pages} fold={fold} />
     </ul>
   );
@@ -365,7 +288,7 @@ function Changed({ pages, fold }: { pages: readonly ChangedPage[]; fold: string 
 function FoundPages({ pages, inAll }: { pages: readonly ToolPage[]; inAll: number }) {
   return (
     <>
-      <ul aria-label="Found Pages" className="flex w-full flex-col pl-6">
+      <ul aria-label={t("chats.call.foundPages")} className="flex w-full flex-col pl-6">
         {pages.map(({ id, title }) => (
           <li key={id}>
             <Link
@@ -380,7 +303,7 @@ function FoundPages({ pages, inAll }: { pages: readonly ToolPage[]; inAll: numbe
       </ul>
       {pages.length < inAll && (
         <p className="pl-7.5 text-row text-muted-foreground">
-          Claude was given these {pages.length} of the {inAll}.
+          {t("chats.call.given", { given: pages.length, all: inAll })}
         </p>
       )}
     </>

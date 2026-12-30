@@ -2,7 +2,9 @@
 // "Editing thread.css +1 −1" or "Ran pnpm test". What is behind it, a diff, the
 // command and its output, a plan, folds open under it.
 
+import { slot } from "../filled.tsx";
 import { loomToolOf } from "@loom/contract";
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import {
   Bot,
@@ -33,90 +35,50 @@ import type { TranscriptRow } from "./transcript.ts";
 
 export type ToolRow = Extract<TranscriptRow, { kind: "tool" }>;
 
-/** What a tool does, in words: before it may, while it runs, once it is done, when it failed, and when it was cut off. */
+/** What a tool does: its words are `chats.tool` in packages/language, for each step. */
 export interface ToolWords {
   icon: LucideIcon;
-  asking: string;
-  running: string;
-  done: string;
-  failed: string;
-  cutOff: string;
+  does: Does;
 }
+type Does =
+  | "editing"
+  | "running"
+  | "searching"
+  | "helping"
+  | "reading"
+  | "opening"
+  | "asking"
+  | "planning"
+  | "searchingPages"
+  | "listing"
+  | "looking"
+  | "making"
+  | "moving"
+  | "deleting"
+  | "settingUp"
+  | "importing"
+  | "trying";
+/** Before it may, while it runs, once it is done, when it failed, and when it was cut off. */
+type Step = "asking" | "running" | "done" | "failed" | "cutOff";
 
-const editing: ToolWords = {
-  icon: FilePen,
-  asking: "Wants to edit",
-  running: "Editing",
-  done: "Edited",
-  failed: "Couldn't edit",
-  cutOff: "Was editing",
-};
-const shell: ToolWords = {
-  icon: Terminal,
-  asking: "Wants to run",
-  running: "Running",
-  done: "Ran",
-  failed: "Failed:",
-  cutOff: "Was running",
-};
-const searching: ToolWords = {
-  icon: Search,
-  asking: "Wants to search for",
-  running: "Searching for",
-  done: "Searched for",
-  failed: "Couldn't search for",
-  cutOff: "Was searching for",
-};
-const helping: ToolWords = {
-  icon: Bot,
-  asking: "Wants to ask another agent:",
-  running: "Asking another agent:",
-  done: "Asked another agent:",
-  failed: "Another agent failed:",
-  cutOff: "Was asking another agent:",
-};
+const editing: ToolWords = { icon: FilePen, does: "editing" };
+const shell: ToolWords = { icon: Terminal, does: "running" };
+const searching: ToolWords = { icon: Search, does: "searching" };
+const helping: ToolWords = { icon: Bot, does: "helping" };
 
 /** The tools with words of their own; any other goes by its name. */
 const words: Record<string, ToolWords> = {
   Bash: shell,
   PowerShell: shell,
-  Read: {
-    icon: FileText,
-    asking: "Wants to read",
-    running: "Reading",
-    done: "Read",
-    failed: "Couldn't read",
-    cutOff: "Was reading",
-  },
+  Read: { icon: FileText, does: "reading" },
   Grep: searching,
   Glob: searching,
   WebSearch: searching,
-  WebFetch: {
-    icon: Globe,
-    asking: "Wants to open",
-    running: "Opening",
-    done: "Opened",
-    failed: "Couldn't open",
-    cutOff: "Was opening",
-  },
+  WebFetch: { icon: Globe, does: "opening" },
   Agent: helping,
   Task: helping,
-  AskUserQuestion: {
-    icon: MessageCircleQuestion,
-    asking: "Asking you",
-    running: "Asking you",
-    done: "Asked you",
-    failed: "Asked you, without an answer",
-    cutOff: "Was asking you",
-  },
-  ExitPlanMode: {
-    icon: ListChecks,
-    asking: "Showing you its plan",
-    running: "Showing you its plan",
-    done: "Made a plan",
-    failed: "Made a plan that wasn't taken",
-    cutOff: "Was showing you its plan",
-  },
+  AskUserQuestion: { icon: MessageCircleQuestion, does: "asking" },
+  ExitPlanMode: { icon: ListChecks, does: "planning" },
 };
 
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
@@ -136,12 +98,38 @@ function subjectOf({ input }: ToolRow): string | null {
 }
 
 /** How far a tool call is, by the words for it. */
-export function stepOf({ result, asks, cutOff }: ToolRow): Exclude<keyof ToolWords, "icon"> {
+function stepOf({ result, asks, cutOff }: ToolRow): Step {
   if (result) return result.isError ? "failed" : "done";
   // An answer still open is asked for, whatever became of the turn.
   if (asks) return "asking";
   return cutOff ? "cutOff" : "running";
 }
+
+/**
+ * A text with its `slot` filled, as pieces of a line: what stands for it may be cut short
+ * where the line is, the words around it never.
+ */
+export function Sentence({ text: whole, children }: { text: string; children: ReactNode }) {
+  const [before = "", after = ""] = whole.split(slot).map((piece) => piece.trim());
+  return (
+    <>
+      {before && <span className="shrink-0">{before}</span>}
+      {children}
+      {after && <span className="shrink-0">{after}</span>}
+    </>
+  );
+}
+
+/** "Edited thread.css": what the tool does, and what it acts on. */
+export const Said = ({
+  row,
+  does,
+  children,
+}: {
+  row: ToolRow;
+  does: Does;
+  children: ReactNode;
+}) => <Sentence text={t(`chats.tool.${does}.${stepOf(row)}`, { what: slot })}>{children}</Sentence>;
 
 export function ToolLine({ row }: { row: ToolRow }) {
   const loomTool = loomToolOf(row.name);
@@ -159,14 +147,26 @@ function AgentToolLine({ row }: { row: ToolRow }) {
   const output = row.result && (row.result.isError || !edits) ? row.result.output : "";
   const folds = Boolean(edits || file || command || plan || output);
 
-  const verb = own?.[stepOf(row)];
-  const line = (
+  const about = (
     <>
-      <StateIcon row={row} icon={own?.icon ?? Wrench} said={own !== undefined} />
-      <span className="shrink-0">{verb ?? row.name}</span>
       {file && <span className="truncate text-foreground">{fileName(file)}</span>}
       {subject && (
         <span className="min-w-0 truncate font-mono text-code text-foreground">{subject}</span>
+      )}
+    </>
+  );
+  const line = (
+    <>
+      <StateIcon row={row} icon={own?.icon ?? Wrench} said={own !== undefined} />
+      {own ? (
+        <Said row={row} does={own.does}>
+          {about}
+        </Said>
+      ) : (
+        <>
+          <span className="shrink-0">{row.name}</span>
+          {about}
+        </>
       )}
       {edits && <LineCounts edits={edits} />}
     </>
@@ -179,10 +179,10 @@ function AgentToolLine({ row }: { row: ToolRow }) {
           <Markdown text={plan} />
         </div>
       )}
-      {command && <Output label="Command" text={command} />}
+      {command && <Output label={t("chats.call.command")} text={command} />}
       {output && (
         <Output
-          label={row.result?.isError ? "Error" : "Output"}
+          label={t(row.result?.isError ? "chats.call.error" : "chats.call.output")}
           text={output}
           isError={row.result?.isError}
         />
@@ -259,16 +259,20 @@ export function StateIcon({
 }) {
   const named = (label: string) => (said ? { "aria-hidden": true } : { "aria-label": label });
   if (row.result?.isError) {
-    return <CircleX {...named("Failed")} className="size-4 shrink-0 text-destructive" />;
+    return (
+      <CircleX {...named(t("chats.call.failed"))} className="size-4 shrink-0 text-destructive" />
+    );
   }
   if (row.asks && !row.result) {
-    return <Hand aria-label="Waits for you" className="size-4 shrink-0" />;
+    return <Hand aria-label={t("chats.call.waits")} className="size-4 shrink-0" />;
   }
   if (row.cutOff && !row.result) {
-    return <CircleSlash aria-label="Cut off" className="size-4 shrink-0" />;
+    return <CircleSlash aria-label={t("chats.call.cutOff")} className="size-4 shrink-0" />;
   }
   if (!row.result) {
-    return <LoaderCircle {...named("Running")} className="size-4 shrink-0 animate-spin" />;
+    return (
+      <LoaderCircle {...named(t("chats.call.running"))} className="size-4 shrink-0 animate-spin" />
+    );
   }
   return <Icon aria-hidden className="size-4 shrink-0" />;
 }

@@ -5,6 +5,7 @@
 // which are Attachments (message-files.ts), and Pages mentioned in the words
 // (message-field.tsx).
 
+import { Filled, slot } from "../filled.tsx";
 import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar, MessageBoxChoices } from "@loom/ui/components/message-box";
 import {
@@ -14,11 +15,12 @@ import {
   type Mention,
   type Session,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowUp, LoaderCircle, PauseCircle, Play, Square } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
@@ -178,8 +180,8 @@ function ComposerBox({
                 type="button"
                 size="send"
                 variant={sendable ? "secondary" : "default"}
-                aria-label="Stop"
-                title="Stop"
+                aria-label={t("chats.write.stop")}
+                title={t("chats.write.stop")}
                 disabled={stop.pending}
                 onClick={stop.onStop}
               >
@@ -190,8 +192,8 @@ function ComposerBox({
               <Button
                 type="submit"
                 size="send"
-                aria-label="Send"
-                title="Send"
+                aria-label={t("chats.write.sendNow")}
+                title={t("chats.write.sendNow")}
                 disabled={!canSend || waitsForFiles}
                 aria-describedby={waits ? waitsId : undefined}
               >
@@ -223,9 +225,7 @@ export function OpensOthers({
   if (others.size === 0) return null;
   return (
     <p className="px-4 pb-1.5 text-2xs text-muted-foreground">
-      {others.size === 1
-        ? "Claude can read and change this Page and everything in it"
-        : "Claude can read and change these Pages and everything in them"}
+      {t(others.size === 1 ? "chats.write.opensOne" : "chats.write.opensSeveral")}
     </p>
   );
 }
@@ -237,21 +237,21 @@ export function OpensOthers({
 export function AnotherChatWorking({ chat }: { chat: Session }) {
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: (error) => sayFailed("stop the other chat", error),
+    onError: (error) => sayWithReason(t("chats.failed.stopOther"), error),
   });
   return (
     <div
       role="status"
-      aria-label="Another chat is working"
+      aria-label={t("chats.write.otherWorks")}
       className="flex flex-wrap items-center gap-2 rounded-xl border p-2 pl-3 text-row"
     >
       <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
       <p className="min-w-0 flex-1">
-        Another chat is working in this Worktree:{" "}
-        <Link {...chatLink(chat)} className="text-link underline underline-offset-4">
-          {chat.title}
-        </Link>
-        . Stop it to send here.
+        <Filled text={t("chats.write.otherWorksIn", { chat: slot })}>
+          <Link {...chatLink(chat)} className="text-link underline underline-offset-4">
+            {chat.title}
+          </Link>
+        </Filled>
       </p>
       <Button
         size="sm"
@@ -260,7 +260,7 @@ export function AnotherChatWorking({ chat }: { chat: Session }) {
         onClick={() => stop.mutate({ sessionId: chat.id })}
       >
         <Square />
-        Stop it
+        {t("chats.write.stopIt")}
       </Button>
     </div>
   );
@@ -275,9 +275,9 @@ function NoFilesHere({ session }: { session: Session }) {
   if (!project || !hasRepository(project)) return null;
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 px-3 text-2xs text-muted-foreground">
-      This chat is older than {project.name}'s repository and can't open its files.
+      {t("chats.write.olderThanRepository", { project: project.name })}
       <Button variant="link" size="xs" className="-ml-1.5" asChild>
-        <Link {...newChatLink({ projectId: project.id })}>Start a new chat</Link>
+        <Link {...newChatLink({ projectId: project.id })}>{t("chats.write.startNew")}</Link>
       </Button>
     </p>
   );
@@ -304,11 +304,11 @@ export function ChatComposer({
   const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: (error) => sayFailed("stop the turn", error),
+    onError: (error) => sayWithReason(t("chats.failed.stop"), error),
   });
   const resume = useMutation({
     ...orpc.session.resume.mutationOptions(),
-    onError: (error) => sayFailed("resume the chat", error),
+    onError: (error) => sayWithReason(t("chats.failed.resume"), error),
   });
   const { reasoning, pick } = useReasoning(session);
   const running = midTurn(session?.state);
@@ -319,20 +319,18 @@ export function ChatComposer({
       {session?.state === "interrupted" && (
         <div
           role="status"
-          aria-label="Interrupted"
+          aria-label={t("chats.write.interrupted")}
           className="flex flex-wrap items-center gap-2 rounded-xl border p-2 pl-3 text-row"
         >
           <PauseCircle className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1">
-            Interrupted. Resume picks the chat up where it left off.
-          </span>
+          <span className="min-w-0 flex-1">{t("chats.write.interruptedWhy")}</span>
           <Button
             size="sm"
             disabled={resume.isPending || otherWorking !== undefined || waits !== null}
             onClick={() => resume.mutate({ sessionId })}
           >
             <Play />
-            Resume
+            {t("chats.write.resume")}
           </Button>
           <Button
             size="sm"
@@ -340,7 +338,7 @@ export function ChatComposer({
             disabled={stop.isPending}
             onClick={() => stop.mutate({ sessionId })}
           >
-            Dismiss
+            {t("chats.write.dismiss")}
           </Button>
         </div>
       )}
@@ -349,8 +347,8 @@ export function ChatComposer({
       <ComposerBox
         composerKey={sessionId}
         to={{ chat: sessionId }}
-        label="Send a message"
-        placeholder={running ? "Send a message; it waits for the turn" : "Send a message"}
+        label={t("chats.write.send")}
+        placeholder={t(running ? "chats.write.sendWaits" : "chats.write.send")}
         sending={isSending}
         blocked={otherWorking !== undefined || barSays}
         waits={barSays ? null : waits}
@@ -383,7 +381,7 @@ export function ChatComposer({
 export function NewChatComposer({
   projectId,
   composerKey = newChatComposerKey(projectId ?? ""),
-  placeholder = "What should Claude work on?",
+  placeholder = t("chats.write.workOn"),
   autoFocus,
   children,
   onStarted,
@@ -404,7 +402,7 @@ export function NewChatComposer({
     <ComposerBox
       composerKey={composerKey}
       to={{ project: projectId }}
-      label="Start a Chat"
+      label={t("chats.write.start")}
       placeholder={placeholder}
       sending={isSending}
       autoFocus={autoFocus}
@@ -450,8 +448,8 @@ export function NewWorkspaceChatComposer({
       <ComposerBox
         composerKey={composerKey}
         to={{ workspace: workspaceId }}
-        label="Start a chat"
-        placeholder="What should Claude work on? It works in this Worktree."
+        label={t("chats.write.startHere")}
+        placeholder={t("chats.write.workOnHere")}
         sending={isSending}
         blocked={otherWorking !== undefined}
         waits={whyNotNow(workspace)}

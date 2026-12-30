@@ -3,6 +3,7 @@
 // shows, that sends it (composer.tsx).
 
 import { hasRepository, workspaceStateFacts, type Workspace } from "@loom/contract";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -122,10 +123,12 @@ function useGoesUnseen(
   });
   useEffect(() => {
     if (!isGone || !useComposerStore.getState().notLater(composerKey)) return;
-    toast.error("A message wasn't sent", {
-      description: "It waited for its files, and its chat is closed by now.",
+    toast.error(t("chats.kept.notSent"), {
+      description: t("chats.kept.closed"),
       duration: Infinity,
-      ...(text ? { action: { label: "Copy it", onClick: () => copyText(text, "message") } } : {}),
+      ...(text
+        ? { action: { label: t("chats.kept.copyIt"), onClick: () => copyText(text, "message") } }
+        : {}),
     });
   }, [isGone, composerKey, text]);
 }

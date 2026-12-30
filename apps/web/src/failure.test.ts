@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { afterEach, expect, test } from "vitest";
-import { couldnt, whyFailed } from "./failure.ts";
+import { whyFailed, withReason } from "./failure.ts";
 import { useConnection } from "./rpc/connection.ts";
 
 afterEach(() => useConnection.setState({ open: true }));
@@ -44,5 +44,7 @@ test("What the browser itself refuses is said in Loom's words", () => {
 
 test("A line says what failed, and why, as one sentence", () => {
   const refused = new ORPCError("BAD_REQUEST", { message: "loom has no branch try-things" });
-  expect(couldnt("save", refused)).toBe("Couldn't save: loom has no branch try-things.");
+  expect(withReason("Couldn't save", refused)).toBe(
+    "Couldn't save: loom has no branch try-things.",
+  );
 });

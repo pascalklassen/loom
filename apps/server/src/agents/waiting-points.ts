@@ -2,6 +2,7 @@
 // offers, and the check that an answer fits the point it answers.
 
 import type { ApprovalWaitingPoint, WaitingAnswer, WaitingPoint } from "@loom/contract";
+import { inEnglish } from "@loom/language";
 import { AgentAnswerError } from "./agent.ts";
 
 export const approvalOptionIds = {
@@ -11,19 +12,35 @@ export const approvalOptionIds = {
   denyAlways: "deny-always",
 } as const;
 
-/** The options a tool approval offers, one per intent. */
+/** The options a tool approval offers, one per intent. A window knows each by its name in English. */
 export const approvalOptions: ApprovalWaitingPoint["options"] = [
-  { id: approvalOptionIds.allow, label: "Allow", intent: "allow_once" },
-  { id: approvalOptionIds.allowAlways, label: "Allow for this Session", intent: "allow_always" },
-  { id: approvalOptionIds.deny, label: "Deny", intent: "reject_once" },
-  { id: approvalOptionIds.denyAlways, label: "Deny for this Session", intent: "reject_always" },
+  {
+    id: approvalOptionIds.allow,
+    label: inEnglish("chats.answer.options.allow"),
+    intent: "allow_once",
+  },
+  {
+    id: approvalOptionIds.allowAlways,
+    label: inEnglish("chats.answer.options.allowAlways"),
+    intent: "allow_always",
+  },
+  {
+    id: approvalOptionIds.deny,
+    label: inEnglish("chats.answer.options.deny"),
+    intent: "reject_once",
+  },
+  {
+    id: approvalOptionIds.denyAlways,
+    label: inEnglish("chats.answer.options.denyAlways"),
+    intent: "reject_always",
+  },
 ];
 
 /** What an approval offers when only the very command it shows can be allowed for the Session. */
 export const commandApprovalOptions: ApprovalWaitingPoint["options"] = approvalOptions.map(
   (option) =>
     option.intent === "allow_always"
-      ? { ...option, label: "Allow this command for this Session" }
+      ? { ...option, label: inEnglish("chats.answer.options.allowCommand") }
       : option,
 );
 

@@ -16,5 +16,5 @@ What Claude reads stays English whatever the person chose: the tools, their desc
 - A text is a whole sentence. One put together from pieces, as "Couldn't " and what failed, can't be put into German, so a feature that moves gives up such pieces.
 - `t` is called where a text is shown. A constant of a module would keep the language Loom started in.
 - A window speaks one language from its first render on; choosing another loads it anew.
-- Features move one at a time. `tools/ratchets/texts-by-name.ratchet.mjs` lists those that are through, and refuses a text written into their code.
+- `tools/ratchets/texts-by-name.ratchet.mjs` refuses a text that is written into the web app's code.
 - How numbers and dates are written is a choice of its own, not part of the language.

@@ -83,7 +83,7 @@ export function SideChat({
           )}
           {page && (
             <Button variant="ghost" size="icon-sm" asChild>
-              <Link {...page} aria-label="Open the chat as a page" title="Open as a page">
+              <Link {...page} aria-label={t("chats.openAsPage")} title={t("chats.asPage")}>
                 <Maximize2 />
               </Link>
             </Button>
@@ -114,7 +114,7 @@ export function SideChat({
       ) : sessions ? (
         <Note>{notHere(checkout)}</Note>
       ) : (
-        <Note busy>Loading the chat…</Note>
+        <Note busy>{t("chats.loading")}</Note>
       )}
     </SidePlace>
   );

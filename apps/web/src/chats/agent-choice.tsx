@@ -3,6 +3,7 @@
 // can be picked again with every message after.
 
 import type { PermissionMode, Reasoning } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -38,30 +39,33 @@ interface Option<T> {
 }
 
 /** The models offered, by the agent's own aliases; null is the agent's default. */
-const models: readonly Option<string | null>[] = [
-  { value: null, label: "Default model", short: "Model" },
+const models = (): Option<string | null>[] => [
+  { value: null, label: t("chats.way.defaultModel"), short: t("chats.way.model") },
   { value: "opus", label: "Opus" },
   { value: "sonnet", label: "Sonnet" },
   { value: "haiku", label: "Haiku" },
 ];
 
 /** A model that lacks a level runs at the next lower one it has. */
-const reasonings: readonly Option<Reasoning | null>[] = [
-  { value: null, label: "Default reasoning", short: "Reasoning" },
-  { value: "low", label: "Low", picked: "Low reasoning" },
-  { value: "medium", label: "Medium", picked: "Medium reasoning" },
-  { value: "high", label: "High", picked: "High reasoning" },
-  { value: "xhigh", label: "Extra high", picked: "Extra high reasoning" },
-  { value: "max", label: "Max", picked: "Max reasoning" },
+const levels = ["low", "medium", "high", "xhigh", "max"] as const satisfies Reasoning[];
+const reasonings = (): Option<Reasoning | null>[] => [
+  { value: null, label: t("chats.way.defaultReasoning"), short: t("chats.way.reasoning") },
+  ...levels.map((value) => ({
+    value,
+    label: t(`chats.way.levels.${value}`),
+    picked: t(`chats.way.reasons.${value}`),
+  })),
 ];
 
-const permissionModes: readonly Option<PermissionMode>[] = [
-  { value: "ask", label: "Ask first" },
-  { value: "accept-edits", label: "Accept edits" },
-  { value: "auto", label: "Auto" },
-  { value: "full-access", label: "Full access" },
-  { value: "own", label: "Agent's settings" },
-];
+const modes = [
+  "ask",
+  "accept-edits",
+  "auto",
+  "full-access",
+  "own",
+] as const satisfies PermissionMode[];
+const permissionModes = (): Option<PermissionMode>[] =>
+  modes.map((value) => ({ value, label: t(`chats.way.modes.${value}`) }));
 
 /**
  * The model, the reasoning and the permissions as quiet menus in a message's bar. A chat across
@@ -79,8 +83,8 @@ export function AgentChoice({
   return (
     <>
       <Choice
-        label="Model"
-        options={models}
+        label={t("chats.way.model")}
+        options={models()}
         value={choice.model}
         onChange={(model) => onChange({ model })}
       />
@@ -90,8 +94,8 @@ export function AgentChoice({
       />
       {permissions && (
         <Choice
-          label="Permissions"
-          options={permissionModes}
+          label={t("chats.way.permissions")}
+          options={permissionModes()}
           value={choice.permissionMode}
           onChange={(permissionMode) => onChange({ permissionMode })}
         />
@@ -108,7 +112,14 @@ export function ReasoningChoice({
   reasoning: Reasoning | null;
   onChange: (reasoning: Reasoning | null) => void;
 }) {
-  return <Choice label="Reasoning" options={reasonings} value={reasoning} onChange={onChange} />;
+  return (
+    <Choice
+      label={t("chats.way.reasoning")}
+      options={reasonings()}
+      value={reasoning}
+      onChange={onChange}
+    />
+  );
 }
 
 function Choice<T extends string | null>({

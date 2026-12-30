@@ -3,6 +3,7 @@
 // end one that was sent. Another window takes it over, or Loom as it starts again. A
 // message that is only being written isn't kept.
 
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { keepForMessage, sendKeptNow } from "../attachments/sending.ts";
@@ -76,8 +77,8 @@ export function keepWaitingMessages(server: AttachmentServer): () => void {
       restore(message.key, message);
       if (hasOthers) {
         localStorage.removeItem(name);
-        toast("A message that waited for its files wasn't sent", {
-          description: "It is in its message box again, before what you wrote there since.",
+        toast(t("chats.kept.waited"), {
+          description: t("chats.kept.isBack"),
           duration: Infinity,
         });
         return;

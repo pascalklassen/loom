@@ -1,42 +1,15 @@
-// What a finished feature says stands in packages/language, in English and German
-// (docs/adr/0013-texts-by-name-in-two-files.md). This flags a text that stands in the code
-// of one instead: in JSX, in an attribute that is read out or shown, or given to a toast.
-// A feature joins `finished` in the change that moves the last of its texts.
+// What the web app says stands in packages/language, in English and German
+// (docs/adr/0013-texts-by-name-in-two-files.md). This flags a text that stands in its code
+// instead: in JSX, in an attribute that is read out or shown, or given to a toast.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseSync, Visitor } from "oxc-parser";
 import { repoPath, shippedSourceFiles } from "./module-specifiers.mjs";
 
-const finished = [
-  "apps/web/src/attachments",
-  "apps/web/src/backups",
-  "apps/web/src/code",
-  "apps/web/src/crash",
-  "apps/web/src/daily-notes",
-  "apps/web/src/databases",
-  "apps/web/src/doctor",
-  "apps/web/src/export",
-  "apps/web/src/files",
-  "apps/web/src/find",
-  "apps/web/src/git",
-  "apps/web/src/home",
-  "apps/web/src/import",
-  "apps/web/src/keyboard",
-  "apps/web/src/needs-you",
-  "apps/web/src/pages",
-  "apps/web/src/palette",
-  "apps/web/src/projects",
-  "apps/web/src/quick-note",
-  "apps/web/src/reminders",
-  "apps/web/src/repeats",
-  "apps/web/src/settings",
-  "apps/web/src/shell",
-  "apps/web/src/tasks",
-  "apps/web/src/trash",
-  "apps/web/src/workbench",
-  "apps/web/src/workspaces",
-];
+const webApp = "apps/web/src";
+/** What the person builds Loom with, and never sees in it. */
+const inEnglishAlone = "apps/web/src/prototype/";
 
 const shownAttributes = new Set([
   "alt",
@@ -47,17 +20,16 @@ const shownAttributes = new Set([
   "title",
 ]);
 const shownProperties = new Set(["description", "label", "title"]);
-const saying = new Set(["couldnt", "sayFailed", "toast"]);
+const saying = new Set(["sayWithReason", "toast", "withReason"]);
 const stories = /(\.stories|-samples)\.[^.]+$/;
 const letters = /\p{L}{2}/u;
 /** The same in any language. */
-const names = new Set(["Loom", "origin", "gh auth login"]);
+const names = new Set(["Loom", "origin", "gh auth login", "Opus", "Sonnet", "Haiku"]);
 
 /** @param {{ repoRoot: string }} context */
 export default function textsByName({ repoRoot }) {
-  return finished
-    .flatMap((folder) => shippedSourceFiles(join(repoRoot, folder)))
-    .filter((file) => !stories.test(file))
+  return shippedSourceFiles(join(repoRoot, webApp))
+    .filter((file) => !stories.test(file) && !repoPath(repoRoot, file).startsWith(inEnglishAlone))
     .flatMap((file) =>
       textsIn(file).map((text) => `${repoPath(repoRoot, file)} says “${text}” by itself`),
     );

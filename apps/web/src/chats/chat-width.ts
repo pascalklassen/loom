@@ -2,6 +2,7 @@
 // one column of 43rem: one choice for every chat, kept on this device, as it goes with
 // the size of its window.
 
+import { t } from "@loom/language";
 import { z } from "zod";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -31,5 +32,7 @@ export const useChatWidth = create<ChatWidthState>()(
 export function useFullWidthItems(): TreeMenuItem[] {
   const { full, setFull } = useChatWidth();
   const wide = useWideScreen();
-  return wide ? [{ label: "Full width", picked: full, run: () => setFull(!full) }] : [];
+  return wide
+    ? [{ label: t("pages.menu.fullWidth"), picked: full, run: () => setFull(!full) }]
+    : [];
 }

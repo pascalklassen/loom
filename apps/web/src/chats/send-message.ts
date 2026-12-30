@@ -10,10 +10,11 @@ import {
   type Session,
   type Workspace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import type { CodeSearch } from "../search.ts";
@@ -113,7 +114,7 @@ export function useSendMessage(sessionId: string) {
     onMutate: () => takeToSend(sessionId),
     onError: (error, _message, composer) => {
       composer?.failed();
-      sayFailed("send the message", error);
+      sayWithReason(t("chats.failed.send"), error);
     },
   });
   return {
@@ -126,7 +127,7 @@ export function useSendMessage(sessionId: string) {
 export function useReasoning(session: Session | undefined) {
   const set = useMutation({
     ...orpc.session.setReasoning.mutationOptions(),
-    onError: (error) => sayFailed("change the reasoning", error),
+    onError: (error) => sayWithReason(t("chats.failed.reasoning"), error),
   });
   return {
     // What was picked shows at once.
@@ -162,7 +163,7 @@ export function useStartChat(
     },
     onError: (error, _message, composer) => {
       composer?.failed();
-      sayFailed("start the Chat", error);
+      sayWithReason(t("chats.failed.start"), error);
     },
   });
   return {
@@ -209,7 +210,7 @@ export function useStartInWorkspace(
     },
     onError: (error, _message, composer) => {
       composer?.failed();
-      sayFailed("start the chat", error);
+      sayWithReason(t("chats.failed.start"), error);
     },
   });
   return {

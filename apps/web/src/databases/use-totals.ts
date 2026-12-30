@@ -24,6 +24,8 @@ export interface ShownTotal extends CountingTotal {
   column: string;
   /** What it is called over a list, where no column says of what it is: "Average Hours". */
   name: string;
+  /** What it is called where the column does: "Sum", or as the person has it. */
+  caption: string;
   /** "12", "#DIV/0!", "…" while that isn't known; "" where nothing has a value. */
   words: string;
   /** Why it can't be worked out, with the row it can't be for. */
@@ -63,6 +65,7 @@ export function useTotals({
           ...total,
           column: total.property?.id ?? titleColumn,
           name: totalName(total),
+          caption: total.label ?? totalNames[total.total],
           colour: null,
         };
         if (unsure) return { ...shown, words: waits };

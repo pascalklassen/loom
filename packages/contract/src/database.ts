@@ -25,6 +25,7 @@ import {
   storedValue,
   titleColumn,
   totalKind,
+  totalLabel,
   view,
   viewId,
   viewLayout,
@@ -160,6 +161,8 @@ export const viewColumn = z.object({
   width: columnWidth.nullable().optional(),
   /** What is worked out over its values; with null nothing is. */
   total: totalKind.nullable().optional(),
+  /** What that total is called, where it has one; with null Loom names it. */
+  label: totalLabel.nullable().optional(),
 });
 export type ViewColumn = z.infer<typeof viewColumn>;
 

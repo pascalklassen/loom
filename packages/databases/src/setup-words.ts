@@ -395,9 +395,11 @@ export function totalsShown(setup: DatabaseSetup, view: ViewSettings): CountingT
     : totals;
 }
 
-/** "Sum of Hours", "Count" */
-export const totalInFull = ({ property, total }: CountingTotal): string =>
-  property ? `${totalNames[total]} of ${property.name}` : totalNames[total];
+/** "Sum of Hours", "Count", "Sum of Cost, called “Spent”" */
+export const totalInFull = ({ property, total, label }: CountingTotal): string => {
+  const what = property ? `${totalNames[total]} of ${property.name}` : totalNames[total];
+  return label === undefined ? what : `${what}, called “${label}”`;
+};
 
 /** The names of a board's folded columns, as they stand. A group may be of any day, so a table's aren't said. */
 function foldedIn(setup: DatabaseSetup, view: ViewSettings): string[] {

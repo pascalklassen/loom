@@ -316,6 +316,13 @@ test("Claude makes figures and reads what they say", async () => {
   expect(text).toContain("At a glance: figures: Sum of Hours; all rows");
   expect(text).toContain("Totals: Sum of Hours 6.5");
 
+  const left = { property: "Hours", total: "sum", label: "Left to do" } as const;
+  await did(chat, ...call([{ view: "At a glance", totals: [left] }]));
+  await vi.waitFor(() =>
+    expect(view("At a glance")!.totals).toEqual([{ ...left, property: idOf("Hours") }]),
+  );
+  expect(await read()).toContain("At a glance: figures: Sum of Hours, called “Left to do”;");
+
   const no = async (views: Views) => refused(chat, ...call(views));
   const [name, layout] = ["At a glance", "calendar" as const];
   expect(await no([{ view: name, groups: { property: "Wood" } }])).toContain("“table”");

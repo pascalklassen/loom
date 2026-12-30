@@ -8,12 +8,13 @@ import {
   type Page,
   type PagePlace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { aheadOf, atOnce } from "../databases/database-query.ts";
 import { did, remember, rememberChanges } from "../databases/ways-back.ts";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -53,14 +54,14 @@ export async function saveAsTemplate(router: AnyRouter, page: Page): Promise<voi
     await router.navigate(pageLink(template));
     const projects = queryClient.getQueryData(projectsQuery.queryKey) ?? [];
     const project = projects.find(({ id }) => id === template.projectId);
-    const whose = home ? pageTitle(home) : (project?.name ?? "its Project");
+    const whose = home ? pageTitle(home) : (project?.name ?? t("templates.itsProject"));
     const undo = act?.undo ?? (() => void goes.then((way) => way?.()));
-    const line = toast(`Saved as a Template for ${whose}.`, {
-      action: { label: "Undo", onClick: undo },
+    const line = toast(t("templates.saved", { home: whose }), {
+      action: { label: t("common.undo"), onClick: undo },
     });
     act?.saidBy(line);
   } catch (error) {
-    sayFailed("save it as a Template", error);
+    sayWithReason(t("templates.saveFailed"), error);
   }
 }
 
@@ -76,10 +77,10 @@ export async function startFrom(
   if (home) rememberChanges(queryClient, home.id, call);
   try {
     const { changes } = await call;
-    did(queryClient, `Started from the Template “${pageTitle(template)}”`, changes);
+    did(queryClient, t("templates.started", { template: pageTitle(template) }), changes);
     return true;
   } catch (error) {
-    sayFailed(`start from “${pageTitle(template)}”`, error);
+    sayWithReason(t("templates.startFailed", { template: pageTitle(template) }), error);
     return false;
   }
 }
@@ -98,7 +99,7 @@ export async function setEveryTemplate(
     queryClient,
     { databaseId, apply: (known) => withEveryTemplate(known, template?.id) },
     () => setting.mutate({ databaseId, template: template?.id ?? null }),
-    "change what every new row starts from",
+    t("databases.failed.everyTemplate"),
   );
 }
 

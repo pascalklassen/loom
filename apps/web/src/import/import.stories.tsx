@@ -351,3 +351,20 @@ export const OnAPhone = meta.story({
     await expect(dialog.getByRole("button", { name: "Import 9 rows" })).toBeVisible();
   },
 });
+/** In German, with what the file has in its own words, on a phone, where words are widest. */
+export const InGermanOnAPhone = meta.story({
+  ...withFile(misfitting),
+  globals: { ...phone, language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("heading", { name: databasePage.title });
+    askToImport({ databaseId: databasePage.id });
+    const dialog = await dialogNamed(/^In „.+“ importieren$/);
+    await userEvent.upload(dialog.getByLabelText("CSV-Datei"), fileOf(misfitting));
+    await dialog.findByRole("heading", { name: "8 Werte passen nicht" });
+    const list = within(dialog.getByRole("list", { name: "Werte, die nicht passen" }));
+    await expect(list.getAllByRole("listitem")[0]).toHaveTextContent(
+      "Zeile 3 Hours: „a while“. Das ist keine Zahl.",
+    );
+    await expect(dialog.getByRole("button", { name: "9 Zeilen importieren" })).toBeVisible();
+  },
+});

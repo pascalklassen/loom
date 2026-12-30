@@ -3,6 +3,7 @@
 
 import type { DatabaseSetup } from "@loom/contract";
 import { quickEntryOf, quickProperties, titleNameOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { Panel } from "@loom/ui/components/panel";
 import { MutationObserver, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
@@ -39,15 +40,15 @@ export function QuickEntryPanel({
         apply: (known) => ({ ...known, setup: { ...known.setup, quickEntry: ids } }),
       },
       () => asking.mutate({ databaseId, properties: ids }),
-      "change what Quick note asks for",
+      t("databases.failed.quickEntry"),
     );
   };
   return (
-    <Panel open={at !== null} anchor={at} title="Quick note" kind="lines" onClose={close}>
+    <Panel open={at !== null} anchor={at} title={t("quickNote.title")} kind="lines" onClose={close}>
       <p className="text-row text-pretty text-muted-foreground">
         {properties.length > 0
-          ? `A row from Quick note has its ${titleNameOf(setup)}, and what you ask for here.`
-          : `A row from Quick note has only its ${titleNameOf(setup)}: there is no Text, Number, Date, Checkbox, Choice or Status here to ask for.`}
+          ? t("databases.quickNoteHas", { title: titleNameOf(setup) })
+          : t("databases.quickNoteOnly", { title: titleNameOf(setup) })}
       </p>
       <PropertyLines
         properties={properties}

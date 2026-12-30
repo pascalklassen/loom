@@ -3,13 +3,15 @@
 
 import type { CsvValue, Day } from "@loom/contract";
 import { optionNamed, valueInWords, type CsvPlan } from "@loom/databases";
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import { OptionTag } from "../databases/values/option-tag.tsx";
 import { useNarrow } from "../databases/use-narrow.ts";
 
 const shownAtFirst = 5;
 
-const title = (words: string) => words || <span className="text-muted-foreground">Untitled</span>;
+const title = (words: string) =>
+  words || <span className="text-muted-foreground">{t("common.untitled")}</span>;
 
 type Shown = CsvPlan["shown"][number];
 
@@ -44,7 +46,10 @@ export function ImportPreview({
   return (
     <div ref={ref} className="min-w-0">
       {narrow ? (
-        <ul aria-label="First rows" className="flex flex-col divide-y rounded-lg border px-3">
+        <ul
+          aria-label={t("imports.firstRowsLabel")}
+          className="flex flex-col divide-y rounded-lg border px-3"
+        >
           {rows.map(({ line, title: words, values }) => (
             <li key={line} className="flex flex-col gap-1 py-2">
               <span className="font-medium wrap-anywhere text-strong">{title(words)}</span>
@@ -67,7 +72,7 @@ export function ImportPreview({
         // Its own to scroll, for a file with many columns, and by the keyboard too.
         <div
           role="region"
-          aria-label="First rows"
+          aria-label={t("imports.firstRowsLabel")}
           tabIndex={0}
           className="overflow-x-auto rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >

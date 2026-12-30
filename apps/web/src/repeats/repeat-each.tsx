@@ -23,6 +23,7 @@ import {
   type Gives,
   type NamedDatabase,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import type { ReactNode } from "react";
 import { useDatabase, useOtherDatabases } from "../databases/database-query.ts";
@@ -95,17 +96,18 @@ export function ForEach({
 }) {
   return (
     <Picker<string | null>
-      label="What it makes"
+      label={t("repeats.panel.whatItMakes")}
       size="default"
       now={each?.by ?? null}
       words={
-        each && !linked.some(({ by }) => by.id === each.by)
-          ? "One for each of what is gone"
-          : undefined
+        each && !linked.some(({ by }) => by.id === each.by) ? t("repeats.panel.forGone") : undefined
       }
       choices={[
-        { id: null, name: "One row" },
-        ...linked.map(({ by }) => ({ id: by.id, name: `One for each ${by.name}` })),
+        { id: null, name: t("repeats.panel.oneRow") },
+        ...linked.map(({ by }) => ({
+          id: by.id,
+          name: t("repeats.panel.forEach", { by: by.name }),
+        })),
       ]}
       onPick={(id) => {
         const its = linked.find(({ by }) => by.id === id);
@@ -143,7 +145,7 @@ export function DayThere({
         now={picked}
         choices={[
           { id: null, name: all },
-          ...days.map(({ id, name }) => ({ id, name: `Its ${name}` })),
+          ...days.map(({ id, name }) => ({ id, name: t("repeats.panel.its", { property: name }) })),
         ]}
         onPick={(id) => onPick(id ?? undefined)}
       />
@@ -174,9 +176,13 @@ export function TakesOver({
   const asKept = (pairs: typeof now) =>
     pairs.map(({ to, from }) => ({ property: to.id, from: from.id }));
   return (
-    <div role="group" aria-label="Takes over" className="flex items-start gap-2 px-1">
+    <div
+      role="group"
+      aria-label={t("repeats.panel.takesOver")}
+      className="flex items-start gap-2 px-1"
+    >
       <span className="flex min-h-row w-20 shrink-0 items-center text-muted-foreground">
-        Takes over
+        {t("repeats.panel.takesOver")}
       </span>
       <div className="flex min-h-row min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
         {all.map((pair) => (
@@ -189,7 +195,7 @@ export function TakesOver({
           >
             {pair.to.name === pair.from.name
               ? pair.to.name
-              : `${pair.to.name} from ${pair.from.name}`}
+              : t("repeats.panel.pair", { to: pair.to.name, from: pair.from.name })}
           </Checkbox>
         ))}
       </div>

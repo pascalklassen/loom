@@ -16,12 +16,13 @@ import {
   type CsvPlan,
   type CsvTable,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { RadioGroup, RadioGroupItem } from "@loom/ui/components/radio-group";
 import { useId, useState, type ReactNode } from "react";
 import { Picker } from "../databases/picker.tsx";
 import { ShowMore } from "../shell/show-more.tsx";
-import { dayExamples, delimiterNames, numberExamples } from "./import-words.ts";
+import { dayExamples, delimiterName, numberExamples } from "./import-words.ts";
 
 export function Part({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
@@ -60,7 +61,7 @@ export function Questions({ plan, picks, today, onPick }: Asks & { today: Day })
         return asks === "numbers" ? (
           <Question<CsvNumbers>
             key={asks}
-            title={`How much is ${example}?`}
+            title={t("imports.howMuch", { example })}
             value={picks.numbers}
             answers={(["point", "comma"] as const).map((way) => ({
               way,
@@ -71,7 +72,7 @@ export function Questions({ plan, picks, today, onPick }: Asks & { today: Day })
         ) : (
           <Question<CsvDays>
             key={asks}
-            title={`Which day is ${example}?`}
+            title={t("imports.whichDay", { example })}
             value={picks.days}
             answers={(["day", "month"] as const).map((way) => ({
               way,
@@ -137,32 +138,39 @@ export function HowItIsRead({
   const { numbers, days } = plan.written;
   const lines = table.start.map(({ line, cells }) => ({
     id: String(line),
-    name: `Line ${line}: ${cells.filter((cell) => cell.trim() !== "").join(", ")}`,
+    name: t("imports.line", {
+      line,
+      cells: cells.filter((cell) => cell.trim() !== "").join(", "),
+    }),
   }));
   const has = (type: "number" | "date") => plan.shown.some((each) => each.type === type);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Said words="Names in">
+      <Said words={t("imports.namesIn")}>
         <Picker
-          label="Names of the columns in"
+          label={t("imports.namesInWhich")}
           now={table.namesIn === null ? "none" : String(table.namesIn)}
-          words={table.namesIn === null ? "no line" : `line ${table.namesIn}`}
-          choices={[...lines, { id: "none", name: "No line has them" }]}
+          words={
+            table.namesIn === null
+              ? t("imports.noLine")
+              : t("imports.inLine", { line: table.namesIn })
+          }
+          choices={[...lines, { id: "none", name: t("imports.noneHas") }]}
           onPick={(id) => onRead({ namesIn: id === "none" ? null : Number(id) })}
         />
       </Said>
-      <Said words="Between columns">
+      <Said words={t("imports.between")}>
         <Picker
-          label="Between columns"
+          label={t("imports.between")}
           now={table.delimiter}
-          choices={([",", ";", "\t", "|"] as const).map((id) => ({ id, name: delimiterNames[id] }))}
+          choices={([",", ";", "\t", "|"] as const).map((id) => ({ id, name: delimiterName(id) }))}
           onPick={(delimiter) => onRead({ delimiter })}
         />
       </Said>
       {numbers && has("number") && !picks.numbers && (
-        <Said words="Numbers like">
+        <Said words={t("imports.numbersLike")}>
           <Picker
-            label="Numbers like"
+            label={t("imports.numbersLike")}
             now={numbers}
             choices={(["comma", "point"] as const).map((id) => ({ id, name: numberExamples[id] }))}
             onPick={(way) => onPick({ numbers: way })}
@@ -170,9 +178,9 @@ export function HowItIsRead({
         </Said>
       )}
       {days && has("date") && !picks.days && (
-        <Said words="Days like">
+        <Said words={t("imports.daysLike")}>
           <Picker
-            label="Days like"
+            label={t("imports.daysLike")}
             now={days}
             choices={(["day", "month"] as const).map((id) => ({ id, name: dayExamples[id] }))}
             onPick={(way) => onPick({ days: way })}
@@ -204,7 +212,7 @@ export function SameRows({
 }) {
   const compared = comparedIn(targets, picks.sameBy);
   return (
-    <Part title="A row is there already when these are the same">
+    <Part title={t("imports.sameWhen")}>
       <div className="flex flex-wrap gap-x-5 gap-y-1.5">
         {targets.map((to, column) =>
           to === null ? null : (
@@ -224,9 +232,7 @@ export function SameRows({
           ),
         )}
       </div>
-      {compared.length === 0 && (
-        <p className="text-muted-foreground">Every line comes in as a new row.</p>
-      )}
+      {compared.length === 0 && <p className="text-muted-foreground">{t("imports.allNew")}</p>}
     </Part>
   );
 }
@@ -252,21 +258,26 @@ export function Misfits({
   return (
     <Part title={misfitsCounted(misfits.length)}>
       <RadioGroup<NonNullable<CsvPicks["misfits"]>>
-        aria-label="What becomes of them"
+        aria-label={t("imports.whatBecomes")}
         value={picks.misfits ?? "empty"}
         onValueChange={onPick}
         className="flex-row flex-wrap"
       >
         <RadioGroupItem value="empty" className="mr-3">
-          Leave them empty
+          {t("imports.leaveEmpty")}
         </RadioGroupItem>
-        <RadioGroupItem value="leave-out">Leave their rows out</RadioGroupItem>
+        <RadioGroupItem value="leave-out">{t("imports.leaveOut")}</RadioGroupItem>
       </RadioGroup>
-      <ul aria-label="Values that don't fit" className="flex flex-col gap-1">
+      <ul aria-label={t("imports.misfits")} className="flex flex-col gap-1">
         {shown.map(({ line, column, cell, trouble }) => (
           <li key={`${line}:${column}`} tabIndex={-1} className="wrap-anywhere outline-none">
-            <span className="text-muted-foreground tabular-nums">Line {withCommas(line)}</span>{" "}
-            {table.names[column]}: “{cell.length > 60 ? `${cell.slice(0, 60)}…` : cell}”.{" "}
+            <span className="text-muted-foreground tabular-nums">
+              {t("imports.lineNumber", { line: withCommas(line) })}
+            </span>{" "}
+            {t("imports.misfit", {
+              column: table.names[column]!,
+              cell: cell.length > 60 ? `${cell.slice(0, 60)}…` : cell,
+            })}{" "}
             <span className="text-muted-foreground">{trouble}</span>
           </li>
         ))}
@@ -278,7 +289,7 @@ export function Misfits({
       />
       {all && misfits.length > mostMisfits && (
         <p className="text-muted-foreground">
-          And {withCommas(misfits.length - mostMisfits)} more.
+          {t("imports.andMore", { many: withCommas(misfits.length - mostMisfits) })}
         </p>
       )}
     </Part>

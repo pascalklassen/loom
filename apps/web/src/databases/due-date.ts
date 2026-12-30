@@ -4,6 +4,7 @@
 
 import type { DatabaseSetup, Property } from "@loom/contract";
 import { dueDateOf, givesDays, propertiesOf, statusOf } from "@loom/databases";
+import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
 import type { MenuOfChoices, TreeMenuItem } from "../shell/tree-menu.tsx";
@@ -27,7 +28,7 @@ export function dueDateItems(
   const isMarked = dueDateOf(setup)?.id === property.id;
   return [
     {
-      label: "Due date",
+      label: t("databases.dueDate"),
       separated: true,
       picked: isMarked,
       run: () => void setDueDate(queryClient, { databaseId, setup }, isMarked ? null : property),
@@ -43,9 +44,9 @@ export function dueDateChoices(queryClient: QueryClient, where: Where): MenuOfCh
   const marked = dueDateOf(setup);
   return [
     {
-      label: "Due date",
+      label: t("databases.dueDate"),
       choices: [...dates, null].map((date) => ({
-        label: date?.name ?? "None",
+        label: date?.name ?? t("common.none"),
         picked: date?.id === marked?.id,
         run: () => void setDueDate(queryClient, where, date),
       })),
@@ -75,12 +76,16 @@ async function setDueDate(
       },
     },
     () => marking.mutate({ databaseId, propertyId: date?.id ?? null }),
-    date ? `make ${date.name} the due date` : `take the due date off ${before!.name}`,
+    date
+      ? t("databases.failed.dueDate", { name: date.name })
+      : t("databases.failed.noDueDate", { name: before!.name }),
   );
   if (!answer) return;
   did(
     queryClient,
-    date ? `${date.name} is the due date now.` : `${before!.name} is no longer the due date.`,
+    date
+      ? t("databases.done.dueDate", { name: date.name })
+      : t("databases.done.noDueDate", { name: before!.name }),
     answer.changes,
   );
 }

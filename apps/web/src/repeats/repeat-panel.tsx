@@ -3,8 +3,8 @@
 // (repeat-each.tsx). Nothing counts before it is
 // confirmed, as each change makes rows and takes others away. It shows the next three days.
 
+import { Filled, slot } from "../filled.tsx";
 import {
-  counted,
   databaseOf,
   isTemplate,
   longestAhead,
@@ -29,6 +29,7 @@ import {
   tidyRepeat,
   weekdayNames,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { Panel } from "@loom/ui/components/panel";
@@ -72,16 +73,16 @@ function OpenRepeat({ page, database, at }: { page: Page; database: Page; at: HT
   if (!known || !today) return null;
   const withheld =
     daily?.databaseId === database.id
-      ? "Rows here can't repeat. This Database keeps the daily notes, and “Today” makes the one for each day."
+      ? t("repeats.panel.dailyNotes")
       : database.template !== undefined
-        ? "Rows here can't repeat, as this Database is in a Template itself. They can in what is made from it."
+        ? t("repeats.panel.inTemplate")
         : null;
   return (
     <Panel
       open
       anchor={at}
-      title={`Repeat ${pageTitle(page)}`}
-      label="Repeat"
+      title={t("repeats.panel.title", { title: pageTitle(page) })}
+      label={t("repeats.panel.repeat")}
       onClose={() => flushSync(closeRepeat)}
     >
       {withheld === null ? (
@@ -146,9 +147,9 @@ function RepeatForm({
     ...(draft.unit === "month" && monthday !== null ? { monthday: Number(monthday) } : {}),
   };
   const typedWrong = !isWhole(numbers.every, 999)
-    ? "Every how many? A number from 1 to 999."
+    ? t("repeats.panel.wrongEvery")
     : numbers.monthday !== undefined && !isWhole(numbers.monthday, 31)
-      ? "A month has the days from 1 to 31."
+      ? t("repeats.panel.wrongDay")
       : null;
   const repeat = typedWrong === null ? tidyRepeat({ ...draft, ...numbers }) : null;
   const isKnown = there !== undefined;
@@ -183,10 +184,10 @@ function RepeatForm({
   const on = tidyRepeat({ ...draft, unit: "week" }).weekdays ?? [];
   const from = (
     <DayButton
-      label="From which day"
+      label={t("repeats.panel.fromWhich")}
       day={draft.from}
       today={today}
-      none="Today"
+      none={t("repeats.panel.today")}
       keep={(day) => give({ from: day ?? today })}
     />
   );
@@ -194,10 +195,10 @@ function RepeatForm({
     setDraft(({ until: _was, ...rest }) => (day ? { ...rest, until: day } : rest));
   const until = (
     <DayButton
-      label="Until which day"
+      label={t("repeats.panel.untilWhich")}
       day={draft.until ?? null}
       today={today}
-      none="For good"
+      none={t("repeats.panel.forGood")}
       keep={keepUntil}
     />
   );
@@ -210,7 +211,7 @@ function RepeatForm({
       }}
     >
       {(linked.length > 0 || draft.each) && (
-        <Asked name="Makes">
+        <Asked name={t("repeats.panel.makes")}>
           <ForEach
             linked={linked}
             setup={setup}
@@ -223,9 +224,9 @@ function RepeatForm({
           />
         </Asked>
       )}
-      <Asked name="Every">
+      <Asked name={t("repeats.panel.every")}>
         <Input
-          aria-label="Every how many"
+          aria-label={t("repeats.panel.everyMany")}
           inputMode="numeric"
           className="w-14"
           value={every}
@@ -235,17 +236,20 @@ function RepeatForm({
           onChange={(event) => setEvery(event.target.value)}
         />
         <Picker
-          label="Repeats by"
+          label={t("repeats.panel.by")}
           size="default"
           now={draft.unit}
-          choices={Object.values(units).map((id) => ({ id, name: every === "1" ? id : `${id}s` }))}
+          choices={Object.values(units).map((id) => ({
+            id,
+            name: t(`repeats.panel.units.${id}`, { count: numbers.every || 0 }),
+          }))}
           onPick={(unit) => give({ unit })}
         />
       </Asked>
       {draft.unit === "week" && (
         <div
           role="group"
-          aria-label="On which weekdays"
+          aria-label={t("repeats.panel.weekdays")}
           className="flex px-1 touch:-mx-1 touch:px-0"
         >
           {weekdayNames().map((name, index) => {
@@ -275,9 +279,9 @@ function RepeatForm({
         </div>
       )}
       {draft.unit === "month" && (
-        <Asked name="On day">
+        <Asked name={t("repeats.panel.onDay")}>
           <Input
-            aria-label="On which day of the month"
+            aria-label={t("repeats.panel.whichDay")}
             inputMode="numeric"
             className="w-14"
             value={monthday ?? (hasItsOwn ? "" : String(Number(draft.from.slice(8))))}
@@ -292,21 +296,21 @@ function RepeatForm({
           />
           {hasItsOwn && monthday === null && (
             <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-              Empty, it is the day each begins on
+              {t("repeats.panel.emptyDay")}
             </span>
           )}
           {(repeat?.monthday ?? 0) > 28 && (
             <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-              or the last of a shorter month
+              {t("repeats.panel.orLast")}
             </span>
           )}
         </Asked>
       )}
-      <Asked name="From">
+      <Asked name={t("repeats.panel.from")}>
         {there ? (
           <DayThere
-            label="Which day it begins"
-            all="One day for all"
+            label={t("repeats.panel.begins")}
+            all={t("repeats.panel.oneForAll")}
             there={there}
             now={draft.each?.begins}
             onPick={(begins) => giveEach({ begins })}
@@ -317,11 +321,11 @@ function RepeatForm({
           from
         )}
       </Asked>
-      <Asked name="Until">
+      <Asked name={t("repeats.panel.until")}>
         {there ? (
           <DayThere
-            label="Which day it ends"
-            all="One day for all"
+            label={t("repeats.panel.ends")}
+            all={t("repeats.panel.oneForAll")}
             there={there}
             now={draft.each?.ends}
             onPick={(ends) => {
@@ -344,14 +348,14 @@ function RepeatForm({
         />
       )}
       {dates.length > 0 && (
-        <Asked name="Day goes in">
+        <Asked name={t("repeats.panel.dayIn")}>
           <Picker<string | null>
-            label="Which Date gets the day"
+            label={t("repeats.panel.whichDate")}
             size="default"
             now={dates.some(({ id }) => id === draft.date) ? draft.date! : null}
             choices={[
               ...dates.map(({ id, name }) => ({ id, name })),
-              { id: null, name: "No Date" },
+              { id: null, name: t("repeats.panel.noDate") },
             ]}
             onPick={(date) =>
               setDraft(({ date: _was, ...rest }) => (date === null ? rest : { ...rest, date }))
@@ -359,9 +363,9 @@ function RepeatForm({
           />
         </Asked>
       )}
-      <Asked name="Made">
+      <Asked name={t("repeats.panel.made")}>
         <Picker
-          label="How long before its day a row is there"
+          label={t("repeats.panel.howLong")}
           size="default"
           now={String(draft.ahead)}
           choices={ahead.map(({ days, name }) => ({ id: String(days), name }))}
@@ -398,13 +402,13 @@ function RepeatForm({
               void setRepeat(queryClient, databaseId, page, null);
             }}
           >
-            Stop repeating
+            {t("repeats.panel.stop")}
           </Button>
         )}
         <Button type="submit" disabled={!works || isSending}>
           <span className="grid place-items-center">
             <span className={cn("col-start-1 row-start-1", isSlow && "opacity-0")}>
-              {now ? "Save" : "Repeat"}
+              {now ? t("common.save") : t("repeats.panel.repeat")}
             </span>
             {isSlow && (
               <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />
@@ -447,24 +451,27 @@ function NextDays({
   each?: Pick<There, "name" | "rows"> & { begun: number };
 }) {
   if (days.length === 0) {
-    return each
-      ? `No row in ${each.name} has a day to come yet. Once one does, it gets its rows.`
-      : "It is over: no day is to come.";
+    return each ? t("repeats.panel.noDayYet", { database: each.name }) : t("repeats.panel.over");
   }
   return (
     <>
-      Next:{" "}
-      {days.map((day, index) => (
-        <span key={day}>
-          {index > 0 && " · "}
-          <time dateTime={day} title={longDay(day)} className="whitespace-nowrap text-strong">
-            {dayInWords(day, today)}
-          </time>
-        </span>
-      ))}
-      .{atOnce > 1 && ` ${atOnce} rows are there at once.`}
+      <Filled text={t("repeats.panel.next", { days: slot })}>
+        {days.map((day, index) => (
+          <span key={day}>
+            {index > 0 && " · "}
+            <time dateTime={day} title={longDay(day)} className="whitespace-nowrap text-strong">
+              {dayInWords(day, today)}
+            </time>
+          </span>
+        ))}
+      </Filled>
+      {atOnce > 1 && ` ${t("repeats.panel.atOnce", { many: atOnce })}`}
       {each &&
-        ` They are for ${each.begun} of the ${counted(each.rows.length, "row")} in ${each.name}.`}
+        ` ${t("repeats.panel.begun", {
+          count: each.rows.length,
+          begun: each.begun,
+          database: each.name,
+        })}`}
     </>
   );
 }

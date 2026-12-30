@@ -33,6 +33,7 @@ import {
   type NamedDatabase,
   type WorkedOut,
 } from "@loom/databases";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import {
   MutationObserver,
@@ -43,7 +44,7 @@ import {
 } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
@@ -307,7 +308,8 @@ export async function aheadOf<Answer>(
   queryClient: QueryClient,
   ahead: Ahead,
   call: () => Promise<Answer>,
-  attempt: string,
+  /** What to say when it fails: "Couldn't …". */
+  failed: string,
   /** What the person loses with it, for them to type again. */
   lost = "",
 ): Promise<Answer | null> {
@@ -321,7 +323,7 @@ export async function aheadOf<Answer>(
     answer = await calling;
   } catch (error) {
     over();
-    sayFailed(attempt, error, { before: lost });
+    sayWithReason(failed, error, { before: lost });
     return null;
   }
   change(queryClient, ahead.databaseId, ahead.apply);
@@ -371,8 +373,8 @@ export async function setValue(
       gives: { page: row.id, values },
     },
     () => setting.mutate({ rows: [{ page: row.id, values, ...(to ? { to } : {}) }] }),
-    `change ${property.name} of “${pageTitle(row)}”`,
-    typed ? `“${valueInWords(property, value)}” wasn't kept. ` : "",
+    t("databases.failed.value", { property: property.name, row: pageTitle(row) }),
+    typed ? t("databases.failed.notKept", { value: valueInWords(property, value) }) : "",
   );
   if (!answer) putBack?.();
   return answer !== null;
@@ -418,7 +420,7 @@ export async function makeRow(
     useAhead.setState(({ changes }) => ({ changes: [...changes] }));
     return row;
   } catch (error) {
-    sayFailed("make the row", error);
+    sayWithReason(t("databases.failed.makeRow"), error);
     return null;
   }
 }
@@ -430,12 +432,15 @@ export async function makeDatabase(queryClient: QueryClient, page: Page): Promis
   try {
     ({ changes } = await making.mutate({ pageId: page.id }));
   } catch (error) {
-    sayFailed("make it a Database", error);
+    sayWithReason(t("databases.failed.make"), error);
     return;
   }
   showAs(queryClient, page.id, true);
-  toast("This Page is a Database now.", {
-    action: { label: "Undo", onClick: () => void takeBackMaking(queryClient, page.id, changes) },
+  toast(t("databases.done.made"), {
+    action: {
+      label: t("common.undo"),
+      onClick: () => void takeBackMaking(queryClient, page.id, changes),
+    },
   });
 }
 
@@ -447,7 +452,7 @@ async function takeBackMaking(
   const back = await takeBack(queryClient, changes);
   if (back === null) return;
   if (back) showAs(queryClient, pageId, false);
-  else toast("It stays a Database", { description: "It has Properties by now." });
+  else toast(t("databases.done.stays"), { description: t("databases.done.staysWhy") });
 }
 
 const showAs = (queryClient: QueryClient, pageId: string, database: boolean) =>

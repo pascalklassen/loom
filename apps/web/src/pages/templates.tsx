@@ -10,6 +10,7 @@ import {
   templatesOf,
   type Page,
 } from "@loom/contract";
+import { repeatOf } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -23,6 +24,7 @@ import { useRouter } from "@tanstack/react-router";
 import { ChevronDown, Ellipsis, LoaderCircle, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { databaseQuery } from "../databases/database-query.ts";
+import { TemplateRepeat } from "../repeats/repeat-lines.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { pageLink } from "../shell/links.ts";
 import { PageSection } from "../shell/page.tsx";
@@ -34,7 +36,12 @@ import { newPage, usePages } from "./pages-query.ts";
 import { newTemplate, setEveryTemplate, startFrom } from "./template-changes.ts";
 
 /** The Database a Template is of, and whether every new row there starts from it. */
-function useHomeOf(template: Page): { database: Page | undefined; every: boolean } {
+function useHomeOf(template: Page): {
+  database: Page | undefined;
+  every: boolean;
+  /** Whether it makes rows by itself. */
+  repeats: boolean;
+} {
   const pages = usePages() ?? [];
   const database = isTemplate(template) ? databaseOf(pages, template) : undefined;
   const { data } = useQuery({
@@ -43,7 +50,8 @@ function useHomeOf(template: Page): { database: Page | undefined; every: boolean
   });
   const every =
     database && data ? everyTemplateOf(pages, database.id, data.setup)?.id === template.id : false;
-  return { database, every };
+  const repeats = data !== undefined && repeatOf(data.setup, template.id) !== null;
+  return { database, every, repeats };
 }
 
 /** "Use for every new row", for the "…" of a Database's Template. */
@@ -180,19 +188,25 @@ export function ProjectTemplates({ projectId }: { projectId: string }) {
 }
 
 /** Over a Template that is open. */
-export function TemplateLine({ page }: { page: Page }) {
+export function TemplateLine({ page, readOnly }: { page: Page; readOnly: boolean }) {
   const projects = useProjects() ?? [];
-  const { database, every } = useHomeOf(page);
+  const { database, every, repeats } = useHomeOf(page);
   if (!isTemplate(page)) return null;
   const home = database
     ? pageTitle(database)
     : projects.find(({ id }) => id === page.projectId)?.name;
   if (home === undefined) return null;
   return (
-    <p className="rounded-lg bg-card px-3 py-2 text-row wrap-anywhere">
-      Template for {home}
-      {every && ", used for every new row"}. Pages already made from it stay as they are.
-    </p>
+    <div className="flex flex-col items-start gap-2 rounded-lg bg-card px-3 py-2 text-row wrap-anywhere">
+      <p>
+        Template for {home}
+        {every && ", used for every new row"}.{" "}
+        {repeats
+          ? "Rows still to come follow it, where nobody changed them."
+          : "Pages already made from it stay as they are."}
+      </p>
+      {database && <TemplateRepeat template={page} database={database} readOnly={readOnly} />}
+    </div>
   );
 }
 

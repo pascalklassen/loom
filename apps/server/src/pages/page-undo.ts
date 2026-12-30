@@ -527,6 +527,7 @@ export function leftOf(
       }
       if (back.of === "view") return { what: "view", view: viewNameOf(back.id) };
       if (back.of === "database") return { what: leftOfDatabase[back.field] };
+      if (back.of === "template") return { what: "repeat" };
       return { what: leftOfProperty[back.field], property: nameOf(back.id) };
   }
 }

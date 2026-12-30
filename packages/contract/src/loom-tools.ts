@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   columnWidth,
   conditionTest,
+  day,
   maxOptionName,
   maxOptions,
   maxPropertyName,
@@ -17,6 +18,7 @@ import {
   numberLook,
   propertyType,
   groupStep,
+  repeat,
   statusPart,
   totalKind,
   viewCondition,
@@ -261,6 +263,50 @@ export type ViewInText = z.infer<typeof viewInText>;
 /** What an agent says of a Property it makes. */
 export type GivenProperty = z.infer<typeof newProperty>;
 
+const weekday = z.enum([
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+]);
+/** When a Template makes rows by itself. */
+const repeats = z.object({
+  template: pageAddress("The Template, which its rows are copies of, title included"),
+  stop: z
+    .literal(true)
+    .optional()
+    .describe("It makes no more rows by itself. Leave out everything else."),
+  every: repeat.shape.every.optional().describe("Every so many of `unit`; 1 without it."),
+  unit: repeat.shape.unit.optional().describe("Without it, months."),
+  weekdays: z
+    .array(weekday)
+    .min(1)
+    .max(7)
+    .optional()
+    .describe("Of weeks: on which weekdays. Without it, that of `from`."),
+  monthday: repeat.shape.monthday.describe(
+    "Of months: on which day; 31 is the last day of a shorter month too. Without it, that of `from`.",
+  ),
+  from: day
+    .optional()
+    .describe("The first day it may be, and of years which day it is; today without it."),
+  until: day.optional().describe("The last day it may be; for good without it."),
+  date: propertyName
+    .nullable()
+    .optional()
+    .describe(
+      "The Date that gets the day in each row. Without it, the due date or else the first Date; null for none.",
+    ),
+  ahead: repeat.shape.ahead
+    .optional()
+    .describe(
+      "How many days before its own a row is made: 365 has a year of them there at once. 0, on its day, without it. Rows to come follow their Template, where nobody changed them.",
+    ),
+});
+
 export const loomToolInputs = {
   find: z.object({
     words: words.optional(),
@@ -483,6 +529,13 @@ export const loomToolInputs = {
       .optional()
       .describe(
         "The Template every new row starts from, by its address; null for none. Rows that are there stay as they are.",
+      ),
+    repeats: z
+      .array(repeats)
+      .max(50)
+      .optional()
+      .describe(
+        "Templates of the Database's that make rows by themselves, again and again, or that stop doing so.",
       ),
   }),
 };

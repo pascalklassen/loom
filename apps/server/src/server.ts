@@ -67,6 +67,7 @@ import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
+import { Repeats } from "./repeats/repeats.ts";
 import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
 import { loomTools, sightOf } from "./tools/loom-tools.ts";
@@ -479,6 +480,16 @@ async function startLoom(
   sourceNews.start();
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
+  const repeats = new Repeats({
+    db: stores.db,
+    pages,
+    trash,
+    today,
+    isClosed: (id) => {
+      const workspace = workspaces.get(id);
+      return !workspace || workspaceStateFacts[workspace.state].ended;
+    },
+  });
   const quickNotes = new QuickNotes({ db: stores.db, pages, projects, trash, dailyNotes, now });
   const openTasks = new OpenTasks({
     db: stores.db,
@@ -496,6 +507,7 @@ async function startLoom(
     trash: () => trash.list(),
   });
   pages.thinOutHistory();
+  if (!stores.db.readOnly) repeats.look();
   let tidiedOn = "";
   /** Once a day, and after the history let go of what it no longer keeps. */
   const tidyAttachments = async () => {
@@ -539,6 +551,7 @@ async function startLoom(
     restoring,
     databases,
     dailyNotes,
+    repeats,
     quickNotes,
     openTasks,
     search,
@@ -622,6 +635,7 @@ async function startLoom(
       closed = true;
       stopPruning();
       search.stop();
+      repeats.stop();
       sourceNews.stop();
       attachments.stop();
       linkedFiles.stop();

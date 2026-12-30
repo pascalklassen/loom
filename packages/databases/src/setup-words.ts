@@ -18,6 +18,7 @@ import { lineOf } from "./formulas.ts";
 import { groupsFrom, stepNames } from "./groups.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
+import { repeatInWords } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { totalNames, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookNames } from "./values.ts";
@@ -37,6 +38,8 @@ export interface SetupNames {
   view?: string | undefined;
   /** What that value is called. */
   option?: string | undefined;
+  /** What the Template is called whose repeat it is about. */
+  template?: string | undefined;
   /** What a Page is called, by its id. */
   titleOf: (pageId: string) => string;
 }
@@ -44,7 +47,7 @@ export interface SetupNames {
 /** "Renamed Price to Cost" */
 export function setupInWords(
   edit: SetupTold,
-  { property = "", option = "", view = "", titleOf }: SetupNames,
+  { property = "", option = "", view = "", template = "", titleOf }: SetupNames,
 ): string {
   switch (edit.of) {
     case "database":
@@ -58,6 +61,10 @@ export function setupInWords(
           : `Made ${property} the due date`;
       }
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
+    case "template":
+      return edit.to === null
+        ? `“${template}” makes no rows by itself any more`
+        : `“${template}” makes a row by itself ${repeatInWords(edit.to)}`;
     case "view":
       switch (edit.field) {
         case "there":
@@ -151,7 +158,11 @@ export function setupChangesInWords(
   }
   const lines = setupChanges(from, to).flatMap((edit): [SetupEdit, string][] => {
     if (!isWorthALine(edit, from, to)) return [];
-    const names = { ...namesIn(edit, from, to), titleOf };
+    const names = {
+      ...namesIn(edit, from, to),
+      ...(edit.of === "template" ? { template: titleOf(edit.id) } : {}),
+      titleOf,
+    };
     return [[edit, setupInWords(edit, names)]];
   });
   const others = lines.filter(([{ field }]) => field !== "widths" && field !== "folded");
@@ -174,6 +185,7 @@ function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
     const goesBy = id ? named(id, to.properties, from.properties) : null;
     return { view: named(edit.id, to.views, from.views)?.name, property: goesBy?.name };
   }
+  if (edit.of === "template") return {};
   if (edit.of === "database") {
     return edit.field === "dueDate"
       ? { property: named((edit.to ?? edit.before)!, to.properties, from.properties)?.name }

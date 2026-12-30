@@ -16,6 +16,7 @@ import type {
   Option,
   Property,
   PropertyType,
+  Repeat,
   RowValues,
   SetupEdit,
   StatusPart,
@@ -43,6 +44,9 @@ import {
   positionAtEnd,
   pressOf,
   propertiesOf,
+  repeatOf,
+  repeatTrouble,
+  tidyRepeat,
   typeNames,
   viewPlaced,
   viewPositionAtEnd,
@@ -52,7 +56,7 @@ import {
   type WorkedOut,
 } from "@loom/databases";
 import type { z } from "zod";
-import { refuseNotesDay } from "../daily-notes/daily-table.ts";
+import { dailyDatabase, refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { Database } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
@@ -82,6 +86,7 @@ import {
   valueOf,
   valuesOf,
   valuesOfRows,
+  type Reader,
   type SetupChange,
 } from "./database-table.ts";
 
@@ -219,6 +224,18 @@ export class Databases {
     if (template !== null && !isTemplateOf(this.#db, template, databaseId)) throw noSuchTemplate();
     const setting = { type: "setup", of: "database", id: databaseId } as const;
     pages.setUp(databaseId, { ...setting, field: "everyTemplate", to: template });
+  }
+
+  setRepeat({ databaseId, template, repeat }: Asked<"setRepeat">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      this.repeat(pages, databaseId, template, repeat);
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** The same as one of several changes. */
+  repeat(pages: TogetherPages, databaseId: string, template: string, repeat: Repeat | null): void {
+    setRepeatOf(this.#db, pages, databaseId, template, repeat);
   }
 
   /** Adds a Property after the others, and at the end of a View when one is named. */
@@ -591,6 +608,28 @@ export function showIn(
 export function setDueDateOf(pages: TogetherPages, databaseId: string, to: string | null): void {
   if ((pages.setup(databaseId).dueDate ?? null) === to) return;
   pages.setUp(databaseId, { type: "setup", of: "database", id: databaseId, field: "dueDate", to });
+}
+
+/** Has a Template of the Database's make rows by itself, or with null no more. */
+export function setRepeatOf(
+  db: Reader,
+  pages: TogetherPages,
+  databaseId: string,
+  template: string,
+  asked: Repeat | null,
+): void {
+  const setup = pages.setup(databaseId);
+  const to = asked && tidyRepeat(asked);
+  if (isDeepStrictEqual(repeatOf(setup, template), to)) return;
+  if (to !== null) {
+    if (!isTemplateOf(db, template, databaseId)) throw noSuchTemplate();
+    if (dailyDatabase(db)?.databaseId === databaseId) {
+      throw new PageError("conflict", "This Database keeps the daily notes: a day has one there.");
+    }
+    const trouble = repeatTrouble(setup, to);
+    if (trouble !== null) throw new PageError("conflict", trouble);
+  }
+  pages.setUp(databaseId, { type: "setup", of: "template", id: template, field: "repeat", to });
 }
 
 /** The value of this name, which is added after the others when there is none. */

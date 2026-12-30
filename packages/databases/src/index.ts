@@ -52,7 +52,7 @@ export {
 } from "./buttons.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { oneCalled, sameName, typeNames } from "@loom/formula";
-export { addDays, dayInWords, longDay, readDay } from "./days.ts";
+export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
 export {
   groupNamed,
   groupOf,
@@ -136,6 +136,22 @@ export {
   startOf,
   statusOf,
 } from "./options.ts";
+export {
+  aheads,
+  broughtInLine,
+  newRepeat,
+  nextDays,
+  ordinal,
+  plannedDays,
+  repeatDateOf,
+  repeatInWords,
+  repeatOf,
+  repeatTrouble,
+  tidyRepeat,
+  withRepeat,
+  type BroughtInLine,
+  type RepeatedRow,
+} from "./repeats.ts";
 export { setupChanges, withSetupEdit } from "./setup-changes.ts";
 export {
   groupsInWords,

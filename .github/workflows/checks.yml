@@ -66,6 +66,14 @@ jobs:
       - if: startsWith(matrix.part, 'stories')
         run: pnpm exec playwright install --only-shell chromium
 
+      # The server's tests wait for the disk hundreds of times each, in the temp folder.
+      # Windows machines have that on C:, which is far slower than the checkout's disk.
+      # The journeys keep it there, as a person's Loom has it.
+      - if: runner.os == 'Windows'
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+
       - run: >-
           pnpm check:changed --part ${{ matrix.part }}
           ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}

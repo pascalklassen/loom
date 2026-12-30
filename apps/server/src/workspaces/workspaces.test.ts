@@ -6,6 +6,9 @@ import type { Workspace, WorkspaceState } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
+import { watchCheckout, type WatchCheckout } from "../files/checkout-watcher.ts";
+import { watcherBindingPath } from "../files/native-watcher.ts";
+import { WatcherHost } from "../files/watcher-host.ts";
 import { runGit } from "../git/git-runner.ts";
 import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
@@ -598,4 +601,92 @@ test("a Worktree watched again waits until its last watch has stopped", async ()
   await second.return();
   await sessionIdle(open.sessionId!);
   await watched.close(created.id, { discard: true });
+});
+
+/**
+ * Watches as on Windows, in a process of its own, which ends by itself once
+ * `too-much.txt` is written.
+ */
+async function watchThatEnds(): Promise<WatchCheckout> {
+  const path = join(dataDir, "binding.cjs");
+  await writeFile(
+    path,
+    `const real = require(${JSON.stringify(watcherBindingPath())});
+exports.subscribe = (dir, callback, options) =>
+  real.subscribe(dir, (error, events) => {
+    if (events.some((event) => event.path.endsWith("too-much.txt"))) process.exit(1);
+    callback(error, events);
+  }, options);
+`,
+  );
+  return (folder, onChanges, onGitChange, onLost) =>
+    watchCheckout(folder, onChanges, onGitChange, onLost, { binding: new WatcherHost(path) });
+}
+
+test("a watch that ends by itself is started again, and followers read what changed meanwhile", async () => {
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: await watchThatEnds(),
+  });
+  const created = watched.create({ projectId, name: "Watched" });
+  const open = await until(created.id, "open");
+  const written = (name: string) => writeFile(join(open.worktree!.path, name), "words\n");
+  const told: string[] = [];
+  const leaving = new AbortController();
+  const following = (async () => {
+    for await (const event of watched.follow(created.id, undefined, leaving.signal)) {
+      if (event.type !== "delta") continue;
+      if (event.data.type === "watching") told.push("watching");
+      if (event.data.type === "files") told.push(...event.data.changes.map(({ path }) => path));
+    }
+  })();
+  await vi.waitFor(() => expect(told).toEqual(["watching"]), { timeout: 10_000 });
+
+  await written("too-much.txt");
+  await vi.waitFor(() => expect(told).toEqual(["watching", "watching"]), { timeout: 10_000 });
+  await written("after.txt");
+  await vi.waitFor(() => expect(told).toContain("after.txt"), { timeout: 10_000 });
+
+  leaving.abort();
+  await following;
+  await watched.stopWatching();
+});
+
+test("a watch that can't last is started again ever later, and no more once nobody follows", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    let starts = 0;
+    const watched = new Workspaces({
+      db: stores.db,
+      projects,
+      sessions,
+      worktrees,
+      watch: (_root, _onChanges, _onGitChange, onLost) => {
+        starts += 1;
+        queueMicrotask(() => onLost?.());
+        return { ready: Promise.resolve(), close: async () => {} };
+      },
+    });
+    const created = watched.create({ projectId, name: "Watched" });
+    await vi.waitFor(() => expect(watched.get(created.id)!.state).toBe("open"));
+    const follower = watched.follow(created.id, undefined);
+    await follower.next();
+    const startsBy = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      return starts;
+    };
+    expect(await startsBy(0)).toBe(1);
+    // After 1 second, then 2, then 4.
+    expect(await startsBy(1000)).toBe(2);
+    expect(await startsBy(1000)).toBe(2);
+    expect(await startsBy(1000)).toBe(3);
+    expect(await startsBy(4000)).toBe(4);
+    await follower.return();
+    expect(await startsBy(600_000)).toBe(4);
+  } finally {
+    vi.useRealTimers();
+  }
 });

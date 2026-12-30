@@ -205,6 +205,13 @@ const hasFirstMessage = (row: WorkspaceRow): boolean =>
 /** Output kept in memory for a workspace's stream; older output is dropped. */
 const maxLiveOutputChars = 256 * 1024;
 
+/**
+ * How long after a watch that ended by itself the next one starts: the longer, up to
+ * the last, the more of them ended soon after they started.
+ */
+const firstPauseMs = 1000;
+const longestPauseMs = 60_000;
+
 /** A check that runs longer than this is stopped. */
 export const checkTimeoutMs = 30 * 60_000;
 
@@ -221,6 +228,10 @@ interface Runtime {
   step: Promise<void> | null;
   /** Watches the Worktree's files while the stream has subscribers. */
   watch: CheckoutWatch | null;
+  /** Set while the watch ended by itself and the next one waits to start. */
+  watchAgain: ReturnType<typeof setTimeout> | null;
+  /** How long the next one waits if this one ends soon too. */
+  pauseMs: number;
   /** The watches stopping: a Worktree is removed only once they have. */
   unwatched: Promise<void>;
   /** Sends the Worktree's git status as it changes. */
@@ -1139,6 +1150,8 @@ export class Workspaces {
         check: null,
         step: null,
         watch: null,
+        watchAgain: null,
+        pauseMs: firstPauseMs,
         unwatched: Promise.resolve(),
         gitStatus: new GitStatusFeed({
           read: () => gitStatus(this.#liveWorktree(id).path),
@@ -1220,6 +1233,9 @@ export class Workspaces {
    * the Worktree, nobody may read what changes, so nothing is watched and no
    * status is read: on Windows every git call is costly, and one working in
    * the Worktree keeps its folder from being removed.
+   *
+   * A watch that ends by itself is started again after a pause: until then
+   * nothing tells what changes, and then followers read it all again.
    */
   #syncWatch(id: string): void {
     const runtime = this.#runtimes.get(id);
@@ -1231,8 +1247,9 @@ export class Workspaces {
       row !== undefined &&
       worktree?.state === "ready" &&
       workspaceActions(this.#toWorkspace(row)).changes.allowed;
-    if (wanted && !runtime.watch) {
+    if (wanted && !runtime.watch && runtime.watchAgain === null) {
       const path = worktree.path;
+      const startedAt = this.#now();
       // After the last watch of this Worktree has stopped: a watch started on
       // a folder while another still closes on it may get none of its events
       // (the platform's watch of the folder is one, and the closing one ends it).
@@ -1244,6 +1261,17 @@ export class Workspaces {
             runtime.gitStatus.poke();
           },
           () => runtime.gitStatus.poke(),
+          () => {
+            if (runtime.watch !== watch) return;
+            this.#unwatch(runtime);
+            const lasted = this.#now() - startedAt > longestPauseMs;
+            const pauseMs = lasted ? firstPauseMs : runtime.pauseMs;
+            runtime.pauseMs = Math.min(pauseMs * 2, longestPauseMs);
+            runtime.watchAgain = setTimeout(() => {
+              runtime.watchAgain = null;
+              this.#syncWatch(id);
+            }, pauseMs);
+          },
         ),
       );
       runtime.watch = watch;
@@ -1251,12 +1279,14 @@ export class Workspaces {
       void watch.ready.then(() => {
         if (runtime.watch === watch) runtime.stream.publish({ type: "watching" });
       });
-    } else if (!wanted && runtime.watch) {
+    } else if (!wanted && (runtime.watch || runtime.watchAgain !== null)) {
       this.#unwatch(runtime);
     }
   }
 
   #unwatch(runtime: Runtime): void {
+    if (runtime.watchAgain !== null) clearTimeout(runtime.watchAgain);
+    runtime.watchAgain = null;
     const stopping = runtime.watch?.close();
     runtime.watch = null;
     // A status read the watch asked for is dropped, and one that runs is waited for.

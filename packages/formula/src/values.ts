@@ -54,6 +54,7 @@ const tooLong = new Failed("#VALUE!", "The text gets longer than 32,767 characte
 const lessThanNone = new Failed("#VALUE!", "It asks for fewer than 0 characters.");
 const noTurn = new Failed("#VALUE!", "SUBSTITUTE counts which one to change from 1.");
 const noneTrue = new Failed("#N/A", "None of the conditions in IFS is true.");
+const notAmong = new Failed("#N/A", "The value is none of those in SWITCH.");
 const tooMuch = new Failed("#CALC!", "It reads too many values to be worked out.");
 export const failures = {
   divides,
@@ -67,6 +68,7 @@ export const failures = {
   lessThanNone,
   noTurn,
   noneTrue,
+  notAmong,
   tooMuch,
 };
 

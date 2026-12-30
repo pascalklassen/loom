@@ -124,6 +124,10 @@ export function completions(
         words = { from: first, to: commas[0]! };
         written = "=";
       }
+    } else if (isSign(ahead, ",") && /^SWITCH$/i.test(compared?.name ?? "")) {
+      const { from: first, commas } = compared!;
+      // What it can be, and what to give then, take turns.
+      if (commas.length % 2 === 1) words = { from: first, to: commas[0]! };
     }
     const values = words && around.kindOf(line.slice(words.from, words.to))?.values;
     if (values === undefined || around.names.unseen(values) !== undefined) return [];

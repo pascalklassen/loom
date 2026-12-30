@@ -152,5 +152,5 @@ test("all 170 are accounted for", () => {
   expect(ids.toSorted()).toEqual(wanted.filter((id) => id !== "h01").toSorted());
   expect(ids).toHaveLength(170);
   expect(notHeld.filter(({ why }) => !why)).toEqual([]);
-  expect([same.length, different.length, notHeld.length]).toEqual([92, 24, 54]);
+  expect([same.length, different.length, notHeld.length]).toEqual([95, 24, 51]);
 });

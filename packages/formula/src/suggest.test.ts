@@ -88,7 +88,10 @@ test.each([
   ['COUNTIF([Tags],"|', ["urgent", "home", "work"]],
   ['SUMIF([Waits for].[Status],"do|"', ["Doing", "Done"]],
   ['COUNTIF(FILTER([Waits for].[Status],[Waits for].[Price]>2),"do|")', ["Doing", "Done"]],
+  ['SWITCH([Status],"d|"', ["Doing", "Done"]],
+  ['SWITCH([Status],"Open",1,"d|"', ["Doing", "Done"]],
   // No values there.
+  ['SWITCH([Status],"Open","d|"', []],
   ['[Note]="|', []],
   ['COUNTIF([Tags],"a"&"|', []],
   ['IF([Paid],"|', []],
@@ -182,23 +185,25 @@ describe("the function around the caret", () => {
     expect(at("SUM(1,2,|").call?.argument).toBe(0);
     expect(at("IFS(TRUE,1,|").call?.argument).toBe(0);
     expect(at("IFS(TRUE,1,TRUE,|").call?.argument).toBe(1);
+    expect(at("SWITCH(1,2,3,|").call?.argument).toBe(1);
+    expect(at("SWITCH(1,2,3,4,|").call?.argument).toBe(2);
     expect(at("TEXTJOIN(1,2,3,4,|").call?.argument).toBe(2);
     expect(at("ROUND(1,2,|").call?.argument).toBe(1);
   });
 });
 
-test("the functions are the ones decided on for the start", () => {
+test("the functions are the ones decided on", () => {
   const groups = Map.groupBy(functions, ({ group }) => group);
   const listed = [...groups].map(
     ([group, all]) => `${group}: ${all.map(({ name }) => name).join(" ")}`,
   );
-  // https://github.com/pascalklassen/loom/issues/29, "The first functions".
+  // https://github.com/pascalklassen/loom/issues/29, "The first functions", and what came since.
   expect(listed).toEqual([
-    "Numbers: SUM AVERAGE MIN MAX ROUND ABS MOD",
+    "Numbers: SUM AVERAGE MIN MAX ROUND ROUNDUP ROUNDDOWN ABS MOD",
     "Lists: COUNT COUNTA COUNTIF SUMIF FILTER",
-    "Logic: IF IFS AND OR NOT ISBLANK IFERROR",
+    "Logic: IF IFS SWITCH AND OR NOT ISBLANK IFERROR",
     "Dates: TODAY DATE YEAR MONTH DAY DAYS EDATE EOMONTH WEEKDAY ISOWEEKNUM",
-    "Text: LEN LEFT RIGHT SUBSTITUTE TEXTJOIN",
+    "Text: LEN LEFT RIGHT SUBSTITUTE TEXT TEXTJOIN",
   ]);
 });
 

@@ -15,6 +15,7 @@ import { GripVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { act, addAt, closeMenu, follow, grip, grippedIn } from "./block-editing.ts";
 import { BlockMenuItems } from "./block-menu.tsx";
+import { columnAt, columnOf, rectAt } from "./drawn-blocks.ts";
 import { blocksOf, held, landings, moveTo } from "./blocks.ts";
 
 /** How far a press may stray and still be a click. */
@@ -24,14 +25,13 @@ const near = 24;
 /** How close to the page's edges a drag scrolls it. */
 const edge = 64;
 
-const rectAt = (view: EditorView, pos: number): DOMRect | undefined =>
-  (view.nodeDOM(pos) as HTMLElement | null)?.getBoundingClientRect?.();
-
-/** The block at this height: the innermost, or the nearest between two. */
-function blockAtHeight(view: EditorView, y: number): number | null {
+/** The block at this height, in the column under the pointer: the innermost, or the nearest between two. */
+function blockUnder(view: EditorView, x: number, y: number): number | null {
   let found: number | null = null;
   let distance = near;
+  const column = columnAt(view, x, y);
   for (const pos of blocksOf(view.state.doc)) {
+    if (columnOf(view.state.doc, pos) !== column) continue;
     const rect = rectAt(view, pos);
     if (!rect) continue;
     const away = Math.max(rect.top - y, y - rect.bottom, 0);
@@ -42,7 +42,7 @@ function blockAtHeight(view: EditorView, y: number): number | null {
   return found;
 }
 
-/** Beside the middle of the block's first line, and as far in as its list. */
+/** Beside the middle of the block's first line, and as far in as its list or what else it is in. */
 function placeBeside(view: EditorView, pos: number, frame: HTMLElement): React.CSSProperties {
   const block = view.nodeDOM(pos) as HTMLElement;
   const line = block.matches("p, h1, h2, h3")
@@ -52,11 +52,13 @@ function placeBeside(view: EditorView, pos: number, frame: HTMLElement): React.C
   // What is marked as one is a line whole, however high it is.
   const isLine = "firstLine" in line.dataset;
   const lineHeight = (!isLine && Number.parseFloat(getComputedStyle(line).lineHeight)) || height;
-  const { depth } = view.state.doc.resolve(pos);
+  const around = frame.getBoundingClientRect();
+  const isItem = block.localName === "li";
+  const { left } = (isItem ? block.parentElement! : block).getBoundingClientRect();
   return {
-    top: top + Math.min(height, lineHeight) / 2 - frame.getBoundingClientRect().top,
-    // 3.5rem of room beside the text, less a little to keep off it.
-    right: `calc(100% - 3.25rem - ${Math.max(0, (depth - 1) / 2) * 1.5}rem)`,
+    top: top + Math.min(height, lineHeight) / 2 - around.top,
+    // A little off it.
+    right: `calc(${around.right - left}px + 0.25rem)`,
   };
 }
 
@@ -69,16 +71,24 @@ interface Landing {
 }
 
 /** The place nearest to the pointer; of two at one height, the one as far in as `left`. */
-function landingAt(view: EditorView, at: number, y: number, left: number): Landing | null {
+function landingAt(
+  view: EditorView,
+  at: number,
+  { x, y, left }: { x: number; y: number; left: number },
+): Landing | null {
   const { doc } = view.state;
   const blocks = held(view.state, at);
   if (!blocks) return null;
+  const column = columnAt(view, x, y);
   const all = landings(doc, blocks).flatMap((pos): Landing[] => {
+    if (columnOf(doc, pos) !== column) return [];
     const { nodeBefore, nodeAfter } = doc.resolve(pos);
     const before = nodeBefore && rectAt(view, pos - nodeBefore.nodeSize);
     const after = nodeAfter && rectAt(view, pos);
     const beside = after ?? before;
     if (!beside) return [];
+    // In a section that is shut.
+    if (nodeBefore && nodeAfter && !(before && after)) return [];
     let middle = after ? after.top - 2 : before!.bottom + 2;
     if (before && after) middle = (before.bottom + after.top) / 2;
     return [{ pos, y: middle, left: beside.left, right: beside.right }];
@@ -134,7 +144,7 @@ export function BlockGrip({
     const move = (event: PointerEvent) => {
       if (event.pointerType === "touch" || press.current) return;
       if (buttons.current?.contains(event.target as Node)) return;
-      setOver(blockAtHeight(view, event.clientY));
+      setOver(blockUnder(view, event.clientX, event.clientY));
     };
     const leave = () => {
       if (!press.current) setOver(null);
@@ -176,7 +186,8 @@ export function BlockGrip({
     const now = press.current;
     const block = grippedIn(view.state);
     if (!now || !block) return;
-    setLanding(landingAt(view, block.at, now.pointerY, now.left + now.pointerX - now.x));
+    const { pointerX: x, pointerY: y } = now;
+    setLanding(landingAt(view, block.at, { x, y, left: now.left + x - now.x }));
   }, [view]);
   useEffect(() => {
     if (!isDragged) return;
@@ -237,6 +248,9 @@ export function BlockGrip({
   };
 
   if (!isThere) return null;
+  // Between two columns there is room for the grip alone.
+  const column = columnOf(doc, at);
+  const isBetween = column !== null && doc.resolve(column).index() > 0;
   const frameRect = landing && frame.current!.getBoundingClientRect();
   return (
     <>
@@ -245,17 +259,19 @@ export function BlockGrip({
         className="absolute z-10 flex -translate-y-1/2 text-muted-foreground max-sm:invisible"
         style={place}
       >
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          tabIndex={-1}
-          aria-label="Add a block below"
-          title="Add a block below"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => addAt(view, at)}
-        >
-          <Plus />
-        </Button>
+        {!isBetween && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            tabIndex={-1}
+            aria-label="Add a block below"
+            title="Add a block below"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => addAt(view, at)}
+          >
+            <Plus />
+          </Button>
+        )}
         <DropdownMenu
           modal={false}
           open={isMenuOpen}

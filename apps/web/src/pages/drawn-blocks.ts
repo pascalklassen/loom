@@ -1,0 +1,41 @@
+// Where the blocks of a text are drawn, for whoever finds one under the pointer. Blocks in
+// columns stand side by side, so there the pointer's height alone doesn't say which.
+
+import type { Node } from "@tiptap/pm/model";
+import type { EditorView } from "@tiptap/pm/view";
+import { around } from "./blocks.ts";
+
+/** Undefined for what doesn't show, in a section that is folded shut say. */
+export function rectAt(view: EditorView, pos: number): DOMRect | undefined {
+  const rect = (view.nodeDOM(pos) as HTMLElement | null)?.getBoundingClientRect?.();
+  return rect && (rect.width > 0 || rect.height > 0) ? rect : undefined;
+}
+
+/** Room beside a column, in which the pointer still means it. */
+const beside = 32;
+
+/** The innermost column at this place, by where it starts, or null for the text outside of columns. */
+export function columnAt(view: EditorView, x: number, y: number): number | null {
+  const find = (node: Node, start: number): number | null => {
+    let found: number | null = null;
+    node.descendants((each, offset) => {
+      if (found !== null || each.isTextblock) return false;
+      if (each.type.name !== "columns") return true;
+      const at = start + offset;
+      const there: { pos: number; column: Node; left: number }[] = [];
+      each.forEach((column, inside) => {
+        const rect = rectAt(view, at + 1 + inside);
+        if (!rect || y < rect.top || y > rect.bottom) return;
+        there.push({ pos: at + 1 + inside, column, left: rect.left });
+      });
+      const under = there.findLast(({ left }) => left - beside <= x) ?? there[0];
+      if (under) found = find(under.column, under.pos + 1) ?? under.pos;
+      return false;
+    });
+    return found;
+  };
+  return find(view.state.doc, 0);
+}
+
+/** The column that a block is in, by where it starts. */
+export const columnOf = (doc: Node, pos: number): number | null => around(doc, pos, "column");

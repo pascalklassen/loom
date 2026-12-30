@@ -4,13 +4,20 @@
 // Tab does elsewhere, stands there.
 
 import { isPdf } from "@loom/contract";
-import { attachmentOf, pictureWidths, type FileAttrs, type PictureWidth } from "@loom/pages";
+import {
+  attachmentOf,
+  mostColumns,
+  pictureWidths,
+  type FileAttrs,
+  type PictureWidth,
+} from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Editor } from "@tiptap/react";
 import {
   Captions,
+  Columns2,
   Copy,
   Download,
   ExternalLink,
@@ -18,6 +25,7 @@ import {
   MoveDown,
   MoveUp,
   Plus,
+  Rows2,
   Ruler,
   Sparkles,
   Trash2,
@@ -32,7 +40,18 @@ import { moveKeys } from "../keyboard/text-keys.ts";
 import { useAskAbout } from "./ask-claude.tsx";
 import { act, grip, grippedIn } from "./block-editing.ts";
 import { kindOf, turnsInto, type KindNow } from "./block-kinds.ts";
-import { canMove, duplicate, held, moveBy, remove, turnInto, type Held } from "./blocks.ts";
+import {
+  addColumn,
+  around,
+  canMove,
+  duplicate,
+  held,
+  moveBy,
+  remove,
+  stackColumns,
+  turnInto,
+  type Held,
+} from "./blocks.ts";
 import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
 
 interface Named {
@@ -74,6 +93,8 @@ export type BlockAction = DoingAction | LeadingAction | PickingAction;
 export interface BlockActions {
   /** What only a table, a picture or a file has. */
   own: BlockAction[];
+  /** Of the columns the blocks are in, or are. */
+  columns: DoingAction[];
   /** Null for what has no lines, such as a table. */
   turnInto: PickingAction | null;
   duplicate: DoingAction;
@@ -99,6 +120,7 @@ export function useBlockActions(
   const kind = kindOf(state, blocks);
   return {
     own: only?.type.name === "table" ? tableActions(state, view, blocks.from, press) : ofFile,
+    columns: columnActions(state, view, blocks.from),
     turnInto: kind && {
       name: "Turn into",
       sign: Type,
@@ -122,13 +144,13 @@ export const kindChoices = (
   view: EditorView,
   { now }: KindNow,
 ): (Choice & Named & { id: string })[] =>
-  turnsInto.map(({ id, name, sign, make }) => ({
-    id,
-    name,
-    sign,
-    isNow: id === now?.id,
+  turnsInto.map((kind) => ({
+    id: kind.id,
+    name: kind.name,
+    sign: kind.sign,
+    isNow: kind.id === now?.id,
     run: () => {
-      if (id !== now?.id) act(view, (tr, each) => turnInto(tr, each, make));
+      if (kind.id !== now?.id) act(view, (tr, each) => turnInto(tr, each, kind));
     },
   }));
 
@@ -165,6 +187,28 @@ function tableActions(
     withheld: cell === null ? `${press} into a cell first.` : null,
     run: () => act(view, (tr) => changeTable(tr, table, cell!, change)),
   }));
+}
+
+/** About all the columns around `at`, or those that start there. */
+function columnActions(state: EditorState, view: EditorView, at: number): DoingAction[] {
+  const { doc } = state;
+  const isThem = doc.nodeAt(at)?.type.name === "columns";
+  const columns = isThem ? at : around(doc, at, "columns");
+  if (columns === null) return [];
+  return [
+    {
+      name: "Add a column",
+      sign: Columns2,
+      withheld:
+        doc.nodeAt(columns)!.childCount < mostColumns ? null : `There is room for ${mostColumns}.`,
+      run: () => act(view, (tr) => addColumn(tr, columns)),
+    },
+    {
+      name: "Stack the columns",
+      sign: Rows2,
+      run: () => act(view, (tr) => stackColumns(tr, columns)),
+    },
+  ];
 }
 
 const widthNames: Record<PictureWidth, string> = {

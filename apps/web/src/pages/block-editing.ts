@@ -37,6 +37,7 @@ import {
   unmark,
 } from "./blocks.ts";
 import { caretIn, listHeld, signTyped, typedSince, type CaretTyping } from "./caret-typing.ts";
+import { isOpen } from "./folds.ts";
 import { cellIn } from "./table-editing.ts";
 import type { DatabasesAround, ViewChoice, ViewStep } from "./view-choices.ts";
 
@@ -222,7 +223,7 @@ function change(
   blocks: { from: number; to: number },
   kind: LineKind | OwnKind,
 ): void {
-  if ("make" in kind) turnInto(tr, blocks, kind.make);
+  if ("make" in kind) turnInto(tr, blocks, kind);
   else put(tr, blocks, kind.put(tr.doc.type.schema));
 }
 
@@ -385,7 +386,8 @@ function blockKey(view: EditorView, event: KeyboardEvent): boolean {
   }
   if (event.key === "Tab" && !event.shiftKey) return goInto(view);
   if (marked && by) {
-    if (markNext(tr, by, event.shiftKey)) view.dispatch(tr.scrollIntoView());
+    if (markNext(tr, by, event.shiftKey, (fold) => !isOpen(state, fold)))
+      view.dispatch(tr.scrollIntoView());
     return true;
   }
   if (marked && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
@@ -442,7 +444,8 @@ export const BlockEditing = Extension.create<{ databases: DatabasesAround }>({
   priority: 1000,
   addKeyboardShortcuts: () =>
     Object.fromEntries(
-      turnsInto.flatMap(({ id, is, make }) => {
+      turnsInto.flatMap((kind) => {
+        const { id, is } = kind;
         const keys = kindKeys[id];
         if (!keys) return [];
         const turn = ({ editor: { state, view } }: { editor: Editor }) => {
@@ -450,7 +453,7 @@ export const BlockEditing = Extension.create<{ databases: DatabasesAround }>({
           if (!blocks) return false;
           const now = kindsIn(state.doc, blocks).every(({ block, list }) => is(block, list));
           // Once more makes it text again.
-          act(view, (tr, each) => turnInto(tr, each, now ? turnsInto[0]!.make : make));
+          act(view, (tr, each) => turnInto(tr, each, now ? turnsInto[0]! : kind));
           return true;
         };
         return [[editorKeys(keys), turn]];

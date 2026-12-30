@@ -2,10 +2,11 @@
 // where its branch left the base branch to what is on disk now, committed or not.
 
 import type { ChangedFile, ToolEdit } from "@loom/contract";
+import { t } from "@loom/language";
 import { useMemo, useState, type ReactNode } from "react";
 import { FileRow, OpenFile } from "../chats/changed-files.tsx";
 import { Counts, EditDiff } from "../chats/edit-diff.tsx";
-import { couldnt } from "../failure.ts";
+import { withReason } from "../failure.ts";
 import { useWholeDiff } from "../git/git-query.ts";
 
 /** A diff with more changed lines than this would hold up the page: Code shows the file. */
@@ -19,7 +20,7 @@ export function WholeChange({
   files: readonly ChangedFile[];
 }) {
   return (
-    <ul aria-label="Changed files" className="flex flex-col">
+    <ul aria-label={t("workspaces.change.files")} className="flex flex-col">
       {files.map((file) => (
         <File key={file.path} workspaceId={workspaceId} file={file} />
       ))}
@@ -36,18 +37,20 @@ function File({ workspaceId, file }: { workspaceId: string; file: ChangedFile })
       deleted={deleted}
       counts={
         file.binary ? (
-          <span className="shrink-0 text-xs text-muted-foreground">binary</span>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {t("workspaces.change.binaryShort")}
+          </span>
         ) : (
           <Counts added={file.additions} removed={file.deletions} />
         )
       }
       fold={{ open, fresh: open, toggle: () => setOpen(!open) }}
     >
-      {file.oldPath && <Said>Renamed from {file.oldPath}.</Said>}
+      {file.oldPath && <Said>{t("workspaces.change.renamedFrom", { path: file.oldPath })}</Said>}
       {file.binary ? (
-        <Said>A binary file, whose change isn't shown.</Said>
+        <Said>{t("workspaces.change.binary")}</Said>
       ) : file.additions + file.deletions > mostLines ? (
-        <Said>Too many lines changed to show them here.</Said>
+        <Said>{t("workspaces.change.tooMany")}</Said>
       ) : (
         (file.additions + file.deletions > 0 || !file.oldPath) && (
           <FileChange workspaceId={workspaceId} file={file} />
@@ -72,19 +75,21 @@ function FileChange({ workspaceId, file }: { workspaceId: string; file: ChangedF
     }),
     [path, original, modified],
   );
-  if (diff.isPending) return <Said busy>Reading the change…</Said>;
-  if (diff.isError) return <Said>{couldnt("read the change", diff.error)}</Said>;
+  if (diff.isPending) return <Said busy>{t("workspaces.change.reading")}</Said>;
+  if (diff.isError) return <Said>{withReason(t("workspaces.changeReadFailed"), diff.error)}</Said>;
   if (diff.data.unshown) {
     return (
       <Said>
-        {diff.data.unshown === "binary"
-          ? "A binary file, whose change isn't shown."
-          : "The file is too large to show its change here."}
+        {t(
+          diff.data.unshown === "binary"
+            ? "workspaces.change.binary"
+            : "workspaces.change.tooLarge",
+        )}
       </Said>
     );
   }
-  if (!original && !modified) return <Said>An empty file.</Said>;
-  if (original === modified) return <Said>Its text didn't change.</Said>;
+  if (!original && !modified) return <Said>{t("workspaces.change.empty")}</Said>;
+  if (original === modified) return <Said>{t("workspaces.change.sameText")}</Said>;
   return <EditDiff edits={[edit]} className="max-h-none w-full" />;
 }
 

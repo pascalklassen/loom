@@ -10,6 +10,7 @@ import {
   type Session,
   type Workspace,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Status } from "@loom/ui/components/status";
 import { stateLabel } from "../chats/session-state.tsx";
 
@@ -26,23 +27,23 @@ export function workspaceStateLabel(
 ): string {
   switch (workspace.state) {
     case "creating":
-      return "Making the Worktree";
+      return t("workspaces.state.creating");
     case "setting-up":
-      return "Running setup";
+      return t("workspaces.state.settingUp");
     case "setup-failed":
-      return "Setup failed";
+      return t("workspaces.state.setupFailed");
     case "open":
-      return session ? stateLabel(session) : "Starting";
+      return session ? stateLabel(session) : t("workspaces.state.starting");
     case "landing":
-      return "Landing";
+      return t("workspaces.state.landing");
     case "closing":
-      return "Closing";
+      return t("workspaces.state.closing");
     case "close-failed":
-      return "Close failed";
+      return t("workspaces.state.closeFailed");
     case "closed":
-      return workspace.landing ? "Landed" : "Closed";
+      return t(workspace.landing ? "workspaces.state.landed" : "workspaces.state.closed");
     case "failed":
-      return "Couldn't start";
+      return t("workspaces.state.failed");
   }
 }
 
@@ -62,11 +63,11 @@ export function workspaceStatus(
     case "closing":
       return { kind: "spinner", label: workspaceStateLabel(workspace) };
     case "setup-failed":
-      return { kind: "failure", text: "Setup failed" };
+      return { kind: "failure", text: t("workspaces.state.setupFailed") };
     case "close-failed":
-      return { kind: "failure", text: "Close failed" };
+      return { kind: "failure", text: t("workspaces.state.closeFailed") };
     case "failed":
-      return { kind: "failure", text: "Couldn't start" };
+      return { kind: "failure", text: t("workspaces.state.failed") };
     case "open":
       if (session?.state === "needs-you" || session?.state === "working") {
         return { kind: "status", status: session.state };
@@ -100,34 +101,33 @@ export function workspaceDetail(
   // A Page does so too.
   const { source } = workspace;
   if (source && source.kind !== "page") parts.unshift(`#${source.number}`);
-  if (chats > 1) parts.push(`${chats} chats`);
+  if (chats > 1) parts.push(t("workspaces.state.chats", { count: chats }));
   if (!workspaceStateFacts[workspace.state].ended && workspace.check) {
-    parts.push(checkWords[workspace.check.state]);
+    parts.push(t(`workspaces.state.check.${workspace.check.state}`));
   }
   return parts.join(" · ");
 }
-
-const checkWords = {
-  running: "Check running",
-  passed: "Check passed",
-  failed: "Check failed",
-  stopped: "Check stopped",
-} as const;
 
 function stateWords(workspace: Workspace, session: Session | undefined): string {
   switch (workspace.state) {
     case "open":
       // Made without a first message: the person works in it, or starts a chat.
-      if (!workspace.sessionId) return "No agent";
-      if (!session) return "Starting";
-      return session.state === "needs-you" ? "Waiting on you" : stateLabel(session);
+      if (!workspace.sessionId) return t("workspaces.state.noAgent");
+      if (!session) return t("workspaces.state.starting");
+      return session.state === "needs-you"
+        ? t("workspaces.state.waitingOnYou")
+        : stateLabel(session);
     case "setup-failed":
       return workspace.setup?.exitCode != null
-        ? `Setup exited with ${workspace.setup.exitCode}`
-        : "Setup failed";
+        ? t("workspaces.state.setupExited", { code: String(workspace.setup.exitCode) })
+        : t("workspaces.state.setupFailed");
     case "closed":
-      if (!workspace.landing) return "Closed";
-      return workspace.landing.route === "pr" ? "Landed through PR" : "Landed locally";
+      if (!workspace.landing) return t("workspaces.state.closed");
+      return t(
+        workspace.landing.route === "pr"
+          ? "workspaces.state.landedPr"
+          : "workspaces.state.landedHere",
+      );
     default:
       return workspaceStateLabel(workspace);
   }

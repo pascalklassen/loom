@@ -2,6 +2,7 @@
 // shown: its page, a Project's page, the Inbox.
 
 import type { Session } from "@loom/contract";
+import { t } from "@loom/language";
 import { StatusMark, StatusTag } from "@loom/ui/components/status";
 import { cn } from "@loom/ui/lib/class-names";
 import { CircleDot, PauseCircle } from "lucide-react";
@@ -10,13 +11,15 @@ import { CircleDot, PauseCircle } from "lucide-react";
 export function stateLabel(session: Pick<Session, "state" | "lastTurn">): string {
   switch (session.state) {
     case "working":
-      return "Working";
+      return t("chats.state.working");
     case "needs-you":
-      return "Needs you";
+      return t("chats.state.needsYou");
     case "interrupted":
-      return "Interrupted";
+      return t("chats.state.interrupted");
     case "idle":
-      return session.lastTurn?.verdict === "failure" ? "Failed" : "Idle";
+      return session.lastTurn?.verdict === "failure"
+        ? t("chats.state.failed")
+        : t("chats.state.idle");
   }
 }
 

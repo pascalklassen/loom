@@ -3,6 +3,7 @@
 // says "Open Workspace" and goes there, for a Page has one at a time.
 
 import { openWorkspaceFrom, type Page } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -19,10 +20,10 @@ export function useStartWorkspace(page: Page): { label: string; run: () => void 
   if (page.database || page.template !== undefined || !workspaces) return null;
   const open = openWorkspaceFrom(workspaces, page.id);
   if (open) {
-    return { label: "Open Workspace", run: () => void router.navigate(workspaceLink(open)) };
+    return { label: t("workspaces.open"), run: () => void router.navigate(workspaceLink(open)) };
   }
   return {
-    label: "Start Workspace",
+    label: t("workspaces.start"),
     run: () => {
       fillInPick(page.projectId, { kind: "page", page });
       useNew.getState().setWorkspaceIn(page.projectId);

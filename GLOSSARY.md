@@ -219,6 +219,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Chat          | der Chat                   | die Chats; never Unterhaltung                         |
 | Code          | der Code                   |                                                       |
 | Base branch   | der Basis-Branch           |                                                       |
+| Main checkout | der Haupt-Checkout | |
 | Source        | die Quelle                 |                                                       |
 | Result        | das Ergebnis               |                                                       |
 | Check         | der Check                  |                                                       |

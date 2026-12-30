@@ -16,11 +16,13 @@ import { Input } from "@loom/ui/components/input";
 import { RadioGroup, RadioGroupItem } from "@loom/ui/components/radio-group";
 import { Textarea } from "@loom/ui/components/textarea";
 import type { LandingRoute, Workspace } from "@loom/contract";
+import { t } from "@loom/language";
 import { useMutation } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
 import { useState } from "react";
 import { whyFailed } from "../failure.ts";
 import { useDraftPaths } from "../files/drafts.ts";
+import { Filled, slot } from "../filled.tsx";
 import { orpc } from "../rpc/client.ts";
 import { UnsavedFiles } from "./lost-files.tsx";
 import { useAskedFor } from "./workspace-commands.ts";
@@ -48,7 +50,7 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
   const base = workspace.worktree ? (
     <span className="font-mono text-code">{workspace.worktree.baseBranch}</span>
   ) : (
-    "the base branch"
+    t("workspaces.baseBranch")
   );
   const askOverride = !green || needsOverride;
   const show = (next: boolean) => {
@@ -65,10 +67,11 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
     <Dialog open={open} onOpenChange={show}>
       <DialogContent onCloseAutoFocus={giveFocusBack}>
         <DialogHeader>
-          <DialogTitle>Land on {base}</DialogTitle>
+          <DialogTitle>
+            <Filled text={t("workspaces.land.on", { base: slot })}>{base}</Filled>
+          </DialogTitle>
           <DialogDescription>
-            The change goes onto {base} as one commit. Then the Workspace closes and its Worktree is
-            removed.
+            <Filled text={t("workspaces.land.about", { base: slot })}>{base}</Filled>
           </DialogDescription>
         </DialogHeader>
         {unsaved.length > 0 && (
@@ -77,44 +80,45 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
           </div>
         )}
         <label className="flex flex-col gap-1 text-row">
-          Commit title
+          {t("workspaces.land.title")}
           <Input
             value={title}
             maxLength={200}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Say what the change does"
+            placeholder={t("workspaces.land.titleExample")}
           />
         </label>
         {sourcePr ? (
           <p className="text-row">
-            Squash-merges PR #{sourcePr.number} on GitHub, with the Workspace's commits pushed to
-            it.
+            {t("workspaces.land.mergesPr", { number: String(sourcePr.number) })}
           </p>
         ) : (
-          <RadioGroup<LandingRoute> aria-label="How to land" value={route} onValueChange={setRoute}>
+          <RadioGroup<LandingRoute>
+            aria-label={t("workspaces.land.how")}
+            value={route}
+            onValueChange={setRoute}
+          >
             <RadioGroupItem
               value="local"
-              description={<>Commits to {base} on this machine. Nothing is pushed.</>}
+              description={
+                <Filled text={t("workspaces.land.hereAbout", { base: slot })}>{base}</Filled>
+              }
             >
-              Merge here
+              {t("workspaces.land.here")}
             </RadioGroupItem>
-            <RadioGroupItem
-              value="pr"
-              description="Pushes the branch, opens a PR on GitHub (or uses the open one), and squash-merges it."
-            >
-              Through a pull request
+            <RadioGroupItem value="pr" description={t("workspaces.land.prAbout")}>
+              {t("workspaces.land.pr")}
             </RadioGroupItem>
           </RadioGroup>
         )}
         {askOverride && (
           <label className="flex flex-col gap-1 text-row">
-            {green ? "The check isn't green for these files." : "There's no passing check."} Why
-            land anyway?
+            {t(green ? "workspaces.land.notGreen" : "workspaces.land.noCheck")}
             <Textarea
-              aria-label="Why land without a green check"
+              aria-label={t("workspaces.land.whyLabel")}
               value={override}
               onChange={(event) => setOverride(event.target.value)}
-              placeholder="Say why this is safe to land"
+              placeholder={t("workspaces.land.whyExample")}
             />
           </label>
         )}
@@ -125,7 +129,7 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
         )}
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="outline">{t("common.cancel")}</Button>
           </DialogClose>
           <Button
             disabled={land.isPending || !title.trim() || (askOverride && !override.trim())}
@@ -140,14 +144,16 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
           >
             <GitMerge />
             {land.isPending ? (
-              "Landing…"
+              t("workspaces.land.landing")
             ) : sourcePr ? (
-              `Merge PR #${sourcePr.number}`
+              t("workspaces.land.mergePr", { number: String(sourcePr.number) })
             ) : route === "local" ? (
               // One item of the button's row, so the space before the name stays.
-              <span>Land on {base}</span>
+              <span>
+                <Filled text={t("workspaces.land.on", { base: slot })}>{base}</Filled>
+              </span>
             ) : (
-              "Open and merge the PR"
+              t("workspaces.land.openAndMerge")
             )}
           </Button>
         </DialogFooter>

@@ -2,6 +2,7 @@
 // and with it whatever isn't committed yet or isn't even saved, which the question names.
 
 import { midTurn, type GitStatus, type Session, type Workspace } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -14,7 +15,7 @@ import {
 } from "@loom/ui/components/dialog";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { useDraftPaths } from "../files/drafts.ts";
 import { useReadableGitStatus } from "../git/git-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -50,7 +51,7 @@ export function CloseDialog({
     onError: (error, input) => {
       if (!input.discard && refusalOf(error) === "uncommitted-changes") return setRefused(true);
       setOpen(false);
-      sayFailed("close the Workspace", error);
+      sayWithReason(t("workspaces.close.failed"), error);
     },
   });
   const giveFocusBack = useAskedFor("closing", workspace.id, () => {
@@ -63,14 +64,12 @@ export function CloseDialog({
       <DialogContent onCloseAutoFocus={giveFocusBack}>
         <DialogHeader>
           <DialogTitle>
-            {workspace.landing ? "Close this Workspace?" : "Close without landing?"}
+            {t(workspace.landing ? "workspaces.close.ask" : "workspaces.close.askWithoutLanding")}
           </DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            {midTurn(session?.state) && "Claude will be stopped. "}
-            The Worktree of “{workspace.title}” will be removed. What is committed stays on its
-            branch, and its chat stays to read.
-            {workspace.putsTaskBack &&
-              " Its Task goes back to its earlier status, unless you or Claude changed it since."}
+            {midTurn(session?.state) && `${t("workspaces.close.claudeStops")} `}
+            {t("workspaces.close.worktreeGoes", { title: workspace.title })}
+            {workspace.putsTaskBack && ` ${t("workspaces.close.taskGoesBack")}`}
           </DialogDescription>
         </DialogHeader>
         {loses && (
@@ -82,7 +81,7 @@ export function CloseDialog({
         <DialogFooter>
           <DialogClose asChild>
             {/* First, so the dialog opens on it. */}
-            <Button variant="outline">Keep it</Button>
+            <Button variant="outline">{t("workspaces.close.keep")}</Button>
           </DialogClose>
           <Button
             variant="destructive"
@@ -91,7 +90,13 @@ export function CloseDialog({
               close.mutate({ workspaceId: workspace.id, ...(discards ? { discard: true } : {}) })
             }
           >
-            {close.isPending ? "Closing…" : loses ? "Discard and close" : "Close Workspace"}
+            {t(
+              close.isPending
+                ? "workspaces.close.closing"
+                : loses
+                  ? "workspaces.close.discard"
+                  : "workspaces.close.close",
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

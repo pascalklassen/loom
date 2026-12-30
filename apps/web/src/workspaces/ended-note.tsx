@@ -2,7 +2,9 @@
 // its chat is only there to read.
 
 import type { Workspace } from "@loom/contract";
+import { t } from "@loom/language";
 import { ChatColumn } from "../chats/chat-column.tsx";
+import { Filled, slot, slots } from "../filled.tsx";
 
 export function EndedNote({ workspace }: { workspace: Workspace }) {
   const { landing, worktree } = workspace;
@@ -15,16 +17,20 @@ export function EndedNote({ workspace }: { workspace: Workspace }) {
         {landing ? (
           <Landed landing={landing} base={worktree?.baseBranch} />
         ) : (
-          <p>Closed without landing.</p>
+          <p>{t("workspaces.ended.without")}</p>
         )}
-        {landing?.checkOverride && <p>Without a green check: “{landing.checkOverride}”</p>}
+        {landing?.checkOverride && (
+          <p>{t("workspaces.ended.override", { why: landing.checkOverride })}</p>
+        )}
         {landing?.note && <p>{landing.note}</p>}
         {worktree?.branchKept && (
           <p>
-            The branch <span className="font-mono text-code">{worktree.branch}</span> is kept.
+            <Filled text={t("workspaces.ended.branchKept", { branch: slot })}>
+              <span className="font-mono text-code">{worktree.branch}</span>
+            </Filled>
           </p>
         )}
-        {workspace.sessionId && <p>The chat stays here to read.</p>}
+        {workspace.sessionId && <p>{t("workspaces.ended.chatStays")}</p>}
       </div>
     </ChatColumn>
   );
@@ -37,25 +43,28 @@ function Landed({
   landing: NonNullable<Workspace["landing"]>;
   base: string | undefined;
 }) {
+  const [first, second, third] = slots;
   return (
     <p>
-      Landed on <span className="font-mono text-code">{base}</span> as{" "}
-      <span className="font-mono text-code text-foreground">{landing.commit.slice(0, 7)}</span>
-      {landing.prUrl && (
-        <>
-          {" "}
-          through{" "}
+      <Filled
+        text={
+          landing.prUrl
+            ? t("workspaces.ended.landedPr", { base: first, commit: second, pr: third })
+            : t("workspaces.ended.landed", { base: first, commit: second })
+        }
+        parts={[
+          <span className="font-mono text-code">{base}</span>,
+          <span className="font-mono text-code text-foreground">{landing.commit.slice(0, 7)}</span>,
           <a
-            href={landing.prUrl}
+            href={landing.prUrl ?? undefined}
             target="_blank"
             rel="noreferrer"
             className="text-link underline-offset-4 hover:underline"
           >
             {landing.prUrl}
-          </a>
-        </>
-      )}
-      .
+          </a>,
+        ]}
+      />
     </p>
   );
 }

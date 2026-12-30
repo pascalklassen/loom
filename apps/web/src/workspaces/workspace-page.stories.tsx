@@ -814,3 +814,101 @@ export const CheckRunningOnAPhone = meta.story({
     ).toBeVisible();
   },
 });
+
+const german = { language: "de-DE" };
+
+/** In German, a failed Check open over the bar. */
+export const CheckFailedInGerman = meta.story({
+  globals: german,
+  beforeEach: done(() => ({ check: sampleRun("check", "failed", lintError) })),
+  play: async ({ canvas }) => {
+    const bar = within(await canvas.findByRole("region", { name: "Bisherige Änderungen" }));
+    await expect(bar.getByRole("button", { name: "Check fehlgeschlagen" })).toBeVisible();
+    await expect(bar.getByText("fehlgeschlagen mit Exit-Code 1")).toBeVisible();
+    await expect(bar.getByRole("button", { name: "An Claude senden" })).toBeEnabled();
+    await expect(bar.getByRole("button", { name: "Übernehmen" })).toBeEnabled();
+  },
+});
+
+/** In German on a phone, where the bar has the least room for the last word of a Check. */
+export const CheckFailedInGermanOnAPhone = meta.story({
+  globals: { ...german, ...phone },
+  beforeEach: done(() => ({ check: sampleRun("check", "failed", lintError) })),
+  play: async ({ canvas, canvasElement }) => {
+    const bar = within(await canvas.findByRole("region", { name: "Bisherige Änderungen" }));
+    await expect(bar.getByRole("button", { name: /2 Dateien geändert/ })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Übernehmen" })).toBeVisible();
+    const page = canvasElement.ownerDocument.documentElement;
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+  },
+});
+
+/** In German on a phone, before a Check ran. */
+export const TwoFilesChangedInGermanOnAPhone = meta.story({
+  globals: { ...german, ...phone },
+  beforeEach: done(),
+  play: async ({ canvas }) => {
+    const bar = within(await canvas.findByRole("region", { name: "Bisherige Änderungen" }));
+    await expect(bar.getByRole("button", { name: "Check starten" })).toBeEnabled();
+  },
+});
+
+/** In German, landing without a green Check and with a Draft: the dialog at its longest. */
+export const LandDialogInGerman = meta.story({
+  globals: german,
+  beforeEach: [
+    done(),
+    () =>
+      useDrafts
+        .getState()
+        .edit(draftKey(sampleWorkspace.id, "apps/server/src/fetch.ts"), "Edited", null),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const bar = within(await canvas.findByRole("region", { name: "Bisherige Änderungen" }));
+    await userEvent.click(bar.getByRole("button", { name: "Übernehmen" }));
+    const dialog = await findDialog("In main übernehmen");
+    await expect(dialog.getByRole("alert")).toHaveTextContent(
+      "1 Datei hat ungespeicherte Änderungen, die nicht übernommen werden und verloren wären: apps/server/src/fetch.ts.",
+    );
+    await expect(dialog.getByRole("radio", { name: "Hier mergen" })).toHaveAccessibleDescription(
+      "Committet auf diesem Rechner in main. Nichts wird gepusht.",
+    );
+    await expect(dialog.getByRole("button", { name: "In main übernehmen" })).toBeDisabled();
+  },
+});
+
+/** In German, a setup that failed. */
+export const SetupFailedInGerman = meta.story({
+  globals: german,
+  beforeEach: holds(() => ({
+    state: "setup-failed",
+    sessionId: null,
+    setup: sampleRun("setup", "failed", "ERR_PNPM_FETCH_404 Not Found\n"),
+    lastError: null,
+  })),
+  play: async ({ canvas }) => {
+    const card = within(await canvas.findByRole("region", { name: "Workspace" }));
+    await expect(card.getByRole("alert")).toHaveTextContent("Das Setup ist fehlgeschlagen.");
+    await expect(card.getByRole("button", { name: "Setup erneut starten" })).toBeEnabled();
+    await expect(card.getByRole("button", { name: "Trotzdem starten" })).toBeEnabled();
+  },
+});
+
+/** In German, landed through a PR: three names stand where German has them. */
+export const LandedInGerman = meta.story({
+  globals: german,
+  beforeEach: done(() => ({
+    state: "closed",
+    worktree: { ...worktree, branchKept: true },
+    landing: landed,
+  })),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Übernommen");
+    await expect(canvas.getByText(/^Als/)).toHaveTextContent(
+      "Als 4d0af7b in main übernommen, über https://github.com/example/shop/pull/12.",
+    );
+    await expect(canvas.getByText(/^Der Branch/)).toHaveTextContent(
+      `Der Branch ${worktree.branch} bleibt.`,
+    );
+  },
+});

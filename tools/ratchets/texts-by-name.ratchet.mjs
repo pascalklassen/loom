@@ -34,6 +34,7 @@ const finished = [
   "apps/web/src/tasks",
   "apps/web/src/trash",
   "apps/web/src/workbench",
+  "apps/web/src/workspaces",
 ];
 
 const shownAttributes = new Set([
@@ -46,10 +47,10 @@ const shownAttributes = new Set([
 ]);
 const shownProperties = new Set(["description", "label", "title"]);
 const saying = new Set(["couldnt", "sayFailed", "toast"]);
-const stories = /\.stories\.[^.]+$/;
+const stories = /(\.stories|-samples)\.[^.]+$/;
 const letters = /\p{L}{2}/u;
 /** The same in any language. */
-const names = new Set(["Loom"]);
+const names = new Set(["Loom", "origin", "gh auth login"]);
 
 /** @param {{ repoRoot: string }} context */
 export default function textsByName({ repoRoot }) {

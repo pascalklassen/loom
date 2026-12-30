@@ -3,13 +3,14 @@
 // closed. It says what happened and holds what can be done about it.
 
 import { workspaceActions, type Workspace } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import { CircleX, LoaderCircle, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { ChatColumn } from "../chats/chat-column.tsx";
 import { CodeSpans } from "../code/code-spans.tsx";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { OutputLog } from "./output-log.tsx";
 import { askForDialog } from "./workspace-commands.ts";
@@ -25,32 +26,36 @@ export function WorkspaceStage({
   const { state, lastError } = workspace;
   switch (state) {
     case "creating":
-      return <Stage title="Making the Worktree from the base branch…" />;
+      return <Stage title={t("workspaces.stage.making")} />;
     case "setting-up":
       return (
-        <Stage title="Setup is running">
+        <Stage title={t("workspaces.stage.setup")}>
           {!workspace.sessionId && (
             <p className="text-muted-foreground">
-              {workspace.firstMessageWaits
-                ? "Claude starts on your first message once it is done."
-                : "No agent starts by itself. Once it is done, edit the files yourself, or start one with a message."}
+              {t(
+                workspace.firstMessageWaits
+                  ? "workspaces.stage.claudeStarts"
+                  : "workspaces.stage.noAgentStarts",
+              )}
             </p>
           )}
           <Notes workspace={workspace} />
-          {setupOutput && <OutputLog label="Setup output" output={setupOutput} short />}
+          {setupOutput && (
+            <OutputLog label={t("workspaces.stage.setupOutput")} output={setupOutput} short />
+          )}
         </Stage>
       );
     case "setup-failed":
       return <SetupFailed workspace={workspace} setupOutput={setupOutput} />;
     case "failed":
       return (
-        <Stage failed title="The Workspace couldn't start">
+        <Stage failed title={t("workspaces.startFailed")}>
           {lastError && <Reason text={lastError} />}
         </Stage>
       );
     case "close-failed":
       return (
-        <Stage failed title="The Workspace couldn't be closed">
+        <Stage failed title={t("workspaces.stage.closeFailed")}>
           {lastError && <Reason text={lastError} />}
           <div>
             <Button
@@ -58,7 +63,7 @@ export function WorkspaceStage({
               variant="outline"
               onClick={() => askForDialog("closing", workspace.id)}
             >
-              Close again…
+              {t("workspaces.stage.closeAgain")}
             </Button>
           </div>
         </Stage>
@@ -73,19 +78,22 @@ function SetupFailed({ workspace, setupOutput }: { workspace: Workspace; setupOu
   const input = { workspaceId: workspace.id };
   const retry = useMutation({
     ...orpc.workspace.retrySetup.mutationOptions(),
-    onError: (error) => sayFailed("run the setup again", error),
+    onError: (error) => sayWithReason(t("workspaces.stage.setupAgainFailed"), error),
   });
   const startAnyway = useMutation({
     ...orpc.workspace.startAnyway.mutationOptions(),
-    onError: (error) => sayFailed("start the Workspace", error),
+    onError: (error) => sayWithReason(t("workspaces.stage.startFailed"), error),
   });
   const busy = retry.isPending || startAnyway.isPending;
   // The trimmed tail Loom kept, or all of it while this page followed it.
   const output = workspace.setup?.output || setupOutput;
   return (
-    <Stage failed title={<CodeSpans text={workspace.lastError ?? "Setup failed."} />}>
+    <Stage
+      failed
+      title={<CodeSpans text={workspace.lastError ?? t("workspaces.stage.setupFailed")} />}
+    >
       <Notes workspace={workspace} />
-      {output && <OutputLog label="Setup output" output={output} short />}
+      {output && <OutputLog label={t("workspaces.stage.setupOutput")} output={output} short />}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -93,7 +101,7 @@ function SetupFailed({ workspace, setupOutput }: { workspace: Workspace; setupOu
           onClick={() => retry.mutate(input)}
         >
           <RotateCcw />
-          Run the setup again
+          {t("workspaces.stage.setupAgain")}
         </Button>
         <Button
           size="sm"
@@ -101,7 +109,7 @@ function SetupFailed({ workspace, setupOutput }: { workspace: Workspace; setupOu
           disabled={busy || !can.startAnyway.allowed}
           onClick={() => startAnyway.mutate(input)}
         >
-          Start anyway
+          {t("workspaces.stage.startAnyway")}
         </Button>
       </div>
     </Stage>
@@ -121,7 +129,7 @@ function Stage({
   return (
     <ChatColumn className="pt-1 pb-2">
       <section
-        aria-label="Workspace"
+        aria-label={t("things.workspace")}
         className="flex flex-col gap-2.5 rounded-xl border px-3.5 py-3 text-row"
       >
         <p
@@ -158,7 +166,7 @@ export function Notes({ workspace }: { workspace: Workspace }) {
   if (notes.length === 0) return null;
   return (
     <ul
-      aria-label="Worktree notes"
+      aria-label={t("workspaces.stage.notes")}
       className="flex flex-col gap-0.5 text-2xs wrap-anywhere text-muted-foreground"
     >
       {notes.map((note) => (

@@ -2,6 +2,7 @@
 // they have moved on from it by then: New Workspace opens the new Workspace,
 // but its Worktree and setup take a while, and "Create more" stays put.
 
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "@tanstack/react-router";
@@ -26,7 +27,7 @@ export function NewWorkspaceReady() {
       // The person is looking at it: its page says how it went.
       if (here === id) continue;
       const open = {
-        label: "Open",
+        label: t("common.open"),
         onClick: () =>
           void router.navigate({
             to: "/projects/$projectId/workspaces/$workspaceId",
@@ -34,8 +35,9 @@ export function NewWorkspaceReady() {
           }),
       };
       if (outcome === "ready")
-        toast.success(`Workspace “${workspace.title}” is ready`, { action: open });
-      else toast.error(`Workspace “${workspace.title}” couldn't start`, { action: open });
+        toast.success(t("workspaces.new.ready", { title: workspace.title }), { action: open });
+      else
+        toast.error(t("workspaces.new.notStarted", { title: workspace.title }), { action: open });
     }
   }, [pending, workspaces, here, unwatch, router]);
   return null;

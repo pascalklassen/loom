@@ -62,7 +62,8 @@ const buttonVariants = cva(
         default:
           "h-control gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
         xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-2.5 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",
-        sm: "h-control-sm gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-3.5 touch:text-row [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
+        // A shortcut on it keeps 3 px of the button above and below, also in a compact theme.
+        sm: "h-control-sm gap-1 px-2.5 text-xs *:data-[slot=kbd]:max-h-[calc(100%-6px)] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-3.5 touch:text-row [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
         // The quick days over a calendar (apps/web/src/databases/values/date-value.tsx):
         // four stand in one line of a narrow panel, in equal parts for a thumb.
         share: "h-control-sm px-2 text-xs touch:flex-1 touch:px-0 touch:text-row",

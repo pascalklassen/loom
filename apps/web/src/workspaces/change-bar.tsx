@@ -227,7 +227,7 @@ function BarToggle({
       ref={ref}
       type="button"
       aria-expanded={open}
-      className="flex min-h-7 min-w-fit flex-1 items-center gap-2 rounded-lg px-2 text-left max-sm:gap-1.5 max-sm:px-1.5 whitespace-nowrap text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
+      className="flex min-h-control-sm min-w-fit flex-1 items-center gap-2 rounded-lg px-2 text-left max-sm:gap-1.5 max-sm:px-1.5 whitespace-nowrap text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
       onClick={onClick}
     >
       {children}

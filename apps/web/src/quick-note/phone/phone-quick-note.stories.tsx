@@ -715,3 +715,27 @@ export const ATaskBackInTheBox = meta.story({
     await waitFor(async () => expect((await waitingNotes())[0]?.note).toEqual(keys.note));
   },
 });
+
+/** Two wait in German: what they are, and when they go. */
+export const TwoWaitingInGerman = meta.story({
+  beforeEach: asleep(meter, keys),
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    const waiting = within(
+      await canvas.findByRole("region", { name: "Wartet auf diesem Handy: 2" }),
+    );
+    await expect(waiting.getAllByRole("listitem")[1]).toHaveTextContent("für Tasks");
+    await expect(waiting.getByText(/^Gesendet werden sie, sobald/)).toBeVisible();
+  },
+});
+
+export const SignedOutInGerman = meta.story({
+  beforeEach: (story) => {
+    loomOf(story).is = "signed-out";
+  },
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Dieses Handy ist abgemeldet")).toBeVisible();
+    await expect(canvas.getByPlaceholderText("Schreib etwas auf")).toBeVisible();
+  },
+});

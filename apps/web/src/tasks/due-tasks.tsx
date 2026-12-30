@@ -1,6 +1,7 @@
 // What is due today or late, for Home, and the way to all the others.
 
 import type { Day } from "@loom/contract";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
 import { allTasksLink } from "../shell/links.ts";
@@ -26,9 +27,9 @@ export function useDueTasks(): Due | null {
 export function DueTasks({ tasks, today }: Due) {
   return (
     <>
-      <TaskRows label="Today" tasks={tasks} today={today} />
+      <TaskRows label={t("tasks.today")} tasks={tasks} today={today} />
       <Button variant="ghost" size="sm" className="-ml-2.5 self-start touch:-ml-3.5" asChild>
-        <Link {...allTasksLink}>All tasks</Link>
+        <Link {...allTasksLink}>{t("tasks.title")}</Link>
       </Button>
     </>
   );

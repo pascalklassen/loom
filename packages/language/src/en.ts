@@ -17,6 +17,14 @@ export const en = {
     justNow: "just now",
   },
   common: {
+    loading: "Loading…",
+    tryAgain: "Try again",
+    close: "Close",
+    save: "Save",
+    remove: "Remove",
+    later: "Later",
+    none: "None",
+    untitled: "Untitled",
     cancel: "Cancel",
     undo: "Undo",
     quoted: "“{{title}}”",
@@ -25,6 +33,8 @@ export const en = {
     showMore_other: "Show {{count}} more",
   },
   things: {
+    projects: "Projects",
+    properties: "Properties",
     project: "Project",
     projectSettings: "Project settings",
     workspace: "Workspace",
@@ -37,6 +47,7 @@ export const en = {
     allChats: "All chats",
   },
   failure: {
+    noAnswer: "Loom doesn't answer",
     inLoom: "Something went wrong in Loom.",
     cutOff: "Loom can't be reached.",
     inBrowser: "This browser couldn't do it.",
@@ -431,9 +442,7 @@ export const en = {
     goesOn: "It goes on when you close this.",
     stop: "Stop",
     stopFailed: "Couldn't stop it",
-    close: "Close",
     finish: "Done",
-    tryAgain: "Try again",
     startAgain: "Start again",
 
     inFolder: "{{amount}}, in {{folder}}",
@@ -454,7 +463,6 @@ export const en = {
     nothingLeft: "Nothing of it is left in the folder.",
   },
   home: {
-    loading: "Loading…",
     firstProject: "What is your first Project called?",
     usedBefore: "Used Loom before?",
     morning: "Good morning",
@@ -470,7 +478,6 @@ export const en = {
   },
   inbox: {
     title: "Inbox",
-    loading: "Loading…",
     empty: "Nothing needs you. An agent waiting on your answer shows up here.",
     waiting: "Waiting for you",
   },
@@ -626,12 +633,10 @@ export const en = {
     now: "Now",
     codeIn: "Code in {{place}}",
 
-    close: "Close",
     chat: { name: "Chat", width: "Width of the chat", close: "Close the chat" },
     history: { name: "History", width: "Width of the history", close: "Close the history" },
   },
   ui: {
-    close: "Close",
     closeNamed: "Close {{title}}",
     monthBefore: "The month before",
     monthAfter: "The month after",
@@ -644,7 +649,6 @@ export const en = {
     note: "Settings are saved by the Loom server, so every window and browser shares them.",
     loading: "Loading settings…",
     saveFailed: "Couldn't save the setting",
-    save: "Save",
     appearance: { title: "Appearance", system: "System", light: "Light", dark: "Dark" },
     theme: {
       title: "Theme",
@@ -772,6 +776,171 @@ export const en = {
       about:
         "The address Tailscale Serve gives this computer, for opening Loom on your phone. It applies the next time Loom starts. Doctor, below, checks it.",
     },
+  },
+  attachments: {
+    missing: "{{name}} is missing. No backup has it.",
+    unsent: "Not sent yet",
+    refused: "Not sent",
+    unreadable: "Not sent: the file changed or is gone",
+    trySending: "Try again to send {{name}}",
+    pictureLarge: "The picture, large",
+    /** A file that comes without a name. */
+    unnamed: "File",
+    notSmaller: "{{name}} wasn't added: this browser couldn't make it smaller.",
+    notRead: "{{name}} wasn't added: it can't be read.",
+    tooLarge: "{{name}} is too large. The limit is 100 MB.",
+  },
+  dailyNotes: {
+    which: "Which Project keeps your daily notes?",
+    whichNote: "Loom makes a Database for them there. You can move it later.",
+    another: "Pick another Project",
+    soFar: "Your notes so far stay in the Trash.",
+    makeFailed: "Couldn't make the Database",
+    opening: "Opening today's note…",
+    openFailed: "Couldn't open today's note",
+  },
+  find: {
+    inPage: "Find in Page",
+    placeholder: "Find",
+    previous: "Previous",
+    previousMatch: "Previous match",
+    next: "Next",
+    nextMatch: "Next match",
+    close: "Close Find",
+    tooShort: "Type 3 letters",
+    nothing: "No matches",
+    at: "{{at}} of {{all}}",
+  },
+  quickNote: {
+    title: "Quick note",
+    attached: "Files",
+    write: "Write something down",
+    firstLine: "The first line is its title",
+    saveAs: "Save it as",
+    kinds: { note: "Note", task: "Task", row: "Row" },
+    dueDate: "Due date",
+    noDate: "No date",
+
+    /** Database, day: where one went. */
+    savedTo: "Saved to {{database}}",
+    savedToIts: "Saved to its Database",
+    savedToday: "Saved to today",
+    savedYesterday: "Saved to yesterday",
+    savedToDay: "Saved to {{day}}",
+    notSaved: "Couldn't save it: {{why}}",
+    tooLong: "a quick note takes {{most}} characters at most, a Page more",
+    notSavedYet: "Your quick note isn't saved yet",
+    openIt: "Open it",
+
+    taskUnknown: "This phone doesn't know now where a Task can go. Saved now, this becomes a note.",
+    rowUnknown: "This phone doesn't know now where a row can go. Saved now, this becomes a note.",
+    staysTask: "It stays a Task. Its Database shows here again once this phone is signed in.",
+    staysRow:
+      "It stays a row with all that you filled in. That shows here again once this phone is signed in.",
+    noRoom_one:
+      "This device has no room to keep {{files}}. Leave Quick note open until Loom has it.",
+    noRoom_other:
+      "This device has no room to keep {{files}}. Leave Quick note open until Loom has them.",
+
+    /** Stands for a Database, at the start of a sentence, that this device can't name. */
+    itsDatabase: "Its Database",
+    gone: "{{database}} isn't there anymore.",
+    goneFilledIn: "{{database}} isn't there anymore. What you filled in goes along in the text.",
+    gonePick: "{{database}} isn't there anymore. Pick where it goes, and save it again.",
+    goneOnlyNote:
+      "{{database}} isn't there anymore. Without another Database it can only be a note.",
+    noTasks: "{{database}} takes no Tasks anymore.",
+    noTasksPick: "{{database}} takes no Tasks anymore. Pick where it goes, and save it again.",
+    noTasksOnlyNote:
+      "{{database}} takes no Tasks anymore. Without another Database for Tasks it can only be a note.",
+    noDueDate: "{{database}} has no due date anymore. Save it again to leave the date out.",
+    noDueDateFor: "{{database}} has no due date anymore, and this was due {{day}}.",
+    noDueDateForIts: "{{database}} has no due date anymore, and this was due on a day.",
+    misfits:
+      "{{database}} was changed meanwhile, and {{values}} doesn't fit anymore. It stands in the text now. Save it again.",
+    /** A value, with the Property it was written for. */
+    misfit: "{{property}} “{{words}}”",
+
+    inTrash: "Your daily notes are in the Trash",
+    inTrashNote: "This one is saved once they have a place again.",
+
+    whereTo: "Where does “{{note}}” go?",
+    places: "Places",
+    noteOfItsDay: "The note of its day",
+    withoutDueDate: "without its due date",
+    leaveDateOut: "Leave the date out",
+    putElsewhere: "Put it elsewhere",
+    changeLost: "Couldn't change it on this device. It still waits here.",
+    notAllFits: "Not all of “{{note}}” fits",
+    changedSince: "{{database}} was changed since you wrote it.",
+    putIntoText_one: "Put it into its text",
+    putIntoText_other: "Put them into its text",
+    backInBox: "Back in the box",
+
+    waitedMisfit: "Not all of a quick note from this device fits",
+    lookAtIt: "Look at it",
+    waitedPlace: "A quick note from this device needs a place",
+    pickOne: "Pick one",
+    waitedSaved_one: "A quick note that waited on this device is saved",
+    waitedSaved_other: "{{count}} quick notes that waited on this device are saved",
+
+    sendingNow: "Sending from this phone: {{many}}",
+    waitingNow: "Waiting on this phone: {{many}}",
+    sentLater_one:
+      "It is sent the next time Quick note or Loom is open while your computer is awake.",
+    sentLater_other:
+      "They are sent the next time Quick note or Loom is open while your computer is awake.",
+    restSentLater:
+      "The rest is sent the next time Quick note or Loom is open while your computer is awake.",
+    mayBeRemoved_one: "This browser may remove it if the phone runs out of room.",
+    mayBeRemoved_other: "This browser may remove them if the phone runs out of room.",
+    stillOnTheWay: "{{about}}, still on the way to its Page",
+    refused: "Loom didn't take it as it is. It stays here.",
+    filesGone_one: "{{files}} is gone from this phone, and Loom doesn't have it.",
+    filesGone_other: "{{files}} are gone from this phone, and Loom doesn't have them.",
+    trySending: "Try again to send “{{note}}”",
+    removeNamed: "Remove “{{note}}”",
+    sendWithout: "Send it without",
+    sendWithoutNamed: "Send it without what is gone: “{{note}}”",
+    putBackNamed: "Put “{{note}}” back in the box",
+    pickItsPlace: "Pick its place",
+    /** What is said of one that waits: "Yesterday, 22:41 · for Tasks · 1 photo". */
+    forDatabase: "for {{database}}",
+    aTask: "a Task",
+    aRow: "a row",
+    photos_one: "{{count}} photo",
+    photos_other: "{{count}} photos",
+    files_one: "{{count}} file",
+    files_other: "{{count}} files",
+
+    nothingWaits: "Nothing can wait on this phone",
+    nothingWaitsWhy:
+      "This browser keeps nothing for later, as in a private window or without room. What you save goes only while your computer is awake.",
+    signedOut: "This phone is signed out",
+    signedOutWhy:
+      "What you save waits here until you sign in again. On your computer, open Loom's Settings, then Devices, and scan the code of “Open on another device”.",
+    savedToLoom: "{{many}} saved to Loom",
+    newVersion: "A new version of Quick note is here",
+    openNow: "Open it now",
+    opensNextTime: "It opens the next time you come back to this page.",
+    notKeptYet: "Not all of what is on this page is kept yet. Leave this page open until it is.",
+  },
+  tasks: {
+    title: "All tasks",
+    loading: "Loading your Tasks…",
+    empty:
+      "No open Tasks. Every row with a Status shows here until it is done, whichever Project it is in.",
+    today: "Today",
+    /** When they are due, by the names of the groups. */
+    groups: {
+      overdue: "Overdue",
+      today: "Today",
+      "next-7-days": "Next 7 days",
+      later: "Later",
+      none: "No date",
+    },
+    /** Read out after "Show 50 more". */
+    moreOf: "of {{group}}",
   },
   trash: {
     title: "Trash",

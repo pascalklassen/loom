@@ -3,6 +3,7 @@
 
 import type { Day, Property } from "@loom/contract";
 import { optionsOf, valueInWords } from "@loom/databases";
+import { t } from "@loom/language";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { Input } from "@loom/ui/components/input";
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -26,7 +27,7 @@ export function RowFields({
   return (
     <div
       role="group"
-      aria-label="Properties"
+      aria-label={t("things.properties")}
       className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-x-3 gap-y-1.5 px-4 pt-0.5 pb-2.5"
       onKeyDown={goOn}
     >
@@ -106,10 +107,10 @@ function RowField({
           <Picker
             label={name}
             now={value.option ?? null}
-            words={value.words || "None"}
+            words={value.words || t("common.none")}
             disabled={disabled}
             choices={[
-              { id: null, name: "None" },
+              { id: null, name: t("common.none") },
               ...optionsOf(property).map((option) => ({ id: option.id, name: option.name })),
             ]}
             onPick={(picked) =>

@@ -208,7 +208,6 @@ export {
 } from "./setup-words.ts";
 export {
   dueDateOf,
-  taskGroupNames,
   taskGroupOf,
   taskGroups,
   tasksInOrder,

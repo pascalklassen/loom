@@ -4,6 +4,7 @@
 
 import type { Day, Property, QuickValue } from "@loom/contract";
 import { quickStart, readQuickValue } from "@loom/databases";
+import { t } from "@loom/language";
 
 /** By the Properties' ids; those the person hasn't touched aren't there. */
 export type TypedValues = Readonly<Record<string, QuickValue>>;
@@ -30,7 +31,7 @@ export function troubleIn(property: Property, value: QuickValue, today: Day): st
 
 /** "Height “tall”" */
 export const misfitInWords = ({ name, words }: Pick<QuickValue, "name" | "words">): string =>
-  `${name} “${words}”`;
+  t("quickNote.misfit", { property: name, words });
 
 /** The same in the row's text, a line each: "Height: tall". */
 export const withLines = (text: string, values: readonly QuickValue[]): string =>

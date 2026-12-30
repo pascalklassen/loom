@@ -609,3 +609,15 @@ export const InAWorkspacesChat = meta.story({
     await says("No matches");
   },
 });
+
+export const InGerman = meta.story({
+  ...onThePage,
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText("The ubergabe is at nine.", { exact: false });
+    await userEvent.keyboard("{Control>}f{/Control}");
+    const field = within(await screen.findByRole("search", { name: "Auf der Seite suchen" }));
+    await userEvent.keyboard("übergabe");
+    await waitFor(() => expect(field.getByRole("status")).toHaveTextContent("1 von 4"));
+  },
+});

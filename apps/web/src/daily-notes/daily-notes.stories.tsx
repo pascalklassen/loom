@@ -267,3 +267,13 @@ export const WithoutAProject = meta.story({
     ).toBeVisible();
   },
 });
+
+export const TheQuestionInGerman = meta.story({
+  ...appAt("/today"),
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "In welches Projekt kommen deine Tagesnotizen?" }),
+    ).toBeVisible();
+  },
+});

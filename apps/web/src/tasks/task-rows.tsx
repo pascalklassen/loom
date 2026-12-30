@@ -67,7 +67,7 @@ function TaskRow({
             <span className="truncate">{project.name}</span>
           </span>
           {/* Its place stays where there is none, so that the others stand in line. */}
-          <span className="shrink-0 tabular-nums empty:max-sm:hidden sm:w-20">
+          <span className="shrink-0 tabular-nums empty:max-sm:hidden sm:w-24">
             {due && <time dateTime={due}>{dayInWords(due, today)}</time>}
           </span>
         </span>

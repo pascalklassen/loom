@@ -1,3 +1,4 @@
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { use } from "react";
 import { AttachmentServerContext } from "./attachment-server.ts";
@@ -11,10 +12,10 @@ export function SendAgain({ id, name }: { id: string; name: string }) {
       type="button"
       variant="outline"
       size="xs"
-      aria-label={`Try again to send ${name}`}
+      aria-label={t("attachments.trySending", { name })}
       onClick={() => tryAgain(server, id)}
     >
-      Try again
+      {t("common.tryAgain")}
     </Button>
   );
 }

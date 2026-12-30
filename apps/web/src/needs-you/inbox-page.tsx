@@ -78,7 +78,7 @@ export function InboxPage() {
     <Page title={t("inbox.title")} titleRef={title}>
       {!sessions ? (
         <p aria-busy="true" className="text-row text-muted-foreground">
-          {t("inbox.loading")}
+          {t("common.loading")}
         </p>
       ) : listed.length === 0 ? (
         !lateCopy && <p className="text-row text-muted-foreground">{t("inbox.empty")}</p>

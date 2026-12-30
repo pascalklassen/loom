@@ -77,7 +77,7 @@ export function SidePlace({
           variant="ghost"
           size="icon-sm"
           aria-label={t(`shell.${of}.close`)}
-          title={t("shell.close")}
+          title={t("common.close")}
           onClick={close}
         >
           <X />

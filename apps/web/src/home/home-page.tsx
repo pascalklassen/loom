@@ -39,7 +39,7 @@ import { TodayOnHome } from "./today-on-home.tsx";
 
 export function HomePage() {
   const projects = useProjects();
-  if (!projects) return <Note busy>{t("home.loading")}</Note>;
+  if (!projects) return <Note busy>{t("common.loading")}</Note>;
   return projects.length === 0 ? <FirstProject /> : <Home projects={projects} />;
 }
 

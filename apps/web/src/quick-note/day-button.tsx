@@ -2,6 +2,7 @@
 
 import type { Day, Property } from "@loom/contract";
 import { dayInWords } from "@loom/databases";
+import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
@@ -22,7 +23,7 @@ export function DayButton({
   keep: (day: Day | null) => void;
 }) {
   const [at, setAt] = useState<HTMLElement | null>(null);
-  const says = day === null ? "No date" : dayInWords(day, today);
+  const says = day === null ? t("quickNote.noDate") : dayInWords(day, today);
   return (
     <>
       <Button
